@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -28,6 +29,10 @@ internal abstract record Conversion
     /// <paramref name="Hops"/> <c>.Value</c> reads.</summary>
     internal sealed record ToBase(int Hops) : Conversion;
 
+    /// <summary>A value of a type along an alias's chain fills a slot of the
+    /// alias, <paramref name="Hops"/> links up: the alias checks it.</summary>
+    internal sealed record ToAlias(int Hops) : Conversion;
+
     /// <summary>A shape or an entity fills a slot of a trait it declares.</summary>
     internal sealed record ToTrait(BoundType Trait) : Conversion;
 
@@ -47,8 +52,9 @@ internal abstract record Symbol
 
     internal sealed record LambdaParam(string Name, LambdaExpr Lambda) : Symbol;
 
-    /// <summary>A name a match arm or a table row pattern binds.</summary>
-    internal sealed record ArmBinder(string Name) : Symbol;
+    /// <summary>A name a match arm or a table row pattern binds, at
+    /// <paramref name="Binder"/>.</summary>
+    internal sealed record ArmBinder(string Name, AstNode Binder) : Symbol;
 
     /// <summary>A name a <c>verify … forall</c> block binds.</summary>
     internal sealed record ForallBinder(string Name, ForallBinding Binding) : Symbol;
@@ -67,6 +73,18 @@ internal abstract record Symbol
 
     /// <summary>A named example of a shape or an entity.</summary>
     internal sealed record Example(BoundType Owner, string Name) : Symbol;
+
+    /// <summary>A member read off a value: a field, an example's field, or
+    /// an intrinsic member. <paramref name="Owner"/> is the type it is read
+    /// from.</summary>
+    internal sealed record Member(BoundType? Owner, string Name) : Symbol;
+
+    /// <summary>A transition entry, named by a transition verify row's head.</summary>
+    internal sealed record Transition(BoundType? Owner, string Name) : Symbol;
+
+    /// <summary>A built-in type or a built-in value name: <c>Some</c>,
+    /// <c>List.Repeat</c>, a scalar constructor.</summary>
+    internal sealed record BuiltIn(string Name) : Symbol;
 }
 
 /// <summary>
@@ -84,15 +102,32 @@ internal sealed class TypedModule
     private readonly Dictionary<SiteKey, Conversion> _conversionsAt = new();
     private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
-    private readonly List<Diagnostic> _diagnostics = [];
+    private readonly List<(Diagnostic Diagnostic, AstNode Root)> _holes = [];
 
     internal TypedModule(ModuleDecl module) => Module = module;
 
     internal ModuleDecl Module { get; }
 
-    /// <summary>The errors the typing pass reports, each at the node it
-    /// could not type.</summary>
-    internal IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
+    /// <summary>The errors the typing pass reports, each at a node it could
+    /// not type or resolve, one for each cause.</summary>
+    internal IEnumerable<Diagnostic> Diagnostics => _holes.Select(hole => hole.Diagnostic);
+
+    /// <summary>The typing errors whose root holds none of
+    /// <paramref name="errors"/>: a hole beside an error another rule reports
+    /// in the same root is that error's cascade, and the cause is reported
+    /// once.</summary>
+    internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
+        _holes.Where(hole => !errors.Any(error => Within(error.Location, hole.Root)))
+            .Select(hole => hole.Diagnostic);
+
+    private static bool Within(SourceLocation at, AstNode root)
+    {
+        var end = root.End ?? root.Location;
+        return Compare(at, root.Location) >= 0 && Compare(at, end) <= 0;
+    }
+
+    private static int Compare(SourceLocation a, SourceLocation b) =>
+        a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column);
 
     /// <summary>
     /// Whether the table holds an entry for <paramref name="node"/>, and the
@@ -103,6 +138,10 @@ internal sealed class TypedModule
         if (_types.TryGetValue(node, out type)) return true;
         return _typesAt.TryGetValue(SiteKey.Of(node), out type);
     }
+
+    /// <summary>The type recorded for this very node, not one at its place.</summary>
+    internal BoundType? RecordedTypeOf(AstNode node) =>
+        _types.TryGetValue(node, out var type) ? type : null;
 
     /// <summary>The type of <paramref name="node"/>, or null where the table
     /// records <c>Error</c> or holds no entry. A reader that cannot use a
@@ -139,6 +178,12 @@ internal sealed class TypedModule
         _typesAt[SiteKey.Of(node)] = type;
     }
 
+    /// <summary>Records the type of a node the walk builds to ask a
+    /// question, by reference only, so it is never found by place.</summary>
+    internal void RecordTransient(AstNode node, BoundType type) => _types[node] = type;
+
+    internal void ForgetTransient(AstNode node) => _types.Remove(node);
+
     internal void RecordConversion(AstNode node, Conversion conversion)
     {
         _conversions[node] = conversion;
@@ -154,7 +199,7 @@ internal sealed class TypedModule
     internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type) =>
         _lambdaParameters[(lambda, 0)] = type;
 
-    internal void Report(Diagnostic diagnostic) => _diagnostics.Add(diagnostic);
+    internal void ReportHole(Diagnostic diagnostic, AstNode root) => _holes.Add((diagnostic, root));
 
     /// <summary>A node's place in the source: a reader that holds a rewritten
     /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the

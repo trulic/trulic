@@ -845,6 +845,12 @@ internal static class GateProvenanceAudit
             ["EmittedCodeExecutionTests"] = new(
                 NoClaim, "",
                 "full-pipeline execution pins, one generated function per test"),
+            ["EmittedCodeInferenceGateTests"] = new(
+                Derived, "EmittedProgram_LeavesNoTypeToTheHost",
+                "the population is examples/, stdlib/, every dogfooded .trulic module, every "
+                + "codegen snapshot, every clean probe and every emit-flagged documentation "
+                + "block, read from disk; the walk is Roslyn's, so the emitter cannot narrow it",
+                Owner.Filling("examples/, stdlib/, src/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["EmitterCoercionTableTests"] = new(
                 Closed, "CoercionTable_HasExactlyTheEnumeratedTargetShapes",
                 "the table is hand-written and its target shapes are compared against the "
@@ -1406,6 +1412,13 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "Cube_HasEveryCell",
                 "the depth, import, receiver, and spelling axes are hand-kept. Cells states "
                 + "that unlisted receiver forms and deeper aliases are not checked"),
+            ["TypedTableTotalityTests"] = new(
+                Derived, "EveryNode_HasAnEntry_OrAnErrorAtIt",
+                "the population is examples/, stdlib/, every dogfooded .trulic module, every "
+                + "codegen snapshot, every probe, samples/bad/ and every documentation block, "
+                + "read from disk; the nodes come from an AST walk over the expression roots, "
+                + "not from the typing pass",
+                Owner.Filling("examples/, stdlib/, src/, samples/bad/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),

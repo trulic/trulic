@@ -2001,7 +2001,7 @@ internal static class __TrulicVerificationManifest
             Line: 694,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2031,7 +2031,7 @@ internal static class __TrulicVerificationManifest
             Line: 695,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2061,7 +2061,7 @@ internal static class __TrulicVerificationManifest
             Line: 696,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2091,7 +2091,7 @@ internal static class __TrulicVerificationManifest
             Line: 697,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2121,7 +2121,7 @@ internal static class __TrulicVerificationManifest
             Line: 698,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2151,7 +2151,7 @@ internal static class __TrulicVerificationManifest
             Line: 699,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2181,7 +2181,7 @@ internal static class __TrulicVerificationManifest
             Line: 700,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2211,7 +2211,127 @@ internal static class __TrulicVerificationManifest
             Line: 701,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Instant", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Instant"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case9",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 702,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 2444595245835004904UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("DateTime", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("DateTime"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case10",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 703,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 2444595245835004904UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Time", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Time"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case11",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 704,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 2444595245835004904UL,
+            Run: ctx =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ResultOf("Duration", "add");
+                    var __actual = __result;
+                    var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup.Found(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract.Exact("Duration"));
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case12",
+            SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
+            Line: 705,
+            Column: 5,
+            Block: "every result the keyed rows state",
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2236,12 +2356,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "ResultOf_every_result_the_keyed_rows_state_Case9",
+            Name: "ResultOf_every_result_the_keyed_rows_state_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/IntrinsicCallPolicy.trulic",
-            Line: 702,
+            Line: 706,
             Column: 5,
             Block: "every result the keyed rows state",
-            LogicHash: 18030873955334559672UL,
+            LogicHash: 2444595245835004904UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

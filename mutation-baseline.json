@@ -537,6 +537,46 @@
       "Logic": "ab3a864942cf282b",
       "Rows": "4c920206bc4998cb"
     },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills": {
+      "Logic": "014e0a88a5d09de4",
+      "Rows": "d425c79dc546d0c5"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf": {
+      "Logic": "023bce4708a8cd14",
+      "Rows": "35a62f1823f0b381"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome": {
+      "Logic": "c73412b24d981dd3",
+      "Rows": "35a62f1823f0b381"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.NarrowWhenFits": {
+      "Logic": "70e28bc9d479781d",
+      "Rows": "75e6231382b6134d"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin": {
+      "Logic": "8ca823f2986f407a",
+      "Rows": "3dce3211945de906"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf": {
+      "Logic": "459ded3e0a40e255",
+      "Rows": "4ad0dddee31cd02f"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation": {
+      "Logic": "5ccad69a4990321a",
+      "Rows": "a193f7c774183e30"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep": {
+      "Logic": "9d33045480b5f85c",
+      "Rows": "a9cd8a1bfad45439"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
+      "Logic": "15a231f63f26acf3",
+      "Rows": "3204e80dcf6b8d61"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf": {
+      "Logic": "54f5c66bf16bb164",
+      "Rows": "a193f7c774183e30"
+    },
     "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge": {
       "Logic": "f16b1bc7dcf71cb2",
       "Rows": "4663ca1157ba6102"
@@ -603,15 +643,15 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract": {
       "Logic": "56a4be56339ab978",
-      "Rows": "7de6fa5f5739e169"
+      "Rows": "2695c7979d262a23"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup": {
       "Logic": "b79bf0c7337a2dd9",
-      "Rows": "c05227b3bd430232"
+      "Rows": "d5693e06ee9145db"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf": {
-      "Logic": "fa3a8854a98f17b8",
-      "Rows": "c05227b3bd430232"
+      "Logic": "21ecf26c8f9aabe8",
+      "Rows": "d5693e06ee9145db"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup": {
       "Logic": "43cdd5a4c884508f",

@@ -1967,6 +1967,25 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DuplicateVerifyLabel = "TRULIC2156";
 
+    /// <summary>
+    /// The typing pass cannot give a value a type, or a name a meaning
+    /// (#1241). Every value of an accepted program has one type in the typed
+    /// table, so a hole is an error at the node rather than a gap a later
+    /// phase guesses around. Reported once for each cause: a node whose own
+    /// part is already a hole, or a root holding another rule's error, adds
+    /// none.
+    /// </summary>
+    public const string TypeNotInferred = "TRULIC2157";
+
+    /// <summary>
+    /// A comparison or arithmetic pattern compares the subject with a value
+    /// that is not a constant: a parameter, a <c>let</c>, a member path or a
+    /// call (#880). The host matches a constant only, so such a pattern
+    /// reached Roslyn as CS9135. Read the subject in a guard instead:
+    /// <c>w when w &gt; limits.Heavy =&gt; …</c> is written <c>_ when …</c> today.
+    /// </summary>
+    public const string PatternOperandNotConstant = "TRULIC2158";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -144,6 +144,26 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis) =>
         ResolveBoundType(node, scope, types, null, analysis)?.Type;
 
+    [ThreadStatic] private static Func<AstNode, BoundType?>? _known;
+
+    /// <summary>
+    /// Answers the bound reading from the types the typing pass has already
+    /// recorded, while the returned scope is open: the pass types a node's
+    /// parts before the node, so the reading of a node reads its parts from
+    /// the table rather than deriving them again (<see cref="Typer"/>).
+    /// </summary>
+    internal static IDisposable KnownTypes(Func<AstNode, BoundType?> known)
+    {
+        var outer = _known;
+        _known = known;
+        return new Restore(outer);
+    }
+
+    private sealed class Restore(Func<AstNode, BoundType?>? outer) : IDisposable
+    {
+        public void Dispose() => _known = outer;
+    }
+
     public static BoundType? ResolveBoundType(
         AstNode node,
         IReadOnlyDictionary<string, string> scope,
@@ -152,6 +172,8 @@ internal static class ExpressionTypes
         ModuleAnalysis analysis,
         ISet<string>? binders = null)
     {
+        if (_known?.Invoke(node) is { } known)
+            return known;
         if (node is LiteralExpr literal)
             return literal.Kind switch
             {

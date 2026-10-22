@@ -10,7 +10,9 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The totality gate of the typing pass (#1241, option A of #1228): every
-/// node of every corpus module that the table answers for has an entry. A
+/// node of every corpus module that the table answers for has an entry. The
+/// module is the one every analyzer reads, after name resolution has
+/// qualified its names (<see cref="UfcsRewriter"/>). A
 /// value has a type and a conversion, a name has a symbol, a binder and a
 /// type annotation have a type. An entry may be <c>Error</c> only where an
 /// error diagnostic lies at the node. The node population comes from an AST
@@ -47,9 +49,17 @@ public class TypedTableTotalityTests
         const string source = """
             module Test.Totality
 
-            union Status { Pending  Done }
+            union Status {
+              Pending
+              Done
+            }
 
-            pure Pick(s: Status, xs: List<Integer>): Integer {
+            pure Pick(s: Status, xs: List<Integer>): Integer
+              verify "picks" {
+                (Status.Pending, [1, 2]) == 3
+                (Status.Done, [1]) == 0
+              }
+            {
               let n: Integer = xs.sum(x => x);
               return match s {
                 Pending => n
@@ -57,22 +67,21 @@ public class TypedTableTotalityTests
               };
             }
             """;
-        var module = TrulicParser.Parse(source);
-        var result = SemanticAnalyzer.Analyze([module]);
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == CompilerSeverity.Error);
-        var analysis = ModuleAnalysis.Build(result.Modules[0], result.Modules);
-        var typed = analysis.Typed;
-        Assert.Empty(TotalityWalk.Gaps(result.Modules[0], typed, result.Diagnostics));
+        var module = result.Analyses!.Modules[0];
+        var typed = result.Analyses.For(module).Typed;
+        Assert.Empty(TotalityWalk.Gaps(module, typed, result.Diagnostics));
 
         var dropped = new TypedTableView(typed)
         {
             DropType = node => node is IdentifierExpr { Name: "n" },
             DropSymbol = node => node is IdentifierExpr { Name: "Pending" },
-            DropConversion = node => node is LiteralExpr { RawValue: "0" },
+            DropConversion = node => node is LiteralExpr { RawValue: "0", Location.Line: 17 },
             DropLambdaParameter = _ => true,
             DropBinding = let => let.Name == "n",
         };
-        var gaps = TotalityWalk.Gaps(result.Modules[0], dropped, result.Diagnostics)
+        var gaps = TotalityWalk.Gaps(module, dropped, result.Diagnostics)
             .Select(gap => gap.Kind).OrderBy(kind => kind, StringComparer.Ordinal).ToList();
         Assert.Equal(["binding", "conversion", "lambda-parameter", "symbol", "type"], gaps);
     }
@@ -142,11 +151,9 @@ internal static class TotalityWalk
             return [];
         var result = SemanticAnalyzer.Analyze(parsed);
         var gaps = new List<TotalityGap>();
-        foreach (var module in result.Modules)
-        {
-            var analysis = ModuleAnalysis.Build(module, result.Modules);
-            gaps.AddRange(Gaps(module, analysis.Typed, result.Diagnostics));
-        }
+        var analyses = result.Analyses!;
+        foreach (var module in analyses.Modules)
+            gaps.AddRange(Gaps(module, analyses.For(module).Typed, result.Diagnostics));
         return gaps;
     }
 
@@ -161,7 +168,11 @@ internal static class TotalityWalk
         var gaps = new List<TotalityGap>();
         var walker = new Walker(module.Name, typed, errors, gaps);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            walker.Root = root.Node;
             walker.Visit(root.Node, Role.Value);
+        }
+        walker.Root = null;
         foreach (var decl in module.Declarations.OfType<FunctionDecl>())
             foreach (var block in decl.ForallBlocks)
                 foreach (var binding in block.Bindings)
@@ -174,6 +185,11 @@ internal static class TotalityWalk
     private sealed class Walker(
         string module, TypedTableView typed, IReadOnlyList<CompilerDiagnostic> errors, List<TotalityGap> gaps)
     {
+        /// <summary>The root being walked. An <c>Error</c> entry stands for a
+        /// diagnostic at the node or at a node of the same root it depends on,
+        /// which the pass reports once rather than at every node it reaches.</summary>
+        public AstNode? Root { get; set; }
+
         public void Visit(AstNode node, Role role)
         {
             switch (node)
@@ -191,6 +207,9 @@ internal static class TotalityWalk
                 case ExprStatement statement:
                     Visit(statement.Expression, Role.Value);
                     return;
+                case FieldAssignment or IndexedFieldAssignment:
+                    foreach (var child in AstWalk.Children(node)) Visit(child, Role.Value);
+                    return;
                 case ReturnStatement or RejectStatement or EmitStatement or IfStatement:
                     foreach (var child in AstWalk.Children(node)) Visit(child, Role.Value);
                     return;
@@ -205,8 +224,8 @@ internal static class TotalityWalk
             {
                 switch (node)
                 {
-                    case IdentifierExpr or QualifiedIdentifierExpr:
-                        if (!typed.HasSymbol(node)) Gap("symbol", node);
+                    case IdentifierExpr or QualifiedIdentifierExpr or ItExpr:
+                        RequireSymbol(node);
                         return;
                     case MemberAccessExpr member:
                         Visit(member.Object, Role.Value);
@@ -216,8 +235,8 @@ internal static class TotalityWalk
 
             RequireType(node, "type");
             if (!typed.HasConversion(node)) Gap("conversion", node);
-            if (node is IdentifierExpr or QualifiedIdentifierExpr && !typed.HasSymbol(node))
-                Gap("symbol", node);
+            if (node is IdentifierExpr or QualifiedIdentifierExpr)
+                RequireSymbol(node);
 
             switch (node)
             {
@@ -275,7 +294,7 @@ internal static class TotalityWalk
                     return;
                 case IdentifierExpr or QualifiedIdentifierExpr:
                     var symbol = typed.SymbolOf(pattern);
-                    if (symbol is null) Gap("symbol", pattern);
+                    if (symbol is null) RequireSymbol(pattern);
                     else if (symbol is Symbol.ArmBinder) RequireType(pattern, "type");
                     return;
                 case LiteralExpr:
@@ -296,13 +315,22 @@ internal static class TotalityWalk
             }
         }
 
+        /// <summary>A name resolves, or an error lies at it.</summary>
+        private void RequireSymbol(AstNode node)
+        {
+            if (!typed.HasSymbol(node) && !ErrorAt(node)) Gap("symbol", node);
+        }
+
         public void RequireType(AstNode node, string kind)
         {
             if (!typed.TryGetType(node, out var type)) Gap(kind, node);
             else if (type is null && !ErrorAt(node)) Gap(kind + "-error", node);
         }
 
-        private bool ErrorAt(AstNode node)
+        private bool ErrorAt(AstNode node) =>
+            ErrorWithin(node) || Root is { End: not null } root && ErrorWithin(root);
+
+        private bool ErrorWithin(AstNode node)
         {
             var end = node.End ?? node.Location;
             return errors.Any(error =>

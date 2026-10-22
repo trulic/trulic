@@ -234,6 +234,10 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `("List", "get")` == ResultLookup.Found(ResultContract.OptionOfElement)
   - `("Map", "containsKey")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
   - `("Map", "get")` == ResultLookup.Found(ResultContract.OptionOfMapValue)
+  - `("Instant", "add")` == ResultLookup.Found(ResultContract.Exact("Instant"))
+  - `("DateTime", "add")` == ResultLookup.Found(ResultContract.Exact("DateTime"))
+  - `("Time", "add")` == ResultLookup.Found(ResultContract.Exact("Time"))
+  - `("Duration", "add")` == ResultLookup.Found(ResultContract.Exact("Duration"))
   - `("Map", "contains")` == ResultLookup.Unknown
   - `("String", "get")` == ResultLookup.Unknown
 

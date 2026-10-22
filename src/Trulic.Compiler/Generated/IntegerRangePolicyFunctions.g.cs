@@ -26,10 +26,10 @@ public static class IntegerRangePolicyFunctions
         #line 32 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
         return (outsideHostRange, outsideOperandRange, deadBoundary) switch
         {
-            (true, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, RangeJudgment.Unrepresentable),
-            (false, true, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 1, RangeJudgment.OutsideOperandRange),
-            (false, false, true) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 2, RangeJudgment.DeadBoundary),
-            (_, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 3, RangeJudgment.Accepted),
+            (true, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 0, RangeJudgment.Unrepresentable),
+            (false, true, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 1, RangeJudgment.OutsideOperandRange),
+            (false, false, true) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 2, RangeJudgment.DeadBoundary),
+            (_, _, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(15, 3, RangeJudgment.Accepted),
         };
         #line default
     }

@@ -209,6 +209,10 @@ public sealed class EntryFieldRuleGridTests
         // name is the flat-scope fallback. ForeignVariantPatternAnalyzer's
         // template crosses a match subject.
         ["TransitionAnalyzer"] = "reads the bound type before the name",
+        // The typing pass reads the declared name of a member only where the
+        // bound type and the table's own member read both give none, and a
+        // map entry's fields have a bound type (#1241).
+        ["Typer"] = "reads the bound type before the name",
     };
 
     /// <summary>
