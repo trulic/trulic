@@ -653,4 +653,25 @@ public class TransitionGraphAnalyzerTests
         Assert.Null(graph.Route("Done", "Draft"));
         Assert.Equal(["Draft", "Done"], graph.Route("Draft", "Done"));
     }
+
+    [Fact]
+    public void FinalStates_WithoutInit_AStateOnlyASelfArrowEntersIsFinal()
+    {
+        // No arrow leaves `Active` for another state, so it is final even
+        // though only its own self-arrow enters it.
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Done
+              Active
+              transitions {
+                Finish: Draft => Done
+                Stay: Active => Active
+              }
+            }
+            """);
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.Equal(["Done", "Active"], graph.FinalStates);
+    }
 }
