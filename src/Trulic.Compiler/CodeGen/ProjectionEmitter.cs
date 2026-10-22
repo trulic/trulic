@@ -118,8 +118,8 @@ public static class ProjectionEmitter
         sb.AppendLine($"    public static {stepType} Replay({stateType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
         sb.AppendLine("    {");
         sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
-        sb.AppendLine($"        var __state = state;");
-        sb.AppendLine($"        foreach (var __event in events)");
+        sb.AppendLine($"        {stateType} __state = state;");
+        sb.AppendLine($"        foreach ({eventType} __event in events)");
         sb.AppendLine("        {");
         if (errorType is null)
         {
@@ -129,7 +129,7 @@ public static class ProjectionEmitter
         }
         else
         {
-            sb.AppendLine("            var __step = Apply(__state, __event);");
+            sb.AppendLine($"            {stepType} __step = Apply(__state, __event);");
             sb.AppendLine("            if (__step.IsError) return __step;");
             sb.AppendLine("            __state = __step.Value;");
             sb.AppendLine("        }");

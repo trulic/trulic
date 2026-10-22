@@ -90,9 +90,9 @@ public static class TypeEmitter
 
         // The wrapper is a record STRUCT, so `other` is never null and there
         // is no base record to consult. One member, one route.
-        sb.AppendLine($"    public bool Equals({name} other) => {EmittedTypeNames.TrulicEquality}.AreEqual(this.Value, other.Value);");
+        sb.AppendLine($"    public bool Equals({name} other) => {EmittedTypeNames.TrulicEquality}.AreEqual<{baseType}>(this.Value, other.Value);");
         sb.AppendLine();
-        sb.AppendLine($"    public override int GetHashCode() => {EmittedTypeNames.TrulicEquality}.HashOf(this.Value);");
+        sb.AppendLine($"    public override int GetHashCode() => {EmittedTypeNames.TrulicEquality}.HashOf<{baseType}>(this.Value);");
         sb.AppendLine();
 
         // IComparable. One route for every base type: the runtime seam orders

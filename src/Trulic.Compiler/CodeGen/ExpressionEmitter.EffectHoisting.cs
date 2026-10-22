@@ -14,9 +14,9 @@ namespace Trulic.Compiler.CodeGen;
 /// effectful call in its straight-line expression positions is hoisted, in
 /// evaluation order, into a temp that is unwrapped once:
 /// <code>
-/// var @__trulic_r0 = Send(n);
+/// DomainOutcome&lt;long&gt; @__trulic_r0 = Send(n);
 /// __intents.AddRange(@__trulic_r0.Intents);          // emitting callee
-/// var @__trulic_r1 = Risky(n);
+/// Result&lt;long, E&gt; @__trulic_r1 = Risky(n);
 /// if (@__trulic_r1.IsError) return Result.Error…;    // rejecting callee
 /// </code>
 /// and the statement reads <c>@__trulic_r0.Result</c> and
@@ -148,7 +148,10 @@ public static partial class ExpressionEmitter
             ReleaseHoisted(registered);
             throw;
         }
-        sb.AppendLine($"{indent}var {temp} = {text};");
+        var type = EmittedTypeOf(call);
+        if (emits) type = $"{EmittedTypeNames.DomainOutcome}<{type}>";
+        if (rejects) type = $"{EmittedTypeNames.Result}<{type}, {resultErrorType}>";
+        sb.AppendLine($"{indent}{type} {temp} = {text};");
         var value = temp;
         if (rejects)
         {

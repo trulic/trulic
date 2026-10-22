@@ -31,6 +31,15 @@ public static class TransitionEmitter
             calleeCapabilities,
             declarationTypeParameterNames ?? GenericParameterEmission.For(entity, emitsParsers: true));
 
+    /// <summary>The C# error type of a transitions block's entries.</summary>
+    internal static string ErrorTypeOf(TransitionsBlock transitions)
+    {
+        var declaredErrorTypes = TransitionRejections.BlockErrorUnions(transitions);
+        return declaredErrorTypes.Count == 0
+            ? EmittedTypeNames.InvalidStateError
+            : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
+    }
+
     private static string EmitCore(
         string declName,
         IReadOnlyList<string> typeParams,
@@ -55,10 +64,7 @@ public static class TransitionEmitter
         // #415: the typed error channel — the block's single rejected domain
         // union (with an InvalidState variant injected), or the runtime
         // InvalidStateError when the block rejects nothing. Never `object`.
-        var declaredErrorTypes = TransitionRejections.BlockErrorUnions(trans);
-        var errorType = declaredErrorTypes.Count == 0
-            ? EmittedTypeNames.InvalidStateError
-            : CommonEmitter.ResolveTypeName(declaredErrorTypes[0]);
+        var errorType = ErrorTypeOf(trans);
 
         foreach (var entry in trans.Entries)
         {

@@ -40,6 +40,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string OperationCanceledException = "global::System.OperationCanceledException";
     internal const string StringBuilder = "global::System.Text.StringBuilder";
     internal const string JsonElement = "global::System.Text.Json.JsonElement";
+    internal const string JsonProperty = "global::System.Text.Json.JsonProperty";
     internal const string JsonValueKind = "global::System.Text.Json.JsonValueKind";
     internal const string TimeOnly = "global::System.TimeOnly";
     internal const string TimeSpan = "global::System.TimeSpan";
@@ -82,6 +83,7 @@ internal static class EmittedFrameworkTypeNames
         OperationCanceledException,
         StringBuilder,
         JsonElement,
+        JsonProperty,
         JsonValueKind,
         TimeOnly,
         TimeSpan,

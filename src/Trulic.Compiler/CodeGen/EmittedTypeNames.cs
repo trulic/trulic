@@ -52,6 +52,7 @@ public static class EmittedTypeNames
     public const string ClaimDescriptor = RuntimeVerificationNamespace + "ClaimDescriptor";
     public const string ClaimKind = RuntimeVerificationNamespace + "ClaimKind";
     public const string VerificationContext = RuntimeVerificationNamespace + "VerificationContext";
+    public const string VerificationRunContext = RuntimeVerificationNamespace + "IVerificationRunContext";
     public const string VerifyEntry = RuntimeVerificationNamespace + "VerifyEntry";
 
     /// <summary>A trait emits as an interface: <c>Billable</c> → <c>IBillable</c>.</summary>

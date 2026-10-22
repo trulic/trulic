@@ -62,7 +62,8 @@ public static class EntityEmitter
         // for invalid entities, so the user sees the semantic error, not a codegen crash.
         if (identityFields.Count > 0)
         {
-            EmitEquality(sb, name, typeParamStr, identityFields, decl.Fields);
+            EmitEquality(sb, name, typeParamStr, identityFields, decl.Fields,
+                field => CommonEmitter.ResolveType(field.Type, context, SubstituteTypeParameter));
         }
 
         // Validate method
@@ -97,15 +98,19 @@ public static class EntityEmitter
         string name,
         string typeParamStr,
         IReadOnlyList<string> identityFields,
-        IReadOnlyList<FieldDecl> allFields)
+        IReadOnlyList<FieldDecl> allFields,
+        Func<FieldDecl, string> render)
     {
         CommonEmitter.EmitInstantNormalization(sb, allFields);
 
         // An entity is equal by IDENTITY, so only the identity fields reach the
         // comparison — the domain rule, and the one the SMT model reads through
         // `ModuleAnalysis.AggregateEquality`.
+        var members = identityFields
+            .Select(f => (f, render(allFields.First(field => field.Name == f))))
+            .ToList();
         CommonEmitter.EmitValueEquality(
-            sb, $"{name}{typeParamStr}", identityFields, derived: false);
+            sb, $"{name}{typeParamStr}", members, derived: false);
         CommonEmitter.EmitValueRendering(
             sb, allFields.Select(f => f.Name).ToList(), derived: false);
     }
@@ -153,7 +158,7 @@ public static class EntityEmitter
     {
         sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
         sb.AppendLine("    {");
-        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<string>();");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<string> errors = new {EmittedFrameworkTypeNames.List}<string>();");
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);

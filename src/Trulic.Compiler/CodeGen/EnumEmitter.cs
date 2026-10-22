@@ -79,9 +79,9 @@ public static class EnumEmitter
         sb.AppendLine("    {");
         foreach (var member in decl.Members)
         {
-            sb.AppendLine($"        {Quote(member.Name)} => {EmittedTypeNames.Option}.Some({decl.Name}.{member.Name}),");
+            sb.AppendLine($"        {Quote(member.Name)} => {EmittedTypeNames.Option}.Some<{decl.Name}>({decl.Name}.{member.Name}),");
             if (member.Alias is not null && !string.Equals(member.Alias, member.Name, System.StringComparison.Ordinal))
-                sb.AppendLine($"        {Quote(member.Alias)} => {EmittedTypeNames.Option}.Some({decl.Name}.{member.Name}),");
+                sb.AppendLine($"        {Quote(member.Alias)} => {EmittedTypeNames.Option}.Some<{decl.Name}>({decl.Name}.{member.Name}),");
         }
         sb.AppendLine($"        _ => {EmittedTypeNames.Option}.None<{decl.Name}>(),");
         sb.AppendLine("    };");
