@@ -1178,8 +1178,11 @@ internal sealed class SmtEncoder : IDisposable
 
         // The left side is the function itself, whose own checks are the
         // antecedent; the right side calls the candidate, so its own checks
-        // come first in its list. The calls the two bodies make pair up after
-        // them, by source position.
+        // come first in its list. They are a whole prefix: a check condition
+        // cannot call a function that can reject (TRULIC2141), and a function
+        // that calls a checked one must declare that it rejects (TRULIC2027),
+        // so no callee check is inlined among them. The calls the two bodies make pair up
+        // after them, by source position, and any other shape is refused.
         var own = rightChecks.Count - leftChecks.Count;
         if (own < 0
             || leftSources.Zip(rightSources.Skip(own)).Any(p => p.First.Clause.Location != p.Second.Clause.Location))
