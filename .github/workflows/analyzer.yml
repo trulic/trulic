@@ -75,7 +75,7 @@ jobs:
           echo "inspecting $package"
           contents=$(unzip -l "$package" | tee /dev/stderr)
           grep -q 'analyzers/dotnet/cs/Trulic.Analyzers.dll' <<< "$contents"
-          grep -q 'build/Trulic.SourceGenerator.props' <<< "$contents"
+          grep -qE '[[:space:]]build/Trulic.SourceGenerator.props$' <<< "$contents"
 
       - name: Upload package
         uses: actions/upload-artifact@v4
