@@ -16,6 +16,12 @@
     <PublishDocumentationFiles>false</PublishDocumentationFiles>
   </PropertyGroup>
   <ItemGroup>
+    <!-- The pinned Mermaid the docs page inlines (#922). It lives in the CLI,
+         not the compiler, because the generator package bundles the compiler
+         into every IDE. VERSION holds its version and sha256. -->
+    <EmbeddedResource Include="Docs\Mermaid\mermaid.min.js" LogicalName="Trulic.Cli.Docs.mermaid.min.js" />
+    <EmbeddedResource Include="Docs\Mermaid\VERSION" LogicalName="Trulic.Cli.Docs.mermaid.VERSION" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="\" />
     <None Include="README.nuget.md" Pack="true" PackagePath="\" />
     <None Include="$(OutputPath)Trulic.Verification.deps.json"
           Pack="true"

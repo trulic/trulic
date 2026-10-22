@@ -395,7 +395,7 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
+            "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
 
@@ -439,10 +439,12 @@ public class ProseSeverityClaimTests
         // TRULIC3017; §6.12's TRULIC3017 claim moved from warning to error.
         // 132 and 133 are TRULIC4012's warning severity, stated in
         // getting-started and at its code (#922).
-        // 134 is TRULIC2157's error severity for a value the typing pass
+        // 134 and 135 are TRULIC3019's warning severity for a `public extern`
+        // without a `because` clause, stated in §4.1's extern rules and in ADR-0005 (#1046).
+        // 136 is TRULIC2157's error severity for a value the typing pass
         // cannot type, stated in §3.15.2 (#1241).
-        Assert.Equal(134, harvest.Claims.Count());
-        Assert.Equal(17, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        Assert.Equal(136, harvest.Claims.Count());
+        Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

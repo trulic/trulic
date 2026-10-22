@@ -20,6 +20,31 @@ public class LogicHasherTests
     private static FunctionDecl Function(ModuleDecl module, string name) =>
         module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == name);
 
+    // ----- extern justification (#1046) -----
+
+    [Fact]
+    public void AnExternsBecauseText_MovesNoHash_OfItOrOfItsCallers()
+    {
+        static IReadOnlyDictionary<string, ulong> Hashes(string because) =>
+            LogicHasher.ComputeTargetHashes(Parse(
+                $$"""
+                extern module Lib.Crypto impl "Crypto.impl.cs"
+                public extern Hash(data: Bytes): Bytes{{because}}
+                """,
+                """
+                module App.Core
+                import Lib.Crypto
+                pure Digest(d: Bytes): Bytes
+                {
+                  return Hash(d);
+                }
+                """));
+
+        var without = Hashes("");
+        Assert.Equal(without, Hashes("\n  because \"the BCL digest is deterministic\""));
+        Assert.Equal(without, Hashes("\n  because \"another reason\""));
+    }
+
     // ----- xxHash64 -----
 
     [Fact]

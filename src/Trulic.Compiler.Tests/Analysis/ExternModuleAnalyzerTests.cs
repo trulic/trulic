@@ -138,6 +138,78 @@ public class ExternModuleAnalyzerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
     }
 
+    [Fact]
+    public void PublicExternWithoutBecause_Warns_WithTRULIC3019()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingJustification);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Equal(
+            "public extern 'Hash' has no 'because' clause: nothing records what the domain relies on in its host "
+            + "implementation, or why that is believed. Add 'because \"…\"' after the signature (escalate to an "
+            + "error, or silence it, via trulic.json).",
+            diag.Message);
+        Assert.Equal((3, 1), (diag.Location.Line, diag.Location.Column));
+    }
+
+    [Fact]
+    public void PublicExternWithBecause_IsTRULIC3019Clean()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              because "the BCL hash is deterministic"
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            """);
+        Assert.Empty(diagnostics);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"   \"")]
+    public void PublicExternWithABlankBecause_Warns_WithTRULIC3019(string because)
+    {
+        // A blank reason records nothing, so it does not count as one.
+        var diagnostics = AnalyzeSource($$"""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            public extern Hash(data: Bytes): Bytes
+              because {{because}}
+              verify "vector" {
+                (Bytes.Empty) == Bytes.Empty
+              }
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingJustification);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Equal(
+            "public extern 'Hash' has an empty 'because' clause: nothing records what the domain relies on in its "
+            + "host implementation, or why that is believed. Write the reason in 'because \"…\"' (escalate to an "
+            + "error, or silence it, via trulic.json).",
+            diag.Message);
+        Assert.Equal((3, 1), (diag.Location.Line, diag.Location.Column));
+    }
+
+    [Fact]
+    public void BareInternalExternWithoutBecause_IsExemptFromTRULIC3019()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            extern Helper(data: Bytes): Bytes
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternMissingJustification);
+    }
+
     // =========================================================================
     // Happy paths
     // =========================================================================

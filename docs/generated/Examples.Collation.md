@@ -12,6 +12,8 @@
 
 Sorts names through the order supplied for this invocation.
 
+**Obligations:** Happy paths 1/1
+
 **Uses capabilities:** `Collation`
 
 **Verified behaviors:**
@@ -22,4 +24,8 @@ Sorts names through the order supplied for this invocation.
   - `(["Zed", "aron"], "sv-SE")` == ["aron", "Zed"]
 - **English differs from ordinal** _[verified]_
   - `(["Zed", "Åke"], "en")` == ["Åke", "Zed"]
+
+## Trust
+
+No trust entries.
 

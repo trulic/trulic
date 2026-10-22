@@ -97,6 +97,7 @@ ModuleDecl @1:1-38:3
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
+      Because: <null>
       ReturnTags: []
       IsPublic: true
     [3] FunctionDecl @26:1-30:2
@@ -151,6 +152,7 @@ ModuleDecl @1:1-38:3
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
+      Because: <null>
       ReturnTags: []
       IsPublic: true
     [4] FunctionDecl @34:1-38:2
@@ -201,6 +203,7 @@ ModuleDecl @1:1-38:3
       Doc: <null>
       Fulfills: []
       ForallBlocks: []
+      Because: <null>
       ReturnTags: []
       IsPublic: true
   Rationale: <null>

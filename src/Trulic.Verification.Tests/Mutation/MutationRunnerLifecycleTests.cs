@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Runtime.Verification;
 using Trulic.Verification.Internal;
@@ -169,6 +170,38 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
             // the pathological path.
             stage.Release.Set();
         }
+    }
+
+    private sealed class CancellingProver(CancellationTokenSource cancellation) : IEquivalenceProver
+    {
+        public EquivalenceAssessment Check(
+            ModuleDecl originalModule,
+            IReadOnlyList<ModuleDecl> allModules,
+            MutationVariant variant,
+            CancellationToken cancellationToken)
+        {
+            // As the SMT prover does: the solver watches a token linked to
+            // the run's, so the exception carries that other token.
+            cancellation.Cancel();
+            using var solver = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            solver.Token.ThrowIfCancellationRequested();
+            throw new InvalidOperationException("the run's token did not cancel");
+        }
+    }
+
+    [Fact]
+    public void CancelDuringTheEquivalenceCheck_ThrowsOperationCanceled()
+    {
+        // The equivalence check runs inside a parallel loop, which wraps what
+        // its body throws. A cancellation the check observes is still a
+        // cancellation to the caller, not an AggregateException.
+        var baseline = Baseline();
+        var stage = new GatedStage();
+        stage.Release.Set();
+        using var cancellation = new CancellationTokenSource();
+        using var runner = new MutationRunner(stage, equivalenceProver: new CancellingProver(cancellation));
+
+        Assert.ThrowsAny<OperationCanceledException>(() => runner.Run(baseline, cancellationToken: cancellation.Token));
     }
 
     [Fact]

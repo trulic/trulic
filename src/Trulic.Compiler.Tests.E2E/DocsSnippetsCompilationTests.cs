@@ -541,11 +541,11 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(26, ignored);
+        Assert.Equal(27, ignored);
         Assert.Equal(5, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(18, checkedOnly);
-        Assert.Equal(49, unexecuted.Count);
+        Assert.Equal(50, unexecuted.Count);
     }
 
     /// <summary>

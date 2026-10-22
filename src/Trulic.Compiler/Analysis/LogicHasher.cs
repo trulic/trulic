@@ -354,6 +354,9 @@ public static class LogicHasher
             .Where(p => p.CanRead && p.GetIndexParameters().Length == 0)
             .Where(p => p.PropertyType != typeof(SourceLocation))
             .Where(p => p.PropertyType != typeof(DocComment))
+            // An extern's justification is prose about the host body, which
+            // the hash never sees: editing it re-proves and re-mutates nothing.
+            .Where(p => !(p.DeclaringType == typeof(FunctionDecl) && p.Name == nameof(FunctionDecl.Because)))
             .OrderBy(p => p.Name, StringComparer.Ordinal);
 
     // ---------------------------------------------------------------------

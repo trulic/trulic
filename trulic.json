@@ -6,7 +6,7 @@
     "TRULIC9001": "error"
   },
   "docs": {
-    "formats": ["markdown", "json"]
+    "formats": ["markdown", "json", "html"]
   },
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"

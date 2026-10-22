@@ -1,0 +1,35 @@
+# Module: Examples.TrustEntries
+
+## Rationale
+
+> A trust entry (#1047) the examples can show without weakening a claim.
+> The examples corpus documents no refused or sampled claim, and builds
+> without the stdlib externs, so those kinds show elsewhere: the accepted
+> survivors in the policy modules, and the stdlib externs in the HTML
+> page's extern justifications.
+
+## Functions
+
+### `contextual IsPastDeadline(deadline: Instant): Boolean`
+
+Whether a moment is past a deadline. The first block leaves `Moment` to
+the canonical default the verification run supplies, which the module's
+Trust section names; the second states it.
+
+**Obligations:** Happy paths 1/1
+
+**Uses capabilities:** `Moment`
+
+**Verified behaviors:**
+
+- **against the run's clock** _[verified]_
+  - `"2000-01-01T00:00:00Z"` == true
+- **the deadline itself is not past** _[verified]_
+  - `("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z")` == false
+
+## Trust
+
+| Kind | Declaration | Rests on | Reason |
+|------|-------------|----------|--------|
+| contextual default | `IsPastDeadline` | `against the run's clock` | a row observes the canonical Moment default |
+

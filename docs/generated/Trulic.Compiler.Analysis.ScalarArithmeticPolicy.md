@@ -39,6 +39,8 @@ statement that no value of any type is denoted, not "unknown".
 The width of a numeric scalar name, and the single owner of which names
 are numbers.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **numeric widths** _[verified]_
@@ -54,6 +56,8 @@ are numbers.
 
 Whether the name is one of the numeric scalars.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **numeric names** _[verified]_
@@ -68,6 +72,8 @@ Whether the name is one of the numeric scalars.
 
 Whether a value of one width fits a slot of another: at or above its own
 width. A name that is not a number widens to nothing.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -96,6 +102,8 @@ Whether a value of one governed scalar fills a slot declared as another
 above its width. The caller asks whether the pair is governed first, so
 false here for an ungoverned pair is not a refusal.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **slot fit** _[verified]_
@@ -120,6 +128,8 @@ time and a value out of the slot's range fails as an overflow does
 (section 3.11). A Decimal payload never narrows, because the conversion
 would drop its fraction.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **payload fit** _[verified]_
@@ -140,6 +150,8 @@ would drop its fraction.
 The operators that ask for an ordering, so the arithmetic tables, the
 analyzers that read them and the row rule ask one set (#908).
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **ordering operators** _[verified]_
@@ -159,6 +171,8 @@ denotes a Decimal whatever the operands (section 4.8). A sum, difference
 or product over a Decimal is a Decimal, and otherwise takes the left
 operand's name.
 
+**Obligations:** Happy paths 2/2
+
 **Verified behaviors:**
 
 - **numeric arithmetic** _[verified]_
@@ -177,6 +191,8 @@ operand's name.
 
 The type a sum, difference or product over two numbers denotes.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **sum result** _[verified]_
@@ -188,6 +204,8 @@ The type a sum, difference or product over two numbers denotes.
 
 Boolean for an ordering, refused for every other operator.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **ordering result** _[verified]_
@@ -198,6 +216,8 @@ Boolean for an ordering, refused for every other operator.
 
 What an operator over two Strings denotes: + concatenates and ordering is
 by code point (section 3.1.2, ADR-0032). There is no String - String.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -214,6 +234,8 @@ Whether two values of the name order against each other on the timeline.
 Instant and Duration do, and so do two values of ONE civil name
 (ADR-0029). CalendarDuration does not: one month and thirty days agree on
 no date (#798).
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -234,6 +256,8 @@ subtract to a Duration, a Duration scales by a whole number on either
 side, and two values of one timeline name order. Everything else with a
 temporal operand is refused: Duration + Instant has no meaning, and
 Duration / Integer would round with no rounding mode named.
+
+**Obligations:** Happy paths 5/5
 
 **Verified behaviors:**
 
@@ -267,6 +291,8 @@ Duration / Integer would round with no rounding mode named.
 A Duration scaled by a whole number is a Duration. A Decimal factor would
 round, and the language names no rounding mode there.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **duration factor** _[verified]_
@@ -275,4 +301,8 @@ round, and the language names no rounding mode there.
   - `"Int64"` == ArithmeticResult.Denotes("Duration")
   - `"Decimal"` == ArithmeticResult.Refused
   - `"Duration"` == ArithmeticResult.Refused
+
+## Trust
+
+No trust entries.
 

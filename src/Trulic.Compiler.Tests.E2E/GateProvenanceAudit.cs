@@ -808,13 +808,6 @@ internal static class GateProvenanceAudit
                 "the snippets come from every Markdown file under docs/, and each flagged set is "
                 + "asserted against that population as an exact set rather than by containment",
                 Owner.Filling("docs/ and README.md")),
-            ["DocumentationGenerationTests"] = new(
-                Derived, "AllExamples_EmitJson_WithoutAnalysisErrors",
-                "the population is every module under examples/ and stdlib/, read from those "
-                + "directories and analysed as one set rather than named file by file. A "
-                + "directory that went missing fails loudly; one that went empty would not, "
-                + "which is a vacuity the read does not guard",
-                Owner.Filling("examples/ and stdlib/")),
             ["DurationEmitRuleTests"] = new(
                 Unowned, "TheBoundaryParser_AcceptsExactlyWhatTheLiteralRuleAccepts",
                 "the claim is that the parser accepts EXACTLY what the rule accepts, taken over "

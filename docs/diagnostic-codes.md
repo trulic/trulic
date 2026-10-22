@@ -205,6 +205,7 @@
 | TRULIC3016 | ProofRefusedDefectReachable |
 | TRULIC3017 | IndistinguishableMutationVariant |
 | TRULIC3018 | ProofAssumptionEvidence |
+| TRULIC3019 | ExternMissingJustification |
 
 ## 4xxx — Configuration (trulic.json)
 

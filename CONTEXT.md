@@ -77,8 +77,12 @@ A predicate that declares an invariant on a type, shape field set, or transition
 _Avoid_: validate, assert, guard, predicate.
 
 **`because`**:
-A string-literal clause attached to a `check` or transition that records the *why* in source. Optional but strongly preferred for compliance-bearing constraints.
+A string-literal clause attached to a `check`, a transition or an extern that records the *why* in source. Optional but strongly preferred for compliance-bearing constraints; a `public extern` without one warns (an **extern justification**).
 _Avoid_: comment, annotation, note.
+
+**Extern justification**:
+The `because "…"` clause of an extern (#1046): what the domain relies on in the host implementation, and why that is believed. Verify vectors check the implementation only on the inputs they name, so this is the trust the rest of the domain rests on. It is not logic: it moves no Logic Hash. A `public extern` without one is `TRULIC3019`, a warning `trulic.json` can raise or silence.
+_Avoid_: extern comment, extern docs.
 
 **Rationale block**:
 A free-text block at the module level that captures high-level business context. Surfaced in generated docs and in the `<remarks>` of the module's emitted functions class.
@@ -112,6 +116,10 @@ _Avoid_: test, spec, unit test.
 **Verification obligation**:
 A *rule* (not a syntactic construct) requiring every public function to carry: (a) at least `1 + floor((TCC - 1) / 4)` happy-path verifications, and (b) at least one verification per declared rejection kind. Unmet obligations fail the build — the rule; `docs/language-reference.md` §6.6.1 says what the toolchain reports today.
 _Avoid_: coverage requirement, test obligation.
+
+**Obligation map**:
+The per-function line that states how far its verification obligation is met (#204): `Happy paths 1/1 · Rejections 2/3 (missing: TooLarge)`. The docs pages, `docs.json` and a CodeLens above each function show the same count, which is the one the obligation diagnostics judge.
+_Avoid_: coverage report, coverage percentage.
 
 **TCC** (Trulic Cyclomatic Complexity):
 The complexity metric computed from the Trulic AST/IR (ignoring binding/guards), used to scale the number of required happy-path verifications.
@@ -240,10 +248,10 @@ A place a verification result reaches a person. There are three: the LSP at edit
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`trulic compile`**:
-The build (#922): the one CLI command that analyzes the whole system, executes every verification through the verification runtime, renders the docs into `docs/generated`, writes the reports `--report` asks for, and runs the mutation step. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `verify.failOn` in `trulic.json` replaces that set (`[]` is the empty set). A state that occurs outside the failing set is named beside the verdict, so a green line never stands alone over a red row. A failed claim still renders, with its badge, before the build exits 1 (#939). `trulic compile fix` applies the automatic fixes and the formatter. Replaces v0.1's `compile run` and the `compile check`, `verify`, `docs`, `emit`, `format` and `mutate` commands.
+The build (#922): the one CLI command that analyzes the whole system, executes every verification through the verification runtime, renders the docs into `docs/generated`, writes the reports `--report` asks for, and runs the mutation step. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `verify.failOn` in `trulic.json` replaces that set (`[]` is the empty set; `sampled` may join it). A state that occurs outside the failing set is named beside the verdict, so a green line never stands alone over a red row. A failed claim still renders, with its badge, before the build exits 1 (#939). `trulic compile fix` applies the automatic fixes and the formatter. Replaces v0.1's `compile run` and the `compile check`, `verify`, `docs`, `emit`, `format` and `mutate` commands.
 
 **Gate command**:
-A CLI command a pipeline gates on, so its exit code must report what the run measured: `trulic compile` and `trulic compile fix --check`. A system that holds no `.trulic` file is the config error `TRULIC4014` for every command, because a renamed or emptied tree would otherwise read as a pass. `trulic compile fix` without `--check` is not a gate command — it rewrites the sources rather than giving a verdict.
+A CLI command a pipeline gates on, so its exit code must report what the run measured: `trulic compile` and `trulic compile fix --check`. A system that holds no `.trulic` file is the config error `TRULIC4014` for every command, because a renamed or emptied tree would otherwise read as a pass. `trulic compile fix` without `--check` is not a gate command — it rewrites the sources rather than giving a verdict. This repository's CI runs both in one required job, `trulic`: `trulic compile fix --check`, a cold `trulic compile`, then a check that `docs/generated` matches what that build rendered; `release.yml` runs it before it drafts a release and attaches the rendered `index.html` as `trulic-docs-<tag>.html`.
 _Avoid_: check command, CI command.
 
 **Measurement loss**:
@@ -271,7 +279,11 @@ The last measured mutation result of each declaration, which every build that ru
 _Avoid_: mutation cache (that is the variant outcome cache).
 
 **Docs render**:
-The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default, JSON on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
+The documentation of the whole system, which every `trulic compile` writes into `docs/generated` under the root in the formats `docs.formats` names (Markdown by default; JSON and the single HTML page, `index.html`, on request). The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
+
+**Trust report**:
+What a module's claims rest on, which every docs render lists per module and the HTML page lists for the whole system (#1047). Five kinds: an **extern reached** with its extern justification, a `forall` claim **refused**, a claim only **sampled**, a verify block that observes a **contextual default** capability, and an **accepted survivor**. A module with none says "No trust entries".
+_Avoid_: risk list, assumptions (a proof's assumptions, `TRULIC3018`, are a different thing).
 
 **System**:
 Everything one root `trulic.json` holds (#922): the folder of the first `trulic.json` at or above the folder a command runs in (the search stops at a folder that holds `.git`), and every `.trulic` file under it except files in `bin/`, `obj/`, `.git/` and `node_modules/` and the files its `exclude` globs match. Every CLI command acts on one whole system (a system with no source is `TRULIC4014`), the source generator compiles the system's files in each project, and the language server opens the system of its folder. An `exclude` glob that matches no file is `TRULIC4010`; a second `trulic.json` below the root is `TRULIC4013` unless an `exclude` glob matches it, which makes that folder a system of its own. `.gitignore` is not read.

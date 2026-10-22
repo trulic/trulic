@@ -467,7 +467,7 @@ jobs:
         # fault, and only a dispatch of main may publish. An ordinary push fails
         # if main advanced after the selected commit. Commits only if the
         # badge/table changed. `[skip ci]` keeps the other
-        # push-to-main workflows (tests, docs-drift, extension) from firing on it.
+        # push-to-main workflows (tests, extension) from firing on it.
         run: |
           if git diff --quiet -- README.md; then
             echo "Mutation badge/table unchanged; nothing to commit."

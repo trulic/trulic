@@ -64,7 +64,7 @@ public class StdlibVectorsTests
     [Theory]
     [InlineData("Security.trulic")]
     [InlineData("Encoding.trulic")]
-    public void StdlibModule_VectorsExecuteAndPass_AndIsTRULIC3014Clean(string trulicName)
+    public void StdlibModule_VectorsExecuteAndPass_AndIsTRULIC3014And3019Clean(string trulicName)
     {
         var run = RunModule();
         var module = Of(trulicName);
@@ -77,6 +77,8 @@ public class StdlibVectorsTests
 
         // Every public extern carries vectors → no missing-vectors warning.
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternMissingTestVectors);
+        // Every public extern states its justification (#1046).
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ExternMissingJustification);
 
         // Vectors actually executed for THIS module, and none failed or went
         // unverified.

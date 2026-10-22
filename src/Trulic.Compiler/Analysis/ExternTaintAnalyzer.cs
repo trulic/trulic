@@ -55,6 +55,49 @@ public sealed class ExternTaintAnalyzer
         _reachedExtern.TryGetValue(fqn, out var ext) && !_graph.IsExtern(fqn) ? ext : null;
 
     /// <summary>
+    /// Every <c>extern</c> FQN reachable from <paramref name="fqn"/> over body
+    /// edges, in ordinal order: all the host implementations its result rests
+    /// on (#1047). Empty when the function reaches none, and for an extern.
+    /// </summary>
+    public IReadOnlyList<string> ReachedExterns(string fqn)
+    {
+        if (!ReachesExtern(fqn)) return [];
+        var seen = new HashSet<string>(StringComparer.Ordinal) { fqn };
+        var stack = new Stack<string>();
+        stack.Push(fqn);
+        var externs = new List<string>();
+        while (stack.Count > 0)
+        {
+            if (!_graph.BodyEdges.TryGetValue(stack.Pop(), out var callees)) continue;
+            foreach (var callee in callees)
+            {
+                if (!seen.Add(callee)) continue;
+                if (_graph.IsExtern(callee)) externs.Add(callee);
+                else stack.Push(callee);
+            }
+        }
+        externs.Sort(StringComparer.Ordinal);
+        return externs;
+    }
+
+    /// <summary>
+    /// The <c>because "…"</c> text of the extern <paramref name="externFqn"/>, or
+    /// <c>null</c> when it declares none (#1046). A blank one states no reason
+    /// (TRULIC3019), so it is none too.
+    /// </summary>
+    public string? JustificationOf(string externFqn) =>
+        _graph.ExternJustifications.TryGetValue(externFqn, out var because) && !string.IsNullOrWhiteSpace(because)
+            ? because
+            : null;
+
+    /// <summary>
+    /// The clause the ExternTaint messages add after the extern's name: the
+    /// quoted justification, or nothing when the extern declares none.
+    /// </summary>
+    public string TrustedBecause(string externFqn) =>
+        JustificationOf(externFqn) is { } because ? $" (trusted because \"{because}\")" : "";
+
+    /// <summary>
     /// Resolve a written call target (its qualifier path and short name, as
     /// produced by the call-graph extractor) against the caller's module and
     /// report whether the callee is — or transitively reaches — an extern, and

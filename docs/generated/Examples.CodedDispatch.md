@@ -12,6 +12,8 @@
 
 Whether a code belongs to the internal Swedish dispatch channel.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **accepts the complete marker** _[verified]_
@@ -23,6 +25,8 @@ Whether a code belongs to the internal Swedish dispatch channel.
 
 The two-code-point country field at the start of a dispatch code.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **reads a fixed-width field** _[verified]_
@@ -31,6 +35,8 @@ The two-code-point country field at the start of a dispatch code.
 ### `pure FinalTag(tags: List<String>): Option<String>`
 
 The final tag, when the route has any tags.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -43,6 +49,8 @@ The final tag, when the route has any tags.
 
 The first occurrence of each tag, in the author's order.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **keeps the first occurrence** _[verified]_
@@ -51,6 +59,8 @@ The first occurrence of each tag, in the author's order.
 ### `pure AllTags(batches: List<List<String>>): List<String>`
 
 All tags from ordered batches, with one list level removed.
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -61,10 +71,16 @@ All tags from ordered batches, with one list level removed.
 
 Routing overrides without one destination.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **removes a destination immutably** _[verified]_
   - `(Map<String, Integer> { "SE": 1, "US": 2 }, "SE")` == Map<String, Integer> { "US": 2 }
 - **an absent destination is total** _[verified]_
   - `(Map<String, Integer> { "SE": 1 }, "NO")` == Map<String, Integer> { "SE": 1 }
+
+## Trust
+
+No trust entries.
 

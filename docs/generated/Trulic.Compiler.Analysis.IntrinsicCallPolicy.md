@@ -124,6 +124,8 @@ for a `Map`.
 
 ### `pure Lookup(name: String): SignatureLookup`
 
+**Obligations:** Happy paths 3/3
+
 **Verified behaviors:**
 
 - **all intrinsic contracts** _[verified]_
@@ -139,6 +141,8 @@ for a `Map`.
   - `"sort"` == SignatureLookup.Unknown
 
 ### `pure CollectionOperationOf(name: String): CollectionOperationLookup`
+
+**Obligations:** Happy paths 7/7
 
 **Verified behaviors:**
 
@@ -173,6 +177,8 @@ for a `Map`.
 
 Whether this call shape is the contextual linguistic sort overload.
 
+**Obligations:** Happy paths 1/1
+
 **Verified behaviors:**
 
 - **only the collated sort form** _[verified]_
@@ -185,6 +191,8 @@ Whether this call shape is the contextual linguistic sort overload.
 The argument types an intrinsic takes, keyed by the receiver kind and the
 member: every member that takes an argument and no callback. A member a
 kind does not carry, or one whose argument is a callback, is Unknown.
+
+**Obligations:** Happy paths 2/2
 
 **Verified behaviors:**
 
@@ -224,6 +232,8 @@ The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
 
+**Obligations:** Happy paths 5/5
+
 **Verified behaviors:**
 
 - **every result the keyed rows state** _[verified]_
@@ -240,4 +250,8 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `("Duration", "add")` == ResultLookup.Found(ResultContract.Exact("Duration"))
   - `("Map", "contains")` == ResultLookup.Unknown
   - `("String", "get")` == ResultLookup.Unknown
+
+## Trust
+
+No trust entries.
 

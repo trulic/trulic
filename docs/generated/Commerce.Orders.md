@@ -59,16 +59,15 @@ Status: OrderStatus.Draft
 
 ```mermaid
 stateDiagram-v2
-    state Draft
-    state Paid
-    state Shipped
-    state Cancelled
+    Draft
+    Paid
+    Shipped
+    Cancelled
     Draft --> Paid : Pay
     Paid --> Shipped : Ship
     Draft --> Cancelled : Cancel
     Paid --> Cancelled : Cancel
     Shipped --> Draft : [forbidden] A shipped order cannot return to draft
-    linkStyle 4 stroke:red,stroke-dasharray: 5 5
 ```
 
 **Verified transitions:**
@@ -81,6 +80,8 @@ stateDiagram-v2
 ## Functions
 
 ### `pure AmountDue(order: Order, discount: Decimal): Money`
+
+**Obligations:** Happy paths 1/1
 
 **Verified behaviors:**
 
@@ -95,6 +96,8 @@ stateDiagram-v2
 
 ### `contextual IsOverdue(order: Order): Boolean`
 
+**Obligations:** Happy paths 1/1
+
 **Uses capabilities:** `Moment`
 
 **Verified behaviors:**
@@ -104,4 +107,8 @@ stateDiagram-v2
   - `(Order.Draft, moment: "2026-03-01T00:00:00Z")` == false
   - `(Order.Draft, moment: "2026-02-01T00:00:00Z")` == false
   - `(Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z")` == false
+
+## Trust
+
+No trust entries.
 

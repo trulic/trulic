@@ -11,7 +11,9 @@ namespace Trulic.Cli.Commands;
 /// (#342). It writes a host <c>.csproj</c> referencing
 /// <c>Trulic.SourceGenerator</c> (which flows <c>Trulic.Runtime</c> to the
 /// generated code), a local tool manifest pinning the <c>trulic</c> CLI, the
-/// root <c>trulic.json</c>, a starter domain module and a <c>.gitignore</c>.
+/// root <c>trulic.json</c> (the schema link alone, so every setting keeps its
+/// default), a starter domain module and a <c>.gitignore</c> that leaves out the
+/// rendered <c>docs/generated</c>.
 /// After <c>init</c>, <c>dotnet tool restore &amp;&amp; dotnet build</c> emits the
 /// domain code with no manual wiring, and <c>dotnet trulic compile</c> verifies
 /// it and renders its docs. <c>--no-csproj</c> adds Trulic to an existing
@@ -91,35 +93,33 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     // -------------------------------------------------------------------------
 
     private static string StarterModule() =>
-        // 2-space indent to match the starter trulic.json's Spaces2 setting.
+        // In the default format (Spaces4), which the starter trulic.json keeps.
         """
         module Sample.Domain
 
         rationale {
-          Starter module scaffolded by trulic init. Replace the type and
-          function below with your own domain rules, then run:
-          dotnet trulic compile
+            Starter module scaffolded by trulic init. Replace the type and
+            function below with your own domain rules, then run:
+            dotnet trulic compile
         }
 
         type Quantity: Integer
 
         pure Double(n: Quantity): Quantity
-          verify "doubling three yields six" {
-            (3) == 6
-          }
+            verify "doubling three yields six" {
+                (3) == 6
+            }
         {
-          return n * 2;
+            return n * 2;
         }
 
         """;
 
+    // The schema link alone: every setting keeps its default.
     private static string StarterConfig() =>
         """
         {
-          "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json",
-          "formatting": {
-            "indentStyle": "Spaces2"
-          }
+          "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json"
         }
 
         """;
@@ -170,13 +170,14 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     private static void EnsureGitignore(string targetDir, List<string> created, List<string> skipped)
     {
         var path = Path.Combine(targetDir, ".gitignore");
-        var trulicEntries = new[] { "bin/", "obj/", ".trulic/" };
+        // docs/generated is rendered by every build, so it is not source.
+        var trulicEntries = new[] { "bin/", "obj/", ".trulic/", "docs/generated/" };
 
         if (!File.Exists(path))
         {
             File.WriteAllText(
                 path,
-                "# Build output\nbin/\nobj/\n\n# Trulic proof cache\n.trulic/\n",
+                "# Build output\nbin/\nobj/\n\n# Trulic proof cache\n.trulic/\n\n# Docs trulic compile renders\ndocs/generated/\n",
                 new UTF8Encoding(false));
             created.Add(".gitignore");
             return;

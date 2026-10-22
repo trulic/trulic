@@ -54,6 +54,84 @@ public class ExternTaintDischargeTests
     }
 
     [Fact]
+    public void TheTaintDiagnostic_QuotesTheExternsJustification()
+    {
+        var output = Run("""
+            extern module Lib.Crypto impl "Crypto.impl.cs"
+            public extern Hash(data: Bytes): Bytes
+              because "the BCL digest is deterministic"
+            """, """
+            module App.Core
+            import Lib.Crypto
+            pure Digest(d: Bytes): Bytes
+              verify "round trips through hash" forall (d) {
+                (d) == d
+              }
+            {
+              return Hash(d);
+            }
+            """);
+
+        var diag = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofTaintedByExtern);
+        Assert.Equal(
+            "Forall claim 'round trips through hash' on `App.Core.Digest` cannot be proven: call to `Hash` "
+            + "transitively reaches extern `Lib.Crypto.Hash` (trusted because \"the BCL digest is deterministic\"), "
+            + "whose body the SMT encoder cannot see through; use `verify` rows (they execute against the bundled "
+            + "implementation)",
+            diag.Message);
+    }
+
+    [Fact]
+    public void TheTaintDiagnostic_WithoutAJustification_NamesTheExternAlone()
+    {
+        var output = Run(CryptoLib, """
+            module App.Core
+            import Lib.Crypto
+            pure Digest(d: Bytes): Bytes
+              verify "round trips through hash" forall (d) {
+                (d) == d
+              }
+            {
+              return Hash(d);
+            }
+            """);
+
+        var diag = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofTaintedByExtern);
+        Assert.Equal(
+            "Forall claim 'round trips through hash' on `App.Core.Digest` cannot be proven: call to `Hash` "
+            + "transitively reaches extern `Lib.Crypto.Hash`, whose body the SMT encoder cannot see through; "
+            + "use `verify` rows (they execute against the bundled implementation)",
+            diag.Message);
+    }
+
+    [Theory]
+    [InlineData("\"\"")]
+    [InlineData("\"   \"")]
+    public void TheTaintDiagnostic_WithABlankJustification_NamesTheExternAlone(string because)
+    {
+        // A blank `because` states no reason (TRULIC3019), so the message
+        // quotes none.
+        var output = Run(CryptoLib + "\n  because " + because, """
+            module App.Core
+            import Lib.Crypto
+            pure Digest(d: Bytes): Bytes
+              verify "round trips through hash" forall (d) {
+                (d) == d
+              }
+            {
+              return Hash(d);
+            }
+            """);
+
+        var diag = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofTaintedByExtern);
+        Assert.Equal(
+            "Forall claim 'round trips through hash' on `App.Core.Digest` cannot be proven: call to `Hash` "
+            + "transitively reaches extern `Lib.Crypto.Hash`, whose body the SMT encoder cannot see through; "
+            + "use `verify` rows (they execute against the bundled implementation)",
+            diag.Message);
+    }
+
+    [Fact]
     public void ProofCallingImportedPureFunction_IsNotExternTainted()
     {
         // The control: reaching an imported *pure* helper must not taint —

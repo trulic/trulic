@@ -1,0 +1,44 @@
+ 1 | module Examples.TrustEntries
+   | "module"→keyword.declaration.module.trulic  "Examples.TrustEntries"→entity.name.namespace.trulic
+ 3 | rationale {
+   | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
+ 4 |   A trust entry (#1047) the examples can show without weakening a claim.
+   | "  A trust entry (#1047) the examples can show without weakening a claim."→string.unquoted.rationale.trulic
+ 5 |   The examples corpus documents no refused or sampled claim, and builds
+   | "  The examples corpus documents no refused or sampled claim, and builds"→string.unquoted.rationale.trulic
+ 6 |   without the stdlib externs, so those kinds show elsewhere: the accepted
+   | "  without the stdlib externs, so those kinds show elsewhere: the accepted"→string.unquoted.rationale.trulic
+ 7 |   survivors in the policy modules, and the stdlib externs in the HTML
+   | "  survivors in the policy modules, and the stdlib externs in the HTML"→string.unquoted.rationale.trulic
+ 8 |   page's extern justifications.
+   | "  page's extern justifications."→string.unquoted.rationale.trulic
+ 9 | }
+   | "}"→punctuation.section.block.end.trulic
+11 | /// Whether a moment is past a deadline. The first block leaves `Moment` to
+   | "/// Whether a moment is past a deadline. The first block leaves `Moment` to"→comment.line.documentation.trulic
+12 | /// the canonical default the verification run supplies, which the module's
+   | "/// the canonical default the verification run supplies, which the module's"→comment.line.documentation.trulic
+13 | /// Trust section names; the second states it.
+   | "/// Trust section names; the second states it."→comment.line.documentation.trulic
+14 | contextual IsPastDeadline(deadline: Instant): Boolean
+   | "contextual"→storage.type.function.trulic  "IsPastDeadline"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "deadline"→variable.parameter.trulic  ": "→meta.function.contextual.trulic  "Instant"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Boolean"→support.type.primitive.trulic
+15 |   using [Moment]
+   | "using"→keyword.other.trulic  " ["→-  "Moment"→variable.language.capability.trulic  "]"→-
+16 |   verify "against the run's clock" {
+   | "verify"→keyword.declaration.verify.trulic  "\"against the run's clock\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+17 |     ("2000-01-01T00:00:00Z") == true
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2000-01-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "true"→constant.language.boolean.trulic
+18 |   }
+   | "}"→punctuation.section.block.end.trulic
+19 |   verify "the deadline itself is not past" {
+   | "verify"→keyword.declaration.verify.trulic  "\"the deadline itself is not past\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+20 |     ("2026-03-01T00:00:00Z", moment: "2026-03-01T00:00:00Z") == false
+   | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", moment"→meta.verify.attached.trulic  ":"→punctuation.separator.keyvalue.trulic  "\""→punctuation.definition.string.begin.trulic  "2026-03-01T00:00:00Z"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "false"→constant.language.boolean.trulic
+21 |   }
+   | "}"→punctuation.section.block.end.trulic
+22 | {
+   | "{"→-
+23 |   return Moment > deadline;
+   | "return"→keyword.control.trulic  "Moment"→variable.language.capability.trulic  ">"→keyword.operator.comparison.trulic  " deadline"→-  ";"→punctuation.terminator.statement.trulic
+24 | }
+   | "}"→-
