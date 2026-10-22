@@ -2411,6 +2411,10 @@ public static partial class ExpressionEmitter
     {
         public static readonly CollectionTypes None = new(null, null, null, false);
 
+        /// <summary>The element the host enumerates: none for a string, whose
+        /// host elements are <c>char</c>s rather than Trulic's code points.</summary>
+        public string? HostElement => Text ? null : Element;
+
         public static CollectionTypes Of(Analysis.BoundType? type)
         {
             if (type is null || _typeAnalysis?.ResolveBaseType(type)?.Base is not { } resolved)
@@ -4568,8 +4572,8 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.ResultElement ?? types.Receiver.Element),
-            "last" => EmitOptionWrapped(value, "Last", types.ResultElement ?? types.Receiver.Element),
+            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.ResultElement ?? types.Receiver.HostElement),
+            "last" => EmitOptionWrapped(value, "Last", types.ResultElement ?? types.Receiver.HostElement),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
             "flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
@@ -4692,12 +4696,15 @@ public static partial class ExpressionEmitter
     private static string LambdaParameter(LambdaExpr lambda, string? name = null)
     {
         var spelled = name ?? CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter);
-        return _typeAnalysis is { } analysis
-               && analysis.Typed.TryGetLambdaParameter(lambda, out var type)
-               && type is not null
-            ? $"{CommonEmitter.ResolveType(type)} {spelled}"
-            : spelled;
+        return LambdaParameterType(lambda) is { } type ? $"{type} {spelled}" : spelled;
     }
+
+    private static string? LambdaParameterType(LambdaExpr lambda) =>
+        _typeAnalysis is { } analysis
+        && analysis.Typed.TryGetLambdaParameter(lambda, out var type)
+        && type is not null
+            ? CommonEmitter.ResolveType(type)
+            : null;
 
     /// <summary>
     /// The element the binder gives a constant callback no slot reaches
@@ -5026,7 +5033,10 @@ public static partial class ExpressionEmitter
         // The step's result is the accumulator, so a whole rounded result of
         // it takes the accumulator's width (#749).
         var body = stepWidth is null ? EmitBody() : EmitAtIntegerWidth(stepWidth, inner.Body, EmitBody);
-        return $"({LambdaParameter(lambda, outerParam)}, {LambdaParameter(inner, innerParam)}) => {body}";
+        // C# takes the parameters of one lambda all typed or all bare.
+        return LambdaParameterType(lambda) is not null && LambdaParameterType(inner) is not null
+            ? $"({LambdaParameter(lambda, outerParam)}, {LambdaParameter(inner, innerParam)}) => {body}"
+            : $"({outerParam}, {innerParam}) => {body}";
     }
 
     /// <summary>
