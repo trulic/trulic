@@ -1,5 +1,5 @@
 {
-  "version": "0.25",
+  "version": "0.26",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -875,6 +875,202 @@
               ]
             }
           ]
+        },
+        {
+          "name": "FailureReason",
+          "docs": "Why a deletion attempt failed.",
+          "variants": [
+            {
+              "name": "Transient"
+            },
+            {
+              "name": "Permanent"
+            }
+          ]
+        },
+        {
+          "name": "DeletionStatus",
+          "docs": "Where the deletion of a stored record stands. The host keeps the status\ncolumn; the union decides where an attempt goes next. The arrows of one\ntransition are read top down, and a listed state whose guards all fail\ntakes `otherwise`, so `NotAllowed` is only for a state a transition does\nnot list.",
+          "variants": [
+            {
+              "name": "NotAttempted"
+            },
+            {
+              "name": "DeletionCandidate"
+            },
+            {
+              "name": "Deleted"
+            },
+            {
+              "name": "Failed"
+            },
+            {
+              "name": "NeedsManualDeletion"
+            }
+          ],
+          "transitionGraph": {
+            "startStates": [
+              "NotAttempted"
+            ],
+            "finalStates": [
+              "Deleted",
+              "NeedsManualDeletion"
+            ],
+            "transitions": [
+              {
+                "from": "NotAttempted",
+                "to": "DeletionCandidate",
+                "name": "MarkForReview"
+              },
+              {
+                "from": "DeletionCandidate",
+                "to": "Deleted",
+                "name": "Succeed"
+              },
+              {
+                "from": "DeletionCandidate",
+                "to": "NeedsManualDeletion",
+                "name": "Fail",
+                "when": "reason == Permanent || attempts >= 3"
+              },
+              {
+                "from": "DeletionCandidate",
+                "to": "Failed",
+                "name": "Fail"
+              },
+              {
+                "from": "Failed",
+                "to": "DeletionCandidate",
+                "name": "Retry",
+                "when": "attempts < 3"
+              }
+            ],
+            "otherwise": [
+              {
+                "from": "Failed",
+                "name": "Retry",
+                "rejects": "DeletionError.GaveUp"
+              }
+            ],
+            "never": [
+              {
+                "from": "Deleted",
+                "to": "Failed",
+                "ever": true,
+                "reason": "a late failure never undoes a deletion"
+              }
+            ],
+            "verifications": [
+              {
+                "name": "review",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "MarkForReview(NotAttempted)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "DeletionCandidate"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Succeed(DeletionCandidate)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "Deleted"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Succeed(NotAttempted)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "failures",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Fail(DeletionCandidate, FailureReason.Permanent, 1)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "NeedsManualDeletion"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Fail(DeletionCandidate, FailureReason.Transient, 3)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "NeedsManualDeletion"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Fail(DeletionCandidate, FailureReason.Transient, 2)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "Failed"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Fail(Deleted, FailureReason.Transient, 1)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "retries",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Retry(Failed, 2)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "DeletionCandidate"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Retry(Failed, 3)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "DeletionError.GaveUp"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Retry(DeletionCandidate, 1)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       ],
       "enums": [
@@ -959,6 +1155,15 @@
           "variants": [
             {
               "name": "DivideByZero"
+            }
+          ]
+        },
+        {
+          "name": "DeletionError",
+          "docs": "The rejection of a retry that has run out of attempts.",
+          "variants": [
+            {
+              "name": "GaveUp"
             }
           ]
         }
@@ -1267,6 +1472,20 @@
                 "name": "lifecycle transitions",
                 "status": "verified",
                 "assertions": [
+                  {
+                    "inputs": [
+                      "Confirm(Order.Draft)"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Confirmed"
+                        }
+                      ]
+                    }
+                  },
                   {
                     "inputs": [
                       "Pay(Order.Confirmed, 20.00)"

@@ -376,7 +376,7 @@ describe("P4 — operators inside every body that holds an expression", () => {
       ].join("\n"),
     );
     expect(scopeOf(all, "when")).toBe("keyword.declaration.trulic");
-    expect(scopeOf(all, "otherwise")).toBe("keyword.control.otherwise.trulic");
+    expect(scopeOf(all, "otherwise")).toBe("storage.modifier.otherwise.trulic");
     expect(scopeOf(all, "rejects")).toBe("keyword.control.trulic");
     expect(scopeOf(all, "Fail")).toBe("entity.name.function.transition.trulic");
   });

@@ -133,6 +133,13 @@ internal static class MutationRewriter
         for (var e = 0; e < transitions.Entries.Count; e++)
         {
             var entry = transitions.Entries[e];
+            if (ReferenceEquals(entry, target))
+            {
+                // An arrow reorder (#744) replaces the whole entry.
+                var reordered = CopyPrefix(transitions.Entries, transitions.Entries.Count);
+                reordered[e] = (TransitionEntry)replacement;
+                return transitions with { Entries = reordered };
+            }
             if (entry.OtherwiseRejects is { } otherwise)
             {
                 var payload = Replace(otherwise, target, replacement);
@@ -160,6 +167,8 @@ internal static class MutationRewriter
     private static TransitionArrow ReplaceInArrow(
         TransitionArrow arrow, AstNode target, AstNode replacement)
     {
+        // A dropped guard (#744) replaces the whole arrow.
+        if (ReferenceEquals(arrow, target)) return (TransitionArrow)replacement;
         var guard = arrow.Guard is { } writtenGuard
             ? Replace(writtenGuard, target, replacement)
             : null;

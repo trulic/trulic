@@ -762,6 +762,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one union machine, run through its entries and its verify rows, with one wrong "
                 + "row as the control"),
+            ["GuardedArrowsExecutionTests"] = new(
+                NoClaim, "",
+                "one guarded union machine and one guarded field machine, run through their "
+                + "entries and verify rows, with a reordered chain as the control"),
             ["TransitionCapabilityThreadingTests"] = new(
                 StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
                 "the regression axes are hand-kept; the class states that a new call form "

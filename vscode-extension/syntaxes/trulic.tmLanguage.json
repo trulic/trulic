@@ -424,11 +424,11 @@
       ]
     },
     "otherwiseRejects": {
-      "comment": "`otherwise rejects E.Member` closes a guarded chain. `otherwise` is a contextual word read only before `rejects`, so it takes a control scope there (#744).",
+      "comment": "`otherwise rejects E.Member` closes a guarded chain. `otherwise` is a contextual word read only before `rejects`, not a lexer keyword, so it takes a modifier scope there, as `ever` does (#744).",
       "match": "\\b(otherwise)\\s+(rejects)\\b",
       "captures": {
         "1": {
-          "name": "keyword.control.otherwise.trulic"
+          "name": "storage.modifier.otherwise.trulic"
         },
         "2": {
           "name": "keyword.control.trulic"
