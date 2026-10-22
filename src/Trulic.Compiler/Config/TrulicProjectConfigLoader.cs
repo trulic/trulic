@@ -70,9 +70,11 @@ public static class TrulicProjectConfigLoader
             if (File.Exists(candidate))
                 return candidate;
 
-            // Stop at git repo root so we don't accidentally pick up a
-            // trulic.json from an unrelated parent project.
-            if (Directory.Exists(Path.Combine(dir, ".git")))
+            // Stop at the top of the checkout so we don't accidentally pick up
+            // a trulic.json from an unrelated parent project. A worktree or a
+            // submodule has a .git file there in place of the folder.
+            var git = Path.Combine(dir, ".git");
+            if (Directory.Exists(git) || File.Exists(git))
                 break;
 
             dir = Path.GetDirectoryName(dir);

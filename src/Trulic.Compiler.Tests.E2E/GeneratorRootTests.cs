@@ -10,10 +10,11 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The generator's half of the root system (#922, #1186). The package props
-/// add the root <c>trulic.json</c> and every <c>**/*.trulic</c> file with the
-/// <c>TrulicDefaultItem</c> metadata; the generator drops the default items
-/// the root's source rule leaves out, keeps a file the project lists by hand,
-/// and warns (TRULIC4011) when .trulic files build with no <c>trulic.json</c>.
+/// add the root <c>trulic.json</c>, every <c>**/*.trulic</c> file and every
+/// <c>trulic.json</c> below the project folder; the generator drops every
+/// <c>.trulic</c> file the root's source rule leaves out, however it was
+/// added, and warns (TRULIC4011) when .trulic files build with no
+/// <c>trulic.json</c>.
 /// </summary>
 public class GeneratorRootTests
 {
@@ -22,19 +23,17 @@ public class GeneratorRootTests
     private static string Module(string name) =>
         $"module {name}\n\npure One(): Integer\n  verify \"one\" {{\n    () == 1\n  }}\n{{\n  return 1;\n}}\n";
 
-    private sealed record Input(string Path, string Source, bool DefaultItem = true);
+    private sealed record Input(string Path, string Source);
 
     private static (ImmutableArray<GeneratedSourceResult> Sources, ImmutableArray<Diagnostic> Diagnostics) Run(
         params Input[] inputs)
     {
         var texts = inputs.Select(i => (AdditionalText)new Text(i.Path, i.Source)).ToList();
-        var defaults = inputs.Where(i => i.DefaultItem).Select(i => i.Path).ToHashSet(StringComparer.Ordinal);
 
         var driver = CSharpGeneratorDriver.Create(
             generators: [new TrulicGenerator().AsSourceGenerator()],
             additionalTexts: texts,
-            parseOptions: new CSharpParseOptions(LanguageVersion.Latest),
-            optionsProvider: new DefaultItemOptions(defaults));
+            parseOptions: new CSharpParseOptions(LanguageVersion.Latest));
         var compilation = CSharpCompilation.Create(
             "Trulic.RootHost",
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -56,10 +55,10 @@ public class GeneratorRootTests
     ];
 
     [Fact]
-    public void A_Default_Item_The_Root_Excludes_Is_Not_Compiled()
+    public void A_File_The_Root_Excludes_Is_Not_Compiled()
     {
         var (sources, diagnostics) = Run(
-            new Input($"{Root}/trulic.json", """{ "exclude": ["fixtures/**"] }""", DefaultItem: false),
+            new Input($"{Root}/trulic.json", """{ "exclude": ["fixtures/**"] }"""),
             new Input($"{Root}/src/Kept.trulic", Module("Root.Kept")),
             new Input($"{Root}/fixtures/Dropped.trulic", Module("Root.Dropped")));
 
@@ -68,10 +67,10 @@ public class GeneratorRootTests
     }
 
     [Fact]
-    public void A_Default_Item_In_A_Build_Folder_Is_Not_Compiled()
+    public void A_File_In_A_Build_Folder_Is_Not_Compiled()
     {
         var (sources, _) = Run(
-            new Input($"{Root}/trulic.json", "{}", DefaultItem: false),
+            new Input($"{Root}/trulic.json", "{}"),
             new Input($"{Root}/src/Kept.trulic", Module("Root.Kept")),
             new Input($"{Root}/src/obj/Copied.trulic", Module("Root.Copied")));
 
@@ -79,15 +78,45 @@ public class GeneratorRootTests
     }
 
     [Fact]
-    public void A_File_The_Project_Lists_By_Hand_Is_Compiled_Even_When_Excluded()
+    public void A_File_The_Project_Lists_By_Hand_Is_Not_Compiled_When_Excluded()
     {
         // EnableDefaultTrulicItems=false: the author names the files, and the
-        // exclude list does not second-guess that choice.
-        var (sources, _) = Run(
-            new Input($"{Root}/trulic.json", """{ "exclude": ["fixtures/**"] }""", DefaultItem: false),
-            new Input($"{Root}/fixtures/Listed.trulic", Module("Root.Listed"), DefaultItem: false));
+        // root's rule still decides which are sources, as the CLI's does.
+        var (sources, diagnostics) = Run(
+            new Input($"{Root}/trulic.json", """{ "exclude": ["fixtures/**"] }"""),
+            new Input($"{Root}/fixtures/Listed.trulic", Module("Root.Listed")),
+            new Input($"{Root}/src/Kept.trulic", Module("Root.Kept")));
 
-        Assert.Equal(["Root.Listed", "Root.Listed.Verification"], Namespaces(sources));
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Root.Kept", "Root.Kept.Verification"], Namespaces(sources));
+    }
+
+    [Fact]
+    public void A_Nested_Root_Whose_Trulic_Json_Is_Excluded_Keeps_Its_Whole_Folder()
+    {
+        // The glob names the nested trulic.json alone. Its folder belongs to
+        // that root, whichever order the files arrive in.
+        var (sources, diagnostics) = Run(
+            new Input($"{Root}/tools/trulic.json", """{ "exclude": ["nothing/**"] }"""),
+            new Input($"{Root}/tools/Tool.trulic", Module("Root.Tool")),
+            new Input($"{Root}/trulic.json", """{ "exclude": ["tools/trulic.json"] }"""),
+            new Input($"{Root}/src/Kept.trulic", Module("Root.Kept")));
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Root.Kept", "Root.Kept.Verification"], Namespaces(sources));
+    }
+
+    [Fact]
+    public void A_Trulic_Json_Path_With_No_Folder_Filters_Nothing()
+    {
+        // A host may hand the generator a bare file name; there is then no
+        // root folder to read the files against.
+        var (sources, diagnostics) = Run(
+            new Input("trulic.json", "{}"),
+            new Input("Domain.trulic", Module("Root.Domain")));
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Root.Domain", "Root.Domain.Verification"], Namespaces(sources));
     }
 
     [Fact]
@@ -110,7 +139,7 @@ public class GeneratorRootTests
     public void A_Trulic_Json_Silences_Trulic4011()
     {
         var (_, diagnostics) = Run(
-            new Input($"{Root}/trulic.json", "{}", DefaultItem: false),
+            new Input($"{Root}/trulic.json", "{}"),
             new Input($"{Root}/Domain.trulic", Module("Root.Domain")));
 
         Assert.DoesNotContain(diagnostics, d => d.Id == Trulic.Compiler.Diagnostics.DiagnosticCodes.GeneratorNoProjectConfig);
@@ -152,29 +181,5 @@ public class GeneratorRootTests
         public override string Path { get; } = path;
 
         public override SourceText GetText(CancellationToken cancellationToken = default) => _text;
-    }
-
-    /// <summary>The metadata the props attach to the files their glob adds.</summary>
-    private sealed class DefaultItemOptions(HashSet<string> defaultItems) : AnalyzerConfigOptionsProvider
-    {
-        public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(null);
-
-        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => new Options(null);
-
-        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) =>
-            new Options(defaultItems.Contains(textFile.Path) ? "true" : null);
-
-        // NotNullWhen exists both in the BCL and in Trulic.Compiler's
-        // netstandard2.0 polyfill, so this override is written without it.
-#nullable disable
-        private sealed class Options(string defaultItem) : AnalyzerConfigOptions
-        {
-            public override bool TryGetValue(string key, out string value)
-            {
-                value = key == "build_metadata.AdditionalFiles.TrulicDefaultItem" ? defaultItem : null;
-                return value is not null;
-            }
-        }
-#nullable restore
     }
 }

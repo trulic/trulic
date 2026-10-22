@@ -143,6 +143,7 @@ public class DocArtifactSchemaTests
                      (DocVerificationStatus.Proven, DocVerificationStatus.Sampled(200)),
                      ("failed", "refused"),
                      ("unverified", DocVerificationStatus.Sampled(0)),
+                     (DocVerificationStatus.Skipped, DocVerificationStatus.Proven),
                  })
         {
             AssertConformsToSchema(DocumentationJsonEmitter.Emit([module], result,

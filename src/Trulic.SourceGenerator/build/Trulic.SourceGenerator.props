@@ -4,25 +4,33 @@
     reference is all an adopter writes:
 
     - the root trulic.json: the first one found walking up from this project's
-      folder. The walk stops at a folder that holds a .git directory, as the
+      folder. The walk stops at the top of the checkout: a folder that holds a
+      .git directory, or the .git file of a worktree or a submodule, as the
       CLI's does.
-    - every **/*.trulic file under this project's folder, marked
-      TrulicDefaultItem. The generator drops the ones in a skipped folder (bin,
-      obj, .git, node_modules) or matched by an exclude glob of the root, with
-      the matcher the CLI uses, so both build the same source set.
+    - every **/*.trulic file under this project's folder, and every
+      trulic.json below it. The generator passes each .trulic file through
+      the matcher the CLI uses: it drops one in a skipped folder (bin, obj,
+      .git, node_modules), one an exclude glob of the root matches, and one
+      under a folder whose trulic.json an exclude glob matches, so both build
+      the same source set.
 
-    EnableDefaultTrulicItems=false keeps the root config and drops the glob;
-    the project then lists its .trulic files as AdditionalFiles itself. With
-    no root config the generator builds with default settings and warns
-    (TRULIC4011, which NoWarn silences).
+    EnableDefaultTrulicItems=false keeps the root config and drops both globs;
+    the project then lists its .trulic files as AdditionalFiles itself. The
+    root's exclude globs still apply to them, so a listed file that one
+    matches is not built. With no root config the generator builds with
+    default settings and warns (TRULIC4011, which NoWarn silences).
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
     <_TrulicConfigDirectory>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', 'trulic.json'))</_TrulicConfigDirectory>
-    <!-- A git work tree's .git directory always holds HEAD. Both folders lie
-         on the walk from this project upward, so the config is past the stop
-         exactly when its folder path is the shorter one. -->
+    <!-- A git work tree's .git directory always holds HEAD; a worktree or a
+         submodule has a .git file instead, which the second lookup finds (a
+         folder is not a file to it). The nearer stop is the longer path. -->
     <_TrulicGitDirectory>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git/HEAD'))</_TrulicGitDirectory>
+    <_TrulicGitFileDirectory>$([MSBuild]::GetDirectoryNameOfFileAbove('$(MSBuildProjectDirectory)', '.git'))</_TrulicGitFileDirectory>
+    <_TrulicGitDirectory Condition="$(_TrulicGitFileDirectory.Length) &gt; $(_TrulicGitDirectory.Length)">$(_TrulicGitFileDirectory)</_TrulicGitDirectory>
+    <!-- Both folders lie on the walk from this project upward, so the config
+         is past the stop exactly when its folder path is the shorter one. -->
     <_TrulicConfigDirectory Condition="'$(_TrulicConfigDirectory)' != '' and '$(_TrulicGitDirectory)' != '' and $(_TrulicConfigDirectory.Length) &lt; $(_TrulicGitDirectory.Length)"></_TrulicConfigDirectory>
   </PropertyGroup>
 
@@ -30,8 +38,11 @@
     <AdditionalFiles Include="$(_TrulicConfigDirectory)/trulic.json" Condition="'$(_TrulicConfigDirectory)' != ''" />
     <AdditionalFiles Include="**/*.trulic"
                      Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
-                     Condition="'$(EnableDefaultTrulicItems)' == 'true'"
-                     TrulicDefaultItem="true" />
-    <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="TrulicDefaultItem" />
+                     Condition="'$(EnableDefaultTrulicItems)' == 'true'" />
+    <!-- Below the project folder only: the root's own trulic.json, when it
+         sits in the project folder, is added once, above. -->
+    <AdditionalFiles Include="*/**/trulic.json"
+                     Exclude="**/bin/**;**/obj/**;**/.git/**;**/node_modules/**"
+                     Condition="'$(EnableDefaultTrulicItems)' == 'true'" />
   </ItemGroup>
 </Project>
