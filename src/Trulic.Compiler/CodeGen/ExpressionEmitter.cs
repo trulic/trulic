@@ -3626,10 +3626,13 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// <c>long.MinValue</c> for the integer literal a negation of it is the
     /// <c>long</c> minimum; null for any other operand (#676). The magnitude
-    /// is one past <c>long</c>, so the host cannot negate the bare literal.
+    /// is one past <c>long</c>, so the host cannot negate the bare literal. A
+    /// padded spelling, <c>-09223372036854775808</c>, is the same value.
     /// </summary>
     private static string? LongMinimumOf(AstNode operand) =>
-        operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: "9223372036854775808" }
+        operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
+        && ulong.TryParse(raw, out var magnitude)
+        && magnitude == 9223372036854775808UL
             ? "long.MinValue"
             : null;
 

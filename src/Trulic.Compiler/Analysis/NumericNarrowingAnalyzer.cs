@@ -785,6 +785,7 @@ public static class NumericNarrowingAnalyzer
         ctx.Diagnostics.AddRange(literalRange);
         if (literalRange.Count == 0)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
+        ReportIfByteElementOutsideRange(unwrapped, requiredType, ctx, source);
         // A quotient is a `Decimal` to both rules (#749); the division
         // rule names its remedy, so the slot rule stays silent after it.
         if (!ReportIfNarrowing(unwrapped, requiredType, ctx, source))
@@ -831,6 +832,46 @@ public static class NumericNarrowingAnalyzer
         }
         if (WidthOf(requiredType, ctx) is { } width)
             ReportConstantOutsideRange(value, width, HoldsLead(requiredType.Name, width), value, requiredType.Format(), where, ctx);
+    }
+
+    /// <summary>
+    /// A list literal at a <c>Bytes</c> slot is a byte string, and each
+    /// element is one byte (#1246): an element is an <c>Integer</c>
+    /// constant, so it is judged against 0..255, the range a byte holds,
+    /// where the host refused it as a constant <c>byte</c> cannot hold
+    /// (CS0031). The slot is the built-in itself or an alias over it.
+    /// </summary>
+    private static void ReportIfByteElementOutsideRange(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        if (Unwrap(value) is not ListExpr list || !IsBytesSlot(requiredType, ctx))
+            return;
+        var where = source is null ? "here" : $"here by {source}";
+        foreach (var element in list.Elements)
+        {
+            if (WholeNumberConstants.Fold(element) is not { } folded || folded >= 0 && folded <= 255)
+                continue;
+            var spelled = CodeGen.TrulicExpressionFormatter.Format(element);
+            var shown = WholeNumberConstants.IsArithmetic(element) ? $" (its value is {folded})" : string.Empty;
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+                $"`{spelled}`{shown} cannot be an element of the `{requiredType.Format()}` slot required {where}: "
+                + "an element of a `Bytes` literal is one byte, which holds 0 to 255. Write a value in that range.",
+                DiagnosticSeverity.Error,
+                element.Location));
+        }
+    }
+
+    private static bool IsBytesSlot(TypeRef slot, Context ctx)
+    {
+        if (slot.TypeArgs.Count != 0)
+            return false;
+        if (!ctx.VisibleAliases.Shadows(slot.Name))
+            return string.Equals(slot.Name, "Bytes", System.StringComparison.Ordinal);
+        return ctx.Analysis is { } analysis
+               && analysis.BindType(slot) is { } bound
+               && analysis.ResolveBaseType(bound)?.Base is
+                   { Identity: BoundTypeIdentity.BuiltIn { Name: "Bytes" }, TypeArguments.Count: 0 };
     }
 
     /// <summary>The subject of "… holds lo to hi": the width itself, or the

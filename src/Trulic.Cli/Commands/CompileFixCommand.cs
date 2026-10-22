@@ -12,8 +12,9 @@ namespace Trulic.Cli.Commands;
 /// <c>trulic compile fix</c> rewrites the system's sources: it applies the
 /// auto-applicable refactorings (#209) — the removed-<c>namespace</c>-clause
 /// strip (TRULIC1010, ADR-0014), the <c>if</c>-reject → <c>check</c>
-/// precondition rewrite (TRULIC6001 / TRULIC6002) and the verify-grammar
-/// migrations — and then reprints each file in Trulic's canonical format
+/// precondition rewrite (TRULIC6001 / TRULIC6002), the verify-grammar
+/// migrations and the <c>DateTime</c> → <c>LocalDateTime</c> rename
+/// (TRULIC2159, ADR-0038) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. Parse errors bail; a file whose rewrite would drop a
@@ -46,6 +47,12 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var options = system.Config.Formatting ?? FormattingOptions.Default;
         var files = system.Sources;
         var filesChanged = 0;
+
+        // A system that declares a fixable name owns it, so the rename
+        // declines everywhere rather than renaming the author's own type.
+        var declaredSpellings = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var filePath in files)
+            declaredSpellings.UnionWith(ForeignSpellingRewriter.DeclaredFixableNames(File.ReadAllText(filePath)));
 
         foreach (var filePath in files)
         {
@@ -86,9 +93,18 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
                 return 1;
             }
-            var fixes = namespaceStripped + result.Applied + grammar.Applied;
+            // The one foreign spelling with a fix (#1246): `DateTime` was a
+            // Trulic name, and `LocalDateTime` means what it meant.
+            var spelling = ForeignSpellingRewriter.Rewrite(grammar.Output, declaredSpellings);
+            if (spelling.Output is null)
+            {
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(spelling.Diagnostics, grammar.Output, fileName);
+                return 1;
+            }
+            var fixes = namespaceStripped + result.Applied + grammar.Applied + spelling.Applied;
 
-            var formatted = Formatter.Format(grammar.Output, options);
+            var formatted = Formatter.Format(spelling.Output, options);
             if (formatted.Output is null)
             {
                 if (formatted.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
@@ -98,7 +114,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 }
 
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot format)");
-                DiagnosticOutput.WriteParseDiagnostics(formatted.Diagnostics, grammar.Output, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(formatted.Diagnostics, spelling.Output, fileName);
                 return 1;
             }
 

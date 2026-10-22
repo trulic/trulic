@@ -846,7 +846,7 @@ public static class ParserEmitter
             "Boolean" => ("TryBool", "bool"),
             "Uuid" => ("TryGuid", EmittedFrameworkTypeNames.Guid),
             "Instant" => ("TryDateTimeOffset", EmittedFrameworkTypeNames.DateTimeOffset),
-            "LocalDateTime" => ("TryLocalDateTime", EmittedFrameworkTypeNames.DateTime),
+            "LocalDateTime" => ("TryDateTime", EmittedFrameworkTypeNames.DateTime),
             "Date" => ("TryDateOnly", EmittedFrameworkTypeNames.DateOnly),
             "Time" => ("TryTimeOnly", EmittedFrameworkTypeNames.TimeOnly),
             "Duration" => ("TryDuration", EmittedFrameworkTypeNames.TimeSpan),
@@ -1108,9 +1108,9 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
-            // A `LocalDateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
+            // A zoneless date-time names a `Date` and a `Time`, and no zone (ADR-0029).
             // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
-            internal static bool TryLocalDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value)
+            internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value)
             {
                 raw = Unwrap(raw);
                 if (raw is {{EmittedFrameworkTypeNames.DateTime}} dt) { value = {{EmittedFrameworkTypeNames.DateTime}}.SpecifyKind(dt, {{EmittedFrameworkTypeNames.DateTime}}Kind.Unspecified); return true; }
