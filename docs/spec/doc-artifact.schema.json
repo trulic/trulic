@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.22; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.24; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.22",
-      "description": "Artifact schema version. Pinned to `0.22` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.24",
+      "description": "Artifact schema version. Pinned to `0.24` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",

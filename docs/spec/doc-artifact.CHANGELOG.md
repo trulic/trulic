@@ -14,19 +14,33 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.22 — 2026-10 (current)
+## 0.24 — 2026-10 (current)
 
 Modules gain a required `trust` array (#1047): what the module's claims rest
 on. Each `trustEntry` has a `kind` (`externReached`, `refused`, `sampled`,
 `contextualDefault` or `acceptedSurvivor`), the `declaration` it is about, the
 `subject` it rests on, and a `reason` when one is stated. An accepted mutation
-survivor is an `acceptedSurvivor` entry (#776). There is no date field: the
-artifact is the same bytes for the same source and baseline.
+survivor is an `acceptedSurvivor` entry (#776).
+The artifact stays the same bytes for the same source and baseline.
 
 A function gains an optional `because` string, an extern's justification
 (#1046), and an optional `obligations` object on every function with a body
 (#204): the summary line, the happy-path rows against the requirement, and the
 rejection kinds against the ones a row demonstrates.
+
+## 0.23 — 2026-10
+
+The optional `generatedAt` timestamp is removed, so the artifact is the same
+bytes for the same source (#922).
+
+## 0.22 — 2026-10
+
+A forall claim's `status` gains `skipped`: a claim the run did not
+discharge, because a verify row of the same function failed or did not run.
+The row failure already fails the build, and the universal claims of logic
+known to be wrong would spend solver time for no verdict (#922).
+`trulic compile` always omits `generatedAt`; the `--deterministic` flag that
+omitted it is removed.
 
 ## 0.21 — 2026-10
 
@@ -40,14 +54,6 @@ carries `sampleCount`, the number of cases the sampler ran. `failed`,
 block without `forall` keep `verificationStatus`. A `requirementAnchor` loses
 the `proof` and `conjecture` kinds and fields: a forall block's `fulfills`
 anchor is a `verification` anchor that names the block.
-
-A forall claim's `status` gains `skipped`: a claim the run did not
-discharge, because a verify row of the same function failed or did not run.
-The row failure already fails the build, and the universal claims of logic
-known to be wrong would spend solver time for no verdict (#922).
-The optional `generatedAt` timestamp is removed, so the artifact is the same
-bytes for the same source; the `--deterministic` flag that omitted it is
-removed too.
 
 ## 0.20 — 2026-10
 

@@ -12,7 +12,7 @@ amended: 2026-10-22
 > input. An extern now records that in a `because "…"` clause after its
 > signature. A `public extern` without one warns `TRULIC3019`, and every stdlib
 > extern has one. The text is documentation of trust, not logic: it reaches the
-> doc artifact (`because`, schema 0.22), the trust report of every module that
+> doc artifact (`because`, schema 0.24), the trust report of every module that
 > reaches the extern, the hover and the `TRULIC3013` message, and it moves no
 > Logic Hash.
 

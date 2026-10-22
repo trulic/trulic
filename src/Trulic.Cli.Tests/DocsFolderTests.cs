@@ -2,6 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
 using Xunit;
 
@@ -180,8 +183,6 @@ public sealed class DocsFolderTests : IDisposable
         var root = Workspace("{}");
         var docs = Path.Combine(root, "docs");
         Directory.CreateDirectory(Path.Combine(docs, ".generated-staging-0123", "nested"));
-        // Its lock file stays too, but nothing holds it any more.
-        File.WriteAllText(Path.Combine(docs, ".generated-lock-0123"), "");
         Directory.CreateDirectory(Path.Combine(docs, ".generated-retired-4567"));
         File.WriteAllText(Path.Combine(docs, ".generated-retired-4567", "README.md"), "an old index");
 
@@ -192,25 +193,41 @@ public sealed class DocsFolderTests : IDisposable
     }
 
     [Fact]
-    public void AnotherBuildsFolders_AreLeftAlone_WhileItHoldsItsLock()
+    public async Task ASecondBuild_WaitsForTheDocsLock_ThenWritesItsDocs()
     {
-        // A second `trulic compile` in the same system, mid-render: its lock
-        // file is held, so its staging and retired folders are not leftovers.
+        // Another `trulic compile` of the same system holds the docs lock
+        // while it sweeps, renders and swaps. This build must not touch the
+        // folders until the lock is free.
         var root = Workspace("{}");
         var docs = Path.Combine(root, "docs");
         Directory.CreateDirectory(Path.Combine(docs, ".generated-staging-89ab"));
-        File.WriteAllText(Path.Combine(docs, ".generated-staging-89ab", "README.md"), "the other build's index");
-        Directory.CreateDirectory(Path.Combine(docs, ".generated-retired-89ab"));
+        Directory.CreateDirectory(Path.Combine(root, ".trulic"));
+        using var waiting = new ManualResetEventSlim();
+        var seam = DocsOutput.LockWaiting;
+        DocsOutput.LockWaiting = waiting.Set;
+        try
+        {
+            Task<(int ExitCode, string Output)> build;
+            using (new FileStream(
+                Path.Combine(root, ".trulic", "docs.lock"), FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                build = Task.Run(() => CliCommandHarness.RunIn<CompileCommand>(root, "compile"));
+                Assert.True(waiting.Wait(TimeSpan.FromSeconds(60)), "the build did not wait for the docs lock");
+                Assert.False(build.IsCompleted);
+                Assert.Equal([".generated-staging-89ab"], Entries(docs));
+            }
 
-        int exit;
-        using (new FileStream(Path.Combine(docs, ".generated-lock-89ab"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
-            (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
-
-        Assert.Equal(0, exit);
-        Assert.Equal(
-            [".generated-lock-89ab", ".generated-retired-89ab", ".generated-staging-89ab", "generated"],
-            Entries(docs));
-        Assert.Equal("the other build's index", File.ReadAllText(Path.Combine(docs, ".generated-staging-89ab", "README.md")));
+            var (exit, output) = await build.WaitAsync(TimeSpan.FromSeconds(60));
+            Assert.Equal(0, exit);
+            Assert.Single(
+                output.Split('\n'),
+                l => l.TrimEnd('\r') == "Waiting for another build of this system to finish writing its docs.");
+            Assert.Equal(["generated"], Entries(docs));
+        }
+        finally
+        {
+            DocsOutput.LockWaiting = seam;
+        }
     }
 
     [Fact]
