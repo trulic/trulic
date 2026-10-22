@@ -408,8 +408,8 @@ internal static class RejectionCompletenessGenerator
                     Visit(se.Value); break;
                 case LambdaExpr la:
                     Visit(la.Body); break;
-                case RoundedDivisionExpr rde:
-                    Visit(rde.Left); Visit(rde.Right); break;
+                case RoundedExpr rounded:
+                    Visit(rounded.Operand); break;
                 case TableExpr te:
                     foreach (var iv in te.InputVars) Visit(iv);
                     foreach (var row in te.Rows)

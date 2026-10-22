@@ -25,6 +25,8 @@
 | TRULIC1009 | UnterminatedBlockComment |
 | TRULIC1010 | NamespaceClauseRemoved |
 | TRULIC1011 | EnumMemberPayload |
+| TRULIC1012 | AmbiguousRoundedOperand |
+| TRULIC1013 | RoundedDivisionByOne |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
@@ -40,7 +42,6 @@
 | TRULIC2008 | InvalidCapability |
 | TRULIC2009 | UnresolvedImport |
 | TRULIC2010 | InvalidFieldAccess |
-| TRULIC2011 | TransitionNotExhaustive _(reserved — no emit site yet)_ |
 | TRULIC2013 | UnreachableTableRow |
 | TRULIC2014 | NonExhaustiveTable |
 | TRULIC2015 | InvalidTraitFieldAlias |
@@ -69,7 +70,7 @@
 | TRULIC2040 | ExternModuleHasNonExternMember |
 | TRULIC2041 | ImplClauseOnNonExternModule |
 | TRULIC2042 | InvalidBytesLiteral |
-| TRULIC2043 | ProofClauseOnExtern |
+| TRULIC2043 | ForallClaimOnExtern |
 | TRULIC2044 | ResultReturnOnNonExtern |
 | TRULIC2045 | CrossModuleTypeCollision |
 | TRULIC2046 | TagDeclassificationViolation |
@@ -177,8 +178,10 @@
 | TRULIC2152 | ConstructionOfNonRecord |
 | TRULIC2153 | ConstructionMissingField |
 | TRULIC2154 | AliasOverTrait |
+| TRULIC2155 | RoundedWholeNumberNoOp |
+| TRULIC2156 | DuplicateVerifyLabel |
 
-## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
+## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
 | Code | Name |
 | ---- | ---- |
@@ -189,7 +192,7 @@
 | TRULIC3005 | InsufficientHappyPathDistinctTraces |
 | TRULIC3006 | ProofRefusedNonExactOperation |
 | TRULIC3007 | ProofUndischarged |
-| TRULIC3008 | ConjectureRefusedDomain |
+| TRULIC3008 | ForallSamplingRefused |
 | TRULIC3009 | ForallBindingUnresolved |
 | TRULIC3010 | VerifyFailed |
 | TRULIC3011 | ImpureExternImplementation |

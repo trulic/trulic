@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// #839 — TRULIC2076 reaches the specification surfaces nothing lowers: a
-/// <c>proof</c> row, a <c>conjecture</c> row, and their <c>where</c> filters.
+/// <c>verify … forall</c> row, and their <c>where</c> filters.
 /// <para>
 /// TRULIC2076 is a band-2, non-overridable error, so an over-fire on legal code
 /// cannot even be suppressed. Each silence fixture is therefore asserted twice:
@@ -29,7 +29,7 @@ public class ProofSurfaceNarrowingE2ETests
             module Test.SilenceDecimalSlot
             pure Half(x: Decimal): Decimal
               verify "halves" { (4.0) == 2.0 }
-              proof "half is at or below x" forall (x: Decimal) where x >= 0.0 {
+              verify "half is at or below x" forall (x: Decimal) where x >= 0.0 {
                 (x / 2) <= x
               }
             { return x / 2; }
@@ -41,8 +41,8 @@ public class ProofSurfaceNarrowingE2ETests
             module Test.SilenceDecorated
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
-                (n / 1 rounded Floor to 0) >= n
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
+                (n / 2 rounded Floor to 0) <= n
               }
             { return n + n; }
             """
@@ -53,7 +53,7 @@ public class ProofSurfaceNarrowingE2ETests
             module Test.SilenceIntegerArithmetic
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n + 1 - 1) >= n
               }
             { return n + n; }
@@ -65,7 +65,7 @@ public class ProofSurfaceNarrowingE2ETests
             module Test.SilenceDecimalWhere
             pure Scale(x: Decimal): Decimal
               verify "scales" { (2.0) == 4.0 }
-              proof "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
+              verify "scaling keeps the sign" forall (x: Decimal) where x / 2 >= 0.0 {
                 (x) >= 0.0
               }
             { return x * 2; }
@@ -77,10 +77,10 @@ public class ProofSurfaceNarrowingE2ETests
             module Test.SilenceNoDivision
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n) >= n
               }
-              conjecture "twice is non-negative" forall (n: Integer) where n >= 0 {
+              verify "twice is non-negative" forall (n: Integer) where n >= 0 {
                 (n) >= 0
               }
             { return n + n; }
@@ -127,7 +127,7 @@ public class ProofSurfaceNarrowingE2ETests
             { return x; }
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
-              proof "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
+              verify "twice is at or above n" forall (n: Integer) where Wrap(n / 1) >= 0.0 {
                 (n) >= n
               }
             { return n + n; }
@@ -214,7 +214,7 @@ public class ProofSurfaceNarrowingE2ETests
             module Test.FireProofRow
             pure Twice(n: Integer): Integer
               verify "doubles" { (5) == 10 }
-              proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+              verify "twice is at or above n" forall (n: Integer) where n >= 0 {
                 (n / 1) >= n
               }
             { return n + n; }

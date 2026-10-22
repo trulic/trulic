@@ -46,7 +46,7 @@ public sealed class VerificationStateStore
     /// <summary>
     /// Drop every cached result for <paramref name="sourceFile"/> whose
     /// entry name is not in <paramref name="liveEntryNames"/>. Called on
-    /// each edit so a deleted or renamed verify / proof / conjecture block —
+    /// each edit so a deleted or renamed verify block (with or without `forall`) —
     /// or whole-module VC — stops republishing its stale last result. Returns
     /// <c>true</c> if anything was removed.
     ///

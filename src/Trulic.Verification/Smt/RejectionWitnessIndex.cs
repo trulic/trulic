@@ -31,9 +31,9 @@ internal static class RejectionWitnessIndex
         // Index passing manifest verify rows by (TargetFunction, EntryName).
         // Module-VC rows are excluded by their non-None Claim. The join below
         // keys strictly on verify-derived entry names (VerifyEntryNaming), so
-        // proof / conjecture results never match a verify assertion — no
-        // EntryName prefix filter is needed, and adding one wrongly excludes a
-        // verify block on a function literally named `proof_*` / `conjecture_*`.
+        // forall results never match a verify assertion — no EntryName prefix
+        // filter is needed, and adding one wrongly excludes a verify block on a
+        // function literally named `forall_*`.
         var passed = new HashSet<(string Target, string Entry)>();
         foreach (var r in executedResults)
         {

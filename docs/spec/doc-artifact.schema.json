@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.20; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.21; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.20",
-      "description": "Artifact schema version. Pinned to `0.20` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.21",
+      "description": "Artifact schema version. Pinned to `0.21` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -399,7 +399,7 @@
         },
         "reachesExtern": {
           "type": "boolean",
-          "description": "True when this function's call graph transitively reaches an `extern` declaration. A `proof` on such a function cannot be discharged symbolically (TRULIC3013) — the SMT encoder cannot see through any C# body; `verify`/`conjecture` remain its executable obligations. Omitted when false."
+          "description": "True when this function's call graph transitively reaches an `extern` declaration. A `verify … forall` claim on such a function cannot be proven (TRULIC3013) — the SMT encoder cannot see through any C# body; `verify` rows remain its executable obligations. Omitted when false."
         },
         "returns": { "type": "string" },
         "returnTags": {
@@ -439,15 +439,10 @@
             }
           }
         },
-        "proofs": {
+        "forallClaims": {
           "type": "array",
-          "items": { "$ref": "#/$defs/propertyBlock" },
-          "description": "`proof` blocks (§6.9). Universal claims the SMT discharge engine must verify. Omitted when the function declares no proofs."
-        },
-        "conjectures": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/propertyBlock" },
-          "description": "`conjecture` blocks (§6.10). Universal claims discharged by randomized sampling within the bindings' domains; reported with case count and seed but never labelled 'proven'. Omitted when the function declares no conjectures."
+          "items": { "$ref": "#/$defs/forallClaim" },
+          "description": "`verify … forall` blocks (§6.9). Universal claims: Z3 proves each one, and when Z3 refuses, the sampler draws inputs within the bindings' domains. Omitted when the function declares none."
         }
       }
     },
@@ -456,15 +451,24 @@
       "enum": ["verified", "failed", "refused", "unverified"],
       "description": "Per-claim verification outcome (#407). `compile docs` runs verification and includes this by default; it is absent on an AST-only artifact generated with `--no-verification-status`. `refused`/`unverified` claims are surfaced distinctly so docs never present them as verified behavior."
     },
-    "propertyBlock": {
+    "forallStatus": {
+      "type": "string",
+      "enum": ["proven", "sampled", "failed", "refused", "unverified"],
+      "description": "Outcome of a `verify … forall` claim (#922). `proven`: Z3 proved it. `sampled`: Z3 refused it and the sampler found no counterexample in `sampleCount` cases, which is not a proof. `failed`, `refused` and `unverified` mean what they mean for `verificationStatus`. Absent on an AST-only artifact generated with `--no-verification-status`."
+    },
+    "forallClaim": {
       "type": "object",
       "required": ["name", "bindings", "assertions"],
       "additionalProperties": false,
-      "description": "Shared shape for `proof` and `conjecture` blocks. Both bind a list of `forall` quantifiers, optionally restrict the domain via `where`, and carry one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
+      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions whose `expected.comparisonOp` may be `==`, `!=`, `<`, `<=`, `>`, or `>=`.",
+      "if": { "required": ["status"], "properties": { "status": { "const": "sampled" } } },
+      "then": { "required": ["sampleCount"] },
+      "else": { "not": { "required": ["sampleCount"] } },
       "properties": {
-        "name": { "type": "string", "description": "Label string written after the `proof` / `conjecture` keyword." },
-        "status": { "$ref": "#/$defs/verificationStatus" },
-        "assumptionEvidence": { "type": "string", "description": "Assumption evidence for an opted-in verified proof, including an explicit unavailable result. Omitted for conjectures and when collection is disabled." },
+        "name": { "type": "string", "description": "Label string written after the `verify` keyword." },
+        "status": { "$ref": "#/$defs/forallStatus" },
+        "sampleCount": { "type": "integer", "minimum": 0, "description": "Cases the sampler ran. Present only when `status` is `sampled`." },
+        "assumptionEvidence": { "type": "string", "description": "Assumption evidence for an opted-in claim Z3 proved, including an explicit unavailable result. Omitted for a sampled claim and when collection is disabled." },
         "bindings": {
           "type": "array",
           "items": { "$ref": "#/$defs/forallBinding" },
@@ -477,7 +481,7 @@
         "assertions": {
           "type": "array",
           "items": { "$ref": "#/$defs/verifyAssertion" },
-          "description": "Assertions discharged for every input in the bindings' domain (proof) or for randomized samples within it (conjecture). Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`."
+          "description": "Assertions Z3 proves for every input in the bindings' domain, or the sampler checks for randomized samples within it when Z3 refuses. Reuses the verify-assertion shape; ordering operators are surfaced via `expected.comparisonOp`."
         },
         "fulfills": { "type": "array", "items": { "type": "string" } }
       }
@@ -505,13 +509,13 @@
             "kind": {
               "type": "string",
               "enum": ["equality", "pattern", "rejects", "unknown"],
-              "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Proof / conjecture rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
+              "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
             },
             "value": { "type": "string", "description": "Rendered expression for `equality` and `rejects` kinds." },
             "comparisonOp": {
               "type": "string",
               "enum": ["!=", "<", "<=", ">", ">="],
-              "description": "Comparison operator for `equality`-kind assertions in `proof` and `conjecture` blocks. Omitted when the assertion uses the verify-row default `==`."
+              "description": "Comparison operator for `equality`-kind assertions in `verify … forall` blocks. Omitted when the assertion uses the verify-row default `==`."
             },
             "fields": {
               "type": "array",
@@ -638,11 +642,9 @@
       "additionalProperties": false,
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
-        "kind": { "type": "string", "enum": ["function", "verification", "proof", "conjecture", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
-        "function": { "type": "string", "description": "Function name. Present for `function`, `proof`, and `conjecture` kinds and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or a projection." },
-        "verification": { "type": "string", "description": "Verify-block name. Present only when `kind` is `verification`. Exactly one of `function`, `shape`, or `projection` names the block's owner." },
-        "proof": { "type": "string", "description": "Proof-block name. Present only when `kind` is `proof`." },
-        "conjecture": { "type": "string", "description": "Conjecture-block name. Present only when `kind` is `conjecture`." },
+        "kind": { "type": "string", "enum": ["function", "verification", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
+        "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or a projection." },
+        "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape`, or `projection` names the block's owner." },
         "shape": { "type": "string", "description": "Shape or entity name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that shape's or entity's transitions block." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
         "projection": { "type": "string", "description": "Projection name. Present only when `kind` is `verification` and the block sits in that projection." },

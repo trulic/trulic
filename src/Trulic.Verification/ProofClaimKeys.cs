@@ -7,7 +7,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification;
 
 /// <summary>
-/// Computes the discharge-cache key of a <c>proof</c> / <c>conjecture</c>
+/// Computes the discharge-cache key of a <c>verify … forall</c>
 /// claim from the target function's transitive Logic Hash, the transitive
 /// hashes of declarations referenced by the claim itself, and the block
 /// content hash.
@@ -46,7 +46,7 @@ public static class ProofClaimKeys
     public sealed record ClaimIdentity(string EntryName, string TargetFunction, string SourceFile, int Line);
 
     /// <summary>
-    /// The current claim keys for every <c>proof</c> / <c>conjecture</c> in
+    /// The current claim keys for every <c>verify … forall</c> claim in
     /// the module set, mapped to their identity. UFCS is lowered and target
     /// hashes are computed the same way the dispatcher does, so the keys match
     /// the cache's keys exactly.
@@ -75,19 +75,13 @@ public static class ProofClaimKeys
 
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             {
-                foreach (var proof in fn.ProofBlocks)
+                foreach (var forall in fn.ForallBlocks)
                 {
-                    var key = For(module.Name, fn.Name, proof, targetHashes);
+                    var key = For(module.Name, fn.Name, forall, targetHashes);
                     result[key] = new ClaimIdentity(
-                        $"proof_{fn.Name}_{Sanitize(proof.Name)}",
-                        $"{module.Name}.{fn.Name}", sourceFile, proof.Location.Line);
-                }
-                foreach (var conjecture in fn.ConjectureBlocks)
-                {
-                    var key = For(module.Name, fn.Name, conjecture, targetHashes);
-                    result[key] = new ClaimIdentity(
-                        $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}",
-                        $"{module.Name}.{fn.Name}", sourceFile, conjecture.Location.Line);
+                        Trulic.Compiler.CodeGen.VerifyEntryNaming.ClaimEntryName(
+                            Trulic.Runtime.Verification.ClaimKind.Forall, fn.Name, forall.Name),
+                        $"{module.Name}.{fn.Name}", sourceFile, forall.Location.Line);
                 }
             }
         }
@@ -96,7 +90,7 @@ public static class ProofClaimKeys
     }
 
     /// <summary>
-    /// The ONE normalization a proof/conjecture claim is keyed on: lower the
+    /// The ONE normalization a forall claim is keyed on: lower the
     /// subject keyword <c>it</c> (ADR-0012), then lower UFCS against the
     /// module's import CLOSURE. Both the key builder above and
     /// <c>ProofConjectureDispatcher</c> call this rather than each spelling it,
@@ -105,7 +99,7 @@ public static class ProofClaimKeys
     /// comment.
     /// <para>
     /// The closure is not optional. A module-local rewrite starves the alias
-    /// index and the variant domains, so a proof row over an imported alias or
+    /// index and the variant domains, so a forall row over an imported alias or
     /// union lowers differently from the program the runtime executes; the
     /// scope substitutes the LOWERED module for its original so the two halves
     /// agree.

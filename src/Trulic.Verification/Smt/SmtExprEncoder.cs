@@ -821,7 +821,7 @@ internal sealed class SmtExprEncoder
     }
 
     // Two operands never meet in one comparison when either is on the timeline
-    // and the names differ. The `proof` surface is never emitted, so Roslyn
+    // and the names differ. The `verify … forall` claim surface is never emitted, so Roslyn
     // does not type-check it, and the analyzer does not either. An `Integer`
     // compared to an `Instant` equated two terms the consumers read
     // differently, and a false `Verified` followed (ADR-0029).

@@ -5,7 +5,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// Tests for <see cref="ExternTaintAnalyzer"/>. A <c>proof</c> on a function
+/// Tests for <see cref="ExternTaintAnalyzer"/>. A <c>verify … forall</c> claim on a function
 /// whose call graph transitively reaches an <c>extern</c> can never be
 /// discharged symbolically, so the analyzer must identify exactly those
 /// functions — across module boundaries, via resolved imports — without
@@ -285,7 +285,7 @@ public class ExternTaintAnalyzerTests
             new MatchExpr(Hash(), new[] { new MatchArm(id, Hash(), Hash(), loc) }, loc),
             new TableExpr(new AstNode[] { Hash() }, new[] { new TableRow(new AstNode[] { id }, Hash(), loc) }, loc),
             new LambdaExpr("z", Hash(), loc),
-            new RoundedDivisionExpr(Hash(), Hash(), "HalfUp", 2, loc),
+            new RoundedExpr(new BinaryExpr(Hash(), "/", Hash(), loc), "HalfUp", 2, loc),
             new CallExpr(new QualifiedIdentifierExpr(new[] { "Hash" }, loc), new AstNode[] { id }, loc),
             new CallExpr(Hash(), System.Array.Empty<AstNode>(), loc),
         };

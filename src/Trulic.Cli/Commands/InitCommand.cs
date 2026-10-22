@@ -218,7 +218,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
                 run: dotnet build -c Release
 
               # Gate-time verification (ADR-0016): the pipeline fails if any
-              # verify/proof/conjecture does not hold. This is the enforcement
+              # verify row or forall claim does not hold. This is the enforcement
               # point — `dotnet build` never runs verification by default.
               - name: Verify domain logic
                 run: dotnet trulic compile verify --input domain

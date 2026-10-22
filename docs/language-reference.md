@@ -34,11 +34,11 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [4.4 Capability Access](#44-capability-access-in-contextual-functions)
   - [4.6 Implicit Input Binding (The Facade)](#46-implicit-input-binding-the-facade)
   - [4.7 Decision Tables](#47-decision-tables-combinatorial-logic)
-  - [4.8 Arithmetic Division](#48-arithmetic-division-safe--decorated-strategies)
+  - [4.8 Arithmetic Division and Rounding](#48-arithmetic-division-and-rounding)
 - [5. With Expressions & Immutable Updates](#5-with-expressions--immutable-updates)
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
-  - [6.9 The `proof` Block](#69-the-proof-block-universal-claims)
-  - [6.10 The `conjecture` Block](#610-the-conjecture-block-sampled-claims)
+  - [6.9 Universal Claims](#69-universal-claims-verify--forall)
+  - [6.10 Sampling When Z3 Refuses](#610-sampling-when-z3-refuses)
   - [6.12 Mutation Analysis](#612-mutation-analysis-compile-mutate)
 - [7. Domain Events](#7-domain-events-first-class-event-emission)
 - [8. Attached Examples](#8-attached-examples)
@@ -191,7 +191,7 @@ Color Color call can have two readings: a static member of the value's type (a
 built-in constructor or value, or a variant of its union) and a visible
 function that takes the value first, at any argument count. An `extern` takes no
 receiver, so it is not a second reading. Analysis picks neither, in a body and in
-a `proof` or `conjecture` row, and refuses the call with **`TRULIC2130`**: `Bytes.FromHex("00ff")` over
+a `verify … forall` row, and refuses the call with **`TRULIC2130`**: `Bytes.FromHex("00ff")` over
 `Bytes: Bytes` with a visible `FromHex(b: Bytes, s: String)`. Write
 `FromHex(Bytes, "00ff")` to call the function, or rename the value to read the
 member. When the head is a module qualifier
@@ -467,9 +467,25 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 - **Audit Trail**: Documents business policy evolution
 - **Product Owner Visibility**: Surfaces in generated documentation for non-technical stakeholders
 
-**Host Mapping (Illustrative):**
+**Host Mapping:**
 
-Rationale blocks are **not** included in executable host artifacts. They are preserved in the documentation JSON and Markdown artifacts (`trulic compile docs`), where the raw body is emitted with CR/LF normalized to LF and a common leading-whitespace prefix removed.
+The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile docs`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
+
+```csharp
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Guest users have restricted discounts to prevent abuse
+/// of promotional codes without account verification.</para>
+/// <para>This policy was established after the Q3 2023 incident
+/// where automated bots exploited unlimited guest discounts.</para>
+/// <para>The 5% cap balances conversion optimization (allowing
+/// first-time buyers a small discount) with fraud prevention.</para>
+/// </remarks>
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class DiscountsFunctions
+```
+
+The rationale appears once per module, not on each function. An empty `rationale { }` emits no remarks. A module without functions has no functions class, so its rationale reaches only the documentation artifacts. Tracker IDs stay plain text in the C# remarks; only the Markdown page links them.
 
 ### 2.2.3 Verification Injection (Usage Examples)
 
@@ -564,7 +580,7 @@ The injection is unconditional: every declared `verify` block on a function is e
 2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
 3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
 4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context in documentation artifacts
+5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context; see §2.2.2 for where it surfaces
 
 ### 2.2.4 Documentation Semantics
 
@@ -572,7 +588,7 @@ The injection is unconditional: every declared `verify` block on a function is e
 
 - `///` comments are **always public** (visible in generated code and docs)
 - `//` comments are **always private** (stripped from generated code)
-- Rationale blocks are **public for documentation**, but not in executable host artifacts
+- Rationale blocks are **public**: they reach the documentation artifacts and the `<remarks>` of the module's functions class (§2.2.2)
 
 **Attachment Behavior:**
 
@@ -661,7 +677,7 @@ Example C# mapping:
 | `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
 | `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
 | `Int32`     | `int`                  | 32-bit signed, for interop with external contracts that are 32-bit by definition (wire formats, legacy host APIs). Guarded arithmetic. |
-| `Decimal`   | `decimal`              | `±c × 10⁻ˢ` with `c < 2⁹⁶` and `s ≤ 28`; overflow throws (§3.1.4). Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `proof` discharge: encoded as Z3 `Real` under a value bound; non-exact division and rounding-bearing ops are statically refused (see #268). |
+| `Decimal`   | `decimal`              | `±c × 10⁻ˢ` with `c < 2⁹⁶` and `s ≤ 28`; overflow throws (§3.1.4). Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `verify … forall` discharge: encoded as Z3 `Real` under a value bound; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points and comparison orders by them (§3.1.2). **Cannot be null.** |
@@ -680,7 +696,7 @@ An emitted comparison against `Integer`, `Int64`, or `Int32` must use an integer
 literal inside the `Int64` runtime range. `TRULIC2054` refuses a larger or
 smaller literal at its source, including through a typed wrapper, call, or
 alias. A representable literal outside an `Int32` operand's range remains an
-advisory `TRULIC2054` when it makes a `check` dead. Proof and conjecture rows use
+advisory `TRULIC2054` when it makes a `check` dead. Forall rows use
 unbounded integers and do not take this emission rule (ADR-0008).
 
 **An instant is not a label.** `Instant` names one point on the timeline, and it
@@ -742,7 +758,7 @@ refuses each one (§6.9.2). A component is a calendar reading of the count the
 value encodes as, and that reading is not linear integer arithmetic. `daysUntil`
 is the exception because it is a difference of two counts rather than a reading
 of one. So a rule that computes over a component runs and is verified by its
-`verify` rows; a `proof` over one reports `Refused`.
+`verify` rows; Z3 refuses a `forall` claim over one, and the sampler answers it.
 
 A call-spelled member on a receiver the table has no row for is `TRULIC2111`.
 `.in` on a `Date`, a `Time` or a `DateTime` reports it: those types carry no
@@ -965,7 +981,7 @@ arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
 and judged as one value, and the emitter spells that value at the slot's width,
 so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
 folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
-9223372036854775807 where the host overflowed on the way; a `proof` reads the
+9223372036854775807 where the host overflowed on the way; a `forall` claim reads the
 folded value too, so that intermediate is no overflow site (§3.11). The value of a `let` that states no type is an `Integer`,
 so constant arithmetic past 32 bits binds as one, and a constant past that
 width needs the annotation that holds it, `Decimal`. Beside a `Byte`, `Int32`,
@@ -1102,11 +1118,17 @@ collection or a map's entry against a governed scalar is `TRULIC2116` too
 (#1143): `xs == 1` over a `List<Integer>`, `kv == 1` over an entry, and
 `xs.head == 1`, because `head` gives an `Option<Integer>`. Write
 `xs.head == Some(1)`. A comparison or a logical operand is a `Boolean`, so
-`xs == (a && b)` is `TRULIC2116` as well. Two
+`xs == (a && b)` is `TRULIC2116` as well. An operand that branches, beside
+one that types, is each of its results, read in its own scope:
+`n == (if (p) { n } else { label })` over an `Integer` and a `String` is
+`TRULIC2116` at `label`, because the host lands each result at the typed
+operand. Numbers of two widths among the results are the host's join and are
+not judged here, and a rounded value or a quotient beside a number compares as
+a number (§4.8.5). Two
 sibling aliases keep `TRULIC2093`, which already says the sharper thing about
 them.
 
-A function's `verify`, `proof` or `conjecture` row states its expectation with the same
+A function's `verify`, `verify … forall` row states its expectation with the same
 `==`, against the function's success type, and the rule reads it there too — a
 row is the one equality site that is not written as an expression.
 Alias verification compares the direct base type instead (§6.1.4).
@@ -1398,9 +1420,9 @@ pure ExactAnniversary(start: Date, years: Integer): Date
 
 **The pair IS the provability split, and that is why there are two duration
 types.** A `Duration` is an exact count of ticks, so timeline arithmetic over
-one is linear integer arithmetic and a `proof` discharges. A `CalendarDuration`
+one is linear integer arithmetic and a `forall` claim discharges. A `CalendarDuration`
 carries months, and a month is not a fixed number of days, so no linear term
-over the day count a label encodes as gives the shifted label — a `proof` over
+over the day count a label encodes as gives the shifted label — a `forall` claim over
 `plus`, `plusClamping` or `calendarDurationUntil` reports `Refused`, naming the
 type rather than a solver sort. Equality over two spans still discharges: the
 name carries an uninterpreted sort, and `=` over two elements of one such sort
@@ -1582,7 +1604,7 @@ the mechanics are in [ADR-0032](adr/0032-string-orders-by-code-point.md).
 
 **The proof tier states no order for text.** `String` encodes as an
 uninterpreted sort (§6.9.2, [ADR-0028](adr/0028-list-sequence-sort-and-its-refusal-boundary.md)),
-so a `proof` that orders two `String` values is REFUSED rather than
+so a `forall` claim that orders two `String` values is REFUSED rather than
 discharged, and no proof depends on this order. The program stays legal:
 the refusal is the tier's, not the language's (§6.9.2).
 
@@ -1782,8 +1804,8 @@ while the tier sees an exact result past the bound and answers `refused`. A
 claim is declined where the run is fine — never a false `verified`.
 
 Near ZERO it is not. The tier proves an identity the run rounds away: `a * 0.5`
-is `verified` while `Halve(1e-28) == 0.0` and the conjecture tier reports
-`failed` at that value. That is a `verified` a run falsifies, which is the one
+is `proven` while `Halve(1e-28) == 0.0` and the sampler, asked directly,
+reports `failed` at that value. Z3 answers, so the pipeline does not sample it. That is a `verified` a run falsifies, which is the one
 direction this language exists to prevent, and it is inherited under #910 rather
 than fixed here. **The proof tier is the one to distrust at the scale limit**,
 and the paragraph on rounding below says so again where a reader meets the
@@ -1799,18 +1821,17 @@ rejection, neither carries an error variant, and both make a quantified
 `Verified` claim assert that no input reaches them.
 
 **What the quantified tiers do with the range.** Both read it as one rule, so a
-claim written as a `proof` and as a `conjecture` gets one answer about the
-RANGE. (The precision limit below is a different question, and there the two
+claim gets one answer about the RANGE from Z3 and from the sampler. (The precision limit below is a different question, and there the two
 tiers do part.)
 
-- A `conjecture` samples the full range, extremes included. A sampled input that
+- The sampler, which answers a claim Z3 refuses, samples the full range, extremes included. A sampled input that
   overflows renders the claim **Failed** with `arithmetic overflow` named as the
   defect, exactly as an integer one does (§6.10).
-- A `proof` encodes `Decimal` as Z3 `Real` (§4.8.8), which is unbounded, so the
-  tier states the range as a side-condition: every `Real` `+`, `-` and `*`
-  carries the obligation `−(2⁹⁶ − 1) ≤ term ≤ 2⁹⁶ − 1`. Where the bound cannot
-  be discharged the claim is **Refused** with `TRULIC3016` and a hint to bound
-  the input, never `Verified` (§6.9.3).
+- Z3 encodes `Decimal` as `Real` (§4.8.8), which is unbounded, so it states
+  the range as a side-condition: every `Real` `+`, `-` and `*` carries the
+  obligation `−(2⁹⁶ − 1) ≤ term ≤ 2⁹⁶ − 1`. Where the bound cannot be
+  discharged Z3 refuses with `TRULIC3016` and a hint to bound the input, and the
+  sampler answers the claim — never `proven` (§6.9.3).
 
 A `verify` row is the third way to write a claim and it does **not** yet get
 that answer: a row whose vector reaches a defect reports `unverified` carrying
@@ -1842,9 +1863,9 @@ scales leave room.
 
 `a * 0.5` is the shape to know. It discharges, and at the smallest positive
 `Decimal` the run rounds the result to zero, so `Halve(a) > 0` is false there
-and the proof says `Verified` anyway. The other two surfaces do NOT miss it: a
-`conjecture` evaluates in the host decimal and draws the scale extreme, so it
-reports `Failed` with that value, and a `verify` row states the rounding
+and Z3 says `proven` anyway. The other two surfaces do NOT miss it: the
+sampler, asked directly, evaluates in the host decimal and draws the scale
+extreme, so it reports `Failed` with that value, and a `verify` row states the rounding
 directly. The proof tier is the one to distrust at the scale limit, and that is
 the gap #910's rounding row above closes.
 `DecimalContractPinTests.HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers`
@@ -1877,8 +1898,12 @@ type ZipCode: String
 
 An alias can specify its construction boundary with attached `verify` blocks
 ([§6.1.4](#614-alias-construction-verification)). Generated C# exposes
-`Create(baseValue)` and a validating implicit conversion from the base type.
-Both use the same fail-fast construction path.
+`Create(baseValue)`, a validating implicit conversion from the base type, and
+the constructor `new Alias(baseValue)`. All three run the same checks, and so
+does a host `alias with { Value = … }`.
+`default(Alias)` and `new Alias()` run no code, so they hold the base type's
+default value without a check. This is the one unchecked construction, because
+every C# struct has it; host code must not treat it as a valid value.
 
 Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
 value of the alias's direct base type and lowers to `Alias.Create(value)`.
@@ -1984,7 +2009,7 @@ implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
 
 **Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands in every
 expression root. A synthesized row reports TRULIC2093 for sibling aliases in
-all claim tiers. A proof or conjecture row also reports TRULIC2094 for a
+all claim tiers. A forall row also reports TRULIC2094 for a
 nonliteral alias/base pair (§6.9.1, §6.10). A concrete `verify` expectation is
 a landing value and converts to the result type before comparison. Direct
 function-call arguments are checked only in executable roots with a resolvable
@@ -2057,8 +2082,8 @@ argument is a slot where §3.12 gives its type (a list's element in `contains`),
 and a `fold` seed fills the position the fold's result fills. Two more positions
 take the union of the other side: an operand of `==` or `!=` whose other
 operand's declared type is a union, and the expected side of a verify row
-(`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `proof`
-or `conjecture` row reads the same slots in the scope its `forall` binds. The
+(`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `forall`
+row reads the same slots in the scope its `forall` binds. The
 compiler writes the union in, so `return Nothing;` in a function that returns
 `Holder` is `return Holder.Nothing;`.
 
@@ -2305,7 +2330,7 @@ shape Order {
 
 **Tooling Behavior:**
 
-- **Transition Coverage**: `TRULIC2011` is reserved but not emitted while [#936](https://github.com/trulic/trulic/issues/936) leaves terminal-state syntax undecided. Missing outgoing arrows alone cannot distinguish an intended terminal state from a forgotten transition. `TransitionAnalyzerTests.MissingOutgoingArrows_DoNotWarnWithoutTerminalSyntax` and `ReadmeExampleTests` guard this behavior.
+- **Terminal States**: The language has no terminal-state syntax. A state that arrows enter but never leave is a terminal state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). A state without outgoing arrows is therefore not an error. `TransitionAnalyzerTests.StateWithoutOutgoingArrows_IsTerminal_NoDiagnostic` and `ReadmeExampleTests` guard this behavior. A forgotten state is caught only when it is also unreachable (`TRULIC2021`) or by the dead-end heuristic (`TRULIC2022`) below.
 - **Graph Verification**: Tooling analyzes the transition graph to detect:
   - **Unreachable States** (`TRULIC2021`): Variants that appear as neither a source nor a target of an allowed arrow.
   - **Dead Ends** (`TRULIC2022`): A heuristic reports entered states without outgoing arrows when more than one remains after excluding sources named in `forbidden` clauses. This does not establish which states are terminal.
@@ -2731,8 +2756,7 @@ pure SameView(a: Option<Named>, b: Option<Named>): Boolean {
 executable comparison: function bodies and `check` conditions, `rejects`
 payloads, `match` guards and arm bodies, decision-table rows, transition-arrow
 checks, target payloads and `with` updates, projection `init` blocks and `when`
-handlers, constrained-alias checks, and whole-value `verify` / `proof` /
-`conjecture` row expectations on a trait-returning function. A `let` propagates
+handlers, constrained-alias checks, and whole-value `verify` row expectations on a trait-returning function. A `let` propagates
 its initializer's type, so aliasing a trait-typed value does not evade it; a
 lambda parameter, match-arm binding or decision-table row binding that shadows
 an outer name does not falsely trigger it, and a trait-typed constructor or
@@ -2744,7 +2768,7 @@ named-record payload binding in an arm or a row is flagged. A trait-typed
 algebra. It expands an equality to the operand type's declared equality: a
 shape to the conjunction of its fields' equalities, an entity to its
 **identity projection** — `eq(a, b) ⇔ id(a) = id(b)` over uninterpreted
-projections of the identity fields — recursing through nesting, so a `proof`
+projections of the identity fields — recursing through nesting, so a `forall` claim
 over an entity inside a shape means what §3.7.5 says it means. Primitives,
 `String`, `Uuid`, and the other opaque scalars compare exactly; a constrained
 alias compares by its underlying value.
@@ -3249,7 +3273,7 @@ not by method-style factories:
   return runs; a `None` no slot types, in the same two positions, is
   `TRULIC2149`. A seed at a `List` of a trait accumulates at that list, so
   `xs.fold([bill], acc => x => acc.add(card))` at a `List<Totalled>` runs
-  when both shapes declare `Totalled`. A `proof` or `conjecture` row never reaches the host,
+  when both shapes declare `Totalled`. A `verify … forall` row never reaches the host,
   so the same `[]` in one is not refused.
 - `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
   clause and a plain success return produce it (an explicit `Result<...>` return is
@@ -3299,7 +3323,7 @@ is defined: a number, a `String`, `Instant`, `Duration`, `Date`, `Time` and
 `TRULIC2126`, and the message names the reason: a payload with no order (such
 as `Bytes`, `Boolean`, `Uuid` or a shape), two different payload types (an
 `Option<Integer>` and an `Option<Int32>`), or an `Option` beside a value that
-is no `Option`. The `proof` tier encodes no `Option` order and refuses such a
+is no `Option`. Z3 encodes no `Option` order and refuses such a
 claim (§6.9.2). A map key and a `sort` key are a different rule, and an
 `Option` is not one (§3.9.6).
 
@@ -3618,7 +3642,7 @@ counts to zero. `min` and `max` return the first
 element whose key is lowest or highest, as `Option<T>`: `None` when the
 sequence is empty, and the first of equal keys in sequence order. The key
 orders as a `sort` key does — a `String` key by code point (§3.1.2) — and
-analysis reports TRULIC2125 at an unorderable key. A `proof` or `conjecture`
+analysis reports TRULIC2125 at an unorderable key. A `verify … forall`
 that reaches an aggregate is refused by name, as one that reaches `fold` is
 (§6.9.2).
 
@@ -3866,7 +3890,7 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 - A bare-return extern like `Sha256(data: Bytes): Sha256Digest` has the effective contract `Result<Sha256Digest, ExternFault>`.
 - A `Result<T, E>` extern keeps `E`, but `E` implicitly gains the variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`.
 
-`ExternFault` is a built-in error union, available everywhere without an import, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. Callers must handle or propagate that implicit rejection exactly like any other `rejects` flow, and exhaustiveness analysis includes the injected `Unexpected` variant. Externs *may* carry `verify` and `conjecture` blocks (executable test vectors against the bundled implementation), but not `proof`: the SMT encoder cannot see through the host body, so a `proof` clause on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
+`ExternFault` is a built-in error union, available everywhere without an import, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. Callers must handle or propagate that implicit rejection exactly like any other `rejects` flow, and exhaustiveness analysis includes the injected `Unexpected` variant. Externs *may* carry `verify` blocks without `forall` (executable test vectors against the bundled implementation), but not `verify … forall`: the SMT encoder cannot see through the host body, so a `forall` block on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
 
 The `Result<T,E>` return form is **extern-only**: the host implementation is what constructs the `Result` value. A non-extern function declaring a `Result<...>` return is rejected with **`TRULIC2044`** — Trulic bodies have no `Ok`/`Error` constructor syntax, so such a function could never produce its own return value. Non-extern functions express failure with a `rejects` clause, and the compiler wraps the declared (success) return type in `Result` automatically. Externs follow the same runtime shape even when the source signature is bare: the generated wrapper lifts success into `Result.Ok(...)` and converts caught exceptions into `Unexpected(...)`.
 
@@ -3874,8 +3898,8 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 
 **Verification implications.** The extern boundary *is* the SMT encoder's boundary — anything Z3 could encode would be a `pure` function, not an extern. The executable verification forms work across it because the bundled impl is executable; the symbolic form does not:
 
-- `verify` and `conjecture` execute concrete (or sampled) inputs against the linked implementation, so they are legal on an `extern` and run during the library build. A mismatch is a build error. If the implementation throws, the generated wrapper converts that throw into `Unexpected(...)`, so the row is reported as a **failed** vector naming the exception rather than `Unverified`. (`conjecture` over `Bytes`/`String` domains refuses until a generator for them exists.)
-- `proof` is refused across the boundary: a proof on any function whose call graph transitively reaches an `extern` is reported as **`Unverified`** with reason **`ExternTaint`** and **`TRULIC3013`** — a permanent "can't-ever", distinct from the `Refused`/`TRULIC3006` raised by a non-exact Decimal operation. The four-state model (ADR-0002) is unchanged; extern taint is `Unverified` carrying a structured reason, not a fifth state. The generated documentation flags every affected function with a `reachesExtern` boolean.
+- `verify` rows execute concrete inputs against the linked implementation, so they are legal on an `extern` and run during the library build. A mismatch is a build error. If the implementation throws, the generated wrapper converts that throw into `Unexpected(...)`, so the row is reported as a **failed** vector naming the exception rather than `Unverified`.
+- `verify … forall` is refused across the boundary: a claim on any function whose call graph transitively reaches an `extern` is reported as **`Unverified`** with reason **`ExternTaint`** and **`TRULIC3013`** — a permanent "can't-ever", distinct from the `Refused`/`TRULIC3006` raised by a non-exact Decimal operation. The four-state model (ADR-0002) is unchanged; extern taint is `Unverified` carrying a structured reason, not a fifth state. The generated documentation flags every affected function with a `reachesExtern` boolean.
 
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot encode):
 
@@ -4001,7 +4025,7 @@ contract or as **`TRULIC2027`** without one, and the arms read the success value
 a rejecting call propagates at the `let` (§4.3), so a `match` over the name sees
 the success value only.
 
-The subject keyword in a `verify`, `proof` or `conjecture` row calls the
+The subject keyword in a `verify`, `verify … forall` row calls the
 function under test: `it(args)`, or a bare `it` when that function takes no
 arguments. Over a function that rejects, a `match` on it is the handling form,
 judged by the same rules as a named call
@@ -4166,7 +4190,7 @@ row's **inputs** are outside for the same reason. Each was measured once as
 A tag argument is different again: it lowers no call at all, so a `contextual`
 call written there reaches neither this rule nor the host compiler.
 
-A `proof` or a `conjecture` row is different again. Neither becomes host code,
+A `forall` row is different again. It never becomes host code,
 so a `contextual` call in one runs on the frozen capability values §6.5
 describes.
 
@@ -4521,7 +4545,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
 - **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `compile verify` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow, a projection) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Int32`, `Int64`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the range of its integer width, and the magnitude of a `Decimal`. So `_ when n < 3000000000` over an `Int32` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `compile verify` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path guard (`if (n > 5) { match n { … } }`) or after a function's first `check` clause (in a later clause or the body), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
 
-Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow, a projection `init` or handler, a `verify` row, and an `example` value. A `proof` or a `conjecture` row is the exception. The solver encodes one and the sampler interprets the other, so neither reaches the host compiler and neither carries an emitted fallback for a rule to replace (`#600`).
+Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow, a projection `init` or handler, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler interprets it, so it never reaches the host compiler and carries an emitted fallback for a rule to replace (`#600`).
 
 ```trulic ignore
 match n {
@@ -4746,7 +4770,7 @@ Both fire only where the subject's union is **positively typed** — the analyze
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
-Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `proof` / `conjecture` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its own tier discharges it in**, and the two tiers differ. A `proof` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope the SMT encoder builds — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `conjecture` is sampled within each binding's domain (§6.10), so a parameter it never quantified has no domain to draw from and is `unbound` at discharge; its rows are read in the bindings' scope alone, and a pattern whose subject is such a parameter is left undiagnosed rather than typed against a name the tier cannot bind. a `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
+Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `verify … forall` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its tiers discharge it in**, and both tiers build the same one. A `forall` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope Z3 builds and the sampler draws (§6.10) — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
@@ -4783,13 +4807,13 @@ Like its pattern twin it fires only where **both sides pin positively**. The tar
 
 **Predicate arms vs. `when` guards.** Reach for a predicate arm when the input *is* the thing being compared (`>= 1000.00`). Reach for a `when` guard when the arm first pattern-matches structure and the condition is an *additional* constraint on the bound values (`Confirmed(at, _) when at > cutoff`). Use a `table` instead when two or more inputs jointly determine the outcome — `match` is single-input.
 
-## 4.8 Arithmetic Division (Safe & Decorated Strategies)
+## 4.8 Arithmetic Division and Rounding
 
-Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does — the rule §3.1.4 marks inherited and open under [#910](https://github.com/trulic/trulic/issues/910). §4.8.7 states both values as rows a run produces. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and a decorated form gives explicit control over rounding:
+Trulic's `/` is always **real division**: it carries the fractional result to `Decimal` precision and **never truncates it to a fixed scale**. It is not exact, and the difference is the type's own limit rather than the operator's: a quotient needing more than 28 fractional digits rounds there, as every `Decimal` operation does — the rule §3.1.4 marks inherited and open under [#910](https://github.com/trulic/trulic/issues/910). §4.8.7 states both values as rows a run produces. What `/` never does is drop the fraction to the operands' scale, or to an integer. Two rules keep it safe, and the `rounded` operator gives explicit control over rounding:
 
 1. A divisor must be **provably non-zero** — division by zero is a *defect*, not a domain outcome (§4.8.3).
 2. Narrowing a division result to an **integer** must be **explicit** (§4.8.4).
-3. To land the result on a specific grid (cents, N places, an increment), use **Decorated Division** (§4.8.5).
+3. To land any value on a specific grid (cents, N places, an increment), **round** it (§4.8.5).
 
 ### 4.8.1 Single Division Rule
 
@@ -4841,7 +4865,7 @@ Of the two expression forms, the `if` expression is the one every expression pos
 
 The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
 
-The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, projection blocks, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A proof or conjecture uses the scope of its own verification tier.
+The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, projection blocks, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A `forall` claim uses the scope its bindings and the enclosing parameters give it.
 
 ```trulic
 type Money: Decimal
@@ -4864,7 +4888,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with `rounded <Mode> to 0` (§4.8.5), whose whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
@@ -4888,7 +4912,7 @@ pure Half(a: Integer): Integer {
 | payload of a variant construction | the spelling is owner-qualified (`Signal.Ready(…)`) | it is bare (`Ready(…)`) — two unions may declare one variant name with different payloads, and a bare name picks no owner |
 | payload of an error form | the spelling is owner-qualified (`E.Bad(…)`) | it is bare, for the same reason |
 | field of a record construction | the type name names a shape or entity, and that field's declared type name means the same declaration in both modules | the name resolves to no declared type, or — for **that field alone** — its declared type name binds to a different declaration here than in the module that declared the shape |
-| a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means. On a `conjecture` row that includes a subject the claim never quantified: a conjecture is read in its bindings' scope alone (§6.10), so such a name is not typed here any more than it is bound at discharge |
+| a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means |
 | input of a transition `verify` row | exactly one entry in the block claims the row's name | two entries share it — the row binds to whichever the host's overload resolution picks, which a name alone cannot predict |
 | field of a projection's `init { … }` | always — the head names the projection's state type | — |
 | field of a projection handler's `state with { … }` | *not checked* | always: the `with` door is driven from a declaration-side list of updates, which a handler has none of |
@@ -4900,13 +4924,13 @@ qualified variant, such as `Signal.Ready { … }`, wins before an import
 qualifier with the same spelling. Otherwise an import alias, short module name,
 or full module path resolves the imported shape or entity.
 
-The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `proof` or `conjecture` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `proof` and `conjecture` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
+The check reaches the specification surfaces as well as executable code: a `verify` row's input tuple, a `verify … forall` row's input tuple, and a call argument anywhere in a row body or a `where` filter. A row's implicit tuple binds positionally to the enclosing function's parameters, so `(n / 1)` over `pure Twice(n: Integer)` is a narrowing wherever the row sits — including on the `verify … forall` surfaces, which lower to no host code at all and were therefore reaching the discharge engine untyped (`#839`).
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): the row's input tuple binds `n / 1` into
 //    the Integer parameter `n`
 pure Twice(n: Integer): Integer
-  proof "twice is at or above n" forall (n: Integer) where n >= 0 {
+  verify "twice is at or above n" forall (n: Integer) where n >= 0 {
     (n / 1) >= n
   }
 {
@@ -4914,45 +4938,81 @@ pure Twice(n: Integer): Integer
 }
 ```
 
-**The remedy differs by claim tier, and there are three.** Decorated division fixes an executable slot and a sampled conjecture. The SMT proof tier refuses it, so `TRULIC2076` names the tier in its suggested fix.
+**The remedy differs by position.** A rounded division fixes an executable slot. In a `forall` row, Z3 refuses most roundings, and the sampler then evaluates the row, so `TRULIC2076` names both tiers in its suggested fix.
 
 | position | tier | narrowing with `rounded … to 0` | remedy |
 | :--- | :--- | :--- | :--- |
-| executable code, `verify` row | runs | works | decorated division |
-| `proof` row, its `where` filter | SMT discharge (§4.8.8) | usually `TRULIC3006`; §4.8.8 defines the exact whole-number `Floor to 0` exception | write the input at the slot's declared type, downgrade to a `conjecture`, or state concrete `verify` rows |
-| `conjecture` row, its `where` filter | sampled (§6.10) | works with the generated runtime's rounding semantics | decorated division |
+| executable code, `verify` row without `forall` | runs | works | a rounded division |
+| `forall` row, its `where` filter | Z3 (§4.8.8), then the sampler (§6.10) when Z3 refuses | Z3 usually refuses (`TRULIC3006`) and the sampler evaluates the row with the runtime rounding semantics; §4.8.8 defines the exact whole-number `Floor to 0` shape Z3 proves | write the input at the slot's declared type, or accept a `sampled(N)` claim |
 
-A `conjecture` is **not** SMT-discharged: `ProofConjectureDispatcher` routes it to the sampler. Downgrading from a `proof` lets the sampler evaluate decorated division, but the result remains sampled rather than proven.
+A sampled claim is never proven: the badge reads `sampled(N)` and `TRULIC3006` still warns.
 
-### 4.8.5 Decorated Division (Explicit Rounding)
+### 4.8.5 Rounding (`rounded`)
 
-For operations where the result must fit into a specific grid, use **Decorated Division** with an explicit rounding strategy.
+To land a value on a specific grid, round it with an explicit rounding mode.
 
-**Syntax:** `Left / Right rounded <Mode> <Target>`
+**Syntax:** `Value rounded <Mode> <Target>`
 
 The **Target** defines the rounding grid:
 
-- **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
-- **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. Always yields a `Decimal` on that grid.
+- **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). `to 0` yields a whole number, usable where an `Integer` is expected (such as a page count). `to N` for `N > 0` yields a `Decimal` at `N` places.
+- **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. The result is a `Decimal` on that grid, except that a whole increment over a whole number stays whole (below).
 
-```trulic ignore
-// Decimal division with rounding to 4 decimal places
-let ratio = width / height rounded HalfUp to 4
+`rounded` is a postfix on a multiplicative term. It rounds the whole `*` and `/` chain before it, so `a / b rounded …` rounds the quotient and `share * 100.0 rounded …` rounds the product.
 
-// Integer division with ceiling (page count)
-// 105 items / 10 per page = 11 pages
-let pages = totalItems / itemsPerPage rounded Ceiling to 0
+```trulic emit
+module Docs.Rounding
 
-// Money allocation with rounding
-let perPerson = totalBill / guestCount rounded HalfUp to 2
+pure Capped(chosen: Decimal): Decimal
+  verify "two places, ties to even" { (2.345) == 2.34 }
+{
+  return chosen rounded HalfEven to 2;
+}
 
-// Rounding to the nearest increment (e.g., nearest nickel)
-let roundedPrice = rawPrice / 1 rounded HalfUp by 0.05
+pure Percent(share: Decimal): Decimal
+  verify "rounds the product" { (0.12345) == 12.3 }
+{
+  return share * 100.0 rounded HalfEven to 1;
+}
+
+pure Pages(items: Integer): Integer
+  verify "105 items at 10 per page" { (105) == 11 }
+{
+  return items / 10 rounded Ceiling to 0;
+}
+
+pure Nickel(price: Decimal): Decimal
+  verify "nearest nickel" { (1.02) == 1.00 }
+{
+  return price rounded HalfUp by 0.05;
+}
+
+pure Band(headcount: Integer): Integer
+  verify "nearest ten" { (123) == 120 }
+{
+  return headcount rounded HalfUp by 10;
+}
 ```
+
+Three spellings are compile errors:
+
+- **A `rounded` term beside `+` or `-` (`TRULIC1012`).** `subtotal + tax rounded HalfUp to 2` rounds only `tax`, and a reader cannot tell whether the author meant that. Parenthesise the part you round: `(subtotal + tax) rounded HalfUp to 2` or `subtotal + (tax rounded HalfUp to 2)`.
+- **A rounded division by a literal `1` (`TRULIC1013`).** `chosen / 1.0 rounded HalfEven to 2` divides by nothing. Write `chosen rounded HalfEven to 2`. A bare `n / 1` is still a division (§4.8.8).
+- **A rounding over a whole number that changes nothing (`TRULIC2155`).** An `Integer`, `Int32`, `Int64` or `Byte` operand has no fraction, so `to N` refuses for every `N`. It already sits on every grid whose step divides 1, so `by 0.05` and `by 1` refuse too. `headcount rounded HalfUp by 10` is legal and typed `Integer`, because a whole grid over a whole number stays whole.
+
+A `rounded` over a value that is not a number, such as a `String`, an enum or a `Duration`, is refused like any other arithmetic over it (`TRULIC2117`, `TRULIC2107`).
+
+Whether the operand is a whole number is read from its shape: a `/` among its terms makes a `Decimal` (`done / total * 100` is a `Decimal`), a rounded whole result is whole, an `if`, `match` or `table` is whole when each result is, and any other part counts by its declared type. A value rounded to a `Decimal` cannot fill an `Integer` or `Int32` slot, a whole result cannot fill a `Byte` slot, and neither fills a slot that holds no number, such as a `Boolean` (`TRULIC2115`). To round a `Decimal` to a whole grid, round it to a whole number first: `(price rounded HalfUp to 0) rounded HalfUp by 10`.
+
+A rounded value and a quotient have a type where they stand, by the same reading. A rounded whole result is an `Integer`, and another rounded value or a `/` is a `Decimal`. A value built from one takes its type from it: an unannotated `let`, a list, an option, a callback result and the accumulator of a `fold`. So `let whole = price rounded HalfUp to 0` can be banded later with `whole rounded HalfUp by 10`, `[price rounded HalfUp to 0]` is a `List<Integer>`, and `let half = n / 2` cannot fill an `Integer` slot. A `let` over an `if`, `match` or `table` joins the results as the host joins numbers: `let m = if (p) { count } else { price rounded HalfUp to 0 }` with `count: Int32` is an `Integer`, and a `Decimal` result makes the `let` a `Decimal`.
+
+A whole rounded result that fills an `Int32` slot takes that width, as an integer literal does: at an `Int32` return or argument, in an `Int32` list, and in the step of a `fold` or `reduce` that accumulates an `Int32`. A `let` is no such slot, so to keep a narrower type, annotate it: `let whole: Int32 = price rounded HalfUp to 0`.
+
+A number compared with a rounded value or a quotient is compared as a number: `price == total rounded HalfUp to 0` and `count == n / 2` compile, though the two sides differ in type. A list or an option built from one compares by its type, so `amounts == [total rounded HalfUp to 0]` needs `amounts: List<Integer>`.
 
 ### 4.8.6 Rounding Modes
 
-Trulic supports the following rounding modes for Decorated Division. Each maps to one verified implementation, so behavior is identical across every place the mode is used:
+Trulic supports the following rounding modes, for every `rounded` term. Each maps to one verified implementation, so behavior is identical across every place the mode is used:
 
 | Mode         | Behavior                                  | Use Case                         |
 | ------------ | ----------------------------------------- | -------------------------------- |
@@ -4989,7 +5049,7 @@ pure ThreeThirds(a: Decimal): Decimal
 }
 ```
 
-When the result must sit on a fixed grid, use Decorated Division:
+When the result must sit on a fixed grid, round it:
 
 ```trulic ignore
 let ratio = 1.0 / 3.0                          // 0.333… to Decimal precision
@@ -4997,45 +5057,45 @@ let rounded = 1.0 / 3.0 rounded HalfUp to 4    // 0.3333
 ```
 
 **No implicit integer truncation.**
-Unlike many languages, `5 / 2` does **not** equal `2` — it equals `2.5` (a `Decimal`). A whole-number result is opt-in through Decorated Division (§4.8.4); assigning a division to an integer without it is the compile error `TRULIC2076`.
+Unlike many languages, `5 / 2` does **not** equal `2` — it equals `2.5` (a `Decimal`). A whole-number result is opt-in through `rounded … to 0` (§4.8.4); assigning a division to an integer without it is the compile error `TRULIC2076`.
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): cannot narrow a Decimal division to Integer
 let result: Integer = 5 / 2
 
-// ✅ Use Decorated Division to get an Integer result
+// ✅ Round the division to get an Integer result
 let result = 5 / 2 rounded Floor to 0  // = 2
 ```
 
 **Scale vs. Precision:**
-`to 2` refers to decimal places (scale), not significant figures. `0.001 / 1 rounded HalfUp to 2` becomes `0.00`.
+`to 2` refers to decimal places (scale), not significant figures. `0.001 rounded HalfUp to 2` becomes `0.00`.
 
 **Sign at the boundary:**
 
-- `(-0.001) / 1 rounded Truncate to 2` results in `0.00` (truncates toward zero)
-- `(-0.001) / 1 rounded Away to 2` results in `-0.01` (rounds away from zero)
+- `(-0.001) rounded Truncate to 2` results in `0.00` (truncates toward zero)
+- `(-0.001) rounded Away to 2` results in `-0.01` (rounds away from zero)
 
-### 4.8.8 SMT Discharge Boundary (Decimal in `proof`)
+### 4.8.8 SMT Discharge Boundary (Decimal in `verify … forall`)
 
-The proof discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding most laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a `proof`.
+The Z3 discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding most laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a claim, and the sampler answers it (§6.10).
 
 The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter discharges because halving cannot leave a range the input is already inside; `a + b` over two of them does not, and reports `TRULIC3016` with the bound-the-input hint. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
 
-The input assumption is the TIMELINE's modality, not the integer width's, and the difference is worth knowing. A magnitude outside §3.1.4's range is a value no run can hold, so it restricts the quantified domain on the goal side as well as the defect-freedom side, exactly as ADR-0029's host domains do. An out-of-width `Integer` is a value a run reaches and throws on, so its width bound stays on the defect-freedom side alone. A `Decimal` parameter therefore narrows a goal where an `Integer` parameter does not. The refusal reads the body of the proof, the enclosing function body, and every function they reach.
+The input assumption is the TIMELINE's modality, not the integer width's, and the difference is worth knowing. A magnitude outside §3.1.4's range is a value no run can hold, so it restricts the quantified domain on the goal side as well as the defect-freedom side, exactly as ADR-0029's host domains do. An out-of-width `Integer` is a value a run reaches and throws on, so its width bound stays on the defect-freedom side alone. A `Decimal` parameter therefore narrows a goal where an `Integer` parameter does not. The refusal reads the rows of the claim, the enclosing function body, and every function they reach.
 
-**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`.
+**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`. A `rounded` over a value that is not a division refuses too: over a `Decimal` it is not exact under the `Real` encoding, and over a whole number its one legal form, a whole `by` grid, is not encoded.
 
-A refused proof reports `TRULIC3006` and produces the `refused` verification outcome (ADR-0002, §6.9.3). Refusal is by design, not a missing tier. The soundness gate runs before any solver invocation, and it reads the source rather than a model. Options when a proof is refused:
+A Z3 refusal reports `TRULIC3006`, and the sampler then answers the claim (§6.10): `sampled(N)` when every sample holds, `failed` on a counter-example, `refused` when the sampler cannot answer either (ADR-0002, §6.9.3). Refusal is by design, not a missing tier. The soundness gate runs before any solver invocation, and it reads the source rather than a model. Options when Z3 refuses a claim:
 
-- Downgrade the claim to a `conjecture` if randomised sampling is enough evidence.
+- Accept the `sampled(N)` badge if randomised sampling is enough evidence.
 - Rewrite the assertion to avoid the refused operator (e.g. multiply by the divisor instead of dividing).
 - Keep the claim as concrete `verify` rows.
 
 The day-one refusal predicate only short-circuits literal division by `1` (the identity); any other `/` over `Decimal` is refused. The predicate reads the OPERAND TYPE at a `rounded` site. A whole-number floor division then states its own answer rather than inheriting the Decimal reason. The predicate's contract allows a wider accept set. Interval analysis could close some `/` cases. A `where`-aware exactness check or a fixed-point bit-vector tier could accept more `rounded` cases. This release carries none of them.
 
-That identity short-circuit is why the `proof` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached with no `compile check` in its path at all — `SmtEquivalenceProver` builds only a `ModuleAnalysis` before calling `ProofDischargeEngine.Discharge`.
+That identity short-circuit is why the `forall` surface is type-checked for numeric narrowing before discharge is ever attempted: `n / 1` is the same value on a different sort, and written into an `Integer` slot it erased every overflow obligation the slot carried. `compile check` now refuses it as `TRULIC2076` (§4.8.4), and the encoder keeps its own refusal underneath as the ADR-0009 backstop — the encoder is also reached with no `compile check` in its path at all — `SmtEquivalenceProver` builds only a `ModuleAnalysis` before calling `ProofDischargeEngine.Discharge`.
 
-`compile check` does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, downgrade to a `conjecture`, or use concrete `verify` rows. A `conjecture` never reaches the encoder, and §4.8.4 gives its remedy.
+`compile check` does not offer `rounded … to 0` as generic proof advice. The proof tier accepts only the exact whole-number `Floor to 0` shape above, so that advice would send other operands and modes to a second refusal. The diagnostic says to write the declared type, or use explicit decorated division and accept that Z3 refuses it and the claim is sampled (§4.8.4).
 
 `Money` has no built-in SMT meaning. A declaration such as `type Money: Decimal` gives it decimal behavior through the alias base. A richer money shape can carry `Currency: String` and define its own operations and checks; the encoder does not infer an amount or currency model from the name. `Integer` arithmetic maps to Z3 `Int` and is unaffected by the refusal predicate.
 
@@ -5217,7 +5277,7 @@ public static Order UpdateItemQuantity(
 - Indexers are bounds-checked at runtime
 - An out-of-bounds index is a **defect** (§3.11): it throws, it is never a domain
   outcome, and it never appears in a `rejects` contract
-- Guard the index with a precondition (or bound it in a `proof`'s `where` clause)
+- Guard the index with a precondition (or bound it in a `forall` claim's `where` clause)
   so the access is provably in range; a `Verified` proof asserts the access is
   defect-free over its domain (§6.9)
 - When the miss is a domain case rather than a programming error, read with
@@ -5485,7 +5545,7 @@ operand types agree. `CompoundComparisonRowTests` also pins both diagnostics and
 the legal Boolean case.
 
 Separate rows assert separate obligations, and all rows must hold. A `where`
-clause restricts the input domain of a `proof` or `conjecture` (§6.9.1). Neither
+clause restricts the input domain of a `verify … forall` (§6.9.1). Neither
 form expresses an arbitrary disjunction between output claims.
 
 ```trulic
@@ -5516,7 +5576,7 @@ often an **algebraic property** that applies the subject more than once:
 
 ```trulic
 pure Sum(a: Integer, b: Integer): Integer
-  proof "addition commutes" forall (a, b) {
+  verify "addition commutes" forall (a, b) {
     (a, b) == it(b, a)
   }
 {
@@ -5677,7 +5737,7 @@ can therefore reject before a derived check runs.
 
 Alias rows accept only `==` and `rejects`. They do not support rejection payload
 assertions, patterns, ordering comparisons, `emits`, tags, or explicit `it`
-applications. Alias blocks do not carry `fulfills`, `proof`, or `conjecture`.
+applications. Alias blocks do not carry `fulfills` or `forall`.
 An alias rejection name does not become a declared `error` type or a function's
 `rejects` channel. In particular, a function with no rejection channel still
 cannot carry a rejection row merely because a parameter has an alias type.
@@ -6128,9 +6188,18 @@ A `.feature` file names a business rule, its scenarios name business outcomes, a
 - The compiler extracts all `fulfills` references and includes them in the JSON documentation artifact.
 - If a `pure` function carries `fulfills` but has no `verify` block, the compiler warns that the requirement link is unverified (`TRULIC2025`). Transition arrows are not checked this way.
 
-## 6.9 The `proof` Block (Universal Claims)
+## 6.9 Universal Claims (`verify … forall`)
 
-`verify` rows are example-based. A `proof` block asserts a **universal** claim — the law must hold for every input in the bindings' domain — and the compiler is obligated to discharge it. An undischargeable `proof` is an error (`TRULIC3007`); a `proof` the SMT tier deliberately declines to attempt is a refusal (`TRULIC3006`).
+`verify` rows are example-based. A `verify` block with `forall` asserts a **universal** claim — the law must hold for every input in the bindings' domain — and the compiler is obligated to answer it. Z3 attempts the claim first. When Z3 refuses it (`TRULIC3006`), the sampler answers it instead (§6.10), and the refusal still warns. A claim Z3 reached but could not close is an error (`TRULIC3007`) and is not sampled. Each claim carries one badge:
+
+| Badge | Meaning |
+|---|---|
+| `proven` | Z3 discharged the claim over the whole domain, defect-freedom included |
+| `sampled(N)` | Z3 refused, and the claim held on `N` sampled cases (`TRULIC3006` still warns) |
+| `failed` | Z3 or the sampler found a counter-example |
+| `refused` | Z3 refused, and the sampler could not answer either (`TRULIC3008`) |
+
+A `verify` block without `forall` keeps its two example outcomes, `verified` and `failed`. `forall` is allowed only on a function's `verify` block; on a transition or projection `verify` block it is a parse error. The keywords `proof` and `conjecture` are removed: writing either is a parse error whose hint names the `verify … forall` spelling.
 
 Which tier a claim belongs in, and what neither upper tier can state yet, is in the usage guide under [When to use which](usage-guide.md#when-to-use-which).
 
@@ -6139,10 +6208,10 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
   verify "concrete" {
     (100.00, 0.10) == 90.00
   }
-  proof "zero rate is identity" forall (item) {
+  verify "zero rate is identity" forall (item) {
     (item, 0.0) == item
   }
-  proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+  verify "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
     (item, rate) <= item
   }
 {
@@ -6153,7 +6222,7 @@ pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
 ### 6.9.1 Syntax
 
 ```
-proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <condition> ] {
+verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <condition> ] {
   ( <args> ) <op> <expr>
   ...
 }
@@ -6161,15 +6230,17 @@ proof "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <cond
 
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
 - A binding by name (`item`) inherits the type of the matching parameter of the enclosing function. A fresh binding (`x: Bytes`) is annotated explicitly.
-- On a `proof`, a parameter the `forall` list omits is still universally quantified — the encoder introduces every parameter the bindings did not claim, so a row may reference it, and a binding that names a parameter shadows it. A `conjecture` does not: its domain is the binding list (§6.10).
+- A parameter the `forall` list omits is still universally quantified — Z3 introduces every parameter the bindings did not claim, and the sampler draws every parameter a row reads, so a row may reference it, and a binding that names a parameter shadows it.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
 - Comparison rows use the syntax and semantics in §6.1.1.
-- The optional `fulfills(...)` clause links the proof to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "proof"`. The same syntax is available on `conjecture` (kind `"conjecture"`).
-- `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows (§6.1.1); `proof` additionally accepts `forall`-bound calls in `<args>` so the same row can be discharged over a domain rather than a single tuple.
+- The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
+- `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows without `forall` (§6.1.1); a `forall` block additionally accepts `forall`-bound names in `<args>` so the same row is answered over a domain rather than a single tuple.
+- A `rejects` row inside a `forall` block is a parse error: a universal claim states a value, not a rejection. A rejection belongs in a `verify` block without `forall` (§6.1.3).
+- Each label names one verification entry, so labels that name the same entry are an error, **`TRULIC2156`**. A label is unique within its declaration: a function (with or without `forall`), a type alias, a shape's or entity's transitions, or a projection. Labels that differ only where the entry name drops them also name the same entry: a `forall` entry turns every character that is not a letter or digit into `_` (`a-b` and `a b` are both `forall_F_a_b`), a `verify` entry drops punctuation (`a-b` and `ab` are both `F_ab`) and numbers the rows of a block with more than one row (`x` and `x Case1` share `F_x_Case1`), and the owner and label join with `_` (`c` on `A_b` and `b c` on `A` are both `A_b_c`). The message names both labels. The same label on two declarations is fine when the entries differ.
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a `proof` whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads two pattern forms — a literal and the wildcard — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AProofOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern, and it does not need to: it draws `Integer`, `Int32`, `Int64`, `Decimal` and `Boolean`, so a conjecture whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda, so a `conjecture` holding one of those declines with the same code the proof tier uses.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads two pattern forms — a literal and the wildcard — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AForallClaimOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern, and it does not need to: it draws `Integer`, `Int32`, `Int64`, `Decimal` and `Boolean`, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda; Z3 reports such a claim `unverified` with **TRULIC3007**, so the sampler is never asked.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
@@ -6190,18 +6261,19 @@ Nothing is dropped, and this is what a reader should take from the table: an `if
 
 The rule reads the same in all three places, and each is asked for itself. A row's branch is that row's: a sibling row keeps its own antecedent, and so does the enclosing body, whose calls the row's branch does not gate. A `where` clause is one expression for the block, and a clause assumed true was evaluated to true, so every conjunct of its top-level `&&` spine was reached.
 
-The **callee-`check`** half of the guard is met most often in a `proof` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and in a function body a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).text == "2" && n > 0` is a program, and its `check` is assumed under the first row of the table, unguarded, like any other left operand. A `proof` row and a `where` clause are not walked by `TRULIC2139`, so the `&&` row applies there as written. The table is the rule; this paragraph is only where a reader meets it.
+The **callee-`check`** half of the guard is met most often in a `forall` row, in a `where` clause, and in an `if` inside a function body, for a reason worth knowing. A callee carrying a `check` declares `rejects`, and in a function body a rejecting call under the right operand of `&&` is refused (`TRULIC2139`, §4.3) — so a body usually reaches such a callee through a `return` an `if` statement can branch. The left operand is not a boundary: `Guarded(n).text == "2" && n > 0` is a program, and its `check` is assumed under the first row of the table, unguarded, like any other left operand. A `forall` row and a `where` clause are not walked by `TRULIC2139`, so the `&&` row applies there as written. The table is the rule; this paragraph is only where a reader meets it.
 
 The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
 
-A `conjecture` (§6.10) reaches its answer by a different route: the sampler evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition, which is what makes one claim written twice worth comparing.
+The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition.
 
-One shape parts them. Where the guards leave **no** input, the proof's goal is
-vacuously true and stays `Verified`. With proof evidence enabled, the toolchain
-also reports the empty domain with **TRULIC3018**. The sampler finds no sample
-and reports `Refused` with **TRULIC3008**.
+One shape parts them. Where the guards leave **no** input, Z3's goal is
+vacuously true and the claim is `proven`. With proof evidence enabled, the
+toolchain also reports the empty domain with **TRULIC3018**. The sampler would
+find no sample and report `refused` with **TRULIC3008**, but it is asked only
+when Z3 refuses.
 
 `Decimal` encodes as Z3 `Real` (§4.8.8), as does a declared alias whose base resolves to `Decimal`. Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
 
@@ -6235,7 +6307,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `DateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier, except an `Option` the language orders (§3.10): analysis reports TRULIC2126 before it creates an obligation, and the tier refuses an `Option` ordering.
 
-The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify`, `proof` or `conjecture` ROW states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Proof and conjecture comparands use the scope rules in §6.9.1 and §6.10. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
+The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify` ROW, with or without `forall`, states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Forall comparands use the scope rules in §6.9.1. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 
 The rules divide by who owns the answer. The language refuses an ordering over
 an orderless scalar with TRULIC2117 or TRULIC2107. It refuses a relational
@@ -6253,10 +6325,12 @@ no language order.
 
 | State | Meaning | Default severity |
 |---|---|---|
-| `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
-| `failed` | Solver produced a counter-example | error |
-| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, the tier cannot read the construct, a `verify` row's execution raised, or a `conjecture` sample raised an exception naming no defect | error |
-| `refused` | The engine declined: the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition | warning |
+| `verified` | Z3 discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain (`proven`), or Z3 refused and every sample held (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
+| `failed` | Z3 or the sampler produced a counter-example | error |
+| `unverified` | The claim was attempted and not answered: the solver returned `unknown` or timed out, Z3 cannot read the construct, or a `verify` row's execution raised | error |
+| `refused` | Z3 declined — the refusal predicate (Decimal `/`, a refused `rounded`, a zone conversion, an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding, no sample reached the assertions, or it could not finish (a sample raised an exception naming no defect, or a fault was raised before any sample was drawn) | warning (`TRULIC3008`) |
+
+The state is the four-state vocabulary every surface shares; the badge (§6.9) says which tier answered. Only a `refused` row from Z3 reaches the sampler. A Z3 `failed` or `unverified` row is final.
 
 Severities are overridable via `trulic.json` per the #194 policy.
 
@@ -6295,8 +6369,10 @@ the function's `check` preconditions and refined-alias constraints. The bound a
 term is checked against is its own runtime range: an integer width, a timeline
 host domain, or §3.1.4's `Decimal` value bound. Where a
 side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
-could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
-the input (a `where` clause or a precondition), never silently passed. A third
+could overflow — Z3 refuses the claim with **`TRULIC3016`** and a hint to bound
+the input (a `where` clause or a precondition), and the sampler answers it: a
+reachable defect is a counter-example, and a claim that holds on every sample is
+`sampled(N)`, never `proven`. A third
 bound needs no hint because the code already carries it: a term on the right of
 `&&` is discharged under the left operand, and one on the right of `||` under its
 negation, because both short-circuit (§6.9.2).
@@ -6307,9 +6383,9 @@ the term left, so a timeline term reads `Instant`, not `Int64`.
 A quantified claim says which inputs it is about in three positions: the `where`
 clause, the refined-alias `check` clauses each binding's type carries, and the
 `check` clauses carried by the type of a FIELD the claim projects. The third is
-proof-tier only, and for a reason worth stating: a `conjecture` cannot bind a
-shape, so it never reaches a field projection and has no twin to disagree with
-(§6.10 names two positions for that reason, not by omission). That domain
+Z3-only, and for a reason worth stating: the sampler cannot draw a shape, so it
+never reaches a field projection (§6.10 names two positions for that reason,
+not by omission). That domain
 excludes every input the antecedent itself cannot be evaluated on — an
 input on which `where a * a >= 0.0` overflows is one the claim says nothing
 about, exactly as an input the filter answers `false` for is. So the tier
@@ -6334,10 +6410,10 @@ latter.
 This is a rule about what a claim MEANS, not about what the emitter happens to
 lower. A `where` clause reaches no generated code and a refined alias's `check`
 does — the alias boundary evaluates it — and the domain is the same either way.
-The conjecture tier reads the same rule as exclusion, and reports how many
-samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent the tier can find
-no input for leaves the proof vacuously `verified` where the sampler has nothing
-to sample and answers `refused` (§6.10) — and that has TWO causes now, not one:
+The sampler reads the same rule as exclusion, and reports how many
+samples it left out (§6.10). Two limits ride with it, and neither is hidden. An antecedent Z3 can find
+no input for leaves the claim vacuously `proven`, where the sampler would have nothing
+to sample and answer `refused` (§6.10) — and that has TWO causes now, not one:
 an antecedent no value satisfies at all (`where n == n + 1`), and an antecedent
 whose own arithmetic leaves the range on every value that does satisfy it
 (`where a * a > 79228162514264337593543950335.0`), which this rule empties. And
@@ -6355,39 +6431,39 @@ name, or names under a different short-circuit guard, keeps its obligation, so
 
 ### 6.9.4 Relationship to obligations
 
-Neither `proof` nor `conjecture` discharges a contract obligation (§6.6.1); the obligation checker reads `verify` blocks alone. A happy-path obligation is judged on execution traces, which a proof never produces, and a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success. A rejection obligation is not discharged by a `proof` either: the SMT tier does not encode a `rejects` expectation, so a proof row written with one is reported undischarged (`TRULIC3007`), and every declared rejection kind still owes a `verify` row (`TRULIC3002`).
+A `forall` block does not discharge a contract obligation (§6.6.1); the obligation checker reads only `verify` blocks without `forall`. A happy-path obligation is judged on execution traces, which Z3 never produces, and a universal claim is vacuously satisfiable by a function that rejects every input, so at least one concrete `verify` row must demonstrate a reachable success. A rejection obligation is not discharged by a `forall` block either: a `rejects` row inside `forall` is a parse error (§6.9.1), and every declared rejection kind still owes a `verify` row (`TRULIC3002`).
 
 ### 6.9.5 Checked proof artifacts
 
 `compile verify --proof-artifacts <DIR>` can preserve the canonical primary SMT
-query, its Z3 proof log, and a check result for each verified proof. This opt-in
+query, its Z3 proof log, and a check result for each proven claim. This opt-in
 artifact covers the claim query. It does not cover the separate defect-freedom
 solve and does not strengthen the `Verified` verdict.
 [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format and trust
 boundary.
 
-## 6.10 The `conjecture` Block (Sampled Claims)
+## 6.10 Sampling When Z3 Refuses
 
-A `conjecture` is the explicit fallback when no discharge tier closes the claim. Same syntax as `proof`, with the `conjecture` keyword:
+The sampler is the fallback for a `verify … forall` claim Z3 refuses. The author writes nothing extra: the same claim is sampled when Z3 declines it. A claim over a type Z3 does not encode, such as `Bytes` below, is the usual case:
 
 ```trulic ignore
 pure Decode(data: Bytes): Bytes
   verify "roundtrip" { (Encode(Bytes.Empty)) == Bytes.Empty }
-  conjecture "decoding inverts encoding" forall (data: Bytes) {
+  verify "decoding inverts encoding" forall (data: Bytes) {
     (Encode(data)) == data
   }
 { ... }
 ```
 
-Conjectures discharge by randomised sampling within each binding's domain — the `forall` list is the whole of it. Unlike a `proof`, whose encoder universally quantifies every parameter the bindings did not claim (§6.9.1), a conjecture draws no sample for an enclosing parameter it never quantified: a row referencing one is reported **undischarged** (`TRULIC3007`, `unbound`), and `compile check` reads a conjecture's rows in the bindings' scope alone for the same reason. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
+The sampler draws randomised samples within each binding's domain, and it draws every enclosing parameter a row reads, as Z3 quantifies it (§6.9.1). It draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the claim **Failed** with the defect named as the counter-example — a sampled claim is defect-checked exactly as a proven one is. A `Decimal` product that leaves §3.1.4's range is one such counter-example.
 
-**A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim, so the row is `unverified` and carries the exception's type, its message and the drawn assignment.
+**A sample never ends the run.** The sampler classifies every exception a sample raises while evaluating the CLAIM, and the closed defect set is the whole of its vocabulary. A defect is a counter-example, so the row is `failed` with the defect named. Anything else is a limit of the sampler rather than a verdict about the claim: the sampler answers nothing, Z3's refusal stands, and the row is `refused` with **TRULIC3008**, a warning. Its message carries Z3's refusal, then the exception's type, its message and the drawn assignment.
 
-**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because a conjecture cannot bind a shape and so never projects a field; §6.9.3 states the rule over all three, the third being proof-tier only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. The proof tier answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so that tier assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The text an `unverified` row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn is `unverified` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. That second cause joins the `unverified` row of §6.9.3's table. It is this document's own table, and it is corrected here; the SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent. That is a `compile verify` surface today — its console table and the TRX it writes. The editor does not carry either note yet: the LSP reports the claims that need a reader's attention and its CodeLens prints a bare `verified`, so a narrowed domain is invisible there. Reaching the editor is open work, not a promise this section makes.
+**A sample the claim's domain cannot be evaluated on is excluded, not failed.** The `where` clause and a binding's refined-alias `check` clauses state the domain the claim is about — the two positions a SAMPLE has, because the sampler cannot draw a shape and so never projects a field; §6.9.3 states the rule over all three, the third being Z3-only. A sample on which one of the two raises is a sample the claim says nothing about — it is left out exactly as a false filter leaves it out. The row reports HOW MANY samples were left out that way, so a filter that raises on every draw cannot read as a clean run over a narrow domain; a filter that leaves nothing is the vacuity refusal above. Z3 answers the same way, and §6.9.3 owns the rule: a claim's antecedent states its DOMAIN, so Z3 assumes the antecedent's arithmetic stayed in range rather than proving it did. Exclusion and assumption are the same rule read by an executing tier and by a solving one. Both are rows in the table: no sample takes the process down, and no claim goes unreported. The exception text such a row carries is the HOST's, and this language promises nothing about its wording — it is evidence for a reader, never a contract to pin. A fault raised BEFORE any sample is drawn leaves the claim `refused` too, and never `failed`: nothing of the program ran, so nothing can be a counter-example to it. Both causes are in the `refused` row of §6.9.3's table. The SHARED verdict vocabulary — CONTEXT.md and [ADR-0002](adr/0002-unified-verification-runtime.md), which do not agree with each other on what `unverified` means — stays open under [#941](https://github.com/trulic/trulic/issues/941), and so does the question of whether a defect inside a row is `failed` or `unverified` across the three surfaces. A sampled claim reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing sample reports the offending witness. The deterministic boundary phase can be longer than a run's case count — a refined `Decimal` alias naming two bounds carries twenty-one boundaries, whose two-binding phase is 401 cases against a default budget of 200 — and a run that stopped inside it says so on the row, because a truncated sweep otherwise reads exactly like a completed one. The two notes a passing row can carry, the exclusion count and the truncated sweep, print on a default `compile verify` run rather than under `-v`: a bare `PASS` over a narrowed domain is the reading this rule exists to prevent. `compile verify` prints them in its console table and the TRX it writes. The editor carries them too: a sampled claim keeps its `TRULIC3006` (or `TRULIC3016`) warning, and that warning's message in the Problems panel and its hover is the sampler's whole detail, notes included. The CodeLens counts sampled claims apart, `verified · N sampled`.
 
-A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
+A sampled claim is **never** labelled `proven`. The state stays `verified` for unified reporting, but its badge is `sampled(N)`, its message keeps the "sampled N cases" framing, and `TRULIC3006` still warns, so the epistemic difference from a proven claim stays visible.
 
-Generators cover `Integer`, `Decimal`, and `Boolean` bindings, plus constrained aliases over those primitives. Raw `String` bindings are refused (`TRULIC3008`); a string conjecture needs a recognised predicate on a constrained alias to be sampled.
+Generators cover `Integer`, `Decimal`, and `Boolean` bindings, plus constrained aliases over those primitives. A raw `String` binding is refused (`TRULIC3008`): when Z3 refuses a claim over one, the claim is `refused`. A string claim needs a recognised predicate on a constrained alias to be sampled.
 
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
@@ -6411,7 +6487,7 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 
 **Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line, never to the generated `.g.cs`. (Mapping is line-level — the value trace and verification diagnostics carry the precise line **and** column.)
 
-**No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify/proof/conjecture blocks exist so you reason about *what is true*, not step through *how it runs*. A `proof` is explained by its counter-example witness and a `conjecture` by its reproducible seed (§6.9, §6.10), not by stepping.
+**No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify blocks exist so you reason about *what is true*, not step through *how it runs*. A `forall` claim is explained by its counter-example witness, and a sampled one also by its reproducible seed (§6.9, §6.10), not by stepping.
 
 ## 6.12 Mutation Analysis (`compile mutate`)
 
@@ -6429,7 +6505,7 @@ The claim is deliberately modest: a machine-checked, **empirical lower bound on 
 |---|---|---|
 | Distinguished (by row failure) | A valid oracle row failed on the variant | yes |
 | Distinguished (by defect) | The variant introduced a runtime defect a row surfaced | yes |
-| Distinguished (by proof) | A baseline-verified proof flipped under re-discharge (`--with-proofs`) | yes |
+| Distinguished (by proof) | A baseline-verified forall claim — proven or sampled — flipped under re-discharge (`--with-proofs`). A proven claim Z3 no longer proves counts as flipped even when the sampler holds | yes |
 | Distinguished (by analysis) | The type system rejected the variant — evidence about the types, not the rows | no |
 | Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
 | No independent oracle | Every candidate row was entangled with the edited declaration | no |
@@ -6438,7 +6514,7 @@ The claim is deliberately modest: a machine-checked, **empirical lower bound on 
 
 The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed. A disproved equivalence check recommends a verify row that pins the edited behavior. A refused or skipped check reports its status and does not prescribe a row.
 
-**Tiers.** Verify rows and the equivalence check run by default. Proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants. `--no-prove-equivalence` skips the default equivalence check for a faster local loop.
+**Tiers.** Verify rows and the equivalence check run by default. Forall claims and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified forall claims, proven and sampled alike (full SMT cost), against otherwise-indistinguishable variants. A sampled claim is re-sampled under the seed the baseline drew it with, so the variant is judged on the same cases. `--no-prove-equivalence` skips the default equivalence check for a faster local loop.
 
 **Speed.** Variants whose emitted C# differs from the baseline only in static method bodies share one compiled assembly, and a thread-static switch selects each variant's bodies. Other variants, and every variant of a project with extern host C#, compile on their own. The executed rows of each variant are stored in `.trulic/mutation-cache/` under the input directory (gitignored), keyed by the toolchain, the process globalization, the mutated declaration's Logic Hash, and each row subject's logic and the spec blocks and examples it reaches, so a second run over unchanged source does not execute the rows again. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. The report does not change. `--no-cache` executes every variant fresh. See [ADR-0037](adr/0037-mutation-variants-share-one-load-and-a-cache.md).
 
@@ -7034,11 +7110,9 @@ There is no ordering: `<` and friends over two `Bytes` are refused as
 **TRULIC2117**.
 
 **There is no length cap.** A domain that needs one states it as an alias, and
-the check runs at the boundary — the parser, and every conversion from the base
-type, which is how a Trulic program builds one. A host that names the generated
-positional constructor directly (`new Sha256Digest(…)`) steps around it, as it
-does for every constrained alias; that is the C# boundary the purity gate does
-not reach, not a property of these aliases.
+the check runs at every construction: the parser, the conversion from the base
+type, and the host constructor `new Sha256Digest(…)`. `default(Sha256Digest)`
+is the one unchecked value, as for every constrained alias (§3.3).
 
 ```trulic ignore
 type Sha256Digest: Bytes

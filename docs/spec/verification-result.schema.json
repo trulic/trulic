@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per proof / conjecture claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums — the form the committed `proof-status.json` sidecar already emits). Frozen at schemaVersion 0.5; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.5",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums — the form the committed `proof-status.json` sidecar already emits). Frozen at schemaVersion 0.6; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.6",
   "type": "object",
   "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
   "additionalProperties": false,
@@ -51,14 +51,14 @@
     },
     "Claim": {
       "$ref": "#/$defs/moduleVcClaim",
-      "description": "Module-VC claim family this row belongs to (ADR-0003). `None` for verify / proof / conjecture rows."
+      "description": "Module-VC claim family this row belongs to (ADR-0003). `None` for verify and `verify … forall` rows."
     },
     "Reason": {
       "oneOf": [
         { "type": "null" },
         { "$ref": "#/$defs/verificationFailureReason" }
       ],
-      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
+      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`, except on a sampled `verify … forall` claim (`SampledCases` set), where it keeps the reason Z3 refused, so a reader sees why the claim is sampled and not proven. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
     },
     "Witness": {
       "oneOf": [
@@ -75,7 +75,7 @@
     "ConsumedProofs": {
       "type": ["array", "null"],
       "items": { "$ref": "#/$defs/consumedRef" },
-      "description": "Verified proofs whose conclusions were asserted as axioms during this discharge (ADR-0003 — proofs as axioms, verified only). Compared as a multi-set."
+      "description": "Proven `verify … forall` claims whose conclusions were asserted as axioms during this discharge (ADR-0003 — proofs as axioms; a claim Z3 proved, never one the sampler held). Compared as a multi-set."
     },
     "ProofEvidence": {
       "oneOf": [
@@ -102,18 +102,23 @@
         { "$ref": "#/$defs/executionTrace" }
       ],
       "description": "Value-level execution trace (#344) — the branch path taken and the rendered binding values captured during an on-failure re-run. Null on normal runs (capture is paid only when re-running a failed entry). Diagnostic-only: excluded from record equality so a captured trace never perturbs the #42 distinct-trace dedup or #207's cache identity."
+    },
+    "SampledCases": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "description": "How many cases the sampler ran on a `verify … forall` claim Z3 refused (#922). Null when the sampler did not run: a verify row, a module VC, or a claim Z3 answered. A `Verified` row with a count is sampled, not proven, and is never an axiom; a `Refused` row with a count is a claim the sampler could not answer either."
     }
   },
   "$defs": {
     "verificationState": {
       "type": "string",
       "enum": ["Verified", "Failed", "Unverified", "Refused"],
-      "description": "The locked four-state outcome model (ADR-0002, from #200's grilling). `Verified`: runner executed and the assertion held. `Failed`: runner executed and the assertion did not hold. `Unverified`: runner timeout, a runtime defect inside an assertion body, or an undischargeable proof. `Refused`: the encoder or runner deliberately declined (e.g. Decimal rounding refusal, raw-`String` conjecture refusal, defect-freedom unproven)."
+      "description": "The locked four-state outcome model (ADR-0002, from #200's grilling). `Verified`: runner executed and the assertion held. `Failed`: runner executed and the assertion did not hold. `Unverified`: runner timeout, a runtime defect inside an assertion body, or an undischargeable universal claim. `Refused`: the encoder or runner deliberately declined (e.g. Decimal rounding refusal, a raw-`String` claim both Z3 and the sampler refuse, defect-freedom unproven)."
     },
     "moduleVcClaim": {
       "type": "string",
       "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards", "DecisionTableCoverage", "DecisionTableReachability"],
-      "description": "Whole-module VC claim families (ADR-0003). `None` on verify / proof / conjecture rows; the rest are set by the module-VC generator. `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over Integer / Decimal / aliases resolved to either base / String-literal / Boolean columns (Boolean reachability always; Boolean-only coverage on alias-check / transition roots where the syntactic exhaustiveness tier doesn't run). A column of an unencodable sort makes the table Refuse — unless a row's patterns are all wildcards, which makes coverage trivially total, so no coverage row is emitted at all (a row after such a catch-all is instead reported unreachable)."
+      "description": "Whole-module VC claim families (ADR-0003). `None` on verify and `verify … forall` rows; the rest are set by the module-VC generator. `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over Integer / Decimal / aliases resolved to either base / String-literal / Boolean columns (Boolean reachability always; Boolean-only coverage on alias-check / transition roots where the syntactic exhaustiveness tier doesn't run). A column of an unencodable sort makes the table Refuse — unless a row's patterns are all wildcards, which makes coverage trivially total, so no coverage row is emitted at all (a row after such a catch-all is instead reported unreachable)."
     },
     "vcTier": {
       "type": "string",
@@ -144,7 +149,7 @@
         "TableRowUnreachable",
         "TableDomainOpen"
       ],
-      "description": "Why a non-`Verified` outcome occurred. Set on every result whose `State` is not `Verified`, with one named exception: an EXECUTED `verify` assertion reports through `Actual` / `Expected` instead, because it was answered rather than declined. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a proof holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a proof transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399); `TableCoverageGap` (a decision table leaves a bounded hole in its input domain — Failed with a witness, #394); `TableRowUnreachable` (a decision-table row is fully shadowed under first-match — Failed, #394); `TableDomainOpen` (a decision table's uncovered region is an unbounded tail, so totality needs a wildcard row — Refused, deferring to the TRULIC2014 warning, #394); `EqualityInexpressible` (the obligation reaches an `==` whose §3.7.5 declared equality the encoder cannot expand — a collection, envelope, union, trait, bare type parameter, a type not visible to the module, an ambiguity-poisoned name, or an expansion past the encoder's comparison budget — Refused, #367; the reason is the equality family and nothing else, so an ordering, a projection, an operand or a slot the tier declines carries `RefusedOperator` instead. A self-referential envelope met while an `==` is expanded reports here too, not under `RecursiveEnvelope`, which answers for an obligation whose SUBJECT is one); `RefusedOperator` (a construct the tier cannot state — an operator, an ordering, an operand, a projection, a slot. Not uniformly widenable: a civil component of a date is permanent by ADR-0029 and a non-exact `Decimal` division by #268, while most of the family is a can't-yet. Which is which is the dogfooded `RefusalOwnershipOf` decision in `src/Trulic.Verification/SmtEncodingPolicy.trulic`, not a property of this member); `OutOfModuleCall` (the claim reaches a body the tier cannot read and the callee is not an `extern` — an imported pure helper a proof does not inline (#66), or a target that declares no body for the conjecture sampler to run — Refused; distinct from `RefusedOperator`, which is a construct the tier cannot state, and from `ExternTaint`, which is permanent)."
+      "description": "Why a non-`Verified` outcome occurred. Set on every result whose `State` is not `Verified`, with one named exception: an EXECUTED `verify` assertion reports through `Actual` / `Expected` instead, because it was answered rather than declined. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a universal claim holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a universal claim transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399); `TableCoverageGap` (a decision table leaves a bounded hole in its input domain — Failed with a witness, #394); `TableRowUnreachable` (a decision-table row is fully shadowed under first-match — Failed, #394); `TableDomainOpen` (a decision table's uncovered region is an unbounded tail, so totality needs a wildcard row — Refused, deferring to the TRULIC2014 warning, #394); `EqualityInexpressible` (the obligation reaches an `==` whose §3.7.5 declared equality the encoder cannot expand — a collection, envelope, union, trait, bare type parameter, a type not visible to the module, an ambiguity-poisoned name, or an expansion past the encoder's comparison budget — Refused, #367; the reason is the equality family and nothing else, so an ordering, a projection, an operand or a slot the tier declines carries `RefusedOperator` instead. A self-referential envelope met while an `==` is expanded reports here too, not under `RecursiveEnvelope`, which answers for an obligation whose SUBJECT is one); `RefusedOperator` (a construct the tier cannot state — an operator, an ordering, an operand, a projection, a slot. Not uniformly widenable: a civil component of a date is permanent by ADR-0029 and a non-exact `Decimal` division by #268, while most of the family is a can't-yet. Which is which is the dogfooded `RefusalOwnershipOf` decision in `src/Trulic.Verification/SmtEncodingPolicy.trulic`, not a property of this member); `OutOfModuleCall` (the claim reaches a body the tier cannot read and the callee is not an `extern` — an imported pure helper Z3 does not inline (#66), or a target that declares no body for the sampler to run — Refused; distinct from `RefusedOperator`, which is a construct the tier cannot state, and from `ExternTaint`, which is permanent)."
     },
     "consumedRef": {
       "type": "object",

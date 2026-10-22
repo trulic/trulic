@@ -116,6 +116,12 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
 
+        // Phase 0.26: every verify label names its own entry (#922,
+        // TRULIC2156): no label twice on one declaration, and no two labels
+        // that the entry naming collapses to one name.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
+
         // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
         // the identity every later pass keys on — the symbol-table map, import
         // resolution, and the emit namespace — so two modules sharing a name
@@ -444,7 +450,7 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
-        // Phase 12: property-based verification — validate proof / conjecture
+        // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation
         // (#200, TRULIC3009).
         foreach (var module in rewrittenModules)
@@ -513,8 +519,8 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 IntegerRangeAnalyzer.AnalyzeWithOwner(module, analyses));
 
-        // Phase 17: an ordering operator written as a verify / proof /
-        // conjecture ROW (#404, #908). A row states a comparison without
+        // Phase 17: an ordering operator written as a verify ROW,
+        // with or without forall (#404, #908). A row states a comparison without
         // writing one — its operator lives in the expectation — so the two
         // rules that own the operator tables never see it. This phase lowers
         // each row to the comparison it states and hands that to them, so a row

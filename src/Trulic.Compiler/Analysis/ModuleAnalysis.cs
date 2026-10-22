@@ -137,7 +137,7 @@ internal sealed class ModuleAnalysis
     // cross-module fallback in ResolveBaseTypeName / CollectInheritedChecks so a
     // module VC over a field whose type is an *imported* alias resolves to the
     // base sort and inherited checks. AliasesByName (module-scoped) is consulted
-    // first, so a local alias always wins a name clash and the proof / conjecture
+    // first, so a local alias always wins a name clash and the forall
     // paths — which read AliasesByName directly — keep their existing scoping.
     private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
 
@@ -2808,7 +2808,7 @@ internal sealed class ModuleAnalysis
     // Resolve an alias by name, preferring the current module's declaration so a
     // local alias always wins a cross-module name clash, then falling back to any
     // alias imported into scope. Only the module-VC resolution paths use this;
-    // the proof encoder and the conjecture sampler read the module-scoped
+    // the proof encoder and the sampler read the module-scoped
     // AliasesByName.
     private TypeAliasDecl? LookupAlias(string name) =>
         AliasesByName.TryGetValue(name, out var local) ? local

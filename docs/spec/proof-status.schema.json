@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/proof-status.schema.json",
   "title": "Trulic Proof Status Sidecar",
-  "description": "Schema for `proof-status.json`, the committable sidecar `compile proof export-cache` writes from the discharge cache (#207, ADR-0016). It carries claim identity, logic hash, four-state status, optional proof evidence, and the two versions a discharge depends on. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`proof-status.CHANGELOG.md`).",
-  "schemaVersion": "0.4",
+  "description": "Schema for `proof-status.json`, the committable sidecar `compile proof export-cache` writes from the discharge cache (#207, ADR-0016). It carries claim identity, logic hash, four-state status, the sampler's case count, optional proof evidence, and the two versions a discharge depends on. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`proof-status.CHANGELOG.md`).",
+  "schemaVersion": "0.5",
   "type": "object",
   "required": [
     "trulicVersion",
@@ -30,6 +30,7 @@
           "target",
           "claimHash",
           "state",
+          "sampledCases",
           "proofEvidence"
         ],
         "additionalProperties": false,
@@ -52,6 +53,11 @@
               "Refused",
               "Unverified"
             ]
+          },
+          "sampledCases": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "How many cases the sampler ran on a `verify … forall` claim Z3 refused (#922), or null when the sampler did not run. A `Verified` claim with a count is sampled, not proven."
           },
           "proofEvidence": {
             "oneOf": [

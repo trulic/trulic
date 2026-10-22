@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <summary>The comparison a verify-shaped row states, and the scope in which
 /// its claim tier reads that comparison. The subject takes the declaration's
 /// success type. <see cref="ExpressionRootEnumerator.ClaimScope"/> supplies
-/// the proof or conjecture bindings.</summary>
+/// the <c>forall</c> bindings.</summary>
 internal static class ClaimRowComparison
 {
     internal const string SubjectBinding = "it!";
@@ -38,12 +38,12 @@ internal static class ClaimRowComparison
 
     public static bool DispatchesAliasOwner(
         VerifyAssertion assertion,
-        ClaimKind? kind,
+        bool forall,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis)
     {
         if (HasTargetTypedLiteralComparand(assertion, analysis)) return false;
-        if (kind is not null) return true;
+        if (forall) return true;
         var comparison = Lower(assertion);
         var left = ExpressionTypes.TypeNameOf(comparison.Left, scope, analysis);
         var right = ExpressionTypes.TypeNameOf(comparison.Right, scope, analysis);
@@ -59,10 +59,10 @@ internal static class ClaimRowComparison
         TypeRef success,
         IReadOnlyList<ForallBinding> bindings,
         FunctionDecl owner,
-        ClaimKind? kind)
+        bool forall)
     {
-        var types = kind is { } claim
-            ? ExpressionRootEnumerator.ClaimScope(bindings, owner, claim).Types
+        var types = forall
+            ? ExpressionRootEnumerator.ClaimScope(bindings, owner).Types
             : new Dictionary<string, TypeRef>(System.StringComparer.Ordinal);
         types[SubjectBinding] = success;
         return types;
@@ -72,10 +72,10 @@ internal static class ClaimRowComparison
         string success,
         IReadOnlyList<ForallBinding> bindings,
         FunctionDecl owner,
-        ClaimKind? kind)
+        bool forall)
     {
-        var scope = kind is { } claim
-            ? ExpressionRootEnumerator.ClaimScope(bindings, owner, claim).Scope
+        var scope = forall
+            ? ExpressionRootEnumerator.ClaimScope(bindings, owner).Scope
             : new Dictionary<string, string>(System.StringComparer.Ordinal);
         scope[SubjectBinding] = success;
         return scope;

@@ -441,6 +441,7 @@ public static class CSharpEmitter
             // Extern modules emit a `partial` wrapper so the library author can
             // supply the extern bodies in a same-class partial (ADR-0005).
             var classModifiers = module.IsExtern ? "static partial" : "static";
+            sb.Append(CommonEmitter.EmitRationaleXmlDoc(module.Rationale));
             sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
             sb.AppendLine($"public {classModifiers} class {className}");
             sb.AppendLine("{");

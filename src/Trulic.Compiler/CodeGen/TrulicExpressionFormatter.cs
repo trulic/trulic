@@ -8,8 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 /// documentation emitters. This is a best-effort, lossy-but-readable
 /// formatter: it covers the common shapes that appear in <c>check</c>
 /// clauses, <c>example</c> block assignments, and simple value expressions.
-/// Complex nodes (<c>match</c>, <c>if</c>, <c>table</c>, rounded
-/// division) fall through to a bracketed placeholder so the emitter output
+/// Complex nodes (<c>match</c>, <c>if</c>, <c>table</c>) fall through to a bracketed placeholder so the emitter output
 /// is still valid Markdown/JSON and the reader can see that something was
 /// elided.
 /// </summary>
@@ -24,6 +23,7 @@ internal static class TrulicExpressionFormatter
         QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
         BinaryExpr bin => FormatBinary(bin),
         UnaryExpr un => FormatUnary(un),
+        RoundedExpr rounded => FormatRounded(rounded),
         CallExpr call => FormatCall(call),
         MemberAccessExpr ma => $"{Format(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Format(idx.Collection)}[{Format(idx.Index)}]",
@@ -84,6 +84,9 @@ internal static class TrulicExpressionFormatter
 
     private static string FormatWithBinaryWrap(AstNode child, int parentPrec, bool isRightChild)
     {
+        // A `rounded` term parses beside `+` and `-` only in parentheses (TRULIC1012).
+        if (child is RoundedExpr && parentPrec >= Precedence("+"))
+            return $"({Format(child)})";
         if (child is not BinaryExpr childBin)
             return Format(child);
 
@@ -91,6 +94,24 @@ internal static class TrulicExpressionFormatter
         var needsParens = isRightChild ? childPrec <= parentPrec : childPrec < parentPrec;
         var text = FormatBinary(childBin);
         return needsParens ? $"({text})" : text;
+    }
+
+    /// <summary>
+    /// Formats a <c>rounded</c> term. It binds at the <c>*</c> <c>/</c> level,
+    /// so an operand below that level is parenthesised.
+    /// </summary>
+    private static string FormatRounded(RoundedExpr rounded)
+    {
+        var operand = Format(rounded.Operand);
+        if (rounded.Operand is BinaryExpr bin && Precedence(bin.Operator) < Precedence("*")
+            || rounded.Operand is RoundedExpr)
+        {
+            operand = $"({operand})";
+        }
+        var target = rounded.Increment is null
+            ? $"to {rounded.DecimalPlaces}"
+            : $"by {Format(rounded.Increment)}";
+        return $"{operand} rounded {rounded.RoundingMode} {target}";
     }
 
     /// <summary>
@@ -102,7 +123,7 @@ internal static class TrulicExpressionFormatter
     private static string FormatUnary(UnaryExpr un)
     {
         var inner = Format(un.Operand);
-        if (un.Operand is BinaryExpr)
+        if (un.Operand is BinaryExpr or RoundedExpr)
             inner = $"({inner})";
         return $"{un.Operator}{inner}";
     }

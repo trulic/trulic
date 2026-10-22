@@ -1,9 +1,24 @@
 ---
 status: accepted
 date: 2026-07-15
+amended: 2026-10-21
 ---
 
 # Defects throw; `Verified` means defect-free
+
+> **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
+> removed. A universal claim has one spelling, `verify "label" forall (…) [where
+> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> Only when Z3 refuses does the sampler answer it, and the refusal still warns
+> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
+> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
+> refusal. The defect-freedom rule binds both tiers of one claim. A Z3 refusal
+> for an undischarged side-condition (`TRULIC3016`) sends the claim to the
+> sampler, so a reachable defect becomes a `failed` counter-example and a claim
+> that holds on every sample is `sampled(N)`, never `proven`. Where Z3 proves a
+> claim, the sampler is not asked; the scale-limit cases below compare the two
+> tiers' own answers.
 
 Trulic had two contradictory recorded lines: ADR-0008 makes arithmetic overflow
 "a loud runtime defect" that throws, while the division-by-zero direction (#355)

@@ -138,6 +138,132 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
+    public void ConstrainedAlias_HostConstructorAndWith_RunTheCheck()
+    {
+        // #974: host C# reaches an alias through its constructor and `with`
+        // as well as the conversion. Every one of them runs the check;
+        // `default(T)` is the one construction that runs no code (§3.3).
+        var emitted = EmitModules("""
+            module Test.HostAlias
+
+            type Money: Decimal
+              check value >= 0.0 rejects InvalidMoney("Money cannot be negative")
+            type Stamp: Instant
+            type Recent: Instant
+              check value >= Instant("2000-01-01T00:00:00Z") rejects TooOld("Recent starts in 2000")
+            type UtcText: Instant
+              check value.text.endsWith("+00:00") rejects NotUtc("checks read the stored UTC value")
+            """);
+        var host = """
+            using Test.HostAlias;
+
+            public static class HostProbe
+            {
+                public static string Run()
+                {
+                    var ok = new Money(5m);
+                    var stamp = new Stamp(new global::System.DateTimeOffset(2026, 1, 2, 3, 0, 0, global::System.TimeSpan.FromHours(2)));
+                    ok.Deconstruct(out var payload);
+                    return string.Join("\n", new[]
+                    {
+                        "ctor valid: " + Try(() => new Money(5m).Value.ToString()),
+                        "ctor invalid: " + Try(() => new Money(-1m).Value.ToString()),
+                        "with valid: " + Try(() => (ok with { Value = 7m }).Value.ToString()),
+                        "with invalid: " + Try(() => (ok with { Value = -1m }).Value.ToString()),
+                        "conversion invalid: " + Try(() => ((Money)(-1m)).Value.ToString()),
+                        "deconstruct: " + payload,
+                        "instant ctor: " + stamp.Value.Offset,
+                        "instant with: " + (stamp with { Value = stamp.Value.ToOffset(global::System.TimeSpan.FromHours(5)) }).Value.Offset,
+                        "checked instant ctor: " + Try(() => new Recent(stamp.Value).Value.Offset.ToString()),
+                        "checked instant offset: " + Try(() => new UtcText(new global::System.DateTimeOffset(2026, 1, 2, 3, 0, 0, global::System.TimeSpan.FromHours(2))).Value.Offset.ToString()),
+                        "checked instant invalid: " + Try(() => new Recent(new global::System.DateTimeOffset(1999, 12, 31, 0, 0, 0, global::System.TimeSpan.Zero)).Value.ToString()),
+                        "default: " + Try(() => default(Money).Value.ToString()),
+                        "parameterless: " + Try(() => new Money().Value.ToString()),
+                    });
+                }
+
+                private static string Try(global::System.Func<string> build)
+                {
+                    try { return "ok " + build(); }
+                    catch (global::Trulic.Runtime.AliasValidationException e) { return "refused " + e.Error.Code; }
+                }
+            }
+            """;
+        var assembly = CompileEmitted([.. emitted, ("HostProbe.cs", host)]);
+
+        var run = assembly.GetType("HostProbe")!.GetMethod("Run")!;
+        Assert.Equal(
+            """
+            ctor valid: ok 5
+            ctor invalid: refused InvalidMoney
+            with valid: ok 7
+            with invalid: refused InvalidMoney
+            conversion invalid: refused InvalidMoney
+            deconstruct: 5
+            instant ctor: 00:00:00
+            instant with: 00:00:00
+            checked instant ctor: ok 00:00:00
+            checked instant offset: ok 00:00:00
+            checked instant invalid: refused OutOfRange
+            default: ok 0
+            parameterless: ok 0
+            """.ReplaceLineEndings("\n"),
+            (string)run.Invoke(null, null)!);
+    }
+
+    [Fact]
+    public void ConstrainedAlias_Default_HoldsTheBaseDefaultForEveryBaseType()
+    {
+        // #974: `default(T)` is the one alias construction that runs no code
+        // (§3.3). One alias per built-in name; a name an alias cannot take is
+        // listed with the codes that refuse it, so a change either way fails.
+        var refused = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var accepted = new List<(string Name, string Spelling)>();
+        foreach (var name in SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true)
+                     .OrderBy(n => n, StringComparer.Ordinal))
+        {
+            // A generic built-in takes Integer for each argument it needs.
+            var spellings = new[] { name, $"{name}<Integer>", $"{name}<Integer, Integer>" };
+            var codes = spellings.Select(BaseRefusals).ToList();
+            if (codes.FindIndex(c => c.Length == 0) is var found and >= 0)
+                accepted.Add((name, spellings[found]));
+            else
+                refused[name] = codes[0];
+        }
+
+        Assert.Equal(
+            """
+            CalendarShiftFault | TRULIC2001
+            Collation | TRULIC2004
+            DaylightSavingFault | TRULIC2001
+            """.ReplaceLineEndings("\n"),
+            string.Join("\n", refused.Select(r => $"{r.Key} | {r.Value}")));
+
+        var source = "module Test.Defaults\n"
+            + string.Concat(accepted.Select(a => $"type Of{a.Name}: {a.Spelling}\n"));
+        var assembly = CompileEmitted(EmitModules(source));
+        var mismatches = new List<string>();
+        foreach (var (name, _) in accepted)
+        {
+            var alias = assembly.GetType($"Test.Defaults.Of{name}")!;
+            var value = alias.GetProperty("Value")!;
+            var expected = value.PropertyType.IsValueType ? Activator.CreateInstance(value.PropertyType) : null;
+            var actual = value.GetValue(Activator.CreateInstance(alias));
+            if (!Equals(expected, actual))
+                mismatches.Add($"{name}: {actual ?? "null"}");
+        }
+
+        Assert.Empty(mismatches);
+
+        static string BaseRefusals(string spelling) => string.Join(",",
+            SemanticAnalyzer.Analyze([TrulicParser.Parse($"module Test.Base\ntype A: {spelling}\n")])
+                .Diagnostics
+                .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+                .Select(d => d.Code)
+                .Distinct(StringComparer.Ordinal));
+    }
+
+    [Fact]
     public void AliasCalls_ValidateEveryHopAndReturnTheDeclaredAlias()
     {
         var assembly = LoadAssembly("""
@@ -395,6 +521,197 @@ public class EmittedCodeExecutionTests
         Assert.Equal(1L, (long)describe.Invoke(null, new[] { Variant("Nope") })!);
         Assert.Equal(2L, (long)describe.Invoke(null, new[] { Variant("InvalidState") })!);
         Assert.Equal(7L, (long)describe.Invoke(null, new[] { deep.Invoke(null, new object[] { 7L })! })!);
+    }
+
+    /// <summary>
+    /// #749: a standalone <c>rounded</c> term compiles through Roslyn and
+    /// executes to the runtime helper's value, and a whole grid over a whole
+    /// number lands in the integer width its slot declares. An unannotated
+    /// <c>let</c> over a rounded term or a <c>/</c> holds the type the checker
+    /// infers for it.
+    /// </summary>
+    [Fact]
+    public void StandaloneRounding_CompilesAndExecutes()
+    {
+        var asm = LoadAssembly("""
+            module Test.Round749
+            type Count: Integer
+            pure Capped(d: Decimal): Decimal
+              verify "two places, ties to even" { (2.345) == 2.34 }
+            { return d rounded HalfEven to 2; }
+            pure Percent(share: Decimal): Decimal
+              verify "rounds the product" { (0.12345) == 12.3 }
+            { return share * 100.0 rounded HalfEven to 1; }
+            pure Sum(a: Decimal, b: Decimal): Decimal
+              verify "rounds the sum" { (1.004, 1.004) == 2.01 }
+            { return (a + b) rounded HalfUp to 2; }
+            pure Term(a: Decimal, b: Decimal): Decimal
+              verify "rounds one term" { (1.004, 1.004) == 2.004 }
+            { return a + (b rounded HalfUp to 2); }
+            pure Whole(d: Decimal): Integer
+              verify "nearest whole" { (2.5) == 3 }
+            { return d rounded HalfUp to 0; }
+            pure Band(n: Integer): Integer
+              verify "nearest ten" { (125) == 130 }
+            { return n rounded HalfUp by 10; }
+            pure Band32(n: Int32): Int32
+              verify "nearest ten" { (-125) == -130 }
+            { return n rounded HalfUp by 10; }
+            pure Grid(n: Integer): Decimal
+              verify "a step that does not divide 1" { (1) == 0.9 }
+            { return n rounded HalfUp by 0.3; }
+            pure Nickel(price: Decimal): Decimal
+              verify "nearest nickel" { (1.02) == 1.00 }
+            { return price rounded HalfUp by 0.05; }
+            pure Share(done: Integer): Decimal
+              verify "a quotient in the chain is a Decimal" { (1) == 33.3 }
+            { return done / 3 * 100 rounded HalfUp to 1; }
+            pure Twice(n: Integer): Integer
+              verify "a band of a band" { (123) == 100 }
+            { return (n rounded HalfUp by 10) rounded HalfUp by 100; }
+            pure WholeBand(d: Decimal): Integer
+              verify "whole, then a band" { (123.4) == 120 }
+            { return (d rounded HalfUp to 0) rounded HalfUp by 10; }
+            pure Mixed(n: Integer, k: Int32): Int32
+              verify "a whole product" { (12, 13) == 160 }
+            { return n * k rounded HalfUp by 10; }
+            pure Narrow(n: Int32): Int32
+              verify "identity" { (5) == 5 }
+            { return n; }
+            pure AtArgument(n: Integer): Boolean
+              verify "an Int32 argument takes an int" { (123) == true }
+            { return Narrow(n rounded HalfUp by 10) == 120; }
+            pure InSum(d: Decimal, k: Int32): Boolean
+              verify "a whole term in an Int32 sum" { (2.5, 1) == true }
+            { return Narrow(k + (d rounded HalfUp to 0)) == 4; }
+            pure DecimalTerm(n: Integer, d: Decimal): Decimal
+              verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
+            { return n + (d rounded HalfUp to 2); }
+            pure LetBand(d: Decimal): Integer
+              verify "a band over a whole let" { (123.4) == 120 }
+            {
+              let m = d rounded HalfUp to 0;
+              return m rounded HalfUp by 10;
+            }
+            pure LetQuotient(n: Integer): Decimal
+              verify "a quotient let is a Decimal" { (1) == 0.25 }
+            {
+              let s = n / 4;
+              return s;
+            }
+            pure LetSum(n: Integer, d: Decimal): Integer
+              verify "a whole term in a sum let" { (1, 2.5) == 4 }
+            {
+              let s = n + (d rounded HalfUp to 0);
+              return s;
+            }
+            pure LetBranch(n: Integer, d: Decimal): Integer
+              verify "branches agree on an Integer" { (0, 123.4) == 120 }
+            {
+              let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
+              return m rounded HalfUp by 10;
+            }
+            pure LetArm(o: Option<Int32>, d: Decimal): Integer
+              verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
+            {
+              let m = match o { Some(j) => j, None => d rounded HalfUp to 0 };
+              return m rounded HalfUp by 10;
+            }
+            pure LetNarrow(d: Decimal): Int32
+              verify "an annotated let narrows" { (2.5) == 3 }
+            {
+              let m: Int32 = d rounded HalfUp to 0;
+              return m;
+            }
+            pure LetByte(b: Byte): Integer
+              verify "a band over a Byte" { (0x7B) == 120 }
+            {
+              let m = b rounded HalfUp by 10;
+              return m;
+            }
+            pure AliasBranch(c: Count, d: Decimal, p: Boolean): Integer
+              verify "an alias beside a whole rounded result" { (Count(5), 2.5, false) == 3 }
+            {
+              let x = if (p) { c } else { d rounded HalfUp to 0 };
+              return x;
+            }
+            pure AliasBranchEquals(c: Count, d: Decimal, p: Boolean): Boolean
+              verify "joined with no slot" { (Count(5), 2.5, false) == true }
+            {
+              return (if (p) { c } else { d rounded HalfUp to 0 }) == 3;
+            }
+            pure Size(xs: List<Integer>): Integer
+              verify "v" { ([1, 2]) == 2 }
+            {
+              return xs.length();
+            }
+            pure Thin(x: Int32): Int32
+              verify "v" { (4) == 4 }
+            {
+              return x;
+            }
+            pure ListInInt32(d: Decimal, xs: List<Decimal>): Int32
+              verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
+            {
+              let ys = [d rounded HalfUp to 0];
+              return if (Size(ys) + Size(xs.map(x => x rounded HalfUp to 0)) > 1) { 2 } else { 0 };
+            }
+            pure FoldAtInt32(xs: List<Decimal>): Decimal
+              verify "the step accumulates at the argument's width" { ([2.5, 1.2]) == 6.0 }
+            {
+              return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0))) * 1.5;
+            }
+            pure ReduceAtInt32(ks: List<Int32>): Decimal
+              verify "the step accumulates at the element's width" { ([12, 3]) == 18.0 }
+            {
+              return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10))) * 1.5;
+            }
+            """);
+        var t = asm.GetType("Test.Round749.Round749Functions")!;
+        object Call(string name, params object[] args) => t.GetMethod(name)!.Invoke(null, args)!;
+
+        Assert.Equal(2.34m, (decimal)Call("Capped", 2.345m));
+        Assert.Equal(12.3m, (decimal)Call("Percent", 0.12345m));
+        Assert.Equal(2.01m, (decimal)Call("Sum", 1.004m, 1.004m));
+        Assert.Equal(2.004m, (decimal)Call("Term", 1.004m, 1.004m));
+        Assert.Equal(3L, (long)Call("Whole", 2.5m));
+        Assert.Equal(130L, (long)Call("Band", 125L));
+        Assert.Equal(-130, (int)Call("Band32", -125));
+        Assert.Equal(typeof(int), t.GetMethod("Band32")!.ReturnType);
+        Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
+        Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
+        Assert.Equal(33.3m, (decimal)Call("Share", 1L));
+        Assert.Equal(100L, (long)Call("Twice", 123L));
+        Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
+        Assert.Equal(160, (int)Call("Mixed", 12L, 13));
+        Assert.True((bool)Call("AtArgument", 123L));
+        Assert.True((bool)Call("InSum", 2.5m, 1));
+        Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
+        Assert.Equal(120L, (long)Call("LetBand", 123.4m));
+        Assert.Equal(0.25m, (decimal)Call("LetQuotient", 1L));
+        Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
+        Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
+        Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
+        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125), 0m));
+        Assert.Equal(120L, (long)Call("LetArm", Option.None<int>(), 123.4m));
+        Assert.Equal(3, (int)Call("LetNarrow", 2.5m));
+        Assert.Equal(120L, (long)Call("LetByte", (byte)123));
+        // An alias and a whole rounded result join at `Integer`, where the
+        // host refused `Count` beside `long` (CS0172).
+        var countType = asm.GetType("Test.Round749.Count")!;
+        var count = countType.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit" && m.ReturnType == countType)
+            .Invoke(null, [5L])!;
+        Assert.Equal(5L, (long)Call("AliasBranch", count, 2.5m, true));
+        Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
+        Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
+        Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
+        // A whole rounded result takes the width of the slot it fills, not of
+        // the function's `Int32` return: the list and the callback result
+        // are `List<Integer>`, and a step takes its accumulator's width.
+        Assert.Equal(2, (int)Call("ListInInt32", 2.5m, TrulicList.Of(1.5m)));
+        Assert.Equal(6.0m, (decimal)Call("FoldAtInt32", TrulicList.Of(2.5m, 1.2m)));
+        Assert.Equal(18.0m, (decimal)Call("ReduceAtInt32", TrulicList.Of(12, 3)));
     }
 
     /// <summary>
@@ -1029,7 +1346,10 @@ public class EmittedCodeExecutionTests
         return method!;
     }
 
-    private static Assembly LoadAssembly(params string[] sources)
+    private static Assembly LoadAssembly(params string[] sources) =>
+        CompileEmitted(EmitModules(sources));
+
+    private static List<(string HintName, string SourceText)> EmitModules(params string[] sources)
     {
         var modules = sources.Select(TrulicParser.Parse).ToList();
         var analysisErrors = SemanticAnalyzer.Analyze(modules).Diagnostics
@@ -1041,8 +1361,7 @@ public class EmittedCodeExecutionTests
 
         var emitted = modules.SelectMany(module => CSharpEmitter.Emit(module, modules)).ToList();
         Assert.NotEmpty(emitted);
-
-        return CompileEmitted(emitted);
+        return emitted;
     }
 
     private static Assembly CompileEmitted(IReadOnlyList<(string HintName, string SourceText)> emitted)

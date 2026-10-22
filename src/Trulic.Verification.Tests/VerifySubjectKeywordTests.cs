@@ -54,7 +54,7 @@ public class VerifySubjectKeywordTests : IDisposable
               verify "concrete" {
                 it(2.0, 3.0) == 5.0
               }
-              proof "addition commutes" forall (a, b) where a >= 0.0 && a <= 1000.0 && b >= 0.0 && b <= 1000.0 {
+              verify "addition commutes" forall (a, b) where a >= 0.0 && a <= 1000.0 && b >= 0.0 && b <= 1000.0 {
                 it(a, b) == it(b, a)
               }
             {
@@ -77,7 +77,7 @@ public class VerifySubjectKeywordTests : IDisposable
               verify "concrete" {
                 it(15, 0, 10) == 10
               }
-              proof "clamp is idempotent" forall (x) {
+              verify "clamp is idempotent" forall (x) {
                 it(it(x, 0, 10), 0, 10) == it(x, 0, 10)
               }
             {

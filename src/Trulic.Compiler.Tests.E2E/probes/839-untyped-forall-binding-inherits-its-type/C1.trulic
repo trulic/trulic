@@ -16,7 +16,7 @@ union Signal {
 
 pure Rate(s: Signal): Integer
   verify "ready" { (Signal.Ready(2)) == 5 }
-  proof "rate is at or above zero" forall (s) {
+  verify "rate is at or above zero" forall (s) {
     (match s {
       Ready(4 / 2) => 5
       _ => 0

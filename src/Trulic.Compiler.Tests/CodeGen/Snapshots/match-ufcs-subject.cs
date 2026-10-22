@@ -9,12 +9,25 @@ using Trulic.Runtime;
 namespace Test.MatchUfcsSubject;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Flag(
-    bool Value) : global::System.IComparable<Flag>
+public readonly record struct Flag : global::System.IComparable<Flag>
 {
+    private readonly bool __value;
+
+    public Flag(bool Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Flag(bool value, bool __checked) => __value = value;
+
+    public bool Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out bool Value) => Value = __value;
+
     public static Flag Create(bool value)
     {
-        return new Flag(value);
+        return new Flag(value, __checked: true);
     }
 
     public static bool Validate(bool value)
@@ -47,7 +60,7 @@ public readonly record struct Flag(
         var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Flag>(errors); }
         if (!__TrulicParseSupport.TryBool(input, out var value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Flag>(errors); }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Flag(value)) : global::Trulic.Runtime.ParseResult.Failure<Flag>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Flag(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Flag>(errors);
     }
 }
 

@@ -5,6 +5,18 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.ObligationPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Single source of truth for the verification-obligation arithmetic (#42):
+/// how many distinct happy-path execution traces a function&apos;s verify rows
+/// must collectively exercise, combining the TCC axis with the decision
+/// table axis, and how a function&apos;s happy-path row count is judged against
+/// that requirement. ComplexityAnalyzer and ContractValidator call the
+/// functions generated from this module — compiled into Trulic.Compiler
+/// through the checked-in bootstrap snapshot (ADR-0018). The AST walking
+/// that produces the inputs (TCC, table complexity) stays in C#; the
+/// decision arithmetic lives here.</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ObligationPolicyFunctions
 {
@@ -28,7 +40,7 @@ public static class ObligationPolicyFunctions
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "tcc", tcc);
         #line 34 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"
-        var extra = (long)global::Trulic.Runtime.TrulicMath.Round((decimal)(checked(tcc - 1)) / (4), 0, global::Trulic.Runtime.TrulicRounding.Floor);
+        var extra = (long)global::Trulic.Runtime.TrulicMath.Round(((decimal)(checked(tcc - 1)) / (4)), 0, global::Trulic.Runtime.TrulicRounding.Floor);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "extra", extra);
         #line 35 "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic"

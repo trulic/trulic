@@ -9,7 +9,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Encodes a Trulic <c>proof</c> body into a Z3 formula whose unsatisfiability
+/// Encodes a Trulic <c>verify … forall</c> claim body into a Z3 formula whose unsatisfiability
 /// means the proof is discharged. The encoder is intentionally narrow on
 /// day one: it covers linear arithmetic over <c>Integer</c> / <c>Decimal</c>,
 /// boolean connectives, equality / ordering comparisons, member access (as
@@ -20,7 +20,7 @@ namespace Trulic.Verification.Smt;
 /// proof — division and rounded operators are not handled here and trigger
 /// an <see cref="EncoderUnknownException"/> if encountered.</para>
 ///
-/// <para>The unit of work is a single <c>proof</c> over a single enclosing
+/// <para>The unit of work is a single <c>verify … forall</c> claim over a single enclosing
 /// <see cref="FunctionDecl"/>. Each call constructs a fresh Z3
 /// <see cref="Context"/>; callers dispose the result so native resources
 /// are released even when the discharge throws.</para>
@@ -29,7 +29,7 @@ internal sealed class SmtEncoder : IDisposable
 {
     private readonly Context _ctx;
 
-    // Null on the module-VC tier, which discharges no proof row. Every member
+    // Null on the module-VC tier, which discharges no forall row. Every member
     // that reads it is a proof-row path; `Function` states that rather than
     // dereferencing null.
     private readonly FunctionDecl? _function;
@@ -107,7 +107,7 @@ internal sealed class SmtEncoder : IDisposable
     /// Internal overload that reuses pre-built per-module lookups. Called
     /// from <see cref="ProofConjectureDispatcher.Run"/>, which constructs
     /// the analysis once per module so the encoder doesn't rebuild it for
-    /// every proof block.
+    /// every forall block.
     /// </summary>
     internal SmtEncoder(FunctionDecl function, ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -267,7 +267,7 @@ internal sealed class SmtEncoder : IDisposable
     /// proof passed the refusal gate.
     /// </summary>
     public DischargeResult Discharge(
-        ProofBlock proof,
+        ForallBlock proof,
         bool collectProofEvidence = false,
         Action<string>? captureVerifiedQuery = null)
     {
@@ -313,7 +313,7 @@ internal sealed class SmtEncoder : IDisposable
     }
 
     private DischargeResult DischargeInternal(
-        ProofBlock proof,
+        ForallBlock proof,
         bool collectProofEvidence,
         Action<string>? captureVerifiedQuery)
     {
@@ -572,7 +572,7 @@ internal sealed class SmtEncoder : IDisposable
     // the SMT tier's accept set can actually reach: `/` over Decimal is already
     // refused by ProofRefusalPredicate and integer indexing is not encoded, so
     // division-by-zero and out-of-bounds indexing have no encoded site here —
-    // the conjecture sampler covers their executable side. For each integer
+    // the sampler covers their executable side. For each integer
     // `+ - *` (or unary `-`) intermediate, prove MIN ≤ term ≤ MAX under the
     // obligation's runtime width and evaluation condition; a reachable violation
     // (SAT) or an undecidable bound (unknown) refuses with a bound-the-input
@@ -753,14 +753,14 @@ internal sealed class SmtEncoder : IDisposable
 
     private static DischargeResult DefectRefusal(string detail) =>
         new(DischargeStatus.Refused,
-            detail + "; bound the input with a `where` clause on the proof or a `check` precondition so `Verified` can promise defect-freedom (ADR-0009)",
+            detail + "; bound the input with a `where` clause on the claim or a `check` precondition so `Verified` can promise defect-freedom (ADR-0009)",
             VerificationFailureReason.DefectFreedomUnproven);
 
     // Build the Failed result from a SAT model: name the disproven assertion
     // row and attach the structured counter-example so WitnessPrettyPrinter
     // renders it on the LSP / CLI surfaces.
     private static DischargeResult BuildFailure(
-        RemoteModel model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof)
     {
         var bindings = ExtractBindings(model);
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
@@ -802,7 +802,7 @@ internal sealed class SmtEncoder : IDisposable
     // model violates evaluates true (vacuous) and is correctly skipped — the
     // reported row is one whose comparison actually fails.
     private static (int Index, int Line) FindFailingRow(
-        RemoteModel model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+        RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof)
     {
         for (int i = 0; i < goals.Count; i++)
         {
@@ -852,7 +852,7 @@ internal sealed class SmtEncoder : IDisposable
     // alias, assert the alias chain's inherited `check` clauses (each expressed
     // against a `value` binding) against that binding's Z3 const. #458(b).
     private void AssumeBindingAliasChecks(
-        ProofBlock proof, Environment env, List<BoolExpr> assumptions,
+        ForallBlock proof, Environment env, List<BoolExpr> assumptions,
         List<UnsatCoreAssumption> tracked)
     {
         void AssumeFor(string name, string? typeName)
@@ -913,7 +913,7 @@ internal sealed class SmtEncoder : IDisposable
             // generated `checked int` throws on — a false Verified.
             // The SLOT owns the host range, and a row may write any expression
             // into it. A `verify` row is emitted, so Roslyn rejects a row that
-            // fills a `long` slot with a `DateTimeOffset`. A `proof` row is
+            // fills a `long` slot with a `DateTimeOffset`. A `verify … forall` row is
             // never emitted, and the analyzer does not type-check it either. So
             // a proof could put an `Instant` binding in an `Integer` slot, and
             // the body then computed with a term carrying the `Instant` host
@@ -1019,7 +1019,7 @@ internal sealed class SmtEncoder : IDisposable
 
     // A parameter SLOT owns its type, and the caller may write any expression
     // into it. A `verify` row is emitted, so Roslyn rejects a row that fills a
-    // `long` slot with a `DateTimeOffset`. A `proof` row, a `where` clause and
+    // `long` slot with a `DateTimeOffset`. A `verify … forall` row, a `where` clause and
     // a call inside either are never emitted, and the analyzer does not
     // type-check them. So the encoder states the rule for every slot it binds
     // (ADR-0029).
@@ -1081,7 +1081,7 @@ internal sealed class SmtEncoder : IDisposable
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
     {
         // Row expectations compare through the same declared-equality expansion
-        // as an in-body `==` (#367), so a proof row asserting an entity result
+        // as an in-body `==` (#367), so a forall row asserting an entity result
         // means identity equality, not sameness of an opaque sort element.
         // The row's left side is the enclosing function's result, so its
         // declared type is known here and never has to be guessed from a sort.
@@ -1230,7 +1230,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             CallExpr call => EncodeCall(call, env),
             ReturnStatement ret => Encode(ret.Value, env),
-            RoundedDivisionExpr rd => EncodeExactIntegerDivision(rd, env),
+            RoundedExpr rounded => EncodeExactIntegerDivision(rounded, env),
             _ => throw new EncoderUnknownException(
                 $"expression form `{node.GetType().Name}` is not encoded"),
         };
@@ -1248,19 +1248,20 @@ internal sealed class SmtEncoder : IDisposable
     /// alone keeps a Real division out, whatever the gate lets through.
     /// </para>
     /// </summary>
-    private ArithExpr EncodeExactIntegerDivision(RoundedDivisionExpr rd, Environment env)
+    private ArithExpr EncodeExactIntegerDivision(RoundedExpr rounded, Environment env)
     {
-        if (!ExactIntegerDivision.HasExactShape(rd))
+        if (!ExactIntegerDivision.HasExactShape(rounded))
         {
             throw new EncoderUnknownException(
-                $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}` is not encoded");
+                $"`{Rounding.Suffix(rounded)}` is not encoded");
         }
-        if (Encode(rd.Left, env) is not IntExpr dividend)
+        var division = ExactIntegerDivision.DivisionOf(rounded)!;
+        if (Encode(division.Left, env) is not IntExpr dividend)
         {
             throw new EncoderUnknownException(
                 "`rounded Floor to 0` is encoded over whole numbers only");
         }
-        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(rd.Right)!.Value));
+        return _ctx.MkDiv(dividend, (IntExpr)_ctx.MkInt(ExactIntegerDivision.PositiveDivisor(division.Right)!.Value));
     }
 
     /// <summary>
@@ -1562,7 +1563,7 @@ internal sealed class SmtEncoder : IDisposable
                 "defect-freedom could not be established — no whole-number width obligation can be " +
                 $"recorded for the value written into the `{baseName}` slot `{slotName}`, so every " +
                 "`+`/`-`/`*` reading that slot goes unchecked; write the input at the slot's declared " +
-                "type, or state the claim as a `conjecture` or as concrete `verify` rows (ADR-0009)");
+                "type; until then Z3 refuses and the claim is sampled, not proven (ADR-0009)");
         }
         var width = SmtExprEncoder.WidthForBaseType(baseName);
         _exprEncoder.SeedIntWidth(written, width);

@@ -180,8 +180,9 @@ public class ParserErrorPathTests
         var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp to 28;"));
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var div = Assert.IsType<RoundedDivisionExpr>(ret.Value);
-        Assert.Equal(28, div.DecimalPlaces);
+        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
+        Assert.IsType<BinaryExpr>(rounded.Operand);
+        Assert.Equal(28, rounded.DecimalPlaces);
     }
 
     [Fact]
@@ -190,8 +191,8 @@ public class ParserErrorPathTests
         var module = TrulicParser.Parse(WrapInFunction("  return a / b rounded HalfUp by 0.05;"));
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
         var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
-        var div = Assert.IsType<RoundedDivisionExpr>(ret.Value);
-        var increment = Assert.IsType<LiteralExpr>(div.Increment);
+        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
+        var increment = Assert.IsType<LiteralExpr>(rounded.Increment);
         Assert.Equal(LiteralKind.Decimal, increment.Kind);
         Assert.Equal("0.05", increment.RawValue);
     }
@@ -221,10 +222,89 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void RoundedSuffix_OnNonDivision_Fails()
+    public void RoundedSuffix_OnAProduct_RoundsTheProduct()
     {
-        var errors = ParseErrors(WrapInFunction("  return total * rate rounded HalfUp to 2;"));
-        AssertMessageContains(errors, "`rounded`", "division");
+        var module = TrulicParser.Parse(WrapInFunction("  return total * rate rounded HalfUp to 2;"));
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
+        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
+        Assert.Equal("*", Assert.IsType<BinaryExpr>(rounded.Operand).Operator);
+    }
+
+    [Fact]
+    public void RoundedSuffix_OnAName_RoundsTheName()
+    {
+        var module = TrulicParser.Parse(WrapInFunction("  return chosen rounded HalfEven to 2;"));
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var ret = Assert.IsType<ReturnStatement>(fn.Body!.Statements[0]);
+        var rounded = Assert.IsType<RoundedExpr>(ret.Value);
+        Assert.Equal("chosen", Assert.IsType<IdentifierExpr>(rounded.Operand).Name);
+        Assert.Equal("HalfEven", rounded.RoundingMode);
+        Assert.Equal(2, rounded.DecimalPlaces);
+    }
+
+    [Theory]
+    [InlineData("subtotal + tax rounded HalfUp to 2", "+",
+        "write `(subtotal + tax) rounded HalfUp to 2` to round the sum, or `subtotal + (tax rounded HalfUp to 2)` to round one term")]
+    [InlineData("subtotal - tax rounded HalfUp by 0.05", "-",
+        "write `(subtotal - tax) rounded HalfUp by 0.05` to round the difference, or `subtotal - (tax rounded HalfUp by 0.05)` to round one term")]
+    [InlineData("fee + a / b rounded Floor to 0", "+",
+        "write `(fee + a / b) rounded Floor to 0` to round the sum, or `fee + (a / b rounded Floor to 0)` to round one term")]
+    [InlineData("tax rounded HalfUp to 2 + subtotal", "+",
+        "write `(tax rounded HalfUp to 2) + …`")]
+    public void RoundedTerm_BesideAnAdditiveOperator_IsAmbiguous(string expression, string op, string help)
+    {
+        var source = WrapInFunction($"  return {expression};");
+        var errors = ParseErrors(source);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.AmbiguousRoundedOperand, error.Code);
+        Assert.Equal(
+            $"a `rounded` term cannot be an operand of `{op}`; parenthesise the part you round",
+            error.Message);
+        Assert.Equal(help, error.Help);
+        // The caret sits on the `rounded` keyword.
+        Assert.Equal(source.Split('\n')[error.Location.Line - 1].IndexOf("rounded", System.StringComparison.Ordinal) + 1,
+            error.Location.Column);
+    }
+
+    [Theory]
+    [InlineData("(subtotal + tax) rounded HalfUp to 2")]
+    [InlineData("subtotal + (tax rounded HalfUp to 2)")]
+    [InlineData("(tax rounded HalfUp to 2) + subtotal")]
+    [InlineData("subtotal < tax rounded HalfUp to 2")]
+    [InlineData("-tax rounded HalfUp to 2")]
+    public void RoundedTerm_Parenthesised_OrBesideAComparison_Parses(string expression)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(WrapInFunction($"  return {expression};"));
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
+    }
+
+    [Theory]
+    [InlineData("chosen / 1 rounded HalfEven to 2", "chosen")]
+    [InlineData("chosen / 1.0 rounded HalfEven to 2", "chosen")]
+    [InlineData("chosen / 1.00 rounded HalfUp by 0.05", "chosen")]
+    [InlineData("share * 100.0 / 1.0 rounded HalfEven to 1", "share * 100.0")]
+    [InlineData("(n / 1) rounded Floor to 0", "n")]
+    public void RoundedDivision_ByALiteralOne_IsRefused(string expression, string operand)
+    {
+        var errors = ParseErrors(WrapInFunction($"  return {expression};"));
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.RoundedDivisionByOne, error.Code);
+        Assert.Equal("dividing by 1 changes nothing; round the value directly", error.Message);
+        Assert.Equal($"write `{operand} rounded …`", error.Help);
+    }
+
+    [Theory]
+    [InlineData("chosen / 2 rounded HalfEven to 2")]
+    [InlineData("chosen / 0.1 rounded HalfEven to 2")]
+    [InlineData("chosen / 10 rounded HalfEven to 2")]
+    [InlineData("chosen / 1")]
+    public void RoundedDivision_ByAnythingButOne_Parses(string expression)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(WrapInFunction($"  return {expression};"));
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
     }
 
     [Fact]
@@ -743,7 +823,7 @@ public class ParserErrorPathTests
             module Test.Proofs
 
             pure Identity(n: Integer): Integer
-              proof "bad" fulfills "JIRA-1" forall (n) {
+              verify "bad" fulfills "JIRA-1" forall (n) {
                 (n) == n
               }
             { return n; }
@@ -757,7 +837,7 @@ public class ParserErrorPathTests
             module Test.Conjectures
 
             pure Identity(n: Integer): Integer
-              conjecture "bad" forall (n)
+              verify "bad" forall (n)
                 where {
                 (n) == n
               }

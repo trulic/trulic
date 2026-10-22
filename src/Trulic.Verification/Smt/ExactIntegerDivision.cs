@@ -3,8 +3,8 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Which <c>rounded</c> division the SMT tier discharges exactly, and why every
-/// other one refuses (#807).
+/// Which <c>rounded</c> term the SMT tier discharges exactly, and why every
+/// other one refuses (#807, #749).
 /// <para>
 /// One owner, two consumers. <see cref="ProofRefusalPredicate"/> asks whether
 /// the proof may be dispatched. <see cref="SmtEncoder"/> asks what to encode.
@@ -41,29 +41,39 @@ internal static class ExactIntegerDivision
             ? value
             : null;
 
+    /// <summary>The division a <c>rounded</c> term rounds, or null when its
+    /// operand is not a <c>/</c>.</summary>
+    public static BinaryExpr? DivisionOf(RoundedExpr rounded) =>
+        rounded.Operand is BinaryExpr { Operator: "/" } division ? division : null;
+
     /// <summary>
-    /// Whether the SHAPE of this division is the one the encoder states. It
+    /// Whether the SHAPE of this term is the one the encoder states. It
     /// says nothing about the operand types: an integer-sorted left operand is
     /// the encoder's own check, and a typed one is the refusal predicate's.
     /// </summary>
-    public static bool HasExactShape(RoundedDivisionExpr rd) =>
-        rd.Increment is null
-        && rd.DecimalPlaces == 0
-        && string.Equals(rd.RoundingMode, "Floor", System.StringComparison.Ordinal)
-        && PositiveDivisor(rd.Right) is not null;
+    public static bool HasExactShape(RoundedExpr rounded) =>
+        rounded.Increment is null
+        && rounded.DecimalPlaces == 0
+        && string.Equals(rounded.RoundingMode, "Floor", System.StringComparison.Ordinal)
+        && DivisionOf(rounded) is { } division
+        && PositiveDivisor(division.Right) is not null;
 
     /// <summary>
-    /// The reason this division refuses, or null when the tier discharges it.
+    /// The reason this term refuses, or null when the tier discharges it.
     /// The operand base types come from the binder, so the reason names the
-    /// types the author wrote.
+    /// types the author wrote: the division's two operands, or the rounded
+    /// value alone in <paramref name="left"/> when the operand is not a
+    /// division.
     /// </summary>
-    public static string? RefusalFor(RoundedDivisionExpr rd, string? left, string? right)
+    public static string? RefusalFor(RoundedExpr rounded, string? left, string? right)
     {
-        var spelling = rd.Increment is null
-            ? $"`rounded {rd.RoundingMode} to {rd.DecimalPlaces}`"
-            : $"`rounded {rd.RoundingMode} by <increment>`";
+        var spelling = rounded.Increment is null
+            ? $"`rounded {rounded.RoundingMode} to {rounded.DecimalPlaces}`"
+            : $"`rounded {rounded.RoundingMode} by <increment>`";
 
-        if (rd.Increment is not null)
+        if (DivisionOf(rounded) is not { } division)
+            return NonDivisionRefusal(spelling, left);
+        if (rounded.Increment is not null)
             return $"{spelling} snaps to a point on a Decimal grid, which is not exact under the "
                 + "Decimal→Real encoding";
         if (left is null || right is null)
@@ -83,17 +93,36 @@ internal static class ExactIntegerDivision
                 : $"{spelling} over `{offending}` is not whole-number division, and this tier "
                     + "encodes the whole-number case alone";
         }
-        if (rd.DecimalPlaces != 0)
-            return $"{spelling} over `{left}` gives a Decimal at {rd.DecimalPlaces} places, which "
+        if (rounded.DecimalPlaces != 0)
+            return $"{spelling} over `{left}` gives a Decimal at {rounded.DecimalPlaces} places, which "
                 + "is not exact under the Decimal→Real encoding";
-        if (!string.Equals(rd.RoundingMode, "Floor", System.StringComparison.Ordinal))
+        if (!string.Equals(rounded.RoundingMode, "Floor", System.StringComparison.Ordinal))
             return $"{spelling} over `{left}` is not encoded. Z3's `Int` theory carries the FLOOR "
                 + "division, so `rounded Floor to 0` is the spelling this tier discharges";
-        if (PositiveDivisor(rd.Right) is null)
+        if (PositiveDivisor(division.Right) is null)
             return $"{spelling} over `{left}` needs a positive whole divisor written as a literal. "
                 + "Z3's `div` is the floor for a positive divisor, and the encoder cannot read the "
                 + "sign of this one";
         return null;
+    }
+
+    /// <summary>
+    /// A <c>rounded</c> over a value that is not a division. Over a
+    /// <c>Decimal</c> it is not exact under the Real encoding. Over a whole
+    /// number the only legal form is a whole <c>by</c> grid, which this tier
+    /// does not encode.
+    /// </summary>
+    private static string NonDivisionRefusal(string spelling, string? operand)
+    {
+        if (operand is null)
+            return $"{spelling} rounds an operand this module cannot type, so the encoder cannot "
+                + "say the result is exact";
+        if (IsIntegerBase(operand))
+            return $"{spelling} over `{operand}` is not encoded. This tier encodes the whole-number "
+                + "`n / k rounded Floor to 0` alone";
+        return IsRealBase(operand)
+            ? $"{spelling} over `{operand}` is not exact under the Decimal→Real encoding"
+            : $"{spelling} over `{operand}` is not encoded";
     }
 
     /// <summary>

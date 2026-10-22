@@ -119,7 +119,7 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// True only while rewriting for C# source emission (<see cref="CodeGen.CSharpEmitter"/>).
-    /// The symbol-less code-gen path is shared by SMT VC generation, proof/conjecture
+    /// The symbol-less code-gen path is shared by SMT VC generation, forall-claim
     /// key derivation and logic hashing, so it is too broad to gate the alias-comparison
     /// <c>.Value</c> lowering: that lowering exists purely to dodge a C# overload-resolution
     /// footgun (#371) and must not perturb the verification encoding or logic hash. This
@@ -306,7 +306,7 @@ internal static class UfcsRewriter
     private static HashSet<string>? _transitionFieldRefs;
 
     /// <summary>
-    /// The function whose verify, proof and conjecture rows are being
+    /// The function whose verify rows, with or without forall, are being
     /// rewritten, which the subject keyword <c>it</c> applies (ADR-0012). Read
     /// only to find the handling form of a <c>match it(args)</c> subject, so
     /// analysis judges the same match the emitter lowers. Null elsewhere.
@@ -802,8 +802,7 @@ internal static class UfcsRewriter
         // predicate scope from that type rather than the `Result` wrapper.
         var verifySubjectScope = BuildSubjectScope(ExternContracts.GetSuccessType(func), typeFieldsByName);
         List<VerifyBlock> verifyBlocks;
-        List<ProofBlock> proofBlocks;
-        List<ConjectureBlock> conjectureBlocks;
+        List<ForallBlock> forallBlocks;
         var outerSubject = _subjectFunction;
         _subjectFunction = func;
         try
@@ -812,12 +811,8 @@ internal static class UfcsRewriter
                 .Select(vb => RewriteVerifyBlock(vb, verifySubjectScope, functionsByName, typeFieldsByName))
                 .ToList();
 
-            proofBlocks = func.ProofBlocks
-                .Select(pb => RewriteProofBlock(pb, func, functionsByName, typeFieldsByName))
-                .ToList();
-
-            conjectureBlocks = func.ConjectureBlocks
-                .Select(cb => RewriteConjectureBlock(cb, func, functionsByName, typeFieldsByName))
+            forallBlocks = func.ForallBlocks
+                .Select(fb => RewriteForallBlock(fb, func, functionsByName, typeFieldsByName))
                 .ToList();
         }
         finally
@@ -830,41 +825,24 @@ internal static class UfcsRewriter
             Body = body,
             Checks = checks,
             VerifyBlocks = verifyBlocks,
-            ProofBlocks = proofBlocks,
-            ConjectureBlocks = conjectureBlocks,
+            ForallBlocks = forallBlocks,
         };
     }
 
-    private static ProofBlock RewriteProofBlock(
-        ProofBlock proof,
+    private static ForallBlock RewriteForallBlock(
+        ForallBlock block,
         FunctionDecl enclosingFunction,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        var scope = BuildBindingScope(proof.Bindings, enclosingFunction);
-        var where = proof.Where is null
+        var scope = BuildBindingScope(block.Bindings, enclosingFunction);
+        var where = block.Where is null
             ? null
-            : RewriteExpr(proof.Where, scope, functionsByName, typeFieldsByName);
-        var assertions = proof.Assertions
+            : RewriteExpr(block.Where, scope, functionsByName, typeFieldsByName);
+        var assertions = block.Assertions
             .Select(a => RewriteVerifyAssertion(a, scope, functionsByName, typeFieldsByName))
             .ToList();
-        return proof with { Where = where, Assertions = assertions };
-    }
-
-    private static ConjectureBlock RewriteConjectureBlock(
-        ConjectureBlock conjecture,
-        FunctionDecl enclosingFunction,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var scope = BuildBindingScope(conjecture.Bindings, enclosingFunction);
-        var where = conjecture.Where is null
-            ? null
-            : RewriteExpr(conjecture.Where, scope, functionsByName, typeFieldsByName);
-        var assertions = conjecture.Assertions
-            .Select(a => RewriteVerifyAssertion(a, scope, functionsByName, typeFieldsByName))
-            .ToList();
-        return conjecture with { Where = where, Assertions = assertions };
+        return block with { Where = where, Assertions = assertions };
     }
 
     /// <summary>
@@ -872,7 +850,7 @@ internal static class UfcsRewriter
     /// binding inherits the enclosing function parameter that shares its
     /// name (per <c>ForallBinding</c> docs). The resolved scope is what
     /// UFCS lowering needs to pick a receiver type for a chained call like
-    /// <c>n.Double()</c> in a proof body.
+    /// <c>n.Double()</c> in a forall row.
     /// </summary>
     private static Dictionary<string, TypeRef> BuildBindingScope(
         IReadOnlyList<ForallBinding> bindings, FunctionDecl enclosingFunction)
@@ -934,7 +912,7 @@ internal static class UfcsRewriter
         // Verify assertion inputs and expectations have no named scope —
         // they're standalone expressions. UFCS lowering still applies when
         // the receiver type is statically resolvable (e.g. nested CallExpr,
-        // ConstructExpr, qualified example reference). Proof / conjecture
+        // ConstructExpr, qualified example reference). Forall
         // bodies pass a populated `scope` so UFCS calls receiving a forall
         // binding (e.g. `n.Double()`) can lower too.
         var inputs = assertion.Inputs
@@ -1887,11 +1865,10 @@ internal static class UfcsRewriter
             case LetStatement or ReturnStatement or RejectStatement
                 or EmitStatement or ExprStatement or IfStatement:
                 return RewriteStatement(expr, CopyScope(scope), functionsByName, typeFieldsByName);
-            case RoundedDivisionExpr rounded:
+            case RoundedExpr rounded:
                 return rounded with
                 {
-                    Left = RewriteExpr(rounded.Left, scope, functionsByName, typeFieldsByName),
-                    Right = RewriteExpr(rounded.Right, scope, functionsByName, typeFieldsByName),
+                    Operand = RewriteExpr(rounded.Operand, scope, functionsByName, typeFieldsByName),
                 };
             default:
                 return expr;

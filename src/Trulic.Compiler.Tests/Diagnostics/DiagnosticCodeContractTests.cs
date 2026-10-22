@@ -33,7 +33,7 @@ public class DiagnosticCodeContractTests
         [0] = "Tool-internal — generated-code compile failures",
         [1] = "Syntax (lexer, parser, structural token-stream errors)",
         [2] = "Semantic analysis (types, traits, transitions, entities)",
-        [3] = "Verification & contracts (obligations, proof, conjecture, extern purity)",
+        [3] = "Verification & contracts (obligations, `verify … forall`, extern purity)",
         [4] = "Configuration (trulic.json)",
         [5] = "Refactoring refusals (rename / move / extract)",
         [6] = "Refactoring suggestions (lints)",
@@ -47,7 +47,7 @@ public class DiagnosticCodeContractTests
     /// Keep in sync with emission; retire (never reuse) the number if dropped.
     /// </summary>
     private static readonly HashSet<string> ReservedCodes =
-        [DiagnosticCodes.TransitionNotExhaustive, "TRULIC2016"];
+        ["TRULIC2016"];
 
     /// <summary>
     /// Codes that were assigned, shipped, and later retired with the feature that
@@ -56,7 +56,7 @@ public class DiagnosticCodeContractTests
     /// (e.g. TRULIC2017/2018, the physical-unit diagnostics retired by ADR-0017).
     /// </summary>
     private static readonly HashSet<string> RetiredCodes =
-        ["TRULIC2017", "TRULIC2018"];
+        ["TRULIC2011", "TRULIC2017", "TRULIC2018"];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =

@@ -5,6 +5,17 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 
+/// <remarks>
+/// <para><strong>Rationale:</strong></para>
+/// <para>Single source of truth for the trulic.json diagnostic-severity rules:
+/// which severity tokens are recognized, how an override renders as a
+/// diagnostic severity, which diagnostic codes may be overridden at all
+/// (band 1 syntax and band 2 semantic codes are locked, with documented
+/// exceptions), and what applying an override does to a diagnostic. The
+/// loader calls the functions generated from this module — compiled into
+/// Trulic.Compiler itself through the checked-in bootstrap snapshot
+/// (ADR-0018), the first Trulic inside the compiler.</para>
+/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ConfigSeverityPolicyFunctions
 {

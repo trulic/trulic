@@ -14,7 +14,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [5. Errors](#5-errors)
 - [6. Pure Functions](#6-pure-functions)
 - [7. Verification Blocks](#7-verification-blocks)
-- [7a. Beyond `verify`: `proof` and `conjecture`](#7a-beyond-verify-proof-and-conjecture)
+- [7a. Beyond `verify`: `verify … forall`](#7a-beyond-verify-verify--forall)
 - [8. State Machines](#8-state-machines)
 - [9. Decision Tables & Rounding](#9-decision-tables--rounding)
 - [10. Contextual Functions & Capabilities](#10-contextual-functions--capabilities)
@@ -296,22 +296,24 @@ verify "Submitted orders cannot be re-submitted" {
 
 **Verification obligations** — every function requires at least one happy-path verification (scaled by complexity). Functions with a `rejects` clause additionally need a verification per rejection kind; missing rejection-kind verifications are reported as warnings.
 
-## 7a. Beyond `verify`: `proof` and `conjecture`
+## 7a. Beyond `verify`: `verify … forall`
 
-`verify` checks named rows — specific inputs against expected results. Trulic has two further tiers that state a claim over a **whole input domain** with a `forall`, discharged differently:
+`verify` checks named rows — specific inputs against expected results. A `verify` block with `forall` states a claim over a **whole input domain**. Z3 answers it first, and a deterministic seeded sampler answers it when Z3 refuses:
 
-| Tier | Discharge | A pass means |
-|------|-----------|--------------|
-| `verify` | Executes each row against the compiled code | These enumerated cases hold |
-| `proof` | Dispatched to the SMT solver (Z3), encoding `Integer → Int`, `Decimal → Real` | The claim holds for **every** input in the domain |
-| `conjecture` | Dispatched to a deterministic seeded sampler | No counter-example was found in the sampled cases — evidence, never proof |
+| Block | Discharge | Badge | A pass means |
+|-------|-----------|-------|--------------|
+| `verify` | Executes each row against the compiled code | `verified` / `failed` | These enumerated cases hold |
+| `verify … forall`, Z3 answers | The SMT solver (Z3), encoding `Integer → Int`, `Decimal → Real` | `proven` | The claim holds for **every** input in the domain |
+| `verify … forall`, Z3 refuses | The sampler | `sampled(N)` | No counter-example was found in `N` sampled cases — evidence, never proof; `TRULIC3006` still warns |
 
-Both `proof` and `conjecture` attach to a function like `verify` and quantify over its inputs. A `forall (...)` — on the same line as the block title — names the quantified variables; an optional `where` clause narrows the domain:
+A counter-example from either tier is `failed`. A claim neither tier can answer is `refused` (`TRULIC3008`).
+
+A `verify … forall` block attaches to a function like `verify` and quantifies over its inputs. A `forall (...)` — on the same line as the block title — names the quantified variables; an optional `where` clause narrows the domain:
 
 ```trulic
 pure Double(n: Integer): Integer
   verify "concrete case" { (3) == 6 }
-  proof "doubling equals self addition" forall (n) {
+  verify "doubling equals self addition" forall (n) {
     (n) == n + n
   }
 {
@@ -322,21 +324,21 @@ pure Double(n: Integer): Integer
 Use `where` to bound the universe, and the explicit `n: Integer` binding form to quantify over a type that isn't a parameter:
 
 ```trulic ignore
-proof "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
+verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
   (n) == n
 }
 ```
 
 ### Refusal — "Refuse Rather Than Pretend"
 
-The SMT tier only encodes what it can encode exactly. When a `proof` body reaches an operation outside that tier — a `Decimal` `rounded` division or a non-exact `Decimal` division, an opaque `extern` call, an unbounded collection fold, or a defect side-condition it cannot discharge — the claim is **`refused`**, not silently passed. `refused` is the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a green proof it did not actually establish.
+The SMT tier only encodes what it can encode exactly. When a claim reaches an operation outside that tier — a `Decimal` `rounded` division or a non-exact `Decimal` division, an unbounded collection fold, or a defect side-condition it cannot discharge — Z3 **refuses** it (`TRULIC3006`), and the sampler answers the same claim instead. A claim that holds on every sample is `sampled(N)`, never `proven`, and the refusal still warns. When the sampler cannot answer either, the claim is **`refused`** (`TRULIC3008`), the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a proof it did not actually establish.
 
-A refused `proof` is the signal to either bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or drop to a `conjecture`, which samples the same `forall` claim instead of proving it:
+A Z3 refusal is the signal to bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or to accept a sampled claim:
 
 ```trulic
 pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
   verify "10% off 100" { (100.00, 0.10) == 90.00 }
-  conjecture "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
+  verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
     (amount, rate) <= amount
   }
 {
@@ -344,19 +346,19 @@ pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
 }
 ```
 
-A `conjecture` over a raw `String` or `Bytes` domain is itself refused until a generator for those types exists. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
+The sampler refuses a raw `String` or `Bytes` binding until a generator for those types exists, so a claim over one that Z3 refuses is `refused`. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
 
 ### When to use which
 
 Start at `verify` and climb only when a claim earns it.
 
-1. **Write `verify` rows first, always.** Rows are the only tier that discharges the contract obligations ([language reference §6.6.1](language-reference.md#661-contract-verification-obligations)). A `proof` never executes, so it records no happy-path trace, and a universal claim is vacuously true of a function that rejects every input. Rows are also the only tier that runs on an `extern`, the only one that prints a value trace when it fails, and the only oracle `compile mutate` runs by default. A function with a `proof` and no rows does not build.
-2. **Add a `proof` when the property is a law over a domain and the body stays inside the SMT tier.** An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Integer and Decimal arithmetic without division, comparisons, `if`, shape and entity equality, and timeline differences all discharge. A proof of arithmetic also proves that the arithmetic never overflows over the domain, which no finite set of rows can show.
-3. **When a `proof` refuses, bound it before you downgrade it.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` refused unbounded and verified with a bound.
-4. **Drop to `conjecture` only when the body is outside the tier for good.** Non-exact Decimal division, a `rounded` operation, a call that reaches an `extern`, a collection fold, a civil calendar component. The conjecture keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the message says "sampled" so nobody reads it as more.
-5. **Know what neither tier can state yet.** A `rejects` expectation in a `proof` row is undischarged, because the encoder does not model partiality. A `conjecture` cannot bind an entity, a shape, a raw `String` or `Bytes`, and it draws no sample for a parameter its `forall` omits. Neither tier can quantify a capability such as `Moment`, so a contextual function's claims stay in `verify`.
+1. **Write `verify` rows first, always.** Rows are the only tier that discharges the contract obligations ([language reference §6.6.1](language-reference.md#661-contract-verification-obligations)). A `forall` block never executes, so it records no happy-path trace, and a universal claim is vacuously true of a function that rejects every input. Rows are also the only tier that runs on an `extern`, the only one that prints a value trace when it fails, and the only oracle `compile mutate` runs by default. A function with a `forall` block and no rows does not build.
+2. **Add a `verify … forall` block when the property is a law over a domain.** It is `proven` when the body stays inside the SMT tier. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Integer and Decimal arithmetic without division, comparisons, `if`, shape and entity equality, and timeline differences all discharge. A proof of arithmetic also proves that the arithmetic never overflows over the domain, which no finite set of rows can show.
+3. **When Z3 refuses, bound the claim before you accept a sample.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` sampled unbounded and proven with a bound.
+4. **Accept `sampled(N)` only when the body is outside the tier for good.** Non-exact Decimal division, a `rounded` operation, a collection fold, a civil calendar component. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
+5. **Know what neither tier can state yet.** A `rejects` row inside `forall` is a parse error; a rejection belongs in a `verify` block without `forall`. A claim on a function that reaches an `extern` is `unverified` (`TRULIC3013`) and is not sampled. The sampler cannot draw an entity, a shape, a raw `String` or `Bytes`. Neither tier can quantify a capability such as `Moment`, so a contextual function's claims stay in `verify`.
 
-The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity proof the solver discharges for every `Order`, and takes no conjecture, because the sampler has no generator for an entity.
+The README module is the smallest worked case: `AmountDue` keeps its two rows, gains one identity claim Z3 proves for every `Order`. The sampler is never asked, and it could not help: it has no generator for an entity.
 
 ### Checked proof artifacts
 
@@ -847,11 +849,12 @@ A predicate that conflates "is it time?" with "do the side-effects" would be unt
 #### "Thirty days" and "one month" are different types
 
 `30.days` above is a `Duration`: an exact count of ticks, so it means the same
-thing wherever it is added, and a `proof` over it discharges. "One month" is not
+thing wherever it is added, and a `forall` claim over it is proven. "One month" is not
 that. It means something only against a calendar, and what it means depends on
 the day it is added to — so it is a `CalendarDuration`, it shifts a `Date` or a
 `DateTime` through `a.plus(span)` or `a.plusClamping(span)` rather than through
-`+`, and a `proof` over any of those reports `Refused`. Keep the `verify` rows:
+`+`, and Z3 refuses a `forall` claim over any of those, so it is at best
+sampled. Keep the `verify` rows:
 they execute.
 
 Write "thirty days" when the rule means thirty days. Write
@@ -1219,7 +1222,7 @@ Expect a rule near a transition date to move with it.
 ADR-0029 put the time types on the whole-number sort, so timeline arithmetic is
 linear integer arithmetic and it discharges. Before this release the encoder had
 no arithmetic for a window at all. A rule whose body subtracted two instants
-could not carry a `proof` block. The obligation reported `TRULIC3007`, and the
+could not carry a `proof` block (since #922, a `verify … forall` block). The obligation reported `TRULIC3007`, and the
 build failed.
 
 | Before | After | Why |
@@ -1230,11 +1233,11 @@ build failed.
 | `n / 3 rounded Floor to 0` was refused for a Decimal reason | it discharges | The refusal now reads the operand type (#807). |
 | a `proof` over `at.in(zone)` reported an encoder error | it refuses, in Trulic words | A zone carries a table of transition dates. |
 
-**Bound the input, or the proof refuses.** `Verified` promises no defect is
+**Bound the input, or Z3 refuses.** `Verified` promises no defect is
 reachable (ADR-0009). An `Instant` holds far less than an `Int64`, and the host
 throws `ArgumentOutOfRangeException` on a shift past the end of it. `checked`
-does not catch that one. So a claim over an unbounded shift refuses rather than
-passing, and the hint names the `Instant` range.
+does not catch that one. So Z3 refuses a claim over an unbounded shift rather than
+proving it, the hint names the `Instant` range, and the claim is at best sampled.
 
 Bound the result against another timeline **parameter**, in a `where` clause or
 a `check` precondition. No timeline literal encodes at this tier (#828), so a
@@ -1242,7 +1245,7 @@ bound against `"2100-01-01T00:00:00Z"` reports `TRULIC3007` instead. Take a cap
 as a parameter and state the claim between the two:
 
 ```trulic ignore
-proof "a capped window never leaves the timeline" forall (at, a, b, cap)
+verify "a capped window never leaves the timeline" forall (at, a, b, cap)
   where ((a <= b) && ((at <= cap) && ((b - a) <= (cap - at)))) {
   (at, a, b, cap) >= at
 }
@@ -1253,15 +1256,15 @@ range, so the difference of two instants cannot leave it.
 
 **Do this, in order.**
 
-1. Add a `proof` block to a rule whose body does timeline arithmetic. Start with
+1. Add a `verify … forall` block to a rule whose body does timeline arithmetic. Start with
    an ordering claim, which needs no window literal.
-2. Read the outcome. A `Refused` naming overflow asks for a bound, not for a
-   rewrite.
+2. Read the outcome. A `TRULIC3016` naming overflow asks for a bound, not for
+   a rewrite: until then the claim is sampled, not proven.
 3. Replace a host day count with `daysUntil`, and prove the sign of it.
 4. Replace a host window multiplication with `Duration * Integer`. The host
    version used a `double` and dropped ticks past 2^53.
-5. Leave a zone conversion in a `verify` row. A `proof` over one refuses, and
-   the refusal says why.
+5. Leave a zone conversion in a `verify` row. Z3 refuses a `forall` claim over
+   one, and the refusal says why.
 
 **No `Duration` literal is encoded at the proof tier.** Write `now - now` for
 the zero window. You can also state the claim between two parameters. #828
@@ -1427,7 +1430,7 @@ refusal, and write which one down.
 6. Do NOT reach for `CalendarDuration.Days(n)` where you want a day count.
    `a.daysUntil(b)` counts days, is total and exact, and the proof tier
    discharges it. A span is for shifting, not for counting.
-7. Expect a `proof` over any of the three members to report `Refused`. A month
+7. Expect Z3 to refuse a `forall` claim over any of the three members. A month
    is not a fixed number of days, so no linear term gives the shifted label.
    Keep the `verify` rows: they execute.
 

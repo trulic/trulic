@@ -1453,7 +1453,7 @@ public class TypeCheckerTests
     [InlineData("trait Holder {\n  V: Subject\n}", 4, 6)]
     [InlineData("pure Use(): Integer {\n  let v: Subject = 1;\n  return 1;\n}", 4, 10)]
     [InlineData("pure Use(): Integer {\n  let v = Subject { Amount: 1 };\n  return 1;\n}", 4, 11)]
-    [InlineData("pure Use(n: Integer): Integer\n  proof \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n{\n  return n;\n}", 4, 24)]
+    [InlineData("pure Use(n: Integer): Integer\n  verify \"p\" forall (s: Subject) {\n    (1) == 1\n  }\n{\n  return n;\n}", 4, 25)]
     [InlineData("union S {\n  A\n}\n\nshape Door {\n  Status: S\n\n  transitions on Status {\n    Go(s: Subject) {\n      A => A\n    }\n  }\n}", 11, 11)]
     public void AnUndeclaredNameInAnyTypePosition_IsUndefinedType(string body, int line, int column)
     {

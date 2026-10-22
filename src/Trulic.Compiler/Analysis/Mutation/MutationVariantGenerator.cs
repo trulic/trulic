@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// every <see cref="MutationVariant"/> of a module's EXECUTABLE logic. Sites
 /// enumerate ONLY under <see cref="CodeRootEnumerator"/> roots, walked through
 /// the binder's own <see cref="BoundSites"/> traversal — specification
-/// expressions (verify / proof / conjecture rows, <c>example</c> values,
+/// expressions (verify rows, <c>example</c> values,
 /// <c>@Tag(…)</c> arguments) are never mutated, because
 /// <see cref="ExpressionRootEnumerator"/>'s extra roots are deliberately not
 /// consulted: mutating the oracle would test the test.
@@ -79,7 +79,7 @@ internal static class MutationVariantGenerator
     }
 
     private static bool IsCandidate(AstNode node) =>
-        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or MatchExpr
+        node is BinaryExpr or UnaryExpr or RoundedExpr or TableExpr or MatchExpr
             or RejectStatement
             or MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 }
             or CallExpr { Target: MemberAccessExpr or QualifiedIdentifierExpr { Parts.Count: >= 2 } };
@@ -105,7 +105,7 @@ internal static class MutationVariantGenerator
                         TrulicExpressionFormatter.Format(una.Operand));
                 }
                 break;
-            case RoundedDivisionExpr rounded:
+            case RoundedExpr rounded:
                 if (MutationOperatorSeam.Rewrite(MutationOp.RoundingModeFlip, rounded.RoundingMode)
                     is { } flippedMode)
                 {

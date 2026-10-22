@@ -75,10 +75,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Inc(n: Integer): Integer
               verify "v" { (1) == 2 }
-              proof "false for every n <= 0" forall (n) where n > -1000 && n < 1000 {
+              verify "false for every n <= 0" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Guarded(n) } else { 42 }
               }
-              conjecture "false for every n <= 0 sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "false for every n <= 0 sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Guarded(n) } else { 42 }
               }
             {
@@ -89,8 +89,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Inc_");
-        var conjecture = Single(run, "conjecture_Inc_");
+        var proof = Entry(run, "forall_Inc_false_for_every_n____0");
+        var conjecture = SamplerTier.Answer(run, "forall_Inc_false_for_every_n____0_sampled");
 
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
@@ -127,10 +127,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Boolean
               verify "ok" { (10) == true }
-              proof "the guard carries the check" forall (n) where n > -1000 && n < 1000 {
+              verify "the guard carries the check" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Guarded(n) >= 5 } else { true }
               }
-              conjecture "the guard carries the check sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the guard carries the check sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Guarded(n) >= 5 } else { true }
               }
             {
@@ -141,8 +141,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_guard_carries_the_check");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_guard_carries_the_check_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -176,10 +176,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Inc(n: Integer): Integer
               verify "v" { (1) == 2 }
-              proof "above the guarded step" forall (n) where n > -1000 && n < 1000 {
+              verify "above the guarded step" forall (n) where n > -1000 && n < 1000 {
                 (n) > Guarded(n) - n
               }
-              conjecture "above the guarded step sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "above the guarded step sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) > Guarded(n) - n
               }
             {
@@ -190,8 +190,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Inc_");
-        var conjecture = Single(run, "conjecture_Inc_");
+        var proof = Entry(run, "forall_Inc_above_the_guarded_step");
+        var conjecture = SamplerTier.Answer(run, "forall_Inc_above_the_guarded_step_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -228,10 +228,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
               rejects RangeError
               verify "ok" { (10) == 5 }
               verify "rej" { (0) rejects RangeError.TooSmall }
-              proof "the body still reaches its callee" forall (n) where n > -1000 && n < 1000 {
+              verify "the body still reaches its callee" forall (n) where n > -1000 && n < 1000 {
                 (n) >= if (n >= 0) { 5 } else { 5 }
               }
-              conjecture "the body still reaches its callee sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the body still reaches its callee sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) >= if (n >= 0) { 5 } else { 5 }
               }
             {
@@ -242,8 +242,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_body_still_reaches_its_callee");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_body_still_reaches_its_callee_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -279,10 +279,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Boolean
               verify "ok" { (10) == true }
-              proof "the right operand carries the guard" forall (n) where n > -1000 && n < 1000 {
+              verify "the right operand carries the guard" forall (n) where n > -1000 && n < 1000 {
                 (n) == (n < 10 || Guarded(n) >= 5)
               }
-              conjecture "the right operand carries the guard sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the right operand carries the guard sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == (n < 10 || Guarded(n) >= 5)
               }
             {
@@ -293,8 +293,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_right_operand_carries_the_guard");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_right_operand_carries_the_guard_sampled");
 
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
@@ -336,10 +336,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Boolean
               verify "ok" { (10) == true }
-              proof "the left operand is unconditional" forall (n) where n > -1000 && n < 1000 {
+              verify "the left operand is unconditional" forall (n) where n > -1000 && n < 1000 {
                 (n) == (Guarded(n) >= 5 && Helper(n) > 0)
               }
-              conjecture "the left operand is unconditional sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the left operand is unconditional sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == (Guarded(n) >= 5 && Helper(n) > 0)
               }
             {
@@ -350,8 +350,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_left_operand_is_unconditional");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_left_operand_is_unconditional_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -386,10 +386,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Inc(n: Integer): Integer
               verify "v" { (1) == 2 }
-              proof "false at zero" forall (n) where n > -1000 && n < 1000 && (if (n > 0) { Guarded(n) } else { 42 }) > 0 {
+              verify "false at zero" forall (n) where n > -1000 && n < 1000 && (if (n > 0) { Guarded(n) } else { 42 }) > 0 {
                 (n) > 1
               }
-              conjecture "false at zero sampled" forall (n) where n > -1000 && n < 1000 && (if (n > 0) { Guarded(n) } else { 42 }) > 0 {
+              verify "false at zero sampled" forall (n) where n > -1000 && n < 1000 && (if (n > 0) { Guarded(n) } else { 42 }) > 0 {
                 (n) > 1
               }
             {
@@ -400,8 +400,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Inc_");
-        var conjecture = Single(run, "conjecture_Inc_");
+        var proof = Entry(run, "forall_Inc_false_at_zero");
+        var conjecture = SamplerTier.Answer(run, "forall_Inc_false_at_zero_sampled");
 
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
@@ -436,10 +436,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Integer
               verify "v" { (1) == 1 }
-              proof "true on the bounded domain" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
+              verify "true on the bounded domain" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
                 (n) > 0
               }
-              conjecture "true on the bounded domain sampled" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
+              verify "true on the bounded domain sampled" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
                 (n) > 0
               }
             {
@@ -450,8 +450,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_true_on_the_bounded_domain");
+        var conjecture = SamplerTier.Answer(run, "forall_F_true_on_the_bounded_domain_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -489,10 +489,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
             pure Abs(n: Integer): Integer
               verify "positive" { (5) == 5 }
               verify "negative" { (0 - 5) == 5 }
-              proof "positive on the guarded domain" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
+              verify "positive on the guarded domain" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
                 (n) > 0
               }
-              conjecture "positive on the guarded domain sampled" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
+              verify "positive on the guarded domain sampled" forall (n) where n > -1000 && n < 1000 && Guarded(n) > 0 {
                 (n) > 0
               }
             {
@@ -507,8 +507,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Abs_");
-        var conjecture = Single(run, "conjecture_Abs_");
+        var proof = Entry(run, "forall_Abs_positive_on_the_guarded_domain");
+        var conjecture = SamplerTier.Answer(run, "forall_Abs_positive_on_the_guarded_domain_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -561,13 +561,13 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Inc(n: Integer): Integer
               verify "v" { (1) == 2 }
-              proof "the arm hides the guard" forall (n) where n > -1000 && n < 1000 {
+              verify "the arm hides the guard" forall (n) where n > -1000 && n < 1000 {
                 (n) == match n {
                   5 => Guarded(n)
                   _ => n + 1
                 }
               }
-              conjecture "the arm hides the guard sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the arm hides the guard sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == match n {
                   5 => Guarded(n)
                   _ => n + 1
@@ -580,8 +580,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var proof = Single(run, "proof_Inc_");
-        var conjecture = Single(run, "conjecture_Inc_");
+        var proof = Entry(run, "forall_Inc_the_arm_hides_the_guard");
+        var conjecture = SamplerTier.Answer(run, "forall_Inc_the_arm_hides_the_guard_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -620,13 +620,13 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
             pure Rank(c: Colour): Integer
               verify "red" { (Colour.Red) == 1 }
               verify "green" { (Colour.Green) == 2 }
-              proof "the union arms answer" forall (c) {
+              verify "the union arms answer" forall (c) {
                 (c) == match c {
                   Colour.Red => 1
                   Colour.Green => 2
                 }
               }
-              conjecture "the union arms answer sampled" forall (c) {
+              verify "the union arms answer sampled" forall (c) {
                 (c) == match c {
                   Colour.Red => 1
                   Colour.Green => 2
@@ -642,8 +642,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var proof = Single(run, "proof_Rank_");
-        var conjecture = Single(run, "conjecture_Rank_");
+        var proof = Entry(run, "forall_Rank_the_union_arms_answer");
+        var conjecture = SamplerTier.Answer(run, "forall_Rank_the_union_arms_answer_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -681,13 +681,13 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Inc(n: Integer): Integer
               verify "v" { (1) == 2 }
-              proof "the row hides the guard" forall (n) where n > -1000 && n < 1000 {
+              verify "the row hides the guard" forall (n) where n > -1000 && n < 1000 {
                 (n) == table (n) {
                   (> 100) => 101
                   (_)     => Guarded(n)
                 }
               }
-              conjecture "the row hides the guard sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the row hides the guard sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == table (n) {
                   (> 100) => 101
                   (_)     => Guarded(n)
@@ -700,8 +700,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var proof = Single(run, "proof_Inc_");
-        var conjecture = Single(run, "conjecture_Inc_");
+        var proof = Entry(run, "forall_Inc_the_row_hides_the_guard");
+        var conjecture = SamplerTier.Answer(run, "forall_Inc_the_row_hides_the_guard_sampled");
 
         Assert.Equal(VerificationState.Unverified, proof.State);
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
@@ -727,10 +727,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure AllAbove(xs: List<Integer>, n: Integer): Boolean
               verify "v" { ([1, 2], 0) == true }
-              proof "the lambda is not read" forall (xs, n) {
+              verify "the lambda is not read" forall (xs, n) {
                 (xs, n) == xs.all(x => x > n)
               }
-              conjecture "the lambda is not read sampled" forall (xs, n) {
+              verify "the lambda is not read sampled" forall (xs, n) {
                 (xs, n) == xs.all(x => x > n)
               }
             {
@@ -740,8 +740,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var proof = Single(run, "proof_AllAbove_");
-        var conjecture = Single(run, "conjecture_AllAbove_");
+        var proof = Entry(run, "forall_AllAbove_the_lambda_is_not_read");
+        var conjecture = SamplerTier.Answer(run, "forall_AllAbove_the_lambda_is_not_read_sampled");
 
         Assert.Equal(VerificationState.Unverified, proof.State);
         Assert.Equal(VerificationFailureReason.EncoderError, proof.Reason);
@@ -779,10 +779,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Boolean
               verify "ok" { (10) == true }
-              proof "the else branch carries the negated guard" forall (n) where n > -1000 && n < 1000 {
+              verify "the else branch carries the negated guard" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n < 1) { true } else { Guarded(n) >= 5 }
               }
-              conjecture "the else branch carries the negated guard sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the else branch carries the negated guard sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n < 1) { true } else { Guarded(n) >= 5 }
               }
             {
@@ -793,8 +793,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_else_branch_carries_the_negated_guard");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_else_branch_carries_the_negated_guard_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -833,10 +833,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Integer
               verify "ok" { (1) == 7 }
-              proof "the then side is all there is" forall (n) where n > -1000 && n < 1000 {
+              verify "the then side is all there is" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { 7 } else { Guarded(n) }
               }
-              conjecture "the then side is all there is sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the then side is all there is sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { 7 } else { Guarded(n) }
               }
             {
@@ -847,8 +847,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_then_side_is_all_there_is");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_then_side_is_all_there_is_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -882,10 +882,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Integer
               verify "ok" { (1) == 7 }
-              proof "the then side is false" forall (n) where n > -1000 && n < 1000 {
+              verify "the then side is false" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { 42 } else { Guarded(n) }
               }
-              conjecture "the then side is false sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the then side is false sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { 42 } else { Guarded(n) }
               }
             {
@@ -896,8 +896,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_then_side_is_false");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_then_side_is_false_sampled");
 
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
@@ -936,10 +936,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
               verify "high" { (10) == 5 }
               verify "low" { (0) == 0 }
               verify "rej" { (5) rejects RangeError.TooSmall }
-              proof "the branch condition reaches the call" forall (n) where n > -1000 && n < 1000 {
+              verify "the branch condition reaches the call" forall (n) where n > -1000 && n < 1000 {
                 (n) >= 0
               }
-              conjecture "the branch condition reaches the call sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "the branch condition reaches the call sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) >= 0
               }
             {
@@ -954,8 +954,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_the_branch_condition_reaches_the_call");
+        var conjecture = SamplerTier.Answer(run, "forall_F_the_branch_condition_reaches_the_call_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -979,10 +979,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
             pure Safe(x: Integer): Boolean
               verify "small" { (2) == true }
               verify "big" { (5000) == false }
-              proof "guarded product" forall (x) where x > 0 {
+              verify "guarded product" forall (x) where x > 0 {
                 (x) == (x < 1000 && x * x < 1000000)
               }
-              conjecture "guarded product sampled" forall (x) where x > 0 {
+              verify "guarded product sampled" forall (x) where x > 0 {
                 (x) == (x < 1000 && x * x < 1000000)
               }
             {
@@ -993,8 +993,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Safe_");
-        var conjecture = Single(run, "conjecture_Safe_");
+        var proof = Entry(run, "forall_Safe_guarded_product");
+        var conjecture = SamplerTier.Answer(run, "forall_Safe_guarded_product_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -1018,10 +1018,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
             pure Safe(x: Integer): Boolean
               verify "small" { (2) == true }
               verify "big" { (5000) == true }
-              proof "guarded product on the or" forall (x) where x > 0 {
+              verify "guarded product on the or" forall (x) where x > 0 {
                 (x) == (x >= 1000 || x * x < 1000000)
               }
-              conjecture "guarded product on the or sampled" forall (x) where x > 0 {
+              verify "guarded product on the or sampled" forall (x) where x > 0 {
                 (x) == (x >= 1000 || x * x < 1000000)
               }
             {
@@ -1032,8 +1032,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Safe_");
-        var conjecture = Single(run, "conjecture_Safe_");
+        var proof = Entry(run, "forall_Safe_guarded_product_on_the_or");
+        var conjecture = SamplerTier.Answer(run, "forall_Safe_guarded_product_on_the_or_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -1057,10 +1057,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
             pure Safe(x: Integer): Boolean
               verify "small" { (2) == true }
               verify "big" { (5000) == false }
-              proof "the row holds no product" forall (x) where x > 0 {
+              verify "the row holds no product" forall (x) where x > 0 {
                 (x) == (x < 1000)
               }
-              conjecture "the row holds no product sampled" forall (x) where x > 0 {
+              verify "the row holds no product sampled" forall (x) where x > 0 {
                 (x) == (x < 1000)
               }
             {
@@ -1071,8 +1071,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_Safe_");
-        var conjecture = Single(run, "conjecture_Safe_");
+        var proof = Entry(run, "forall_Safe_the_row_holds_no_product");
+        var conjecture = SamplerTier.Answer(run, "forall_Safe_the_row_holds_no_product_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -1120,10 +1120,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure F(n: Integer): Integer
               verify "ok" { (1) == 9 }
-              proof "both sides reject" forall (n) where n > -1000 && n < 1000 {
+              verify "both sides reject" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Neg(n) } else { Pos(n) }
               }
-              conjecture "both sides reject sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "both sides reject sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Neg(n) } else { Pos(n) }
               }
             {
@@ -1134,8 +1134,8 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Single(run, "proof_F_");
-        var conjecture = Single(run, "conjecture_F_");
+        var proof = Entry(run, "forall_F_both_sides_reject");
+        var conjecture = SamplerTier.Answer(run, "forall_F_both_sides_reject_sampled");
 
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
@@ -1181,10 +1181,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Id(n: Big): {{baseType}}
               verify "concrete" { ({{row}}) == {{row}} }
-              proof "bounded" forall (n) {
+              verify "bounded" forall (n) {
                 (n) < {{bound}}
               }
-              conjecture "bounded sampled" forall (n) {
+              verify "bounded sampled" forall (n) {
                 (n) < {{bound}}
               }
             {
@@ -1196,11 +1196,11 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
-        var proof = Single(run, "proof_Id_");
+        var proof = Entry(run, "forall_Id_bounded");
         Assert.Equal(VerificationState.Verified, proof.State);
         Assert.Null(proof.Reason);
 
-        var conjecture = Single(run, "conjecture_Id_");
+        var conjecture = SamplerTier.Answer(run, "forall_Id_bounded_sampled");
         Assert.Equal(VerificationState.Verified, conjecture.State);
         Assert.Null(conjecture.Reason);
 
@@ -1250,10 +1250,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Square(n: Big): Decimal
               verify "concrete" { (2.0) == 4.0 }
-              proof "a square is never negative" forall (n) {
+              verify "a square is never negative" forall (n) {
                 (n) >= 0.0
               }
-              conjecture "a square is never negative, sampled" forall (n) {
+              verify "a square is never negative, sampled" forall (n) {
                 (n) >= 0.0
               }
             {
@@ -1262,10 +1262,10 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
 
             pure Fourth(n: Big): Decimal
               verify "concrete" { (2.0) == 16.0 }
-              proof "a fourth power is never negative" forall (n) {
+              verify "a fourth power is never negative" forall (n) {
                 (n) >= 0.0
               }
-              conjecture "a fourth power is never negative, sampled" forall (n) {
+              verify "a fourth power is never negative, sampled" forall (n) {
                 (n) >= 0.0
               }
             {
@@ -1278,31 +1278,38 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
 
         // The shared term: both tiers answer the claim.
-        var provedShared = Single(run, "proof_Square_");
+        var provedShared = Entry(run, "forall_Square_a_square_is_never_negative");
         Assert.Equal(VerificationState.Verified, provedShared.State);
         Assert.Null(provedShared.Reason);
 
-        var sampledShared = Single(run, "conjecture_Square_");
+        var sampledShared = SamplerTier.Answer(run, "forall_Square_a_square_is_never_negative__sampled");
         Assert.Equal(VerificationState.Verified, sampledShared.State);
         Assert.Null(sampledShared.Reason);
 
         Assert.Equal(VerificationState.Verified, Single(run, "Square_concrete").State);
 
         // The control: a product the antecedent does not name keeps its
-        // obligation, and neither tier reports Verified.
-        var provedUnshared = Single(run, "proof_Fourth_");
-        Assert.Equal(VerificationState.Refused, provedUnshared.State);
+        // obligation, so Z3 refuses it. The pipeline then samples the claim
+        // (#922): the row is sampled, never proven, and keeps Z3's reason.
+        var provedUnshared = Entry(run, "forall_Fourth_a_fourth_power_is_never_negative");
+        Assert.Equal(VerificationState.Verified, provedUnshared.State);
+        Assert.NotNull(provedUnshared.SampledCases);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, provedUnshared.Reason);
 
         // The sampler answers Verified, because the alias's own band leaves it
         // nothing large enough to draw — the draw-reach limit, not the domain
         // rule. Asserted exactly, so a change that moves it is seen.
-        var sampledUnshared = Single(run, "conjecture_Fourth_");
+        var sampledUnshared = SamplerTier.Answer(run, "forall_Fourth_a_fourth_power_is_never_negative__sampled");
         Assert.Equal(VerificationState.Verified, sampledUnshared.State);
     }
 
     private static VerificationResult Single(VerifyRun run, string entryPrefix) =>
         Assert.Single(run.Results, r => r.EntryName.StartsWith(entryPrefix, StringComparison.Ordinal));
+
+    /// <summary>The pipeline's row for one forall claim, by its exact name:
+    /// Z3's answer, or the sampler's when Z3 refused.</summary>
+    private static VerificationResult Entry(VerifyRun run, string entryName) =>
+        Assert.Single(run.Results, r => r.EntryName == entryName);
 
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);

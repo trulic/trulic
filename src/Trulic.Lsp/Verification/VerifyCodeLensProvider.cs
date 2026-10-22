@@ -37,7 +37,7 @@ public static class VerifyCodeLensProvider
 {
     /// <summary>
     /// Produce the CodeLens entries for every declaration in <paramref name="module"/>
-    /// that has at least one verify / proof / conjecture block. Declarations
+    /// that has at least one verify block, with or without <c>forall</c>. Declarations
     /// with no obligations get no CodeLens — the user has nothing to glance at.
     /// </summary>
     public static IReadOnlyList<VerifyCodeLens> GetCodeLenses(
@@ -55,7 +55,7 @@ public static class VerifyCodeLensProvider
             switch (decl)
             {
                 case FunctionDecl fn when fn.VerifyBlocks.Count > 0
-                    || fn.ProofBlocks.Count > 0 || fn.ConjectureBlocks.Count > 0:
+                    || fn.ForallBlocks.Count > 0:
                     lenses.Add(new VerifyCodeLens(
                         fn.Name, fn.Location.Line, fn.Location.Column,
                         BuildTitle(fn, sourceFile, store)));
@@ -93,16 +93,12 @@ public static class VerifyCodeLensProvider
                 .Select(i => store.TryGet(
                     sourceFile, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))
             .ToList();
-        var proofResults = fn.ProofBlocks
-            .Select(p => store.TryGet(
-                sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Proof, fn.Name, p.Name)))
-            .ToList();
-        var conjectureResults = fn.ConjectureBlocks
-            .Select(c => store.TryGet(
-                sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Conjecture, fn.Name, c.Name)))
+        var forallResults = fn.ForallBlocks
+            .Select(b => store.TryGet(
+                sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, b.Name)))
             .ToList();
 
-        var all = verifyResults.Concat(proofResults).Concat(conjectureResults).ToList();
+        var all = verifyResults.Concat(forallResults).ToList();
         return BuildTitle(all);
     }
 
@@ -129,10 +125,14 @@ public static class VerifyCodeLensProvider
             if (refused > 0) parts.Add($"{refused} refused");
             return string.Join(" · ", parts);
         }
+        // A forall claim the sampler held is Verified, but it is not proven:
+        // the lens says how many of the verified claims were sampled (#922).
+        int sampled = all.Count(r => r!.State == VerificationState.Verified && r.SampledCases is not null);
+        var sampledSuffix = sampled > 0 ? $" · {sampled} sampled" : "";
         if (refused > 0)
-            return $"verified · {refused} refused";
+            return $"verified{sampledSuffix} · {refused} refused";
         if (verified > 0)
-            return "verified";
+            return "verified" + sampledSuffix;
         return "running…";
     }
 }

@@ -19,9 +19,22 @@ namespace Test.UfcsEmitTarget;
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct PositivePoint(
-    Point Value) : global::System.IComparable<PositivePoint>
+public readonly record struct PositivePoint : global::System.IComparable<PositivePoint>
 {
+    private readonly Point __value;
+
+    public PositivePoint(Point Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private PositivePoint(Point value, bool __checked) => __value = value;
+
+    public Point Value { get => __value; init => __value = Create(value).__value; }
+
+    public void Deconstruct(out Point Value) => Value = __value;
+
     public static PositivePoint Create(Point value)
     {
         if (!(UfcsEmitTargetFunctions.Validate(value)))
@@ -29,7 +42,7 @@ public readonly record struct PositivePoint(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
                 $"Value '{value}' is not a valid PositivePoint");
-        return new PositivePoint(value);
+        return new PositivePoint(value, __checked: true);
     }
 
     public static bool Validate(Point value)
@@ -66,7 +79,7 @@ public readonly record struct PositivePoint(
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors); }
         var value = __bv.Value;
         if (!(UfcsEmitTargetFunctions.Validate(value))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:Invalid", "not in the positive quadrant"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new PositivePoint(value)) : global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new PositivePoint(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<PositivePoint>(errors);
     }
 }
 

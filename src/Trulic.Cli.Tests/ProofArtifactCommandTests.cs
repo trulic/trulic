@@ -18,7 +18,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
 
         pure IntegerIdentity(n: Integer): Integer
           verify "integer" { (3) == 3 }
-          proof "integer identity" forall (n) where n >= -1000 && n <= 1000 {
+          verify "integer identity" forall (n) where n >= -1000 && n <= 1000 {
             (n) == n
           }
         {
@@ -27,7 +27,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
 
         pure DecimalIdentity(n: Decimal): Decimal
           verify "decimal" { (3.25) == 3.25 }
-          proof "decimal identity" forall (n) {
+          verify "decimal identity" forall (n) {
             (n) == n
           }
         {
@@ -36,7 +36,7 @@ public sealed class ProofArtifactCommandTests : IDisposable
 
         pure MultirowIdentity(n: Integer): Integer
           verify "multirow" { (4) == 4 }
-          proof "two goals" forall (n) where n >= -1000 && n <= 1000 {
+          verify "two goals" forall (n) where n >= -1000 && n <= 1000 {
             (n) == n
             (n + 1) == n + 1
           }

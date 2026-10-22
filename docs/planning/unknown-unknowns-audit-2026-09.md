@@ -19,6 +19,8 @@ These are places where a `Verified`, a clean `compile check`, or a stated langua
 
 ### A proof row assumes a callee's `check` as its own antecedent [run]
 
+The snippets in this record spell `proof` and `conjecture` claims as `verify … forall`, the one spelling since #922.
+
 ```trulic
 module S1
 
@@ -37,7 +39,7 @@ pure Guarded(x: Integer): Integer
 
 pure Inc(n: Integer): Integer
   verify "v" { (1) == 2 }
-  proof "false for every n <= 0" forall (n) where n > -1000 && n < 1000 {
+  verify "false for every n <= 0" forall (n) where n > -1000 && n < 1000 {
     (n) == if (n > 0) { Guarded(n) } else { 42 }
   }
 {
@@ -166,7 +168,7 @@ module S3
 
 pure Pow(a: Decimal): Decimal
   verify "v" { (1.0) == 1.0 }
-  conjecture "nonneg" forall (a) where a >= 0.0 {
+  verify "nonneg" forall (a) where a >= 0.0 {
     (a) >= 0.0
   }
 {

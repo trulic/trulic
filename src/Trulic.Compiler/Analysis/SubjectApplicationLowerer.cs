@@ -6,7 +6,7 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Lowers the verify/proof/conjecture subject keyword <c>it</c> (ADR-0012) to a
+/// Lowers the verify subject keyword <c>it</c> (ADR-0012) to a
 /// concrete application of the block's attached function. Every
 /// <c>it(args)</c> (an <see cref="ItExpr"/> applied via a
 /// <see cref="CallExpr"/>) — and a bare <c>it</c> for a zero-argument subject —
@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis;
 ///   <item>codegen (<c>ManifestEmitter</c>, through
 ///   <see cref="LowerModuleForEmission"/>) qualifies the call to the emitted
 ///   functions class so the manifest compiles;</item>
-///   <item>the property tier (proof / conjecture discharge) uses a bare name,
+///   <item>the property tier (forall discharge) uses a bare name,
 ///   which the SMT encoder and the sampler both resolve by inlining the
 ///   same-module function.</item>
 /// </list>
@@ -33,7 +33,7 @@ namespace Trulic.Compiler.Analysis;
 public static class SubjectApplicationLowerer
 {
     /// <summary>
-    /// Lowers every function's verify / proof / conjecture rows so each
+    /// Lowers every function's verify rows so each
     /// <c>it</c> becomes a bare-name call to the enclosing function
     /// (<c>it(b, a)</c> → <c>Name(b, a)</c>). The property tier's SMT encoder and
     /// sampler both resolve a same-module call by inlining that function, so this
@@ -59,7 +59,7 @@ public static class SubjectApplicationLowerer
     /// took the appended fallback into a closed switch (CS8510, #651).
     /// </para>
     /// <para>
-    /// Claim rows are left alone: the manifest DESCRIBES a proof or conjecture
+    /// Claim rows are left alone: the manifest DESCRIBES a forall claim
     /// (ADR-0024) and emits no expression for one.
     /// </para>
     /// </summary>
@@ -83,7 +83,7 @@ public static class SubjectApplicationLowerer
     private static FunctionDecl LowerFunction(
         FunctionDecl fn, Func<SourceLocation, AstNode> mk, bool includeClaims)
     {
-        var claimBlocks = includeClaims && (fn.ProofBlocks.Count > 0 || fn.ConjectureBlocks.Count > 0);
+        var claimBlocks = includeClaims && fn.ForallBlocks.Count > 0;
         if (fn.VerifyBlocks.Count == 0 && !claimBlocks)
             return fn;
 
@@ -97,10 +97,8 @@ public static class SubjectApplicationLowerer
         return fn with
         {
             VerifyBlocks = verifyBlocks,
-            ProofBlocks = fn.ProofBlocks
+            ForallBlocks = fn.ForallBlocks
                 .Select(p => p with { Assertions = p.Assertions.Select(a => Lower(a, mk)).ToList() }).ToList(),
-            ConjectureBlocks = fn.ConjectureBlocks
-                .Select(c => c with { Assertions = c.Assertions.Select(a => Lower(a, mk)).ToList() }).ToList(),
         };
     }
 
@@ -206,12 +204,11 @@ public static class SubjectApplicationLowerer
             case SomeExpr some:
                 return some with { Value = Rewrite(some.Value, mk) };
 
-            case RoundedDivisionExpr div:
-                return div with
+            case RoundedExpr rounded:
+                return rounded with
                 {
-                    Left = Rewrite(div.Left, mk),
-                    Right = Rewrite(div.Right, mk),
-                    Increment = div.Increment is null ? null : Rewrite(div.Increment, mk),
+                    Operand = Rewrite(rounded.Operand, mk),
+                    Increment = rounded.Increment is null ? null : Rewrite(rounded.Increment, mk),
                 };
 
             case LambdaExpr lambda:

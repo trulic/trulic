@@ -6,7 +6,7 @@ namespace Trulic.Compiler.CodeGen;
 /// <summary>
 /// Canonical naming for the manifest's verification rows: the per-assertion
 /// <c>verify</c> entries (<c>VerifyEntry.Name</c>, see <see cref="EntryName"/>)
-/// and the per-block <c>proof</c> / <c>conjecture</c> claims
+/// and the per-block <c>verify … forall</c> claims
 /// (<c>ClaimDescriptor.Name</c>, see <see cref="ClaimEntryName"/>).
 /// <see cref="ManifestEmitter"/>, the live <c>IncrementalDriver</c>'s
 /// descriptor enumeration, and the LSP CodeLens lookups all route through here
@@ -36,9 +36,9 @@ public static class VerifyEntryNaming
         "type_" + EntryName(ownerName, blockName, assertionIndex, assertionCount);
 
     /// <summary>
-    /// Entry name for one <c>proof</c> / <c>conjecture</c> claim block on
+    /// Entry name for one <c>verify … forall</c> claim block on
     /// <paramref name="ownerName"/>. The claim kind prefixes the name so a
-    /// proof, a conjecture, and a verify row that share a label can never
+    /// forall claim and a verify row that share a label can never
     /// collide in EntryName-keyed output (TRX test name, JUnit case name, CLI
     /// grouping). A claim block yields ONE name however many assertions it
     /// carries — the discharge engine reports per block, not per assertion.
@@ -53,11 +53,10 @@ public static class VerifyEntryNaming
     {
         var prefix = kind switch
         {
-            ClaimKind.Proof => "proof",
-            ClaimKind.Conjecture => "conjecture",
+            ClaimKind.Forall => "forall",
             _ => throw new ArgumentOutOfRangeException(
                 nameof(kind), kind,
-                "Only proof and conjecture claims are named here: a verify row is named "
+                "Only forall claims are named here: a verify row is named "
                 + "by EntryName and a whole-module VC has no owning declaration."),
         };
         return $"{prefix}_{ownerName}_{SanitizeClaimLabel(blockName)}";

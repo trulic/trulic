@@ -2,8 +2,8 @@ namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
 /// Shared key scheme that lets the documentation emitters look up the
-/// verification outcome of a <c>verify</c> / <c>proof</c> / <c>conjecture</c>
-/// claim without the doc layer (in <c>Trulic.Compiler</c>) taking a dependency
+/// verification outcome of a <c>verify</c> block, with or without
+/// <c>forall</c>, without the doc layer (in <c>Trulic.Compiler</c>) taking a dependency
 /// on the verification runtime (#407). The CLI runs verification, builds a
 /// <c>key → status</c> map with <see cref="KeyFor"/>, and passes it to the
 /// emitters; each emitter computes the same key from the AST claim and renders
@@ -18,8 +18,32 @@ namespace Trulic.Compiler.CodeGen;
 public static class DocVerificationStatus
 {
     public const string Verify = "verify";
-    public const string Proof = "proof";
-    public const string Conjecture = "conjecture";
+    public const string Forall = "forall";
+
+    /// <summary>The badge of a forall claim that Z3 proved.</summary>
+    public const string Proven = "proven";
+
+    private const string SampledPrefix = "sampled(";
+
+    /// <summary>The badge of a forall claim that Z3 refused and the sampler
+    /// held over <paramref name="cases"/> cases: <c>sampled(N)</c>.</summary>
+    public static string Sampled(int cases) =>
+        SampledPrefix + cases.ToString(System.Globalization.CultureInfo.InvariantCulture) + ")";
+
+    /// <summary>The case count of a <see cref="Sampled"/> badge, or null for
+    /// any other badge.</summary>
+    public static int? SampledCases(string status)
+    {
+        if (!status.StartsWith(SampledPrefix, System.StringComparison.Ordinal) || !status.EndsWith(")", System.StringComparison.Ordinal))
+            return null;
+        return int.TryParse(
+            status.Substring(SampledPrefix.Length, status.Length - SampledPrefix.Length - 1),
+            System.Globalization.NumberStyles.None,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var cases)
+            ? cases
+            : null;
+    }
 
     // Control-char delimiter so a function or kind containing a printable
     // separator can never forge a collision.
@@ -29,7 +53,7 @@ public static class DocVerificationStatus
     /// The lookup key for a claim. <paramref name="targetFunction"/> is the
     /// module-qualified function name (<c>"Module.Function"</c>),
     /// <paramref name="claimKind"/> one of <see cref="Verify"/> /
-    /// <see cref="Proof"/> / <see cref="Conjecture"/>, and the line/column are
+    /// <see cref="Forall"/>, and the line/column are
     /// the claim block's source location.
     /// </summary>
     public static string KeyFor(string targetFunction, string claimKind, int line, int column) =>

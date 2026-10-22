@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Syntax.Parsing;
 /// <summary>
 /// Declaration productions: module header, imports, rationale,
 /// type aliases, traits, unions, errors, shapes, entities, functions, tags,
-/// projections, transitions, and verify/proof/conjecture blocks.
+/// projections, transitions, and verify blocks.
 /// </summary>
 public sealed partial class Parser
 {
@@ -1386,7 +1386,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         // Signature clauses, in any order: rejects / using / fulfills / check /
-        // verify / proof / conjecture.
+        // verify (with or without forall).
         TypeRef? rejects = null;
         IReadOnlyList<string>? capabilities = null;
         IReadOnlyList<string>? fulfills = null;
@@ -1395,8 +1395,7 @@ public sealed partial class Parser
         SourceLocation? fulfillsClauseLocation = null;
         var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
-        var proofs = new List<ProofBlock>();
-        var conjectures = new List<ConjectureBlock>();
+        var foralls = new List<ForallBlock>();
 
         while (true)
         {
@@ -1437,15 +1436,11 @@ public sealed partial class Parser
                         "a doc comment in a function signature must describe a verify block",
                         Current,
                         help: "move the comment before a `verify` block, or use `//` for a regular comment");
-                verifies.Add(ParseFunctionVerifyBlock(verifyDoc));
+                AddFunctionVerify(verifyDoc, verifies, foralls);
             }
-            else if (Kind == TokenKind.Proof)
+            else if (IsRemovedClaimKeyword())
             {
-                proofs.Add(ParseProofBlock());
-            }
-            else if (Kind == TokenKind.Conjecture)
-            {
-                conjectures.Add(ParseConjectureBlock());
+                throw RemovedClaimKeyword();
             }
             else
             {
@@ -1469,8 +1464,7 @@ public sealed partial class Parser
             capabilities ?? Array.Empty<string>(),
             checks, verifies, body, doc, fulfills ?? Array.Empty<string>(), loc)
         {
-            ProofBlocks = proofs,
-            ConjectureBlocks = conjectures,
+            ForallBlocks = foralls,
             ReturnTags = returnTags,
             RejectsClauseLocation = rejectsClauseLocation,
             CapabilitiesClauseLocation = capabilitiesClauseLocation,
@@ -1538,8 +1532,7 @@ public sealed partial class Parser
         // check guards run in the generated wrapper before the host impl.
         var checks = new List<CheckClause>();
         var verifies = new List<VerifyBlock>();
-        var proofs = new List<ProofBlock>();
-        var conjectures = new List<ConjectureBlock>();
+        var foralls = new List<ForallBlock>();
         while (true)
         {
             if (Kind == TokenKind.Check)
@@ -1553,12 +1546,10 @@ public sealed partial class Parser
                     _pos = beforeDoc;
                     break;
                 }
-                verifies.Add(ParseFunctionVerifyBlock(verifyDoc));
+                AddFunctionVerify(verifyDoc, verifies, foralls);
             }
-            else if (Kind == TokenKind.Proof)
-                proofs.Add(ParseProofBlock());
-            else if (Kind == TokenKind.Conjecture)
-                conjectures.Add(ParseConjectureBlock());
+            else if (IsRemovedClaimKeyword())
+                throw RemovedClaimKeyword();
             else
                 break;
             SkipNewlines();
@@ -1570,8 +1561,7 @@ public sealed partial class Parser
             null, doc, Array.Empty<string>(), loc)
         {
             IsPublic = isPublic,
-            ProofBlocks = proofs,
-            ConjectureBlocks = conjectures,
+            ForallBlocks = foralls,
             ReturnTags = returnTags,
         });
     }
@@ -1617,6 +1607,72 @@ public sealed partial class Parser
     private readonly record struct ProjectionVerifyContext(
         string Name, TypeRef EventUnion, TypeRef? Rejects);
 
+    /// <summary>
+    /// A function's <c>verify</c> clause: example rows, or a universal claim
+    /// when <c>forall</c> follows the header.
+    /// </summary>
+    private void AddFunctionVerify(DocComment? doc, List<VerifyBlock> verifies, List<ForallBlock> foralls)
+    {
+        if (IsForallVerify())
+        {
+            if (doc is not null)
+                throw Error(
+                    "a doc comment cannot describe a `verify … forall` block",
+                    Current,
+                    help: "use `//` for a regular comment, or move the doc comment before a `verify` block without `forall`");
+            foralls.Add(ParseForallBlock());
+        }
+        else
+        {
+            verifies.Add(ParseFunctionVerifyBlock(doc));
+        }
+    }
+
+    /// <summary>
+    /// Whether the <c>verify</c> at the cursor is followed, after its label and
+    /// an optional <c>fulfills(...)</c>, by <c>forall</c>.
+    /// </summary>
+    private bool IsForallVerify()
+    {
+        var offset = 1;
+        if (Peek(offset).Kind != TokenKind.StringLiteral)
+            return false;
+        offset++;
+        if (Peek(offset).Kind == TokenKind.Fulfills)
+        {
+            offset++;
+            if (Peek(offset).Kind != TokenKind.LParen)
+                return false;
+            var depth = 0;
+            do
+            {
+                var kind = Peek(offset).Kind;
+                if (kind == TokenKind.LParen) depth++;
+                else if (kind == TokenKind.RParen) depth--;
+                else if (kind is TokenKind.Eof or TokenKind.LBrace) return false;
+                offset++;
+            }
+            while (depth > 0);
+        }
+        return Peek(offset).Kind == TokenKind.Forall;
+    }
+
+    /// <summary>
+    /// <c>proof</c> and <c>conjecture</c> are not keywords: a universal claim is
+    /// <c>verify "…" forall (…)</c>. A row-leading identifier of either name
+    /// followed by a label is the removed spelling.
+    /// </summary>
+    private bool IsRemovedClaimKeyword() =>
+        Kind == TokenKind.Identifier
+        && Current.Value is "proof" or "conjecture"
+        && Peek().Kind == TokenKind.StringLiteral;
+
+    private ParseFailureException RemovedClaimKeyword() =>
+        Error(
+            $"`{Current.Value}` is not a keyword; a universal claim is a `verify` block with `forall`",
+            Current,
+            help: $"write `verify \"{Peek().Value}\" forall (...) {{ ... }}`: Z3 proves it, or samples it when Z3 refuses");
+
     private VerifyBlock ParseFunctionVerifyBlock(DocComment? doc = null)
     {
         var loc = Loc;
@@ -1649,6 +1705,11 @@ public sealed partial class Parser
         var fulfills = Kind == TokenKind.Fulfills
             ? ParseFulfillsClause()
             : (IReadOnlyList<string>)Array.Empty<string>();
+        if (Kind == TokenKind.Forall)
+            throw Error(
+                "`forall` is only allowed on a function's `verify` block",
+                Current,
+                help: "state the universal claim on the function it is about, or write example rows here: `verify \"...\" { ... }`");
         Expect(TokenKind.LBrace, "to open the verify block");
         return (name, fulfills);
     }
@@ -1657,7 +1718,7 @@ public sealed partial class Parser
         Expect(TokenKind.StringLiteral, "after `verify` to name the case",
             help: "verify blocks are named with a string: `verify \"description\" { ... }`").Value;
 
-    private VerifyAssertion ParseFunctionVerifyAssertion()
+    private VerifyAssertion ParseFunctionVerifyAssertion(bool forall = false)
     {
         var loc = Loc;
 
@@ -1682,6 +1743,11 @@ public sealed partial class Parser
         var inputs = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
         Expect(TokenKind.RParen, "to close the verify inputs");
         SkipNewlines();
+        if (forall && Kind == TokenKind.Rejects)
+            throw Error(
+                "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
+                Current,
+                help: "move the row to a `verify` block without `forall`: `verify \"...\" { (input) rejects Error.Kind }`");
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Full);
         return Spanned(new VerifyAssertion(inputs, expectation, loc) { SubjectExplicit = explicitSubject });
     }
@@ -2040,45 +2106,19 @@ public sealed partial class Parser
     }
 
     // -------------------------------------------------------------------------
-    // Proof and conjecture blocks (#200)
+    // Forall blocks (#200)
     // -------------------------------------------------------------------------
 
-    private ProofBlock ParseProofBlock()
+    private ForallBlock ParseForallBlock()
     {
         var loc = Loc;
-        Advance(); // proof
-        var (name, bindings, where, assertions, fulfills, openingBrace) = ParseQuantifiedBlock("proof");
-        return Spanned(new ProofBlock(name, bindings, where, assertions, fulfills, loc)
-        {
-            OpeningBraceLocation = openingBrace,
-        });
-    }
-
-    private ConjectureBlock ParseConjectureBlock()
-    {
-        var loc = Loc;
-        Advance(); // conjecture
-        var (name, bindings, where, assertions, fulfills, openingBrace) = ParseQuantifiedBlock("conjecture");
-        return Spanned(new ConjectureBlock(name, bindings, where, assertions, fulfills, loc)
-        {
-            OpeningBraceLocation = openingBrace,
-        });
-    }
-
-    private (string Name, IReadOnlyList<ForallBinding> Bindings, AstNode? Where,
-        IReadOnlyList<VerifyAssertion> Assertions, IReadOnlyList<string> Fulfills,
-        SourceLocation OpeningBrace)
-        ParseQuantifiedBlock(string keyword)
-    {
-        var name = Expect(TokenKind.StringLiteral, $"after `{keyword}` to label it",
-            help: $"{keyword} blocks are labelled with a string: `{keyword} \"description\" forall (x: Type) {{ ... }}`").Value;
-
+        Advance(); // verify
+        var name = ExpectVerifyName();
         var fulfills = Kind == TokenKind.Fulfills
             ? ParseFulfillsClause()
             : (IReadOnlyList<string>)Array.Empty<string>();
 
-        Expect(TokenKind.Forall, $"to quantify the {keyword}",
-            help: $"{keyword} blocks are universally quantified: `{keyword} \"...\" forall (x: Type) {{ ... }}`");
+        Advance(); // forall
         Expect(TokenKind.LParen, "after `forall` to list the bindings");
         var bindings = ParseCommaSep(ParseForallBinding, TokenKind.RParen);
         Expect(TokenKind.RParen, "to close the `forall` bindings");
@@ -2092,23 +2132,25 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        var openingBrace = Expect(TokenKind.LBrace, $"to open the {keyword} body");
+        var openingBrace = Expect(TokenKind.LBrace, "to open the `forall` block");
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
         while (Kind is TokenKind.LParen or TokenKind.It)
         {
-            assertions.Add(ParseFunctionVerifyAssertion());
+            assertions.Add(ParseFunctionVerifyAssertion(forall: true));
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
         }
 
         SkipNewlines();
-        ExpectTerminator(TokenKind.RBrace, $"to close the {keyword} body");
+        ExpectTerminator(TokenKind.RBrace, "to close the `forall` block");
 
-        return (name, bindings, where, assertions, fulfills,
-            new SourceLocation(openingBrace.Line, openingBrace.Column));
+        return Spanned(new ForallBlock(name, bindings, where, assertions, fulfills, loc)
+        {
+            OpeningBraceLocation = new SourceLocation(openingBrace.Line, openingBrace.Column),
+        });
     }
 
     private ForallBinding ParseForallBinding()

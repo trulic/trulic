@@ -9,7 +9,7 @@ namespace Trulic.Verification.Smt;
 
 /// <summary>
 /// Static AST walk that decides whether the SMT tier can soundly attempt a
-/// <c>proof</c>. The walk runs <em>before</em> any Z3 invocation; per #268
+/// <c>verify … forall</c> claim. The walk runs <em>before</em> any Z3 invocation; per #268
 /// this is a soundness gate, not an optimisation. A refused proof is
 /// reported as <c>TRULIC3006</c> (<see cref="Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation"/>)
 /// and produces a <c>refused</c> verification outcome.
@@ -23,7 +23,7 @@ namespace Trulic.Verification.Smt;
 ///         operands, which under the <c>Decimal</c>-as-<c>Real</c> encoding
 ///         would let the solver accept a model the runtime would round or
 ///         reject.</item>
-///   <item>The <see cref="RoundedDivisionExpr"/> form, in every mode but the
+///   <item>The <see cref="RoundedExpr"/> form, in every mode but the
 ///         exact whole-number division <see cref="ExactIntegerDivision"/>
 ///         names (#807).</item>
 ///   <item>A function call whose target is not resolvable inside the visible
@@ -34,7 +34,7 @@ namespace Trulic.Verification.Smt;
 /// </list>
 ///
 /// <para>The walk runs before any solver call, and it reads the AST alone.
-/// One question needs a TYPE: whether a <c>rounded</c> division is over whole
+/// One question needs a TYPE: whether a <c>rounded</c> term is over whole
 /// numbers (#807). That answer comes from the binder, over the same expression
 /// roots this walk covers. A future widening can relax the predicate without
 /// changing its contract. Interval analysis could close some <c>/</c> cases.
@@ -140,7 +140,7 @@ public static class ProofRefusalPredicate
             return new Refusal(
                 $"function `{enclosingFunction.Name}` transitively reaches extern `{reachedExtern}` through a check clause, " +
                 "whose body the SMT encoder cannot see through; " +
-                "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                "use `verify` rows (they execute against the bundled implementation)",
                 enclosingFunction.Location,
                 Kind.ExternTaint,
                 reachedExtern);
@@ -206,18 +206,19 @@ public static class ProofRefusalPredicate
         return null;
     }
 
-    /// <summary>A rounded division SITE. The node's start alone does not name
-    /// one, because a nested division shares its left operand's start. So the
-    /// end is part of the key.</summary>
+    /// <summary>A rounded SITE. The node's start alone does not name one,
+    /// because a rounded term shares its operand's start. So the end is part
+    /// of the key.</summary>
     private readonly record struct DivisionSite(SourceLocation Start, SourceLocation? End);
 
-    private static DivisionSite Key(RoundedDivisionExpr rd) => new(rd.Location, rd.End);
+    private static DivisionSite Key(RoundedExpr rounded) => new(rounded.Location, rounded.End);
 
     /// <summary>
-    /// The operand base types of every rounded division in the module, keyed by
-    /// site. It is built LAZILY, so a module with no rounded division pays
+    /// The operand base types of every rounded term in the module, keyed by
+    /// site: a division's two operands, or the rounded value alone on the
+    /// left. It is built LAZILY, so a module with no rounding pays
     /// nothing. It is built over <see cref="ExpressionRootEnumerator"/>, so it
-    /// covers every position this walk reaches: the proof rows, the check
+    /// covers every position this walk reaches: the forall rows, the check
     /// clauses and every in-module callee body.
     /// </summary>
     private static Lazy<IReadOnlyDictionary<DivisionSite, (string? Left, string? Right)>>
@@ -226,12 +227,13 @@ public static class ProofRefusalPredicate
             var found = new Dictionary<DivisionSite, (string?, string?)>();
             foreach (var root in ExpressionRootEnumerator.Enumerate(module))
             {
-                foreach (var site in BoundSites.Collect(root, analysis, n => n is RoundedDivisionExpr))
+                foreach (var site in BoundSites.Collect(root, analysis, n => n is RoundedExpr))
                 {
-                    var rd = (RoundedDivisionExpr)site.Node;
-                    found[Key(rd)] = (
-                        ExpressionTypes.BaseTypeOf(rd.Left, site.Scope, analysis),
-                        ExpressionTypes.BaseTypeOf(rd.Right, site.Scope, analysis));
+                    var rounded = (RoundedExpr)site.Node;
+                    found[Key(rounded)] = ExactIntegerDivision.DivisionOf(rounded) is { } division
+                        ? (ExpressionTypes.BaseTypeOf(division.Left, site.Scope, analysis),
+                            ExpressionTypes.BaseTypeOf(division.Right, site.Scope, analysis))
+                        : (ExpressionTypes.BaseTypeOf(rounded.Operand, site.Scope, analysis), null);
                 }
             }
             return found;
@@ -277,20 +279,23 @@ public static class ProofRefusalPredicate
 
             switch (node)
             {
-                case RoundedDivisionExpr rd:
+                case RoundedExpr rounded:
                 {
                     if (_taintOnly)
-                        return WalkExpression(rd.Left) ?? WalkExpression(rd.Right);
+                        return WalkExpression(rounded.Operand);
                     // READ THE OPERAND TYPE. An `Integer` division is exact
                     // under Z3's `Int` theory. Refusing it named the Decimal
                     // encoding over a program with no Decimal in it (#807).
                     var (left, right) = _divisionOperands.Value.TryGetValue(
-                        Key(rd), out var typed)
+                        Key(rounded), out var typed)
                             ? typed
                             : (null, null);
-                    if (ExactIntegerDivision.RefusalFor(rd, left, right) is not { } reason)
-                        return WalkExpression(rd.Left) ?? WalkExpression(rd.Right);
-                    return new Refusal(reason, rd.Location);
+                    if (ExactIntegerDivision.RefusalFor(rounded, left, right) is { } reason)
+                        return new Refusal(reason, rounded.Location);
+                    // The accepted operand is a division the encoder states as
+                    // one `Int` division, so its own `/` is not refused.
+                    var division = ExactIntegerDivision.DivisionOf(rounded)!;
+                    return WalkExpression(division.Left) ?? WalkExpression(division.Right);
                 }
 
                 case BinaryExpr b when b.Operator == "/":
@@ -514,7 +519,7 @@ public static class ProofRefusalPredicate
                 var externName = externFqn ?? name;
                 return new Refusal(
                     $"call to `{name}` transitively reaches extern `{externName}`, whose body the SMT encoder cannot see through; " +
-                    "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                    "use `verify` rows (they execute against the bundled implementation)",
                     call.Location,
                     Kind.ExternTaint,
                     externName);
@@ -543,7 +548,7 @@ public static class ProofRefusalPredicate
                 var fqn = _module + "." + name;
                 return new Refusal(
                     $"call to `{name}` reaches extern `{name}`, whose body the SMT encoder cannot see through; " +
-                    "use `verify` or `conjecture` (they execute against the bundled implementation)",
+                    "use `verify` rows (they execute against the bundled implementation)",
                     call.Location,
                     Kind.ExternTaint,
                     fqn);

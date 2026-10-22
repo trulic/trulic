@@ -9,7 +9,7 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// #499 — proof/conjecture discharge must assume the enclosing function's
+/// #499 — forall discharge must assume the enclosing function's
 /// (and any inlined callee's) <c>check … rejects</c> preconditions. Ignoring
 /// a precondition enlarges the quantified domain to inputs the function
 /// rejects, producing a spurious <c>Failed</c> with an impossible
@@ -24,8 +24,8 @@ public class FunctionCheckAssumptionTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     /// <summary>
@@ -40,15 +40,15 @@ public class FunctionCheckAssumptionTests
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze(new[] { module });
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     private static ConjectureSampler.Result Sample(string source, ulong seed = 0xC0FFEE)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        return ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed, caseCount: 50);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed, caseCount: 50);
     }
 
     // ----------------------------------------------------------------------
@@ -70,7 +70,7 @@ error RangeError { TooSmall }
 pure Decrement(n: Integer): Integer
   rejects RangeError
   check n >= 10 rejects RangeError.TooSmall
-  proof ""stays at or above five"" forall (n) {
+  verify ""stays at or above five"" forall (n) {
     (n) >= 5
   }
 {
@@ -89,7 +89,7 @@ pure Decrement(n: Integer): Integer
 module T
 
 pure Decrement(n: Integer): Integer
-  proof ""stays at or above five"" forall (n) {
+  verify ""stays at or above five"" forall (n) {
     (n) >= 5
   }
 {
@@ -116,7 +116,7 @@ error RangeError { TooSmall }
 pure Decrement(n: Integer): Integer
   rejects RangeError
   check n >= 10 rejects RangeError.TooSmall
-  proof ""shifted domain"" forall (n) where n >= 0 {
+  verify ""shifted domain"" forall (n) where n >= 0 {
     (n + 10) >= 15
   }
 {
@@ -145,7 +145,7 @@ pure Guarded(n: Integer): Integer
 }
 
 pure Outer(n: Integer): Integer
-  proof ""delegates and stays above five"" forall (n) {
+  verify ""delegates and stays above five"" forall (n) {
     (n) >= 5
   }
 {
@@ -170,15 +170,15 @@ error RangeError { Bad }
 pure Halved(x: Decimal): Decimal
   rejects RangeError
   check x / 2.0 > 1.0 rejects RangeError.Bad
-  proof ""bounded"" forall (x) {
+  verify ""bounded"" forall (x) {
     (x) > 0.0
   }
 {
   return x;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        var r = ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var r = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
     }
 
@@ -203,7 +203,7 @@ pure Guarded(n: Integer): Integer
 }
 
 pure F(n: Integer): Integer
-  proof ""rows are independent"" forall (n) {
+  verify ""rows are independent"" forall (n) {
     (n) >= 10
     (n + 100) >= 110
   }
@@ -238,7 +238,7 @@ pure Guarded(n: Integer): Integer
 
 pure F(n: Integer): Integer
   verify ""ok"" { (1) == -4 }
-  proof ""false below ten"" forall (n) where n > -1000 && n < 1000 {
+  verify ""false below ten"" forall (n) where n > -1000 && n < 1000 {
     (n) == if (n >= 10) { Guarded(n) } else { 42 }
   }
 {
@@ -276,7 +276,7 @@ pure F(n: Integer): Integer
   rejects RangeError
   verify ""ok"" { (10) == 5 }
   verify ""rej"" { (0) rejects RangeError.TooSmall }
-  proof ""rows keep their own assumptions"" forall (n) where n > -1000 && n < 1000 {
+  verify ""rows keep their own assumptions"" forall (n) where n > -1000 && n < 1000 {
     (n) >= 5
     (n) == if (n >= 0) { n - 5 } else { n - 5 }
   }
@@ -304,7 +304,7 @@ error RangeError { TooSmall }
 pure Decrement(n: Integer): Integer
   rejects RangeError
   check n >= 10 rejects RangeError.TooSmall
-  conjecture ""stays at or above five"" forall (n) {
+  verify ""stays at or above five"" forall (n) {
     (n) >= 5
   }
 {
@@ -331,7 +331,7 @@ pure Guarded(n: Integer): Integer
 }
 
 pure Outer(n: Integer): Integer
-  conjecture ""delegates and stays above five"" forall (n) {
+  verify ""delegates and stays above five"" forall (n) {
     (n) >= 5
   }
 {
@@ -361,7 +361,7 @@ pure Guarded(n: Integer): Integer
 }
 
 pure F(n: Integer): Integer
-  conjecture ""rows are independent"" forall (n) {
+  verify ""rows are independent"" forall (n) {
     (n) >= 10
     (n + 100) >= 110
   }
@@ -388,7 +388,7 @@ error RangeError { TooSmall }
 pure Decrement(n: Integer): Integer
   rejects RangeError
   check n >= 10 rejects RangeError.TooSmall
-  proof ""stays at or above five"" forall (n) {
+  verify ""stays at or above five"" forall (n) {
     (n) >= 5
   }
 {
@@ -398,7 +398,7 @@ pure Decrement(n: Integer): Integer
         var output = ProofConjectureDispatcher.Run(
             new[] { module }, new[] { "t.trulic" });
         var proof = output.Results.Single(r =>
-            r.EntryName.StartsWith("proof_", System.StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", System.StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
     }
 }

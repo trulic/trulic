@@ -14,9 +14,9 @@ The Trulic tooling **is** a **.NET Source Generator** (v0.1 implementation in `s
 3. **Backend (Code Generation)**: Uses string-based C# generation to emit two artifacts:
 
 - **Domain Code**: Safe, idiomatic host-language implementation of the Trulic logic.
-- **Verification manifest**: A per-module manifest of the `verify`, `proof`, and `conjecture` blocks — metadata the unified verification runtime executes, not host test files. No xUnit `[Fact]`s are emitted.
+- **Verification manifest**: A per-module manifest of the `verify` blocks, with and without `forall` — metadata the unified verification runtime executes, not host test files. No xUnit `[Fact]`s are emitted.
 
-**Key Architectural Approach**: Verification is not run by `dotnet build` (ADR-0016). The unified verification runtime (`Trulic.Verification`, ADR-0002) walks the emitted manifest and discharges every obligation under one four-state model (`verified` / `failed` / `unverified` / `refused`): it executes `verify`/`conjecture` rows against the compiled domain code and dispatches `proof` claims through the Z3 encoder. It runs through two channels — the LSP as you edit, and `trulic compile verify` in CI — while contract-based obligations preserve Logic Completeness guarantees.
+**Key Architectural Approach**: Verification is not run by `dotnet build` (ADR-0016). The unified verification runtime (`Trulic.Verification`, ADR-0002) walks the emitted manifest and discharges every obligation under one four-state model (`verified` / `failed` / `unverified` / `refused`): it executes `verify` rows against the compiled domain code and dispatches `verify … forall` claims through the Z3 encoder, sampling a claim Z3 refuses. It runs through two channels — the LSP as you edit, and `trulic compile verify` in CI — while contract-based obligations preserve Logic Completeness guarantees.
 
 ## 2. Consumption Paths & Codegen Parity
 

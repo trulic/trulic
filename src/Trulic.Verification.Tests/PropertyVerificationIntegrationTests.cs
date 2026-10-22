@@ -6,8 +6,8 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// End-to-end integration: a <c>.trulic</c> source carrying <c>verify</c>,
-/// <c>proof</c>, and <c>conjecture</c> blocks must flow through
+/// End-to-end integration: a <c>.trulic</c> source carrying <c>verify</c>
+/// blocks, with and without <c>forall</c>, must flow through
 /// <see cref="VerifyRunner"/> and surface one
 /// <see cref="VerificationResult"/> per attached claim, with the four-state
 /// outcome from ADR-0002 reflected on each.
@@ -112,7 +112,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void Proof_And_Verify_Coexist_And_Both_Verified()
+    public void AForallAndAVerify_Coexist_And_Both_Verified()
     {
         WriteSource("test.trulic", """
             module Test.PV
@@ -121,7 +121,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" {
                 (3) == 6
               }
-              proof "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
+              verify "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -139,7 +139,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void Proof_Of_False_Claim_Surfaces_As_Failed()
+    public void AFalseForallClaim_SurfacesAsFailed()
     {
         WriteSource("test.trulic", """
             module Test.PF
@@ -148,7 +148,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" {
                 (3) == 9
               }
-              proof "square equals double" forall (n) {
+              verify "square equals double" forall (n) {
                 (n) == n + n
               }
             {
@@ -159,12 +159,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.True(run.HasFailures);
-        var proofResult = run.Results.Single(r => r.EntryName.Contains("square_equals_double", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Failed, proofResult.State);
+        var claim = run.Results.Single(r => r.EntryName.Contains("square_equals_double", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, claim.State);
     }
 
     [Fact]
-    public void Proof_Over_Rounded_Division_Is_Refused()
+    public void ARoundedDivision_Z3Refuses_AndTheSamplerFindsTheCounterexample()
     {
         WriteSource("test.trulic", """
             module Test.PR
@@ -178,7 +178,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 (10.0, 3.0) == 3.33
                 (10.0, 0.0) rejects MathError.DivideByZero
               }
-              proof "rounded identity" forall (x) {
+              verify "rounded identity" forall (x) {
                 (x, 1.0) == x
               }
             {
@@ -188,15 +188,115 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        // The verify will fail (10.0 / 3.0 rounded HalfUp to 2 = 3.33) so
-        // we focus on the proof here.
-        var proofResult = run.Results.Single(r => r.EntryName.Contains("rounded_identity", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Refused, proofResult.State);
-        Assert.Contains("rounded", proofResult.Message);
+        // Z3 refuses the rounding, so the sampler answers. Rounding to two
+        // places is not the identity, and a sample with more places shows it.
+        var claim = run.Results.Single(r => r.EntryName.Contains("rounded_identity", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.NotNull(claim.SampledCases);
+        Assert.Contains("counter-example", claim.Message);
     }
 
+    /// <summary>
+    /// A true claim Z3 refuses (non-exact Decimal division) is sampled. It is
+    /// Verified, carries its case count, and still warns with TRULIC3006,
+    /// because a sample is not a proof. The diagnostic is what trulic.json
+    /// severity overrides (#194) and LSP consumers key off.
+    /// </summary>
     [Fact]
-    public void Conjecture_With_True_Claim_Reports_Sampled()
+    public void AClaimZ3Refuses_IsSampled_AndStillEmitsTRULIC3006()
+    {
+        WriteSource("test.trulic", """
+            module Test.PR
+
+            pure Halve(n: Decimal): Decimal
+              verify "concrete" { (4.0) == 2.0 }
+              verify "halve identity" forall (n) {
+                (n) == n / 2.0
+              }
+            { return n / 2.0; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        var sampled = run.Results.Single(r =>
+            r.EntryName.Contains("halve_identity", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.True(sampled.SampledCases > 0, $"expected sampled cases, got {sampled.SampledCases}");
+        Assert.Contains("sampled", sampled.Message);
+        Assert.Contains("(Z3 refused to prove it: ", sampled.Message);
+
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("halve identity", diag.Message);
+        // The warning names Z3's refusal and the case count; the sampler's
+        // own detail stays on the result row, so a domain note prints once.
+        Assert.Equal(200, sampled.SampledCases);
+        Assert.Equal(
+            "Forall claim 'halve identity' on `Test.PR.Halve` is sampled, not proven: "
+                + "Z3 refused to prove it: `/` over Decimal is refused unless the operands are statically exact; "
+                + "it held on 200 sampled case(s)",
+            diag.Message);
+    }
+
+    /// <summary>
+    /// Only a claim Z3 proved is an axiom for the module VCs (ADR-0003). A
+    /// sampled claim is Verified too, but it held on finitely many cases, so
+    /// the index both drivers build leaves it out.
+    /// </summary>
+    [Fact]
+    public void ASampledClaim_IsNotAnAxiom_ForTheModuleVcs()
+    {
+        WriteSource("test.trulic", """
+            module Test.AX
+
+            pure Halve(n: Decimal): Decimal
+              verify "concrete" { (4.0) == 2.0 }
+              verify "halve identity" forall (n) {
+                (n) == n / 2.0
+              }
+              verify "never more than itself plus one" forall (n) where n >= 0.0 && n <= 100.0 {
+                (n) <= n + 1.0
+              }
+            { return n / 2.0; }
+
+            pure Double(n: Integer): Integer
+              verify "concrete" { (3) == 6 }
+              verify "double is plus self" forall (n) where n >= -1000 && n <= 1000 {
+                (n) == n + n
+              }
+            { return n * 2; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+        var foralls = run.Results
+            .Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(
+            new[]
+            {
+                ("forall_Double_double_is_plus_self", VerificationState.Verified, false),
+                ("forall_Halve_halve_identity", VerificationState.Verified, true),
+                ("forall_Halve_never_more_than_itself_plus_one", VerificationState.Verified, true),
+            },
+            foralls
+                .Select(r => (r.EntryName, r.State, r.SampledCases is not null))
+                .OrderBy(t => t.EntryName, StringComparer.Ordinal)
+                .ToArray());
+
+        var axioms = VerifyRunner.BuildVerifiedProofIndex(foralls);
+
+        Assert.Equal(
+            new[] { "Test.AX.Double::forall_Double_double_is_plus_self" },
+            axioms.Keys.ToArray());
+    }
+
+    /// <summary>
+    /// A claim Z3 proves is never sampled: Verified with no case count.
+    /// </summary>
+    [Fact]
+    public void AClaimZ3Proves_IsNotSampled()
     {
         WriteSource("test.trulic", """
             module Test.CT
@@ -205,7 +305,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" {
                 (3) == 6
               }
-              conjecture "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
+              verify "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -216,9 +316,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.False(run.HasFailures);
-        var conj = run.Results.Single(r => r.EntryName.Contains("double_is_plus_self", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, conj.State);
-        Assert.Contains("sampled", conj.Message);
+        var proven = run.Results.Single(r => r.EntryName.Contains("double_is_plus_self", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, proven.State);
+        Assert.Null(proven.SampledCases);
+        Assert.DoesNotContain(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation);
     }
 
     [Fact]
@@ -229,7 +331,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
             pure One(n: Integer): Integer
               verify "concrete" { (1) == 1 }
-              proof "bogus binding" forall (typo) {
+              verify "bogus binding" forall (typo) {
                 (typo) == typo
               }
             { return n; }
@@ -241,88 +343,60 @@ public class PropertyVerificationIntegrationTests : IDisposable
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForallBindingUnresolved);
     }
 
-    [Fact]
-    public void Conjecture_With_False_Claim_Surfaces_As_Failed()
-    {
-        WriteSource("test.trulic", """
-            module Test.CF
+    /// <summary>
+    /// Z3 refuses the non-exact division and the sampler refuses the raw
+    /// `String` it would have to draw. Neither tier answers, so the claim
+    /// stays Refused with Z3's reason, and TRULIC3008 says both refused.
+    /// </summary>
+    private const string NeitherTierAnswers = """
+        module Test.CD
 
-            pure Square(n: Integer): Integer
-              verify "concrete" { (3) == 9 }
-              conjecture "square equals double" forall (n) {
-                (n) == n + n
-              }
-            { return n * n; }
-            """);
+        pure Halve(n: Decimal, s: String): Decimal
+          verify "concrete" { (4.0, "hi") == 2.0 }
+          verify "tagged halve" forall (n, s) {
+            (n, s) == n / 2.0
+          }
+        { return n / 2.0; }
+        """;
+
+    [Fact]
+    public void AClaimNeitherTierAnswers_EmitsTRULIC3008()
+    {
+        WriteSource("test.trulic", NeitherTierAnswers);
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var conj = run.Results.Single(r =>
-            r.EntryName.Contains("square_equals_double", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Failed, conj.State);
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForallSamplingRefused);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("tagged halve", diag.Message);
     }
 
     [Fact]
-    public void Refused_Proof_Emits_TRULIC3006_Diagnostic_Alongside_Result()
+    public void AClaimNeitherTierAnswers_SurfacesAsRefused_WithZ3sReason()
     {
-        // A `proof` whose body contains a refused operation (non-exact
-        // Decimal division) must surface as both a Refused result row AND
-        // a TRULIC3006 diagnostic — the latter is what trulic.json
-        // severity overrides (#194) and LSP consumers key off.
-        WriteSource("test.trulic", """
-            module Test.PR
-
-            pure Halve(n: Decimal): Decimal
-              verify "concrete" { (4.0) == 2.0 }
-              proof "halve identity" forall (n) {
-                (n) == n / 2.0
-              }
-            { return n / 2.0; }
-            """);
+        WriteSource("test.trulic", NeitherTierAnswers);
 
         var run = VerifyRunner.Run(_tempDir);
 
         var refused = run.Results.Single(r =>
-            r.EntryName.Contains("halve_identity", StringComparison.Ordinal));
+            r.EntryName.Contains("tagged_halve", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Refused, refused.State);
-
-        var diag = Assert.Single(run.Diagnostics,
-            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation);
-        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
-        Assert.Contains("halve identity", diag.Message);
+        Assert.Equal(0, refused.SampledCases);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, refused.Reason);
+        Assert.Contains("the sampler did not answer either", refused.Message);
+        Assert.Contains("raw String", refused.Message);
     }
 
     [Fact]
-    public void Refused_Conjecture_Emits_TRULIC3008_Diagnostic_Alongside_Result()
-    {
-        WriteSource("test.trulic", """
-            module Test.CD
-
-            pure Echo(s: String): String
-              verify "concrete" { ("hi") == "hi" }
-              conjecture "string identity" forall (s) {
-                (s) == s
-              }
-            { return s; }
-            """);
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        var diag = Assert.Single(run.Diagnostics,
-            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ConjectureRefusedDomain);
-        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, diag.Severity);
-        Assert.Contains("string identity", diag.Message);
-    }
-
-    [Fact]
-    public void Unverified_Proof_Emits_TRULIC3007_Diagnostic_Alongside_Result()
+    public void AnUnverifiedForallClaim_EmitsTRULIC3007_AlongsideItsResult()
     {
         WriteSource("test.trulic", """
             module Test.PU2
 
             pure Wrap(n: Integer): List<Integer>
               verify "concrete" { (1) == [1] }
-              proof "list identity" forall (n) {
+              verify "list identity" forall (n) {
                 (n) == [n]
               }
             { return [n]; }
@@ -336,63 +410,20 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Contains("list identity", diag.Message);
     }
 
+    /// <summary>
+    /// The encoder cannot represent a List-returning function, so the
+    /// discharge step throws EncoderUnknownException → Unverified. Only a
+    /// refusal is sampled, so the claim stays Unverified.
+    /// </summary>
     [Fact]
-    public void Conjecture_Over_RawString_Surfaces_As_Refused()
+    public void AForallClaimOverAnUnsupportedBody_SurfacesAsUnverified()
     {
-        WriteSource("test.trulic", """
-            module Test.CR
-
-            pure Echo(s: String): String
-              verify "concrete" { ("hi") == "hi" }
-              conjecture "string identity" forall (s) {
-                (s) == s
-              }
-            { return s; }
-            """);
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        var conj = run.Results.Single(r =>
-            r.EntryName.Contains("string_identity", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Refused, conj.State);
-    }
-
-    [Fact]
-    public void Conjecture_With_Body_Returning_List_Surfaces_As_Unverified()
-    {
-        // The conjecture sampler interpreter doesn't evaluate ListExpr —
-        // routes to InterpreterUnknownException → Unverified, distinct
-        // from the SMT encoder's path.
-        WriteSource("test.trulic", """
-            module Test.CU
-
-            pure Wrap(n: Integer): List<Integer>
-              verify "concrete" { (0) == [0] }
-              conjecture "wrap" forall (n) {
-                (n) == [n]
-              }
-            { return [n]; }
-            """);
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        var conj = run.Results.Single(r =>
-            r.EntryName.Contains("wrap", StringComparison.Ordinal) &&
-            r.EntryName.Contains("Wrap_", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Unverified, conj.State);
-    }
-
-    [Fact]
-    public void Proof_With_Unsupported_Body_Surfaces_As_Unverified()
-    {
-        // The encoder cannot represent a List-returning function, so the
-        // discharge step throws EncoderUnknownException → Unverified.
         WriteSource("test.trulic", """
             module Test.PU
 
             pure Wrap(n: Integer): List<Integer>
               verify "concrete" { (1) == [1] }
-              proof "list identity" forall (n) {
+              verify "list identity" forall (n) {
                 (n) == [n]
               }
             { return [n]; }
@@ -400,17 +431,18 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var proof = run.Results.Single(r =>
+        var claim = run.Results.Single(r =>
             r.EntryName.Contains("list_identity", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Unverified, proof.State);
+        Assert.Equal(VerificationState.Unverified, claim.State);
+        Assert.Null(claim.SampledCases);
     }
 
     /// <summary>
     /// The example file in <c>examples/PropertyVerification.trulic</c> is the
-    /// developer-facing reference for `proof` and `conjecture`. It must go
-    /// through the full pipeline cleanly: every verify row must pass, every
-    /// proof must close through Z3 with outcome <c>Verified</c>, and the
-    /// conjecture's sampler must report no counter-example. If this test
+    /// developer-facing reference for `verify … forall`. It must go through
+    /// the full pipeline cleanly: every verify row must pass, and every
+    /// universal claim must end Verified, proven by Z3 or held by the
+    /// sampler. If this test
     /// breaks, the example is no longer a working demonstration of the
     /// feature and the rendered docs underneath it are lying to readers.
     /// </summary>
@@ -430,7 +462,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 run.Diagnostics.Select(d => $"  {d.Code}: {d.Message}")
                     .Concat(run.Results.Select(r => $"  {r.EntryName} = {r.State} ({r.Message})"))));
 
-        // Every claim --- verify, proof, conjecture --- must end in
+        // Every claim --- example rows and universal claims --- must end in
         // VerificationState.Verified. The example is curated so none of
         // them should land in Failed, Refused, or Unverified; if they do
         // the example needs a fix, not the test.
@@ -438,7 +470,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
 
         // The four functions in the example each contribute at least one
-        // entry to the result list. Spot-check the proof and conjecture
+        // entry to the result list. Spot-check the universal claims'
         // dispatch by name --- the manifest entry names are derived from
         // the module / function / block triple via the existing slug rule.
         Assert.Contains(run.Results,
@@ -452,12 +484,12 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void Proof_With_UFCS_Call_Lowers_And_Discharges()
+    public void AForallClaimWithAUfcsCall_LowersAndDischarges()
     {
         // `n.Double()` is UFCS sugar for `Double(n)` and parses as
         // `CallExpr` with a `MemberAccessExpr` target. The encoder only
         // recognises `IdentifierExpr` / `QualifiedIdentifierExpr` call
-        // targets, so without the UFCS rewrite the proof's body would
+        // targets, so without the UFCS rewrite the claim's body would
         // surface as Unverified even though the same call discharges
         // fine when written in direct form.
         WriteSource("test.trulic", """
@@ -475,7 +507,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "quad" {
                 (2) == 8
               }
-              proof "quad is double-then-double" forall (n) where n >= -1000000000 && n <= 1000000000 {
+              verify "quad is double-then-double" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n.Double().Double()
               }
             {
@@ -490,19 +522,52 @@ public class PropertyVerificationIntegrationTests : IDisposable
             string.Join("\n",
                 run.Diagnostics.Select(d => $"  {d.Code}: {d.Message}")
                     .Concat(run.Results.Select(r => $"  {r.EntryName} = {r.State} ({r.Message})"))));
-        var proofResult = run.Results.Single(r =>
+        var claim = run.Results.Single(r =>
             r.EntryName.Contains("quad_is_double_then_double", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Verified, proofResult.State);
+        Assert.Equal(VerificationState.Verified, claim.State);
+    }
+
+    /// <summary>
+    /// Z3's refusal detail can itself end in a parenthesis, `(ADR-0009)`. The
+    /// warning removes only the one parenthesis the sampled message wraps the
+    /// refusal in, so the detail reaches the reader whole.
+    /// </summary>
+    [Fact]
+    public void ASampledWarning_KeepsAParenthesisTheRefusalEndsWith()
+    {
+        WriteSource("test.trulic", """
+            module Repro.Defect
+
+            pure Spike(n: Integer): Integer
+              verify "row" { (1) == 1 }
+              verify "never negative" forall (n) where n >= 0 && n <= 100000000000 { (n) >= 0 }
+            {
+              if (n == 77777777777) {
+                return n * n * n;
+              }
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var sampled = run.Results.Single(r => r.EntryName == "forall_Spike_never_negative");
+        var diag = Assert.Single(run.Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedDefectReachable);
+        Assert.Equal(
+            "Forall claim 'never negative' on `Repro.Defect.Spike` is sampled, not proven: Z3 refused to prove it: "
+            + "arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the Int64 range over the "
+            + "quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so "
+            + $"`Verified` can promise defect-freedom (ADR-0009); it held on {sampled.SampledCases} sampled case(s)",
+            diag.Message);
     }
 
     [Fact]
-    public void Proof_And_Conjecture_With_Same_Label_Get_Distinct_EntryNames()
+    public void AVerifyAndAForallWithTheSameLabel_AreRefusedAtAnalysis()
     {
-        // Same function carries a verify, a proof, and a conjecture all
-        // labelled `"shared"`. Without the claim-kind prefix on the
-        // dispatcher's EntryName, all three would slot to the same key
-        // and TRX/JUnit/CLI consumers would collapse them or report
-        // ambiguous outcomes. The prefix discriminates them upstream.
+        // A function's verify labels, with or without `forall`, are one
+        // namespace (TRULIC2156, #922): the run stops at analysis rather than
+        // reporting two claims under one label.
         WriteSource("test.trulic", """
             module Test.NameCollision
 
@@ -510,10 +575,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "shared" {
                 (3) == 6
               }
-              proof "shared" forall (n) where n >= -1000000000 && n <= 1000000000 {
-                (n) == n + n
-              }
-              conjecture "shared" forall (n) where n >= -1000000000 && n <= 1000000000 {
+              verify "shared" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -523,17 +585,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        Assert.False(run.HasFailures);
-        var entryNames = run.Results.Select(r => r.EntryName).ToList();
-        Assert.Equal(3, entryNames.Count);
-        Assert.Equal(3, entryNames.Distinct(StringComparer.Ordinal).Count());
-        Assert.Contains(entryNames, n => n.StartsWith("proof_", StringComparison.Ordinal));
-        Assert.Contains(entryNames, n => n.StartsWith("conjecture_", StringComparison.Ordinal));
-        // The verify entry retains the unprefixed naming so existing
-        // consumers (and the regenerated docs / snapshots) continue to
-        // see the same identifier for verify rows.
-        Assert.Contains(entryNames,
-            n => !n.StartsWith("proof_", StringComparison.Ordinal)
-              && !n.StartsWith("conjecture_", StringComparison.Ordinal));
+        Assert.Equal(
+            [(4, 3), (7, 3)],
+            run.Diagnostics
+                .Where(d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateVerifyLabel)
+                .Select(d => (d.Location.Line, d.Location.Column)));
+        Assert.DoesNotContain(run.Results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
     }
 }

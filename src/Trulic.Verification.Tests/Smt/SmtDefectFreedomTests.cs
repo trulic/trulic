@@ -20,8 +20,8 @@ public class SmtDefectFreedomTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     // ----------------------------------------------------------------------
@@ -39,7 +39,7 @@ public class SmtDefectFreedomTests
 module T
 
 pure Square(n: Integer): Integer
-  proof ""a square is never negative"" forall (n) {
+  verify ""a square is never negative"" forall (n) {
     (n) >= 0
   }
 {
@@ -57,7 +57,7 @@ pure Square(n: Integer): Integer
 module T
 
 pure Square(n: Integer): Integer
-  proof ""a square is never negative"" forall (n) {
+  verify ""a square is never negative"" forall (n) {
     (n) >= 0
   }
 {
@@ -80,7 +80,7 @@ pure Square(n: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
-  proof ""successor is greater"" forall (n) {
+  verify ""successor is greater"" forall (n) {
     (n) > n
   }
 {
@@ -101,7 +101,7 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Square(n: Integer): Integer
-  proof ""a square is never negative"" forall (n) where n >= -1000 && n <= 1000 {
+  verify ""a square is never negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
 {
@@ -120,7 +120,7 @@ pure Square(n: Integer): Integer
 module T
 
 pure Double(n: Int32): Int32
-  proof ""double is plus self"" forall (n) {
+  verify ""double is plus self"" forall (n) {
     (n) == n + n
   }
 {
@@ -134,7 +134,7 @@ pure Double(n: Int32): Int32
 module T
 
 pure Double(n: Int32): Int32
-  proof ""double is plus self"" forall (n) where n >= -1000000 && n <= 1000000 {
+  verify ""double is plus self"" forall (n) where n >= -1000000 && n <= 1000000 {
     (n) == n + n
   }
 {
@@ -154,7 +154,7 @@ pure Double(n: Int32): Int32
 module T
 
 pure Lift(k: Int32): Integer
-  proof ""the sum is exact"" forall (k) {
+  verify ""the sum is exact"" forall (k) {
     (k) == k + 3000000000
   }
 {
@@ -177,7 +177,7 @@ pure Lift(k: Int32): Integer
 module T
 
 pure Id(n: Integer): Integer
-  proof ""identity"" forall (n) {
+  verify ""identity"" forall (n) {
     (n) == n
   }
 {
@@ -196,7 +196,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure Same(n: Integer): Integer
-  proof ""minus zero is identity"" forall (n) {
+  verify ""minus zero is identity"" forall (n) {
     (n) == n - 0
   }
 {
@@ -218,7 +218,7 @@ module T
 pure Inc(n: Integer): Integer
   check n >= -100 rejects E.Small
   check n <= 100 rejects E.Big
-  proof ""successor is greater"" forall (n) {
+  verify ""successor is greater"" forall (n) {
     (n) > n
   }
 {
@@ -247,7 +247,7 @@ error E { Small, Big }
 module T
 
 pure Id(n: Integer): Integer
-  proof ""mixed rows"" forall (n) {
+  verify ""mixed rows"" forall (n) {
     (n) == n
     (n) <= n * n
   }
@@ -266,7 +266,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
-  proof ""clean row only"" forall (n) {
+  verify ""clean row only"" forall (n) {
     (n) == n
   }
 {
@@ -285,7 +285,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure Id(n: Integer): Integer
-  proof ""false"" forall (n) where n >= 0 && n <= 10 {
+  verify ""false"" forall (n) where n >= 0 && n <= 10 {
     (n) == 5
   }
 {
@@ -309,7 +309,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure F(n: Int32): Int32
-  proof ""p"" forall (n) {
+  verify ""p"" forall (n) {
     (n) >= 0
   }
 {
@@ -343,7 +343,7 @@ pure F(n: Int32): Int32
 module T
 
 pure Safe(n: Integer): Integer
-  proof ""identity"" forall (n) {
+  verify ""identity"" forall (n) {
     (n) == n
   }
 {
@@ -362,7 +362,7 @@ pure Safe(n: Integer): Integer
 module T
 
 pure Grow(n: Integer): Integer
-  proof ""grows"" forall (n) where n > 0 {
+  verify ""grows"" forall (n) where n > 0 {
     (n) >= 0
   }
 {
@@ -388,7 +388,7 @@ pure Grow(n: Integer): Integer
 module T
 
 pure Bump(n: Int32): Int32
-  proof ""bump grows"" forall (n) {
+  verify ""bump grows"" forall (n) {
     (2147483647) > 2147483647
   }
 {
@@ -424,7 +424,7 @@ pure Guarded(n: Integer): Integer
 }
 
 pure Outer(n: Integer): Integer
-  proof ""delegates"" forall (n) {
+  verify ""delegates"" forall (n) {
     (n) == n
   }
 {
@@ -447,7 +447,7 @@ error E { Bad }
 pure F(n: Integer): Integer
   rejects E
   check n + 1 < n rejects E.Bad
-  proof ""p"" forall (n) {
+  verify ""p"" forall (n) {
     (n) == n
   }
 {
@@ -474,7 +474,7 @@ pure F(n: Integer): Integer
 module T
 
 pure Square(a: Decimal): Decimal
-  proof ""a square is never negative"" forall (a) where a >= 0.0 {
+  verify ""a square is never negative"" forall (a) where a >= 0.0 {
     (a) >= 0.0
   }
 {
@@ -498,7 +498,7 @@ pure Square(a: Decimal): Decimal
 module T
 
 pure Square(a: Decimal): Decimal
-  proof ""a square is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
+  verify ""a square is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
 {
@@ -517,7 +517,7 @@ pure Square(a: Decimal): Decimal
 module T
 
 pure Add(a: Decimal, b: Decimal): Decimal
-  proof ""adding a non-negative does not decrease"" forall (a, b) where b >= 0.0 {
+  verify ""adding a non-negative does not decrease"" forall (a, b) where b >= 0.0 {
     (a, b) >= a
   }
 {
@@ -540,7 +540,7 @@ pure Add(a: Decimal, b: Decimal): Decimal
 module T
 
 pure Half(a: Decimal): Decimal
-  proof ""half of a non-negative is non-negative"" forall (a) where a >= 0.0 {
+  verify ""half of a non-negative is non-negative"" forall (a) where a >= 0.0 {
     (a) >= 0.0
   }
 {
@@ -561,7 +561,7 @@ module T
 type Money: Decimal
 
 pure Total(m: Money): Money
-  proof ""a total is never negative"" forall (m) where m >= 0.0 {
+  verify ""a total is never negative"" forall (m) where m >= 0.0 {
     (m) >= 0.0
   }
 {
@@ -582,7 +582,7 @@ pure Total(m: Money): Money
 module T
 
 pure Scale(n: Integer): Decimal
-  proof ""scaling a non-negative stays non-negative"" forall (n) where n >= 0 {
+  verify ""scaling a non-negative stays non-negative"" forall (n) where n >= 0 {
     (n) >= 0.0
   }
 {
@@ -602,7 +602,7 @@ pure Scale(n: Integer): Decimal
 module T
 
 pure Small(a: Decimal): Boolean
-  proof ""a bounded square stays under the cap"" forall (a) where a >= 0.0 {
+  verify ""a bounded square stays under the cap"" forall (a) where a >= 0.0 {
     (a) == a < 1000.0 && a * a < 1000000.0
   }
 {
@@ -628,7 +628,7 @@ pure Small(a: Decimal): Boolean
 module T
 
 pure Folded(n: Integer): {result}
-  proof ""folded"" forall (n) {{
+  verify ""folded"" forall (n) {{
     {claim}
   }}
 {{

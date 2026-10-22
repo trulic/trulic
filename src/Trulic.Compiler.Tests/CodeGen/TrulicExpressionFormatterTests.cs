@@ -55,6 +55,30 @@ public class TrulicExpressionFormatterTests
     public void Binary_NaturalPrecedence_NoParens(string source, string expected) =>
         Assert.Equal(expected, Roundtrip(source));
 
+    /// <summary>
+    /// A <c>rounded</c> term renders as written (#749), and every rendering
+    /// parses back to the same tree: parentheses appear where the grammar
+    /// needs them, beside <c>+</c>, <c>-</c>, a unary operator and a
+    /// multiplicative operand.
+    /// </summary>
+    [Theory]
+    [InlineData("chosen rounded HalfEven to 2", "chosen rounded HalfEven to 2")]
+    [InlineData("a / b rounded HalfUp by 0.05", "a / b rounded HalfUp by 0.05")]
+    [InlineData("share * 100.0 rounded HalfEven to 1", "share * 100.0 rounded HalfEven to 1")]
+    [InlineData("(a + b) rounded HalfUp to 2", "(a + b) rounded HalfUp to 2")]
+    [InlineData("a + (b rounded HalfUp to 2)", "a + (b rounded HalfUp to 2)")]
+    [InlineData("(b rounded HalfUp to 2) - a", "(b rounded HalfUp to 2) - a")]
+    [InlineData("(b rounded HalfUp to 2) * 3", "(b rounded HalfUp to 2) * 3")]
+    [InlineData("-(b rounded HalfUp to 2)", "-(b rounded HalfUp to 2)")]
+    [InlineData("(b rounded HalfUp to 2) rounded Floor to 0", "(b rounded HalfUp to 2) rounded Floor to 0")]
+    [InlineData("a < b rounded HalfUp to 2", "a < b rounded HalfUp to 2")]
+    public void Rounded_RendersAsWritten_AndParsesBack(string source, string expected)
+    {
+        var rendered = Roundtrip(source);
+        Assert.Equal(expected, rendered);
+        Assert.Equal(rendered, Roundtrip(rendered));
+    }
+
     [Theory]
     [InlineData("(a + b) * c", "(a + b) * c")]
     [InlineData("a * (b + c)", "a * (b + c)")]

@@ -9,12 +9,25 @@ using Trulic.Runtime;
 namespace Snapshot.Types;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Currency(
-    string Value) : global::System.IComparable<Currency>
+public readonly record struct Currency : global::System.IComparable<Currency>
 {
+    private readonly string __value;
+
+    public Currency(string Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Currency(string value, bool __checked) => __value = value;
+
+    public string Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out string Value) => Value = __value;
+
     public static Currency Create(string value)
     {
-        return new Currency(value);
+        return new Currency(value, __checked: true);
     }
 
     public static bool Validate(string value)
@@ -47,7 +60,7 @@ public readonly record struct Currency(
         var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Currency>(errors); }
         if (!__TrulicParseSupport.TryString(input, out var value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Currency>(errors); }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Currency(value)) : global::Trulic.Runtime.ParseResult.Failure<Currency>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Currency(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Currency>(errors);
     }
 }
 
@@ -68,9 +81,22 @@ namespace Snapshot.Types;
 /// </list>
 /// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Money(
-    decimal Value) : global::System.IComparable<Money>
+public readonly record struct Money : global::System.IComparable<Money>
 {
+    private readonly decimal __value;
+
+    public Money(decimal Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Money(decimal value, bool __checked) => __value = value;
+
+    public decimal Value { get => __value; init => __value = Create(value).__value; }
+
+    public void Deconstruct(out decimal Value) => Value = __value;
+
     public static Money Create(decimal value)
     {
         if (!((value >= 0.0m)))
@@ -78,7 +104,7 @@ public readonly record struct Money(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidMoney", "must be non-negative"),
                 "InvalidMoney", null, nameof(value),
                 $"Value '{value}' is not a valid Money");
-        return new Money(value);
+        return new Money(value, __checked: true);
     }
 
     public static bool Validate(decimal value)
@@ -113,7 +139,7 @@ public readonly record struct Money(
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
         if (!__TrulicParseSupport.TryDecimal(input, out var value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Money>(errors); }
         if (!((value >= 0.0m))) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidMoney", "must be non-negative"));
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Money(value)) : global::Trulic.Runtime.ParseResult.Failure<Money>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Money(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Money>(errors);
     }
 }
 

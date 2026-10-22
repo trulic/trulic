@@ -199,7 +199,7 @@ internal static class OperandTypeGrid
         ["literal", "call", "qualified-call", "member"];
 
     /// <summary>
-    /// The feeds a <c>proof</c>'s <c>where</c> filter admits. Unlike a row, the
+    /// The feeds a <c>verify … forall</c>'s <c>where</c> filter admits. Unlike a row, the
     /// filter DOES have a named parameter in scope:
     /// <c>ExpressionRootEnumerator.QuantifiedRoots</c> seeds its scope with the
     /// owner's parameters for a proof, adds the <c>forall</c> bindings, and
@@ -313,7 +313,7 @@ internal static class OperandTypeGrid
             "where-clause" => head + Sink(right)
                 + $"pure Target(n: Integer{alsoParameter}): Boolean\n"
                 + $"  verify \"the slot, not the value\" {{\n    (1{alsoParameterRow}) == true\n  }}\n"
-                + $"  proof \"the filter carries the slot\" forall (n: Integer) where Sink({expr}) {{\n"
+                + $"  verify \"the filter carries the slot\" forall (n: Integer) where Sink({expr}) {{\n"
                 + $"    (n{alsoParameterRow}) == true\n  }}\n"
                 + "{\n  return n == n;\n}\n",
 

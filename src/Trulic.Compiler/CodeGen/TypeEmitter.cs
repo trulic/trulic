@@ -40,16 +40,9 @@ public static class TypeEmitter
 
         sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, docChecks)));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        sb.AppendLine($"public readonly record struct {name}(");
-        sb.AppendLine($"    {baseType} Value) : {EmittedFrameworkTypeNames.IComparable}<{name}>");
+        sb.AppendLine($"public readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>");
         sb.AppendLine("{");
-
-        // The alias's single member is its ingress. Ordinary aliases route
-        // conversion through Create; the result-bearing AST shape validates
-        // separately because its Create method returns Result<Alias, Error>.
-        CommonEmitter.EmitInstantNormalization(
-            sb,
-            [new FieldDecl("Value", decl.BaseType, [], null, null, decl.Location)]);
+        EmitValueMember(sb, decl, name, baseType);
 
         // Create factory method
         EmitCreateMethod(sb, decl, name, baseType, rejectionIdentity);
@@ -64,26 +57,15 @@ public static class TypeEmitter
         // from-base conversion *validates*: a constrained alias whose
         // invariant is violated must not be constructible through any public
         // path, or "valid by construction" is defeated at the host seam where
-        // untrusted input enters (#371). When the alias has no checks,
-        // Validate is a constant `true`, so the guard is free.
+        // untrusted input enters (#371).
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
         if (decl.RejectsType is null)
         {
             sb.AppendLine($"    public static implicit operator {name}({baseType} value) => Create(value);");
         }
-        else if (decl.Checks.Count == 0)
-        {
-            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
-        }
         else
         {
-            sb.AppendLine($"    public static implicit operator {name}({baseType} value)");
-            sb.AppendLine("    {");
-            sb.AppendLine("        if (!Validate(value))");
-            sb.AppendLine($"            throw new {EmittedFrameworkTypeNames.ArgumentException}(");
-            sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\", nameof(value));");
-            sb.AppendLine($"        return new {name}(value);");
-            sb.AppendLine("    }");
+            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
         }
 
         // One conversion pair per DEEPER chain type (#641, #750): C# applies
@@ -168,11 +150,15 @@ public static class TypeEmitter
         string baseType,
         Func<AstNode, string?>? rejectionIdentity)
     {
+        // The checks see the value the struct stores, as in Validate.
+        var normalization = CommonEmitter.EmitInstantParameterNormalization(
+            [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        ");
         if (decl.RejectsType is not null)
         {
             var rejectsType = CommonEmitter.ResolveType(decl.RejectsType);
             sb.AppendLine($"    public static {EmittedTypeNames.Result}<{name}, {rejectsType}> Create({baseType} value)");
             sb.AppendLine("    {");
+            sb.Append(normalization);
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
@@ -180,13 +166,14 @@ public static class TypeEmitter
                 sb.AppendLine($"        if (!({condition}))");
                 sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {rejectsType}>({rejection});");
             }
-            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {rejectsType}>(new {name}(value));");
+            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {rejectsType}>(new {name}(value, __checked: true));");
             sb.AppendLine("    }");
         }
         else
         {
             sb.AppendLine($"    public static {name} Create({baseType} value)");
             sb.AppendLine("    {");
+            sb.Append(normalization);
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
@@ -204,9 +191,41 @@ public static class TypeEmitter
                 sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
                 sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\");");
             }
-            sb.AppendLine($"        return new {name}(value);");
+            sb.AppendLine($"        return new {name}(value, __checked: true);");
             sb.AppendLine("    }");
         }
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// Emits <c>Value</c> with a checking <c>init</c>, so the public
+    /// constructor and a host <c>with</c> run the alias's checks (#974). The
+    /// private constructor is for the members that have checked already.
+    /// <c>default(T)</c> runs no code and stays unchecked (§3.3).
+    /// </summary>
+    private static void EmitValueMember(StringBuilder sb, TypeAliasDecl decl, string name, string baseType)
+    {
+        var normalized = CommonEmitter.NormalizeInstantExpr(decl.BaseType, "value") ?? "value";
+        var checkedValue = decl.Checks.Count == 0
+            ? normalized
+            : decl.RejectsType is null
+                ? "Create(value).__value"
+                : $"Validate(value) ? {normalized} : throw new {EmittedFrameworkTypeNames.ArgumentException}("
+                  + $"$\"Value '{{value}}' is not a valid {name}\", nameof(value))";
+
+        sb.AppendLine($"    private readonly {baseType} __value;");
+        sb.AppendLine();
+        sb.AppendLine($"    public {name}({baseType} Value)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        __value = default!;");
+        sb.AppendLine("        this.Value = Value;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine($"    private {name}({baseType} value, bool __checked) => __value = {normalized};");
+        sb.AppendLine();
+        sb.AppendLine($"    public {baseType} Value {{ get => __value; init => __value = {checkedValue}; }}");
+        sb.AppendLine();
+        sb.AppendLine($"    public void Deconstruct(out {baseType} Value) => Value = __value;");
         sb.AppendLine();
     }
 

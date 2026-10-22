@@ -1,9 +1,20 @@
 ---
 status: accepted (verification half extended by ADR-0009)
 date: 2026-06-17
+amended: 2026-10-21
 ---
 
 # Bounded runtime integers, unbounded verification integers
+
+> **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
+> removed. A universal claim has one spelling, `verify "label" forall (…) [where
+> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> Only when Z3 refuses does the sampler answer it, and the refusal still warns
+> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
+> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
+> refusal. Z3 keeps the unbounded-ℤ model. The sampler, which now runs only
+> after a Z3 refusal, keeps the full-runtime-width rule of ADR-0009.
 
 Trulic's `Integer` is one type with two faithful models: the verification tiers
 reason about it as unbounded mathematical ℤ, while generated code lowers it to a

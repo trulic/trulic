@@ -1,5 +1,5 @@
 {
-  "version": "0.20",
+  "version": "0.21",
   "modules": [
     {
       "name": "Trulic.Cli.CliPolicy",
@@ -711,7 +711,7 @@
         },
         {
           "name": "ProofStatusLabel",
-          "docs": "The status label `compile proof status` prints for one claim row.\nStaleness dominates: a stale entry's cached state reflects old logic and\ncannot be trusted. Extern taint is an Unverified outcome rendered\ndistinctly so a permanently-undischargeable proof reads differently from\na timed-out / unknown one.",
+          "docs": "The status label `compile proof status` prints for one claim row.\nStaleness dominates: a stale entry's cached state reflects old logic and\ncannot be trusted. Extern taint is an Unverified outcome rendered\ndistinctly so a permanently-undischargeable claim reads differently from\na timed-out / unknown one. A Verified claim reads `proven` when Z3 proved\nit and `sampled` when Z3 refused it and the sampler held it (#922); the\ncommand appends the sampler's case count to `sampled`.",
           "kind": "pure",
           "returns": "String",
           "params": [
@@ -721,6 +721,10 @@
             },
             {
               "name": "taintedByExtern",
+              "type": "Boolean"
+            },
+            {
+              "name": "sampled",
               "type": "Boolean"
             },
             {
@@ -737,6 +741,19 @@
                   "inputs": [
                     "true",
                     "false",
+                    "false",
+                    "CachedProofState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"stale\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "true",
                     "CachedProofState.Verified"
                   ],
                   "expected": {
@@ -748,6 +765,7 @@
                   "inputs": [
                     "true",
                     "true",
+                    "false",
                     "CachedProofState.Uncached"
                   ],
                   "expected": {
@@ -759,6 +777,7 @@
                   "inputs": [
                     "false",
                     "true",
+                    "false",
                     "CachedProofState.Unverified"
                   ],
                   "expected": {
@@ -770,15 +789,29 @@
                   "inputs": [
                     "false",
                     "false",
+                    "false",
                     "CachedProofState.Verified"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"verified\""
+                    "value": "\"proven\""
                   }
                 },
                 {
                   "inputs": [
+                    "false",
+                    "false",
+                    "true",
+                    "CachedProofState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"sampled\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
                     "false",
                     "false",
                     "CachedProofState.Failed"
@@ -792,6 +825,19 @@
                   "inputs": [
                     "false",
                     "false",
+                    "true",
+                    "CachedProofState.Failed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"failed\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "false",
                     "CachedProofState.Unverified"
                   ],
                   "expected": {
@@ -803,6 +849,7 @@
                   "inputs": [
                     "false",
                     "false",
+                    "false",
                     "CachedProofState.Refused"
                   ],
                   "expected": {
@@ -812,6 +859,19 @@
                 },
                 {
                   "inputs": [
+                    "false",
+                    "false",
+                    "true",
+                    "CachedProofState.Refused"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"refused\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
                     "false",
                     "false",
                     "CachedProofState.Uncached"

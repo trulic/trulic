@@ -79,7 +79,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// </param>
     /// <param name="cacheRoot">
     /// Optional proof-cache directory (#207). When non-null,
-    /// proof/conjecture discharge hits the cache keyed by the transitive
+    /// forall discharge hits the cache keyed by the transitive
     /// Logic Hash and <see cref="TrulicVersion.ProofCacheKey"/>; when null, every
     /// discharge runs fresh and nothing is written to disk.
     /// </param>
@@ -168,7 +168,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     /// <summary>
-    /// Current per-entry metadata, one row per verify / proof / conjecture and
+    /// Current per-entry metadata, one row per verify and
     /// per whole-module VC (ADR-0003, #311) across every module the driver
     /// holds. Module-VC rows carry <see cref="EntryKind.ModuleVc"/> and their
     /// <see cref="EntryDescriptor.Claim"/> family, so the scheduler routes,
@@ -188,7 +188,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     /// <summary>
     /// Execute the descriptors in <paramref name="requested"/>. Verify rows
-    /// flow through <see cref="VerificationExecutor"/>; proof / conjecture
+    /// flow through <see cref="VerificationExecutor"/>; forall
     /// rows through <see cref="ProofConjectureDispatcher"/> (which itself
     /// short-circuits cache hits via <paramref name="requested"/>'s
     /// implicit <see cref="EntryDescriptor.LogicHash"/>); module-VC rows
@@ -212,7 +212,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // Owning module of every requested descriptor, resolved by SOURCE FILE
         // (one module per file), never by stripping the target FQN. `ModuleOf`
         // is right for the 2-segment `Module.Fn` / `Module.Type` targets of
-        // verify / proof / conjecture / rejection / match / check-sat rows, but
+        // verify / forall / rejection / match / check-sat rows, but
         // an invariant VC targets `Module.Shape.Transformer` (3 segments) — so
         // `ModuleOf` there yields a bogus `Module.Shape`. That bogus name
         // narrows both this set and `requestedVcModules` below to a module that
@@ -227,7 +227,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             moduleByFile.TryGetValue(descriptor.SourceFile, out var name)
                 ? name : ModuleOf(descriptor.TargetFunction);
 
-        // Module names whose proof / conjecture rows are in scope this cycle.
+        // Module names whose forall rows are in scope this cycle.
         var requestedModules = new HashSet<string>(
             requestedList.Select(ModuleForDescriptor), StringComparer.Ordinal);
         // The requested module-VC descriptors, identified like every other kind
@@ -240,7 +240,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var requestedVcModules = new HashSet<string>(
             requestedList.Where(d => d.Kind == EntryKind.ModuleVc).Select(ModuleForDescriptor),
             StringComparer.Ordinal);
-        // An Instant-only batch never runs the cold proof / conjecture phase
+        // An Instant-only batch never runs the cold forall phase
         // (phase D), so a cold SMT/proof load never blocks the edit path —
         // those run on the Fast/Background lane. Instant-tier module VCs
         // (disjoint invariant, no-site rejection) still discharge in phase E,
@@ -309,7 +309,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // whose type is an alias imported from a sibling module must resolve to
         // its base sort), filter to the requested (EntryName, TargetFunction)
         // keys, and discharge only those — mirroring the per-descriptor filter
-        // the verify / proof / conjecture kinds already use (#311). Diagnostics
+        // the verify kinds already use (#311). Diagnostics
         // stay unfiltered: TRULIC8001 encoder failures are pipeline-level and
         // surfaced through the run-diagnostics channel, not per target.
         void DischargeRequestedModuleVcs(
@@ -336,13 +336,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // module's diagnostics leak into this run, and an edit to one module
             // never pays another's discharge cost.
 
-            // Phase D: Proof + conjecture dispatch. The dispatcher reads the
+            // Phase D: Forall dispatch. The dispatcher reads the
             // full AST set directly so cross-module context (extern-taint and
             // imported member field-type indexes) matches the cold runner and
             // cache entries cannot be poisoned by a requested-only module
             // subset — but limitToModules restricts discharge and reporting to
             // the requested modules, so an edit to one module pays only its own
-            // proof/conjecture cost. Its own cache hits (ProofCache)
+            // forall cost. Its own cache hits (ProofCache)
             // short-circuit re-discharge when the entry's transitive Logic Hash
             // is unchanged. The token is observed between individual claims
             // (#425), not only between functions/modules, so a superseded
@@ -366,7 +366,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 // The verified-proof index is built from this run's proof
                 // results so axioms admit only currently-Verified proofs
                 // (ADR-0003 §Proofs as axioms).
-                var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
+                var verifiedProofs = VerifyRunner.BuildVerifiedProofIndex(propOutput.Results);
                 // ADR-0010: witness-first rejection completeness. A passing
                 // `(args) rejects Err.V` verify row witnesses V, letting the VC
                 // discharge without the solver. Phase C only executed the rows
@@ -416,19 +416,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
-    }
-
-    private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
-        IReadOnlyList<VerificationResult> propertyResults)
-    {
-        var map = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
-        foreach (var r in propertyResults)
-        {
-            if (r.State != VerificationState.Verified) continue;
-            if (!r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
-            map[$"{r.TargetFunction}::{r.EntryName}"] = r;
-        }
-        return map;
     }
 
     private static List<EntryDescriptor> BuildEntries(
@@ -485,8 +472,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
     /// Enumerate the whole-module VCs (ADR-0003, #311) as first-class
     /// <see cref="EntryKind.ModuleVc"/> descriptors, using the generators'
     /// Z3-free <see cref="ModuleVcGenerator.CollectSubjects"/> walk so they can
-    /// be listed, filtered, cancelled and reconciled like verify / proof /
-    /// conjecture rows without discharging any.
+    /// be listed, filtered, cancelled and reconciled like verify and forall
+    /// rows without discharging any.
     /// <para>
     /// Guarded: enumeration runs on every edit, including transient states
     /// where a module does not yet analyse cleanly. A throw there must not
@@ -672,51 +659,20 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // only the claim text, or a declaration the claim references (see
         // FoldReferencedDependencies), must register as a change or the live
         // path keeps showing the previous claim's outcome.
-        foreach (var proof in fn.ProofBlocks)
+        foreach (var forall in fn.ForallBlocks)
         {
             entries.Add(new EntryDescriptor(
-                Name: $"proof_{fn.Name}_{SanitiseBlockName(proof.Name)}",
+                Name: VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, forall.Name),
                 SourceFile: file,
-                Line: proof.Location.Line,
-                Column: proof.Location.Column,
+                Line: forall.Location.Line,
+                Column: forall.Location.Column,
                 TargetFunction: fqn,
-                Kind: EntryKind.Proof,
+                Kind: EntryKind.Forall,
                 Tier: VcTier.Fast,
                 LogicHash: evidenceLocationFingerprint is ulong locations
-                    ? LogicHasher.Combine(ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes), locations)
-                    : ProofClaimKeys.For(moduleName, fn.Name, proof, targetHashes)));
+                    ? LogicHasher.Combine(ProofClaimKeys.For(moduleName, fn.Name, forall, targetHashes), locations)
+                    : ProofClaimKeys.For(moduleName, fn.Name, forall, targetHashes)));
         }
-
-        foreach (var conjecture in fn.ConjectureBlocks)
-        {
-            entries.Add(new EntryDescriptor(
-                Name: $"conjecture_{fn.Name}_{SanitiseBlockName(conjecture.Name)}",
-                SourceFile: file,
-                Line: conjecture.Location.Line,
-                Column: conjecture.Location.Column,
-                TargetFunction: fqn,
-                Kind: EntryKind.Conjecture,
-                Tier: VcTier.Fast,
-                LogicHash: ProofClaimKeys.For(moduleName, fn.Name, conjecture, targetHashes)));
-        }
-    }
-
-    // Proof / conjecture entry names mirror ProofConjectureDispatcher's
-    // sanitisation (every non-identifier char → '_'); verify entry names use
-    // VerifyEntryNaming to mirror ManifestEmitter (which collapses spaces and
-    // drops punctuation). The two conventions differ, so keep them distinct.
-    private static string SanitiseBlockName(string raw)
-    {
-        // Mirror ManifestEmitter's identifier sanitisation: collapse
-        // non-identifier characters into underscores so the entry name
-        // matches what the source generator emitted for VerifyEntry.Name.
-        var sb = new System.Text.StringBuilder(raw.Length);
-        foreach (var ch in raw)
-        {
-            if (char.IsLetterOrDigit(ch) || ch == '_') sb.Append(ch);
-            else sb.Append('_');
-        }
-        return sb.ToString();
     }
 
     private void DisposeLoadContext()

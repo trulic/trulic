@@ -90,15 +90,14 @@ public class DocSnippetGateTests
 
     /// <summary>
     /// One row of each kind, spelled by hand because the SPELLING is what these
-    /// cases carry: the derivation guesses <c>ProofBlock</c> to <c>proof</c> and
+    /// cases carry: the derivation guesses <c>ForallBlock</c> to <c>forall</c> and
     /// cannot say what a row of that kind looks like, so a keyword is one side
     /// and the source fragment is the other.
     /// </summary>
     private static readonly Dictionary<string, string> RowSpellings = new(StringComparer.Ordinal)
     {
         ["verify"] = "pure F(): Boolean\n  verify \"holds\" { () == true }\n{ return true; }",
-        ["proof"] = "pure F(x: Integer): Integer\n  proof \"identity\" forall (x) { (x) == x }\n{ return x; }",
-        ["conjecture"] = "pure F(x: Integer): Integer\n  conjecture \"holds\" forall (x) { (x) == x }\n{ return x; }",
+        ["forall"] = "pure F(x: Integer): Integer\n  verify \"identity\" forall (x) { (x) == x }\n{ return x; }",
     };
 
     /// <summary>
@@ -151,7 +150,12 @@ public class DocSnippetGateTests
             .Distinct()
             .ToList();
 
-        Assert.Equal(new[] { Token.Keywords[keyword] }, carried);
+        // A `forall` block is a `verify` block with `forall`, so it carries
+        // both keywords; every other kind carries its own alone.
+        var expected = keyword == "forall"
+            ? new[] { TokenKind.Verify, TokenKind.Forall }
+            : new[] { Token.Keywords[keyword] };
+        Assert.Equal(expected, carried);
     }
 
     [Theory]

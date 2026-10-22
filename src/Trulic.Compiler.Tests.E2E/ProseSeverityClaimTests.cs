@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC4003", "TRULIC4007",
         ];
 
@@ -423,10 +423,14 @@ public class ProseSeverityClaimTests
         // union, enum or error slot, stated beside it in §3.6.
         // 117 to 119 are §6.8's TRULIC2025 warning, TRULIC4003 config error and
         // TRULIC4007 warning for `fulfills` and its tracker links.
-        // 120 and 121 are TRULIC2102's and TRULIC2077's warning severity for a
-        // guarded match left to the guard-cover proof, and 122 is TRULIC2097's
+        // 120 is TRULIC2155's error severity for a whole-number rounding that
+        // changes nothing, listed in §4.8.5 (#749).
+        // 121 is TRULIC2156's error severity for a verify label one
+        // declaration carries twice, stated in §6.9.1 (#922).
+        // 122 and 123 are TRULIC2102's and TRULIC2077's warning severity for a
+        // guarded match left to the guard-cover proof, and 124 is TRULIC2097's
         // error severity in the audit row of `GuardCoverAgreementTests` (#605).
-        Assert.Equal(122, harvest.Claims.Count());
+        Assert.Equal(124, harvest.Claims.Count());
         Assert.Equal(15, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

@@ -57,8 +57,8 @@ public static class TemporalArithmeticAnalyzer
 
     /// <summary>
     /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates.
-    /// That is the executable roots PLUS the <c>verify</c> / <c>proof</c> /
-    /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
+    /// That is the executable roots PLUS the <c>verify</c> rows
+    /// (with or without <c>forall</c>), <c>example</c> values and <c>@Tag(…)</c>
     /// arguments. The question is "what text will be lowered".
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
@@ -90,8 +90,8 @@ public static class TemporalArithmeticAnalyzer
                     case UnaryExpr unary:
                         CheckNegation(unary, site.Scope, analysis, diagnostics);
                         break;
-                    case RoundedDivisionExpr rounded:
-                        CheckRoundedDivision(rounded, site.Scope, analysis, diagnostics);
+                    case RoundedExpr rounded:
+                        CheckRounded(rounded, site.Scope, analysis, diagnostics);
                         break;
                 }
             }
@@ -103,7 +103,7 @@ public static class TemporalArithmeticAnalyzer
     private static bool IsCandidate(AstNode node) =>
         node is BinaryExpr binary && Operators.Contains(binary.Operator)
         || node is UnaryExpr { Operator: "-" }
-        || node is RoundedDivisionExpr;
+        || node is RoundedExpr;
 
     /// <summary>
     /// One binary comparison, from this rule's table. Reachable so a row can be
@@ -197,23 +197,23 @@ public static class TemporalArithmeticAnalyzer
             + "timeline",
     };
 
-    // `rounded /` carries a rounding mode. Division is refused for every
-    // temporal pair, so the mode never gets to matter. It reports through the
-    // same code, so an author sees one rule rather than two spellings of it.
-    private static void CheckRoundedDivision(
-        RoundedDivisionExpr node,
+    // A rounded division is a `rounded` over a `/` operand, and division is
+    // refused for every temporal pair by `CheckPair`. What is left is a
+    // temporal value rounded directly, which has no decimal places.
+    private static void CheckRounded(
+        RoundedExpr node,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = ExpressionTypes.BaseTypeOf(node.Left, scope, analysis);
-        var right = ExpressionTypes.BaseTypeOf(node.Right, scope, analysis);
-        var fit = ExpressionTypes.ClassifyTemporalArithmetic("/", left, right);
-        if (!fit.IsTemporal || fit.Result is not null)
+        var operand = ExpressionTypes.BaseTypeOf(node.Operand, scope, analysis);
+        if (!ExpressionTypes.IsTemporalBase(operand))
             return;
 
         diagnostics.Add(Refuse(
-            ScalarSlotFit.Operation("/", left!, right!), Remedy("/", left!, right!), node.Location));
+            $"`{Rounding.Suffix(node)}` over a `{operand}`",
+            $"a `{operand}` is not a number, so it has no decimal places to round",
+            node.Location));
     }
 
     private static Diagnostic Refuse(string operation, string remedy, SourceLocation location) =>

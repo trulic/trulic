@@ -15,7 +15,7 @@ internal sealed record BareVariantValue(string Variant, VariantDomain Union);
 /// declared union, read by the same walk, plus the other operand of
 /// <c>==</c> / <c>!=</c>, an intrinsic argument the policy types, a
 /// <c>fold</c> seed, and the expected side of a verify row, in verify,
-/// <c>proof</c> and <c>conjecture</c> rows alike. A slot whose
+/// <c>verify … forall</c> rows alike. A slot whose
 /// union declares the variant resolves it; a slot whose union does not is
 /// TRULIC2099; a bare variant no slot resolves is
 /// <see cref="DiagnosticCodes.BareVariantValueWithoutUnion"/>.
@@ -150,12 +150,12 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// Every root a bare variant value can sit in: what an emitter lowers, and
-    /// the <c>proof</c> and <c>conjecture</c> rows, which the solver and the
-    /// sampler read through the same rewrite, each in its tier's scope.
+    /// the <c>forall</c> rows, which the solver and the sampler read through
+    /// the same rewrite, in the claim's scope.
     /// </summary>
     private static IEnumerable<ExpressionRoot> BareVariantRoots(ModuleDecl module) =>
         ExpressionRootEnumerator.EmittedRoots(module)
-            .Concat(ExpressionRootEnumerator.ClaimRoots(module).Select(claim => claim.Root));
+            .Concat(ExpressionRootEnumerator.ClaimRoots(module));
 
     /// <summary>
     /// The variant name a value spells WITHOUT a union, or null: a bare name,

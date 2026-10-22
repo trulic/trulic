@@ -13,6 +13,8 @@ TRULIC1008	DoubleUnderscoreIdentifier
 TRULIC1009	UnterminatedBlockComment
 TRULIC1010	NamespaceClauseRemoved
 TRULIC1011	EnumMemberPayload
+TRULIC1012	AmbiguousRoundedOperand
+TRULIC1013	RoundedDivisionByOne
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration
@@ -23,7 +25,6 @@ TRULIC2007	UndeclaredRejection
 TRULIC2008	InvalidCapability
 TRULIC2009	UnresolvedImport
 TRULIC2010	InvalidFieldAccess
-TRULIC2011	TransitionNotExhaustive
 TRULIC2013	UnreachableTableRow
 TRULIC2014	NonExhaustiveTable
 TRULIC2015	InvalidTraitFieldAlias
@@ -52,7 +53,7 @@ TRULIC2039	ExternOutsideExternModule
 TRULIC2040	ExternModuleHasNonExternMember
 TRULIC2041	ImplClauseOnNonExternModule
 TRULIC2042	InvalidBytesLiteral
-TRULIC2043	ProofClauseOnExtern
+TRULIC2043	ForallClaimOnExtern
 TRULIC2044	ResultReturnOnNonExtern
 TRULIC2045	CrossModuleTypeCollision
 TRULIC2046	TagDeclassificationViolation
@@ -160,6 +161,8 @@ TRULIC2151	ImplementsNonTrait
 TRULIC2152	ConstructionOfNonRecord
 TRULIC2153	ConstructionMissingField
 TRULIC2154	AliasOverTrait
+TRULIC2155	RoundedWholeNumberNoOp
+TRULIC2156	DuplicateVerifyLabel
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -167,7 +170,7 @@ TRULIC3004	ClosedRejectionSetViolation
 TRULIC3005	InsufficientHappyPathDistinctTraces
 TRULIC3006	ProofRefusedNonExactOperation
 TRULIC3007	ProofUndischarged
-TRULIC3008	ConjectureRefusedDomain
+TRULIC3008	ForallSamplingRefused
 TRULIC3009	ForallBindingUnresolved
 TRULIC3010	VerifyFailed
 TRULIC3011	ImpureExternImplementation

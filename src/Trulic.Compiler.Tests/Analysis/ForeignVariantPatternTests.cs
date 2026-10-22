@@ -351,12 +351,13 @@ public class ForeignVariantPatternTests
     /// <summary>
     /// A claim row is written in the enclosing function's scope, so a subject
     /// the <c>forall</c> never quantified still types — and a dead arm inside a
-    /// <c>proof</c> is refused exactly as one in a body is. This rule reads the
-    /// subject through <c>ExpressionRootEnumerator</c>'s scope like the
-    /// narrowing rule does, so the claim scope is not one consumer's concern: a
-    /// scope holding only the quantified names leaves this program clean at
-    /// <c>compile check</c> with an arm no execution can reach, and the
-    /// verification tier types its bindings from the foreign union.
+    /// <c>verify … forall</c> row is refused exactly as one in a body is. Z3
+    /// introduces the unquantified parameter and the sampler draws it (#922),
+    /// so both tiers read the same scope. This rule reads the subject through
+    /// <c>ExpressionRootEnumerator</c>'s scope like the narrowing rule does, so
+    /// the claim scope is not one consumer's concern: a scope holding only the
+    /// quantified names leaves this program clean at <c>compile check</c> with
+    /// an arm no execution can reach.
     /// </summary>
     [Theory]
     [InlineData("Started", 1)]
@@ -364,29 +365,10 @@ public class ForeignVariantPatternTests
     public void ADeadArmInAClaimRow_OverAnUnquantifiedParameter_IsDiagnosed(
         string arm, int expected)
     {
-        Assert.Equal(expected, Foreign(ClaimOverAnUnquantifiedParameter("proof", arm)).Count);
+        Assert.Equal(expected, Foreign(ClaimOverAnUnquantifiedParameter(arm)).Count);
     }
 
-    /// <summary>
-    /// The same program under the other claim tier is SILENT, and that is the
-    /// tier speaking rather than a gap in this rule. A <c>conjecture</c> is
-    /// sampled within each binding's domain (§6.10), so <c>ConjectureSampler</c>
-    /// reports an unquantified parameter <c>unbound</c> and the claim scope does
-    /// not type what the tier cannot bind — the subject then has no union and
-    /// this rule declines, exactly as it declines on any untypeable subject.
-    /// The proof row above is the control: the two differ only in the keyword.
-    /// <c>ClaimScopeTierAgreementTests</c> (verification tests) derives both
-    /// sides of that correspondence.
-    /// </summary>
-    [Theory]
-    [InlineData("Started")]
-    [InlineData("Idle")]
-    public void ADeadArmInAConjectureRow_OverAnUnquantifiedParameter_IsNotReached(string arm)
-    {
-        Assert.Empty(Foreign(ClaimOverAnUnquantifiedParameter("conjecture", arm)));
-    }
-
-    private static string ClaimOverAnUnquantifiedParameter(string keyword, string arm) =>
+    private static string ClaimOverAnUnquantifiedParameter(string arm) =>
         $$"""
             module Test.Foreign
             union Other {
@@ -397,7 +379,7 @@ public class ForeignVariantPatternTests
               Ready(Amount: Integer)
             }
             pure Rate(s: Signal, n: Integer): Integer
-              {{keyword}} "rate is at or above zero" forall (n) {
+              verify "rate is at or above zero" forall (n) {
                 (Signal.Idle, n) >= match s {
                   {{arm}} => 0
                   _ => 0

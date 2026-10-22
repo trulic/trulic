@@ -81,7 +81,7 @@ A string-literal clause attached to a `check` or transition that records the *wh
 _Avoid_: comment, annotation, note.
 
 **Rationale block**:
-A free-text block at the module level that captures high-level business context. Surfaced in generated docs, not in executable host artifacts.
+A free-text block at the module level that captures high-level business context. Surfaced in generated docs and in the `<remarks>` of the module's emitted functions class.
 _Avoid_: docstring, header comment.
 
 **Closed rejection set**:
@@ -117,11 +117,15 @@ _Avoid_: coverage requirement, test obligation.
 The complexity metric computed from the Trulic AST/IR (ignoring binding/guards), used to scale the number of required happy-path verifications.
 _Avoid_: cyclomatic complexity (qualify as TCC — it is computed on Trulic IR, not on emitted C#).
 
-**Proof**:
-A verification claim discharged by the SMT encoder (Z3) rather than by example. Statically refused for operations the encoder cannot model (e.g., `Decimal` rounding — see issue #268).
+**Forall claim**:
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function. Z3 attempts it first; when Z3 refuses (for example `Decimal` rounding — see issue #268), the sampler answers it with randomized inputs. Its badge is one of **Proven**, **Sampled(N)**, **Failed** or **Refused** (#922).
+_Avoid_: proof, conjecture (removed keywords).
 
-**Conjecture**:
-A verification claim checked by sampled/randomized inputs rather than proven. Refused on inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead).
+**Proven**:
+The badge of a forall claim Z3 discharged over the whole domain, defect-freedom included. Only a proven claim is an axiom for module VCs.
+
+**Sampled(N)**:
+The badge of a forall claim Z3 refused and the sampler held on N cases. Evidence, never proof: its refusal still warns (`TRULIC3006`). The sampler refuses inputs whose interesting structure cannot be sampled meaningfully (e.g., raw `String` — use a constrained alias instead), and the claim is then **Refused**.
 
 **Domain pattern** (also **template**):
 A maintained, copyable `.trulic` module (e.g. Money) scaffolded into a project via `trulic init --pattern <name>` and owned by the adopter from the moment of copy. Safe because verification travels with the source: the copy carries its checks, verify rows, and proofs, discharged by the adopter's own build. Distinct from the **stdlib**, which contains only what users cannot author (extern modules). See ADR-0015.
@@ -147,7 +151,7 @@ The adversarial instrument that measures a declaration's **distinguishing power*
 _Avoid_: mutation testing, anti-tautology engine (verify rows are not tests; the claim is a lower bound, not a proof).
 
 **Variant**:
-A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify/proof/conjecture rows, `example` values, tag arguments).
+A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
 _Avoid_: mutant (reserve Stryker vocabulary for export seams).
 
 **Distinguished** / **indistinguishable** (variant):
@@ -228,11 +232,11 @@ The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `Tru
 _Avoid_: runtime API, public API (qualify as Runtime ABI).
 
 **Verification runtime**:
-The executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. It coordinates verification in-process and runs native SMT checks in reusable child processes with an external watchdog. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
+The executor that runs every verification kind (`verify` (with or without `forall`), whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. It coordinates verification in-process and runs native SMT checks in reusable child processes with an external watchdog. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). It reaches users through three **verification surfaces**. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
 _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:
-A place a verification result reaches a person. There are three: the LSP at edit time, `compile verify` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `compile verify` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `proof` or `conjecture` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
+A place a verification result reaches a person. There are three: the LSP at edit time, `compile verify` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `compile verify` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `verify … forall` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`compile verify`**:
@@ -314,6 +318,6 @@ ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794
 >
 > **A:** Verify block — one happy path is enough? TCC is 2.
 >
-> **B:** One. But you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't try to express the partial-refund amount as a `proof` — the encoder will refuse the `Decimal` rounding. Make it a `conjecture` or a worked verify example.
+> **B:** One. But you'll need a verification per declared rejection kind on the function, or the contract obligation fails. And don't expect the partial-refund amount to be proven with `forall` — Z3 will refuse the `Decimal` rounding, so the claim is only sampled. A worked verify example pins it exactly.
 >
 > **A:** Got it. I'll tag `RefundedAmount` `@PII` too — it propagates into the `CustomerLedger` projection.

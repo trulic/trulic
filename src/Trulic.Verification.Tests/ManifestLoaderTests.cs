@@ -202,8 +202,8 @@ public class ManifestLoaderTests
 
                 public static readonly IReadOnlyList<ClaimDescriptor> ClaimDescriptors = new ClaimDescriptor[]
                 {
-                    new ClaimDescriptor("proof_F_p", "d.trulic", 7, 3, "holds", ClaimKind.Proof, "D.F"),
-                    new ClaimDescriptor("conjecture_F_c", "d.trulic", 9, 3, "samples", ClaimKind.Conjecture, "D.F"),
+                    new ClaimDescriptor("forall_F_p", "d.trulic", 7, 3, "holds", ClaimKind.Forall, "D.F"),
+                    new ClaimDescriptor("forall_F_c", "d.trulic", 9, 3, "samples", ClaimKind.Forall, "D.F"),
                 };
             }
             """;
@@ -213,10 +213,10 @@ public class ManifestLoaderTests
         Assert.Empty(discovery.Problems);
         Assert.Equal(new[] { "V1" }, discovery.Entries.Select(e => e.Name));
         Assert.Equal(
-            new[] { "proof_F_p", "conjecture_F_c" },
+            new[] { "forall_F_p", "forall_F_c" },
             discovery.Descriptors.Select(d => d.Name));
         Assert.Equal(
-            new[] { Trulic.Runtime.Verification.ClaimKind.Proof, Trulic.Runtime.Verification.ClaimKind.Conjecture },
+            new[] { Trulic.Runtime.Verification.ClaimKind.Forall, Trulic.Runtime.Verification.ClaimKind.Forall },
             discovery.Descriptors.Select(d => d.Kind));
     }
 

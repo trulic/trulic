@@ -57,39 +57,62 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void VerificationStatus_RendersBadge_OnProofAndOmitsWhenAbsent()
+    public void VerificationStatus_RendersBadge_OnForallClaimAndOmitsWhenAbsent()
     {
-        // #407: a refused proof must render distinctly from a verified one.
+        // #407: a refused claim must render distinctly from a proven one.
         var src = """
             module Test.Doc
             pure Id(n: Integer): Integer
-              proof "identity" forall (n) { (n) == n }
+              verify "identity" forall (n) { (n) == n }
             { return n; }
             """;
         var module = TrulicParser.Parse(src);
-        var proof = module.Declarations.OfType<FunctionDecl>().Single().ProofBlocks.Single();
-        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Proof,
+        var proof = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
             proof.Location.Line, proof.Location.Column);
         var evidenceKey = DocVerificationStatus.EvidenceKeyFor(
-            "Test.Doc.Id", DocVerificationStatus.Proof, proof.Location.Line, proof.Location.Column);
+            "Test.Doc.Id", DocVerificationStatus.Forall, proof.Location.Line, proof.Location.Column);
 
         // Without a status map the badge is absent (AST-only docs unchanged).
         var plain = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _);
         Assert.DoesNotContain("_[", plain);
         Assert.DoesNotContain("Assumption evidence:", plain);
 
-        // With a status map the proof carries its outcome.
+        // With a status map the claim carries its outcome.
         var withStatus = DocumentationMarkdownEmitter.Emit(
             module, config: null, externTaint: null, out _,
             new Dictionary<string, string>
             {
-                [key] = "verified",
+                [key] = DocVerificationStatus.Proven,
                 [evidenceKey] = "obligation at line 3: bounded input at line 2",
             });
-        Assert.Contains("_[verified]_", withStatus);
+        Assert.Contains("_[proven]_", withStatus);
+        Assert.DoesNotContain("_[verified]_", withStatus);
         Assert.Equal(
             "  - Assumption evidence: obligation at line 3: bounded input at line 2",
             Assert.Single(withStatus.Split('\n'), line => line.Contains("Assumption evidence:")));
+    }
+
+    [Fact]
+    public void ASampledForallClaim_RendersItsCaseCount_NotProven()
+    {
+        // #922: a claim Z3 refused and the sampler held reads sampled(N).
+        var module = TrulicParser.Parse("""
+            module Test.Doc
+            pure Id(n: Integer): Integer
+              verify "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var block = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks.Single();
+        var key = DocVerificationStatus.KeyFor("Test.Doc.Id", DocVerificationStatus.Forall,
+            block.Location.Line, block.Location.Column);
+
+        var md = DocumentationMarkdownEmitter.Emit(
+            module, config: null, externTaint: null, out _,
+            new Dictionary<string, string> { [key] = DocVerificationStatus.Sampled(200) });
+
+        Assert.Contains("**identity** _[sampled(200)]_", md);
+        Assert.DoesNotContain("_[proven]_", md);
     }
 
     [Fact]
@@ -573,19 +596,19 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void Function_WithProofAndConjecture_RendersBothSections()
+    public void Function_WithForallClaims_RendersOneSection()
     {
-        // Both kinds of property block render under distinct headings,
-        // with the forall-binding list, optional `where`, and the
-        // comparison operator surfacing in each assertion bullet.
+        // Every forall block renders under one heading, with the
+        // forall-binding list, optional `where`, and the comparison
+        // operator surfacing in each assertion bullet (#922).
         var md = EmitMarkdown("""
             module Test.PropertyBlocks
 
             pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
-              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+              verify "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
                 (item, rate) <= item
               }
-              conjecture "non-negative when bounded" forall (item, rate) where rate >= 0.0 {
+              verify "non-negative when bounded" forall (item, rate) where rate >= 0.0 {
                 (item, rate) >= 0.0
               }
             {
@@ -593,12 +616,12 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        Assert.Contains("**Proofs:**", md);
+        Assert.Single(md.Split('\n'), line => line == "**Forall claims:**");
+        Assert.DoesNotContain("**Proofs:**", md);
+        Assert.DoesNotContain("**Conjectures:**", md);
         Assert.Contains("**discount never exceeds the input**", md);
         Assert.Contains("forall (item, rate) where rate >= 0.0", md);
         Assert.Contains("<= item", md);
-
-        Assert.Contains("**Conjectures:**", md);
         Assert.Contains("**non-negative when bounded**", md);
         Assert.Contains(">= 0.0", md);
     }
@@ -613,7 +636,7 @@ public class DocumentationMarkdownEmitterTests
             module Test.TypedBinding
 
             pure Identity(): Integer
-              conjecture "round-trip" forall (x: Integer) {
+              verify "round-trip" forall (x: Integer) {
                 () == 0
               }
             {
@@ -1338,6 +1361,37 @@ public class DocumentationMarkdownEmitterTests
 
         var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
         Assert.Equal($"| [`Limit.Case`](Limit.Case.md) | {expected} |", row);
+    }
+
+    [Theory]
+    // The author's control for an abbreviation: GFM renders `\.` as a literal
+    // `.`, so an escaped terminator is not a boundary.
+    [InlineData(@"Rounds per U.S\. GAAP with banker's rounding. The ledger must not lose a cent.",
+                @"Rounds per U.S\. GAAP with banker's rounding.")]
+    [InlineData(@"Asks why\? Because. Dropped.",
+                @"Asks why\? Because.")]
+    [InlineData(@"Stops here\! Then. Dropped.",
+                @"Stops here\! Then.")]
+    // An escaped backslash leaves the terminator live.
+    [InlineData(@"Ends at C:\\. Dropped.",
+                @"Ends at C:\\.")]
+    [InlineData(@"Asks C:\\? Dropped. Also dropped.",
+                @"Asks C:\\?")]
+    [InlineData(@"Stops C:\\! Dropped. Also dropped.",
+                @"Stops C:\\!")]
+    public void EmitIndex_AnEscapedTerminator_IsNotASentenceBoundary(string rationale, string expected)
+    {
+        var md = DocumentationMarkdownEmitter.EmitIndex(
+            ParseModules($$"""
+                module Escape.Case
+
+                rationale {
+                  {{rationale}}
+                }
+                """), false, false);
+
+        var row = Assert.Single(md.Split('\n'), l => l.StartsWith("| [`", StringComparison.Ordinal));
+        Assert.Equal($"| [`Escape.Case`](Escape.Case.md) | {expected} |", row);
     }
 
     [Fact]

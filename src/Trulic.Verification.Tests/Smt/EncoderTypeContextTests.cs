@@ -48,7 +48,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "year" {
                 ("2026-01-01") == 2026
               }
-              proof "a year is positive" forall (d: Date) {
+              verify "a year is positive" forall (d: Date) {
                 (d) >= 1
               }
             {
@@ -78,7 +78,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "hour" {
                 ("13:00") == 13
               }
-              proof "an hour is non negative" forall (t: Time) {
+              verify "an hour is non negative" forall (t: Time) {
                 (t) >= 0
               }
             {
@@ -108,7 +108,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "year" {
                 (Vintage.Nineteen) == 1990
               }
-              proof "the declared year is itself" forall (v: Vintage) {
+              verify "the declared year is itself" forall (v: Vintage) {
                 (v) == v.Year
               }
             {
@@ -139,7 +139,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "year" {
                 (Vintage.Nineteen) == 1990
               }
-              proof "the declared year is positive" forall (v: Vintage) {
+              verify "the declared year is positive" forall (v: Vintage) {
                 (v) >= 1
               }
             {
@@ -182,7 +182,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "stale" {
                 ("PT2H", "PT1H") == true
               }
-              proof "a window at or past the limit is stale" forall (inactivity: Duration, limit: Duration) where ((inactivity >= "PT0S") && (inactivity >= limit)) {
+              verify "a window at or past the limit is stale" forall (inactivity: Duration, limit: Duration) where ((inactivity >= "PT0S") && (inactivity >= limit)) {
                 (inactivity, limit) == true
               }
             {
@@ -213,7 +213,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "stale" {
                 ("PT2H", "PT1H") == true
               }
-              proof "a non negative window is stale" forall (inactivity: Duration, limit: Duration) where (inactivity >= "PT0S") {
+              verify "a non negative window is stale" forall (inactivity: Duration, limit: Duration) where (inactivity >= "PT0S") {
                 (inactivity, limit) == true
               }
             {
@@ -325,7 +325,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "named" {
                 ("ada") == true
               }
-              proof "a name is itself" forall (name: String) {
+              verify "a name is itself" forall (name: String) {
                 (name) == (name == "ada")
               }
             {
@@ -376,7 +376,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "not before" {
                 ("2026-01-01T13:00:00", "2026-01-01") == true
               }
-              proof "a projected day is at or above the date" forall (dt: DateTime, d: Date) {
+              verify "a projected day is at or above the date" forall (dt: DateTime, d: Date) {
                 (dt, d) == true
               }
             {
@@ -400,7 +400,7 @@ public class EncoderTypeContextTests : IDisposable
     /// answers a number for text that states no zone — inventing the
     /// <c>00:00</c> and the <c>Z</c> the author never wrote. At every EMITTED
     /// position that is safe because analysis refused the literal first
-    /// (TRULIC2105); a proof row is not an emitted position and no walk covers
+    /// (TRULIC2105); a forall row is not an emitted position and no walk covers
     /// it, so the accepted-format table is asked here too.
     /// <para>
     /// One side comes from <see cref="HostInstantFormats"/>, the owner of the
@@ -420,7 +420,7 @@ public class EncoderTypeContextTests : IDisposable
     }
 
     /// <summary>
-    /// The same claim at the pipeline, one tier EARLIER. A proof row's tuple
+    /// The same claim at the pipeline, one tier EARLIER. A forall row's tuple
     /// input typed by its parameter slot alone, gated by no analyzer walk,
     /// encodes a bare date as the midnight <c>AssumeUniversal</c> invents and
     /// reports <c>Verified</c> over an instant TRULIC2105 refuses at every
@@ -445,7 +445,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "the same moment" {
                 ("2026-06-11T00:00:00Z", "2026-06-11T00:00:00Z") == true
               }
-              proof "a bare date is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
+              verify "a bare date is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
                 ("2026-06-11", b) == true
               }
             {
@@ -477,10 +477,10 @@ public class EncoderTypeContextTests : IDisposable
               verify "the same moment" {
                 ("2026-06-11T00:00:00Z", "2026-06-11T00:00:00Z") == true
               }
-              proof "midnight is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
+              verify "midnight is at or before a later instant" forall (b: Instant) where (b >= "2026-06-11T00:00:00Z") {
                 ("2026-06-11T00:00:00Z", b) == true
               }
-              proof "any instant is at or before any other" forall (b: Instant) {
+              verify "any instant is at or before any other" forall (b: Instant) {
                 ("2026-06-11T00:00:00Z", b) == true
               }
             {
@@ -523,10 +523,10 @@ public class EncoderTypeContextTests : IDisposable
               verify "a huge window" {
                 ("1970-01-01T00:00:00Z", "4000000.00:00:00") == "1970-01-01T00:00:00Z"
               }
-              proof "the shift is at or after the base" forall (d: Duration) where (d >= "PT0S") {
+              verify "the shift is at or after the base" forall (d: Duration) where (d >= "PT0S") {
                 ("1970-01-01T00:00:00Z", d) >= "1970-01-01T00:00:00Z"
               }
-              proof "a bounded shift is at or after the base" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+              verify "a bounded shift is at or after the base" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                 ("1970-01-01T00:00:00Z", d) >= "1970-01-01T00:00:00Z"
               }
             {
@@ -568,10 +568,10 @@ public class EncoderTypeContextTests : IDisposable
 
             pure Shift(d: Duration): Instant
               verify "a huge window" { ("4000000.00:00:00") == "1970-01-01T00:00:00Z" }
-              proof "the shift is at or after the epoch" forall (d: Duration) where (d >= "PT0S") {
+              verify "the shift is at or after the epoch" forall (d: Duration) where (d >= "PT0S") {
                 (d) >= "1970-01-01T00:00:00Z"
               }
-              proof "a bounded shift is at or after the epoch" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+              verify "a bounded shift is at or after the epoch" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                 (d) >= "1970-01-01T00:00:00Z"
               }
             {
@@ -633,7 +633,7 @@ public class EncoderTypeContextTests : IDisposable
               verify "the declared field reads" {
                 (Bag.Only) == 1
               }
-              proof "the declared field is itself" forall (b: Bag) {
+              verify "the declared field is itself" forall (b: Bag) {
                 (b) == b.{{member}}
               }
             {
@@ -706,10 +706,10 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(w: Duration): Boolean
               verify "an hour is at or above zero" { ("PT1H") == true }
-              proof "the literal discharges" forall (w: Duration) where (w >= "PT0S") {
+              verify "the literal discharges" forall (w: Duration) where (w >= "PT0S") {
                 (w) == true
               }
-              proof "an unguarded window discharges nothing" forall (w: Duration) {
+              verify "an unguarded window discharges nothing" forall (w: Duration) {
                 (w) == true
               }
             {
@@ -751,10 +751,10 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(w: Duration): Boolean
               verify "an hour is at or above zero" { ("PT1H") == true }
-              proof "the literal discharges" forall (w: Duration) where (w >= Zero()) {
+              verify "the literal discharges" forall (w: Duration) where (w >= Zero()) {
                 (w) == true
               }
-              proof "a window below the zero window discharges nothing" forall (w: Duration) where (w <= Zero()) {
+              verify "a window below the zero window discharges nothing" forall (w: Duration) where (w <= Zero()) {
                 (w) == true
               }
             {
@@ -795,10 +795,10 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NonNegative(w: Duration): Boolean
               verify "non negative" { ("PT1H") == true }
-              proof "a window at or above the zero window is non negative" forall (w: Duration) where (w >= Zero()) {
+              verify "a window at or above the zero window is non negative" forall (w: Duration) where (w >= Zero()) {
                 (w) == true
               }
-              proof "any window is non negative" forall (w: Duration) {
+              verify "any window is non negative" forall (w: Duration) {
                 (w) == true
               }
             {
@@ -826,10 +826,10 @@ public class EncoderTypeContextTests : IDisposable
 
             pure Zero(w: Duration): Duration
               verify "the zero window" { ("PT1H") == "PT0S" }
-              proof "the zero window is the zero window" forall (w: Duration) {
+              verify "the zero window is the zero window" forall (w: Duration) {
                 (w) == "PT0S"
               }
-              proof "the zero window is an hour" forall (w: Duration) {
+              verify "the zero window is an hour" forall (w: Duration) {
                 (w) == "PT1H"
               }
             {
@@ -853,7 +853,7 @@ public class EncoderTypeContextTests : IDisposable
     /// timeline name still refuses.
     /// <para>
     /// Both arms stop at ANALYSIS, one tier earlier, and each for its own
-    /// reason: the row-input walk covers <c>proof</c> rows, so a TEXT naming
+    /// reason: the row-input walk covers <c>verify … forall</c> rows, so a TEXT naming
     /// no value of its slot is refused there, and #835's slot rule refuses a
     /// BINDING whose type the slot does not take. The encoder's guard
     /// is kept measured through the route that has no analyzer in it —
@@ -869,7 +869,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(w: Duration, floor: Duration): Boolean
               verify "not below" { ("PT1H", "PT0S") == true }
-              proof "a window literal fills a window slot" forall (f: Duration) where (f <= "PT1H") {
+              verify "a window literal fills a window slot" forall (f: Duration) where (f <= "PT1H") {
                 ("PT1H", f) == true
               }
             {
@@ -898,7 +898,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(w: Duration, floor: Duration): Boolean
               verify "not below" { ("PT1H", "PT0S") == true }
-              proof "an instant binding fills no window slot" forall (i: Instant, f: Duration) {
+              verify "an instant binding fills no window slot" forall (i: Instant, f: Duration) {
                 (i, f) == true
               }
             {
@@ -912,16 +912,16 @@ public class EncoderTypeContextTests : IDisposable
             d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
 
         var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>()
-            .Single(f => f.ProofBlocks.Count > 0);
+            .Single(f => f.ForallBlocks.Count > 0);
         Assert.Equal(
             ProofDischargeEngine.Outcome.Refused,
-            ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module).Outcome);
+            ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module).Outcome);
     }
 
     /// <summary>
     /// The literal arm of the row above, one tier earlier. An <c>Instant</c>
     /// text in a <c>Duration</c> slot names no window, and the row-input walk
-    /// reads a <c>proof</c> row's tuple — so the module is refused at
+    /// reads a <c>verify … forall</c> row's tuple — so the module is refused at
     /// analysis and no obligation is built. The encoder's own guard for this
     /// shape keeps its coverage through the binding arm above.
     /// </summary>
@@ -933,7 +933,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(w: Duration, floor: Duration): Boolean
               verify "not below" { ("PT1H", "PT0S") == true }
-              proof "an instant literal fills no window slot" forall (f: Duration) {
+              verify "an instant literal fills no window slot" forall (f: Duration) {
                 ("2026-06-11T00:00:00Z", f) == true
               }
             {
@@ -1033,7 +1033,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure AtLeast(a: {U}, b: {U}): Boolean
               verify "at least" { ("{H}", "{L}") == true }
-              proof "the literal discharges" forall (b: {U}) where (b <= "{L}") {
+              verify "the literal discharges" forall (b: {U}) where (b <= "{L}") {
                 ("{H}", b) == true
               }
             {
@@ -1046,7 +1046,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure Echo(a: {U}): {U}
               verify "echo" { ("{H}") == "{H}" }
-              proof "the literal discharges" forall (a: {U}) where (a == "{H}") {
+              verify "the literal discharges" forall (a: {U}) where (a == "{H}") {
                 (a) == "{H}"
               }
             {
@@ -1059,7 +1059,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(a: {U}): Boolean
               verify "not below" { ("{H}") == true }
-              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+              verify "the literal discharges" forall (a: {U}) where (a >= "{H}") {
                 (a) == true
               }
             {
@@ -1078,7 +1078,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(a: {U}): Boolean
               verify "not below" { ("{H}") == true }
-              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+              verify "the literal discharges" forall (a: {U}) where (a >= "{H}") {
                 (a) == true
               }
             {
@@ -1097,7 +1097,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(a: {U}): Boolean
               verify "not below" { ("{H}") == true }
-              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+              verify "the literal discharges" forall (a: {U}) where (a >= "{H}") {
                 (a) == true
               }
             {
@@ -1114,7 +1114,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure NotBelow(a: {U}): Boolean
               verify "not below" { ("{H}") == true }
-              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+              verify "the literal discharges" forall (a: {U}) where (a >= "{H}") {
                 (a) == true
               }
             {
@@ -1129,7 +1129,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure Choose(a: {U}, c: Boolean): {U}
               verify "floor" { ("{H}", true) == "{L}" }
-              proof "the literal discharges" forall (a: {U}) where (a >= "{H}") {
+              verify "the literal discharges" forall (a: {U}) where (a >= "{H}") {
                 (a, true) == "{L}"
               }
             {
@@ -1142,7 +1142,7 @@ public class EncoderTypeContextTests : IDisposable
 
             pure Anchor(a: {U}): {U}
               verify "anchor" { ("{H}") == "{L}" }
-              proof "the literal discharges" forall (a: {U}) {
+              verify "the literal discharges" forall (a: {U}) {
                 (a) == "{L}"
               }
             {
@@ -1224,10 +1224,10 @@ public class EncoderTypeContextTests : IDisposable
 
                 pure Shift(e: {U}, d: Duration): {U}
                   verify "no shift" { ("{L}", "PT0S") == "{L}" }
-                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                  verify "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                     ("{L}", d) >= "{L}"
                   }
-                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                  verify "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
                     ("{L}", d) >= "{L}"
                   }
                 {
@@ -1245,10 +1245,10 @@ public class EncoderTypeContextTests : IDisposable
 
                 pure Shift(d: Duration): {U}
                   verify "no shift" { ("PT0S") == "{L}" }
-                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                  verify "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                     (d) >= "{L}"
                   }
-                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                  verify "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
                     (d) >= "{L}"
                   }
                 {
@@ -1266,10 +1266,10 @@ public class EncoderTypeContextTests : IDisposable
 
                 pure Shift(d: Duration): {U}
                   verify "no shift" { ("PT0S") == "{L}" }
-                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                  verify "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                     (d) >= "{L}"
                   }
-                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                  verify "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
                     (d) >= "{L}"
                   }
                 {
@@ -1281,10 +1281,10 @@ public class EncoderTypeContextTests : IDisposable
 
                 pure Shift(d: Duration): {U}
                   verify "no shift" { ("PT0S") == "{L}" }
-                  proof "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                  verify "a bounded shift" forall (d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                     (d) >= "{L}"
                   }
-                  proof "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
+                  verify "an unbounded shift" forall (d: Duration) where (d >= "PT0S") {
                     (d) >= "{L}"
                   }
                 {
@@ -1306,10 +1306,10 @@ public class EncoderTypeContextTests : IDisposable
 
                 pure Shift(a: {U}, d: Duration): {U}
                   verify "no shift" { ("{L}", "PT0S") == "{L}" }
-                  proof "a bounded shift" forall (a: {U}, d: Duration) where (d >= "PT0S" && d <= "PT1H") {
+                  verify "a bounded shift" forall (a: {U}, d: Duration) where (d >= "PT0S" && d <= "PT1H") {
                     (a, d) >= "{L}"
                   }
-                  proof "an unbounded shift" forall (a: {U}, d: Duration) where (d >= "PT0S") {
+                  verify "an unbounded shift" forall (a: {U}, d: Duration) where (d >= "PT0S") {
                     (a, d) >= "{L}"
                   }
                 {
@@ -1370,7 +1370,7 @@ public class EncoderTypeContextTests : IDisposable
           verify "outside the window" {
             ("PT1S", "PT2S", "PT3S", "PT4S", "PT5S", "PT6S") == false
           }
-          proof "every span outlasts its window" forall (now: Duration, span: Duration, total: Duration, wait: Duration, window: Duration, rest: Duration) where (now == "PT1S" && span == "PT2S" && total == "PT3S" && wait == "PT4S" && window == "PT5S" && rest == "PT6S") {
+          verify "every span outlasts its window" forall (now: Duration, span: Duration, total: Duration, wait: Duration, window: Duration, rest: Duration) where (now == "PT1S" && span == "PT2S" && total == "PT3S" && wait == "PT4S" && window == "PT5S" && rest == "PT6S") {
             (now, span, total, wait, window, rest) == true
           }
         {
@@ -1409,7 +1409,7 @@ public class EncoderTypeContextTests : IDisposable
           verify "unordered" {
             ("PT1S", "PT2S", "PT3S", "PT4S", "PT5S", "PT6S", "PT7S", "PT8S", "PT9S") == false
           }
-          proof "every input is ordered" forall (a: Duration, b: Duration, c: Duration, d: Duration, e: Duration, f: Duration, g: Duration, h: Duration, i: Duration) where (a == "PT1S" && b == "PT2S" && c == "PT3S" && d == "PT4S" && e == "PT5S" && f == "PT6S" && g == "PT7S" && h == "PT8S" && i == "PT9S") {
+          verify "every input is ordered" forall (a: Duration, b: Duration, c: Duration, d: Duration, e: Duration, f: Duration, g: Duration, h: Duration, i: Duration) where (a == "PT1S" && b == "PT2S" && c == "PT3S" && d == "PT4S" && e == "PT5S" && f == "PT6S" && g == "PT7S" && h == "PT8S" && i == "PT9S") {
             (a, b, c, d, e, f, g, h, i) == true
           }
         {

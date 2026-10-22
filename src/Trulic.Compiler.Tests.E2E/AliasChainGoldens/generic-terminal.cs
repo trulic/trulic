@@ -9,12 +9,25 @@ using Trulic.Runtime;
 namespace P.Gen.A;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Mid(
-    global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> Value) : global::System.IComparable<Mid>
+public readonly record struct Mid : global::System.IComparable<Mid>
 {
+    private readonly global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> __value;
+
+    public Mid(global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Mid(global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> value, bool __checked) => __value = value;
+
+    public global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> Value) => Value = __value;
+
     public static Mid Create(global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> value)
     {
-        return new Mid(value);
+        return new Mid(value, __checked: true);
     }
 
     public static bool Validate(global::Trulic.Runtime.TrulicList<global::P.Gen.B.Foo> value)
@@ -70,7 +83,7 @@ public readonly record struct Mid(
             if (__listOk_1) { value = global::Trulic.Runtime.TrulicList.Of(__acc_1.ToArray()); __covok = true; }
         }
         if (!__covok) return global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Mid(value)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Mid(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Mid>(errors);
     }
 }
 
@@ -787,12 +800,25 @@ using Trulic.Runtime;
 namespace P.Gen.C;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public readonly record struct Public(
-    global::P.Gen.A.Mid Value) : global::System.IComparable<Public>
+public readonly record struct Public : global::System.IComparable<Public>
 {
+    private readonly global::P.Gen.A.Mid __value;
+
+    public Public(global::P.Gen.A.Mid Value)
+    {
+        __value = default!;
+        this.Value = Value;
+    }
+
+    private Public(global::P.Gen.A.Mid value, bool __checked) => __value = value;
+
+    public global::P.Gen.A.Mid Value { get => __value; init => __value = value; }
+
+    public void Deconstruct(out global::P.Gen.A.Mid Value) => Value = __value;
+
     public static Public Create(global::P.Gen.A.Mid value)
     {
-        return new Public(value);
+        return new Public(value, __checked: true);
     }
 
     public static bool Validate(global::P.Gen.A.Mid value)
@@ -829,7 +855,7 @@ public readonly record struct Public(
         var __bv = global::P.Gen.A.Mid.ParseAt(input, path, draft);
         if (!__bv.IsSuccess) { foreach (var __e in __bv.Errors) errors.Add(__e); return global::Trulic.Runtime.ParseResult.Failure<Public>(errors); }
         var value = __bv.Value;
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Public(value)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Public(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Public>(errors);
     }
 }
 

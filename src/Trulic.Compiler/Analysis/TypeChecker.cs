@@ -983,8 +983,7 @@ public sealed partial class TypeChecker
             }
         }
 
-        foreach (var binding in func.ProofBlocks.SelectMany(p => p.Bindings)
-                     .Concat(func.ConjectureBlocks.SelectMany(c => c.Bindings)))
+        foreach (var binding in func.ForallBlocks.SelectMany(p => p.Bindings))
             if (binding.Type is not null)
                 CheckTypeRef(binding.Type);
 
@@ -1119,9 +1118,8 @@ public sealed partial class TypeChecker
                     CheckWithExpressionsInNode(row.Result);
                 }
                 break;
-            case RoundedDivisionExpr rounded:
-                CheckWithExpressionsInNode(rounded.Left);
-                CheckWithExpressionsInNode(rounded.Right);
+            case RoundedExpr rounded:
+                CheckWithExpressionsInNode(rounded.Operand);
                 break;
             case LambdaExpr lambda:
                 CheckWithExpressionsInNode(lambda.Body);

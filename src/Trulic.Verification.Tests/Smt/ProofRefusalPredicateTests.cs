@@ -13,11 +13,11 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class ProofRefusalPredicateTests
 {
-    private static (ProofBlock, FunctionDecl, ModuleDecl) Parse(string source)
+    private static (ForallBlock, FunctionDecl, ModuleDecl) Parse(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return (fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return (fn.ForallBlocks[0], fn, module);
     }
 
     private static ProofRefusalPredicate.Refusal? Check(string source)
@@ -37,7 +37,7 @@ public class ProofRefusalPredicateTests
 module Test.Accept
 
 pure Double(n: Integer): Integer
-  proof ""double is plus self"" forall (n) {
+  verify ""double is plus self"" forall (n) {
     (n) == n + n
   }
 {
@@ -54,7 +54,7 @@ pure Double(n: Integer): Integer
 module Test.Accept
 
 pure Clamp(x: Integer): Integer
-  proof ""clamp is non-negative"" forall (x) {
+  verify ""clamp is non-negative"" forall (x) {
     (x) >= 0
   }
 {
@@ -71,7 +71,7 @@ pure Clamp(x: Integer): Integer
 module Test.Accept
 
 pure Scale(x: Decimal, factor: Decimal): Decimal
-  proof ""scaling by one is identity"" forall (x) {
+  verify ""scaling by one is identity"" forall (x) {
     (x, 1.0) == x
   }
 {
@@ -88,7 +88,7 @@ pure Scale(x: Decimal, factor: Decimal): Decimal
 module Test.Accept
 
 pure DivByOne(x: Decimal): Decimal
-  proof ""x over one"" forall (x) {
+  verify ""x over one"" forall (x) {
     (x) == x
   }
 {
@@ -105,7 +105,7 @@ pure DivByOne(x: Decimal): Decimal
 module Test.Accept
 
 pure IsPositive(n: Integer): Boolean
-  proof ""positive iff greater than zero"" forall (n) {
+  verify ""positive iff greater than zero"" forall (n) {
     (n) == n > 0
   }
 {
@@ -127,7 +127,7 @@ pure IsPositive(n: Integer): Boolean
 module Test.Refuse
 
 pure Half(x: Decimal): Decimal
-  proof ""half"" forall (x) {
+  verify ""half"" forall (x) {
     (x) == x / 2.0
   }
 {
@@ -145,7 +145,7 @@ pure Half(x: Decimal): Decimal
 module Test.Refuse
 
 pure Split(total: Decimal, n: Decimal): Decimal
-  proof ""splits are non-negative"" forall (total) {
+  verify ""splits are non-negative"" forall (total) {
     (total, 2.0) >= 0
   }
 {
@@ -163,7 +163,7 @@ pure Split(total: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure Split(total: Decimal, n: Decimal): Decimal
-  proof ""splits are non-negative"" forall (total) {
+  verify ""splits are non-negative"" forall (total) {
     (total, 2.0) >= 0
   }
 {
@@ -181,7 +181,7 @@ pure Split(total: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure Identity(x: Decimal): Decimal
-  proof ""rounded comparison"" forall (x) {
+  verify ""rounded comparison"" forall (x) {
     (x) == x / 3.0 rounded Floor to 2
   }
 {
@@ -204,7 +204,7 @@ pure Round2(x: Decimal): Decimal
 }
 
 pure Outer(x: Decimal): Decimal
-  proof ""outer is identity"" forall (x) {
+  verify ""outer is identity"" forall (x) {
     (x) == x
   }
 {
@@ -227,7 +227,7 @@ module Test.Refuse
 extern Hash(x: Integer): Integer
 
 pure Echo(n: Integer): Integer
-  proof ""echo"" forall (n) {
+  verify ""echo"" forall (n) {
     (n) == n
   }
 {
@@ -252,7 +252,7 @@ module Test.Refuse
 extern Hash(x: Integer): Integer
 
 pure Mixed(n: Decimal): Decimal
-  proof ""mixed blockers"" forall (n) {
+  verify ""mixed blockers"" forall (n) {
     (n) == n
   }
 {
@@ -284,7 +284,7 @@ module Test.Refuse
 shape Cart { Total: Decimal, Count: Integer }
 
 pure Bump(c: Cart, n: Decimal): Cart
-  proof ""bump preserves count"" forall (c) {
+  verify ""bump preserves count"" forall (c) {
     (c, 1.0) == c
   }
 {
@@ -308,7 +308,7 @@ module Test.Refuse
 shape Cart { Total: Decimal }
 
 pure Build(x: Decimal, n: Decimal): Cart
-  proof ""build identity"" forall (x) {
+  verify ""build identity"" forall (x) {
     (x, 1.0) == Cart { Total: x }
   }
 {
@@ -326,7 +326,7 @@ pure Build(x: Decimal, n: Decimal): Cart
 module Test.Refuse
 
 pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
-  proof ""pick"" forall (x) {
+  verify ""pick"" forall (x) {
     (x, 1.0, true) == x
   }
 {
@@ -344,7 +344,7 @@ pure Pick(x: Decimal, n: Decimal, flag: Boolean): Decimal
 module Test.Refuse
 
 pure Tally(x: Decimal, n: Decimal): List<Decimal>
-  proof ""tally"" forall (x) {
+  verify ""tally"" forall (x) {
     (x, 1.0) == [x]
   }
 {
@@ -363,7 +363,7 @@ pure Tally(x: Decimal, n: Decimal): List<Decimal>
 module Test.Refuse
 
 pure Apply(xs: List<Decimal>, n: Decimal): List<Decimal>
-  proof ""apply"" forall (xs) {
+  verify ""apply"" forall (xs) {
     (xs, 1.0) == xs
   }
 {
@@ -385,7 +385,7 @@ module Test.Refuse
 shape Cart { Total: Decimal }
 
 pure F(c: Cart, n: Decimal): Decimal
-  proof ""member"" forall (c) {
+  verify ""member"" forall (c) {
     (c, 1.0) == c.Total
   }
 {
@@ -403,7 +403,7 @@ pure F(c: Cart, n: Decimal): Decimal
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""negate"" forall (x) {
+  verify ""negate"" forall (x) {
     (x, 1.0) == 0.0 - x
   }
 {
@@ -423,7 +423,7 @@ module Test.Refuse
 pure Identity(d: Decimal): Decimal { return d; }
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""thread"" forall (x) {
+  verify ""thread"" forall (x) {
     (x, 1.0) == x
   }
 {
@@ -446,7 +446,7 @@ pure F(x: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""let-bound"" forall (x) {
+  verify ""let-bound"" forall (x) {
     (x, 2.0) == x
   }
 {
@@ -467,7 +467,7 @@ pure F(x: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""hidden in cond"" forall (x) {
+  verify ""hidden in cond"" forall (x) {
     (x, 2.0) == x
   }
 {
@@ -485,7 +485,7 @@ pure F(x: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""hidden in else"" forall (x) {
+  verify ""hidden in else"" forall (x) {
     (x, 2.0) == x
   }
 {
@@ -508,7 +508,7 @@ union F_Error { Bad(Detail: Decimal) }
 
 pure F(x: Decimal, n: Decimal): Decimal
   rejects F_Error
-  proof ""reject path"" forall (x) where x >= 0.0 {
+  verify ""reject path"" forall (x) where x >= 0.0 {
     (x, 1.0) >= 0.0
   }
 {
@@ -535,34 +535,8 @@ pure F(x: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""where rounded"" forall (x) where x == x / n rounded HalfUp to 2 {
+  verify ""where rounded"" forall (x) where x == x / n rounded HalfUp to 2 {
     (x, 1.0) == x
-  }
-{
-  return x;
-}
-");
-        Assert.NotNull(r);
-        Assert.Contains("rounded", r!.Reason);
-    }
-
-    // ----------------------------------------------------------------------
-    // The walker's `rejects` (expectation) branch — refusal hits via the
-    // assertion's RejectsValue.
-    // ----------------------------------------------------------------------
-
-    [Fact]
-    public void Refuses_RoundedInRejectsExpectation()
-    {
-        var r = Check(@"
-module Test.Refuse
-
-union F_Error { Bad(D: Decimal) }
-
-pure F(x: Decimal, n: Decimal): Decimal
-  rejects F_Error
-  proof ""rejects exp"" forall (x) {
-    (x, 1.0) rejects F_Error.Bad(x / n rounded HalfUp to 2)
   }
 {
   return x;
@@ -584,7 +558,7 @@ pure F(x: Decimal, n: Decimal): Decimal
 module Test.Accept
 
 pure Id(n: Integer): Integer
-  proof ""identity"" forall (n) {
+  verify ""identity"" forall (n) {
     (n) == n
   }
 {
@@ -606,7 +580,7 @@ pure Id(n: Integer): Integer
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""nested"" forall (x) {
+  verify ""nested"" forall (x) {
     (x, 1.0) == x
   }
 {
@@ -630,7 +604,7 @@ pure F(x: Decimal, n: Decimal): Decimal
 module Test.Accept
 
 pure F(x: Decimal): Decimal
-  proof ""div by 1.00"" forall (x) {
+  verify ""div by 1.00"" forall (x) {
     (x) == x
   }
 {
@@ -652,7 +626,7 @@ pure F(x: Decimal): Decimal
 module Test.Refuse
 
 pure F(x: Decimal): Decimal
-  proof ""div by 1.5"" forall (x) {
+  verify ""div by 1.5"" forall (x) {
     (x) == x
   }
 {
@@ -679,7 +653,7 @@ module Test.Accept
 shape Cart { Total: Decimal }
 
 pure GetTotal(c: Cart): Decimal
-  proof ""member access"" forall (c) {
+  verify ""member access"" forall (c) {
     (c) == c.Total
   }
 {
@@ -698,7 +672,7 @@ module Test.Accept
 shape Cart { Total: Decimal, Count: Integer }
 
 pure Bump(c: Cart, n: Decimal): Cart
-  proof ""bump"" forall (c) {
+  verify ""bump"" forall (c) {
     (c, 0.0) == c
   }
 {
@@ -717,7 +691,7 @@ module Test.Accept
 shape Box { Value: Integer }
 
 pure Build(n: Integer): Box
-  proof ""build"" forall (n) {
+  verify ""build"" forall (n) {
     (n) == Box { Value: n }
   }
 {
@@ -736,7 +710,7 @@ pure Build(n: Integer): Box
 module Test.Accept
 
 pure Wrap(n: Integer): Option<Integer>
-  proof ""wrap"" forall (n) {
+  verify ""wrap"" forall (n) {
     (n) == Some(n)
   }
 {
@@ -753,7 +727,7 @@ pure Wrap(n: Integer): Option<Integer>
 module Test.Accept
 
 pure Tally(n: Integer): List<Integer>
-  proof ""tally"" forall (n) {
+  verify ""tally"" forall (n) {
     (n) == [n]
   }
 {
@@ -771,7 +745,7 @@ pure Tally(n: Integer): List<Integer>
 module Test.Accept
 
 pure Clamp(x: Integer): Integer
-  proof ""clamp"" forall (x) {
+  verify ""clamp"" forall (x) {
     (x) >= 0
   }
 {
@@ -788,7 +762,7 @@ pure Clamp(x: Integer): Integer
 module Test.Accept
 
 pure Twice(n: Integer): Integer
-  proof ""twice"" forall (n) {
+  verify ""twice"" forall (n) {
     (n) == n + n
   }
 {
@@ -810,7 +784,7 @@ module Test.Accept
 pure Helper(n: Integer): Integer { return n + 1; }
 
 pure Outer(n: Integer): Integer
-  proof ""outer"" forall (n) {
+  verify ""outer"" forall (n) {
     (n) >= n
   }
 {
@@ -840,7 +814,7 @@ union Choice {
 }
 
 pure F(x: Decimal, n: Decimal, c: Choice): Decimal
-  proof ""subject"" forall (x) {
+  verify ""subject"" forall (x) {
     (x, 1.0, Choice.Yes) == x
   }
 {
@@ -862,7 +836,7 @@ pure F(x: Decimal, n: Decimal, c: Choice): Decimal
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): Option<Decimal>
-  proof ""some-wrap"" forall (x) {
+  verify ""some-wrap"" forall (x) {
     (x, 1.0) == Some(x)
   }
 {
@@ -880,7 +854,7 @@ pure F(x: Decimal, n: Decimal): Option<Decimal>
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal): List<Decimal>
-  proof ""list"" forall (x) {
+  verify ""list"" forall (x) {
     (x, 1.0) == [x]
   }
 {
@@ -898,7 +872,7 @@ pure F(x: Decimal, n: Decimal): List<Decimal>
 module Test.Refuse
 
 pure F(x: Decimal, n: Decimal, flag: Boolean): Decimal
-  proof ""if-else"" forall (x) {
+  verify ""if-else"" forall (x) {
     (x, 1.0, true) == x
   }
 {
@@ -925,7 +899,7 @@ pure F(x: Decimal, n: Decimal, flag: Boolean): Decimal
 module Test.Refuse
 
 pure F(n: Integer): Integer
-  proof ""qualified"" forall (n) {
+  verify ""qualified"" forall (n) {
     (n) == n
   }
 {
@@ -948,7 +922,7 @@ pure F(n: Integer): Integer
 module Test.Refuse
 
 pure F(items: List<Decimal>, n: Decimal): Decimal
-  proof ""ix"" forall (items) {
+  verify ""ix"" forall (items) {
     (items, 1.0) == items.first()
   }
 {
@@ -966,7 +940,7 @@ pure F(items: List<Decimal>, n: Decimal): Decimal
 module Test.Refuse
 
 pure F(items: List<Decimal>, n: Integer): Decimal
-  proof ""ix2"" forall (items) {
+  verify ""ix2"" forall (items) {
     (items, 1) == items.first()
   }
 {
@@ -988,7 +962,7 @@ pure F(items: List<Decimal>, n: Integer): Decimal
 module Test.Accept
 
 pure First(items: List<Integer>): Integer
-  proof ""ix accept"" forall (items) {
+  verify ""ix accept"" forall (items) {
     (items) == items.first()
   }
 {
@@ -1009,7 +983,7 @@ pure First(items: List<Integer>): Integer
 module Test.Refuse
 
 pure Fee(zip: String, x: Decimal, n: Decimal): Decimal
-  proof ""table"" forall (zip) {
+  verify ""table"" forall (zip) {
     (zip, 0.0, 1.0) >= 0.0
   }
 {
@@ -1030,7 +1004,7 @@ pure Fee(zip: String, x: Decimal, n: Decimal): Decimal
 module Test.Accept
 
 pure Fee(zip: String): Decimal
-  proof ""table accept"" forall (zip) {
+  verify ""table accept"" forall (zip) {
     (zip) >= 0.0
   }
 {
@@ -1055,7 +1029,7 @@ pure Fee(zip: String): Decimal
 
     private static readonly SourceLocation Loc = new(1, 1);
 
-    private static (ProofBlock Proof, FunctionDecl Fn, ModuleDecl Module) MinimalProof(
+    private static (ForallBlock Proof, FunctionDecl Fn, ModuleDecl Module) MinimalProof(
         AstNode? where, IReadOnlyList<VerifyAssertion>? assertions = null)
     {
         var param = new ParamDecl("n",
@@ -1083,18 +1057,16 @@ pure Fee(zip: String): Decimal
                 new VerifyExpectation(n, null, null, null, null, Loc) { ComparisonOp = "==" },
                 Loc),
         };
-        var proof = new ProofBlock("p", new[] { new ForallBinding("n", null, Loc) },
+        var proof = new ForallBlock("p", new[] { new ForallBinding("n", null, Loc) },
             where, asn, System.Array.Empty<string>(), Loc);
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = new ModuleDecl("T.AST", System.Array.Empty<ImportDecl>(),
             new AstNode[] { fn }, null, Loc);
         return (proof, fn, module);
     }
 
-    private static RoundedDivisionExpr Rounded() => new RoundedDivisionExpr(
-        new IdentifierExpr("n", Loc),
-        new LiteralExpr(LiteralKind.Integer, "1", Loc),
-        "HalfUp", 2, Loc);
+    private static RoundedExpr Rounded() => new RoundedExpr(
+        new IdentifierExpr("n", Loc), "HalfUp", 2, Loc);
 
     [Fact]
     public void DirectWalk_RefusesRoundedHiddenInMatchSubject()
@@ -1260,7 +1232,7 @@ union Computed {
 }
 
 pure F(x: Decimal, n: Decimal): Decimal
-  proof ""emit-arg"" forall (x) {
+  verify ""emit-arg"" forall (x) {
     (x, 1.0) == x
   }
 {
@@ -1307,7 +1279,7 @@ pure F(x: Decimal, n: Decimal): Decimal
             pure StoreDigest(d: Bytes): Bytes
               rejects CoreError
               check Hash(d) != Bytes.Empty rejects CoreError.BadDigest("empty hash")
-              proof "identity" forall (d) {
+              verify "identity" forall (d) {
                 (d) == d
               }
             {
@@ -1316,7 +1288,7 @@ pure F(x: Decimal, n: Decimal): Decimal
             """);
 
         var fn = app.Declarations.OfType<FunctionDecl>().Single();
-        var proof = fn.ProofBlocks.Single();
+        var proof = fn.ForallBlocks.Single();
         var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
 
         var refusal = ProofRefusalPredicate.Check(
@@ -1359,7 +1331,7 @@ pure F(x: Decimal, n: Decimal): Decimal
             }
 
             pure Read(s: Signal, n: Integer): Integer
-              proof "identity" forall (n) {
+              verify "identity" forall (n) {
                 (Signal.Idle, n) == n
               }
             {
@@ -1368,7 +1340,7 @@ pure F(x: Decimal, n: Decimal): Decimal
             """);
 
         var fn = app.Declarations.OfType<FunctionDecl>().Single();
-        var proof = fn.ProofBlocks.Single();
+        var proof = fn.ForallBlocks.Single();
         var taint = ExternTaintAnalyzer.Analyze(new[] { crypto, app });
 
         // The taint analyzer and this predicate answer the same question, so
@@ -1444,7 +1416,7 @@ module Test.MapDivision
 
 pure Thirds(m: Map<String, {{type}}>): {{type}}
   verify "a third of nine" { (Map<String, {{type}}> { "a": 9 }) == 3 }
-  proof "the sum of thirds is not negative" forall (m) {
+  verify "the sum of thirds is not negative" forall (m) {
     (m) >= 0
   }
 {

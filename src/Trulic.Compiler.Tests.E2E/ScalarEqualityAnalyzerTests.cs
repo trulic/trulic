@@ -201,7 +201,7 @@ public class ScalarEqualityAnalyzerTests
                 ("00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002")
                   == "00000000-0000-0000-0000-000000000001"
               }
-              proof "uuid equality is legal" forall (x: Uuid, y: Uuid) {
+              verify "uuid equality is legal" forall (x: Uuid, y: Uuid) {
                 (x, y) == y
               }
             {
@@ -231,9 +231,9 @@ public class ScalarEqualityAnalyzerTests
         string type, string literal, string expected, string? code)
     {
         var row = EqualityDiagnostics(EqualityModule(type, literal,
-            $"proof \"equality\" forall (v: {type}, n: Integer) {{\n    (v, n) == {expected}\n  }}"));
+            $"verify \"equality\" forall (v: {type}, n: Integer) {{\n    (v, n) == {expected}\n  }}"));
         var where = EqualityDiagnostics(EqualityModule(type, literal,
-            $"proof \"equality\" forall (v: {type}, n: Integer) where (Keep(v, n) == {expected}) {{\n    (v, n) == v\n  }}"));
+            $"verify \"equality\" forall (v: {type}, n: Integer) where (Keep(v, n) == {expected}) {{\n    (v, n) == v\n  }}"));
 
         Assert.Equal(
             where.Select(d => (d.Code, d.Message, d.Severity)).ToList(),
@@ -247,14 +247,19 @@ public class ScalarEqualityAnalyzerTests
         }
     }
 
+    /// <summary>
+    /// A forall row reads every enclosing parameter: Z3 quantifies it and the
+    /// sampler draws it (#922), so `n` is an `Integer` here and the row's
+    /// equality is judged against it.
+    /// </summary>
     [Fact]
-    public void AConjectureDoesNotBindAnUnquantifiedParameter()
+    public void AForallReadsAnUnquantifiedParameter_AndItsEqualityIsJudged()
     {
         var diagnostics = EqualityDiagnostics("""
-            module Test.ConjectureEqualityScope
+            module Test.ForallEqualityScope
 
             pure Keep(v: String, n: Integer): String
-              conjecture "scope" forall (v: String) {
+              verify "scope" forall (v: String) {
                 (v, n) == n
               }
             {
@@ -262,7 +267,9 @@ public class ScalarEqualityAnalyzerTests
             }
             """);
 
-        Assert.Empty(diagnostics);
+        var hit = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, hit.Code);
+        Assert.Equal((5, 5), (hit.Location.Line, hit.Location.Column));
     }
 
     [Fact]
@@ -275,7 +282,7 @@ public class ScalarEqualityAnalyzerTests
             type OrderNumber: Integer
 
             pure Keep(id: CustomerId, order: OrderNumber): CustomerId
-              proof "aliases remain nominal" forall (id: CustomerId, order: OrderNumber) {
+              verify "aliases remain nominal" forall (id: CustomerId, order: OrderNumber) {
                 (id, order) == order
               }
             {
@@ -292,11 +299,10 @@ public class ScalarEqualityAnalyzerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
     }
 
-    [Theory]
-    [InlineData("proof")]
-    [InlineData("conjecture")]
-    public void AClaimWhereOverSiblingAliases_MatchesTheRowDiagnostic(string claim)
+    [Fact]
+    public void AClaimWhereOverSiblingAliases_MatchesTheRowDiagnostic()
     {
+        const string claim = "verify";
         var row = AliasComparisonDiagnostics(claim, "(id, order) == order", where: null);
         var where = AliasComparisonDiagnostics(claim, "(id, order) == id", "id == order");
 
@@ -305,7 +311,7 @@ public class ScalarEqualityAnalyzerTests
         Assert.Equal(row.Message, where.Message);
         Assert.Equal(row.Severity, where.Severity);
         Assert.Equal((8, 5), (row.Location.Line, row.Location.Column));
-        Assert.Equal((7, claim == "proof" ? 84 : 89),
+        Assert.Equal((7, 85),
             (where.Location.Line, where.Location.Column));
     }
 
@@ -313,7 +319,7 @@ public class ScalarEqualityAnalyzerTests
     public void AComparisonNestedInAClaimRow_ReportsDistinctAliasMixingOnce()
     {
         var diagnostic = AliasComparisonDiagnostics(
-            "proof", "(id == order, order) == id", where: null);
+            "verify", "(id == order, order) == id", where: null);
 
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
@@ -472,10 +478,10 @@ public class ScalarEqualityAnalyzerTests
     }
 
     [Theory]
-    [InlineData("proof", "==", "A", "id", "raw")]
-    [InlineData("conjecture", "!=", "A", "id", "Raw()")]
-    [InlineData("proof", "!=", "A", "id", "box.Value")]
-    [InlineData("conjecture", "==", "String", "raw", "id")]
+    [InlineData("verify", "==", "A", "id", "raw")]
+    [InlineData("verify", "!=", "A", "id", "Raw()")]
+    [InlineData("verify", "!=", "A", "id", "box.Value")]
+    [InlineData("verify", "==", "String", "raw", "id")]
     public void BoundAliasBaseClaimRows_MatchTheirWhereTwins(
         string claim, string op, string resultType, string result, string comparand)
     {
@@ -495,7 +501,7 @@ public class ScalarEqualityAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, rowHit.Severity);
         Assert.Equal((8, 5), (rowHit.Location.Line, rowHit.Location.Column));
         Assert.Equal(7, whereHit.Location.Line);
-        Assert.Equal(claim == "proof" ? 71 : 76, whereHit.Location.Column);
+        Assert.Equal(72, whereHit.Location.Column);
     }
 
     [Fact]

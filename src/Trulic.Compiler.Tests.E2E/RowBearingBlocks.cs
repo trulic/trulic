@@ -28,6 +28,13 @@ internal static class RowBearingBlocks
     internal static IReadOnlySet<TokenKind> TokenKinds { get; } =
         Keywords.Select(k => Token.Keywords[k]).ToHashSet();
 
+    /// <summary>
+    /// The keyword that OPENS a block of the kind <paramref name="keyword"/>
+    /// names. A <c>forall</c> block is a <c>verify</c> block with <c>forall</c>
+    /// after its label (#922); every other kind opens with its own keyword.
+    /// </summary>
+    internal static string Opening(string keyword) => keyword == "forall" ? "verify" : keyword;
+
     private static string[] Derive()
     {
         var fn = typeof(FunctionDecl);

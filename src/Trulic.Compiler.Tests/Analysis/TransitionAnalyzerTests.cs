@@ -107,13 +107,13 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNotExhaustive);
+        Assert.Empty(diags);
     }
 
     [Theory]
     [InlineData("shape")]
     [InlineData("entity")]
-    public void MissingOutgoingArrows_DoNotWarnWithoutTerminalSyntax(string declarationKind)
+    public void StateWithoutOutgoingArrows_IsTerminal_NoDiagnostic(string declarationKind)
     {
         var module = TrulicParser.Parse($$"""
             module Test.Trans
@@ -161,7 +161,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNotExhaustive);
+        Assert.Empty(diags);
     }
 
     // =========================================================================

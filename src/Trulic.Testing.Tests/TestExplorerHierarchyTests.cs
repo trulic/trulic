@@ -68,7 +68,7 @@ public class TestExplorerHierarchyTests
 
         Assert.Equal("Fixture.Alpha", identifier.Namespace);
         Assert.Equal("Compute", identifier.TypeName);
-        Assert.Equal(ManifestFixture.ProofName, identifier.MethodName);
+        Assert.Equal(ManifestFixture.FirstClaimName, identifier.MethodName);
     }
 
     [Fact]
@@ -209,6 +209,6 @@ public class TestExplorerHierarchyTests
             context => context.Pass(), targetFunction);
 
     private static ClaimDescriptor Descriptor() => new(
-        ManifestFixture.ProofName, ManifestFixture.SourceFile, 36, 3,
-        "Never overflows", ClaimKind.Proof, ManifestFixture.Alpha);
+        ManifestFixture.FirstClaimName, ManifestFixture.SourceFile, 36, 3,
+        "Never overflows", ClaimKind.Forall, ManifestFixture.Alpha);
 }

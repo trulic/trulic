@@ -22,7 +22,7 @@ pure Rate(s: Loose, n: Integer): Integer
   verify "idle" {
     (Loose.Idle, 1) == 0
   }
-  proof "rate is at or above zero" forall (s: Signal, n) {
+  verify "rate is at or above zero" forall (s: Signal, n) {
     (Loose.Idle, n) >= match s {
       Ready(4 / 2) => n
       _ => 0

@@ -20,7 +20,7 @@ Codes are grouped by category into numeric ranges:
 | `0xxx`        | Tool-internal  | Generated-code compile failures — the C# the compiler emitted did not compile; a compiler defect surfaced to the user, not a domain error. Routed as tool-internal by the LSP alongside `8xxx`. |
 | `1xxx`        | Syntax         | Lexer, parser, structural token-stream errors |
 | `2xxx`        | Semantic       | Name resolution, type checking, analysis (incl. transitions, decision tables, units, entity identity) |
-| `3xxx`        | Contract       | Verification obligations — `verify` coverage, `proof` discharge outcomes, `conjecture` domain refusals |
+| `3xxx`        | Contract       | Verification obligations — `verify` coverage, `verify … forall` outcomes (Z3 refusals, sampled claims, sampler refusals) |
 | `4xxx`        | Config         | `trulic.json` parse and validation errors |
 | `5xxx`        | Refactoring    | LSP refactoring refusals — rename / move / extract operations the engine declines to apply (never partial-applied) |
 | `6xxx`        | Refactoring suggestions | Advisory lints that point existing code at a cleaner declarative form (e.g. `if`-reject → `check` precondition, #209). Never gate the build; default severity at most `warning`, all overridable via `trulic.json`. |

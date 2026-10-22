@@ -258,6 +258,14 @@ public class ExpressionKindTypingConvergenceTests
                 BindingNote: "the wrapper the parser puts around an arm BODY, so its binding form is a "
                     + "nested match whose arm destructures — the same probe as MatchExpr, because it "
                     + "is the same position"),
+            ["RoundedExpr"] = new("typed",
+                "a rounded term is the type the host gives it (#749), a Decimal here, so the "
+                + "Boolean literal patterns over it are refused before the emit; while the kind "
+                + "declined, the host refused the emitted switch (CS0029, as #642)",
+                Subject("d: Decimal", "1.0", "0.0", "(d / 2 rounded HalfUp to 2)"),
+                "rejected TRULIC2101",
+                Binding: null,
+                BindingNote: "an operator application with two operand positions, as BinaryExpr — no binder among them"),
 
             // ---- declined ---------------------------------------------------
             ["SomeExpr"] = new("declined",
@@ -277,14 +285,6 @@ public class ExpressionKindTypingConvergenceTests
                 "invariant-violation CS8716",
                 Binding: null,
                 BindingNote: "a nullary literal: no sub-expression, and therefore no binder position"),
-            ["RoundedDivisionExpr"] = new("declined",
-                "a Decimal result. No pair of literal patterns exhausts a C# decimal, so an "
-                + "undetermined rounded division cannot reach the appended fallback; its probe "
-                + "fails as #642 does",
-                Subject("d: Decimal", "1.0", "0.0", "(d / 2 rounded HalfUp to 2)"),
-                "invariant-violation CS0029",
-                Binding: null,
-                BindingNote: "an operator application with two operand positions, as BinaryExpr — no binder among them"),
             ["LambdaExpr"] = new("declined",
                 "a lambda is an argument to an intrinsic, never an expression the grammar admits "
                 + "in a typed position of its own — the probe does not parse",

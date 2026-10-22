@@ -364,8 +364,8 @@ internal static class RejectionProducibility
                 case IndexExpr ix:
                     Walk(ix.Collection, guards); Walk(ix.Index, guards);
                     break;
-                case RoundedDivisionExpr rd:
-                    Walk(rd.Left, guards); Walk(rd.Right, guards);
+                case RoundedExpr rounded:
+                    Walk(rounded.Operand, guards);
                     break;
                 case MatchExpr me:
                     // A construction inside a match arm carries a pattern-match

@@ -1,7 +1,7 @@
-module Test.Proofs
+module Test.Forall
 
 pure Identity(n: Integer): Integer
-  proof "missing-forall" {
+  proof "identity" forall (n) {
     (n) == n
   }
 { return n; }

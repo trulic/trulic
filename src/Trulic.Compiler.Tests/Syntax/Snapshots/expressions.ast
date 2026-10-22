@@ -1,7 +1,7 @@
-ModuleDecl @1:1-70:3
+ModuleDecl @1:1-75:3
   Name: "Test.Expressions"
   Imports: []
-  Declarations: [8]
+  Declarations: [9]
     [0] UnionDecl @7:1-11:2
       Name: "Color"
       TypeParams: []
@@ -165,8 +165,7 @@ ModuleDecl @1:1-70:3
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [3] FunctionDecl @27:1-34:2
@@ -294,8 +293,7 @@ ModuleDecl @1:1-70:3
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [4] FunctionDecl @36:1-44:2
@@ -359,8 +357,7 @@ ModuleDecl @1:1-70:3
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [5] FunctionDecl @46:1-51:2
@@ -431,8 +428,7 @@ ModuleDecl @1:1-70:3
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [6] FunctionDecl @53:1-66:2
@@ -547,8 +543,7 @@ ModuleDecl @1:1-70:3
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [7] FunctionDecl @68:1-70:2
@@ -577,19 +572,78 @@ ModuleDecl @1:1-70:3
       Body: Block @68:63-70:2
         Statements: [1]
           [0] ReturnStatement @69:3-69:43
-            Value: RoundedDivisionExpr @69:10-69:43
-              Left: IdentifierExpr @69:10-69:15
-                Name: "total"
-              Right: IdentifierExpr @69:18-69:23
-                Name: "count"
+            Value: RoundedExpr @69:10-69:43
+              Operand: BinaryExpr @69:10-69:23
+                Left: IdentifierExpr @69:10-69:15
+                  Name: "total"
+                Operator: "/"
+                Right: IdentifierExpr @69:18-69:23
+                  Name: "count"
               RoundingMode: "HalfUp"
               DecimalPlaces: 2
               Increment: <null>
         TrailingExpr: <null>
       Doc: <null>
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
+      ReturnTags: []
+      IsPublic: true
+    [8] FunctionDecl @72:1-75:2
+      Kind: Pure
+      Name: "Rounded"
+      Params: [2]
+        [0] ParamDecl @72:14-72:28
+          Name: "share"
+          Type: TypeRef @72:21-72:28
+            Name: "Decimal"
+            TypeArgs: []
+          Tags: []
+        [1] ParamDecl @72:30-72:44
+          Name: "price"
+          Type: TypeRef @72:37-72:44
+            Name: "Decimal"
+            TypeArgs: []
+          Tags: []
+      ReturnType: TypeRef @72:47-72:54
+        Name: "Decimal"
+        TypeArgs: []
+      Rejects: <null>
+      Capabilities: []
+      Checks: []
+      VerifyBlocks: []
+      Body: Block @72:55-75:2
+        Statements: [2]
+          [0] LetStatement @73:3-73:52
+            Name: "percent"
+            TypeAnnotation: <null>
+            Value: RoundedExpr @73:17-73:52
+              Operand: BinaryExpr @73:17-73:30
+                Left: IdentifierExpr @73:17-73:22
+                  Name: "share"
+                Operator: "*"
+                Right: LiteralExpr @73:25-73:30
+                  Kind: Decimal
+                  RawValue: "100.0"
+              RoundingMode: "HalfEven"
+              DecimalPlaces: 1
+              Increment: <null>
+          [1] ReturnStatement @74:3-74:50
+            Value: RoundedExpr @74:10-74:50
+              Operand: BinaryExpr @74:11-74:26
+                Left: IdentifierExpr @74:11-74:18
+                  Name: "percent"
+                Operator: "+"
+                Right: IdentifierExpr @74:21-74:26
+                  Name: "price"
+              RoundingMode: "HalfUp"
+              DecimalPlaces: 0
+              Increment: LiteralExpr @74:46-74:50
+                Kind: Decimal
+                RawValue: "0.05"
+        TrailingExpr: <null>
+      Doc: <null>
+      Fulfills: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
   Rationale: <null>

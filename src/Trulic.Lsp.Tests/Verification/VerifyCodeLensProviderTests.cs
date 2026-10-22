@@ -113,7 +113,7 @@ public class VerifyCodeLensProviderTests
     }
 
     [Fact]
-    public void GetCodeLenses_VerifiedWithRefusedProof_RendersMixed()
+    public void GetCodeLenses_VerifiedWithRefusedClaim_RendersMixed()
     {
         var module = Parse("""
             module CL.Mixed
@@ -122,7 +122,7 @@ public class VerifyCodeLensProviderTests
               verify "F basic" {
                 (2) == 4
               }
-              proof "F doubles" forall (n) {
+              verify "F doubles" forall (n) {
                 (n) == n * 2
               }
             {
@@ -133,10 +133,41 @@ public class VerifyCodeLensProviderTests
         store.Update(new VerificationResult(
             "F_F_basic", "src.trulic", 4, 3, VerificationState.Verified));
         store.Update(new VerificationResult(
-            "proof_F_F_doubles", "src.trulic", 7, 3, VerificationState.Refused));
+            "forall_F_F_doubles", "src.trulic", 7, 3, VerificationState.Refused));
 
         var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
         Assert.Equal("verified · 1 refused", lens.Title);
+    }
+
+    /// <summary>
+    /// A forall claim Z3 refused and the sampler held (#922) is Verified but
+    /// not proven, so the lens counts it apart from a proven claim.
+    /// </summary>
+    [Fact]
+    public void GetCodeLenses_VerifiedWithSampledClaim_SaysHowManyWereSampled()
+    {
+        var module = Parse("""
+            module CL.Sampled
+
+            pure F(n: Integer): Integer
+              verify "F basic" {
+                (2) == 4
+              }
+              verify "F doubles" forall (n) {
+                (n) == n * 2
+              }
+            {
+              return n * 2;
+            }
+            """);
+        var store = new VerificationStateStore();
+        store.Update(new VerificationResult(
+            "F_F_basic", "src.trulic", 4, 3, VerificationState.Verified));
+        store.Update(new VerificationResult(
+            "forall_F_F_doubles", "src.trulic", 7, 3, VerificationState.Verified, SampledCases: 200));
+
+        var lens = Assert.Single(VerifyCodeLensProvider.GetCodeLenses(module, "src.trulic", store));
+        Assert.Equal("verified · 1 sampled", lens.Title);
     }
 
     [Fact]

@@ -290,17 +290,46 @@ public static partial class ExpressionEmitter
     public static void ResetBindingCounter() => _bindingIdCounter = 0;
 
     /// <summary>
-    /// The C# integer type a `rounded ... to 0` whole-number result must cast
-    /// to, taken from the enclosing function's (success) return type (#359).
-    /// When the return type is not an integer this is <see langword="null"/>
-    /// and the cast defaults to the 64-bit <c>Integer</c> type. Thread-static
-    /// for the same reason as the tracking flags above.
+    /// The C# integer type a whole rounded result casts to when it is one of
+    /// <see cref="_integerResultTerms"/>: the width of the <c>Int32</c> or
+    /// <c>Integer</c> slot that <see cref="_integerResultValue"/> fills (#359,
+    /// #749). Every other whole rounded result is the binder's <c>Integer</c>,
+    /// so a list, an option or a callback built from one holds a
+    /// <c>long</c> whatever the function returns. Thread-static for the same
+    /// reason as the tracking flags above.
     /// </summary>
     [System.ThreadStatic]
     private static string? _integerResultType;
 
-    /// <summary>Sets the integer C# type for `to 0` rounded-division results.</summary>
-    public static void SetIntegerResultType(string? csType) => _integerResultType = csType;
+    /// <summary>The value whose slot sets <see cref="_integerResultType"/>.</summary>
+    [System.ThreadStatic]
+    private static AstNode? _integerResultValue;
+
+    /// <summary>The rounded terms whose result is the result of
+    /// <see cref="_integerResultValue"/> (<c>Rounding.ResultTerms</c>).</summary>
+    [System.ThreadStatic]
+    private static List<RoundedExpr>? _integerResultTerms;
+
+    /// <summary>
+    /// Emits <paramref name="value"/> with each whole rounded term of its
+    /// result cast to <paramref name="width"/>, the width of the slot the
+    /// value fills.
+    /// </summary>
+    private static string EmitAtIntegerWidth(string width, AstNode value, Func<string> emit)
+    {
+        var (savedType, savedValue, savedTerms) = (_integerResultType, _integerResultValue, _integerResultTerms);
+        _integerResultType = width;
+        _integerResultValue = value;
+        _integerResultTerms = [.. Analysis.Rounding.ResultTerms(value)];
+        try
+        {
+            return emit();
+        }
+        finally
+        {
+            (_integerResultType, _integerResultValue, _integerResultTerms) = (savedType, savedValue, savedTerms);
+        }
+    }
 
     private static int NextBindingId() => _bindingIdCounter++;
 
@@ -1978,6 +2007,16 @@ public static partial class ExpressionEmitter
         {
             return int32Minimum;
         }
+        // A whole rounded result takes the width of the slot it fills (#359,
+        // #749): an `Int32` return, argument or annotated `let` needs `(int)`,
+        // through the value's arithmetic and branch results.
+        if (targetType is { TypeArgs.Count: 0 }
+            && !ReferenceEquals(value, _integerResultValue)
+            && CommonEmitter.MapType(targetType.Name) is ("int" or "long") and var slotWidth
+            && Analysis.Rounding.InAnyResult(value))
+        {
+            return EmitAtIntegerWidth(slotWidth, value, () => EmitCoercedCore(value, targetType, typeUntypedNone));
+        }
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
         if (ConstantArithmeticAt(value, targetType) is { } arithmetic)
@@ -2224,7 +2263,7 @@ public static partial class ExpressionEmitter
         LiteralExpr or IdentifierExpr or QualifiedIdentifierExpr or BinaryExpr
             or UnaryExpr or CallExpr or MemberAccessExpr or IndexExpr or WithExpr
             or MatchExpr or TableExpr or ConstructExpr or SomeExpr or NoneExpr
-            or IfExpr or ListExpr or RoundedDivisionExpr or FieldAssignment
+            or IfExpr or ListExpr or RoundedExpr or FieldAssignment
             or LambdaExpr => true,
         ExprStatement es => CanEmit(es.Expression),
         _ => false,
@@ -2310,7 +2349,7 @@ public static partial class ExpressionEmitter
         NoneExpr => "default",
         IfExpr ife => EmitIfExpr(ife),
         ListExpr list => EmitList(list),
-        RoundedDivisionExpr rd => EmitRoundedDivision(rd),
+        RoundedExpr rounded => EmitRounded(rounded),
         FieldAssignment fa => EmitFieldAssignment(fa),
         LambdaExpr lambda => $"{CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter)} => {Emit(lambda.Body)}",
         // The match-arm parser fallbacks (StatementParser.Statement.Try())
@@ -2499,19 +2538,10 @@ public static partial class ExpressionEmitter
                     else
                         _knownConstantLets.Remove(let.Name);
                     // An annotated let is a typed context: coerce the value like
-                    // a return value (#502), and let `rounded … to 0` target the
-                    // annotated integer width rather than the function's (#359).
-                    var savedIntType = _integerResultType;
-                    if (letType is "int" or "long")
-                        _integerResultType = letType;
-                    try
-                    {
-                        sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
-                    }
-                    finally
-                    {
-                        _integerResultType = savedIntType;
-                    }
+                    // a return value (#502), so a whole rounded result takes the
+                    // annotated width (#359). An unannotated one is the binder's
+                    // `Integer` (#749, `ExpressionTypes.HostArithmeticType`).
+                    sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
                 }
                 // #344: capture the binding's value for the failure trace.
                 // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
@@ -4084,10 +4114,12 @@ public static partial class ExpressionEmitter
     /// <c>fold</c> seeds with a value of that type (#784), and a <c>map</c>
     /// callback that gives a whole-number constant gives one of its element
     /// (#1075). <see cref="FoldSeedWidth"/> is the C# width of an untargeted
-    /// fold's integer-literal seed (#1083).
+    /// fold's integer-literal seed (#1083). <see cref="StepWidth"/> is the
+    /// integer width a <c>fold</c> or a <c>reduce</c> accumulates at, which a
+    /// whole rounded result of its step takes (#749).
     /// </summary>
     private readonly record struct IntrinsicCallSlots(
-        string? FoldSeedWidth, Analysis.BoundType? ResultSlot);
+        string? FoldSeedWidth, Analysis.BoundType? ResultSlot, string? StepWidth = null);
 
     private static string EmitCall(CallExpr call, IntrinsicCallSlots slots = default)
     {
@@ -4128,7 +4160,9 @@ public static partial class ExpressionEmitter
         if (IntrinsicOperationOf(call) is { } operation
             && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
         {
-            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments, slots);
+            return EmitIntrinsicOperation(
+                operation, intrinsicReceiver, call.Arguments,
+                slots with { StepWidth = StepWidthOf(call, operation.Name, slots) });
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,
@@ -4528,6 +4562,23 @@ public static partial class ExpressionEmitter
             ? FoldWidth(accumulator.Name)
             : null;
 
+    /// <summary>
+    /// The integer width a <c>fold</c> or a <c>reduce</c> accumulates at: the
+    /// width its integer-literal seed takes, else the binder's type of the
+    /// call, which is the seed's or the element's type. Null for any other
+    /// call, or an accumulator of another type.
+    /// </summary>
+    private static string? StepWidthOf(CallExpr call, string operationName, IntrinsicCallSlots slots) =>
+        Analysis.IntrinsicCallSignatures.CollectionOperation(operationName)?.ResultKind
+            is Analysis.CollectionResultKind.FoldSeed or Analysis.CollectionResultKind.ReduceElement
+        && (call.Arguments is [var seed, _] && IsIntegerLiteralShaped(seed)
+            ? slots.FoldSeedWidth
+            : SourceTypeOf(call)?.Identity is Analysis.BoundTypeIdentity.BuiltIn accumulator
+                ? FoldWidth(accumulator.Name)
+                : null) is ("int" or "long") and var width
+            ? width
+            : null;
+
     /// <summary>The C# width a fold accumulates at for a built-in numeric
     /// scalar, or null for any other type. The same set as the targeted width
     /// in <see cref="EmitCoerced"/>.</summary>
@@ -4683,7 +4734,7 @@ public static partial class ExpressionEmitter
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
-                ? EmitUncurriedBinaryLambda(lam, noneSeedSlot)
+                ? EmitUncurriedBinaryLambda(lam, noneSeedSlot, slots.StepWidth)
                 : i == 0 && noneSeedSlot is not null
                     ? TypedNone(arguments[0], CommonEmitter.ResolveBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
@@ -4727,7 +4778,8 @@ public static partial class ExpressionEmitter
                         ? EmitAliasedContainer(call, slot) ?? EmitCall(call, new IntrinsicCallSlots(null, slot))
                         : null;
 
-    private static string EmitUncurriedBinaryLambda(LambdaExpr lambda, Analysis.BoundType? bodySlot = null)
+    private static string EmitUncurriedBinaryLambda(
+        LambdaExpr lambda, Analysis.BoundType? bodySlot = null, string? stepWidth = null)
     {
         if (lambda.Body is not LambdaExpr inner)
             return Emit(lambda);
@@ -4741,7 +4793,10 @@ public static partial class ExpressionEmitter
         // as discards and the body's `_` would not resolve.
         if (outerParam == innerParam)
             outerParam = "@__trulic_unused";
-        var body = bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
+        string EmitBody() => bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
+        // The step's result is the accumulator, so a whole rounded result of
+        // it takes the accumulator's width (#749).
+        var body = stepWidth is null ? EmitBody() : EmitAtIntegerWidth(stepWidth, inner.Body, EmitBody);
         return $"({outerParam}, {innerParam}) => {body}";
     }
 
@@ -4852,7 +4907,7 @@ public static partial class ExpressionEmitter
     internal static bool ReceiverStaysBare(AstNode receiver) => receiver is
         IdentifierExpr or QualifiedIdentifierExpr or MemberAccessExpr or CallExpr
         or IndexExpr or LiteralExpr or ConstructExpr or WithExpr or ListExpr
-        or SomeExpr or NoneExpr or RoundedDivisionExpr;
+        or SomeExpr or NoneExpr or RoundedExpr;
 
     private static string EmitWith(WithExpr with)
     {
@@ -5292,9 +5347,25 @@ public static partial class ExpressionEmitter
         // (#1216).
         if (_typeAnalysis is not { } analysis || branching is not (IfExpr or MatchExpr or TableExpr))
             return null;
-        var join = Analysis.BranchResultAgreement.JoinOf(branching, SourceTypeOf, analysis);
+        var join = Analysis.BranchResultAgreement.JoinOf(branching, BranchResultType, analysis);
         return join is { Agrees: true, Unknown: false } ? join.Type : null;
     }
+
+    /// <summary>
+    /// A branch result's type for <see cref="UntargetedJoinOf"/>: its binder
+    /// type, or the built-in the host gives a result whose arithmetic holds a
+    /// <c>/</c> or a <c>rounded</c> term, which the binder does not type where
+    /// it stands (<see cref="Analysis.Binding.ExpressionTypes.HostArithmeticType"/>,
+    /// #749). Without it an alias beside a whole rounded result has no join,
+    /// and the host refuses <c>Count</c> beside <c>long</c> (CS0172).
+    /// </summary>
+    private static Analysis.BoundType? BranchResultType(AstNode result) =>
+        SourceTypeOf(result)
+        ?? (_typeAnalysis is { } analysis
+            && Analysis.Binding.ExpressionTypes.HoldsDivisionOrRounding(result)
+            && Analysis.Binding.ExpressionTypes.HostArithmeticType(result, EmittedBaseName) is { } builtIn
+                ? analysis.BuiltInType(builtIn, result.Location)
+                : null);
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>
     private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
@@ -5854,37 +5925,49 @@ public static partial class ExpressionEmitter
         _ => throw new InvalidOperationException($"Unknown rounding mode '{mode}'."),
     };
 
-    private static string EmitRoundedDivision(RoundedDivisionExpr rd)
+    private static string EmitRounded(RoundedExpr rounded)
     {
-        var left = Emit(rd.Left);
-        var right = Emit(rd.Right);
-        var mode = MapRoundingMode(rd.RoundingMode);
+        var mode = MapRoundingMode(rounded.RoundingMode);
 
-        // Trulic `/` is real division, so divide in decimal regardless of the
-        // operand types (mirrors EmitBinary's `/` handling), then round through
-        // the single runtime implementation so every mode behaves identically
-        // to its documented semantics.
-        var quotient = $"(decimal)({left}) / ({right})";
+        // Round in decimal through the single runtime implementation, so every
+        // mode behaves identically to its documented semantics. A `/` operand
+        // already divides in decimal (EmitBinary).
+        var value = rounded.Operand is BinaryExpr { Operator: "/" }
+            ? Emit(rounded.Operand)
+            : $"(decimal)({Emit(rounded.Operand)})";
+        var result = rounded.Increment is not null
+            ? $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({value}, {Emit(rounded.Increment)}, {mode})"
+            : $"{EmittedTypeNames.TrulicMath}.Round({value}, {rounded.DecimalPlaces}, {mode})";
 
-        // `by <increment>` snaps to the nearest multiple and is always a
-        // Decimal (a point on the increment grid), so no integer cast applies.
-        if (rd.Increment is not null)
-            return $"{EmittedTypeNames.TrulicMath}.RoundToIncrement({quotient}, {Emit(rd.Increment)}, {mode})";
-
-        var rounded = $"{EmittedTypeNames.TrulicMath}.Round({quotient}, {rd.DecimalPlaces}, {mode})";
-
-        // For the `to <places>` form the scale decides the result type: `to 0`
-        // yields a whole number (usable where an Integer is expected, e.g. a
-        // page count), `to N` a Decimal at N places. The cast targets the
-        // enclosing function's integer return width (#359) so an `Int32` result
-        // context gets `(int)` rather than a hard-coded `(long)`; it defaults to
-        // the 64-bit `Integer` type otherwise. The decimal -> integer cast is
+        // A whole-number result (`to 0`, or a whole increment over a whole
+        // number) is usable where an Integer is expected, such as a page
+        // count. The cast targets the width of the slot whose result it is
+        // (#359, EmitAtIntegerWidth) so an `Int32` slot gets `(int)`; it is the
+        // 64-bit `Integer` type otherwise. The decimal -> integer cast is
         // checked by the runtime, so an out-of-range result throws rather than
         // wrapping.
-        return rd.DecimalPlaces == 0
-            ? $"({_integerResultType ?? CommonEmitter.MapType("Integer")}){rounded}"
-            : rounded;
+        // An operand nothing types emits as a decimal, and the checker refuses
+        // it at an integer slot for that reason (TRULIC2115).
+        var width = _integerResultTerms?.Any(term => ReferenceEquals(term, rounded)) == true
+            ? _integerResultType
+            : null;
+        return Analysis.Rounding.ResultIsWhole(rounded, EmittedBaseName) == true
+            ? $"({width ?? CommonEmitter.MapType("Integer")}){result}"
+            : result;
     }
+
+    /// <summary>
+    /// A value's built-in base name, read from the binder's emission types.
+    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>,
+    /// and a branch result that holds one (<see cref="BranchResultType"/>).
+    /// </summary>
+    private static string? EmittedBaseName(AstNode node) =>
+        _expressionTypes is { } types
+        && types.TryGetValue(
+            new Analysis.Binding.ExpressionTypes.ExpressionSite(node.Location, node.End), out var type)
+        && _typeAnalysis?.ResolveBaseType(type)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var name } }
+            ? name
+            : null;
 
     private static string EmitFieldAssignment(FieldAssignment fa)
     {

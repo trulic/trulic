@@ -50,7 +50,7 @@ public class DurationProofDischargeTests : IDisposable
           verify "180 days of idleness" {
             ("2026-02-02T00:00:00Z", "2026-08-01T00:00:00Z") == "180.00:00:00"
           }
-          proof "an ordered pair never gives a negative window" forall (since, now) where since <= now {
+          verify "an ordered pair never gives a negative window" forall (since, now) where since <= now {
             (since, now) >= now - now
           }
         {
@@ -61,7 +61,7 @@ public class DurationProofDischargeTests : IDisposable
           verify "the civil day in Stockholm" {
             (Instant("2026-02-11T23:30:17Z"), Zone.Of("Europe/Stockholm")) == "2026-02-12"
           }
-          proof "one instant and one zone give one civil day" forall (at, zone) {
+          verify "one instant and one zone give one civil day" forall (at, zone) {
             (at, zone) == at.in(zone).Date
           }
         {
@@ -130,7 +130,7 @@ public class DurationProofDischargeTests : IDisposable
 
             pure YearOf(d: Date): Integer
               verify "the year" { ("2026-02-12") == 2026 }
-              proof "a year is positive" forall (d) {
+              verify "a year is positive" forall (d) {
                 (d) >= 1
               }
             {
@@ -165,7 +165,7 @@ public class DurationProofDischargeTests : IDisposable
               verify "180 days before the reference instant" {
                 ("2026-08-01T00:00:00Z", "180.00:00:00", "2000-01-01T00:00:00Z") == "2026-02-02T00:00:00Z"
               }
-              proof "the cutoff is never after the reference instant" forall (now, inactivity, floor)
+              verify "the cutoff is never after the reference instant" forall (now, inactivity, floor)
                   where ((inactivity >= "PT0S") && ((floor <= now) && (inactivity <= (now - floor)))) {
                 (now, inactivity, floor) <= now
               }

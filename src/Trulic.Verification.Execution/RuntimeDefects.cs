@@ -25,14 +25,14 @@ public enum DefectKind
 /// LANGUAGE, and every tier that observes a raised exception asks the same
 /// question of it.
 /// <para>
-/// Two tiers read it today. The conjecture sampler's interpreter raises its own
+/// Two tiers read it today. The sampler's interpreter raises its own
 /// signal at each site it owns and asks <see cref="KindOf"/> only for what it
 /// did not raise; the proof tier asks no exception at all and takes the NAME its
 /// refusal prints from <see cref="Label"/>, so one rename reaches both.
 /// A <c>verify</c> ROW does not, and cannot from here — the emitted
 /// delegate catches first and hands the executor a STRING, so the exception the
 /// classification needs is gone before this project sees it. A row therefore
-/// reports <c>unverified</c> carrying the host message where a conjecture
+/// reports <c>unverified</c> carrying the host message where a sampled claim
 /// reports <c>failed</c> naming the defect. That divergence is pinned in
 /// <c>DecimalContractPinTests</c> and belongs to #941, which owns one answer
 /// for a defect inside a row across all three surfaces; closing it moves the

@@ -825,9 +825,8 @@ public static class TaintAnalyzer
                 break;
             }
 
-            case RoundedDivisionExpr div:
-                WalkExpression(div.Left, func, ctx, locals, declaredReturnTags, diagnostics);
-                WalkExpression(div.Right, func, ctx, locals, declaredReturnTags, diagnostics);
+            case RoundedExpr rounded:
+                WalkExpression(rounded.Operand, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             default:
@@ -1562,9 +1561,8 @@ public static class TaintAnalyzer
                 break;
             }
 
-            case RoundedDivisionExpr div:
-                tags.UnionWith(InferExpressionTags(div.Left, func, ctx, locals));
-                tags.UnionWith(InferExpressionTags(div.Right, func, ctx, locals));
+            case RoundedExpr rounded:
+                tags.UnionWith(InferExpressionTags(rounded.Operand, func, ctx, locals));
                 break;
 
             case ConstructExpr construct:

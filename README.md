@@ -74,7 +74,7 @@ pure AmountDue(order: Order, discount: Decimal): Money
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
   }
-  proof "no discount leaves the total unchanged" forall (order) {
+  verify "no discount leaves the total unchanged" forall (order) {
     (order, 0.0) == order.Total
   }
 {
@@ -93,7 +93,7 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `proof` on `AmountDue` is not run: the SMT solver discharges it for every `Order`, where the two rows above it check two. When to reach for `proof`, or its sampled sibling `conjecture`, is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-proof-and-conjecture).
+Every block runs. `trulic compile verify` executes each `verify` row, and the build fails when a public function lacks the verifications its contract requires. The `transitions` block is the only place that may change `Status`, and the `forbidden` path is checked against every route through the graph. `IsOverdue` never reads the system clock: the host supplies `Moment`, and each verify row supplies its own. The `verify … forall` claim on `AmountDue` is not run: the SMT solver proves it for every `Order`, where the two rows above it check two. When Z3 refuses a claim, the sampler answers it and the badge reads `sampled(N)`, never `proven`; when to reach for `forall` is in the [usage guide](docs/usage-guide.md#7a-beyond-verify-verify--forall).
 
 The module is [`examples/Orders.trulic`](examples/Orders.trulic), quoted here verbatim, and `ReadmeExampleTests` holds the two equal. The documentation Trulic renders from it is [`docs/generated/examples/Commerce.Orders.md`](docs/generated/examples/Commerce.Orders.md), with the state diagram in [`Commerce.Orders.Order.mmd`](docs/generated/examples/Commerce.Orders.Order.mmd). The same test compiles and runs the host program below and compares its output with the lines quoted under it.
 
@@ -141,8 +141,9 @@ True
 `dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
 
 ```csharp
-public readonly record struct Money(decimal Value)      // implicit from decimal; Create() runs the check
+public readonly record struct Money                     // implicit from decimal; each construction but default runs the check
 {
+    public Money(decimal Value);
     public static Money Create(decimal value);
 }
 
@@ -231,7 +232,7 @@ Manual and local Stryker measurements are separate from the per-change gates. Th
 
 - Every function terminates. Recursion is rejected.
 - Every function is deterministic. Time and identity arrive only as declared capabilities, never ambiently.
-- A value that exists is valid.
+- A value that exists is valid. The one exception is a host `default(T)` of a constrained alias, which runs no check ([§3.3](docs/language-reference.md#33-constrained-aliases-validated-types)).
 - A value never changes after it exists. What crosses the host boundary, in either direction, is copied or read-only.
 - A function exits only through the rejections it declares.
 - A forbidden transition is unreachable, directly and transitively.

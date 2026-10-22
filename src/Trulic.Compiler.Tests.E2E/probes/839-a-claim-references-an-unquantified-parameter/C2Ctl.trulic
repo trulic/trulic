@@ -11,7 +11,7 @@ pure Rate(s: Signal, n: Integer): Integer
   verify "idle" {
     (Signal.Idle, 1) == 0
   }
-  proof "rate is at or above zero" forall (s, n) {
+  verify "rate is at or above zero" forall (s, n) {
     (Signal.Idle, n) >= match s {
       Ready(4 / 2) => n
       _ => 0

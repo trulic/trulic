@@ -244,8 +244,8 @@ public record FunctionDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
-    public IReadOnlyList<ProofBlock> ProofBlocks { get; init; } = Array.Empty<ProofBlock>();
-    public IReadOnlyList<ConjectureBlock> ConjectureBlocks { get; init; } = Array.Empty<ConjectureBlock>();
+    /// <summary>The <c>verify … forall</c> blocks, which <see cref="VerifyBlocks"/> does not hold.</summary>
+    public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = Array.Empty<ForallBlock>();
 
     internal SourceLocation? RejectsClauseLocation { get; init; }
     internal SourceLocation? CapabilitiesClauseLocation { get; init; }
@@ -385,19 +385,18 @@ public record VerifyAssertion(
     /// <c>it(args)</c> keyword rather than the terse parenthesized sugar
     /// <c>(args)</c> (ADR-0012). Both desugar to the same <see cref="Inputs"/>;
     /// the flag lets the formatter render the row back in the form the author
-    /// chose. Only meaningful for function / proof / conjecture rows (transition
+    /// chose. Only meaningful for function and forall rows (transition
     /// and projection rows name their subject explicitly).
     /// </summary>
     public bool SubjectExplicit { get; init; }
 }
 
 /// <summary>
-/// The expected outcome of a verify / proof / conjecture assertion.
+/// The expected outcome of a verify assertion, with or without <c>forall</c>.
 /// Exactly one of the optional properties is set depending on the assertion form.
-/// <see cref="ComparisonOp"/> defaults to <c>"=="</c> for verify; proof and
-/// conjecture assertions may set it to <c>"!="</c>, <c>"&lt;"</c>, <c>"&lt;="</c>,
-/// <c>"&gt;"</c>, or <c>"&gt;="</c> and store the right-hand side in
-/// <see cref="EqualityValue"/>.
+/// <see cref="ComparisonOp"/> defaults to <c>"=="</c>; an assertion may set it
+/// to <c>"!="</c>, <c>"&lt;"</c>, <c>"&lt;="</c>, <c>"&gt;"</c>, or
+/// <c>"&gt;="</c> and store the right-hand side in <see cref="EqualityValue"/>.
 /// </summary>
 public record VerifyExpectation(
     AstNode? EqualityValue,
@@ -468,31 +467,15 @@ public record VerifyPatternItem(
 }
 
 // ---------------------------------------------------------------------------
-// Proof / Conjecture (property-based verification, #200)
+// Forall (universal claims, #200)
 // ---------------------------------------------------------------------------
 
 /// <summary>
-/// A universally-quantified assertion the compiler must discharge by exhaustion,
-/// rewriting, interval analysis, or SMT. An undischarged proof is a compile error.
+/// A <c>verify "…" forall (…) [where …] { rows }</c> block on a function: a
+/// universal claim. Z3 proves it when it can; when Z3 refuses, the claim is
+/// sampled instead. <see cref="SourceLocation"/> is the <c>verify</c> keyword.
 /// </summary>
-public record ProofBlock(
-    string Name,
-    IReadOnlyList<ForallBinding> Bindings,
-    AstNode? Where,
-    IReadOnlyList<VerifyAssertion> Assertions,
-    IReadOnlyList<string> Fulfills,
-    SourceLocation Location
-) : AstNode(Location)
-{
-    internal SourceLocation? OpeningBraceLocation { get; init; }
-}
-
-/// <summary>
-/// A universally-quantified claim discharged by randomized sampling within the
-/// bindings' domains. Never labelled "proven"; reports case count, seed, and
-/// any minimal counter-example.
-/// </summary>
-public record ConjectureBlock(
+public record ForallBlock(
     string Name,
     IReadOnlyList<ForallBinding> Bindings,
     AstNode? Where,

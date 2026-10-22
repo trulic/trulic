@@ -24,12 +24,12 @@ pure Interleaved(value: Integer): Integer
 }
 
 pure Claims(value: Integer): Integer
-    // belongs to proof
-    proof "identity proof" forall (value) {  // proof header stays here
+    // belongs to conjecture
+    verify "identity conjecture" forall (value) {  // conjecture header stays here
         (value) == value
     }
-    // belongs to conjecture
-    conjecture "identity conjecture" forall (value) {  // conjecture header stays here
+    // belongs to proof
+    verify "identity proof" forall (value) {  // proof header stays here
         (value) == value
     }
 {

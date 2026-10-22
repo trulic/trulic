@@ -755,8 +755,8 @@ public sealed class BytesReceiverGridTests
                 Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
                     "a `String` cannot fill the `Bytes` slot required here: a `String` is not a "
                     + "`Bytes`, and this language defines no conversion between them.")),
-            ["RoundedDivisionExpr"] = new("not-a-byte-string",
-                "a rounded division answers a `Decimal`, so the receiver is a number. Spelled "
+            ["RoundedExpr"] = new("not-a-byte-string",
+                "a rounded term answers a number, so the receiver is a number. Spelled "
                 + "`a / b rounded HalfUp to n`, as `ExpressionKindTypingConvergenceTests.Kinds` "
                 + "carries it.",
                 """
@@ -767,7 +767,12 @@ public sealed class BytesReceiverGridTests
                 {
                   return (a / 2.0 rounded HalfUp to 2).take(1);
                 }
-                """),
+                """,
+                // The binder types a rounded term where it stands (#749), so
+                // the receiver rule answers for it.
+                Refusal: (DiagnosticCodes.IntrinsicMemberReceiver,
+                    "'take' is not a member of 'Decimal'. 'Decimal' carries no intrinsic member; every "
+                    + "value carries 'text'.")),
             ["MatchExpr"] = new("typed",
                 "a `match` result whose arms all resolve to the same owned `Bytes` type "
                 + "(probes/961-receiver-from-a-match-result); its ARM BINDING is a separate "
@@ -853,7 +858,7 @@ public sealed class BytesReceiverGridTests
     /// </summary>
     private static readonly (string Kind, string Spelling)[] SiblingReceiverSpellings =
     [
-        ("RoundedDivisionExpr", "rounded HalfUp to"),
+        ("RoundedExpr", "rounded HalfUp to"),
         ("MatchExpr", "=> b None =>"),
         ("TableExpr", "(_) => d"),
         ("LambdaExpr", "b => b"),

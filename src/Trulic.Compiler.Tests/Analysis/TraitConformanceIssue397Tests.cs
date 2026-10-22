@@ -386,7 +386,7 @@ public class TraitConformanceIssue397Tests
         Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
-    // Verify/proof/conjecture row equality (VerifyExpectation.ComparisonOp) is
+    // Verify/forall row equality (VerifyExpectation.ComparisonOp) is
     // not a BinaryExpr, so a `== value` row on a trait-returning function escaped
     // the walk and still degraded to interface reference equality. Now flagged at
     // the row when the function's success type is a trait.

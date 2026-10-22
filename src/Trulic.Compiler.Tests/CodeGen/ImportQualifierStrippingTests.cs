@@ -221,14 +221,14 @@ public class ImportQualifierStrippingTests : IDisposable
         {
             "forall binding in a proof block",
             "pure Reach(n: Integer): Integer\n"
-            + "  proof \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
+            + "  verify \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
             + "{\n  return n;\n}\n",
             "Lib", "Probe.Lib"
         },
         {
             "match arm binder in a proof where-filter",
             "pure Reach(n: Integer): Integer\n"
-            + "  proof \"identity\" forall (n) where (match Ev.Tick(1) {\n"
+            + "  verify \"identity\" forall (n) where (match Ev.Tick(1) {\n"
             + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }) == 1 {\n    (n) == n\n  }\n"
             + "{\n  return n;\n}\n",
             "Lib", "Probe.Lib"
@@ -236,7 +236,7 @@ public class ImportQualifierStrippingTests : IDisposable
         {
             "forall binding in a conjecture block",
             "pure Reach(n: Integer): Integer\n"
-            + "  conjecture \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
+            + "  verify \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
             + "{\n  return n;\n}\n",
             "Lib", "Probe.Lib"
         },

@@ -171,12 +171,11 @@ internal static class AstWalk
             // node, not the parser's current restriction on it, and the two
             // rewriting walkers (SelfFieldNormalizer, MatchBindingShadowRenamer)
             // already descend here. Omitting it made this the one edge an
-            // emitter lowers (`ExpressionEmitter.EmitRoundedDivision` calls
-            // `Emit(rd.Increment)`) that no binder walk reached.
-            case RoundedDivisionExpr rd:
-                yield return rd.Left;
-                yield return rd.Right;
-                if (rd.Increment is not null) yield return rd.Increment;
+            // emitter lowers (`ExpressionEmitter.EmitRounded` calls
+            // `Emit(rounded.Increment)`) that no binder walk reached.
+            case RoundedExpr rounded:
+                yield return rounded.Operand;
+                if (rounded.Increment is not null) yield return rounded.Increment;
                 break;
             case WithExpr with:
                 yield return with.Base;
