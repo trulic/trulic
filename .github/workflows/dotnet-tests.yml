@@ -56,8 +56,8 @@ env:
   TRULIC_GRIDS: ${{ github.event_name == 'pull_request' && 'sampled' || 'full' }}
 
 jobs:
-  # Fast suites (unit, LSP, E2E, dogfooded Trulic source coverage, CLI) plus the
-  # build gates. Runs in parallel with `verification` below; both publish their
+  # Fast suites (unit, LSP, E2E, CLI, testing framework). Runs in parallel
+  # with `trulic` and `verification` below; all three publish their
   # cobertura reports as artifacts that the `test` gate job merges. The
   # verification suite — ~80% of the old single job's wall-clock, and entirely
   # SMT/Z3-bound — was pulled into its own sharded job so it no longer sits on
@@ -99,12 +99,6 @@ jobs:
       - name: Build
         run: dotnet build src/Trulic.sln --no-restore -c Release
 
-      - name: Fix and formatting gate
-        # Enforce Trulic's canonical format, and the absence of any pending
-        # automatic fix, on the whole system the root trulic.json holds (#219,
-        # #922). Fix with `dotnet run --project src/Trulic.Cli -- compile fix`.
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
-
       - name: Unit Tests
         run: |
           dotnet-coverage collect -f cobertura -o coverage/unit.xml \
@@ -126,30 +120,6 @@ jobs:
         run: |
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
-
-      - name: Trulic build (whole system)
-        # `trulic compile` over every source the root trulic.json holds
-        # (#922): the examples, the stdlib, the patterns and the toolchain's
-        # own dogfooded policy modules. It runs every claim, renders the docs,
-        # and writes the source-level coverage report (docs/coverage.md) that
-        # is merged into the same gate as the C# suites below. Generated C# is
-        # excluded from IL coverage ([ExcludeFromCodeCoverage]); this report
-        # is the signal that replaces it.
-        #
-        # The build also runs native Trulic mutation analysis (ADR-0019, #82)
-        # against the root mutation-baseline.json: only declarations whose
-        # Logic Hash or rows hash changed since the baseline, or that it does
-        # not name, are mutated, and a variant no verify row distinguishes
-        # fails the build (TRULIC3017). NOT Stryker: mutation.yml is
-        # Stryker.NET over the C# compiler and Runtime sources (#337, #959). A
-        # declaration whose own rows failed is skipped (Q48). A survivor Z3
-        # disproves can never be accepted; one whose equivalence check
-        # refused is accepted only with the Reason written beside it in
-        # mutation-baseline.json, which is where each accepted variant's
-        # argument lives. MutationUnderConstrained.trulic, the failing half of
-        # the worked pair, is excluded from the root system for that reason.
-        run: |
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --report cobertura=coverage/trulic.xml
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
@@ -196,6 +166,92 @@ jobs:
           name: coverage-suites
           path: coverage/*.xml
           retention-days: 1
+
+  # The Trulic gate (#922): the one job that runs the trulic CLI over the whole
+  # system the root trulic.json holds (the examples, the stdlib, the patterns
+  # and the toolchain's own dogfooded policy modules). Three steps, in order:
+  #
+  # 1. `trulic compile fix --check`: the canonical format, and no pending
+  #    automatic fix (#219). Fix with `trulic compile fix`.
+  # 2. A cold `trulic compile`, with no proof cache: every claim runs, the docs
+  #    render into docs/generated, the source-level coverage report is written
+  #    for the `test` gate to merge, and the mutation step runs against the root
+  #    mutation-baseline.json (ADR-0019; not Stryker, which mutation.yml runs
+  #    over the C# sources). A declaration whose Logic Hash or rows hash changed
+  #    is mutated, and a survivor fails the build (TRULIC3017) unless the
+  #    baseline accepts it with a written reason.
+  # 3. `git diff --exit-code docs/generated`: the committed docs are what this
+  #    build rendered. Resolve a failure with `trulic compile` and commit the
+  #    result.
+  #
+  # release.yml runs the same job before it drafts a release, and attaches the
+  # rendered docs page to it.
+  trulic:
+    # Skips drafts; see the `types` note above.
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # MinVer derives the version from git tags; a shallow clone hides
+          # them and produces a warning + a default 0.0.0 version.
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump and coverage directories
+        # The build loads Z3 in process; createdump (enabled via
+        # DOTNET_DbgEnableMiniDump above) needs the directory to exist (#524).
+        run: mkdir -p dumps coverage
+
+      - name: Build the CLI
+        run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj -c Release
+
+      - name: Fix and formatting gate
+        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile fix --check
+
+      - name: Cold build
+        # .trulic/ is gitignored, so a fresh checkout has no proof cache; the
+        # removal states that this build trusts no earlier one.
+        run: |
+          rm -rf .trulic
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --report cobertura=coverage/trulic.xml
+
+      - name: Docs drift
+        # Intent-to-add makes a page the build wrote for the first time show in
+        # the diff, as well as a changed one.
+        run: |
+          git add --intent-to-add -- docs/generated
+          git diff --exit-code -- docs/generated
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-trulic-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-trulic
+          path: coverage/trulic.xml
+          retention-days: 1
+
+      - name: Upload the docs page
+        uses: actions/upload-artifact@v4
+        with:
+          name: trulic-docs
+          path: docs/generated/index.html
+          retention-days: 7
 
   # Exercises Windows ICU exports, output conventions, and filesystem casing.
   windows-collation:
@@ -402,7 +458,7 @@ jobs:
 
   # Merge every suite's cobertura report and enforce the coverage thresholds.
   # This is the job branch protection gates on ("test"): it is green only when
-  # `suites`, every `verification` shard and the `no-solver-probe` gate passed
+  # `suites`, `trulic`, every `verification` shard and the `no-solver-probe` gate passed
   # and the unioned coverage clears the line and branch thresholds. `timezone` is
   # not in `needs`: it runs on main pushes only, where nothing gates on this job.
   test:
@@ -413,7 +469,7 @@ jobs:
     runs-on: ubuntu-latest
     # `workflow-gates` is here so the dependency lives in this file rather than
     # only in branch-protection settings.
-    needs: [suites, verification, windows-collation, no-solver-probe, workflow-gates]
+    needs: [suites, trulic, verification, windows-collation, no-solver-probe, workflow-gates]
 
     steps:
       - name: Every job this one waits on must have succeeded

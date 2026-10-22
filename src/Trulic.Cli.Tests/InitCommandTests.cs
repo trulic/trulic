@@ -92,6 +92,28 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void StarterConfig_IsTheSchemaLinkAlone()
+    {
+        // Every setting keeps its default, so a new project formats with the
+        // default indent and renders the default docs format.
+        RunInit(_dir);
+
+        Assert.Equal(
+            "{\n  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\"\n}\n",
+            ReadFile("trulic.json"));
+    }
+
+    [Fact]
+    public void ANewGitignore_IgnoresTheBuildOutput_TheProofCache_AndTheRenderedDocs()
+    {
+        RunInit(_dir);
+
+        Assert.Equal(
+            "# Build output\nbin/\nobj/\n\n# Trulic proof cache\n.trulic/\n\n# Docs trulic compile renders\ndocs/generated/\n",
+            ReadFile(".gitignore"));
+    }
+
+    [Fact]
     public void StarterConfig_ValidatesAgainstShippedSchema()
     {
         // The config `trulic init` writes references the shipped schema by URL;
@@ -125,8 +147,9 @@ public sealed class InitCommandTests : IDisposable
     public void StarterProject_Builds_WithItsOwnConfig()
     {
         // The acceptance path: the scaffolded project builds green, from the
-        // domain folder up to its root. The starter trulic.json (Spaces2) and
-        // the starter module must agree, or the build warns out of the box.
+        // domain folder up to its root. The starter module must be in the
+        // default format the starter trulic.json leaves in place, or the build
+        // warns out of the box.
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 
@@ -216,7 +239,7 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.DoesNotContain("custom", ReadFile("trulic.json"));
-        Assert.Contains("formatting", ReadFile("trulic.json"));
+        Assert.Contains("\"$schema\"", ReadFile("trulic.json"));
     }
 
     [Fact]
@@ -231,9 +254,7 @@ public sealed class InitCommandTests : IDisposable
         // Pre-existing entries survive; only missing Trulic entries are added,
         // and already-present ones (bin/) are not duplicated.
         Assert.Contains("node_modules/", gitignore);
-        Assert.Contains(".trulic/", gitignore);
-        Assert.Contains("obj/", gitignore);
-        Assert.Equal(1, gitignore.Split('\n').Count(l => l.Trim() == "bin/"));
+        Assert.Equal("node_modules/\nbin/\n\n# Trulic\nobj/\n.trulic/\ndocs/generated/\n", gitignore);
     }
 
     // ---------------------------------------------------------------------

@@ -258,12 +258,18 @@ CI builds the CLI from a checkout of this repository:
 
 - name: Build the system
   run: dotnet run --project trulic/src/Trulic.Cli -c Release --no-build -- compile --report junit=results.xml
-
-- name: Fail when the committed docs drifted
-  run: test -z "$(git status --porcelain -- docs/generated)"
 ```
 
-The build renders `docs/generated` as it verifies, so committing that folder and checking it for changes in CI keeps the docs in step with the source.
+`trulic init` writes no CI workflow, and the `.gitignore` it writes leaves out `docs/generated`: every build renders that folder, so it is output, like `bin/`. A project that commits the folder instead, as this repository does, adds one step after the build that fails when the committed docs differ from what the build rendered:
+
+```yaml
+- name: Fail when the committed docs drifted
+  run: |
+    git add --intent-to-add -- docs/generated
+    git diff --exit-code -- docs/generated
+```
+
+The `trulic.json` that `trulic init` writes holds only the `$schema` link, so every setting has its default: four-space indentation, and Markdown docs.
 
 ### Where `trulic.json` fits
 

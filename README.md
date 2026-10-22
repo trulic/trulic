@@ -227,9 +227,9 @@ Trulic is built with AI coding agents under human direction and review, includin
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - A corpus of captured defect repros (`src/Trulic.Compiler.Tests.E2E/probes/`) whose classification must hold in both directions: a fixed defect fails the gate until its entry is updated, and a regression fails it again.
 - Mutation analysis of the toolchain's own `.trulic` modules, as a step of `trulic compile`.
-- A docs-drift gate that regenerates the committed documentation and fails on any difference.
+- One `trulic` CI job that checks the format, builds the whole system cold, and fails when the committed documentation differs from what the build rendered.
 
-Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed: each verify row shown there ran, its badge is the real outcome ([ADR-0018](docs/adr/0018-bootstrap-via-checked-in-snapshot.md)), and the docs-drift CI job fails a change that does not regenerate it.
+Trulic is also built with Trulic. The toolchain's own decision logic, such as verification outcome folding, diagnostic severity policy, and CLI and language server surface rules, is written in `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server. Their verifications run in CI at full source coverage, and their [rendered documentation](docs/generated/README.md) is committed: each verify row shown there ran, its badge is the real outcome ([ADR-0018](docs/adr/0018-bootstrap-via-checked-in-snapshot.md)), and the `trulic` CI job fails a change that does not regenerate it.
 
 Manual and local Stryker measurements are separate from the per-change gates. The [mutation blind-spot map](docs/testing/mutation-blind-spot-map.md) owns their scope, reports, and failure rules.
 
