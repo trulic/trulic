@@ -457,23 +457,27 @@ type Price: Decimal
     }
 
     [Fact]
-    public void ThePolicy_MapsAllEightFactCombinations()
+    public void ThePolicy_MapsAllFourFactCombinations()
     {
-        var outcomes = new List<string>();
+        // One range (ADR-0038): no operand width can narrow it, so the two
+        // facts are the whole of the judgment.
+        var outcomes = new Dictionary<(bool OutsideHost, bool DeadBoundary), string>();
         foreach (var outsideHost in new[] { false, true })
-        foreach (var outsideOperand in new[] { false, true })
         foreach (var deadBoundary in new[] { false, true })
         {
-            var outcome = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(
-                outsideHost, outsideOperand, deadBoundary);
-            outcomes.Add(outcome.GetType().Name);
+            outcomes[(outsideHost, deadBoundary)] = global::Trulic.Compiler.Analysis.IntegerRangePolicy
+                .IntegerRangePolicyFunctions.Judge(outsideHost, deadBoundary).GetType().Name;
         }
 
-        Assert.Equal(8, outcomes.Count);
-        Assert.Equal(1, outcomes.Count(x => x == "Accepted"));
-        Assert.Equal(1, outcomes.Count(x => x == "DeadBoundary"));
-        Assert.Equal(2, outcomes.Count(x => x == "OutsideOperandRange"));
-        Assert.Equal(4, outcomes.Count(x => x == "Unrepresentable"));
+        Assert.Equal(
+            new Dictionary<(bool, bool), string>
+            {
+                [(false, false)] = "Accepted",
+                [(false, true)] = "DeadBoundary",
+                [(true, false)] = "Unrepresentable",
+                [(true, true)] = "Unrepresentable",
+            },
+            outcomes);
     }
 
     [Fact]

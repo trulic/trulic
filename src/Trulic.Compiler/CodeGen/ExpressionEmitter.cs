@@ -289,48 +289,6 @@ public static partial class ExpressionEmitter
     /// <summary>Resets the per-function binding-ID counter.</summary>
     public static void ResetBindingCounter() => _bindingIdCounter = 0;
 
-    /// <summary>
-    /// The C# integer type a whole rounded result casts to when it is one of
-    /// <see cref="_integerResultTerms"/>: the width of the <c>Int32</c> or
-    /// <c>Integer</c> slot that <see cref="_integerResultValue"/> fills (#359,
-    /// #749). Every other whole rounded result is the binder's <c>Integer</c>,
-    /// so a list, an option or a callback built from one holds a
-    /// <c>long</c> whatever the function returns. Thread-static for the same
-    /// reason as the tracking flags above.
-    /// </summary>
-    [System.ThreadStatic]
-    private static string? _integerResultType;
-
-    /// <summary>The value whose slot sets <see cref="_integerResultType"/>.</summary>
-    [System.ThreadStatic]
-    private static AstNode? _integerResultValue;
-
-    /// <summary>The rounded terms whose result is the result of
-    /// <see cref="_integerResultValue"/> (<c>Rounding.ResultTerms</c>).</summary>
-    [System.ThreadStatic]
-    private static List<RoundedExpr>? _integerResultTerms;
-
-    /// <summary>
-    /// Emits <paramref name="value"/> with each whole rounded term of its
-    /// result cast to <paramref name="width"/>, the width of the slot the
-    /// value fills.
-    /// </summary>
-    private static string EmitAtIntegerWidth(string width, AstNode value, Func<string> emit)
-    {
-        var (savedType, savedValue, savedTerms) = (_integerResultType, _integerResultValue, _integerResultTerms);
-        _integerResultType = width;
-        _integerResultValue = value;
-        _integerResultTerms = [.. Analysis.Rounding.ResultTerms(value)];
-        try
-        {
-            return emit();
-        }
-        finally
-        {
-            (_integerResultType, _integerResultValue, _integerResultTerms) = (savedType, savedValue, savedTerms);
-        }
-    }
-
     private static int NextBindingId() => _bindingIdCounter++;
 
     /// <summary>
@@ -375,7 +333,7 @@ public static partial class ExpressionEmitter
     /// location (ADR-0029). <c>Instant("…")</c> and its siblings.
     /// <c>Analysis.ScalarLiteralOperands.EmitMaps</c> builds it, because that
     /// method can resolve names. A module that DECLARES
-    /// <c>pure DateTime(t: String)</c> owns that call, and this emitter cannot
+    /// <c>pure LocalDateTime(t: String)</c> owns that call, and this emitter cannot
     /// tell the two apart.
     /// </summary>
     [System.ThreadStatic]
@@ -464,12 +422,6 @@ public static partial class ExpressionEmitter
     [System.ThreadStatic]
     private static Analysis.ModuleAnalysis? _typeAnalysis;
 
-    /// <summary>The names of the unannotated <c>let</c>s emitted so far whose
-    /// every value is a known whole-number constant (#1211); see
-    /// <see cref="NarrowedKnownConstant"/>.</summary>
-    [System.ThreadStatic]
-    private static HashSet<string>? _knownConstantLets;
-
     internal static void SetNumericListElementTargets(
         IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
         _numericListElementTargets = targets;
@@ -480,7 +432,6 @@ public static partial class ExpressionEmitter
     {
         _typeAnalysis = analysis;
         _expressionTypes = types;
-        _knownConstantLets = null;
     }
 
     internal static void AddExpressionTypes(
@@ -757,7 +708,6 @@ public static partial class ExpressionEmitter
         _numericListElementTargets = null;
         _expressionTypes = null;
         _typeAnalysis = null;
-        _knownConstantLets = null;
         _boundTypeNamespaces = null;
         _namesOwnedInCSharp = null;
         _liftableAliases = null;
@@ -1063,7 +1013,7 @@ public static partial class ExpressionEmitter
     /// the coercion targets for a body call's arguments. A call argument used
     /// to be emitted through the untargeted <see cref="Emit"/>, so an
     /// all-integer-literal list took <see cref="EmitList"/>'s <c>long</c> pin
-    /// against a <c>List&lt;Int32&gt;</c> parameter (CS1503 on an
+    /// against a <c>List&lt;Decimal&gt;</c> parameter (CS1503 on an
     /// analysis-clean program); the declared type routes it through the SAME
     /// <see cref="EmitCoerced"/> targeted path a verify row's inputs and a
     /// construct's fields already use. First declaration wins on a name
@@ -1626,8 +1576,8 @@ public static partial class ExpressionEmitter
     /// The declared success-result type of the function body being emitted,
     /// used to coerce <c>return</c> values whose literal form needs the target
     /// type (#502: <c>return [];</c> against a <c>List</c> return; typed list
-    /// element widths; date/uuid string literals). Set alongside
-    /// <see cref="_integerResultType"/> by <see cref="FunctionEmitter"/>.
+    /// element widths; date/uuid string literals). Set by
+    /// <see cref="FunctionEmitter"/>.
     /// </summary>
     [System.ThreadStatic]
     private static TypeRef? _successReturnType;
@@ -1672,7 +1622,7 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
-    /// a string literal into a <c>Uuid</c>/<c>Instant</c>/<c>DateTime</c>/
+    /// a string literal into a <c>Uuid</c>/<c>Instant</c>/<c>LocalDateTime</c>/
     /// <c>Date</c>/<c>Time</c>, a list literal into <c>Bytes</c>, or one into
     /// a declared <c>List&lt;T&gt;</c> (the element type is emitted explicitly
     /// so an empty literal compiles and integer elements land at the declared
@@ -1688,12 +1638,6 @@ public static partial class ExpressionEmitter
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
-        if (targetType is not null
-            && _typeAnalysis?.BindType(targetType) is { } narrowSlot
-            && NarrowedKnownConstant(value, narrowSlot) is { } narrowed)
-        {
-            return narrowed;
-        }
         if (targetType is not null
             && IsListBuilder(value)
             && _typeAnalysis?.BindType(targetType) is { } listSlot
@@ -1816,8 +1760,6 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
-        if (NarrowedKnownConstant(value, target) is { } narrowed)
-            return narrowed;
         // A branching value takes a trait slot in each result, as at the
         // written-type overload's trait slot (#698): a `map` callback
         // `x => if (c) { bill } else { card }` at a `List<Totalled>`.
@@ -1871,7 +1813,7 @@ public static partial class ExpressionEmitter
     /// nested <c>Option</c>. The cast is <c>checked</c>, so a payload out of
     /// the slot's range throws the overflow a guarded operator throws, and
     /// <c>None</c> passes unchanged. Analysis admits the pair through
-    /// <see cref="Analysis.ScalarSlotFit.PayloadAccepts"/>. Null when the two
+    /// <see cref="Analysis.ScalarSlotFit.Accepts"/>. Null when the two
     /// types need no conversion.
     /// </summary>
     private static string? EmitOptionPayloadConversion(AstNode value, Analysis.BoundType target) =>
@@ -1940,47 +1882,6 @@ public static partial class ExpressionEmitter
             : null;
     }
 
-    /// <summary>
-    /// A name an unannotated <c>let</c> binds to whole-number constants, or
-    /// arithmetic over such names, at an <c>Int32</c> slot or an alias over
-    /// one: the binding is the <c>long</c> the binder's <c>Integer</c> is
-    /// (#1211), and the slot owner admits it only where every value it can
-    /// take fits (<c>NumericNarrowingAnalyzer.KnownConstantFitsInt32</c>), so
-    /// it narrows with a checked cast and lands through the alias path. Null
-    /// for any other value or slot; a constant itself is spelled at the slot.
-    /// The slot owner judges the program before any emit, so a name that only
-    /// spells like such a <c>let</c> here never reaches an <c>Int32</c> slot
-    /// with an <c>Integer</c> value.
-    /// </summary>
-    private static string? NarrowedKnownConstant(AstNode value, Analysis.BoundType target)
-    {
-        if (Analysis.Binding.WholeNumberConstants.Fold(value) is not null
-            || !OverKnownConstants(value)
-            || _typeAnalysis is not { } analysis
-            || analysis.ResolveBaseType(target) is not { Base.Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Int32" } } slot
-            || SourceTypeOf(value) is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Integer" } })
-        {
-            return null;
-        }
-        var narrowed = $"checked((int)({Emit(value)}))";
-        for (var i = slot.AliasPath.Count - 2; i >= 0; i--)
-            narrowed = $"({CommonEmitter.ResolveBoundType(slot.AliasPath[i], BoundTypeNamespace)})({narrowed})";
-        return narrowed;
-    }
-
-    /// <summary>Whether <paramref name="node"/> is a name of a known-constant
-    /// <c>let</c>, a whole-number constant, or <c>+ - *</c> or a negation over
-    /// them.</summary>
-    private static bool OverKnownConstants(AstNode node) => node switch
-    {
-        ExprStatement statement => OverKnownConstants(statement.Expression),
-        IdentifierExpr id => _knownConstantLets?.Contains(id.Name) == true,
-        UnaryExpr { Operator: "-" } negation => OverKnownConstants(negation.Operand),
-        BinaryExpr { Operator: "+" or "-" or "*" } binary =>
-            OverKnownConstants(binary.Left) && OverKnownConstants(binary.Right),
-        _ => Analysis.Binding.WholeNumberConstants.Fold(node) is not null,
-    };
-
     private static string EmitCoercedCore(
         AstNode value, TypeRef? targetType, bool typeUntypedNone)
     {
@@ -1998,25 +1899,6 @@ public static partial class ExpressionEmitter
         // resolution this method does not have.
         if (typeUntypedNone && targetType is not null && IsUntypedNone(value))
             return TypedNone(value, CommonEmitter.ResolveType(targetType));
-        // The `Int32` minimum at a slot that declares the width (#676): the
-        // slot positively types the literal, so its named constant is right
-        // here and nowhere the binder's `Integer` width applies (EmitUnary).
-        if (targetType is { Name: "Int32", TypeArgs.Count: 0 }
-            && value is UnaryExpr { Operator: "-", Operand: var negatedAtInt32 }
-            && SignedMinimumOf(negatedAtInt32, "Int32") is { } int32Minimum)
-        {
-            return int32Minimum;
-        }
-        // A whole rounded result takes the width of the slot it fills (#359,
-        // #749): an `Int32` return, argument or annotated `let` needs `(int)`,
-        // through the value's arithmetic and branch results.
-        if (targetType is { TypeArgs.Count: 0 }
-            && !ReferenceEquals(value, _integerResultValue)
-            && CommonEmitter.MapType(targetType.Name) is ("int" or "long") and var slotWidth
-            && Analysis.Rounding.InAnyResult(value))
-        {
-            return EmitAtIntegerWidth(slotWidth, value, () => EmitCoercedCore(value, targetType, typeUntypedNone));
-        }
         if (WideDecimalConstant(value, targetType?.Name) is { } wideDecimal)
             return wideDecimal;
         if (ConstantArithmeticAt(value, targetType) is { } arithmetic)
@@ -2078,7 +1960,7 @@ public static partial class ExpressionEmitter
         // integer-literal seed shapes the classifier recognizes (see
         // EmitAggregateArgs), everything else keeps today's emit.
         if (value is CallExpr call
-            && targetType is { Name: "Integer" or "Int64" or "Int32" or "Decimal", TypeArgs.Count: 0 })
+            && targetType is { Name: "Integer" or "Decimal", TypeArgs.Count: 0 })
         {
             return EmitCall(call, new IntrinsicCallSlots(CommonEmitter.MapType(targetType.Name), null));
         }
@@ -2306,8 +2188,8 @@ public static partial class ExpressionEmitter
         // conversion to string).
         // A time component — `local.Date`, `d.DayOfWeek`, `t.Hour` (#795,
         // ADR-0029). Ordered FIRST among the member forms. A passthrough emits
-        // a host member with the wrong type: `.Date` on a host `DateTime`
-        // gives another `DateTime`, and `.DayOfWeek` gives the host
+        // a host member with the wrong type: `.Date` on a host `System.DateTime`
+        // gives another `System.DateTime`, and `.DayOfWeek` gives the host
         // enumeration.
         MemberAccessExpr component when TemporalShapeOf(component, 0) is { } shape
             => FormatTemporal(shape, EmitResolvedReceiver(component.Object)),
@@ -2528,15 +2410,6 @@ public static partial class ExpressionEmitter
                     var letType = let.TypeAnnotation is not null
                         ? CommonEmitter.ResolveType(let.TypeAnnotation)
                         : constantLet ? "long" : "var";
-                    // A name of a known constant narrows at an `Int32` slot
-                    // (NarrowedKnownConstant): this one, and a `let` over
-                    // arithmetic of such names, which `var` types `long`.
-                    _knownConstantLets ??= new HashSet<string>(StringComparer.Ordinal);
-                    if (let.TypeAnnotation is null
-                        && (constantLet || Analysis.Binding.ResultFlow.Leaves(let.Value).All(OverKnownConstants)))
-                        _knownConstantLets.Add(let.Name);
-                    else
-                        _knownConstantLets.Remove(let.Name);
                     // An annotated let is a typed context: coerce the value like
                     // a return value (#502), so a whole rounded result takes the
                     // annotated width (#359). An unannotated one is the binder's
@@ -2848,8 +2721,7 @@ public static partial class ExpressionEmitter
     /// exceeds <c>int</c> range so it is unambiguously 64-bit. A literal that
     /// already fits <c>int</c> stays bare: it widens to <c>long</c> implicitly
     /// in an <c>Integer</c> context, and — unlike an <c>L</c>-suffixed literal —
-    /// still fits an <c>Int32</c> context (which a bare literal must, since
-    /// integer literals adapt to the surrounding numeric width).
+    /// still fits the <c>byte</c> element of a <c>Bytes</c> literal.
     /// </summary>
     private static string EmitIntegerLiteral(string raw) =>
         long.TryParse(raw, out var v) && (v > int.MaxValue || v < int.MinValue)
@@ -3097,8 +2969,8 @@ public static partial class ExpressionEmitter
         // operands.
         if (bin.Operator == "*" && TemporalShapeOf(bin, 0) is { } scaling)
             return FormatTemporal(scaling, left, right);
-        // Integer arithmetic is guarded (language reference, "Integer" / Int32 /
-        // Int64): `checked` turns an overflow into a thrown OverflowException
+        // Integer arithmetic is guarded (language reference §3.1, "Integer"):
+        // `checked` turns an overflow into a thrown OverflowException
         // rather than a silent wraparound. It is a no-op for `decimal` (which
         // always throws on overflow) and for string concatenation, so it is
         // safe to apply without static operand types. `checked(...)` is a
@@ -3184,13 +3056,13 @@ public static partial class ExpressionEmitter
             }
         }
 
-        // A target-typed negated numeric literal (`== -7` over Int32 / Decimal).
+        // A target-typed negated numeric literal (`== -7` over a Decimal).
         if (operand is UnaryExpr { Operator: "-", Operand: LiteralExpr negLit }
             && types.TryGetValue(negLit.Location, out var negType)
             && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
             && Analysis.ScalarSlotFit.IsNumeric(negType))
         {
-            return negType != "Decimal" && SignedMinimumOf(negLit, negType) is { } minimum
+            return negType != "Decimal" && LongMinimumOf(negLit) is { } minimum
                 ? minimum
                 : $"checked(-({EmitNumericLiteralForTarget(negType, negLit)}))";
         }
@@ -3387,8 +3259,7 @@ public static partial class ExpressionEmitter
     private static bool IsContainerType(Analysis.BoundType? type) =>
         type is { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: > 0 };
 
-    /// <summary>Two built-in types the host spells as one type, as
-    /// <c>List&lt;Integer&gt;</c> and <c>List&lt;Int64&gt;</c>: the value
+    /// <summary>Two built-in types the host spells as one type: the value
     /// needs no conversion.</summary>
     private static bool SameHostType(Analysis.BoundType source, Analysis.BoundType target) =>
         source.Identity is Analysis.BoundTypeIdentity.BuiltIn
@@ -3580,7 +3451,7 @@ public static partial class ExpressionEmitter
         // spelled at the element's width (#1160, #1197): a cast of the
         // integral token is CS1021, and of the host's own arithmetic CS0220.
         // A payload of another number converts as an `Option` payload does at
-        // a slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Int32>>`.
+        // a slot (#1147): `Some(n)` over an `Integer` in a `List<Option<Decimal>>`.
         var payload = some.Value is SomeExpr inner && EmitSomeAt(inner, element, analysis) is { } nested
             ? nested
             : Analysis.Binding.WholeNumberConstants.Fold(some.Value) is not null
@@ -3664,7 +3535,7 @@ public static partial class ExpressionEmitter
     /// does not hold.
     /// </summary>
     private static string? ConstantArithmeticAt(AstNode value, TypeRef? target) =>
-        target is { TypeArgs.Count: 0, Name: "Integer" or "Int64" or "Int32" or "Byte" or "Decimal" }
+        target is { TypeArgs.Count: 0, Name: "Integer" or "Decimal" }
         && value is not UnaryExpr { Operand: LiteralExpr }
         && Analysis.Binding.WholeNumberConstants.IsArithmetic(value)
         && Analysis.Binding.WholeNumberConstants.Fold(value) is { } folded
@@ -3681,10 +3552,7 @@ public static partial class ExpressionEmitter
         "long" when folded == long.MinValue => "long.MinValue",
         "long" when folded >= long.MinValue && folded <= long.MaxValue
             => folded.ToString(System.Globalization.CultureInfo.InvariantCulture) + "L",
-        "int" when folded == int.MinValue => "int.MinValue",
-        "int" when folded >= int.MinValue && folded <= int.MaxValue
-            => folded.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        "Byte" or "byte" when folded >= byte.MinValue && folded <= byte.MaxValue
+        "int" when folded > int.MinValue && folded <= int.MaxValue
             => folded.ToString(System.Globalization.CultureInfo.InvariantCulture),
         _ => null,
     };
@@ -3742,13 +3610,9 @@ public static partial class ExpressionEmitter
 
     private static string EmitUnary(UnaryExpr un)
     {
-        // Nothing types this negation, so it keeps the binder's `Integer`
-        // width: only the `long` minimum is named here (#676). The `int`
-        // minimum is named where a slot positively types the literal `Int32`
-        // (EmitOperand, EmitCoercedCore, a pattern over an `Int32` subject);
-        // an untargeted `-2147483648` stays the `long` it always was, so
-        // `let x = -2147483648; return -x;` keeps its 64-bit arithmetic.
-        if (un.Operator == "-" && SignedMinimumOf(un.Operand, width: null) is { } minimum)
+        // The `long` minimum is named here (#676), because the host types its
+        // magnitude past `long` and cannot negate it into one.
+        if (un.Operator == "-" && LongMinimumOf(un.Operand) is { } minimum)
             return minimum;
         var operand = Emit(un.Operand);
         var op = CommonEmitter.MapOperator(un.Operator);
@@ -3760,47 +3624,36 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// A negated integer literal at the exact minimum of a signed width, as
-    /// the host's named constant; null for any other operand (#676). The
-    /// magnitude is one past the width, so the host types the bare literal
-    /// wider and cannot negate it into the width. <c>long.MinValue</c> is the
-    /// width of every untargeted whole number and answers at any
-    /// <paramref name="width"/>; <c>int.MinValue</c> narrows the arithmetic
-    /// over it, so it answers only where the slot types the literal
-    /// <c>Int32</c>.
+    /// <c>long.MinValue</c> for the integer literal a negation of it is the
+    /// <c>long</c> minimum; null for any other operand (#676). The magnitude
+    /// is one past <c>long</c>, so the host cannot negate the bare literal.
     /// </summary>
-    private static string? SignedMinimumOf(AstNode operand, string? width) =>
-        operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: var raw }
-        && ulong.TryParse(raw, out var magnitude)
-            ? magnitude switch
-            {
-                2147483648UL when width == "Int32" => "int.MinValue",
-                9223372036854775808UL => "long.MinValue",
-                _ => null,
-            }
+    private static string? LongMinimumOf(AstNode operand) =>
+        operand is LiteralExpr { Kind: LiteralKind.Integer, RawValue: "9223372036854775808" }
+            ? "long.MinValue"
             : null;
 
     /// <summary>A literal pattern over <paramref name="subject"/> at the
-    /// subject's width (#676), bare or as the operand of a leading
-    /// comparison: a negated integer literal at the signed minimum of that
-    /// width is its named constant, an integer literal past <c>ulong</c> over
+    /// subject's type (#676), bare or as the operand of a leading
+    /// comparison: a negated integer literal at the <c>long</c> minimum is
+    /// its named constant, an integer literal past <c>ulong</c> over
     /// a <c>Decimal</c> subject is a decimal constant
     /// (<see cref="WideDecimalConstant"/>), and any other pattern is emitted
-    /// at the subject's bound type (<see cref="EmitPattern"/>). A constant pattern takes the subject's type, so a
-    /// <c>long</c> minimum over an <c>int</c> subject is CS0266 and nothing
-    /// wider than the subject can spell it.</summary>
+    /// at the subject's bound type (<see cref="EmitPattern"/>). A constant
+    /// pattern takes the subject's type, so nothing wider than the subject can
+    /// spell it.</summary>
     private static string EmitPatternOver(AstNode pattern, AstNode? subject)
     {
         if (subject is null)
             return EmitPattern(pattern);
         var subjectType = PatternSubjectTypeOf(subject);
         var width = ScalarWidthOf(subject);
-        // A leading comparison, `>= (-2147483648)`, compares its operand at
-        // the subject's width as a bare literal pattern does.
+        // A leading comparison, `>= (-9223372036854775808)`, compares its
+        // operand at the subject's type as a bare literal pattern does.
         var comparison = ComparisonPatterns.AsLeadingOperatorPattern(pattern);
         var operand = comparison?.Operand ?? pattern;
         var spelled = operand is UnaryExpr { Operator: "-", Operand: var negated }
-            && SignedMinimumOf(negated, width) is { } minimum
+            && LongMinimumOf(negated) is { } minimum
                 ? minimum
                 : WideDecimalConstant(operand, width);
         return comparison is { } leading
@@ -4114,12 +3967,10 @@ public static partial class ExpressionEmitter
     /// <c>fold</c> seeds with a value of that type (#784), and a <c>map</c>
     /// callback that gives a whole-number constant gives one of its element
     /// (#1075). <see cref="FoldSeedWidth"/> is the C# width of an untargeted
-    /// fold's integer-literal seed (#1083). <see cref="StepWidth"/> is the
-    /// integer width a <c>fold</c> or a <c>reduce</c> accumulates at, which a
-    /// whole rounded result of its step takes (#749).
+    /// fold's integer-literal seed (#1083).
     /// </summary>
     private readonly record struct IntrinsicCallSlots(
-        string? FoldSeedWidth, Analysis.BoundType? ResultSlot, string? StepWidth = null);
+        string? FoldSeedWidth, Analysis.BoundType? ResultSlot);
 
     private static string EmitCall(CallExpr call, IntrinsicCallSlots slots = default)
     {
@@ -4135,7 +3986,7 @@ public static partial class ExpressionEmitter
             return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
 
         // The literal spellings — `Instant("…")`, `Date("…")`, `Time("…")`,
-        // `DateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
+        // `LocalDateTime("…")`, `Duration("…")`, `Uuid("…")` (ADR-0029). Lowered
         // through the same table a target-typed string literal uses. So the two
         // spellings of one value emit the same C#.
         if (LiteralSpellingOf(call) is { } spelling
@@ -4160,9 +4011,7 @@ public static partial class ExpressionEmitter
         if (IntrinsicOperationOf(call) is { } operation
             && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
         {
-            return EmitIntrinsicOperation(
-                operation, intrinsicReceiver, call.Arguments,
-                slots with { StepWidth = StepWidthOf(call, operation.Name, slots) });
+            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments, slots);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,
@@ -4404,7 +4253,7 @@ public static partial class ExpressionEmitter
     /// its slot (<see cref="Analysis.NumericNarrowingAnalyzer.IsTargetTypedBody"/>:
     /// a <c>Some</c>, a <c>None</c>, a list literal), or any body at a list or
     /// <c>Option</c> element, lands at that element, so
-    /// <c>xss.map(xs =&gt; xs.map(x =&gt; 0))</c> at a <c>List&lt;List&lt;Int32&gt;&gt;</c>
+    /// <c>xss.map(xs =&gt; xs.map(x =&gt; 0))</c> at a <c>List&lt;List&lt;Decimal&gt;&gt;</c>
     /// gives the inner call its slot and <c>xs.map(x =&gt; None)</c> at a
     /// <c>List&lt;Option&lt;Integer&gt;&gt;</c> spells the <c>None</c> the host
     /// could not infer. The slot owner routes the same bodies to the same
@@ -4424,7 +4273,7 @@ public static partial class ExpressionEmitter
             var landed = EmitCoerced(body, element, typeUntypedNone: true);
             // A lambda gives its results no target type, so the results of a
             // branching body join only under a cast to the element: two
-            // shapes of one trait, or `Int32` results at an `Integer` element.
+            // shapes of one trait, or `Integer` results at a `Decimal` element.
             if (Analysis.Binding.ResultFlow.Branches(body))
             {
                 landed = $"({CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)})({landed})";
@@ -4562,28 +4411,11 @@ public static partial class ExpressionEmitter
             ? FoldWidth(accumulator.Name)
             : null;
 
-    /// <summary>
-    /// The integer width a <c>fold</c> or a <c>reduce</c> accumulates at: the
-    /// width its integer-literal seed takes, else the binder's type of the
-    /// call, which is the seed's or the element's type. Null for any other
-    /// call, or an accumulator of another type.
-    /// </summary>
-    private static string? StepWidthOf(CallExpr call, string operationName, IntrinsicCallSlots slots) =>
-        Analysis.IntrinsicCallSignatures.CollectionOperation(operationName)?.ResultKind
-            is Analysis.CollectionResultKind.FoldSeed or Analysis.CollectionResultKind.ReduceElement
-        && (call.Arguments is [var seed, _] && IsIntegerLiteralShaped(seed)
-            ? slots.FoldSeedWidth
-            : SourceTypeOf(call)?.Identity is Analysis.BoundTypeIdentity.BuiltIn accumulator
-                ? FoldWidth(accumulator.Name)
-                : null) is ("int" or "long") and var width
-            ? width
-            : null;
-
     /// <summary>The C# width a fold accumulates at for a built-in numeric
     /// scalar, or null for any other type. The same set as the targeted width
     /// in <see cref="EmitCoerced"/>.</summary>
     private static string? FoldWidth(string typeName) =>
-        typeName is "Integer" or "Int64" or "Int32" or "Decimal"
+        typeName is "Integer" or "Decimal"
             ? CommonEmitter.MapType(typeName)
             : null;
 
@@ -4670,7 +4502,7 @@ public static partial class ExpressionEmitter
             // Coerce each written argument to the callee's DECLARED parameter
             // type — the same EmitCoerced targeted path a verify row's inputs
             // and a construct's fields use, so an all-integer-literal list
-            // against a List<Int32>/List<Decimal> parameter pins the declared
+            // against a List<Decimal> parameter pins the declared
             // element width instead of EmitList's untargeted long (CS1503).
             // Positively determined only: the callee must be in the visible
             // registry, the target must not be a variant construction (same
@@ -4734,7 +4566,7 @@ public static partial class ExpressionEmitter
         for (var i = 0; i < arguments.Count; i++)
         {
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
-                ? EmitUncurriedBinaryLambda(lam, noneSeedSlot, slots.StepWidth)
+                ? EmitUncurriedBinaryLambda(lam, noneSeedSlot)
                 : i == 0 && noneSeedSlot is not null
                     ? TypedNone(arguments[0], CommonEmitter.ResolveBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
@@ -4779,7 +4611,7 @@ public static partial class ExpressionEmitter
                         : null;
 
     private static string EmitUncurriedBinaryLambda(
-        LambdaExpr lambda, Analysis.BoundType? bodySlot = null, string? stepWidth = null)
+        LambdaExpr lambda, Analysis.BoundType? bodySlot = null)
     {
         if (lambda.Body is not LambdaExpr inner)
             return Emit(lambda);
@@ -4793,10 +4625,7 @@ public static partial class ExpressionEmitter
         // as discards and the body's `_` would not resolve.
         if (outerParam == innerParam)
             outerParam = "@__trulic_unused";
-        string EmitBody() => bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
-        // The step's result is the accumulator, so a whole rounded result of
-        // it takes the accumulator's width (#749).
-        var body = stepWidth is null ? EmitBody() : EmitAtIntegerWidth(stepWidth, inner.Body, EmitBody);
+        var body = bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
         return $"({outerParam}, {innerParam}) => {body}";
     }
 
@@ -4892,7 +4721,7 @@ public static partial class ExpressionEmitter
     /// (AGENTS.md).
     /// <para>
     /// The name-like forms are why the set is closed rather than a matter of
-    /// taste: a name is not an expression, so `(DateTime).Now` and
+    /// taste: a name is not an expression, so `(System.DateTime).Now` and
     /// `(Foreign.Kind).Value` do not compile. The rest lower to something a
     /// `.member` already binds to — `with` brings its own parentheses — and
     /// stay here so the emitted C# carries no redundant pair.
@@ -5383,22 +5212,15 @@ public static partial class ExpressionEmitter
         {
             emitted = $"(({CommonEmitter.ResolveBoundType(slot, BoundTypeNamespace)})({emitted}))";
         }
-        // A whole-number constant at a `Byte` slot is an `int` to the generic
-        // branch recorder, so it is cast to the slot it fills.
-        return _typeAnalysis?.ResolveBaseType(slot)?.Base.Identity
-                   is Analysis.BoundTypeIdentity.BuiltIn { Name: "Byte" }
-               && Analysis.Binding.WholeNumberConstants.Fold(value) is not null
-            ? $"((byte)({emitted}))"
-            : emitted;
+        return emitted;
     }
 
     /// <summary>
     /// A branching value (<see cref="Analysis.Binding.ResultFlow.Branches"/>:
     /// an <c>if</c>, <c>match</c> or <c>table</c>) whose type is not the
     /// slot's: each result takes the slot, so a branch of another payload
-    /// number converts, a <c>None</c> branch takes the slot's type, and the
-    /// signed minimum at an <c>Int32</c> slot is named in the row that holds
-    /// it (#676, #888). Null for any other value, and for one the binder
+    /// number converts, and a <c>None</c> branch takes the slot's type
+    /// (#888). Null for any other value, and for one the binder
     /// already types as the slot.
     /// </summary>
     private static string? EmitBranchesAtSlot(AstNode value, Analysis.BoundType target)
@@ -5940,19 +5762,13 @@ public static partial class ExpressionEmitter
             : $"{EmittedTypeNames.TrulicMath}.Round({value}, {rounded.DecimalPlaces}, {mode})";
 
         // A whole-number result (`to 0`, or a whole increment over a whole
-        // number) is usable where an Integer is expected, such as a page
-        // count. The cast targets the width of the slot whose result it is
-        // (#359, EmitAtIntegerWidth) so an `Int32` slot gets `(int)`; it is the
-        // 64-bit `Integer` type otherwise. The decimal -> integer cast is
-        // checked by the runtime, so an out-of-range result throws rather than
-        // wrapping.
+        // number) is an `Integer`, usable where one is expected, such as a page
+        // count. The decimal -> long cast is checked by the runtime, so an
+        // out-of-range result throws rather than wrapping.
         // An operand nothing types emits as a decimal, and the checker refuses
         // it at an integer slot for that reason (TRULIC2115).
-        var width = _integerResultTerms?.Any(term => ReferenceEquals(term, rounded)) == true
-            ? _integerResultType
-            : null;
         return Analysis.Rounding.ResultIsWhole(rounded, EmittedBaseName) == true
-            ? $"({width ?? CommonEmitter.MapType("Integer")}){result}"
+            ? $"({CommonEmitter.MapType("Integer")}){result}"
             : result;
     }
 

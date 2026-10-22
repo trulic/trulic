@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Analysis;
 /// <para>
 /// The boundary parser matches these at run time (<c>ParserEmitter</c> renders
 /// the arrays into the emitted support class from THIS table), and the
-/// <c>DateTime</c>-literal rule matches them at compile time. One table, so a
+/// <c>LocalDateTime</c>-literal rule matches them at compile time. One table, so a
 /// text the boundary would refuse cannot compile as a literal, and neither side
 /// can drift from the other by an edit.
 /// </para>

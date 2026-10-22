@@ -10,8 +10,8 @@ namespace Trulic.Compiler.Analysis;
 /// Whether a value of one built-in scalar may fill a slot declared as another —
 /// the single owner of that question (#835, TRULIC2115).
 /// <para>
-/// Two rules and no third. Identical base names fit. A whole number fits a
-/// WIDER numeric slot. Everything else the rule governs is refused, and
+/// Two rules and no third. Identical base names fit. An <c>Integer</c> fits a
+/// <c>Decimal</c> slot. Everything else the rule governs is refused, and
 /// refusing is the point: before this, a scalar slot asked nothing, so an
 /// unaccepted pair reached the host compiler and 8,440 of
 /// <c>OperandTypeGridTests</c>' cells were a raw CS error naming a C# type the
@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Analysis;
 /// </para>
 /// <para>
 /// The dangerous pair is the one the host ACCEPTS.
-/// <c>DateTime</c>-to-<c>Instant</c> compiled through an implicit conversion
+/// <c>LocalDateTime</c>-to-<c>Instant</c> compiled through an implicit conversion
 /// that reads <c>TimeZoneInfo.Local</c>, so the ticks moved by the machine's
 /// offset and nothing said so. A rule that only improved error messages would
 /// have left it.
@@ -60,34 +60,10 @@ public static class ScalarSlotFit
         Policy.ScalarArithmeticPolicyFunctions.Accepts(valueBase, slotBase);
 
     /// <summary>
-    /// Whether an <c>Option</c> payload of <paramref name="valueBase"/> fills an
-    /// <c>Option</c> payload slot of <paramref name="slotBase"/> (#1147). A pair
-    /// <see cref="Accepts"/> admits fills it unchanged. A whole-number narrowing
-    /// fills it too: the payload converts at run time, and a value out of the
-    /// slot's range fails as an overflow does (§3.11). A <c>Decimal</c> payload
-    /// never narrows, because the conversion would drop its fraction. Ask
-    /// <see cref="Governs"/> first.
-    /// </summary>
-    public static bool PayloadAccepts(string valueBase, string slotBase) =>
-        Policy.ScalarArithmeticPolicyFunctions.PayloadAccepts(valueBase, slotBase);
-
-    /// <summary>
-    /// Why an <c>Option</c> payload pair is refused, completing "… cannot fill
-    /// the `Option&lt;T&gt;` slot: ".
-    /// </summary>
-    public static string PayloadRemedy(string valueBase, string slotBase) =>
-        string.Equals(valueBase, "Decimal", StringComparison.Ordinal) && IsNumeric(slotBase)
-            ? $"a `Decimal` payload would lose its fraction in {Describe(slotBase)} payload, and only a "
-              + $"whole-number payload narrows with a check. Declare the payload as {Describe(slotBase)}, "
-              + "or widen the slot"
-            : Remedy(valueBase, slotBase);
-
-    /// <summary>
     /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
     /// (#789). Identical declared base names only (after alias peel). §3.1
-    /// numeric widenings apply to <see cref="Accepts">slots</see>, not
-    /// equality — so <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔
-    /// <c>Decimal</c> are refused. Ask <see cref="Governs"/> first.
+    /// numeric widening applies to <see cref="Accepts">slots</see>, not
+    /// equality — so <c>Integer</c>↔<c>Decimal</c> is refused. Ask <see cref="Governs"/> first.
     /// </summary>
     public static bool EqualityAccepts(string leftBase, string rightBase) =>
         string.Equals(leftBase, rightBase, StringComparison.Ordinal);
@@ -106,22 +82,22 @@ public static class ScalarSlotFit
     /// </summary>
     public static string Remedy(string valueBase, string slotBase) => (valueBase, slotBase) switch
     {
-        ("DateTime", "Instant") =>
-            "a `DateTime` carries no zone, so it names no point on the timeline. The host would "
+        ("LocalDateTime", "Instant") =>
+            "a `LocalDateTime` carries no zone, so it names no point on the timeline. The host would "
             + "convert it by reading the machine's zone, which moves the value. Write "
             + "`.at(zone)` with a `Zone` the caller supplies and declare "
             + "`rejects DaylightSavingFault`, which carries the two kinds a gap label and an "
             + "overlap label produce. `.atEarlier(zone)` and `.atLater(zone)` state a policy "
             + "instead and are total",
-        ("Instant", "DateTime") =>
-            "an `Instant` is a point on the timeline and a `DateTime` is a label with no zone. "
+        ("Instant", "LocalDateTime") =>
+            "an `Instant` is a point on the timeline and a `LocalDateTime` is a label with no zone. "
             + "Write `.in(zone)` with a `Zone` the caller supplies",
-        ("Instant" or "Date" or "Time" or "DateTime" or "Duration", _)
-            or (_, "Instant" or "Date" or "Time" or "DateTime" or "Duration") =>
+        ("Instant" or "Date" or "Time" or "LocalDateTime" or "Duration", _)
+            or (_, "Instant" or "Date" or "Time" or "LocalDateTime" or "Duration") =>
             $"{Describe(valueBase)} and {Describe(slotBase)} denote different "
             + "things, and this language "
             + "defines no conversion between them",
-        _ when IsNumeric(valueBase) && (IsNumeric(slotBase) || slotBase == "Byte") =>
+        _ when IsNumeric(valueBase) && IsNumeric(slotBase) =>
             $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
             + "Narrowing is never implicit "
             + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "
@@ -137,10 +113,10 @@ public static class ScalarSlotFit
     /// language defines. ".
     /// <para>
     /// Distinct from <see cref="Remedy"/>, which answers for a SLOT. A slot
-    /// admits the numeric widenings, so its remedy talks about narrowing and
+    /// admits the numeric widening, so its remedy talks about narrowing and
     /// about widening the slot — and both halves are false at an equality.
-    /// <c>Int32 == Int64</c> is refused even though an <c>Int32</c> fills an
-    /// <c>Int64</c> slot, so "holds values an `Int64` cannot" states the
+    /// <c>Integer == Decimal</c> is refused even though an <c>Integer</c> fills
+    /// a <c>Decimal</c> slot, so "holds values an `Integer` cannot" states the
     /// containment BACKWARDS, and there is no slot here to widen. This code is
     /// not overridable, so a remedy false of the program it refuses is worse
     /// than none.
@@ -149,7 +125,7 @@ public static class ScalarSlotFit
     public static string EqualityRemedy(string leftBase, string rightBase) =>
         IsNumeric(leftBase) && IsNumeric(rightBase)
             ? $"{Describe(leftBase)} and {Describe(rightBase)} are different declared types, "
-              + "and this language compares only identical ones. The numeric widenings apply "
+              + "and this language compares only identical ones. The numeric widening applies "
               + "where a value fills a slot, not at an equality. Bring both sides to one type "
               + "first — a `let` takes an annotation — then compare"
             : Remedy(leftBase, rightBase);
@@ -218,18 +194,15 @@ public static class ScalarSlotFit
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Boolean"] = "a",
-            ["Byte"] = "a",
             ["Bytes"] = "a",
             ["CalendarDuration"] = "a",
             ["Date"] = "a",
-            ["DateTime"] = "a",
             ["DayOfWeek"] = "a",
             ["Decimal"] = "a",
             ["Duration"] = "a",
             ["Instant"] = "an",
-            ["Int32"] = "an",
-            ["Int64"] = "an",
             ["Integer"] = "an",
+            ["LocalDateTime"] = "a",
             ["String"] = "a",
             ["Time"] = "a",
             ["Uuid"] = "a",

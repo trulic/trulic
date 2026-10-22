@@ -306,7 +306,7 @@ static Trulic.Runtime.TrulicBytes.FromHex(string! hex) -> Trulic.Runtime.TrulicB
 static Trulic.Runtime.TrulicBytes.FromUtf8(string! text) -> Trulic.Runtime.TrulicBytes
 Trulic.Runtime.TrulicBytes.Length.get -> int
 Trulic.Runtime.TrulicBytes.this[long index].get -> byte
-Trulic.Runtime.TrulicBytes.Get(long index) -> Trulic.Runtime.Option<byte>
+Trulic.Runtime.TrulicBytes.Get(long index) -> Trulic.Runtime.Option<long>
 Trulic.Runtime.TrulicBytes.Contains(long value) -> bool
 Trulic.Runtime.TrulicBytes.Take(long count) -> Trulic.Runtime.TrulicBytes
 Trulic.Runtime.TrulicBytes.Drop(long count) -> Trulic.Runtime.TrulicBytes

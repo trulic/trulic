@@ -493,7 +493,11 @@ public sealed partial class Parser
     {
         var loc = Loc;
 
-        if (!IsTypeNameStart(Kind))
+        // A lower-case spelling of a built-in in another language (`int`,
+        // `string`) parses as a type name so analysis can name the Trulic type
+        // to write (TRULIC2159, ADR-0038).
+        if (!IsTypeNameStart(Kind)
+            && !(Kind == TokenKind.Identifier && Analysis.ForeignTypeSpellings.IsForeign(Current.Value)))
         {
             throw Error(
                 $"expected a type, found {DescribeActual(Current)}",

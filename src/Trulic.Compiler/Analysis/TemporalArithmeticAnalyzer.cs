@@ -28,7 +28,7 @@ namespace Trulic.Compiler.Analysis;
 /// checked tick multiply, so no <c>double</c> is on the path (#796).</para>
 ///
 /// <para>A CIVIL operand fails a third way, and it is the worst of the three.
-/// <c>Time - Time</c> and <c>DateTime - DateTime</c> COMPILED: the host's
+/// <c>Time - Time</c> and <c>LocalDateTime - LocalDateTime</c> COMPILED: the host's
 /// <c>TimeOnly</c> and <c>System.DateTime</c> each subtract to a
 /// <c>TimeSpan</c>, so those two reached no diagnostic at all and handed back a
 /// value of a type the language never named. The other civil cells reached the
@@ -235,7 +235,7 @@ public static class TemporalArithmeticAnalyzer
     /// runs each named form rather than reading the sentence.
     /// </para>
     /// <para>
-    /// Reaching the timeline FROM a zoneless <c>DateTime</c> is a defined row,
+    /// Reaching the timeline FROM a zoneless <c>LocalDateTime</c> is a defined row,
     /// so the remedy for shifting one names it. A <c>Date</c> and a
     /// <c>Time</c> have no way up, and their remedy says so.
     /// </para>
@@ -258,17 +258,17 @@ public static class TemporalArithmeticAnalyzer
             "A `Time` is a clock reading with no date, so the window between two of them is "
             + "not a fixed number of ticks. Subtract two `Instant` values for the window "
             + "between them",
-        ("-", "DateTime", "DateTime") =>
-            "A `DateTime` carries no zone, so the window between two of them depends on a "
+        ("-", "LocalDateTime", "LocalDateTime") =>
+            "A `LocalDateTime` carries no zone, so the window between two of them depends on a "
             + "zone nobody wrote. Subtract two `Instant` values for the window between them",
         // A calendar span is nobody's operand. It shifts a label through a
         // MEMBER, because "31 January plus one month" is a policy and an
         // operator has room for one answer (#798). These rows come before the
         // civil ones below, so a pair carrying a span gets the span's advice
         // rather than the label's.
-        ("+" or "-", "Date" or "DateTime", "CalendarDuration") =>
+        ("+" or "-", "Date" or "LocalDateTime", "CalendarDuration") =>
             ScalarSlotFit.DescribeCapitalised(left) + " shifts by " + CalendarShiftAdvice,
-        ("+" or "-", "CalendarDuration", "Date" or "DateTime") =>
+        ("+" or "-", "CalendarDuration", "Date" or "LocalDateTime") =>
             "The label carries the shift, not the other way round — a `" + right + "` shifts by "
             + CalendarShiftAdvice,
         ("<" or "<=" or ">" or ">=", "CalendarDuration", "CalendarDuration") =>
@@ -323,7 +323,7 @@ public static class TemporalArithmeticAnalyzer
         if (string.Equals(other, "Time", System.StringComparison.Ordinal))
         {
             return "A `Time` is a clock reading with no calendar, so a `CalendarDuration` does "
-                + "not shift it. A `Date` and a `DateTime` carry the calendar a span moves";
+                + "not shift it. A `Date` and a `LocalDateTime` carry the calendar a span moves";
         }
         if (op is "*" or "/" or "%")
         {
@@ -342,7 +342,7 @@ public static class TemporalArithmeticAnalyzer
     }
 
     private static bool IsCivil(string baseType) =>
-        baseType is "Date" or "Time" or "DateTime";
+        baseType is "Date" or "Time" or "LocalDateTime";
 
     /// <summary>The civil operand of a pair that has one, preferring the left
     /// so a civil pair names the type the author wrote first.</summary>
@@ -363,10 +363,10 @@ public static class TemporalArithmeticAnalyzer
     {
         if (string.Equals(other, "Duration", System.StringComparison.Ordinal))
         {
-            // A `DateTime` has a way up (#797) and the other two labels do not,
+            // A `LocalDateTime` has a way up (#797) and the other two labels do not,
             // so each remedy names what its own receiver can actually write.
-            return string.Equals(civil, "DateTime", System.StringComparison.Ordinal)
-                ? "A `DateTime` is not on the timeline, so an exact window does not shift it. "
+            return string.Equals(civil, "LocalDateTime", System.StringComparison.Ordinal)
+                ? "A `LocalDateTime` is not on the timeline, so an exact window does not shift it. "
                     + "Convert the label with `.at(zone)` — or `.atEarlier(zone)` / "
                     + "`.atLater(zone)` — and add the `Duration` to that `Instant`. Month and "
                     + "day arithmetic is `a.plus(span)` or `a.plusClamping(span)` over a "
@@ -404,7 +404,7 @@ public static class TemporalArithmeticAnalyzer
 
     /// <summary>
     /// What to compare instead, naming the types the author WROTE. A zoneless
-    /// <c>DateTime</c> reaches this table against a <c>Duration</c>, and no
+    /// <c>LocalDateTime</c> reaches this table against a <c>Duration</c>, and no
     /// instant is written there. So the remedy must not name one.
     /// <para>
     /// The named type is always a temporal operand, which is why the advice

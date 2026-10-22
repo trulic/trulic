@@ -291,7 +291,7 @@ internal static class MatchExhaustivenessGenerator
             // (e.g. n = 0 for `PositiveInt`) is not reported as a gap.
             // Every value a guard reads ranges over what its type admits: the
             // inherited `check` clauses, and the width or magnitude a run can
-            // hold, so a guard only a value past `Int32` fails is not a gap.
+            // hold, so a guard only a value past the `Integer` range fails is not a gap.
             foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
