@@ -165,6 +165,7 @@ public class DocsSnippetsCompilationTests
     private static readonly string[] ExpectedFailureDemonstrations =
     [
         "docs/language-reference.md#Docs.CapabilityScope",
+        "docs/language-reference.md#Docs.HostMemberPattern",
         "docs/language-reference.md#Docs.PatternOperand",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
         // The audit's three band-2 refusals were demonstrations until #988
@@ -541,10 +542,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(26, ignored);
-        Assert.Equal(4, demonstratesFailure);
+        Assert.Equal(5, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(17, checkedOnly);
-        Assert.Equal(47, unexecuted.Count);
+        Assert.Equal(18, checkedOnly);
+        Assert.Equal(49, unexecuted.Count);
     }
 
     /// <summary>

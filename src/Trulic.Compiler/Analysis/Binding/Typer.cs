@@ -424,10 +424,14 @@ internal sealed class Typer
 
         /// <summary>Whether a name's type is missing because its binding's is:
         /// the binding is the cause.</summary>
+        /// <summary>Nodes left untyped under a cause reported above them,
+        /// such as the binders of a field a subject does not declare.</summary>
+        private readonly HashSet<AstNode> _followers = new(ByReference.Instance);
+
         private bool Follows(AstNode node) => _typed.SymbolOf(node) switch
         {
             Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
-            Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder),
+            Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder) || _followers.Contains(binder.Binder),
             Symbol.LambdaParam parameter => _holeNodes.Contains(parameter.Lambda),
             // A parameter whose declared type names nothing: the undefined
             // type is the cause, and its own rule reports it.
@@ -760,11 +764,6 @@ internal sealed class Typer
                 types.Add(type);
             }
             if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
-            // A `DateTime` beside an `Instant` joins at the `Instant` the host
-            // converts it to, as BranchResultAgreement accepts it (#835).
-            if (types.Count > 0
-                && types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: "DateTime" or "Instant" }, TypeArguments.Count: 0 }))
-                return _analysis.BuiltInType("Instant", branch.Location);
             BoundType? join = null;
             foreach (var type in types)
             {
@@ -1388,14 +1387,25 @@ internal sealed class Typer
                         var slot = name is null ? null
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field ? _analysis.BindType(field.Type)
                             : owner is null ? null : _analysis.MemberTypeOf(owner, name);
-                        // A member a built-in scalar does not declare reads
-                        // the host's (#688, #680): left as it was, untyped
-                        // and silent, until the language decides it.
-                        if (slot is null && name is not null && owner is not null)
-                            Hole(assignment.Value, owner.Identity is BoundTypeIdentity.BuiltIn
-                                ? null
-                                : $"`{owner.Type.Name}` has no member `{name}` to match");
+                        // A destructure reads the subject's own declared
+                        // fields. A built-in scalar declares none, and its host
+                        // member would answer otherwise than Trulic does
+                        // (`Length` counts UTF-16 units, `.length` code points).
+                        var undeclared = slot is null && name is not null && owner is not null;
+                        var start = _holes.Count;
                         Pattern(assignment.Value, slot, binders, bodySite);
+                        if (undeclared)
+                        {
+                            // The field is the one cause: what its value
+                            // pattern cannot type follows from it.
+                            for (var i = start; i < _holes.Count; i++)
+                                _followers.Add(_holes[i].Node);
+                            Retract(start, _holes.Count);
+                            Hole(assignment, owner!.Identity is BoundTypeIdentity.BuiltIn
+                                ? $"`{owner.Type.Name}` declares no field `{name}` to match; read the subject in a guard instead: `_ when … => …`"
+                                : $"`{owner.Type.Name}` declares no field `{name}` to match",
+                                DiagnosticCodes.UndeclaredMember);
+                        }
                     }
                     _typed.RecordType(construct.Type, owner);
                     _typed.RecordType(construct, owner);

@@ -383,20 +383,92 @@ public class TyperTests
         Assert.Equal(["Integer", "Quantity"], reads.Select(read => Name(typed.TypeOf(read))));
     }
 
-    /// <summary>A member pattern over a built-in scalar reads a host member
-    /// the language does not declare (#688, #680). The typing pass leaves it
-    /// untyped and silent until the language decides it.</summary>
+    /// <summary>A destructure reads the subject's own declared fields. A
+    /// built-in scalar declares none, and its host member answers otherwise
+    /// than Trulic (`Length` counts UTF-16 units, `.length` code points), so a
+    /// member pattern over one is refused (#688, #680, #1241).</summary>
     [Theory]
-    [InlineData("u: Uuid", "Uuid { Variant: v } => 1")]
-    [InlineData("s: String", "String { Length: 3 } => 1")]
-    public void AHostMemberPattern_StaysAsItWas(string parameter, string arm)
+    [InlineData("u: Uuid", "Uuid { Variant: v } => 1", "Uuid", "Variant", 5, 12)]
+    [InlineData("s: String", "String { Length: 3 } => 1", "String", "Length", 5, 14)]
+    [InlineData("b: Bytes", "Bytes { Length: 3 } => 1", "Bytes", "Length", 5, 13)]
+    public void AHostMemberPattern_IsOneErrorThatSuggestsAGuard(
+        string parameter, string arm, string owner, string member, int line, int column)
     {
-        Assert.Empty(Errors($$"""
+        var error = Assert.Single(Errors($$"""
             module Test.Member
 
             pure F({{parameter}}): Integer {
               return match {{parameter.Split(':')[0]}} {
                 {{arm}}
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
+        Assert.Equal(
+            $"`{owner}` declares no field `{member}` to match; read the subject in a guard instead: `_ when … => …`",
+            error.Message);
+        Assert.Equal(new SourceLocation(line, column), error.Location);
+    }
+
+    [Fact]
+    public void ASubjectReadInAGuard_IsTyped()
+    {
+        var result = Analyze("""
+            module Test.Member
+
+            pure F(s: String): Integer
+              verify "long" { ("abcd") == 1 }
+            {
+              return match s {
+                _ when s.length > 3 => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Member");
+        var read = Nodes(module).OfType<MemberAccessExpr>().Single(m => m.MemberName == "length");
+        Assert.Equal("Integer", Name(typed.TypeOf(read)));
+    }
+
+    [Fact]
+    public void AMemberPatternOverADeclaredField_TypesItsBinding()
+    {
+        var result = Analyze("""
+            module Test.Member
+
+            shape Box {
+              X: Integer
+            }
+
+            pure F(b: Box): Integer
+              verify "x" { (Box { X: 2 }) == 2 }
+            {
+              return match b {
+                Box { X: x } => x
+              };
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Member");
+        var binder = Nodes(module).OfType<IdentifierExpr>().First(i => i.Name == "x");
+        Assert.Equal("Integer", Name(typed.TypeOf(binder)));
+    }
+
+    /// <summary>A time component the language declares (#1106) is a field
+    /// a destructure can read.</summary>
+    [Fact]
+    public void AMemberPatternOverATimeComponent_IsTyped()
+    {
+        Assert.Empty(Errors("""
+            module Test.Member
+
+            pure F(d: Date): Integer
+              verify "this year" { (Date("2026-01-01")) == 1 }
+            {
+              return match d {
+                Date { Year: 2026 } => 1
                 _ => 0
               };
             }
@@ -421,8 +493,8 @@ public class TyperTests
             }
             """);
         var error = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
-        Assert.Equal("`Box` has no member `Y` to match", error.Message);
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
+        Assert.Equal("`Box` declares no field `Y` to match", error.Message);
     }
 
     [Fact]
@@ -574,5 +646,46 @@ public class TyperTests
         Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
         Assert.Equal(message, error.Message);
         Assert.Equal(new SourceLocation(6, 16), error.Location);
+    }
+
+    /// <summary>A branch no slot types joins at the least upper bound over
+    /// the conversion lattice. The lattice has no step between a
+    /// <c>DateTime</c> and an <c>Instant</c>, so the two have no join, and
+    /// the refusal names the zone the author must supply (#835, §3.15.1).</summary>
+    [Fact]
+    public void ADateTimeBesideAnInstant_HasNoJoin()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Zone
+
+            pure F(p: Boolean, local: DateTime, at: Instant): Boolean
+              verify "one" { (true, DateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
+            {
+              let picked = if (p) { local } else { at };
+              return picked == picked;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Contains("the conversion lattice has no step between a `DateTime` and an `Instant`", error.Message);
+        Assert.Contains("`.at(zone)`", error.Message);
+    }
+
+    [Fact]
+    public void TwoInstants_JoinAtInstant()
+    {
+        var result = Analyze("""
+            module Test.Zone
+
+            pure F(p: Boolean, a: Instant, b: Instant): Instant
+              verify "one" { (true, Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-20T12:00:00Z") }
+            {
+              let picked = if (p) { a } else { b };
+              return picked;
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var (typed, module) = Table(result, "Test.Zone");
+        var let = Nodes(module).OfType<LetStatement>().Single();
+        Assert.Equal("Instant", Name(typed.TypeOf(let)));
     }
 }

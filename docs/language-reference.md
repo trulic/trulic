@@ -3804,6 +3804,12 @@ verified Trulic policy:
 Nothing narrows except a constant that fits, so a conversion never loses a
 value (§3.3.1).
 
+Branches that no slot types join at the least upper bound of their types
+over this lattice. A `DateTime` beside an `Instant` has no join, since the
+lattice has no step between them: the host's conversion would read the
+machine's zone. Such a branch is `TRULIC2115`, and the message names the
+zone to supply with `.at(zone)` or `.in(zone)` (#835).
+
 ### 3.15.2 When a type cannot be inferred
 
 A value the pass cannot type is an error, `TRULIC2157`, never a guess. The
@@ -3841,6 +3847,45 @@ pure Above(n: Integer, k: Integer): Integer
 ```
 
 Write the comparison as a guard instead: `_ when n > k => 1`.
+
+A field pattern reads a field the subject declares: a shape's or an entity's
+field, a variant's payload field, or a time component (§3.1). A built-in
+scalar declares no other field, and its host member would answer otherwise
+than Trulic does (the host `Length` of a string counts UTF-16 units, where
+`.length` counts code points). So a field pattern over one is `TRULIC2123`
+at the field; read the subject in a guard instead:
+
+```trulic fails TRULIC2123
+module Docs.HostMemberPattern
+
+pure Long(s: String): Integer
+  verify "long" {
+    ("abcd") == 1
+  }
+{
+  // error TRULIC2123: `String` declares no field `Length` to match
+  return match s {
+    String { Length: 4 } => 1
+    _ => 0
+  };
+}
+```
+
+```trulic
+module Docs.SubjectInAGuard
+
+pure Long(s: String): Integer
+  verify "long" {
+    ("abcd") == 1
+    ("ab") == 0
+  }
+{
+  return match s {
+    _ when s.length > 3 => 1
+    _ => 0
+  };
+}
+```
 
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.

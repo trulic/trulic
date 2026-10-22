@@ -1653,7 +1653,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntrinsicMemberReceiver = "TRULIC2122";
 
-    /// <summary>A value member is not a declared field, intrinsic, or resolved function.</summary>
+    /// <summary>
+    /// A value member is not a declared field, intrinsic, or resolved function.
+    /// A field pattern (<c>String { Length: n }</c>) that names a field its
+    /// subject does not declare is the same mistake, reported by the typing
+    /// pass at the field: a built-in scalar declares none, and its host member
+    /// answers otherwise than Trulic does (#1241, §3.15.2).
+    /// </summary>
     public const string UndeclaredMember = "TRULIC2123";
 
     /// <summary>
