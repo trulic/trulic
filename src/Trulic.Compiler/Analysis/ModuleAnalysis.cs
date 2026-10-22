@@ -117,6 +117,24 @@ internal sealed class ModuleAnalysis
     /// built on first use and then shared by every reader.</summary>
     internal Binding.TypedModule Typed => _typed ??= Binding.Typer.Type(_module, this);
 
+    private IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+
+    /// <summary>The handling forms of this module, by the location of their
+    /// <c>match</c>, for a module the rewrite has not marked
+    /// (<see cref="RejectionSites.HandlingOf"/>): the emitter types its
+    /// source module, and the rewrite it lowers knows each form. Set before
+    /// <see cref="Typed"/> is first read.</summary>
+    internal IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms
+    {
+        get => _handlingForms;
+        set
+        {
+            if (_typed is not null)
+                throw new InvalidOperationException("The handling forms must be known before the module is typed.");
+            _handlingForms = value;
+        }
+    }
+
     /// <summary>The modules this module's names can reach, itself included.</summary>
     internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
 

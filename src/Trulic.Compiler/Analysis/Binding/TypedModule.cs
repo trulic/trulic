@@ -102,6 +102,10 @@ internal sealed class TypedModule
     private readonly Dictionary<SiteKey, Conversion> _conversionsAt = new();
     private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
+    private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
+    private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
+    private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
     private readonly List<(Diagnostic Diagnostic, AstNode Root)> _holes = [];
 
     internal TypedModule(ModuleDecl module) => Module = module;
@@ -170,7 +174,8 @@ internal sealed class TypedModule
 
     /// <summary>The type of the parameter of <paramref name="lambda"/>.</summary>
     internal bool TryGetLambdaParameter(LambdaExpr lambda, out BoundType? type) =>
-        _lambdaParameters.TryGetValue((lambda, 0), out type);
+        _lambdaParameters.TryGetValue((lambda, 0), out type)
+        || _lambdaParametersAt.TryGetValue(SiteKey.Of(lambda), out type);
 
     internal void RecordType(AstNode node, BoundType? type)
     {
@@ -196,8 +201,34 @@ internal sealed class TypedModule
         _symbolsAt[SiteKey.Of(node)] = symbol;
     }
 
-    internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type) =>
+    /// <summary>The receiver an intrinsic member call reads: <c>List&lt;T&gt;</c>
+    /// for <c>xs.map(…)</c>. The emitter spells the element from it.</summary>
+    internal BoundType? ReceiverOf(AstNode call) =>
+        _receivers.TryGetValue(call, out var receiver)
+            ? receiver
+            : _receiversAt.TryGetValue(SiteKey.Of(call), out receiver) ? receiver : null;
+
+    internal void RecordReceiver(AstNode call, BoundType receiver)
+    {
+        _receivers[call] = receiver;
+        _receiversAt[SiteKey.Of(call)] = receiver;
+    }
+
+    /// <summary>The type of the first <paramref name="parts"/> segments of the
+    /// path that starts at <paramref name="at"/>: the receiver of a member
+    /// the path reaches on the way (<c>Box.Full.Items</c> in
+    /// <c>Box.Full.Items.head.Value</c>).</summary>
+    internal BoundType? PathPrefixTypeOf(SourceLocation at, int parts) =>
+        _pathPrefixes.TryGetValue((at, parts), out var type) ? type : null;
+
+    internal void RecordPathPrefix(SourceLocation at, int parts, BoundType type) =>
+        _pathPrefixes[(at, parts)] = type;
+
+    internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
+    {
         _lambdaParameters[(lambda, 0)] = type;
+        _lambdaParametersAt[SiteKey.Of(lambda)] = type;
+    }
 
     internal void ReportHole(Diagnostic diagnostic, AstNode root) => _holes.Add((diagnostic, root));
 

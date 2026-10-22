@@ -582,7 +582,11 @@ internal sealed class Typer
                 if (node is IdentifierExpr or QualifiedIdentifierExpr)
                 {
                     if (typer.Resolve(node, env, _current, expected) is { } symbol)
+                    {
                         _typed.RecordSymbol(node, symbol);
+                        if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                            PathPrefixes(path, env);
+                    }
                     else
                         named = false;
                 }
@@ -884,6 +888,20 @@ internal sealed class Typer
                 ? typer.FunctionNamed(declaration.Module, declaration.Name)
                 : null;
 
+        /// <summary>Records the type of each value-headed prefix of a path:
+        /// the rewrite before emission splits <c>Box.Full.Items.head.Value</c>
+        /// at the intrinsic, and the emitter spells the receiver it reads.</summary>
+        private void PathPrefixes(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env)
+        {
+            for (var count = path.Parts.Count - 1; count >= 2; count--)
+            {
+                var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
+                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member
+                    && SymbolType(member, prefix) is { } type)
+                    _typed.RecordPathPrefix(path.Location, count, type);
+            }
+        }
+
         private BoundType? SymbolType(Symbol symbol, AstNode node) => symbol switch
         {
             Symbol.ArmBinder binder => _typed.TypeOf(binder.Binder),
@@ -930,6 +948,8 @@ internal sealed class Typer
                         Callee(call.Target, env, expected);
                     var slots = CallSlots(call, expected);
                     var intrinsic = IntrinsicMember(call.Target);
+                    if (intrinsic is { Receiver: { } receiver })
+                        _typed.RecordReceiver(call, receiver);
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
@@ -1235,8 +1255,9 @@ internal sealed class Typer
             var subject = Value(match.Subject, env, null);
             // Over a call that can reject (§4.2), an arm names a kind of the
             // callee's error union or matches the success value.
-            var errors = match.Handling is { } handling
-                ? _analysis.BindTypeIn(handling.Errors, handling.ErrorsModule)
+            var form = RejectionSites.HandlingOf(match, _analysis.HandlingForms);
+            var errors = form is not null
+                ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule)
                 : null;
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
@@ -1245,13 +1266,13 @@ internal sealed class Typer
                 if (expected is null && HoleShaped(arm.Body))
                     holeSlot ??= Results(match.Arms.Select(a => a.Body).Where(body => !HoleShaped(body)), match);
                 var binders = new HashSet<AstNode>(
-                    ExpressionTypes.ArmBindingIdentifiers(match, arm), ByReference.Instance);
+                    ExpressionTypes.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
                 var armEnv = env;
                 foreach (var binder in binders.OfType<IdentifierExpr>())
                     armEnv = armEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
                 var bodySite = sites.Find(arm.Body) ?? (arm.Guard is null ? null : sites.Find(arm.Guard));
                 _patternEnv = env;
-                var armSubject = match.Handling is { } form && errors is not null
+                var armSubject = form is not null && errors is not null
                     && arm.Pattern is not IdentifierExpr { Name: "_" }
                     && !RejectionSites.IsValueArm(form, arm.Pattern)
                         ? errors
