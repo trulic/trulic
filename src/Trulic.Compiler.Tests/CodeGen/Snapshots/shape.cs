@@ -281,29 +281,6 @@ internal static class __TrulicParseSupport
         value = ""; return false;
     }
 
-    internal static bool TryInt(object? raw, out int value)
-    {
-        raw = Unwrap(raw);
-        switch (raw)
-        {
-            case int i: value = i; return true;
-            case long l when l >= int.MinValue && l <= int.MaxValue: value = (int)l; return true;
-            case short sh: value = sh; return true;
-            case byte b: value = b; return true;
-            case sbyte sb: value = sb; return true;
-            case ushort us: value = us; return true;
-            case uint ui when ui <= int.MaxValue: value = (int)ui; return true;
-            case ulong ul when ul <= int.MaxValue: value = (int)ul; return true;
-            // Numeric values boxed as decimal/double by JSON and dynamic
-            // hosts: accept only when integral and within Int32 range —
-            // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
-            case decimal d when d >= int.MinValue && d <= int.MaxValue && decimal.Truncate(d) == d: value = (int)d; return true;
-            case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && global::System.Math.Floor(db) == db: value = (int)db; return true;
-        }
-        if (raw is string s && int.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
-        value = 0; return false;
-    }
-
     internal static bool TryLong(object? raw, out long value)
     {
         raw = Unwrap(raw);
@@ -318,7 +295,7 @@ internal static class __TrulicParseSupport
             case uint ui: value = ui; return true;
             case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
             // Numeric values boxed as decimal/double by JSON and dynamic
-            // hosts: accept only when integral and within Int64 range —
+            // hosts: accept only when integral and within the long range —
             // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
             case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
             // A double carries integers losslessly only within the
@@ -395,7 +372,7 @@ internal static class __TrulicParseSupport
         raw = Unwrap(raw);
         code = "InvalidFormat";
         if (raw is global::System.DateTimeOffset d) { value = d.ToUniversalTime(); return true; }
-        // JSON deserializers and DB drivers commonly hand back a DateTime
+        // JSON deserializers and DB drivers commonly hand back a System.DateTime
         // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
         // explicit because the one-argument constructor, like the implicit
         // conversion, takes the offset from the machine.
@@ -421,9 +398,9 @@ internal static class __TrulicParseSupport
         value = default; return false;
     }
 
-    // A `DateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
+    // A `LocalDateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
     // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
-    internal static bool TryDateTime(object? raw, out global::System.DateTime value)
+    internal static bool TryLocalDateTime(object? raw, out global::System.DateTime value)
     {
         raw = Unwrap(raw);
         if (raw is global::System.DateTime dt) { value = global::System.DateTime.SpecifyKind(dt, global::System.DateTimeKind.Unspecified); return true; }

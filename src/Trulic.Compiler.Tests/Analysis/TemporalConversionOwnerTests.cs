@@ -84,7 +84,7 @@ public class TemporalConversionOwnerTests
     private static string Sample(string? type) => type switch
     {
         "Date" => "Date(\"2026-01-20\")",
-        "DateTime" => "DateTime(\"2026-01-20T12:00\")",
+        "LocalDateTime" => "LocalDateTime(\"2026-01-20T12:00\")",
         "Zone" => "Zone.Utc",
         "CalendarDuration" => "CalendarDuration.Months(1)",
         _ => throw new System.ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
@@ -263,12 +263,12 @@ public class TemporalConversionOwnerTests
     public void TheRejectingPopulation_IsWhatTheCellsCover()
     {
         Assert.Equal(
-            ["Date.plus", "DateTime.at", "DateTime.plus"],
+            ["Date.plus", "LocalDateTime.at", "LocalDateTime.plus"],
             Rejecting.Select(m => $"{m.Receiver}.{m.Name}")
                 .OrderBy(n => n, System.StringComparer.Ordinal).ToArray());
         Assert.Equal(
-            ["Date.plusClamping", "DateTime.atEarlier", "DateTime.atLater",
-                "DateTime.plusClamping"],
+            ["Date.plusClamping", "LocalDateTime.atEarlier", "LocalDateTime.atLater",
+                "LocalDateTime.plusClamping"],
             TotalSiblings.Select(m => $"{m.Receiver}.{m.Name}")
                 .OrderBy(n => n, System.StringComparer.Ordinal).ToArray());
         Assert.Equal(

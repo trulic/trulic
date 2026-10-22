@@ -60,7 +60,7 @@ public class CapabilityVocabularyAgreementTests
     /// from their own owner: the slot type from the language vocabulary, the
     /// parameter type from the scalar ABI table (<c>MapCapabilityType</c>,
     /// which <c>CapabilityParameter</c> builds every emitted signature from).
-    /// A slot typed <c>DateTime</c> against a <c>DateTimeOffset</c> parameter is
+    /// A slot typed <c>LocalDateTime</c> against a <c>DateTimeOffset</c> parameter is
     /// two different types, not two spellings of one.
     /// </summary>
     [Theory]

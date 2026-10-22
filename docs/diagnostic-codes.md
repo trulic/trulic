@@ -180,6 +180,7 @@
 | TRULIC2154 | AliasOverTrait |
 | TRULIC2155 | RoundedWholeNumberNoOp |
 | TRULIC2156 | DuplicateVerifyLabel |
+| TRULIC2159 | ForeignTypeSpelling |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

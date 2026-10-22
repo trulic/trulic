@@ -756,11 +756,12 @@ public sealed class IntrinsicCallAnalyzerTests
 
             type CustomerId: String
             type OrderId: String
+            type Count: Integer
 
-            pure WideSlice(value: String, start: Int32): String
+            pure WideSlice(value: String, start: Count): String
               verify "slice" { ("abc", 1) == "b" }
             { return value.slice(start, 1); }
-            pure WideRemove(values: Map<Integer, String>, key: Int32): Map<Integer, String>
+            pure WideRemove(values: Map<Integer, String>, key: Count): Map<Integer, String>
               verify "remove" { (Map<Integer, String> { 1: "x" }, 1) == Map<Integer, String> { } }
             {
               return values.remove(key);
@@ -775,7 +776,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2132", diagnostic.Code);
         Assert.Equal("`remove` on a value of type `Map` takes a key of type `CustomerId`, and `key` has type `OrderId`.", diagnostic.Message);
-        Assert.Equal(new Ast.SourceLocation(17, 24), diagnostic.Location);
+        Assert.Equal(new Ast.SourceLocation(18, 24), diagnostic.Location);
         Assert.Equal(3, diagnostic.Length);
     }
 
@@ -1348,7 +1349,7 @@ public sealed class IntrinsicCallAnalyzerTests
         var diagnostics = Errors("""
             module Test.GoodSum
 
-            shape Line { Qty: Int32, Amount: Decimal }
+            shape Line { Qty: Integer, Amount: Decimal }
 
             pure Quantity(lines: List<Line>): Integer
               verify "sample" { ([Line { Qty: 2, Amount: 1.5 }]) == 2 }
