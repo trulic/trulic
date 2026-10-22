@@ -1675,7 +1675,9 @@ public static partial class ExpressionEmitter
         if (!_emitBindingTracking) return string.Empty;
         var id = NextBindingId();
         var method = pii ? "RecordBindingPii" : "RecordBinding";
-        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}<{csharpType}>"
+        // Without a typed table a `let` is `var`, and the host infers the record too.
+        var typeArgument = csharpType == "var" ? "" : $"<{csharpType}>";
+        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}{typeArgument}"
             + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
     }
 
@@ -2461,7 +2463,10 @@ public static partial class ExpressionEmitter
     {
         if (site is null) return IntrinsicTypes.None;
         receiver ??= _typeAnalysis?.Typed.ReceiverOf(site)
-            ?? (site is MemberAccessExpr member ? _typeAnalysis?.Typed.TypeOf(member.Object) : null);
+            ?? (site is MemberAccessExpr member ? _typeAnalysis?.Typed.TypeOf(member.Object) : null)
+            ?? (site is QualifiedIdentifierExpr { Parts.Count: > 1 } receiverPath
+                ? _typeAnalysis?.Typed.PathPrefixTypeOf(receiverPath.Location, receiverPath.Parts.Count - 1)
+                : null);
         // A segment inside a path has the type of the path up to it, not of
         // the whole path.
         var result = segment
@@ -3207,8 +3212,8 @@ public static partial class ExpressionEmitter
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
-        var left = ScalarOperand(bin.Left, EmitOperandBeside(bin.Left, bin.Right));
-        var right = ScalarOperand(bin.Right, EmitOperandBeside(bin.Right, bin.Left));
+        var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperandBeside(bin.Left, bin.Right));
+        var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperandBeside(bin.Right, bin.Left));
         var op = CommonEmitter.MapOperator(bin.Operator);
         // Trulic `/` is real division (Integer / Integer yields a Decimal);
         // cast the left operand so C# does not perform integer division.
@@ -3238,14 +3243,21 @@ public static partial class ExpressionEmitter
     /// <summary>An operand of arithmetic or an ordering, read through each
     /// alias it holds to the built-in scalar the operator takes (#1241): the
     /// table gives the operand its alias, and C# would otherwise reach the
-    /// scalar through the alias's implicit conversion.</summary>
-    private static string ScalarOperand(AstNode operand, string emitted) =>
-        _typeAnalysis is { } analysis
-        && OperandType(operand) is { } type
-        && analysis.ResolveBaseType(type) is
-            { AliasHops: > 0 and var hops, Base.Identity: Analysis.BoundTypeIdentity.BuiltIn, Base.TypeArguments.Count: 0 }
-            ? UnwrapAlias(emitted, hops)
-            : emitted;
+    /// scalar through the alias's implicit conversion. Two operands of one
+    /// alias keep the wrapper's own ordering operators.</summary>
+    private static string ScalarOperand(BinaryExpr bin, AstNode operand, AstNode other, string emitted)
+    {
+        if (_typeAnalysis is not { } analysis
+            || OperandType(operand) is not { } type
+            || analysis.ResolveBaseType(type) is not
+                { AliasHops: > 0 and var hops, Base.Identity: Analysis.BoundTypeIdentity.BuiltIn, Base.TypeArguments.Count: 0 })
+            return emitted;
+        if (bin.Operator is "<" or "<=" or ">" or ">="
+            && OperandType(other) is { } otherType
+            && Analysis.ModuleAnalysis.SameType(type, otherType))
+            return emitted;
+        return UnwrapAlias(emitted, hops);
+    }
 
     /// <summary>The type argument of an equality over two operands: the
     /// type both meet at, from the typed table (#1241). Empty when the table
@@ -4540,13 +4552,7 @@ public static partial class ExpressionEmitter
             throw new InvalidOperationException(
                 $"Intrinsic '{operation.Name}' has no complete conversion plan.");
         var value = UnwrapAlias(EmitReceiver(receiver), operation.AliasHops);
-        var types = IntrinsicTypesOf(
-            site,
-            operation.Receiver?.Base ?? operation.CollectionReceiver?.Base
-                ?? (receiver is QualifiedIdentifierExpr path
-                    ? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, path.Parts.Count)
-                    : null),
-            arguments);
+        var types = IntrinsicTypesOf(site, operation.Receiver?.Base ?? operation.CollectionReceiver?.Base, arguments);
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
@@ -5418,7 +5424,7 @@ public static partial class ExpressionEmitter
             var hasGuard = arm.Guard is not null;
 
             // Only an UNGUARDED wildcard is the catch-all. A guarded
-            // wildcard (`_ when cond`) becomes `case var _ when cond:`, and
+            // wildcard (`_ when cond`) becomes `case object _ when cond:`, and
             // a guarded concrete pattern carries its guard through as a
             // C# pattern-match `when` clause — without this, guarded arms
             // would collapse to unconditional matches and arms sharing a
