@@ -438,8 +438,11 @@ public class ProseSeverityClaimTests
         // TRULIC4011 (its raise site now declares one), TRULIC4014 and
         // TRULIC3017; §6.12's TRULIC3017 claim moved from warning to error.
         // 132 and 133 are TRULIC4012's warning severity, stated in
-        // getting-started and at its code (#922).
-        Assert.Equal(133, harvest.Claims.Count());
+        // getting-started and at its code (#922). 133 -> 132 in #744: §3.6.1
+        // states TRULIC2020 and TRULIC2026 as errors in one item (2026 was a
+        // warning), and the benefits list whose guardrail item restated
+        // TRULIC2092 left with the retired keyword; item 12 still states it.
+        Assert.Equal(132, harvest.Claims.Count());
         Assert.Equal(17, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

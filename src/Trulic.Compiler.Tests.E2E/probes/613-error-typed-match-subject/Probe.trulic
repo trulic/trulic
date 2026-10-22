@@ -2,6 +2,7 @@ module Probe.I
 
 error Rej {
   Nope
+  Late
 }
 
 union Ev {
@@ -14,7 +15,7 @@ shape Doc {
   State: Ev
 
   transitions on State {
-    Go() {
+    Go {
       Reset => Bump
         check Level > 0
           rejects Rej.Nope
@@ -30,10 +31,10 @@ shape Doc {
 
 pure Describe(e: Rej): Integer
   verify "a" { (Rej.Nope) is 1 }
-  verify "b" { (Rej.InvalidState) is 2 }
+  verify "b" { (Rej.Late) is 2 }
 {
   return match e {
     Nope => 1
-    InvalidState => 2
+    Late => 2
   };
 }

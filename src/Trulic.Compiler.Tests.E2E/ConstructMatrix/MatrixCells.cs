@@ -586,7 +586,7 @@ internal static class MatrixCells
         }
 
         // Alias over an ERROR union: same rename, and the effective variant set
-        // (extern faults, the injected InvalidState) is the owner's, not the
+        // (extern faults) is the owner's, not the
         // declared list's.
         yield return new MatrixCell("pattern/alias-of-error-union/bare-nullary", """
             module Matrix.Cell
@@ -932,7 +932,7 @@ internal static class MatrixCells
                       }
 
                       transitions on Stage {
-                        Go() {
+                        Go {
                           Idle => Live
                             {{arrow.Replace("ARMS", arms, StringComparison.Ordinal)}}
                         }
@@ -1699,7 +1699,7 @@ internal static class MatrixCells
               }
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     with { S: Status.Active }
                 }
@@ -1726,7 +1726,7 @@ internal static class MatrixCells
               }
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     with { S: Other.Active }
                 }

@@ -62,12 +62,22 @@ public class VariantOwnershipRatchetTests
                     + "is a construction, so two raw reads went away"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission already routes through the effective set"),
+            ["src/Trulic.Compiler/Analysis/SemanticAnalyzer.cs"] =
+                (2, "raw is right: finds each union that declares a transitions block (#744) to run the "
+                    + "block's exhaustiveness and graph checks on it; a HOST question, no variant is resolved"),
+            ["src/Trulic.Compiler/Analysis/TypeChecker.ConditionalEffects.cs"] =
+                (1, "raw is right: finds each union that declares a transitions block (#744) to check the "
+                    + "calls in its guards; a HOST question, no variant is resolved"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
                 (2, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
                 (2, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
-                (2, "raw is right: tag applications attach to declared variants"),
+                (3, "raw is right: tag applications attach to declared variants, and a union's transitions "
+                    + "block (#744) carries `fulfills` rows like a shape's"),
+            ["src/Trulic.Lsp/Handlers/CompletionHandler.cs"] =
+                (1, "raw is right: inside a shape or entity transitions block, completion offers the states "
+                    + "the author declared on the governed union in this document"),
         };
 
     /// <summary>
@@ -107,9 +117,11 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
+                (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "the transition graph reads the declared states of its union (#744)"),
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
-                (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
+                (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "the transition graph reads the declared states of its union (#744)"),
 
             // The owner itself (#613): the ONLY place effective variant domains
             // are derived from raw declarations. Every name-resolution consumer
@@ -120,9 +132,10 @@ public class VariantOwnershipRatchetTests
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (3, "raw is right: the declared-InvalidState clash check (TRULIC2072-family), the declared states "
-                    + "of a transitions target union, and a projection's declared event variants — all "
-                    + "author-declared surfaces; every name-resolution path routes through VariantDomains (#613)"),
+                (2, "raw is right: the declared states of a transitions target union and a projection's "
+                    + "declared event variants, both author-declared surfaces; every name-resolution path "
+                    + "routes through VariantDomains (#613). Ratcheted 3 -> 2 in #744: no member is injected "
+                    + "into a transition's error union, so the clash check went away"),
             ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
                 (2, "raw is right: validates the tag applications the author wrote on declared variant fields "
                     + "(injected variants carry no tags); the variant payload lookup routes through the owner"),
@@ -133,7 +146,7 @@ public class VariantOwnershipRatchetTests
                 (3, "raw is right: mutation writes AUTHOR-level source edits, so a rejection-kind/cell-flip "
                     + "candidate must be a variant the author could have written — the declared set filters "
                     + "the owner's effective domain (name resolution itself routes through VariantDomains); "
-                    + "substituting an injected variant (Unexpected / InvalidState) would derive a program "
+                    + "substituting an injected variant (Unexpected) would derive a program "
                     + "no source spelling produces; the third site is an enum's declared members (#353)"),
 
             // Outside the compiler pipeline — classified with #613's index landed.
@@ -147,7 +160,7 @@ public class VariantOwnershipRatchetTests
                     + "an enum's declared members the same way (#353)"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
                 (2, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
-                    + "the contract; enumerating injected variants (InvalidState / Unexpected, never produced by "
+                    + "the contract; enumerating injected variants (Unexpected, never produced by "
                     + "the function body) would report every one as a dead contract member"),
         };
 
@@ -213,7 +226,7 @@ public class VariantOwnershipRatchetTests
         var actual = CountMatches(lookbehind + @"\.Variants\b", requireErrorDecl: true);
 
         AssertRatchet(actual, AllowedRawErrorVariantReaders, "reads ErrorDecl variants",
-            "route through VariantDomains (injected InvalidState and extern faults count), " +
+            "route through VariantDomains (injected extern faults count), " +
             "unless the site is author-facing validation/rendering where raw is right — then allow-list it " +
             "with that reason");
     }

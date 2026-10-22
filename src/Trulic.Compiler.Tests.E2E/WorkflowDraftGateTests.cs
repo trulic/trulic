@@ -389,7 +389,7 @@ public class WorkflowDraftGateTests
     /// the reading reaches from its entry points, across the whole assembly,
     /// not the methods DECLARED on <see cref="DraftProofJob"/>: a walk over
     /// declared methods lets a read moved into a sibling class leave the audit
-    /// while the reader goes on using it. What is forbidden is the lookup, in
+    /// while the reader goes on using it. What is refused is the lookup, in
     /// any spelling YamlDotNet offers, not CALLS TO NAMED HELPERS: a helper ban
     /// is bypassed by indexing a mapping directly. The permission is held by
     /// the two primitives of <see cref="WorkflowYaml"/>, not the whole class: a

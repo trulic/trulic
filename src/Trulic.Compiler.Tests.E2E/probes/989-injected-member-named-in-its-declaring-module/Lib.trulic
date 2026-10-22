@@ -6,11 +6,11 @@ error E {
 
 pure Uses(n: Integer): Integer
   rejects E
-  verify "the injected member, named in the declaring module" {
+  verify "the transition refusal is not a member of E (#744)" {
     (0) == 0
     (9) == 9
     (1) rejects Nope
-    (2) rejects InvalidState
+    (2) rejects NotAllowed
   }
 {
   if (n == 1) { reject E.Nope; }

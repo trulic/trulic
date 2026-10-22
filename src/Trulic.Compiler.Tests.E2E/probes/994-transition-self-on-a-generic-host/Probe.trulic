@@ -41,7 +41,7 @@ shape Box<T> {
   }
 
   transitions on Status {
-    Cancel() {
+    Cancel {
       Draft => Cancelled(self.Summarize())
     }
   }

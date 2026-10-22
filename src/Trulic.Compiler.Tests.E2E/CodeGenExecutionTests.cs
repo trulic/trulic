@@ -747,7 +747,7 @@ public class CodeGenExecutionTests
           State: Light
 
           transitions on State {
-            Go() {
+            Go {
               Red => Green
             }
           }
@@ -786,7 +786,7 @@ public class CodeGenExecutionTests
           State: DocStatus
 
           transitions on State {
-            Publish() {
+            Publish {
               Draft => Published
                 check Title != "" rejects DocError.BadTitle
                 check Body != "" rejects DocError.BadBody
@@ -816,7 +816,7 @@ public class CodeGenExecutionTests
           Nested: Nested
 
           transitions on State {
-            Complete() {
+            Complete {
               Red => Green
                 with { Nested.Leaf.Note: "done" }
             }
@@ -886,18 +886,20 @@ public class CodeGenExecutionTests
         // Assert the whole guard mapping, not just the regression path: an
         // empty title trips the first guard, a present title with an empty
         // body trips the second, and both present succeeds. The first failing
-        // check wins even when a later one would also fail.
+        // check wins even when a later one would also fail. Each failure
+        // arrives as the channel's Rejected member, carrying the DocError
+        // variant (#744).
         var noTitle = InvokeStatic(transitions, "Publish",
             Activator.CreateInstance(doc, "", "", draft))!;
         Assert.False((bool)PropertyOf(noTitle, "IsOk")!);
-        var titleError = PropertyOf(noTitle, "Error")!;
+        var titleError = PropertyOf(PropertyOf(noTitle, "Error")!, "RejectedError")!;
         Assert.IsAssignableFrom(docError, titleError);
         Assert.Equal("BadTitle", titleError.GetType().Name);
 
         var noBody = InvokeStatic(transitions, "Publish",
             Activator.CreateInstance(doc, "Title", "", draft))!;
         Assert.False((bool)PropertyOf(noBody, "IsOk")!);
-        var bodyError = PropertyOf(noBody, "Error")!;
+        var bodyError = PropertyOf(PropertyOf(noBody, "Error")!, "RejectedError")!;
         Assert.IsAssignableFrom(docError, bodyError);
         Assert.Equal("BadBody", bodyError.GetType().Name);
 
@@ -932,8 +934,9 @@ public class CodeGenExecutionTests
     [Fact]
     public void Transition_GuardFailure_ReturnsTypedDomainError_NotObjectOrString()
     {
-        // #415: a failing guard returns the declared error union typed, not a
-        // boxed `object`. The error is the AccessError.WrongPin variant.
+        // #415, #744: a failing guard returns the declared error union typed,
+        // not a boxed `object`, wrapped in the block's own channel. The error
+        // is the AccessError.WrongPin variant.
         var asm = CompileToAssembly(TransitionSpec);
         var light = EmittedType(asm, "Test.Trans.Light");
         var vault = EmittedType(asm, "Test.Trans.Vault");
@@ -944,37 +947,40 @@ public class CodeGenExecutionTests
         var wrong = InvokeStatic(transitions, "Open", locked, 9999)!;
 
         var error = PropertyOf(wrong, "Error")!;
-        Assert.IsAssignableFrom(accessError, error);   // typed as the declared union, not object
-        Assert.Equal("WrongPin", error.GetType().Name);
+        Assert.False((bool)PropertyOf(error, "IsNotAllowed")!);
+        var rejected = PropertyOf(error, "RejectedError")!;
+        Assert.IsAssignableFrom(accessError, rejected);   // typed as the declared union, not object
+        Assert.Equal("WrongPin", rejected.GetType().Name);
     }
 
     [Fact]
-    public void Transition_InvalidState_OnRejectingBlock_ReturnsInjectedTypedInvalidState()
+    public void Transition_NotAllowed_OnRejectingBlock_IsTheBlocksOwnMember_NotTheAuthorsUnion()
     {
-        // #415: the invalid-state fallback is a typed InvalidState variant
-        // injected into the block's declared union — not the old magic string.
+        // #744: a state the transition lists no arrow from is refused with the
+        // block's own NotAllowed(State, Command). Nothing is added to AccessError.
         var asm = CompileToAssembly(TransitionSpec);
         var light = EmittedType(asm, "Test.Trans.Light");
         var vault = EmittedType(asm, "Test.Trans.Vault");
         var accessError = EmittedType(asm, "Test.Trans.AccessError");
         var transitions = EmittedType(asm, "Test.Trans.VaultTransitions");
 
-        // Open declares only `Red => Green`; invoked on a Green vault it falls
-        // through to invalid-state.
+        // Open declares only `Red => Green`; invoked on a Green vault it is not allowed.
         var open = Activator.CreateInstance(vault, StaticMember(light, "Green"), 1234);
         var result = InvokeStatic(transitions, "Open", open, 1234)!;
 
         Assert.False((bool)PropertyOf(result, "IsOk")!);
         var error = PropertyOf(result, "Error")!;
-        Assert.IsAssignableFrom(accessError, error);
-        Assert.Equal("InvalidState", error.GetType().Name);
+        Assert.True((bool)PropertyOf(error, "IsNotAllowed")!);
+        Assert.Null(PropertyOf(error, "RejectedError"));
+        Assert.Equal("NotAllowed(Green, Open)", error.ToString());
+        Assert.DoesNotContain(accessError.GetNestedTypes(), t => t.Name.Contains("Invalid", StringComparison.Ordinal));
     }
 
     [Fact]
-    public void Transition_InvalidState_OnNonRejectingBlock_ReturnsRuntimeInvalidStateError()
+    public void Transition_NotAllowed_OnNonRejectingBlock_UsesNoRejection()
     {
-        // #415: a block with no domain rejection uses the runtime
-        // InvalidStateError as its typed error channel, never `object`/string.
+        // #744: a block with no `check … rejects` has the channel
+        // TransitionRejection<State, NoRejection>, never `object`/string.
         var asm = CompileToAssembly(TransitionSpec);
         var light = EmittedType(asm, "Test.Trans.Light");
         var signal = EmittedType(asm, "Test.Trans.Signal");
@@ -984,8 +990,9 @@ public class CodeGenExecutionTests
 
         Assert.False((bool)PropertyOf(result, "IsOk")!);
         var error = PropertyOf(result, "Error")!;
-        Assert.IsAssignableFrom<InvalidStateError>(error);
-        Assert.Equal("InvalidState", error.GetType().Name);
+        Assert.Equal(typeof(TransitionRejection<,>), error.GetType().BaseType!.GetGenericTypeDefinition());
+        Assert.Equal(typeof(NoRejection), error.GetType().BaseType!.GetGenericArguments()[1]);
+        Assert.Equal("NotAllowed(Green, Go)", error.ToString());
     }
 
     // -----------------------------------------------------------------

@@ -440,9 +440,9 @@ public class EmittedCodeExecutionTests
 
     /// <summary>
     /// #613: a <c>match</c> whose subject is ERROR-typed must have its arms
-    /// qualified exactly like a union subject's — for the declared variants and
-    /// for the compiler-injected <c>InvalidState</c> (the error is a transition
-    /// rejection type, so the emitted record carries it). Before the
+    /// qualified exactly like a union subject's, for every declared variant of
+    /// an error a transition rejects with. Since #744 the compiler adds no
+    /// member to that error, so its domain is what the author declares. Before the
     /// variant-domain index, the qualification map was built from
     /// <c>UnionDecl</c> only, so no spelling of this match emitted compilable
     /// C#: bare arms left as raw identifiers (CS0103), qualified arms rendered
@@ -451,12 +451,12 @@ public class EmittedCodeExecutionTests
     [Theory]
     [InlineData("bare", """
         Nope => 1
-        InvalidState => 2
+        Late => 2
         Deep(k) => k
         """)]
     [InlineData("qualified", """
         Rej.Nope => 1
-        Rej.InvalidState => 2
+        Rej.Late => 2
         Rej.Deep(k) => k
         """)]
     public void MatchOnErrorTypedSubject_BothSpellings_CompileAndExecute(string spelling, string arms)
@@ -467,6 +467,7 @@ public class EmittedCodeExecutionTests
 
             error Rej {
               Nope
+              Late
               Deep(Code: Integer)
             }
 
@@ -480,7 +481,7 @@ public class EmittedCodeExecutionTests
               State: Ev
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     check Level > 0
                       rejects Rej.Nope
@@ -496,7 +497,7 @@ public class EmittedCodeExecutionTests
 
             pure Describe(e: Rej): Integer
               verify "a" { (Rej.Nope) is 1 }
-              verify "b" { (Rej.InvalidState) is 2 }
+              verify "b" { (Rej.Late) is 2 }
               verify "c" { (Rej.Deep(7)) is 7 }
             {
               return match e {
@@ -515,11 +516,11 @@ public class EmittedCodeExecutionTests
         Assert.NotNull(functions);
         var describe = functions!.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static)!;
 
-        // The full effective domain — declared nullary, declared payload, and
-        // the injected InvalidState — each dispatching to its own arm, so a
+        // The full domain (two declared nullary variants and a declared
+        // payload variant), each dispatching to its own arm, so a
         // mis-qualified pattern cannot pass by falling through.
         Assert.Equal(1L, (long)describe.Invoke(null, new[] { Variant("Nope") })!);
-        Assert.Equal(2L, (long)describe.Invoke(null, new[] { Variant("InvalidState") })!);
+        Assert.Equal(2L, (long)describe.Invoke(null, new[] { Variant("Late") })!);
         Assert.Equal(7L, (long)describe.Invoke(null, new[] { deep.Invoke(null, new object[] { 7L })! })!);
     }
 
@@ -1186,15 +1187,15 @@ public class EmittedCodeExecutionTests
         Assert.Equal(
             assembly.GetType("Test.GenTx.DoorError")!
                 .GetField("Blocked", BindingFlags.Public | BindingFlags.Static)!.GetValue(null),
-            Payload(rejected, "Error"));
+            Payload(Payload(rejected, "Error"), "RejectedError"));
 
-        // The state that has no arrow falls to the injected InvalidState.
+        // The state that has no arrow is refused with the block's own
+        // NotAllowed(State, Command) (#744); DoorError gains no member.
         var stuck = Close(Crate("Shut"), 1);
         Assert.True(IsError(stuck));
-        Assert.Equal(
-            assembly.GetType("Test.GenTx.DoorError")!
-                .GetField("InvalidState", BindingFlags.Public | BindingFlags.Static)!.GetValue(null),
-            Payload(stuck, "Error"));
+        var refusal = Payload(stuck, "Error");
+        Assert.True((bool)Payload(refusal, "IsNotAllowed"));
+        Assert.Equal("NotAllowed(Shut, Close)", refusal.ToString());
     }
 
     /// <summary>

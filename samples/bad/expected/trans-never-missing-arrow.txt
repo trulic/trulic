@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected `=>` in the `never` claim, found `Draft`
+  --> trans-never-missing-arrow.trulic:9:18
+  |
+9 |     never Active Draft
+  |                  ^^^^^ expected `=>` here
+  |
+help: `never` claims are written `never Source => Target [because "reason"]`

@@ -17,10 +17,10 @@ shape S {
   }
 
   transitions on Status {
-    Go() {
+    Go {
       A => B
     }
-    Back() {
+    Back {
       B => A
     }
 

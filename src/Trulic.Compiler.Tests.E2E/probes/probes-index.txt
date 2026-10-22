@@ -34,6 +34,7 @@
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
+1122-bare-self-in-a-union-arrow
 1127-a-foreign-variant-in-a-verify-input
 1127-a-verify-input-of-the-union-at-an-option-of-its-alias
 1130-a-bare-enum-member-over-an-alias-of-the-enum

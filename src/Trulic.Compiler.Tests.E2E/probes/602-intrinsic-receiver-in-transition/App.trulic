@@ -37,7 +37,7 @@ shape Doc {
       Close(Doc.Ready) is { Count: 1 }
     }
 
-    Close() {
+    Close {
       Open => Closed
         with {
           Count: match Info.Flags.contains(1) {

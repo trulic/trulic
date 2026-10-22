@@ -145,14 +145,16 @@ internal static class SweepCells
               return value;
             }
             """,
-        "InvalidStateError" => """
+        "NoRejection" or "TransitionRejection" => """
             union RuntimeStatus {
               Draft
               Active
             }
             shape RuntimeTransition {
               Status: RuntimeStatus
-              transitions on Status { Activate() { Draft => Active } }
+              transitions on Status {
+                Activate: Draft => Active
+              }
             }
             """,
         "TrulicCalendar" => """

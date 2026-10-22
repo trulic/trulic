@@ -328,6 +328,7 @@ position/alias/tag-field | rejected [TRULIC2063]
 position/alias/trait-field | clean
 position/alias/trait-impl | rejected [TRULIC2151]
 position/alias/transition-parameter | clean
+position/alias/union-transition-parameter | clean
 position/alias/variant-payload | clean
 position/built-in/alias-base | clean
 position/built-in/construction | rejected [TRULIC2152]
@@ -350,6 +351,7 @@ position/built-in/tag-field | clean
 position/built-in/trait-field | clean
 position/built-in/trait-impl | rejected [TRULIC2151]
 position/built-in/transition-parameter | clean
+position/built-in/union-transition-parameter | clean
 position/built-in/variant-payload | clean
 position/entity/alias-base | clean
 position/entity/construction | clean
@@ -372,6 +374,7 @@ position/entity/tag-field | rejected [TRULIC2063]
 position/entity/trait-field | clean
 position/entity/trait-impl | rejected [TRULIC2151]
 position/entity/transition-parameter | clean
+position/entity/union-transition-parameter | clean
 position/entity/variant-payload | clean
 position/enum/alias-base | clean
 position/enum/construction | rejected [TRULIC2152]
@@ -394,6 +397,7 @@ position/enum/tag-field | rejected [TRULIC2063]
 position/enum/trait-field | clean
 position/enum/trait-impl | rejected [TRULIC2151]
 position/enum/transition-parameter | clean
+position/enum/union-transition-parameter | clean
 position/enum/variant-payload | clean
 position/error/alias-base | clean
 position/error/construction | rejected [TRULIC2152]
@@ -416,6 +420,7 @@ position/error/tag-field | rejected [TRULIC2063]
 position/error/trait-field | clean
 position/error/trait-impl | rejected [TRULIC2151]
 position/error/transition-parameter | clean
+position/error/union-transition-parameter | clean
 position/error/variant-payload | clean
 position/shape/alias-base | clean
 position/shape/construction | clean
@@ -438,6 +443,7 @@ position/shape/tag-field | rejected [TRULIC2063]
 position/shape/trait-field | clean
 position/shape/trait-impl | rejected [TRULIC2151]
 position/shape/transition-parameter | clean
+position/shape/union-transition-parameter | clean
 position/shape/variant-payload | clean
 position/tag/alias-base | rejected [TRULIC2150]
 position/tag/construction | rejected [TRULIC2150]
@@ -460,6 +466,7 @@ position/tag/tag-field | rejected [TRULIC2063]
 position/tag/trait-field | rejected [TRULIC2150]
 position/tag/trait-impl | rejected [TRULIC2150]
 position/tag/transition-parameter | rejected [TRULIC2150]
+position/tag/union-transition-parameter | rejected [TRULIC2150]
 position/tag/variant-payload | rejected [TRULIC2150]
 position/trait/alias-base | rejected [TRULIC2154]
 position/trait/construction | rejected [TRULIC2152]
@@ -482,6 +489,7 @@ position/trait/tag-field | rejected [TRULIC2063]
 position/trait/trait-field | clean
 position/trait/trait-impl | clean
 position/trait/transition-parameter | clean
+position/trait/union-transition-parameter | clean
 position/trait/variant-payload | clean
 position/undeclared/alias-base | rejected [TRULIC2001]
 position/undeclared/construction | rejected [TRULIC2001]
@@ -504,6 +512,7 @@ position/undeclared/tag-field | rejected [TRULIC2063]
 position/undeclared/trait-field | rejected [TRULIC2001]
 position/undeclared/trait-impl | rejected [TRULIC2001]
 position/undeclared/transition-parameter | rejected [TRULIC2001]
+position/undeclared/union-transition-parameter | rejected [TRULIC2001]
 position/undeclared/variant-payload | rejected [TRULIC2001]
 position/union/alias-base | clean
 position/union/construction | rejected [TRULIC2152]
@@ -526,6 +535,7 @@ position/union/tag-field | rejected [TRULIC2063]
 position/union/trait-field | clean
 position/union/trait-impl | rejected [TRULIC2151]
 position/union/transition-parameter | clean
+position/union/union-transition-parameter | clean
 position/union/variant-payload | clean
 receiver/alias/bound-value | clean
 receiver/alias/call-result | clean
@@ -562,10 +572,11 @@ runtime/ExternFault | rejected [TRULIC2003]
 runtime/IDomainEvent | clean
 runtime/IDomainIntent | clean
 runtime/IVerificationRunContext | clean
-runtime/InvalidStateError | clean
 runtime/Locale | rejected [TRULIC2003]
+runtime/NoRejection | clean
 runtime/ParseError | clean
 runtime/ParseResult | clean
+runtime/TransitionRejection | clean
 runtime/TrulicAggregate | clean
 runtime/TrulicBytes | clean
 runtime/TrulicCalendar | clean

@@ -541,7 +541,7 @@ public class TargetTypeResolutionMatrixTests
             "transition-arrow-with-update" =>
                 $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n{StateUnion}\n\n"
                 + $"shape Holder {{\n  State: Ev\n  V: {shape.Type}\n\n"
-                + "  transitions on State {\n    Go() {\n      Reset => Bump\n"
+                + "  transitions on State {\n    Go {\n      Reset => Bump\n"
                 + $"        with {{ V: {value} }}\n    }}\n  }}\n}}",
 
             "transition-verify-input" =>

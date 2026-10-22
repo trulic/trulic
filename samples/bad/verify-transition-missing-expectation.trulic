@@ -1,13 +1,13 @@
 module Test.Verify
 
-union Status { Draft, Active }
+union Status {
+  Draft
+  Active
 
-shape Order {
-  Status: Status
-  transitions on Status {
-    Activate() { Draft => Active }
+  transitions {
+    Activate: Draft => Active
     verify "no expectation" {
-      Activate(Order.Pending)
+      Activate(Draft)
     }
   }
 }

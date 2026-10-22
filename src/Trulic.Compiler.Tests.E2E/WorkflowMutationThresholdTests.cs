@@ -38,7 +38,7 @@ public class WorkflowMutationThresholdTests
 
     /// <summary>
     /// The Stryker arguments the hosted run is allowed to pass. An allowlist,
-    /// not a list of forbidden flags, so a new execution control fails by name.
+    /// not a list of refused flags, so a new execution control fails by name.
     /// </summary>
     private static readonly string[] PermittedStrykerFlags = ["--mutate", "--config-file", "--break-at"];
 

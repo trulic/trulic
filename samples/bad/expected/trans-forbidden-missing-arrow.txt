@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `=>` in the forbidden transition, found `Active`
-  --> trans-forbidden-missing-arrow.trulic:8:21
-  |
-8 |     forbidden Draft Active
-  |                     ^^^^^^ expected `=>` here
-  |
-help: forbidden transitions are written `forbidden Source => Target [because "reason"]`

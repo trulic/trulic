@@ -475,7 +475,7 @@ public class CheckHostScopeTests
                   Status: DoorState
 
                   transitions on Status {
-                    Close() {
+                    Close {
                       Open => Shut
                     }
                   }
@@ -618,10 +618,12 @@ public class CheckHostScopeTests
 
     /// <summary>
     /// The entry method's body spells two ordinary C# type names: the state
-    /// union (<c>{Union}.Variants.{X}</c>) and the error channel
-    /// (<c>{Error}.{Variant}</c> and the <c>{Error}.InvalidState</c>
-    /// fallback). Either can be CAPTURED by a name in the method's scope,
-    /// which is the reverse of the collision <c>RenamedTypeParams</c> handles.
+    /// union (<c>{Union}.Variants.{X}</c>) and, on a block that rejects, the
+    /// author's error union (<c>{Error}.{Variant}</c>). Either can be CAPTURED
+    /// by a name in the method's scope, which is the reverse of the collision
+    /// <c>RenamedTypeParams</c> handles. The block's own channel
+    /// (<c>TransitionRejection</c>, #744) is spelled <c>global::</c>-qualified,
+    /// so no name captures it; a control cell pins that.
     /// <para>
     /// The claimant axis is what can put a name into that scope and is
     /// upper-case initial, because a type name always is: an ENTRY PARAMETER
@@ -650,14 +652,15 @@ public class CheckHostScopeTests
     public static TheoryData<string, string, string> CapturedTypeNameCells()
     {
         var data = new TheoryData<string, string, string>();
-        // The two names the body spells. The block below declares no
-        // rejection, so its channel is the runtime fallback type — the name
-        // the emitted `{Error}.InvalidState` actually carries here.
-        foreach (var captured in new[] { "DoorState", "InvalidStateError" })
-        {
-            data.Add("entry parameter", captured, "TRULIC2104");
-            data.Add("type parameter", captured, "TRULIC2104");
-        }
+        // The state union the body spells. The block below declares no
+        // rejection, so the author's error union is not spelled here;
+        // EntryParamNamedLikeTheDomainErrorChannel_IsRefused carries it.
+        data.Add("entry parameter", "DoorState", "TRULIC2104");
+        data.Add("type parameter", "DoorState", "TRULIC2104");
+        // The block's own channel is spelled `global::`-qualified, so a name
+        // that equals it captures nothing (#744).
+        data.Add("entry parameter", "TransitionRejection", "clean");
+        data.Add("type parameter", "TransitionRejection", "clean");
         // Controls: a name that captures neither, on each claimant.
         data.Add("entry parameter", "Untaken", "clean");
         data.Add("type parameter", "Untaken", "clean");
@@ -711,11 +714,10 @@ public class CheckHostScopeTests
     [Fact]
     public void EntryParamNamedLikeTheDomainErrorChannel_IsRefused()
     {
-        // The grid above reaches the channel through the runtime fallback on
-        // a generic host. This cell carries the DOMAIN channel
-        // on a non-generic host: the
-        // parameter shadows `OrderError`, so `OrderError.BadPay` and
-        // `OrderError.InvalidState` both resolve against `long` (CS1061).
+        // The grid above carries the state union on a generic host. This
+        // cell carries the DOMAIN channel on a non-generic host: the
+        // parameter shadows `OrderError`, so `OrderError.BadPay` resolves
+        // against `long` (CS1061).
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.ParamShadowsDomainChannel
@@ -917,7 +919,7 @@ public class CheckHostScopeTests
                       Close(Door.Negative) rejects Bad.Blocked
                     }
 
-                    Close() {
+                    Close {
                       Open => Shut
                         check match Level {
                           Gold(Bad) => Bad >= 0

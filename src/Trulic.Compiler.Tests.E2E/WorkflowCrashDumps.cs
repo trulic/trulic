@@ -433,7 +433,7 @@ internal static class WorkflowCrashDumps
     /// quotes that wraps the whole value.
     /// </summary>
     /// <remarks>
-    /// An allowlist rather than a list of forbidden characters, because the
+    /// An allowlist rather than a list of refused characters, because the
     /// claim is positive — this text IS what bash will produce. A denylist of
     /// <c>$</c> and a backtick let <c>VERB=te\st</c> through as the literal
     /// <c>te\st</c> while bash produces <c>test</c>: determined positively and
