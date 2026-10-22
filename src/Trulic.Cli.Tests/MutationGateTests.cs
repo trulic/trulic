@@ -486,6 +486,39 @@ public sealed class MutationGateTests : IDisposable
     }
 
     [Fact]
+    public void AWithdrawnAcceptance_LeavesTheResults_AsAFreshMeasurementWould()
+    {
+        Write("Floor.trulic", FloorSource);
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+        var resultsPath = Path.Combine(_dir, ".trulic", "mutation-results.json");
+        var measured = File.ReadAllText(resultsPath);
+        // As a prover that refused `>=` -> `>` left both files: the survivor
+        // accepted with a reason, and the editor's results listing it.
+        File.WriteAllText(
+            BaselinePath,
+            File.ReadAllText(BaselinePath).Replace(
+                "\"\n    }\n  }",
+                "\",\n      \"Accepted\": [ { \"Op\": \"RelationalSwap\", \"Edit\": \">= -> >\", \"Occurrence\": 1, "
+                + "\"Reason\": \"accepted while the equivalence check refused it\" } ]\n    }\n  }",
+                StringComparison.Ordinal));
+        File.WriteAllText(
+            resultsPath,
+            measured.Replace(
+                "\"Equivalent\": 1,\n      \"Survivors\": []",
+                "\"Equivalent\": 0,\n      \"Survivors\": [ { \"Op\": \"RelationalSwap\", \"Edit\": \">= -> >\", \"Occurrence\": 1, "
+                + "\"Verdict\": \"Refused\", \"Witness\": null, \"Row\": null, \"Accepted\": true } ]",
+                StringComparison.Ordinal));
+        Assert.NotEqual(measured, File.ReadAllText(resultsPath));
+
+        // The prover now proves the variant equivalent, so the written
+        // baseline drops the acceptance, and the declaration, unchanged, is
+        // not mutated again: the results must not keep the accepted survivor.
+        Assert.Equal(0, Compile("--update-baseline").ExitCode);
+
+        Assert.Equal(measured, File.ReadAllText(resultsPath));
+    }
+
+    [Fact]
     public void TheBuildRecordsItsResults_ForTheEditor()
     {
         Write("Weak.trulic", WeakSource);

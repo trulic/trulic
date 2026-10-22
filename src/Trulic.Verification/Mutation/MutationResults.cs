@@ -3,9 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
-using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Verification.Mutation;
@@ -102,12 +100,17 @@ internal static class MutationResults
     /// the baseline in force after the run, which says which survivors are
     /// accepted. <paramref name="reported"/> holds the TRULIC3017 the run
     /// reported for each survivor, after the config's override.
+    /// <paramref name="rechecked"/> holds what the equivalence check said this
+    /// build about the accepted survivors of unchanged declarations (null when
+    /// the variant is gone), so a kept result reads as a fresh measurement
+    /// would.
     /// </summary>
     public static void Record(
         string root,
         MutationRunReport report,
         IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> identities,
         IReadOnlyDictionary<MutationVariant, Diagnostic> reported,
+        IReadOnlyDictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?> rechecked,
         IReadOnlyDictionary<string, MutationRatchet.Entry> current,
         IReadOnlyDictionary<string, MutationRatchet.Entry> baseline,
         Func<string, bool> measured)
@@ -116,6 +119,7 @@ internal static class MutationResults
         ArgumentNullException.ThrowIfNull(report);
         ArgumentNullException.ThrowIfNull(identities);
         ArgumentNullException.ThrowIfNull(reported);
+        ArgumentNullException.ThrowIfNull(rechecked);
         ArgumentNullException.ThrowIfNull(current);
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(measured);
@@ -127,15 +131,15 @@ internal static class MutationResults
         var results = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
         foreach (var (target, entry) in current)
         {
+            // Accepted only when the baseline in force still pins this
+            // declaration's hashes: a changed one's acceptances are void.
+            var accepted = baseline.TryGetValue(target, out var pinned)
+                && pinned.Logic == entry.Logic && pinned.Rows == entry.Rows
+                ? (pinned.Accepted ?? []).Select(a => a.Identity).ToHashSet()
+                : [];
             if (measured(target))
             {
                 var variants = byTarget.TryGetValue(target, out var found) ? found : [];
-                // Accepted only when the baseline in force still pins this
-                // declaration's hashes: a changed one's acceptances are void.
-                var accepted = baseline.TryGetValue(target, out var pinned)
-                    && pinned.Logic == entry.Logic && pinned.Rows == entry.Rows
-                    ? (pinned.Accepted ?? []).Select(a => a.Identity).ToHashSet()
-                    : [];
                 results[target] = new Declaration(
                     entry.Logic,
                     entry.Rows,
@@ -167,7 +171,7 @@ internal static class MutationResults
             else if (earlier.TryGetValue(target, out var kept)
                      && kept.Logic == entry.Logic && kept.Rows == entry.Rows)
             {
-                results[target] = kept;
+                results[target] = Reconciled(target, kept, accepted, rechecked);
             }
         }
 
@@ -183,5 +187,49 @@ internal static class MutationResults
         {
             // The editor loses the counts until the next build; the build loses nothing.
         }
+    }
+
+    /// <summary>
+    /// An unchanged declaration's earlier result as this build leaves it: a
+    /// survivor the check now proves equivalent counts as equivalent, one
+    /// whose variant is gone is no longer counted, one it now disproves
+    /// carries the new verdict, and each is accepted exactly when the
+    /// baseline in force accepts it.
+    /// </summary>
+    private static Declaration Reconciled(
+        string target,
+        Declaration kept,
+        HashSet<(string Op, string Edit, int Occurrence)> accepted,
+        IReadOnlyDictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?> rechecked)
+    {
+        var variants = kept.Variants;
+        var equivalent = kept.Equivalent;
+        var survivors = new List<Survivor>();
+        foreach (var survivor in kept.Survivors)
+        {
+            var identity = (survivor.Op, survivor.Edit, survivor.Occurrence);
+            var now = survivor;
+            if (rechecked.TryGetValue((target, identity), out var assessment))
+            {
+                if (assessment is null)
+                {
+                    variants--;
+                    continue;
+                }
+                if (assessment.Verdict == EquivalenceVerdict.Proved)
+                {
+                    equivalent++;
+                    continue;
+                }
+                now = now with
+                {
+                    Verdict = assessment.Verdict.ToString(),
+                    Witness = assessment.Witness,
+                    Row = assessment.Row,
+                };
+            }
+            survivors.Add(now with { Accepted = accepted.Contains(identity) });
+        }
+        return kept with { Variants = variants, Equivalent = equivalent, Survivors = survivors };
     }
 }

@@ -232,8 +232,9 @@ internal static class MutationGate
             }
         }
 
+        var answers = new Dictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?>();
         var withdrawn = Recheck(
-            baseline, stored, current, Changed, updateBaseline, unacceptable, ref errors, cancellationToken);
+            baseline, stored, current, Changed, updateBaseline, unacceptable, answers, ref errors, cancellationToken);
 
         var accepted = 0;
         IReadOnlyDictionary<string, MutationRatchet.Entry> next;
@@ -292,7 +293,7 @@ internal static class MutationGate
         }
 
         MutationResults.Record(
-            system.Directory, report, identities, reported, current, next,
+            system.Directory, report, identities, reported, answers, current, next,
             target => Changed(target) && !baseline.SkippedTargets.Contains(target));
 
         var declarations = mutated.Count;
@@ -313,7 +314,9 @@ internal static class MutationGate
     /// a cold CI run would otherwise never notice. An acceptance the prover
     /// now proves, or whose variant is gone, is stale; one it now disproves
     /// can never stand, so its declaration leaves a written baseline and is
-    /// mutated again. Returns the acceptances that no longer hold.
+    /// mutated again. Returns the acceptances that no longer hold, and fills
+    /// <paramref name="answers"/> with what the check said about each one it
+    /// asked about (null when its variant is gone).
     /// </summary>
     private static HashSet<(string Target, (string Op, string Edit, int Occurrence) Identity)> Recheck(
         MutationBaseline baseline,
@@ -322,6 +325,7 @@ internal static class MutationGate
         Func<string, bool> changed,
         bool updateBaseline,
         HashSet<string> unacceptable,
+        Dictionary<(string Target, (string Op, string Edit, int Occurrence) Identity), EquivalenceAssessment?> answers,
         ref int errors,
         CancellationToken cancellationToken)
     {
@@ -357,6 +361,7 @@ internal static class MutationGate
             foreach (var acceptance in acceptances)
             {
                 var key = (target, acceptance.Identity);
+                answers[key] = verdicts.TryGetValue(key, out var answer) ? answer.Assessment : null;
                 var subject = $"stale acceptance in {BaselineFileName} for '{Markup.Escape(target)}': "
                     + $"`{Markup.Escape(acceptance.Edit)}` (occurrence {acceptance.Occurrence})";
                 if (!verdicts.TryGetValue(key, out var verdict))
