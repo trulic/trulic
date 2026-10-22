@@ -85,7 +85,8 @@ internal static class EquivalenceWitness
     /// <summary>
     /// The row stating what <paramref name="function"/> does on
     /// <paramref name="arguments"/>: <c>(20) == 5</c>, or
-    /// <c>(0) rejects PickError.TooSmall</c> when a check rejects the input.
+    /// <c>(0) rejects PickError.TooSmall</c> when a check rejects the input,
+    /// the function's own or a callee's.
     /// Null when the interpreter cannot run it, when the result has no
     /// literal form here, or when the function takes a capability a row
     /// would have to supply. <paramref name="callable"/> answers the calls
@@ -125,9 +126,18 @@ internal static class EquivalenceWitness
                 return $"{tuple} == {output}";
             case ConjectureSampler.CallOutcome.Rejected rejected:
             {
-                var parameters = function.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-                var values = function.Params.ToDictionary(
-                    p => p.Name, p => Literal(arguments[p.Name], p.Type.Name, analysis)!, StringComparer.Ordinal);
+                // The payload reads the parameters of the function whose
+                // check rejected, which is a callee when the rejection
+                // propagates from one.
+                var owner = rejected.Owner;
+                var parameters = owner.Params.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+                var values = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var parameter in owner.Params)
+                {
+                    if (rejected.Arguments.TryGetValue(parameter.Name, out var value)
+                        && Literal(value, parameter.Type.Name, analysis) is { } literal)
+                        values[parameter.Name] = literal;
+                }
                 if (Substitute(rejected.Check.RejectsExpr, parameters, values) is { } payload)
                     return $"{tuple} rejects {TrulicExpressionFormatter.Format(payload)}";
                 note = "its payload could not be written with the witness values";
@@ -161,9 +171,11 @@ internal static class EquivalenceWitness
         switch (node)
         {
             case IdentifierExpr id when parameters.Contains(id.Name):
+                if (!values.TryGetValue(id.Name, out var literal))
+                    return null;
                 try
                 {
-                    return TrulicParser.ParseExpression(values[id.Name]);
+                    return TrulicParser.ParseExpression(literal);
                 }
 #pragma warning disable CA1031 // A literal the parser does not take back leaves the row without its payload.
                 catch (Exception)
@@ -201,11 +213,12 @@ internal static class EquivalenceWitness
     }
 
     /// <summary>The member a rejection names, without its payload: a bare
-    /// member says nothing about the payload (§6.1.3).</summary>
+    /// member says nothing about the payload (§6.1.3). The braced form loses
+    /// its braces too, because the formatter writes <c>{}</c> as <c>{ }</c>.</summary>
     private static AstNode Member(AstNode rejection) => rejection switch
     {
         CallExpr call => call.Target,
-        ConstructExpr construct => construct with { Assignments = [] },
+        ConstructExpr construct => new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Location),
         _ => rejection,
     };
 
