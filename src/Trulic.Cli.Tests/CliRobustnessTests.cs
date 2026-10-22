@@ -73,8 +73,10 @@ public sealed class CliRobustnessTests : IDisposable
             var (exit, output, error) = RunOutsideASystem(bare, verb);
 
             Assert.Equal(1, exit);
-            Assert.Contains("no trulic.json in " + bare, output + error);
-            Assert.Contains("trulic init", output + error);
+            Assert.Equal(
+                $"Error: no trulic.json in {bare} or a parent directory (the search stops at a directory that "
+                + "holds .git).\nRun trulic init to create one.\n",
+                output + error);
         }
         finally
         {

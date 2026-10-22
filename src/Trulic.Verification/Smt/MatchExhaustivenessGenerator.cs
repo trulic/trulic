@@ -96,10 +96,6 @@ internal static class MatchExhaustivenessGenerator
         // parameter stays untyped. Reading `fn.Params` here could instead reuse
         // a shadowed outer declaration and verify a match over the wrong domain.
         // No entry in scope means no positive typing, so the site is skipped.
-        if (match.Subject is not IdentifierExpr subjectId) return;
-        if (!site.Scope.TryGetValue(subjectId.Name, out var declaredTypeName)) return;
-        var subjectType = analysis.ResolveBaseTypeName(declaredTypeName);
-
         // Sort gating: an integer / Decimal subject (resolved through the
         // alias chain so refined types like `PositiveInt` count; the explicit
         // integer widths encode to the same SMT sort as `Integer`), or a UNION
@@ -114,12 +110,10 @@ internal static class MatchExhaustivenessGenerator
         // covered and suppresses the obligation. A union the binder cannot pin
         // answers null, and a subject with no domain is skipped rather than
         // guessed at.
-        var subjectVariants = analysis.EffectiveVariantsOf(subjectType);
-        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")
-            && subjectVariants is null)
-        {
-            return;
-        }
+        if (MatchArmSubsumption.GuardCoverSubjectOf(match, site, analysis) is not { } modeled) return;
+        var declaredTypeName = modeled.DeclaredTypeName;
+        var subjectType = modeled.TypeName;
+        var subjectVariants = modeled.Variants;
 
         // Skip matches the structural pass already closes — the module-VC
         // claim's contract is to fire only on the remaining gap. The totality
@@ -198,14 +192,15 @@ internal static class MatchExhaustivenessGenerator
         // shape of the question rather than an enumeration of narrowing forms,
         // because enumerating them is how the second revision missed the guard
         // clause.
-        var unmodelledContext = site.Guards.Count > 0
-            ? "the site is under a path guard this tier does not encode"
-            : site.Lets.ContainsKey(subjectId.Name)
-                ? $"the subject `{subjectId.Name}` is `let`-bound and its defining equality is not encoded"
-                : FreeIdentifiers.ReferencesNameOutside(site.Root, match, subjectId.Name)
-                    ? $"the subject `{subjectId.Name}` is referenced elsewhere in `{root.ContextName}`, "
-                      + "so it may be narrowed by control flow this tier cannot see"
-                    : null;
+        var unmodelledContext = MatchArmSubsumption.GuardCoverContextDecline(
+            match, modeled, site, root.ContextName);
+
+        // The other names a guard reads, each a free value of its declared
+        // type. Leaving one unconstrained beyond what its type implies widens
+        // the search, so it can only report a gap, never hide one (#605).
+        var otherNames = MatchArmSubsumption.GuardCoverOtherNames(match, modeled, site)
+            .Select(name => (Name: name, DeclaredTypeName: site.Scope[name]))
+            .ToList();
 
         subjects.Add(new ModuleVcSubject(
             EntryName: $"vc.match.{root.ContextName}.{match.Location.Line}_{match.Location.Column}",
@@ -216,8 +211,8 @@ internal static class MatchExhaustivenessGenerator
             Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeMatch(
-                s, analysis, root.ContextName, match, subjectId.Name, subjectType,
-                declaredTypeName, subjectVariants, unmodelledContext, ctx.Diagnostics)));
+                s, analysis, root.ContextName, match, modeled.Name, subjectType,
+                declaredTypeName, subjectVariants, otherNames, unmodelledContext, ctx.Diagnostics)));
     }
 
     private static VerificationResult DischargeMatch(
@@ -229,6 +224,7 @@ internal static class MatchExhaustivenessGenerator
         string subjectType,
         string declaredTypeName,
         IReadOnlyList<EffectiveVariant>? subjectVariants,
+        IReadOnlyList<(string Name, string DeclaredTypeName)> otherNames,
         string? unmodelledContext,
         List<Diagnostic> diagnostics)
     {
@@ -262,6 +258,14 @@ internal static class MatchExhaustivenessGenerator
             // reference §4.7.6) — so a guard reads the subject by the name the
             // enclosing declaration gave it, not by an arm-local alias (#601).
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
+            var otherConsts = new List<(Expr Const, string DeclaredTypeName)>();
+            foreach (var (name, otherDeclared) in otherNames)
+            {
+                var otherConst = ctx.MkConst(
+                    $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(otherDeclared)));
+                env[name] = otherConst;
+                otherConsts.Add((otherConst, otherDeclared));
+            }
 
             // One owner for "what does an arm cover". The shared encoder's
             // `PatternPredicate` answers it for the value-producing tier too,
@@ -285,10 +289,16 @@ internal static class MatchExhaustivenessGenerator
             // its inherited `check` clauses admit. Assert them alongside the
             // negated coverage so an "uncovered input" the type excludes
             // (e.g. n = 0 for `PositiveInt`) is not reported as a gap.
-            var valueEnv = new Dictionary<string, Expr> { ["value"] = subjectConst };
-            foreach (var clause in analysis.CollectInheritedChecks(declaredTypeName))
+            // Every value a guard reads ranges over what its type admits: the
+            // inherited `check` clauses, and the width or magnitude a run can
+            // hold, so a guard only a value past `Int32` fails is not a gap.
+            foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
             {
-                solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
+                foreach (var clause in analysis.CollectInheritedChecks(typeName))
+                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
+                if (encoder.RepresentableRange(term, analysis.ResolveBaseTypeName(typeName)) is { } range)
+                    solver.Assert(range);
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.
             // `length >= 0` for a heuristic-fallback size projection) restrict

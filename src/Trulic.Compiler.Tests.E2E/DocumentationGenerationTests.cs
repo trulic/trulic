@@ -117,7 +117,7 @@ public class DocumentationGenerationTests
         // the freshness check runs the verifier and threads the status map in —
         // the same path `trulic compile` takes — to match the committed artifacts.
         var run = VerifyRunner.RunFiles(system.Sources, cacheRoot: null, config: config, configDirectory: system.Directory);
-        var status = DocClaimStatusMap.Build(modules, run.Results);
+        var status = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
         // docs.json, as `trulic compile` writes it.

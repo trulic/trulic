@@ -147,7 +147,7 @@ public sealed class MutationGateTests : IDisposable
         var (exit, output) = Compile();
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 0 variant(s) of 0 declaration(s) changed since mutation-baseline.json, 0 survivor(s).\n"
+            "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterDocs(output));
     }
@@ -172,7 +172,7 @@ public sealed class MutationGateTests : IDisposable
             "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. The verification surface \n"
             + "under-constrains this logic; add a verify row that pins the edited behavior.\n"
-            + "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 1 survivor(s).\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n",
             AfterDocs(output));
     }
@@ -188,7 +188,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Contains("ERR TRULIC3017 Weak.trulic(10,14)", output, StringComparison.Ordinal);
         Assert.Contains(
-            "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 1 survivor(s).",
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).",
             output,
             StringComparison.Ordinal);
     }
@@ -205,7 +205,7 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 0 survivor(s).\n"
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build passed.\n",
             AfterDocs(output));
     }
@@ -236,7 +236,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(0, exit);
         Assert.DoesNotContain("TRULIC3017", output, StringComparison.Ordinal);
         Assert.Equal(
-            "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 1 survivor(s).\n"
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build passed.\n",
             AfterDocs(output));
     }
@@ -288,7 +288,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Mutation analysis assessed nothing: 1 of 1 variant(s) report no independent oracle "
             + "and none entered the denominator.\n"
-            + "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 0 survivor(s).\n"
+            + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).\n"
             + "Build failed.\n",
             AfterDocs(output));
     }
@@ -308,7 +308,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Contains("ERR TRULIC3017 Weak.trulic(10,14)", output, StringComparison.Ordinal);
         Assert.DoesNotContain("'Examples.FailingRow.Fee'", output, StringComparison.Ordinal);
         Assert.Contains(
-            "Mutation: 1 variant(s) of 1 declaration(s) changed since mutation-baseline.json, 1 survivor(s); "
+            "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s); "
             + "1 declaration(s) skipped because their rows failed.",
             output,
             StringComparison.Ordinal);
@@ -326,6 +326,25 @@ public sealed class MutationGateTests : IDisposable
             "Error: mutation-baseline.json not written: the build fails, so its Logic Hashes would accept "
             + "logic no passing row measured.\n"
             + "Build failed.\n",
+            AfterDocs(output));
+        Assert.False(File.Exists(BaselinePath));
+    }
+
+    [Fact]
+    public void UpdateBaseline_IsRefusedWhenARowFails_EvenOutsideFailOn()
+    {
+        // An empty failing set passes the build, but the failing row still
+        // measured nothing: the baseline would accept the logic it judges.
+        Write("trulic.json", """{ "verify": { "failOn": [] } }""");
+        Write("Failing.trulic", FailingRowSource);
+
+        var (exit, output) = Compile("--update-baseline");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "Error: mutation-baseline.json not written: 1 verify row(s) failed or did not run, so the Logic "
+            + "Hashes would accept logic no passing row measured, whatever verify.failOn says.\n"
+            + "Build failed (1 failed excluded by verify.failOn — see the rows above).\n",
             AfterDocs(output));
         Assert.False(File.Exists(BaselinePath));
     }

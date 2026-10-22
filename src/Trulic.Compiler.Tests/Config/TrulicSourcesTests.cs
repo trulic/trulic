@@ -103,7 +103,7 @@ public sealed class TrulicSourcesTests : IDisposable
         Assert.Equal(DiagnosticCodes.ConfigNestedRoot, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(
-            $"'tools/trulic.json' is a second trulic.json inside the root '{_root}'. Add an exclude glob that matches it to '{config}', so that directory is a root of its own, or delete it.",
+            $"'tools/trulic.json' is a second trulic.json inside the root '{_root}'. Add an exclude glob that matches it to '{config}': that leaves its whole directory to it as a root of its own. Or delete it.",
             diagnostic.Message);
     }
 
@@ -125,6 +125,40 @@ public sealed class TrulicSourcesTests : IDisposable
         Assert.Equal(Path.Combine(_root, "tools"), inner.Directory);
         Assert.Equal(["tools/Tool.trulic"], Relative(inner.Sources));
     }
+
+    [Fact]
+    public void Scan_AnExcludeThatNamesOnlyTheNestedTrulicJson_LeavesItsWholeDirectory()
+    {
+        // The glob names the nested root's trulic.json alone. Its directory is
+        // that root's, so none of its files is the outer system's too.
+        Write("trulic.json", """{ "exclude": ["tools/trulic.json"] }""");
+        Write("domain/Orders.trulic");
+        Write("tools/trulic.json", "{}");
+        Write("tools/Tool.trulic");
+        Write("tools/deep/Deep.trulic");
+
+        var outer = TrulicRoot.Find(Path.Combine(_root, "domain"));
+        var inner = TrulicRoot.Find(Path.Combine(_root, "tools"));
+
+        Assert.NotNull(outer);
+        Assert.Empty(outer.Diagnostics);
+        Assert.Equal(["domain/Orders.trulic"], Relative(outer.Sources));
+        Assert.NotNull(inner);
+        Assert.Equal(["tools/Tool.trulic", "tools/deep/Deep.trulic"], Relative(inner.Sources));
+    }
+
+    [Theory]
+    [InlineData("tools/Tool.trulic", false)]
+    [InlineData("tools/deep/Deep.trulic", false)]
+    [InlineData("toolsmith/Kept.trulic", true)]
+    [InlineData("domain/Orders.trulic", true)]
+    public void IsSource_DropsTheDirectoryOfAnExcludedNestedTrulicJson(string relativePath, bool expected) =>
+        Assert.Equal(expected, TrulicSources.IsSource(
+            relativePath, Globs("tools/trulic.json"), config => config is "tools/trulic.json"));
+
+    [Fact]
+    public void IsSource_AGlobOverATrulicJsonThatIsNotThere_DropsNothing() =>
+        Assert.True(TrulicSources.IsSource("tools/Tool.trulic", Globs("tools/trulic.json"), _ => false));
 
     [Fact]
     public void Scan_WithNoRoot_ReportsNoNestedRoot()
@@ -215,6 +249,25 @@ public sealed class TrulicSourcesTests : IDisposable
         try
         {
             Assert.Null(TrulicRoot.Find(Path.Combine(repository, "domain")));
+        }
+        finally
+        {
+            Directory.Delete(above, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Find_StopsAtAFolderThatHoldsAGitFile()
+    {
+        // A worktree or a submodule: .git is a file there, not a folder.
+        var above = Path.Combine(Path.GetTempPath(), "trulic-above-" + Guid.NewGuid().ToString("N"));
+        var checkout = Path.Combine(above, "checkout");
+        Directory.CreateDirectory(Path.Combine(checkout, "domain"));
+        File.WriteAllText(Path.Combine(checkout, ".git"), "gitdir: /elsewhere/.git/worktrees/checkout\n");
+        File.WriteAllText(Path.Combine(above, "trulic.json"), "{}");
+        try
+        {
+            Assert.Null(TrulicRoot.Find(Path.Combine(checkout, "domain")));
         }
         finally
         {
