@@ -1122,7 +1122,10 @@ public static class ManifestEmitter
         }
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
             module.Name, EmittedTypeNames.ForTransitions(declName));
-        var ownerCs = CommonEmitter.ResolveTypeName(declName);
+        // A generic host is the instantiation the row's subject spells.
+        var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not "var"
+            ? typed
+            : CommonEmitter.ResolveTypeName(declName);
         var callExpr = new RowCall(
             $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})",
             $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ErrorTypeOf(transitions)}>");
@@ -2019,7 +2022,9 @@ public static class ManifestEmitter
         var raw = ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
         var lifted = ExpressionEmitter.EmitAliasLift(raw, targetType);
         return string.Equals(lifted, raw, StringComparison.Ordinal)
-            ? new Expectation(raw, targetType is null ? ExpressionEmitter.EmittedTypeOf(value) : CommonEmitter.ResolveType(targetType), null)
+            ? new Expectation(raw, targetType is null || !ExpressionEmitter.FillsSlot(value, targetType)
+                ? ExpressionEmitter.EmittedTypeOf(value)
+                : CommonEmitter.ResolveType(targetType), null)
             : new Expectation(raw, ExpressionEmitter.EmittedTypeOf(value), CommonEmitter.ResolveType(targetType!));
     }
 

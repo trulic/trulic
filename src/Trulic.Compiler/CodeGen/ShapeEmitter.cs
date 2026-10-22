@@ -22,6 +22,7 @@ public static class ShapeEmitter
         var sb = new StringBuilder();
         var name = decl.Name;
         genericParameterNames ??= GenericParameterEmission.For(decl, parserRegistry is not null);
+        using var typeParameters = CommonEmitter.EmittingTypeParameters(decl.Name, genericParameterNames);
         var typeParamStr = GenericParameterEmission.TypeParameterList(decl.TypeParams, genericParameterNames);
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);

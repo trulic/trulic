@@ -821,6 +821,20 @@ public static partial class ExpressionEmitter
                 ? CommonEmitter.ResolveType(source)
                 : "var";
 
+    /// <summary>Whether <paramref name="value"/>, from the table, is lowered
+    /// at <paramref name="target"/>: its type fills the slot, or is the same
+    /// kind of built-in (a list literal at a list of another width). True
+    /// where either is unknown.</summary>
+    internal static bool FillsSlot(AstNode value, TypeRef target) =>
+        _typeAnalysis is not { } analysis
+        || analysis.Typed.TypeOf(value) is not { } type
+        || analysis.BindType(target) is not { } slot
+        || analysis.ValueFitsSlot(type, slot)
+        || (analysis.ResolveBaseType(type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var kind }
+            && analysis.ResolveBaseType(slot)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var slotKind }
+            && (string.Equals(kind, slotKind, StringComparison.Ordinal)
+                || Analysis.ScalarSlotFit.IsNumeric(kind) && Analysis.ScalarSlotFit.IsNumeric(slotKind)));
+
     internal static (string Raw, string RawType, string AliasType)? EmitAliasExpectation(
         AstNode value, TypeRef targetType)
     {
@@ -2411,10 +2425,6 @@ public static partial class ExpressionEmitter
     {
         public static readonly CollectionTypes None = new(null, null, null, false);
 
-        /// <summary>The element the host enumerates: none for a string, whose
-        /// host elements are <c>char</c>s rather than Trulic's code points.</summary>
-        public string? HostElement => Text ? null : Element;
-
         public static CollectionTypes Of(Analysis.BoundType? type)
         {
             if (type is null || _typeAnalysis?.ResolveBaseType(type)?.Base is not { } resolved)
@@ -2437,6 +2447,10 @@ public static partial class ExpressionEmitter
     private sealed record IntrinsicTypes(CollectionTypes Receiver, string? Result, string? ResultElement, string? Key)
     {
         public static readonly IntrinsicTypes None = new(CollectionTypes.None, null, null, null);
+
+        /// <summary>The element a host sequence call gives: none over a
+        /// string, whose host elements are <c>char</c>s.</summary>
+        public string? HostResultElement => Receiver.Text ? null : ResultElement ?? Receiver.Element;
 
         /// <summary>The type arguments of <paramref name="hostMember"/>, or
         /// empty where a type is unknown.</summary>
@@ -2510,8 +2524,10 @@ public static partial class ExpressionEmitter
                      && _typeAnalysis?.ResolvedDeclarationOf(receiverType)?.Declaration is EnumDecl
             ? "OfEnum"
             : "Of";
+        // The receiver arrives read through its aliases, so the type argument
+        // is the enum the aliases end at.
         return method == "OfEnum"
-            ? $"{EmittedTypeNames.TrulicText}.OfEnum<{CommonEmitter.ResolveType(receiverType!)}>({receiver})"
+            ? $"{EmittedTypeNames.TrulicText}.OfEnum<{CommonEmitter.ResolveType(_typeAnalysis!.ResolveBaseType(receiverType!)?.Base ?? receiverType!)}>({receiver})"
             : $"{EmittedTypeNames.TrulicText}.{method}({receiver})";
     }
 
@@ -4496,7 +4512,7 @@ public static partial class ExpressionEmitter
                 }
                 case MemberLoweringRoute.Option:
                 {
-                    return EmitOptionWrapped(obj, lowering.HostMember!.TrimStart('.'), types.ResultElement ?? types.Receiver.Element);
+                    return EmitOptionWrapped(obj, lowering.HostMember!.TrimStart('.'), types.HostResultElement);
                 }
                 case MemberLoweringRoute.Case:
                     return $"{EmittedTypeNames.TrulicCase}.{lowering.HostMember}((string)({obj}), {args})";
@@ -4572,8 +4588,8 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.ResultElement ?? types.Receiver.HostElement),
-            "last" => EmitOptionWrapped(value, "Last", types.ResultElement ?? types.Receiver.HostElement),
+            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
+            "last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
             "flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
