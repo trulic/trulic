@@ -22,9 +22,11 @@ internal sealed record DocsWritten(string OutputDirectory, int Artifacts, int Er
 /// Trulic owns the folder: each render goes into a temporary folder that then
 /// replaces <c>docs/generated</c> whole, so neither a stale page nor a
 /// hand-made file survives a build. A staging or retired folder that a
-/// crashed build left beside it is removed first. Each build holds a lock
-/// file beside its folders while it renders, so a build running at the same
-/// time in the same system does not take them for leftovers.
+/// crashed build left beside it is removed first. A build holds the system's
+/// docs lock, <c>.trulic/docs.lock</c> under the root, from that sweep to the
+/// swap, so two builds of one system render one after the other: a second
+/// build waits for the lock, and never sweeps or swaps while the first one
+/// is between its rename steps.
 /// </remarks>
 internal static class DocsOutput
 {
@@ -33,7 +35,18 @@ internal static class DocsOutput
 
     private const string StagingPrefix = ".generated-staging-";
     private const string RetiredPrefix = ".generated-retired-";
-    private const string LockPrefix = ".generated-lock-";
+
+    /// <summary>The docs lock under the root. The file stays: a build that
+    /// deleted it on release would let a waiting build lock the deleted file
+    /// while a third one locks a new file at the same path.</summary>
+    internal const string LockPath = ".trulic/docs.lock";
+
+    /// <summary>How long a build waits between two tries of the docs lock.</summary>
+    private static readonly TimeSpan LockRetry = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Called once when a build finds the docs lock held and starts
+    /// to wait. A test seam.</summary>
+    internal static Action LockWaiting = () => { };
 
     /// <summary>Deletes the replaced folder. A test seam: a held file makes
     /// this fail on some systems only.</summary>
@@ -82,15 +95,8 @@ internal static class DocsOutput
 
         try
         {
+            held = TakeLock(Path.Combine(system.Directory, LockPath), cancellationToken);
             Directory.CreateDirectory(parentDir);
-            // Taken before the folders exist, so no sweep sees them unlocked.
-            held = new FileStream(
-                Path.Combine(parentDir, LockPrefix + id),
-                FileMode.CreateNew,
-                FileAccess.ReadWrite,
-                FileShare.None,
-                bufferSize: 1,
-                FileOptions.DeleteOnClose);
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
 
@@ -165,45 +171,47 @@ internal static class DocsOutput
         return new DocsWritten(outputDir, replaced ? staged : 0, errors, replaced);
     }
 
-    /// <summary>Removes the staging and retired folders, and the lock files,
-    /// that a build which crashed or lost a race left beside the output. A
-    /// build whose lock file is still held is running, so its folders stay.
-    /// One that cannot be removed now is left for the next build.</summary>
-    private static void SweepLeftovers(string parentDir)
+    /// <summary>Takes the docs lock at <paramref name="path"/>, and waits
+    /// while another build of the system holds it.</summary>
+    private static FileStream TakeLock(string path, CancellationToken cancellationToken)
     {
-        foreach (var path in Directory.EnumerateFileSystemEntries(parentDir).ToList())
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        var waiting = false;
+        while (true)
         {
-            var name = Path.GetFileName(path);
-            var id = name.StartsWith(StagingPrefix, StringComparison.Ordinal) ? name[StagingPrefix.Length..]
-                : name.StartsWith(RetiredPrefix, StringComparison.Ordinal) ? name[RetiredPrefix.Length..]
-                : name.StartsWith(LockPrefix, StringComparison.Ordinal) ? name[LockPrefix.Length..]
-                : null;
-            if (id is null || IsHeld(Path.Combine(parentDir, LockPrefix + id))) continue;
-            if (Directory.Exists(path)) TryDelete(path);
+            try
+            {
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, bufferSize: 1);
+            }
+            catch (IOException) when (File.Exists(path))
+            {
+                // Held: another build of this system is writing its docs.
+            }
+
+            if (!waiting)
+            {
+                waiting = true;
+                AnsiConsole.MarkupLine("Waiting for another build of this system to finish writing its docs.");
+                LockWaiting();
+            }
+
+            cancellationToken.WaitHandle.WaitOne(LockRetry);
+            cancellationToken.ThrowIfCancellationRequested();
         }
     }
 
-    /// <summary>Whether a running build holds the lock file at
-    /// <paramref name="path"/>. One nobody holds is deleted.</summary>
-    private static bool IsHeld(string path)
+    /// <summary>Removes the staging and retired folders that a build which
+    /// crashed left beside the output. The caller holds the docs lock, so no
+    /// other build is using them. One that cannot be removed now is left for
+    /// the next build.</summary>
+    private static void SweepLeftovers(string parentDir)
     {
-        try
+        foreach (var path in Directory.EnumerateDirectories(parentDir).ToList())
         {
-            using var _ = new FileStream(
-                path, FileMode.Open, FileAccess.ReadWrite, FileShare.None, bufferSize: 1, FileOptions.DeleteOnClose);
-            return false;
-        }
-        catch (FileNotFoundException)
-        {
-            return false;
-        }
-        catch (IOException)
-        {
-            return true;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return true;
+            var name = Path.GetFileName(path);
+            if (name.StartsWith(StagingPrefix, StringComparison.Ordinal)
+                || name.StartsWith(RetiredPrefix, StringComparison.Ordinal))
+                TryDelete(path);
         }
     }
 
