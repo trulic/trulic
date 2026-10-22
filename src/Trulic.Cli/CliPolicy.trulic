@@ -214,7 +214,12 @@ pure EmptyInputVerdict(hasSources: Boolean, allowEmpty: Boolean): EmptyInputDeci
 /// a timed-out / unknown one. A Verified claim reads `proven` when Z3 proved
 /// it and `sampled` when Z3 refused it and the sampler held it (#922); the
 /// command appends the sampler's case count to `sampled`.
-pure ProofStatusLabel(isStale: Boolean, taintedByExtern: Boolean, sampled: Boolean, state: CachedProofState): String
+pure ProofStatusLabel(
+  isStale: Boolean,
+  taintedByExtern: Boolean,
+  sampled: Boolean,
+  state: CachedProofState
+): String
   verify "Status label per row shape" {
     (true, false, false, CachedProofState.Verified) == "stale"
     (true, false, true, CachedProofState.Verified) == "stale"
