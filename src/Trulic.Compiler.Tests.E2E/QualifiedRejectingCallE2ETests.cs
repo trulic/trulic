@@ -1129,9 +1129,9 @@ public class QualifiedRejectingCallE2ETests
                   return safe + 1;
                 }
                 """],
-            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
+            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0029"],
             "Cx.Lib.E cannot travel a Cx.App.E channel; no propagation is correct, so the "
-            + "declined shape (`safe` meets `+ 1` as a Result) is what the program keeps");
+            + "declined shape (`safe`, declared at the success type, is given the Result) is what the program keeps");
 
         yield return new ChannelCell("foreign-channel/the-callee-imports-its-error",
             ["""
@@ -1180,7 +1180,7 @@ public class QualifiedRejectingCallE2ETests
                   return safe + 1;
                 }
                 """],
-            ["Mid.trulic", "Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
+            ["Mid.trulic", "Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0029"],
             "the callee's channel is Cx.Mid.E, which the caller's scope never sees — imports "
             + "are not transitive, so only the CALLEE's scope can name what it rejects with");
 
@@ -1218,10 +1218,10 @@ public class QualifiedRejectingCallE2ETests
                 }
                 """],
             ["Err.trulic", "Lib.trulic", "App.trulic"], false,
-            ["TRULIC2028"], ["CS0019"],
+            ["TRULIC2028"], ["CS0029"],
             "the caller's channel is Cx.Err.E and the callee's is Cx.Lib.E; the shared spelling "
             + "is all the two have in common. The qualified emitted channels retain the semantic "
-            + "CS0019 without adding namespace ambiguity to the refused program");
+            + "CS0029 without adding namespace ambiguity to the refused program");
 
         // The other host. A projection handler folds through the same emitter
         // and takes the same refusal, and it is the host where the type checker
@@ -1264,7 +1264,7 @@ public class QualifiedRejectingCallE2ETests
                   }
                 }
                 """],
-            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
+            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0029"],
             "a handler's channel is the projection's, and Cx.Lib.E is not it");
 
         // The REMEDY the refusal names, and the reason TRULIC2028 is a

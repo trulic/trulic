@@ -1819,10 +1819,15 @@ public sealed class IntrinsicReceiverGridTests
         var declared = kind == "List" && applied.StartsWith("flatten", StringComparison.Ordinal)
             ? "List<List<Integer>>"
             : Declared[kind];
+        // A rejecting time member propagates through a function that declares
+        // its channel, so its value is the member's success (#1241).
+        var rejects = TemporalMembers.Of(kind, applied.Split('(')[0])?.Rejects is { } channel
+            ? $"\n  rejects {channel}"
+            : "";
         return TrulicParser.Parse($$"""
             module Probe.RefusedCompiles
 
-            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
+            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer{{rejects}} {
               let x = r.{{applied}};
               return 0;
             }

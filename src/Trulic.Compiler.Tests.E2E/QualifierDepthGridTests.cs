@@ -88,13 +88,13 @@ public class QualifierDepthGridTests
     {
         // --- the CONSTRUCTION spelling, at every qualifier depth ---------------
         ["ctor depth 1 — Status.Ready(n)"] =
-            new("import Lib.Util { Status }", "Status.Ready(n)", "Status", "(1) is Status.Ready"),
+            new("import Lib.Util { Status }", "Status.Ready(n)", "Status", "(1) == Status.Ready(1)"),
         ["ctor depth 2 — Util.Status.Ready(n)"] =
-            new("import Lib.Util { Status }", "Util.Status.Ready(n)", "Status", "(1) is Status.Ready"),
+            new("import Lib.Util { Status }", "Util.Status.Ready(n)", "Status", "(1) == Status.Ready(1)"),
         ["ctor depth 3 — Lib.Util.Status.Ready(n)"] =
-            new("import Lib.Util { Status }", "Lib.Util.Status.Ready(n)", "Status", "(1) is Status.Ready"),
+            new("import Lib.Util { Status }", "Lib.Util.Status.Ready(n)", "Status", "(1) == Status.Ready(1)"),
         ["ctor alias — L.Status.Ready(n)"] =
-            new("import Lib.Util as L { Status }", "L.Status.Ready(n)", "Status", "(1) is Status.Ready"),
+            new("import Lib.Util as L { Status }", "L.Status.Ready(n)", "Status", "(1) == Status.Ready(1)"),
 
         // --- the CALL spelling, at every qualifier depth -----------------------
         // These must KEEP their edge, which is what stops the fix from being

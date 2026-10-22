@@ -20,6 +20,30 @@ public static class CommonEmitter
     [ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _tagTypeNames;
 
+    [ThreadStatic]
+    private static (string Declaration, IReadOnlyDictionary<string, string> Names)? _emittedTypeParameters;
+
+    /// <summary>The emitted names of a generic declaration's type parameters
+    /// (<see cref="GenericParameterEmission"/>) while its members are written:
+    /// a type the table records reads them through this.</summary>
+    internal static IDisposable EmittingTypeParameters(string declaration, IReadOnlyDictionary<string, string> names)
+    {
+        var previous = _emittedTypeParameters;
+        _emittedTypeParameters = (declaration, names);
+        return new TypeParameterScope(previous);
+    }
+
+    private sealed class TypeParameterScope((string, IReadOnlyDictionary<string, string>)? previous) : IDisposable
+    {
+        public void Dispose() => _emittedTypeParameters = previous;
+    }
+
+    private static string EmittedTypeParameter(Analysis.BoundTypeIdentity.TypeParameter parameter) =>
+        _emittedTypeParameters is { } scope
+        && string.Equals(scope.Declaration, parameter.DeclarationName, StringComparison.Ordinal)
+            ? GenericParameterEmission.Emitted(scope.Names, parameter.Name)
+            : parameter.Name;
+
     internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _tagTypeNames = names;
 
@@ -539,7 +563,7 @@ public static class CommonEmitter
             Analysis.BoundTypeIdentity.Declared declared =>
                 RenderDeclaredType(type, declared, arguments, declaringNamespace, qualifyCurrentModule, qualifyUserHead),
             Analysis.BoundTypeIdentity.TypeParameter parameter =>
-                (qualifyUserHead?.Invoke(parameter.Name) ?? parameter.Name) + arguments,
+                (qualifyUserHead?.Invoke(parameter.Name) ?? EmittedTypeParameter(parameter)) + arguments,
             _ => throw new InvalidOperationException("Unknown bound type identity."),
         };
     }

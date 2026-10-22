@@ -1,2 +1,2 @@
-status: invariant-violation CS0019 CS0030 CS1061
+status: invariant-violation CS0030
 issue: #796

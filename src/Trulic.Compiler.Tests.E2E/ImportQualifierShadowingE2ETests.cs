@@ -100,7 +100,7 @@ public class ImportQualifierShadowingE2ETests
         var emitted = EmitAll();
 
         AssertEmits(emitted, "Person.g.cs", "TrulicString.Length(Contact.Email)");
-        AssertEmits(emitted, "Doc.g.cs", "(global::Trulic.Runtime.TrulicEquality.AreEqual(Cfg.Mode.M, 7))");
+        AssertEmits(emitted, "Doc.g.cs", "(global::Trulic.Runtime.TrulicEquality.AreEqual<long>(Cfg.Mode.M, 7))");
         AssertEmits(emitted, "AppFunctions.g.cs", "TrulicString.Length(Contact.Email)");
     }
 
