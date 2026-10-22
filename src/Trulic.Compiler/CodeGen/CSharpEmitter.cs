@@ -67,13 +67,7 @@ public static class CSharpEmitter
                 group => group.Key,
                 group => EmitNamespaceResolver.Resolve(group.First(), config),
                 StringComparer.Ordinal);
-        // The rewrite below lowers UFCS calls and qualifies them into the class
-        // they are emitted from — right for the emitted code, wrong for a doc
-        // comment, which must read like the source. Keep the source spelling of
-        // every declaration's `check` clauses so the rendered <remarks> matches
-        // what the author wrote (and what the Markdown/JSON doc artifacts, which
-        // never see this rewrite, already render).
-        var sourceChecks = BuildSourceCheckIndex(module);
+        var docCrefs = XmlDocMarkdown.CrefsOf(module, config);
         var sourceAnalysis = Analysis.ModuleAnalysis.Build(module, allModules ?? [module]);
         var sourceIntrinsicOperations = Analysis.IntrinsicOperations.Collect(module, sourceAnalysis);
         var sourceNumericListTargets = Analysis.Binding.ExpressionTypes.NumericListElementTargets(
@@ -302,7 +296,7 @@ public static class CSharpEmitter
             var body = TypeEmitter.Emit(
                 decl,
                 parserRegistry,
-                DocChecks(sourceChecks, decl.Name),
+                docCrefs,
                 chainTypes,
                 rejection => RejectionForms.IdentityOf(rejection, rejectionScope));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
@@ -318,7 +312,7 @@ public static class CSharpEmitter
         // making cross-module trait polymorphism inexpressible. #255.)
         foreach (var decl in module.Declarations.OfType<TraitDecl>())
         {
-            var body = TraitEmitter.Emit(decl);
+            var body = TraitEmitter.Emit(decl, docCrefs);
             yield return ($"{EmittedTypeNames.ForTrait(decl.Name)}.g.cs", Wrap(body));
         }
 
@@ -335,13 +329,13 @@ public static class CSharpEmitter
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
-            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry);
+            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
         // Emit enums (#353): a C# enum plus its Boundary companion.
         foreach (var decl in enums)
-            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry)));
+            yield return ($"{decl.Name}.g.cs", Wrap(EnumEmitter.Emit(decl, parserRegistry, docCrefs)));
 
         // Emit errors (same structure as unions). The effective declaration
         // scans externs across all visible modules — an extern in another
@@ -354,7 +348,8 @@ public static class CSharpEmitter
         var transitionUnions = TransitionRejections.CollectQualifiedUnions(visibleModules);
         foreach (var decl in errors)
         {
-            var body = UnionEmitter.EmitError(BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl));
+            var body = UnionEmitter.EmitError(
+                BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl), docCrefs);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -372,7 +367,7 @@ public static class CSharpEmitter
             var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
-                DocChecks(sourceChecks, decl.Name), emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -399,7 +394,7 @@ public static class CSharpEmitter
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
                 decl, identityFields, traits, tagLookup, parserRegistry,
-                DocChecks(sourceChecks, decl.Name), emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -441,14 +436,14 @@ public static class CSharpEmitter
             // Extern modules emit a `partial` wrapper so the library author can
             // supply the extern bodies in a same-class partial (ADR-0005).
             var classModifiers = module.IsExtern ? "static partial" : "static";
-            sb.Append(CommonEmitter.EmitRationaleXmlDoc(module.Rationale));
+            sb.Append(CommonEmitter.EmitRationaleXmlDoc(module.Rationale, docCrefs));
             sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
             sb.AppendLine($"public {classModifiers} class {className}");
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
                 sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
-                    calleeCapabilities));
+                    calleeCapabilities, docCrefs));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
@@ -525,34 +520,6 @@ public static class CSharpEmitter
             decl.Doc,
             decl.Location);
     }
-
-    /// <summary>
-    /// The <c>check</c> clauses each shape / entity / type alias declares, as
-    /// written — captured BEFORE the UFCS rewrite so doc rendering can use the
-    /// source spelling. Keyed by declaration name; shapes, entities and aliases
-    /// share one name space within a module, so one index covers all three.
-    /// </summary>
-    private static Dictionary<string, IReadOnlyList<CheckClause>> BuildSourceCheckIndex(ModuleDecl module)
-    {
-        var index = new Dictionary<string, IReadOnlyList<CheckClause>>(StringComparer.Ordinal);
-        foreach (var decl in module.Declarations)
-        {
-            var (name, checks) = decl switch
-            {
-                ShapeDecl s => (s.Name, (IReadOnlyList<CheckClause>?)s.Checks),
-                EntityDecl e => (e.Name, e.Checks),
-                TypeAliasDecl a => (a.Name, a.Checks),
-                _ => (null, null),
-            };
-            if (name is not null && checks is not null)
-                index[name] = checks;
-        }
-        return index;
-    }
-
-    private static IReadOnlyList<CheckClause>? DocChecks(
-        Dictionary<string, IReadOnlyList<CheckClause>> index, string declName) =>
-        index.TryGetValue(declName, out var checks) ? checks : null;
 
     /// <summary>
     /// Builds the cross-module call-qualification context for <paramref name="module"/>.

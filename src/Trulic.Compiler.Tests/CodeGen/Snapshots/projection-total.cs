@@ -8,13 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Projections;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Incremented(By: long)</c></description></item>
-///   <item><description><c>Reset</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record CounterEvent : global::System.IComparable<CounterEvent>
 {

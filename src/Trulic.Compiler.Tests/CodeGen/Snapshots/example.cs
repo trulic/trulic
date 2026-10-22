@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Examples;
 
-/// <remarks>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Standard</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record LineItem(
     string Sku,

@@ -8,14 +8,9 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class TypeEmitter
 {
-    /// <param name="docChecks">
-    /// The declaration's <c>check</c> clauses as WRITTEN, used for the rendered
-    /// <c>&lt;remarks&gt;</c> constraints. The <paramref name="decl"/> reaching
-    /// an emitter has been through <c>UfcsRewriter</c>, which lowers
-    /// <c>value.Positive()</c> to a qualified call into the module's functions
-    /// class — correct for the emitted code, wrong for a doc comment, which must
-    /// read like the source (and match the Markdown/JSON doc artifacts, rendered
-    /// from the un-rewritten AST). Defaults to the declaration's own checks.
+    /// <param name="docCrefs">
+    /// The names a backticked span in the <c>///</c> comment links to
+    /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
     /// </param>
     /// <param name="chainConversionTypes">
     /// Emitted C# type names of the alias's base CHAIN beyond the direct base
@@ -30,7 +25,7 @@ public static class TypeEmitter
     public static string Emit(
         TypeAliasDecl decl,
         ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyList<CheckClause>? docChecks = null,
+        IReadOnlyDictionary<string, string>? docCrefs = null,
         IReadOnlyList<string>? chainConversionTypes = null,
         Func<AstNode, string?>? rejectionIdentity = null)
     {
@@ -38,7 +33,7 @@ public static class TypeEmitter
         var baseType = CommonEmitter.ResolveType(decl.BaseType);
         var name = decl.Name;
 
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, docChecks)));
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public readonly record struct {name} : {EmittedFrameworkTypeNames.IComparable}<{name}>");
         sb.AppendLine("{");
@@ -130,18 +125,6 @@ public static class TypeEmitter
         sb.AppendLine("}");
         return sb.ToString();
     }
-
-    /// <summary>Build the <c>&lt;remarks&gt;</c> sections for a type alias.
-    /// Surfaces every <c>check ... rejects ... because ...</c> so the
-    /// constraint and its rationale show up in IDE tooltips, not only in the
-    /// documentation JSON.</summary>
-    private static IReadOnlyList<RemarksSection> BuildRemarks(
-        TypeAliasDecl decl, IReadOnlyList<CheckClause>? docChecks) =>
-    [
-        new RemarksBulletSection(
-            "Constraints",
-            [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
-    ];
 
     private static void EmitCreateMethod(
         StringBuilder sb,

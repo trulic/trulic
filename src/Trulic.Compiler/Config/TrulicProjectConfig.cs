@@ -40,6 +40,9 @@ public sealed record TrulicProjectConfig(
     /// </summary>
     public IReadOnlyList<SourceGlob> Exclude { get; init; } = [];
 
+    /// <summary>The <c>docs</c> section (#922): what a build renders.</summary>
+    public DocsConfig Docs { get; init; } = DocsConfig.Default;
+
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
@@ -106,6 +109,29 @@ public sealed record VerifyConfig(
 
     /// <summary>The failing set when <c>verify.failOn</c> is absent (ADR-0002).</summary>
     public static readonly IReadOnlyList<string> DefaultFailOn = ["failed", "unverified"];
+}
+
+/// <summary>
+/// The <c>docs</c> section of <c>trulic.json</c> (#922): the formats a build
+/// renders into <c>docs/generated</c>.
+/// </summary>
+/// <param name="Formats">
+/// Distinct values of <see cref="AllFormats"/>, in the order written. An
+/// absent or empty list is <see cref="Default"/>.
+/// </param>
+public sealed record DocsConfig(IReadOnlyList<string> Formats)
+{
+    public const string Markdown = "markdown";
+    public const string Html = "html";
+    public const string Json = "json";
+
+    /// <summary>The values <c>docs.formats</c> may hold.</summary>
+    public static readonly IReadOnlyList<string> AllFormats = [Markdown, Html, Json];
+
+    /// <summary>The docs a build renders when <c>docs.formats</c> is absent or empty.</summary>
+    public static readonly DocsConfig Default = new([Markdown]);
+
+    public bool Renders(string format) => Formats.Contains(format, StringComparer.Ordinal);
 }
 
 /// <summary>

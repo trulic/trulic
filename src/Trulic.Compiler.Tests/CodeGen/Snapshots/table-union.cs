@@ -8,14 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.TableUnion;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Green</c></description></item>
-///   <item><description><c>Amber</c></description></item>
-///   <item><description><c>Red</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Signal : global::System.IComparable<Signal>
 {
@@ -123,15 +115,6 @@ namespace Snapshot.TableUnion;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class TableUnionFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Advice grid: (Signal.Green, false) == &quot;go&quot;</description></item>
-    ///   <item><description>Advice grid: (Signal.Amber, true) == &quot;go&quot;</description></item>
-    ///   <item><description>Advice grid: (Signal.Amber, false) == &quot;stop&quot;</description></item>
-    ///   <item><description>Advice grid: (Signal.Red, false) == &quot;stop&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Advice(this Signal signal, bool urgent)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "signal", signal);

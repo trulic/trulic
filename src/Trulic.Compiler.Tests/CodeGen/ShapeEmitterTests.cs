@@ -264,8 +264,10 @@ public class ShapeEmitterTests
     }
 
     [Fact]
-    public void ShapeWithChecksAndExamples_EmitsBothInRemarks()
+    public void ShapeWithExamples_EmitsTheSummaryAlone()
     {
+        // #922: examples live in the docs; each example member keeps its own
+        // summary, and the shape's XML comment is the shape's summary.
         var code = EmitShape("""
             module Test.S
             /// A line item in a cart.
@@ -280,14 +282,9 @@ public class ShapeEmitterTests
             }
             """);
 
-        Assert.Contains("/// A line item in a cart.", code);
-        Assert.Contains("/// <remarks>", code);
-        // Examples are listed; checks section is omitted because the shape
-        // has none — the helper drops empty bullet sections so the IDE
-        // tooltip stays uncluttered.
-        Assert.Contains("<para><strong>Examples:</strong></para>", code);
-        Assert.Contains("<c>Standard</c>", code);
-        Assert.DoesNotContain("<para><strong>Constraints:</strong></para>", code);
+        Assert.Contains("/// <summary>\n/// A line item in a cart.\n/// </summary>\n", code);
+        Assert.DoesNotContain("/// <remarks>", code);
+        Assert.Contains("/// <summary>Example: Standard</summary>", code);
     }
 
     // =========================================================================
@@ -317,7 +314,6 @@ public class ShapeEmitterTests
         Assert.Contains(
             "/// <summary>Example: Standard - cheap &amp; cheerful &lt;sample&gt;</summary>",
             code);
-        Assert.Contains("<c>Standard</c> — cheap &amp; cheerful &lt;sample&gt;", code);
         Assert.DoesNotContain("<sample>", code);
     }
 }

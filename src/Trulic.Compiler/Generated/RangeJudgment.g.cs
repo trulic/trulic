@@ -5,15 +5,6 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntegerRangePolicy;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Accepted</c></description></item>
-///   <item><description><c>Unrepresentable</c></description></item>
-///   <item><description><c>OutsideOperandRange</c></description></item>
-///   <item><description><c>DeadBoundary</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
 {

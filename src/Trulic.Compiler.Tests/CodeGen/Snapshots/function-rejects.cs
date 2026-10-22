@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Functions;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>DivideByZero(Attempted: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record DivisionError : global::System.IComparable<DivisionError>
 {
@@ -97,13 +91,6 @@ namespace Snapshot.Functions;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class FunctionsFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>divides evenly: (10, 2) == 5</description></item>
-    ///   <item><description>rejects division by zero: (10, 0) rejects DivisionError.DivideByZero(10)</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.Result<decimal, DivisionError> Divide(long numerator, long denominator)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "numerator", numerator);

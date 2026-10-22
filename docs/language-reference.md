@@ -399,9 +399,9 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 - Named transition entries
 - Named `verify` blocks on functions, aliases, transitions, and projections
 
-**Host Mapping (Illustrative):**
+**Host Mapping:**
 
-Triple-slash comments can be mapped to host-language documentation comments (for example, XML documentation in C#):
+A `///` comment becomes the `<summary>` of the C# it generates, with its Markdown rendered (§2.2.3):
 
 ```csharp
 /// <summary>
@@ -409,10 +409,6 @@ Triple-slash comments can be mapped to host-language documentation comments (for
 /// Guest users are capped at 5% regardless of order size.
 /// </summary>
 public static Money CalculateDiscount(Money amount, CustomerTier tier)
-{
-  // Implementation note: capped at the Guest tier rate
-  // ...
-}
 ```
 
 This enables **IDE documentation support** (for example, Visual Studio, VS Code) so developers can see domain specifications without leaving their editor.
@@ -469,7 +465,7 @@ pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
 
 **Host Mapping:**
 
-The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, XML-escaped (`CommonEmitter.EmitRationaleXmlDoc`):
+The body is normalized once: CR/LF and a lone CR become LF, the common leading-whitespace prefix is removed, and outer whitespace is trimmed. The documentation JSON and Markdown artifacts (`trulic compile`) carry it. The C# emitter puts it in the `<remarks>` of the module's functions class, one `<para>` per blank-line-separated paragraph, with its Markdown rendered as for a `///` comment (§2.2.3; `CommonEmitter.EmitRationaleXmlDoc`):
 
 ```csharp
 /// <remarks>
@@ -487,100 +483,37 @@ public static class DiscountsFunctions
 
 The rationale appears once per module, not on each function. An empty `rationale { }` emits no remarks. A module without functions has no functions class, so its rationale reaches only the documentation artifacts. Tracker IDs stay plain text in the C# remarks; only the Markdown page links them.
 
-### 2.2.3 Verification Injection (Usage Examples)
+### 2.2.3 XML Doc Comments in Generated C#
 
-**Verification Injection** automatically adds a **Verified behavior** list to the `<remarks>` section of function documentation. This provides a concise reference to all verifications that demonstrate and validate the function's behavior.
+The generated C# carries a minimal XML comment, always: a declaration's `///` comment as its `<summary>`, and the module's rationale in the `<remarks>` of its functions class (§2.2.2). A contextual function also documents each injected capability parameter with a `<param>`. Nothing else reaches the XML: verify rows, proofs, conjectures, examples, constraints, identity and transitions are in the documentation `trulic compile` renders, which shows what the build established and redacts `@Secret` values. The generator runs no claim, so its comment states none. Whether the comments ship in a `.xml` file is decided by the host project's `GenerateDocumentationFile`.
 
-**Purpose:**
+The comment's Markdown is rendered into XML doc tags:
 
-- **Living Examples**: Verification references are emitted directly from the source `verify` blocks — no hand-maintained mirror list to drift
-- **Discoverability**: Developers see which verifications validate each function without leaving their IDE
-- **Context-Rich**: Includes descriptive verification names for business understanding
-
-Every declared verify assertion is emitted. The emitter does not filter the list by pass / fail — a failing verify surfaces as a test failure, not a silent omission from the XML doc.
-
-The same `<remarks>` layout (a labelled `<para>` followed by a `<list type="bullet">`) is reused for non-function constructs:
-
-- **`type` aliases** carry a **Constraints** section with one bullet per `check ... rejects ... because ...`.
-- **`union` / `error` declarations** carry a **Variants** section listing each variant's signature and per-variant `///` doc; each generated inner record also gets its own `<summary>` so hovering on the variant type surfaces the variant-level doc.
-- **`shape` declarations** carry **Constraints** and **Examples** sections.
-- **`entity` declarations** carry an inline **Identity** field, **Constraints**, **Examples**, and a **Transitions** section that lists each named transition and any `forbidden` arrow with its `because` rationale.
-
-**Mechanism:**
-
-The C# emitter (`CommonEmitter.EmitFunctionXmlDoc`) walks every function's `verify` blocks and emits a `<remarks>` section with each assertion as an `<item>` under a "Verified behavior" list. The function's `///` summary is preserved above the remarks.
-
-**Trulic Source:**
+- A code span becomes `<c>`, or `<see cref>` when it names a declaration of the same module that C# can name: a type, alias, enum, error, non-generic shape, entity or union, a trait (as its `I`-prefixed interface), or a function (as a member of the functions class). Any other code span stays `<c>`.
+- One paragraph is the summary text itself. More than one, or a paragraph next to a list, renders each paragraph as a `<para>`.
+- Lines starting with `-`, `*` or `+` form a `<list type="bullet">`, and lines starting with `1.` or `1)` a `<list type="number">`; each item is an `<item><description>`.
+- Everything else is XML-escaped text, so `List<T>` and `a & b` are safe.
 
 ```trulic ignore
-/// Calculates the discount rate based on customer tier.
-/// Guest users are capped at 5% to prevent promotional abuse.
-pure CalculateTierDiscount(
-  tier: CustomerTier,
-  orderAmount: Decimal
-): Decimal
-  verify "Tier Discounts" {
-    (CustomerTier.Guest, 100.0) == 5.0
-    (CustomerTier.Standard, 100.0) == 10.0
-    (CustomerTier.Premium("2023-01-01"), 100.0) == 15.0
-  }
-{
-  match tier {
-    Guest => return 5.0
-    Standard => return 10.0
-    Premium(_) => return 15.0
-  }
-}
+/// Applies `Discount` to an `Order`.
+///
+/// - Guests get at most 5%.
+/// - `Premium` members get 15%.
+pure ApplyDiscount(order: Order): Money
 ```
-
-**Illustrative Host Docs (C# Example):**
 
 ```csharp
 /// <summary>
-/// Calculates the discount rate based on customer tier.
-/// Guest users are capped at 5% to prevent promotional abuse.
-/// </summary>
-/// <remarks>
-/// <para><strong>Verified behavior:</strong></para>
+/// <para>Applies <see cref="Discount"/> to an <see cref="Order"/>.</para>
 /// <list type="bullet">
-///   <item><description>Tier Discounts: CustomerTier.Guest == 5.0</description></item>
-///   <item><description>Tier Discounts: CustomerTier.Standard == 10.0</description></item>
-///   <item><description>Tier Discounts: CustomerTier.Premium("2023-01-01") == 15.0</description></item>
+///   <item><description>Guests get at most 5%.</description></item>
+///   <item><description><c>Premium</c> members get 15%.</description></item>
 /// </list>
-/// </remarks>
-public static decimal CalculateTierDiscount(
-    CustomerTier tier,
-    decimal orderAmount)
-{
-  // Implementation...
-}
+/// </summary>
+public static Money ApplyDiscount(this Order order)
 ```
 
-Each `<item><description>` is formatted as `"{verify-block-name}: {assertion}"`, where the assertion mirrors the source `verify` arms (`(inputs) == value`, `(inputs) is { ... }`, `(inputs) rejects ...`).
-
-**IntelliSense Benefits:**
-
-When a developer hovers over `CalculateTierDiscount` in their IDE, they see:
-
-- The function's purpose from `///` comments (in the summary)
-- A "Verified behavior" list showing which declared verify assertions document this function
-- Confidence that the function has asserted behavior pinned by executable verifications
-
-**Combining with Manual Remarks:**
-
-The summary text from `///` comments is XML-escaped and emitted verbatim into `<summary>` — embedded XML tags (`<para>`, `<remarks>`, etc.) inside `///` are not interpreted. The verified-behavior list is always emitted into a separate, generator-owned `<remarks>` block. Merging additional author-supplied `<remarks>` paragraphs with the verified-behavior list is not currently supported.
-
-**Configuration:**
-
-The injection is unconditional: every declared `verify` block on a function is emitted, and there is no opt-out or filter.
-
-**Best Practices:**
-
-1. **Verification Naming**: Use descriptive verification block names that clearly convey the behavior being verified
-2. **Focused Verifications**: Create verifications that demonstrate distinct use cases of the function
-3. **Clear Assertions**: Write clear input/output assertions that serve as documentation
-4. **Balanced Coverage**: Include enough verifications to document behavior without overwhelming the reader
-5. **Integration with Rationale**: Use rationale blocks at the module level to provide business context; see §2.2.2 for where it surfaces
+The comment links to no documentation page: a reader opens the rendered docs themselves.
 
 ### 2.2.4 Documentation Semantics
 

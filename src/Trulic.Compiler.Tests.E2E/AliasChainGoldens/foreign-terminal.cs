@@ -394,13 +394,6 @@ using Trulic.Runtime;
 
 namespace P.Hop.B;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Draft</c></description></item>
-///   <item><description><c>Active(Level: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Status : global::System.IComparable<Status>
 {
@@ -979,13 +972,6 @@ using Trulic.Runtime;
 
 namespace P.Hop.C;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Red</c></description></item>
-///   <item><description><c>Green</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Status : global::System.IComparable<Status>
 {

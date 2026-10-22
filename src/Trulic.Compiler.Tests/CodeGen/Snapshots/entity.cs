@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Test.EntitySnapshot;
 
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;)</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Money : global::System.IComparable<Money>
 {
@@ -102,14 +96,6 @@ using Trulic.Runtime;
 
 namespace Test.EntitySnapshot;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Draft</c></description></item>
-///   <item><description><c>Confirmed</c></description></item>
-///   <item><description><c>Paid</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OrderStatus : global::System.IComparable<OrderStatus>
 {
@@ -214,19 +200,6 @@ using Trulic.Runtime;
 
 namespace Test.EntitySnapshot;
 
-/// <remarks>
-/// <para><strong>Identity:</strong> <c>Id</c></para>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Draft</c></description></item>
-/// </list>
-/// <para><strong>Transitions:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Confirm()</c> — Draft → Confirmed</description></item>
-///   <item><description><c>Pay()</c> — Confirmed → Paid</description></item>
-///   <item><description>forbidden: Paid → Draft — Payment cannot be undone</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Order(
     global::System.Guid Id,

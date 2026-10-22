@@ -8,13 +8,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Open</c></description></item>
-///   <item><description><c>Closed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Phase : global::System.IComparable<Phase>
 {
@@ -105,13 +98,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Wrapped(V: long)</c></description></item>
-///   <item><description><c>Empty</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Payload : global::System.IComparable<Payload>
 {
@@ -236,13 +222,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionPatternShadow;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>TooSmall(Reason: string)</c></description></item>
-///   <item><description><c>InvalidState</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ShadowError : global::System.IComparable<ShadowError>
 {
@@ -333,13 +312,6 @@ using Trulic.Runtime;
 
 namespace Test.TransitionPatternShadow;
 
-/// <remarks>
-/// <para><strong>Examples:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>BigPayloadSmallField</c></description></item>
-///   <item><description><c>SmallPayloadBigField</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
     Phase Stage,

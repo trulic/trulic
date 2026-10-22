@@ -69,7 +69,10 @@ public sealed class DocsVerificationStatusTests
     private static (string input, string output) Workspace()
     {
         var input = Path.Combine(Path.GetTempPath(), "trulic-docs-" + Guid.NewGuid().ToString("N"));
-        CliCommandHarness.MakeRoot(input);
+        Directory.CreateDirectory(input);
+        // The JSON artifact is opt-in; these tests read it.
+        File.WriteAllText(
+            Path.Combine(input, "trulic.json"), """{ "docs": { "formats": ["markdown", "json"] } }""");
         File.WriteAllText(Path.Combine(input, "Module.trulic"), RefusedForallModule);
         return (input, Path.Combine(input, "docs", "generated"));
     }
@@ -123,7 +126,7 @@ public sealed class DocsVerificationStatusTests
         var (input, output) = Workspace();
         File.WriteAllText(Path.Combine(input, "Module.trulic"), VacuousForallModule);
         File.WriteAllText(Path.Combine(input, "trulic.json"),
-            """{ "verify": { "collectProofEvidence": true } }""");
+            """{ "verify": { "collectProofEvidence": true }, "docs": { "formats": ["markdown", "json"] } }""");
 
         var (exit, _) = Compile(input);
         Assert.Equal(0, exit);
@@ -146,7 +149,7 @@ public sealed class DocsVerificationStatusTests
         Assert.Equal(json, File.ReadAllText(Path.Combine(output, "docs.json")));
 
         File.WriteAllText(Path.Combine(input, "trulic.json"),
-            """{ "verify": { "collectProofEvidence": false } }""");
+            """{ "verify": { "collectProofEvidence": false }, "docs": { "formats": ["markdown", "json"] } }""");
         var (defaultExit, _) = Compile(input);
         Assert.Equal(0, defaultExit);
         Assert.DoesNotContain("Assumption evidence:",

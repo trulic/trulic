@@ -9,18 +9,12 @@ using Trulic.Runtime;
 namespace Test.AliasUnionCheck;
 
 /// <summary>
-/// A refined alias whose base is a UNION. Its `check` ranges over the implicit
-/// subject `value`, so a bare variant pattern in a `match` over it must be
-/// qualified from `value`&apos;s declared base — the same subject-typing the
+/// A refined alias whose base is a UNION. Its <c>check</c> ranges over the implicit
+/// subject <c>value</c>, so a bare variant pattern in a <c>match</c> over it must be
+/// qualified from <c>value</c>&apos;s declared base — the same subject-typing the
 /// projection handler needs (#595). With the subject untyped the arms emitted
-/// unqualified names and the generated `Create` / `Validate` did not compile.
+/// unqualified names and the generated <c>Create</c> / <c>Validate</c> did not compile.
 /// </summary>
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>&lt;MatchExpr&gt; rejects NotAccepted(&quot;a failing grade is not accepted&quot;)</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Accepted : global::System.IComparable<Accepted>
 {
@@ -117,14 +111,6 @@ namespace Test.AliasUnionCheck;
 /// <summary>
 /// The union a refined alias narrows.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Pass</c></description></item>
-///   <item><description><c>Merit</c></description></item>
-///   <item><description><c>Fail</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Grade : global::System.IComparable<Grade>
 {
@@ -229,12 +215,6 @@ using Trulic.Runtime;
 
 namespace Test.AliasUnionCheck;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>NotAccepted(Reason: string)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record GradeError : global::System.IComparable<GradeError>
 {

@@ -9,14 +9,6 @@ namespace Trulic.Compiler.Analysis.ObligationPolicy;
 /// How a function&apos;s happy-path verify rows measure up against its
 /// distinct-trace requirement.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Satisfied</c></description></item>
-///   <item><description><c>MissingHappyPath</c></description></item>
-///   <item><description><c>InsufficientTraces(Required: long)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record TraceObligation : global::System.IComparable<TraceObligation>
 {

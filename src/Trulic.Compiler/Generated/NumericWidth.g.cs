@@ -10,15 +10,6 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// share a host type, so a widening between them loses nothing. NotNumeric
 /// is every other name, and such a name fits a slot only by identity.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Narrow</c></description></item>
-///   <item><description><c>Wide</c></description></item>
-///   <item><description><c>Real</c></description></item>
-///   <item><description><c>NotNumeric</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record NumericWidth : global::System.IComparable<NumericWidth>
 {

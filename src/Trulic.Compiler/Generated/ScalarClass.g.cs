@@ -16,17 +16,6 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// generic instantiation (Option, Result, List, Map), an error type, or any
 /// user-declared name.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Bool</c></description></item>
-///   <item><description><c>Integral</c></description></item>
-///   <item><description><c>Fractional</c></description></item>
-///   <item><description><c>Text</c></description></item>
-///   <item><description><c>Opaque</c></description></item>
-///   <item><description><c>Unclassified</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ScalarClass : global::System.IComparable<ScalarClass>
 {

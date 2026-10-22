@@ -11,13 +11,6 @@ namespace Test.ProjectionMatch;
 /// <summary>
 /// The grade carried by a review event&apos;s payload.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Pass</c></description></item>
-///   <item><description><c>Fail</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Grade : global::System.IComparable<Grade>
 {
@@ -109,18 +102,11 @@ using Trulic.Runtime;
 namespace Test.ProjectionMatch;
 
 /// <summary>
-/// The projection state&apos;s own union-typed field. `Closed` deliberately shares
-/// its name with a `ReviewEvent` variant so a pattern resolved through a
+/// The projection state&apos;s own union-typed field. <c>Closed</c> deliberately shares
+/// its name with a <see cref="global::Test.ProjectionMatch.ReviewEvent"/> variant so a pattern resolved through a
 /// bare-name registry rather than through the match subject would reach the
 /// wrong owner.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Open</c></description></item>
-///   <item><description><c>Closed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Phase : global::System.IComparable<Phase>
 {
@@ -214,16 +200,6 @@ namespace Test.ProjectionMatch;
 /// <summary>
 /// The event union the projection folds.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Scored(G: Grade)</c></description></item>
-///   <item><description><c>Weighted(G: Grade, Weight: long)</c></description></item>
-///   <item><description><c>Tabled(G: Grade)</c></description></item>
-///   <item><description><c>Bound(G: Grade)</c></description></item>
-///   <item><description><c>Closed</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 {

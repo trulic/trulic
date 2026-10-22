@@ -206,7 +206,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
         }
 
-        var docs = DocsOutput.Write(system, run, verifies, settings.Verbose, cancellationToken);
+        var docs = DocsOutput.Write(system, run, verifies, cancellationToken);
         errors += docs.Errors;
 
         var (verified, failed, unverified, refused) = run.Counts();
@@ -221,8 +221,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         summary.AddRow("Total", $"{run.Results.Count}");
         summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
         AnsiConsole.Write(summary);
-        AnsiConsole.MarkupLine(
-            $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+        if (docs.Replaced)
+        {
+            AnsiConsole.MarkupLine(
+                $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+        }
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
         var failOn = new HashSet<VerificationState>(failOnStates.Select(ToState));

@@ -70,56 +70,37 @@ public class UfcsEmitTargetE2ETests
     {
         // The qualification is scoped to declarations emitted OUTSIDE the
         // functions class; inside it a bare call already resolves to a sibling,
-        // and qualifying there would churn every emitted function body.
-        var functions = EmittedFile($"{FunctionsClass}.g.cs");
-        Assert.DoesNotContain($"{FunctionsClass}.", functions, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ConstraintDocs_RenderTheSourceSpelling_NotTheLoweredCall()
-    {
-        // The rewrite exists for the emitted code; a doc comment must read like
-        // the source, and match the Markdown / JSON doc artifacts, which are
-        // rendered from the un-rewritten AST.
-        Assert.Contains(
-            "<description>value.Validate() rejects CrateError.Invalid(&quot;not in the positive quadrant&quot;)</description>",
-            EmittedFile("PositivePoint.g.cs"),
-            StringComparison.Ordinal);
-        Assert.Contains(
-            "<description>V.Positive() rejects CrateError.Invalid(&quot;must be positive&quot;)</description>",
-            EmittedFile("Amount.g.cs"),
-            StringComparison.Ordinal);
+        // and qualifying there would churn every emitted function body. A doc
+        // comment's cref names the class in full (#922), so it is left out.
+        var code = EmittedFile($"{FunctionsClass}.g.cs").Split('\n')
+            .Where(line => !line.TrimStart().StartsWith("///", StringComparison.Ordinal));
+        Assert.DoesNotContain(code, line => line.Contains($"{FunctionsClass}.", StringComparison.Ordinal));
     }
 
     [Theory]
     // Every constraint in the fixture whose condition lowers a UFCS call, as
-    // the AUTHOR wrote it. The three surfaces below must all render this.
+    // the AUTHOR wrote it. Both doc surfaces below must render this.
     [InlineData("value.Validate()")]
     [InlineData("V.Positive()")]
-    public void ConstraintCondition_ReadsTheSame_OnAllThreeDocSurfaces(string sourceSpelling)
+    public void ConstraintCondition_ReadsTheSame_OnBothDocSurfaces(string sourceSpelling)
     {
-        // `<remarks>` renders from the rewritten AST while the Markdown and
-        // JSON artifacts render from the un-rewritten one, so the three can
-        // disagree silently — qualifying the lowered call moved the C# doc
-        // comment to `…Functions.Validate(value)` while the artifacts kept the
-        // source spelling, and nothing compared them. Asserting each surface
-        // separately pins three facts; asserting they AGREE pins the invariant.
-        // Doc-comment lines only — the emitted *code* legitimately contains the
-        // lowered call, so comparing whole files would assert nothing.
-        var xmlDoc = string.Join("\n", Emitted.Value
-            .SelectMany(e => e.SourceText.Split('\n'))
-            .Where(l => l.Contains("<description>", StringComparison.Ordinal)));
+        // The Markdown and JSON artifacts render from the un-rewritten AST, so
+        // neither may show the lowered call. The XML comments of the emitted
+        // C# carry no constraint at all (#922), so the rewrite cannot leak
+        // into them either.
         var (markdown, json) = DocArtifacts.Value;
 
-        Assert.Contains(XmlEscape(sourceSpelling), xmlDoc, StringComparison.Ordinal);
         Assert.Contains(sourceSpelling, markdown, StringComparison.Ordinal);
         Assert.Contains(JsonEscape(sourceSpelling), json, StringComparison.Ordinal);
 
-        // …and the lowered spelling reaches none of them.
         var lowered = LoweredSpelling(sourceSpelling);
-        Assert.DoesNotContain(lowered, xmlDoc, StringComparison.Ordinal);
         Assert.DoesNotContain(lowered, markdown, StringComparison.Ordinal);
         Assert.DoesNotContain(lowered, json, StringComparison.Ordinal);
+
+        var xmlDoc = string.Join("\n", Emitted.Value
+            .SelectMany(e => e.SourceText.Split('\n'))
+            .Where(l => l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
+        Assert.DoesNotContain(sourceSpelling.Split('.')[1], xmlDoc, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -133,8 +114,6 @@ public class UfcsEmitTargetE2ETests
         var method = sourceSpelling.Substring(dot + 1).TrimEnd('(', ')');
         return $"{FunctionsClass}.{method}({receiver})";
     }
-
-    private static string XmlEscape(string s) => s.Replace("\"", "&quot;", StringComparison.Ordinal);
 
     private static string JsonEscape(string s) => s.Replace("\"", "\\u0022", StringComparison.Ordinal);
 

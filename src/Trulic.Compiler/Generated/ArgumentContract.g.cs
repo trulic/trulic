@@ -5,15 +5,6 @@ using Trulic.Runtime;
 
 namespace Trulic.Compiler.Analysis.IntrinsicCallPolicy;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Exact(TypeName: string)</c></description></item>
-///   <item><description><c>MapKey</c></description></item>
-///   <item><description><c>MapValue</c></description></item>
-///   <item><description><c>Element</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ArgumentContract : global::System.IComparable<ArgumentContract>
 {

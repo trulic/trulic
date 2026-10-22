@@ -125,7 +125,8 @@ policy for futures.
 
 - `@Secret` (and any `blocks [...]`-bearing tag): sample values and verify
   literals are **always redacted** in both doc emitters, non-configurable,
-  pinned by an emitter test.
+  pinned by an emitter test. The XML comments on generated C# carry no sample
+  value and no verify row (#922), so they hold nothing to redact.
 - `@PII`: **rendered as-is.** Example values are authored source; the
   governance docs state the stance — treat sample values as public
   documentation and never paste real data into them. A redaction knob can be

@@ -862,7 +862,7 @@ public sealed class CompileCommandTests
             Assert.Contains("_[failed]_", page, StringComparison.Ordinal);
             // A long temp path (Windows) wraps at the console width.
             Assert.Contains(
-                $"Docs: 3 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
+                $"Docs: 2 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
                 output.Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });

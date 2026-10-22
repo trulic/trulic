@@ -14,7 +14,12 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.22 — 2026-10 (current)
+## 0.23 — 2026-10 (current)
+
+The optional `generatedAt` timestamp is removed, so the artifact is the same
+bytes for the same source (#922).
+
+## 0.22 — 2026-10
 
 A forall claim's `status` gains `skipped`: a claim the run did not
 discharge, because a verify row of the same function failed or did not run.

@@ -42,10 +42,7 @@ public class DocArtifactSchemaTests
         {
             OutputFormat = OutputFormat.List,
             // `format` keywords are annotation-only by default in
-            // JSON Schema 2020-12. Turn on validation so the
-            // `format: "date-time"` constraint on `generatedAt` is
-            // actually enforced — otherwise a malformed timestamp
-            // would silently pass.
+            // JSON Schema 2020-12; this turns their validation on.
             RequireFormatValidation = true,
         });
 
@@ -438,6 +435,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.22", version.GetProperty("const").GetString());
+        Assert.Equal("0.23", version.GetProperty("const").GetString());
     }
 }

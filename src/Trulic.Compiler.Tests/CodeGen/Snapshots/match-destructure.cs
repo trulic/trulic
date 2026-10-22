@@ -9,19 +9,11 @@ using Trulic.Runtime;
 namespace Test.MatchDestructure;
 
 /// <summary>
-/// Payload destructuring in `match` patterns (#586). Positional destructuring
+/// Payload destructuring in <c>match</c> patterns (#586). Positional destructuring
 /// lowers to a C# property pattern over the variant&apos;s declared payload fields —
-/// the emitted `Variants.X` records carry no `Deconstruct`, so a positional C#
+/// the emitted <c>Variants.X</c> records carry no <c>Deconstruct</c>, so a positional C#
 /// pattern would not compile.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Circle(Radius: long)</c> — A circle with a radius.</description></item>
-///   <item><description><c>Rect(Width: long, Height: long)</c> — A rectangle with two sides — destructured by name (ADR-0013).</description></item>
-///   <item><description><c>Point</c> — The degenerate shape, no payload.</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Shape : global::System.IComparable<Shape>
 {
@@ -218,18 +210,11 @@ namespace Test.MatchDestructure;
 
 /// <summary>
 /// A SECOND union declaring a variant with the same name and payload shape as
-/// `Shape.Circle`. A positional pattern must resolve through the match
+/// <c>Shape.Circle</c>. A positional pattern must resolve through the match
 /// SUBJECT&apos;s union, exactly as the bare variant pattern already does — a
-/// first-declaration-wins lookup on the bare name would reach `Shape.Circle`
+/// first-declaration-wins lookup on the bare name would reach <c>Shape.Circle</c>
 /// here and emit a type pattern the host rejects (CS8121).
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Circle(Radius: long)</c> — Same name and payload as `Shape.Circle`, different owner.</description></item>
-///   <item><description><c>Blank</c> — Same shape as `Shape.Point`, different owner.</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Blob : global::System.IComparable<Blob>
 {
@@ -243,7 +228,7 @@ public abstract record Blob : global::System.IComparable<Blob>
     public static class Variants
     {
         /// <summary>
-        /// Same name and payload as `Shape.Circle`, different owner.
+        /// Same name and payload as <c>Shape.Circle</c>, different owner.
         /// </summary>
         public sealed record Circle(long Radius) : Blob
         {
@@ -270,7 +255,7 @@ public abstract record Blob : global::System.IComparable<Blob>
 
         }
         /// <summary>
-        /// Same shape as `Shape.Point`, different owner.
+        /// Same shape as <c>Shape.Point</c>, different owner.
         /// </summary>
         public sealed record Blank() : Blob;
     }
@@ -437,14 +422,6 @@ public static class MatchDestructureFunctions
     /// Unguarded positional destructuring in a match EXPRESSION arm, alongside the
     /// named-record form for the two-field variant and a bare unit variant.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>area per variant: Shape.Circle(2) == 12</description></item>
-    ///   <item><description>area per variant: Shape.Rect { Width: 3, Height: 4 } == 12</description></item>
-    ///   <item><description>area per variant: Shape.Point == 0</description></item>
-    /// </list>
-    /// </remarks>
     public static long Area(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -464,16 +441,6 @@ public static class MatchDestructureFunctions
     /// variant, named record for the two-field one (positional is forbidden there
     /// by TRULIC2067).
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>guard reads the bound payload: Shape.Circle(20) == &quot;big circle&quot;</description></item>
-    ///   <item><description>guard reads the bound payload: Shape.Circle(2) == &quot;circle&quot;</description></item>
-    ///   <item><description>guard reads the bound payload: Shape.Rect { Width: 3, Height: 3 } == &quot;square&quot;</description></item>
-    ///   <item><description>guard reads the bound payload: Shape.Rect { Width: 3, Height: 4 } == &quot;rect&quot;</description></item>
-    ///   <item><description>guard reads the bound payload: Shape.Point == &quot;point&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Label(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -492,17 +459,6 @@ public static class MatchDestructureFunctions
     /// Positional destructuring in a match STATEMENT arm (block bodies), guarded
     /// and unguarded, with a literal sub-pattern in payload position.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>statement-shaped destructuring: Shape.Circle(0) == &quot;flat&quot;</description></item>
-    ///   <item><description>statement-shaped destructuring: Shape.Circle(9) == &quot;big&quot;</description></item>
-    ///   <item><description>statement-shaped destructuring: Shape.Circle(1) == &quot;small&quot;</description></item>
-    ///   <item><description>statement-shaped destructuring: Shape.Rect { Width: 2, Height: 7 } == &quot;tall&quot;</description></item>
-    ///   <item><description>statement-shaped destructuring: Shape.Rect { Width: 7, Height: 2 } == &quot;wide&quot;</description></item>
-    ///   <item><description>statement-shaped destructuring: Shape.Point == &quot;dot&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Describe(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -545,14 +501,6 @@ public static class MatchDestructureFunctions
     /// Destructuring over the SECOND union — every spelling, so none of them can
     /// silently bind against the first union&apos;s variant.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>the subject&apos;s union wins over a same-named variant: Blob.Circle(9) == &quot;wide blob&quot;</description></item>
-    ///   <item><description>the subject&apos;s union wins over a same-named variant: Blob.Circle(1) == &quot;blob&quot;</description></item>
-    ///   <item><description>the subject&apos;s union wins over a same-named variant: Blob.Blank == &quot;blank&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string BlobKind(this Blob b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "b", b);
@@ -566,16 +514,10 @@ public static class MatchDestructureFunctions
     }
 
     /// <summary>
-    /// A pattern-predicate verification (`is { … }`) lowers its arm patterns in the
+    /// A pattern-predicate verification (<c>is { … }</c>) lowers its arm patterns in the
     /// generated verification MANIFEST, a second emission site for the same
     /// pattern grammar.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>pattern predicate destructures the payload: Shape.Circle(4) is { &lt;MatchExpr&gt; }</description></item>
-    /// </list>
-    /// </remarks>
     public static Box Wrap(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -583,21 +525,12 @@ public static class MatchDestructureFunctions
     }
 
     /// <summary>
-    /// A `table` row dispatches on a variant with the same pattern grammar a match
+    /// A <c>table</c> row dispatches on a variant with the same pattern grammar a match
     /// arm uses, so destructuring must lower identically there — and the payload it
     /// binds must be readable from the row RESULT. The rows bind rather than
-    /// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted
+    /// discard on purpose: a discarding row (<c>Circle(_)</c>) exercises the emitted
     /// pattern but not the binding, which is what let the row-scope defect hide.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>table rows bind the payload they destructure: (Shape.Circle(9), true) == 18</description></item>
-    ///   <item><description>table rows bind the payload they destructure: (Shape.Circle(9), false) == 9</description></item>
-    ///   <item><description>table rows bind the payload they destructure: (Shape.Rect { Width: 3, Height: 4 }, true) == 12</description></item>
-    ///   <item><description>table rows bind the payload they destructure: (Shape.Point, true) == 0</description></item>
-    /// </list>
-    /// </remarks>
     public static long Score(this Shape s, bool urgent)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);

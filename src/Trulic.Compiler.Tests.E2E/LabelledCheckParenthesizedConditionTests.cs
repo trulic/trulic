@@ -59,7 +59,7 @@ public class LabelledCheckParenthesizedConditionTests
         AssertAnalysisClean(analysis);
 
         using var artifact = JsonDocument.Parse(
-            DocumentationJsonEmitter.Emit([module], analysis, omitTimestamp: true));
+            DocumentationJsonEmitter.Emit([module], analysis));
 
         var alias = Assert.Single(
             artifact.RootElement.GetProperty("modules").EnumerateArray()

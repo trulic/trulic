@@ -9,13 +9,6 @@ namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 /// What an operator over two scalars denotes. Refused is a positive
 /// statement that no value of any type is denoted, not &quot;unknown&quot;.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Denotes(TypeName: string)</c></description></item>
-///   <item><description><c>Refused</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ArithmeticResult : global::System.IComparable<ArithmeticResult>
 {

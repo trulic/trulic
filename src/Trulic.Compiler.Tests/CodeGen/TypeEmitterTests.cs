@@ -224,11 +224,10 @@ public class TypeEmitterTests
     }
 
     [Fact]
-    public void AliasWithCheck_EmitsConstraintsRemarksWithBecause()
+    public void AliasWithCheck_EmitsTheSummaryAlone()
     {
-        // The XML <remarks> on the type declaration should mirror the JSON
-        // doc artifact's `checks[]` shape: `{condition} rejects {target} —
-        // {because}`. This is the IDE-side surface for the same content.
+        // #922: a constraint and its `because` live in the docs; the XML
+        // comment is the summary.
         var code = EmitType("""
             module Test.T
             /// Non-negative monetary amount.
@@ -236,11 +235,13 @@ public class TypeEmitterTests
               check value >= 0.0 rejects InvalidMoney("must be non-negative") because "orders can't be negative"
             """);
 
-        Assert.Contains("/// <summary>", code);
-        Assert.Contains("/// Non-negative monetary amount.", code);
-        Assert.Contains("/// <remarks>", code);
-        Assert.Contains("<para><strong>Constraints:</strong></para>", code);
-        Assert.Contains("value &gt;= 0.0 rejects InvalidMoney(&quot;must be non-negative&quot;) — orders can&apos;t be negative", code);
+        var docStart = code.IndexOf("/// <summary>", StringComparison.Ordinal);
+        Assert.StartsWith(
+            "/// <summary>\n/// Non-negative monetary amount.\n/// </summary>\n[global::",
+            code[docStart..],
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("/// <remarks>", code);
+        Assert.DoesNotContain("orders can&apos;t be negative", code);
     }
 
     [Fact]

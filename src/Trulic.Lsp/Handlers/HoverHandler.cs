@@ -1,4 +1,8 @@
 using System.Text;
+using Trulic.Compiler.CodeGen;
+using Trulic.Lsp.Verification;
+using Trulic.Runtime.Verification;
+using Trulic.Verification;
 
 namespace Trulic.Lsp.Handlers;
 
@@ -6,19 +10,59 @@ namespace Trulic.Lsp.Handlers;
 public record HoverResult(string Markdown);
 
 /// <summary>
-/// Produces hover documentation for the symbol at a given position.
+/// Produces hover documentation for the symbol at a given position: the
+/// signature, the <c>///</c> summary, and for a declaration with claims one
+/// status line from the live verification results (#922). The module header
+/// shows the module's rationale.
 /// </summary>
 public static class HoverProvider
 {
     public static HoverResult? GetHover(
-        TrulicWorkspace workspace, string uri, int line, int column)
+        TrulicWorkspace workspace, string uri, int line, int column, VerificationStateStore? states = null)
     {
+        var module = workspace.GetDocumentModule(uri);
+        if (module is not null && IsOnModuleName(workspace, uri, module, line, column))
+            return new HoverResult(FormatModule(module).ReplaceLineEndings("\n"));
+
         var result = SymbolFinder.FindSymbolAtPosition(workspace, uri, line, column);
         if (result is null)
             return null;
 
         var markdown = FormatSymbol(result.Symbol);
-        return markdown is not null ? new HoverResult(markdown.ReplaceLineEndings("\n")) : null;
+        if (markdown is null)
+            return null;
+
+        var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
+            ? uri
+            : workspace.GetUriForModule(result.Symbol.ModuleName);
+        if (states is not null && sourceUri is not null && StatusLine(result.Symbol.Declaration, sourceUri, states) is { } status)
+            markdown = AppendStatus(markdown, status);
+
+        return new HoverResult(markdown.ReplaceLineEndings("\n"));
+    }
+
+    private static bool IsOnModuleName(TrulicWorkspace workspace, string uri, ModuleDecl module, int line, int column)
+    {
+        if (line != module.Location.Line)
+            return false;
+        var token = SymbolFinder.FindTokenAtPosition(workspace.GetTokens(uri), line, column);
+        return token is { Kind: TokenKind.Identifier or TokenKind.TypeIdentifier }
+            && token.Column > module.Location.Column;
+    }
+
+    private static string FormatModule(ModuleDecl module)
+    {
+        var sb = new StringBuilder();
+        sb.Append("```trulic\n").Append(module.IsExtern ? "extern module " : "module ").AppendLine(module.Name);
+        sb.Append("```");
+        if (module.Rationale is { } rationale && !string.IsNullOrWhiteSpace(rationale.Text))
+        {
+            sb.AppendLine();
+            sb.AppendLine("---");
+            sb.AppendLine(rationale.Text.Trim());
+        }
+
+        return sb.ToString();
     }
 
     private static string? FormatSymbol(SymbolEntry symbol)
@@ -26,6 +70,7 @@ public static class HoverProvider
         return symbol.Declaration switch
         {
             ShapeDecl s => FormatShape(s),
+            EntityDecl e => FormatEntity(e),
             UnionDecl u => FormatUnion(u),
             EnumDecl en => FormatEnum(en),
             ErrorDecl e => FormatError(e),
@@ -37,6 +82,81 @@ public static class HoverProvider
             BuiltInMarker b => $"```trulic\n(built-in) {b.TypeName}\n```",
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// One line counting the declaration's verify rows and its forall claims
+    /// by outcome, or null when it declares none. A claim the
+    /// scheduler has not answered yet counts as pending.
+    /// </summary>
+    private static string? StatusLine(AstNode declaration, string sourceUri, VerificationStateStore states)
+    {
+        IReadOnlyList<VerificationResult?> rows;
+        IReadOnlyList<VerificationResult?> claims = [];
+        switch (declaration)
+        {
+            case FunctionDecl fn:
+                rows = [.. fn.VerifyBlocks.SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
+                    .Select(i => states.TryGet(
+                        sourceUri, VerifyEntryNaming.EntryName(fn.Name, v.Name, i, v.Assertions.Count))))];
+                claims = [
+                    .. fn.ForallBlocks.Select(f => states.TryGet(
+                        sourceUri, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, f.Name))),
+                ];
+                break;
+            case TypeAliasDecl alias:
+                rows = [.. alias.VerifyBlocks.SelectMany(v => Enumerable.Range(0, v.Assertions.Count)
+                    .Select(i => states.TryGet(
+                        sourceUri, VerifyEntryNaming.AliasEntryName(alias.Name, v.Name, i, v.Assertions.Count))))];
+                break;
+            default:
+                return null;
+        }
+
+        var parts = new List<string>();
+        if (rows.Count > 0) parts.Add("rows " + Count(rows));
+        if (claims.Count > 0) parts.Add("claims " + Count(claims));
+        return parts.Count == 0 ? null : "**Status:** " + string.Join(" · ", parts);
+    }
+
+    private static string Count(IReadOnlyList<VerificationResult?> results)
+    {
+        var verified = results.Count(r => r?.State == VerificationState.Verified);
+        var others = new (string Label, int Count)[]
+        {
+            ("failed", results.Count(r => r?.State == VerificationState.Failed)),
+            ("unverified", results.Count(r => r?.State == VerificationState.Unverified)),
+            ("refused", results.Count(r => r?.State == VerificationState.Refused)),
+            ("pending", results.Count(r => r is null)),
+        }.Where(o => o.Count > 0).Select(o => $"{o.Count} {o.Label}").ToList();
+        var head = $"{verified}/{results.Count} verified";
+        return others.Count == 0 ? head : $"{head} ({string.Join(", ", others)})";
+    }
+
+    private static string AppendStatus(string markdown, string status) =>
+        markdown.EndsWith("```", StringComparison.Ordinal)
+            ? $"{markdown}\n---\n{status}\n"
+            : $"{markdown}\n{status}\n";
+
+    private static string FormatEntity(EntityDecl e)
+    {
+        var sb = new StringBuilder();
+        sb.Append("```trulic\nentity ").Append(e.Name);
+
+        if (e.ExplicitIdentityFields is { Count: > 0 } identity)
+            sb.Append('(').Append(string.Join(", ", identity)).Append(')');
+
+        if (e.TraitImpls.Count > 0)
+            sb.Append(" : ").Append(string.Join(", ", e.TraitImpls.Select(t => t.Name)));
+
+        sb.AppendLine();
+
+        foreach (var field in e.Fields)
+            sb.Append("  ").Append(field.Name).Append(": ").AppendLine(field.Type.Name);
+
+        sb.Append("```");
+        AppendDocComment(sb, e.Doc);
+        return sb.ToString();
     }
 
     private static string FormatShape(ShapeDecl s)

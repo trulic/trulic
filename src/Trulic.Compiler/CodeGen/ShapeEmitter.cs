@@ -8,16 +8,11 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
-    /// <param name="docChecks">
-    /// The declaration's <c>check</c> clauses as WRITTEN, used for the rendered
-    /// <c>&lt;remarks&gt;</c> constraints. The <paramref name="decl"/> reaching
-    /// an emitter has been through <c>UfcsRewriter</c>, which lowers
-    /// <c>value.Positive()</c> to a qualified call into the module's functions
-    /// class — correct for the emitted code, wrong for a doc comment, which must
-    /// read like the source (and match the Markdown/JSON doc artifacts, rendered
-    /// from the un-rewritten AST). Defaults to the declaration's own checks.
+    /// <param name="docCrefs">
+    /// The names a backticked span in the <c>///</c> comment links to
+    /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -46,7 +41,7 @@ public static class ShapeEmitter
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
 
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, docChecks)));
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
@@ -150,22 +145,6 @@ public static class ShapeEmitter
         sb.AppendLine("        return 0;");
         sb.AppendLine("    }");
     }
-
-    /// <summary>Build the <c>&lt;remarks&gt;</c> sections for a shape:
-    /// constraint checks (with their <c>because</c> rationale) and a list
-    /// of named examples. Mirrors the JSON doc artifact's content for the
-    /// shape so the IDE tooltip matches.</summary>
-    private static IReadOnlyList<RemarksSection> BuildRemarks(
-        ShapeDecl decl, IReadOnlyList<CheckClause>? docChecks) =>
-    [
-        new RemarksBulletSection(
-            "Constraints",
-            [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
-        new RemarksBulletSection(
-            "Examples",
-            [.. decl.Examples.Select(e => new RemarkBullet(
-                e.Name, e.Doc is null ? "" : DocCommentNormalizer.Normalize(e.Doc.Text)))]),
-    ];
 
     private static void EmitAliasedTraitFields(
         StringBuilder sb, ShapeDecl decl, IReadOnlyList<TraitDecl>? traits, EmitContext context,

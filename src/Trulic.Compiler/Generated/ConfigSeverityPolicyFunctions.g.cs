@@ -22,16 +22,6 @@ public static class ConfigSeverityPolicyFunctions
     /// <summary>
     /// Parse a lowercased trulic.json severity token.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Recognized tokens: &quot;error&quot; == SeverityParse.Recognized(ConfigSeverity.Error)</description></item>
-    ///   <item><description>Recognized tokens: &quot;warning&quot; == SeverityParse.Recognized(ConfigSeverity.Warning)</description></item>
-    ///   <item><description>Recognized tokens: &quot;info&quot; == SeverityParse.Recognized(ConfigSeverity.Info)</description></item>
-    ///   <item><description>Recognized tokens: &quot;none&quot; == SeverityParse.Recognized(ConfigSeverity.Suppressed)</description></item>
-    ///   <item><description>Recognized tokens: &quot;silent&quot; == SeverityParse.Unrecognized</description></item>
-    /// </list>
-    /// </remarks>
     public static SeverityParse ParseSeverityToken(string token)
     {
         #line default
@@ -54,15 +44,6 @@ public static class ConfigSeverityPolicyFunctions
     /// never renders — its diagnostics are dropped before rendering — so it
     /// maps to the weakest severity to keep the function total.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Severity rendering: ConfigSeverity.Error == RenderedSeverity.Error</description></item>
-    ///   <item><description>Severity rendering: ConfigSeverity.Warning == RenderedSeverity.Warning</description></item>
-    ///   <item><description>Severity rendering: ConfigSeverity.Info == RenderedSeverity.Info</description></item>
-    ///   <item><description>Severity rendering: ConfigSeverity.Suppressed == RenderedSeverity.Info</description></item>
-    /// </list>
-    /// </remarks>
     public static RenderedSeverity RenderSeverity(this ConfigSeverity o)
     {
         #line default
@@ -81,15 +62,6 @@ public static class ConfigSeverityPolicyFunctions
     /// <summary>
     /// What applying a configured override does to a diagnostic.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Override effect: ConfigSeverity.Suppressed == OverrideEffect.Dropped</description></item>
-    ///   <item><description>Override effect: ConfigSeverity.Error == OverrideEffect.Adjusted(RenderedSeverity.Error)</description></item>
-    ///   <item><description>Override effect: ConfigSeverity.Warning == OverrideEffect.Adjusted(RenderedSeverity.Warning)</description></item>
-    ///   <item><description>Override effect: ConfigSeverity.Info == OverrideEffect.Adjusted(RenderedSeverity.Info)</description></item>
-    /// </list>
-    /// </remarks>
     public static OverrideEffect ApplyOverride(this ConfigSeverity o)
     {
         #line default
@@ -122,35 +94,6 @@ public static class ConfigSeverityPolicyFunctions
     /// gate the language reference states unconditionally — an obligation a
     /// project config can switch off is a report, not a gate.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>Override bands: (1, &quot;TRULIC1001&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2030&quot;) == true</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2051&quot;) == true</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2086&quot;) == true</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2102&quot;) == true</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2038&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2101&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2107&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2108&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2114&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2115&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2116&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2117&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2118&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2119&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2120&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2121&quot;) == false</description></item>
-    ///   <item><description>Override bands: (2, &quot;TRULIC2122&quot;) == false</description></item>
-    ///   <item><description>Override bands: (3, &quot;TRULIC3002&quot;) == false</description></item>
-    ///   <item><description>Override bands: (3, &quot;TRULIC3011&quot;) == false</description></item>
-    ///   <item><description>Override bands: (3, &quot;TRULIC3001&quot;) == true</description></item>
-    ///   <item><description>Override bands: (3, &quot;TRULIC3005&quot;) == true</description></item>
-    ///   <item><description>Override bands: (3, &quot;TRULIC3018&quot;) == true</description></item>
-    ///   <item><description>Override bands: (9, &quot;TRULIC9001&quot;) == true</description></item>
-    /// </list>
-    /// </remarks>
     public static bool IsOverridable(long band, string code)
     {
         #line default

@@ -686,8 +686,13 @@ internal sealed class TrulicDefinitionHandler : DefinitionHandlerBase
 internal sealed class TrulicHoverHandler : HoverHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
 
-    public TrulicHoverHandler(TrulicWorkspace workspace) => _workspace = workspace;
+    public TrulicHoverHandler(TrulicWorkspace workspace, Func<LiveVerificationCoordinator?> coordinator)
+    {
+        _workspace = workspace;
+        _coordinator = coordinator;
+    }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override HoverRegistrationOptions CreateRegistrationOptions(
@@ -700,7 +705,7 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
         var uri = request.TextDocument.Uri.ToString();
         var (line, col) = LspPositionConverter.ToTrulic((int)request.Position.Line, (int)request.Position.Character);
 
-        var result = Handlers.HoverProvider.GetHover(_workspace, uri, line, col);
+        var result = Handlers.HoverProvider.GetHover(_workspace, uri, line, col, _coordinator()?.States);
         if (result is null)
             return Task.FromResult<Hover?>(null);
 

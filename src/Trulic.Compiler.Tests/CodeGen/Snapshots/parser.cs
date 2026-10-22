@@ -8,12 +8,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Parsers;
 
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>value.length == 3 rejects InvalidCode(&quot;Code must be 3 characters&quot;)</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Code : global::System.IComparable<Code>
 {
@@ -87,13 +81,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Parsers;
 
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Cash</c></description></item>
-///   <item><description><c>Card(Last4: string)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Method : global::System.IComparable<Method>
 {
@@ -301,13 +288,6 @@ using Trulic.Runtime;
 
 namespace Snapshot.Parsers;
 
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>Count &gt;= 0 rejects NegativeCount — Count cannot be negative</description></item>
-///   <item><description>Count &lt;= Capacity rejects OverCapacity — Count cannot exceed capacity</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Basket(
     [property: global::Trulic.Runtime.TrulicTagAttribute("PII")] [property: PIIAttribute] string Owner,

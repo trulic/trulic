@@ -9,13 +9,6 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// Result of parsing a trulic.json severity token (already lowercased at
 /// the boundary).
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Recognized(Value: ConfigSeverity)</c></description></item>
-///   <item><description><c>Unrecognized</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record SeverityParse : global::System.IComparable<SeverityParse>
 {

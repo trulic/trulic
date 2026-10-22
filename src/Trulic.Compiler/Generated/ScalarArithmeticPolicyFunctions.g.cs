@@ -23,18 +23,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// The width of a numeric scalar name, and the single owner of which names
     /// are numbers.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>numeric widths: &quot;Int32&quot; == NumericWidth.Narrow</description></item>
-    ///   <item><description>numeric widths: &quot;Int64&quot; == NumericWidth.Wide</description></item>
-    ///   <item><description>numeric widths: &quot;Integer&quot; == NumericWidth.Wide</description></item>
-    ///   <item><description>numeric widths: &quot;Decimal&quot; == NumericWidth.Real</description></item>
-    ///   <item><description>numeric widths: &quot;Byte&quot; == NumericWidth.NotNumeric</description></item>
-    ///   <item><description>numeric widths: &quot;String&quot; == NumericWidth.NotNumeric</description></item>
-    ///   <item><description>numeric widths: &quot;Duration&quot; == NumericWidth.NotNumeric</description></item>
-    /// </list>
-    /// </remarks>
     public static NumericWidth WidthOf(string name)
     {
         #line default
@@ -55,17 +43,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// <summary>
     /// Whether the name is one of the numeric scalars.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>numeric names: &quot;Int32&quot; == true</description></item>
-    ///   <item><description>numeric names: &quot;Int64&quot; == true</description></item>
-    ///   <item><description>numeric names: &quot;Integer&quot; == true</description></item>
-    ///   <item><description>numeric names: &quot;Decimal&quot; == true</description></item>
-    ///   <item><description>numeric names: &quot;Byte&quot; == false</description></item>
-    ///   <item><description>numeric names: &quot;Boolean&quot; == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool IsNumeric(string name)
     {
         #line default
@@ -84,27 +61,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// Whether a value of one width fits a slot of another: at or above its own
     /// width. A name that is not a number widens to nothing.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>width order: (NumericWidth.Narrow, NumericWidth.Narrow) == true</description></item>
-    ///   <item><description>width order: (NumericWidth.Narrow, NumericWidth.Wide) == true</description></item>
-    ///   <item><description>width order: (NumericWidth.Narrow, NumericWidth.Real) == true</description></item>
-    ///   <item><description>width order: (NumericWidth.Narrow, NumericWidth.NotNumeric) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.Wide, NumericWidth.Narrow) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.Wide, NumericWidth.Wide) == true</description></item>
-    ///   <item><description>width order: (NumericWidth.Wide, NumericWidth.Real) == true</description></item>
-    ///   <item><description>width order: (NumericWidth.Wide, NumericWidth.NotNumeric) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.Real, NumericWidth.Narrow) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.Real, NumericWidth.Wide) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.Real, NumericWidth.Real) == true</description></item>
-    ///   <item><description>width order: (NumericWidth.Real, NumericWidth.NotNumeric) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.NotNumeric, NumericWidth.Narrow) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.NotNumeric, NumericWidth.Wide) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.NotNumeric, NumericWidth.Real) == false</description></item>
-    ///   <item><description>width order: (NumericWidth.NotNumeric, NumericWidth.NotNumeric) == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool Widens(this NumericWidth value, NumericWidth slot)
     {
         #line default
@@ -132,22 +88,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// above its width. The caller asks whether the pair is governed first, so
     /// false here for an ungoverned pair is not a refusal.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>slot fit: (&quot;Int32&quot;, &quot;Int32&quot;) == true</description></item>
-    ///   <item><description>slot fit: (&quot;Int32&quot;, &quot;Int64&quot;) == true</description></item>
-    ///   <item><description>slot fit: (&quot;Int32&quot;, &quot;Decimal&quot;) == true</description></item>
-    ///   <item><description>slot fit: (&quot;Int64&quot;, &quot;Integer&quot;) == true</description></item>
-    ///   <item><description>slot fit: (&quot;Integer&quot;, &quot;Int64&quot;) == true</description></item>
-    ///   <item><description>slot fit: (&quot;Integer&quot;, &quot;Int32&quot;) == false</description></item>
-    ///   <item><description>slot fit: (&quot;Decimal&quot;, &quot;Integer&quot;) == false</description></item>
-    ///   <item><description>slot fit: (&quot;Instant&quot;, &quot;Instant&quot;) == true</description></item>
-    ///   <item><description>slot fit: (&quot;DateTime&quot;, &quot;Instant&quot;) == false</description></item>
-    ///   <item><description>slot fit: (&quot;Byte&quot;, &quot;Int32&quot;) == false</description></item>
-    ///   <item><description>slot fit: (&quot;Int32&quot;, &quot;Byte&quot;) == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool Accepts(string valueBase, string slotBase)
     {
         #line default
@@ -181,22 +121,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// (section 3.11). A Decimal payload never narrows, because the conversion
     /// would drop its fraction.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>payload fit: (&quot;Int32&quot;, &quot;Int64&quot;) == true</description></item>
-    ///   <item><description>payload fit: (&quot;Integer&quot;, &quot;Int32&quot;) == true</description></item>
-    ///   <item><description>payload fit: (&quot;Int64&quot;, &quot;Int32&quot;) == true</description></item>
-    ///   <item><description>payload fit: (&quot;Decimal&quot;, &quot;Int32&quot;) == false</description></item>
-    ///   <item><description>payload fit: (&quot;Decimal&quot;, &quot;Integer&quot;) == false</description></item>
-    ///   <item><description>payload fit: (&quot;Decimal&quot;, &quot;Decimal&quot;) == true</description></item>
-    ///   <item><description>payload fit: (&quot;Integer&quot;, &quot;Decimal&quot;) == true</description></item>
-    ///   <item><description>payload fit: (&quot;Integer&quot;, &quot;Byte&quot;) == false</description></item>
-    ///   <item><description>payload fit: (&quot;Byte&quot;, &quot;Integer&quot;) == false</description></item>
-    ///   <item><description>payload fit: (&quot;String&quot;, &quot;String&quot;) == true</description></item>
-    ///   <item><description>payload fit: (&quot;String&quot;, &quot;Uuid&quot;) == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool PayloadAccepts(string valueBase, string slotBase)
     {
         #line default
@@ -252,17 +176,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// The operators that ask for an ordering, so the arithmetic tables, the
     /// analyzers that read them and the row rule ask one set (#908).
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>ordering operators: &quot;&lt;&quot; == true</description></item>
-    ///   <item><description>ordering operators: &quot;&lt;=&quot; == true</description></item>
-    ///   <item><description>ordering operators: &quot;&gt;&quot; == true</description></item>
-    ///   <item><description>ordering operators: &quot;&gt;=&quot; == true</description></item>
-    ///   <item><description>ordering operators: &quot;==&quot; == false</description></item>
-    ///   <item><description>ordering operators: &quot;+&quot; == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool IsOrderingOperator(string op)
     {
         #line default
@@ -288,21 +201,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// or product over a Decimal is a Decimal, and otherwise takes the left
     /// operand&apos;s name.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>numeric arithmetic: (&quot;/&quot;, &quot;Int32&quot;, &quot;Int32&quot;) == ArithmeticResult.Denotes(&quot;Decimal&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;+&quot;, &quot;Int32&quot;, &quot;Int64&quot;) == ArithmeticResult.Denotes(&quot;Int32&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;-&quot;, &quot;Integer&quot;, &quot;Int32&quot;) == ArithmeticResult.Denotes(&quot;Integer&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;*&quot;, &quot;Int64&quot;, &quot;Int64&quot;) == ArithmeticResult.Denotes(&quot;Int64&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;+&quot;, &quot;Decimal&quot;, &quot;Integer&quot;) == ArithmeticResult.Denotes(&quot;Decimal&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;-&quot;, &quot;Integer&quot;, &quot;Decimal&quot;) == ArithmeticResult.Denotes(&quot;Decimal&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;*&quot;, &quot;Int32&quot;, &quot;Decimal&quot;) == ArithmeticResult.Denotes(&quot;Decimal&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;&lt;&quot;, &quot;Int32&quot;, &quot;Decimal&quot;) == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;&gt;=&quot;, &quot;Integer&quot;, &quot;Integer&quot;) == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>numeric arithmetic: (&quot;%&quot;, &quot;Integer&quot;, &quot;Integer&quot;) == ArithmeticResult.Refused</description></item>
-    /// </list>
-    /// </remarks>
     public static ArithmeticResult NumericResult(string op, string left, string right)
     {
         #line default
@@ -327,14 +225,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// <summary>
     /// The type a sum, difference or product over two numbers denotes.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>sum result: (&quot;Decimal&quot;, &quot;Int32&quot;) == ArithmeticResult.Denotes(&quot;Decimal&quot;)</description></item>
-    ///   <item><description>sum result: (&quot;Int32&quot;, &quot;Decimal&quot;) == ArithmeticResult.Denotes(&quot;Decimal&quot;)</description></item>
-    ///   <item><description>sum result: (&quot;Int32&quot;, &quot;Integer&quot;) == ArithmeticResult.Denotes(&quot;Int32&quot;)</description></item>
-    /// </list>
-    /// </remarks>
     public static ArithmeticResult SumResult(string left, string right)
     {
         #line default
@@ -376,13 +266,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// <summary>
     /// Boolean for an ordering, refused for every other operator.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>ordering result: &quot;&lt;&quot; == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>ordering result: &quot;%&quot; == ArithmeticResult.Refused</description></item>
-    /// </list>
-    /// </remarks>
     public static ArithmeticResult OrderingResult(string op)
     {
         #line default
@@ -410,16 +293,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// What an operator over two Strings denotes: + concatenates and ordering is
     /// by code point (section 3.1.2, ADR-0032). There is no String - String.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>text arithmetic: &quot;+&quot; == ArithmeticResult.Denotes(&quot;String&quot;)</description></item>
-    ///   <item><description>text arithmetic: &quot;&lt;&quot; == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>text arithmetic: &quot;&gt;=&quot; == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>text arithmetic: &quot;-&quot; == ArithmeticResult.Refused</description></item>
-    ///   <item><description>text arithmetic: &quot;*&quot; == ArithmeticResult.Refused</description></item>
-    /// </list>
-    /// </remarks>
     public static ArithmeticResult TextResult(string op)
     {
         #line default
@@ -449,18 +322,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// (ADR-0029). CalendarDuration does not: one month and thirty days agree on
     /// no date (#798).
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>timeline order: &quot;Instant&quot; == true</description></item>
-    ///   <item><description>timeline order: &quot;Duration&quot; == true</description></item>
-    ///   <item><description>timeline order: &quot;Date&quot; == true</description></item>
-    ///   <item><description>timeline order: &quot;Time&quot; == true</description></item>
-    ///   <item><description>timeline order: &quot;DateTime&quot; == true</description></item>
-    ///   <item><description>timeline order: &quot;CalendarDuration&quot; == false</description></item>
-    ///   <item><description>timeline order: &quot;Integer&quot; == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool OrdersOnTimeline(string name)
     {
         #line default
@@ -487,34 +348,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// temporal operand is refused: Duration + Instant has no meaning, and
     /// Duration / Integer would round with no rounding mode named.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>temporal arithmetic: (&quot;+&quot;, &quot;Instant&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Instant&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;-&quot;, &quot;Instant&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Instant&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;+&quot;, &quot;Duration&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;-&quot;, &quot;Duration&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;-&quot;, &quot;Instant&quot;, &quot;Instant&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Duration&quot;, &quot;Integer&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Duration&quot;, &quot;Int32&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Duration&quot;, &quot;Int64&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Integer&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Int32&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Int64&quot;, &quot;Duration&quot;) == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;&lt;&quot;, &quot;Instant&quot;, &quot;Instant&quot;) == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;&gt;=&quot;, &quot;Date&quot;, &quot;Date&quot;) == ArithmeticResult.Denotes(&quot;Boolean&quot;)</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;&lt;&quot;, &quot;Date&quot;, &quot;Time&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;&lt;&quot;, &quot;CalendarDuration&quot;, &quot;CalendarDuration&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;+&quot;, &quot;Duration&quot;, &quot;Instant&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;+&quot;, &quot;Instant&quot;, &quot;Instant&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;-&quot;, &quot;Duration&quot;, &quot;Instant&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Duration&quot;, &quot;Decimal&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Duration&quot;, &quot;Duration&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;*&quot;, &quot;Decimal&quot;, &quot;Duration&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;/&quot;, &quot;Duration&quot;, &quot;Integer&quot;) == ArithmeticResult.Refused</description></item>
-    ///   <item><description>temporal arithmetic: (&quot;-&quot;, &quot;Time&quot;, &quot;Time&quot;) == ArithmeticResult.Refused</description></item>
-    /// </list>
-    /// </remarks>
     public static ArithmeticResult TemporalResult(string op, string left, string right)
     {
         #line default
@@ -580,16 +413,6 @@ public static class ScalarArithmeticPolicyFunctions
     /// A Duration scaled by a whole number is a Duration. A Decimal factor would
     /// round, and the language names no rounding mode there.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>duration factor: &quot;Integer&quot; == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>duration factor: &quot;Int32&quot; == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>duration factor: &quot;Int64&quot; == ArithmeticResult.Denotes(&quot;Duration&quot;)</description></item>
-    ///   <item><description>duration factor: &quot;Decimal&quot; == ArithmeticResult.Refused</description></item>
-    ///   <item><description>duration factor: &quot;Duration&quot; == ArithmeticResult.Refused</description></item>
-    /// </list>
-    /// </remarks>
     public static ArithmeticResult ScaledDuration(string factor)
     {
         #line default

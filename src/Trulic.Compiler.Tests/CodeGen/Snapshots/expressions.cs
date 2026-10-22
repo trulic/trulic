@@ -11,12 +11,6 @@ namespace Test.ExprSnapshot;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ExprSnapshotFunctions
 {
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>precedence: (2, 3, 4) == 14</description></item>
-    /// </list>
-    /// </remarks>
     public static int Calc(int a, int b, int c)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
@@ -25,12 +19,6 @@ public static class ExprSnapshotFunctions
         return checked(a + checked(b * c));
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>in range: (5, 1, 10) == true</description></item>
-    /// </list>
-    /// </remarks>
     public static bool Between(int x, int lo, int hi)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "x", x);
@@ -39,24 +27,12 @@ public static class ExprSnapshotFunctions
         return ((x >= lo) && (x <= hi));
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>negation: 7 == -7</description></item>
-    /// </list>
-    /// </remarks>
     public static int Negate(int a)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         return checked(-(a));
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>max picks larger: (9, 4) == 9</description></item>
-    /// </list>
-    /// </remarks>
     public static int Max(int a, int b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
@@ -64,12 +40,6 @@ public static class ExprSnapshotFunctions
         return ((a > b) ? global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, a) : global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, b));
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>increments each: [1, 2, 3] == [2, 3, 4]</description></item>
-    /// </list>
-    /// </remarks>
     public static global::Trulic.Runtime.TrulicList<int> Incr(this global::Trulic.Runtime.TrulicList<int> items)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);

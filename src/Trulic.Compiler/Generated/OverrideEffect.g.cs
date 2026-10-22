@@ -9,13 +9,6 @@ namespace Trulic.Compiler.Config.ConfigSeverityPolicy;
 /// What applying an override does to a diagnostic: Suppressed drops it,
 /// anything else adjusts its severity.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Dropped</c></description></item>
-///   <item><description><c>Adjusted(Severity: RenderedSeverity)</c></description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record OverrideEffect : global::System.IComparable<OverrideEffect>
 {

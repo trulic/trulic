@@ -17,7 +17,7 @@ public static class EntityEmitter
         IReadOnlyList<TraitDecl>? traits = null,
         IReadOnlyDictionary<string, TagDecl>? tagDecls = null,
         ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyList<CheckClause>? docChecks = null,
+        IReadOnlyDictionary<string, string>? docCrefs = null,
         EmitContext? context = null,
         IReadOnlyDictionary<string, string>? genericParameterNames = null)
     {
@@ -47,7 +47,7 @@ public static class EntityEmitter
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
 
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, identityFields, docChecks)));
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
@@ -90,67 +90,6 @@ public static class EntityEmitter
         sb.AppendLine("}");
         ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context);
         return sb.ToString();
-    }
-
-    /// <summary>Build the <c>&lt;remarks&gt;</c> sections for an entity:
-    /// the identity field(s) (inline), constraint checks, named examples,
-    /// and a one-line summary per declared (and forbidden) transition. The
-    /// transition summary uses unicode arrows so the IDE renders them
-    /// readably without needing Mermaid support.</summary>
-    private static List<RemarksSection> BuildRemarks(
-        EntityDecl decl,
-        IReadOnlyList<string> identityFields,
-        IReadOnlyList<CheckClause>? docChecks)
-    {
-        var sections = new List<RemarksSection>();
-        if (identityFields.Count > 0)
-        {
-            sections.Add(new RemarksInlineSection(
-                "Identity",
-                string.Join(", ", identityFields)));
-        }
-        sections.Add(new RemarksBulletSection(
-            "Constraints",
-            [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]));
-        sections.Add(new RemarksBulletSection(
-            "Examples",
-            [.. decl.Examples.Select(e => new RemarkBullet(
-                e.Name, e.Doc is null ? "" : DocCommentNormalizer.Normalize(e.Doc.Text)))]));
-        if (decl.Transitions is not null)
-        {
-            var bullets = new List<RemarkBullet>();
-            foreach (var entry in decl.Transitions.Entries)
-            {
-                // Render the transition signature with its declared
-                // parameters so the IDE tooltip matches the method
-                // `TransitionEmitter` actually generates — `Pay()` is
-                // misleading for a transition declared as `Pay(amount:
-                // Money)`.
-                var paramList = entry.Params.Count == 0
-                    ? ""
-                    : string.Join(", ",
-                        entry.Params.Select(p => $"{p.Name}: {CommonEmitter.ResolveType(p.Type)}"));
-                var signature = $"{entry.Name}({paramList})";
-                foreach (var arrow in entry.Arrows)
-                {
-                    var sources = string.Join(" | ", arrow.SourceVariants);
-                    var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
-                    bullets.Add(new RemarkBullet(
-                        signature,
-                        $"{sources} → {target}"));
-                }
-            }
-            foreach (var forbidden in decl.Transitions.Forbidden)
-            {
-                var sources = string.Join(" | ", forbidden.SourceVariants);
-                var head = $"forbidden: {sources} → {forbidden.TargetVariant}";
-                bullets.Add(new RemarkBullet(
-                    null,
-                    forbidden.Because is null ? head : $"{head} — {forbidden.Because}"));
-            }
-            sections.Add(new RemarksBulletSection("Transitions", bullets));
-        }
-        return sections;
     }
 
     private static void EmitEquality(

@@ -9,17 +9,11 @@ using Trulic.Runtime;
 namespace Test.MatchArmShadow;
 
 /// <summary>
-/// A refined alias&apos;s check is emitted into `Create(value)`, `Validate(value)`
-/// AND the boundary parser&apos;s `ParseAt(input, path, draft)` — which declares
-/// `errors` — so a binder named after any of those locals is renamed once for
+/// A refined alias&apos;s check is emitted into <c>Create(value)</c>, <c>Validate(value)</c>
+/// AND the boundary parser&apos;s <c>ParseAt(input, path, draft)</c> — which declares
+/// <c>errors</c> — so a binder named after any of those locals is renamed once for
 /// all three scopes.
 /// </summary>
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>&lt;MatchExpr&gt; rejects &quot;negative radius&quot;</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public readonly record struct Rating : global::System.IComparable<Rating>
 {
@@ -111,17 +105,9 @@ namespace Test.MatchArmShadow;
 /// Arm-binding shadowing (#596): a match-arm payload binding may legally
 /// re-use the name of an enclosing binding, but a C# pattern variable cannot
 /// shadow an enclosing local (CS0136) — the emitted pattern variable is
-/// renamed (`__armN_&lt;name&gt;`) and its references rewritten, while
+/// renamed (<c>__armN_&lt;name&gt;</c>) and its references rewritten, while
 /// non-shadowing bindings keep their source spelling.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Circle(Radius: long)</c> — A circle with a radius.</description></item>
-///   <item><description><c>Rect(Width: long, Height: long)</c> — A rectangle destructured by name (ADR-0013).</description></item>
-///   <item><description><c>Point</c> — No payload.</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Shape : global::System.IComparable<Shape>
 {
@@ -319,13 +305,6 @@ namespace Test.MatchArmShadow;
 /// <summary>
 /// The subject of the repeated-binder arm above.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Both(Left: long, Right: long)</c> — Two same-typed sides, so a swap is observable.</description></item>
-///   <item><description><c>Neither</c> — No payload.</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Pairing : global::System.IComparable<Pairing>
 {
@@ -472,13 +451,6 @@ namespace Test.MatchArmShadow;
 /// <summary>
 /// The payload of the nested-binder arm above.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>One(Value: long)</c> — One value, so the nested pattern can destructure positionally.</description></item>
-///   <item><description><c>Empty</c> — No payload.</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Cell : global::System.IComparable<Cell>
 {
@@ -612,13 +584,6 @@ namespace Test.MatchArmShadow;
 /// <summary>
 /// The subject of the nested-binder arm above.
 /// </summary>
-/// <remarks>
-/// <para><strong>Variants:</strong></para>
-/// <list type="bullet">
-///   <item><description><c>Holds(Slot: Cell)</c> — Carries a cell, so a pattern can nest one level.</description></item>
-///   <item><description><c>Nothing</c> — No payload.</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Wrapper : global::System.IComparable<Wrapper>
 {
@@ -752,16 +717,10 @@ namespace Test.MatchArmShadow;
 
 /// <summary>
 /// A shape check&apos;s condition is inlined into TWO generated scopes: the
-/// instance Validate() (which declares `var errors`) and the boundary
-/// parser&apos;s ParseAt (which declares `errors` AND one local per field) — a
-/// binder named `errors` collides in both and is renamed once.
+/// instance Validate() (which declares <c>var errors</c>) and the boundary
+/// parser&apos;s ParseAt (which declares <c>errors</c> AND one local per field) — a
+/// binder named <c>errors</c> collides in both and is renamed once.
 /// </summary>
-/// <remarks>
-/// <para><strong>Constraints:</strong></para>
-/// <list type="bullet">
-///   <item><description>&lt;MatchExpr&gt; rejects &quot;circle radius must be non-negative&quot;</description></item>
-/// </list>
-/// </remarks>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Box(
     Shape Content) : global::System.IComparable<Box>
@@ -850,16 +809,9 @@ namespace Test.MatchArmShadow;
 public static class MatchArmShadowFunctions
 {
     /// <summary>
-    /// The issue&apos;s repro: a positional arm binding shadowing an enclosing `let`.
-    /// The arm must read the PAYLOAD; the fall-through arm the OUTER `let`.
+    /// The issue&apos;s repro: a positional arm binding shadowing an enclosing <c>let</c>.
+    /// The arm must read the PAYLOAD; the fall-through arm the OUTER <c>let</c>.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>arm reads the payload, fall-through the let: (Shape.Circle(7), 2) == 7</description></item>
-    ///   <item><description>arm reads the payload, fall-through the let: (Shape.Point, 2) == 4</description></item>
-    /// </list>
-    /// </remarks>
     public static long Describe(this Shape s, long factor)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -877,13 +829,6 @@ public static class MatchArmShadowFunctions
     /// Named-record spelling shadowing a parameter; the second field stays a
     /// discard so only the shadowing binding is renamed.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>named binding shadows the parameter: (Shape.Rect { Width: 3, Height: 9 }, 100) == 3</description></item>
-    ///   <item><description>named binding shadows the parameter: (Shape.Point, 100) == 100</description></item>
-    /// </list>
-    /// </remarks>
     public static long Pick(this Shape s, long w)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -899,15 +844,6 @@ public static class MatchArmShadowFunctions
     /// A guard reads the ARM&apos;s binding; a later guarded wildcard reads the outer
     /// (shadowed) name — the rename must rewrite the first and not the second.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>guards read the right binding: (Shape.Circle(20), 1) == &quot;big&quot;</description></item>
-    ///   <item><description>guards read the right binding: (Shape.Circle(2), 30) == &quot;small&quot;</description></item>
-    ///   <item><description>guards read the right binding: (Shape.Point, 1) == &quot;pos&quot;</description></item>
-    ///   <item><description>guards read the right binding: (Shape.Point, 0) == &quot;other&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Classify(this Shape s, long r)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -925,14 +861,6 @@ public static class MatchArmShadowFunctions
     /// Nested matches: the OUTER arm shadows nothing and keeps its plain name;
     /// the INNER arm re-binds it and is renamed.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>inner arm shadows the outer arm&apos;s binding: (Shape.Circle(5), Shape.Circle(9)) == 9</description></item>
-    ///   <item><description>inner arm shadows the outer arm&apos;s binding: (Shape.Circle(5), Shape.Point) == 5</description></item>
-    ///   <item><description>inner arm shadows the outer arm&apos;s binding: (Shape.Point, Shape.Point) == 0</description></item>
-    /// </list>
-    /// </remarks>
     public static long Nested(this Shape a, Shape b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
@@ -953,14 +881,6 @@ public static class MatchArmShadowFunctions
     /// enclosing locals exactly like switch-expression arms. Two shadowing arms
     /// in one match get distinct emitted names.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>statement-shaped arms shadow the parameter: (Shape.Circle(9), 1) == 90</description></item>
-    ///   <item><description>statement-shaped arms shadow the parameter: (Shape.Circle(2), 7) == 2</description></item>
-    ///   <item><description>statement-shaped arms shadow the parameter: (Shape.Point, 5) == 5</description></item>
-    /// </list>
-    /// </remarks>
     public static long Bucket(this Shape s, long r)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -986,17 +906,10 @@ public static class MatchArmShadowFunctions
     }
 
     /// <summary>
-    /// A `let` AFTER the match claims the name in the emitted C# block&apos;s
+    /// A <c>let</c> AFTER the match claims the name in the emitted C# block&apos;s
     /// declaration space, so the arm binding is renamed even though nothing is
     /// in scope at the match itself.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>arm binding vs a later let in the same block: Shape.Circle(3) == 13</description></item>
-    ///   <item><description>arm binding vs a later let in the same block: Shape.Point == 10</description></item>
-    /// </list>
-    /// </remarks>
     public static long Later(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -1012,17 +925,10 @@ public static class MatchArmShadowFunctions
     }
 
     /// <summary>
-    /// A `let` INSIDE the arm body re-binding the arm&apos;s name: the pattern
+    /// A <c>let</c> INSIDE the arm body re-binding the arm&apos;s name: the pattern
     /// variable is renamed; references before the let read the payload, after it
     /// the let&apos;s value.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>arm binding vs a let in the arm body: Shape.Circle(4) == 9</description></item>
-    ///   <item><description>arm binding vs a let in the arm body: Shape.Point == 0</description></item>
-    /// </list>
-    /// </remarks>
     public static long Rebound(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -1049,13 +955,6 @@ public static class MatchArmShadowFunctions
     /// Table rows use the same pattern grammar: a row binding shadowing an
     /// enclosing binding is renamed; the fall-through row reads the outer name.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>row binding shadows the parameter: (Shape.Circle(9), 1) == 18</description></item>
-    ///   <item><description>row binding shadows the parameter: (Shape.Point, 4) == 4</description></item>
-    /// </list>
-    /// </remarks>
     public static long Score(this Shape s, long r)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -1070,16 +969,9 @@ public static class MatchArmShadowFunctions
     /// <summary>
     /// A function&apos;s check guards share the emitted method block with the body&apos;s
     /// statements, and a C# local&apos;s declaration space is its whole block — so a
-    /// check arm binder collides with a `let` anywhere in the body. The binder
+    /// check arm binder collides with a <c>let</c> anywhere in the body. The binder
     /// is renamed; the let keeps its name.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>check binder collides with a body let: Shape.Circle(3) == 8</description></item>
-    ///   <item><description>check binder collides with a body let: Shape.Point == 5</description></item>
-    /// </list>
-    /// </remarks>
     public static long Gate(this Shape s)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -1105,14 +997,6 @@ public static class MatchArmShadowFunctions
     /// the arm&apos;s pattern variable, so a guard lambda re-binding the arm binder
     /// keeps every plain spelling (#625 review round 2, refuted claim).
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>guard lambda re-binds the arm binder legally: (Shape.Circle(5), [0, 7]) == true</description></item>
-    ///   <item><description>guard lambda re-binds the arm binder legally: (Shape.Circle(5), [0]) == false</description></item>
-    ///   <item><description>guard lambda re-binds the arm binder legally: (Shape.Point, [7]) == false</description></item>
-    /// </list>
-    /// </remarks>
     public static bool AnyBig(this Shape s, global::Trulic.Runtime.TrulicList<long> xs)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
@@ -1125,19 +1009,12 @@ public static class MatchArmShadowFunctions
     }
 
     /// <summary>
-    /// A pattern may bind the same name twice (`Both { Left: r, Right: r }`).
+    /// A pattern may bind the same name twice (<c>Both { Left: r, Right: r }</c>).
     /// That is legal Trulic — the LAST binding is authoritative — but two C#
     /// pattern variables of one name are a duplicate declaration (CS0128), so
     /// each occurrence gets its own emitted name and references resolve to the
     /// last. Left and Right differ so a first-wins lowering changes the answer.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>the last binder of a repeated name wins: Pairing.Both { Left: 1, Right: 2 } == 2</description></item>
-    ///   <item><description>the last binder of a repeated name wins: Pairing.Neither == 0</description></item>
-    /// </list>
-    /// </remarks>
     public static long Rightmost(this Pairing p)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "p", p);
@@ -1154,13 +1031,6 @@ public static class MatchArmShadowFunctions
     /// occurrence gets its own emitted name and references resolve to the last —
     /// the RIGHT column here, so a first-wins lowering changes the answer.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>the last column binder of a repeated name wins: (Pairing.Both { Left: 1, Right: 2 }, Pairing.Both { Left: 3, Right: 4 }) == 3</description></item>
-    ///   <item><description>the last column binder of a repeated name wins: (Pairing.Neither, Pairing.Neither) == 0</description></item>
-    /// </list>
-    /// </remarks>
     public static long Rightward(this Pairing a, Pairing b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
@@ -1176,13 +1046,6 @@ public static class MatchArmShadowFunctions
     /// A NESTED binder position binds a name just as a top-level one does, so it
     /// is renamed when it shadows.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>nested binder shadowing a parameter: (Wrapper.Holds(Cell.One(5)), 9) == 5</description></item>
-    ///   <item><description>nested binder shadowing a parameter: (Wrapper.Nothing, 9) == 9</description></item>
-    /// </list>
-    /// </remarks>
     public static long Unwrap(this Wrapper w, long r)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "w", w);
@@ -1195,18 +1058,11 @@ public static class MatchArmShadowFunctions
     }
 
     /// <summary>
-    /// A capability parameter emits camelCased (`Moment` → `moment`, ADR-0011),
-    /// so an arm binding named `moment` collides with the EMITTED spelling — not
+    /// A capability parameter emits camelCased (<c>Moment</c> → <c>moment</c>, ADR-0011),
+    /// so an arm binding named <c>moment</c> collides with the EMITTED spelling — not
     /// the Trulic one — and must be renamed all the same.
     /// </summary>
     /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>arm binding named like the emitted capability parameter: (Shape.Circle(7), 1, moment: &quot;2026-01-01T00:00:00Z&quot;) == 7</description></item>
-    ///   <item><description>arm binding named like the emitted capability parameter: (Shape.Point, 4, moment: &quot;2026-01-01T00:00:00Z&quot;) == 4</description></item>
-    /// </list>
-    /// </remarks>
     public static long Stamp(this Shape s, long fallback, global::System.DateTimeOffset moment)
     {
         moment = moment.ToUniversalTime();

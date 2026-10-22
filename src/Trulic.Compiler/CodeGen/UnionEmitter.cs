@@ -8,17 +8,22 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class UnionEmitter
 {
-    public static string EmitUnion(UnionDecl decl, bool isDomainEvent = false, ParserEmitter.Registry? parserRegistry = null)
+    public static string EmitUnion(
+        UnionDecl decl,
+        bool isDomainEvent = false,
+        ParserEmitter.Registry? parserRegistry = null,
+        IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
-        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers);
+        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs);
     }
 
-    public static string EmitError(ErrorDecl decl)
+    public static string EmitError(ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
-        return EmitAbstractUnion(decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null);
+        return EmitAbstractUnion(
+            decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs);
     }
 
     private static string EmitAbstractUnion(
@@ -27,14 +32,15 @@ public static class UnionEmitter
         IReadOnlyList<UnionVariant> variants,
         DocComment? doc,
         bool isDomainEvent,
-        string? extraMembers)
+        string? extraMembers,
+        IReadOnlyDictionary<string, string>? docCrefs)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
             ? $"<{string.Join(", ", typeParams)}>"
             : "";
 
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(doc, BuildRemarks(variants)));
+        sb.Append(CommonEmitter.EmitDocComment(doc, crefs: docCrefs));
         var baseTypes = new List<string>();
         if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
@@ -66,7 +72,7 @@ public static class UnionEmitter
         sb.AppendLine("    {");
         foreach (var variant in variants)
         {
-            sb.Append(CommonEmitter.EmitXmlDocWithRemarks(variant.Doc, [], "        "));
+            sb.Append(CommonEmitter.EmitDocComment(variant.Doc, "        ", docCrefs));
             if (variant.Fields.Count > 0)
             {
                 var fields = string.Join(", ", variant.Fields.Select(f =>
@@ -167,26 +173,5 @@ public static class UnionEmitter
             sb.AppendLine("        }");
         }
         sb.AppendLine("    }");
-    }
-
-    /// <summary>Build the parent type's <c>&lt;remarks&gt;</c> Variants
-    /// section. Each variant becomes a bullet of the form
-    /// <c>&lt;c&gt;Name(field: T)&lt;/c&gt; — variant doc</c>, so consumers
-    /// hovering the union see the full enum at a glance.</summary>
-    private static IReadOnlyList<RemarksSection> BuildRemarks(IReadOnlyList<UnionVariant> variants) =>
-    [
-        new RemarksBulletSection(
-            "Variants",
-            [.. variants.Select(v => new RemarkBullet(
-                FormatVariantSignature(v),
-                v.Doc?.Text.Trim().Replace('\n', ' ') ?? ""))]),
-    ];
-
-    private static string FormatVariantSignature(UnionVariant variant)
-    {
-        if (variant.Fields.Count == 0) return variant.Name;
-        var fields = string.Join(", ",
-            variant.Fields.Select(f => $"{f.Name}: {CommonEmitter.ResolveType(f.Type)}"));
-        return $"{variant.Name}({fields})";
     }
 }

@@ -12,20 +12,12 @@ namespace Test.MatchGuard;
 public static class MatchGuardFunctions
 {
     /// <summary>
-    /// Guard instrumentation (#403): the guarded arm&apos;s `when` clause records one
-    /// outcome per leaf of its `&amp;&amp;` / `||` spine, so rows vetoed at different
+    /// Guard instrumentation (#403): the guarded arm&apos;s <c>when</c> clause records one
+    /// outcome per leaf of its <c>&amp;&amp;</c> / <c>||</c> spine, so rows vetoed at different
     /// conjuncts fingerprint differently. The golden pins the emitted expression
     /// form — recording must wrap the leaves, never the spine, so short-circuit
     /// evaluation is unchanged.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>guard outcome paths: (true, true, false) == 1</description></item>
-    ///   <item><description>guard outcome paths: (false, true, false) == 0</description></item>
-    ///   <item><description>guard outcome paths: (true, false, true) == 1</description></item>
-    /// </list>
-    /// </remarks>
     public static long Pick(bool a, bool b, bool c)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
@@ -41,18 +33,10 @@ public static class MatchGuardFunctions
     /// <summary>
     /// #587: a guarded arm cannot close a match — when its guard is false no arm
     /// matches. An unguarded catch-all is required, and the golden pins that it
-    /// removes the synthesised `throw new InvalidOperationException` fallback the
-    /// emitter otherwise appends. Without the `_ =&gt; 2` arm this module is refused
+    /// removes the synthesised <c>throw new InvalidOperationException</c> fallback the
+    /// emitter otherwise appends. Without the <c>_ =&gt; 2</c> arm this module is refused
     /// with TRULIC2097.
     /// </summary>
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>guard veto lands on the catch-all: (true, true) == 1</description></item>
-    ///   <item><description>guard veto lands on the catch-all: (false, true) == 0</description></item>
-    ///   <item><description>guard veto lands on the catch-all: (false, false) == 2</description></item>
-    /// </list>
-    /// </remarks>
     public static long Veto(bool n, bool p)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
@@ -65,13 +49,6 @@ public static class MatchGuardFunctions
         };
     }
 
-    /// <remarks>
-    /// <para><strong>Verified behavior:</strong></para>
-    /// <list type="bullet">
-    ///   <item><description>statement-shaped guard: (true, false) == &quot;first&quot;</description></item>
-    ///   <item><description>statement-shaped guard: (false, true) == &quot;second&quot;</description></item>
-    /// </list>
-    /// </remarks>
     public static string Route(bool a, bool b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
