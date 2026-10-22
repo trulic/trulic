@@ -728,11 +728,14 @@ public sealed partial class Parser
     /// opens the condition after a label.
     /// </para>
     /// <para>
-    /// <c>-</c> is held against that answer while a <c>check</c> condition may
-    /// hold a non-<c>Boolean</c>
+    /// <c>-</c> is held against that answer. It was held while a <c>check</c>
+    /// condition could hold a non-<c>Boolean</c>
     /// (<c>probes/996-check-condition-is-never-boolean</c>), which is what would
-    /// accept <c>check "high" - 1</c>. <c>CheckLabelContinuationTests</c> crosses
-    /// this rule against the owner and names the hold-back.
+    /// have accepted <c>check "high" - 1</c>. A condition is now a
+    /// <c>Boolean</c> (TRULIC2004, #744), so the hold-back no longer guards
+    /// against a host failure; removing it changes which programs parse and is
+    /// left to its own change. <c>CheckLabelContinuationTests</c> crosses this
+    /// rule against the owner and names the hold-back.
     /// </para>
     /// <para>
     /// The PRINTER asks the same question of the first token it is about to

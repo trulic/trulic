@@ -1834,6 +1834,7 @@ type WeightKg: Decimal
 Aliases impart semantic meaning to primitives and enforce validation logic. All constrained types are valid by construction—there is no "pending" or "unvalidated" state within Trulic.
 
 - **Syntax**: `type <Name>: <BaseType> check <Condition> rejects <Error>`
+- **Condition**: a `Boolean`, or an alias of one. A condition of another type is `TRULIC2004` at the condition, here and in a function's or an arrow's `check`.
 - **Host Mapping (Proposed)**: Map to a host-language value type that wraps the validated value.
   - **Host Boundary**: At the boundary between host code and Trulic, tooling can provide an implicit input-binding phase that validates primitives before the Trulic function executes.
   - **Internal Invariant**: Once created, a constrained alias always holds a valid value. The type system guarantees validity.
@@ -2255,7 +2256,7 @@ entity Order {
 
 **Guarded arrows**
 
-An arrow may carry a `when` guard, a `Boolean` expression over the transition's parameters, the host's fields and the block's capabilities. The arrows of one transition are read top down, and the first whose source matches and whose guard holds is taken:
+An arrow may carry a `when` guard, a `Boolean` expression over the transition's parameters, the host's fields and the block's capabilities; a guard of another type is `TRULIC2004` at the guard. The arrows of one transition are read top down, and the first whose source matches and whose guard holds is taken:
 
 ```trulic emit
 module Docs.GuardedArrows
@@ -2491,7 +2492,7 @@ type Age: Integer
   check "at-least-18" (value >= 18) rejects InvalidAge
 ```
 
-- **One token is held against that rule.** A `-` keeps the string as the condition, although no expression continues a `String` through it: `check "x" - 1` is `String - Integer`, which **`TRULIC2117`** refuses. A `check` condition is not required to hold a `Boolean` (`probes/996-check-condition-is-never-boolean`), so reading the string as a label there would accept `check "high" - 1`, whose emitted guard negates a number. To label a condition that opens with a minus, write the parenthesized form: `check "in-range" (-value < 0) rejects InvalidAge`.
+- **One token is held against that rule.** A `-` keeps the string as the condition, although no expression continues a `String` through it: `check "x" - 1` is `String - Integer`, which **`TRULIC2117`** refuses. The rule was set while a `check` condition could hold a non-`Boolean`, when reading the string as a label would have accepted `check "high" - 1`, whose emitted guard negated a number. A condition is now a `Boolean`, and a condition of another type is **`TRULIC2004`** at the condition (`probes/996-check-condition-is-never-boolean`). To label a condition that opens with a minus, write the parenthesized form: `check "in-range" (-value < 0) rejects InvalidAge`.
 - **A label with no condition is a parse error.** `check "at-least-18" rejects InvalidAge` names the check and states nothing, and the parser reports the missing condition at `rejects`.
 - **The `[` continuation has no compiling program behind it.** A `String` takes an index in the grammar and in analysis, and the emitted C# does not resolve it, so `check "ABC"[0] == value` passes analysis and reaches the host compiler (`probes/996-string-index-reaches-the-host`). The label rule reads `[` as a continuation because the *parser* accepts that reading; use `.contains` or a comparison until the index has a lowering.
 
@@ -4599,7 +4600,7 @@ therefore use the same alias conversion plan at any depth.
 
 **Ordered first-match.** Arms evaluate strictly top-to-bottom and the **first** arm whose pattern matches — and whose guard, if any, holds — wins; no later arm is consulted. This one rule governs *every* arm, guarded or not:
 
-- An arm's **pattern is tested first, then its guard**. A guard (`when cond`) is an ordinary boolean expression over the values the pattern bound; it never re-selects the arm, it only vetoes it.
+- An arm's **pattern is tested first, then its guard**. A guard (`when cond`) is an ordinary `Boolean` expression over the values the pattern bound; it never re-selects the arm, it only vetoes it. A guard of another type is `TRULIC2004` at the guard.
 - A **guard that evaluates false falls through** to the next arm — exactly as if the pattern had not matched. The subject is then re-tested against the following arms in order.
 - Because order is significant, place the most specific arms first. A guarded arm and an unguarded arm for the same shape are *not* interchangeable: the guarded one may fall through, the unguarded one always commits.
 

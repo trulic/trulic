@@ -35,6 +35,11 @@ internal sealed class Typer
     /// 2104), so a target that names nothing raises no hole of its own.</summary>
     private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
+
+    /// <summary>The conditions a value must be <c>Boolean</c> to fill: a
+    /// <c>check</c> clause's and a transition arrow's <c>when</c> guard, each
+    /// with the words a mismatch names it by (#744).</summary>
+    private readonly Dictionary<AstNode, string> _conditions = new(ByReference.Instance);
     private readonly Dictionary<AstNode, Dictionary<string, BoundType?>> _rootNames = new(ByReference.Instance);
 
     /// <summary>The projections no shape of their name gives a state type,
@@ -208,7 +213,7 @@ internal sealed class Typer
     {
         foreach (var check in checks)
         {
-            Slot(check.Condition, Boolean(check.Condition));
+            Condition(check.Condition, "a `check` condition");
             Rejection(check.RejectsExpr, rejects);
         }
     }
@@ -273,7 +278,7 @@ internal sealed class Typer
                 // A guard (#744) is a Boolean over the parameters and the state.
                 if (arrow.Guard is { } guard)
                 {
-                    Slot(guard, Boolean(guard));
+                    Condition(guard, "a `when` guard");
                     Self(guard, owner);
                 }
                 // `=> unchanged` (#744) names no target.
@@ -284,7 +289,7 @@ internal sealed class Typer
                 }
                 foreach (var check in arrow.Checks)
                 {
-                    Slot(check.Condition, Boolean(check.Condition));
+                    Condition(check.Condition, "a `check` condition");
                     Self(check.Condition, owner);
                     Self(check.RejectsExpr, owner);
                     Target(check.RejectsExpr);
@@ -335,6 +340,14 @@ internal sealed class Typer
     }
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+    /// <summary>A condition fills a <c>Boolean</c> slot, and a value of
+    /// another type there is TRULIC2004 rather than a host compile failure.</summary>
+    private void Condition(AstNode node, string clause)
+    {
+        Slot(node, Boolean(node));
+        _conditions[node] = clause;
+    }
 
     /// <summary>The typed table of <paramref name="module"/>.</summary>
     public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis)
@@ -493,6 +506,20 @@ internal sealed class Typer
         private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred)
         {
             if (_holeNodes.Add(node)) _holes.Add((node, message, code));
+        }
+
+        /// <summary>A condition whose type is known and is not <c>Boolean</c>
+        /// (an alias of it counts) is TRULIC2004 at the condition. An untyped
+        /// one is already a hole of its own.</summary>
+        private void BooleanCondition(AstNode node, BoundType? type, string clause)
+        {
+            if (type is null
+                || _analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" })
+                return;
+            Hole(node,
+                $"{char.ToUpperInvariant(clause[0])}{clause[1..]} must be a `Boolean`, but "
+                    + $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Type.Format()}`",
+                DiagnosticCodes.TypeMismatch);
         }
 
         /// <summary>Takes back the holes raised from <paramref name="start"/>
@@ -697,6 +724,7 @@ internal sealed class Typer
                 _typed.RecordConversion(node, expected is not null && type is not null
                     ? ConversionLattice.Between(type, expected, node, _analysis) ?? Conversion.None.Instance
                     : Conversion.None.Instance);
+                if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
                 return type;
             }
             finally
@@ -1429,7 +1457,8 @@ internal sealed class Typer
                         ? errors
                         : subject;
                 Pattern(arm.Pattern, armSubject, binders, bodySite);
-                if (arm.Guard is not null) Value(arm.Guard, armEnv, Boolean(arm.Guard));
+                if (arm.Guard is not null)
+                    BooleanCondition(arm.Guard, Value(arm.Guard, armEnv, Boolean(arm.Guard)), "a `when` guard");
                 var start = _holes.Count;
                 if (Value(arm.Body, armEnv, HoleShaped(arm.Body) ? holeSlot : expected) is null)
                     untyped.Add((arm.Body, armEnv, start, _holes.Count));
