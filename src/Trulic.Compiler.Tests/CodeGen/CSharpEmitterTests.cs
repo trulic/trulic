@@ -154,7 +154,7 @@ public class CSharpEmitterTests
         Assert.Contains(
             """
                 /// <summary>
-                /// <para>Pays <see cref="Order"/> with <c>amount</c>; see <see cref="PayFunctions.Refund"/> and <c>Missing</c>.</para>
+                /// <para>Pays <see cref="global::Billing.Pay.Order"/> with <c>amount</c>; see <see cref="global::Billing.Pay.PayFunctions.Refund"/> and <c>Missing</c>.</para>
                 /// <list type="number">
                 ///   <item><description>checks <c>amount &gt; 0</c>
                 /// and the currency</description></item>
@@ -168,7 +168,7 @@ public class CSharpEmitterTests
         Assert.Contains(
             """
                 /// <summary>
-                /// Undoes <see cref="PayFunctions.Settle"/>.
+                /// Undoes <see cref="global::Billing.Pay.PayFunctions.Settle"/>.
                 /// </summary>
                 public static decimal Refund(decimal amount)
             """.ReplaceLineEndings("\n"),

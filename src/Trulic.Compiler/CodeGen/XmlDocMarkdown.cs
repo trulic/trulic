@@ -17,18 +17,23 @@ internal static class XmlDocMarkdown
     /// The crefs a module's doc comments may name: each non-generic type-like
     /// declaration under its C# type name, and each function under its
     /// functions class. A name declared twice is left out, so a cref never
-    /// binds to the wrong one.
+    /// binds to the wrong one. Every cref is fully qualified from
+    /// <c>global::</c>: a comment on a type has that type's members in cref
+    /// scope, so a bare <c>Sku</c> on a shape with a field <c>Sku</c> would
+    /// bind to the field.
     /// </summary>
-    public static IReadOnlyDictionary<string, string> CrefsOf(ModuleDecl module)
+    public static IReadOnlyDictionary<string, string> CrefsOf(
+        ModuleDecl module, Config.TrulicProjectConfig? config = null)
     {
         var crefs = new Dictionary<string, string>(StringComparer.Ordinal);
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var qualifier = "global::" + EmitNamespaceResolver.Resolve(module, config) + ".";
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
 
         void Add(string name, string cref)
         {
             if (seen.Add(name))
-                crefs[name] = cref;
+                crefs[name] = qualifier + cref;
             else
                 crefs.Remove(name);
         }

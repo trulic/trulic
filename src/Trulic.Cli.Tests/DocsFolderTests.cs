@@ -133,4 +133,100 @@ public sealed class DocsFolderTests : IDisposable
         Assert.Equal(["README.md"], Entries(generated));
         Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));
     }
+
+    [Fact]
+    public void FoldersALostBuildLeftBehind_AreSweptByTheNextBuild()
+    {
+        // A build that crashed between staging and swap, or lost a race,
+        // leaves its staging or retired folder beside the output.
+        var root = Workspace("{}");
+        var docs = Path.Combine(root, "docs");
+        Directory.CreateDirectory(Path.Combine(docs, ".generated-staging-0123", "nested"));
+        Directory.CreateDirectory(Path.Combine(docs, ".generated-retired-4567"));
+        File.WriteAllText(Path.Combine(docs, ".generated-retired-4567", "README.md"), "an old index");
+
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(0, exit);
+        Assert.Equal(["generated"], Entries(docs));
+    }
+
+    [Fact]
+    public void ADocsPathThatIsAFile_IsACleanError_WithNoDocsLine()
+    {
+        var root = Workspace("{}");
+        File.WriteAllText(Path.Combine(root, "docs"), "not a folder");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+        Assert.Equal(1, exit);
+        var line = Assert.Single(output.Split('\n'), l => l.StartsWith("Error: could not write the docs", StringComparison.Ordinal));
+        Assert.StartsWith(
+            $"Error: could not write the docs into {Path.Combine(root, "docs", "generated")}: ", line, StringComparison.Ordinal);
+        Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
+        Assert.Equal("not a folder", File.ReadAllText(Path.Combine(root, "docs")));
+    }
+
+    [Fact]
+    public void AnOldFolderThatCannotBeDeleted_Warns_AndTheBuildStillPasses()
+    {
+        var root = Workspace("{}");
+        var docs = Path.Combine(root, "docs");
+        Directory.CreateDirectory(Path.Combine(docs, "generated"));
+        string? retired = null;
+        var previous = Trulic.Cli.Build.DocsOutput.DeleteRetired;
+        Trulic.Cli.Build.DocsOutput.DeleteRetired = directory =>
+        {
+            retired = directory;
+            throw new IOException("the folder is locked");
+        };
+        try
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+            Assert.Equal(0, exit);
+            Assert.NotNull(retired);
+            // The 200-column test console wraps the line; joined, it is whole.
+            Assert.Contains(
+                $"Warning: the previous docs folder {retired} could not be deleted: the folder is locked. "
+                + "The next build removes it.",
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.DoesNotContain("Could not replace", output, StringComparison.Ordinal);
+            Assert.Contains($"Docs: 2 file(s) written to {Path.Combine(root, "docs", "generated")}.", output, StringComparison.Ordinal);
+            Assert.Equal(["README.md", "Test.Docs.Page.md"], Entries(Path.Combine(docs, "generated")));
+        }
+        finally
+        {
+            Trulic.Cli.Build.DocsOutput.DeleteRetired = previous;
+        }
+    }
+
+    [Fact]
+    public void AFailedSwap_IsAnError_AndLeavesTheOldFolderInPlace()
+    {
+        var root = Workspace("{}");
+        var generated = Path.Combine(root, "docs", "generated");
+        Directory.CreateDirectory(generated);
+        File.WriteAllText(Path.Combine(generated, "README.md"), "the previous build's index");
+        var previous = Trulic.Cli.Build.DocsOutput.MoveStaging;
+        Trulic.Cli.Build.DocsOutput.MoveStaging = (_, _) => throw new IOException("a file in it is open");
+        try
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                $"Error: could not write the docs into {generated}: a file in it is open\n",
+                output.Replace("\r", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.DoesNotContain("Docs: ", output, StringComparison.Ordinal);
+            Assert.Equal("the previous build's index", File.ReadAllText(Path.Combine(generated, "README.md")));
+            Assert.Equal(["generated"], Entries(Path.Combine(root, "docs")));
+        }
+        finally
+        {
+            Trulic.Cli.Build.DocsOutput.MoveStaging = previous;
+        }
+    }
 }

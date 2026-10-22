@@ -103,7 +103,7 @@ namespace Test.ProjectionMatch;
 
 /// <summary>
 /// The projection state&apos;s own union-typed field. <c>Closed</c> deliberately shares
-/// its name with a <see cref="ReviewEvent"/> variant so a pattern resolved through a
+/// its name with a <see cref="global::Test.ProjectionMatch.ReviewEvent"/> variant so a pattern resolved through a
 /// bare-name registry rather than through the match subject would reach the
 /// wrong owner.
 /// </summary>
