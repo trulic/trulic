@@ -292,7 +292,7 @@ internal static class MutationGate
         }
 
         MutationResults.Record(
-            system.Directory, baseline.Modules, report, identities, reported, current, next,
+            system.Directory, report, identities, reported, current, next,
             target => Changed(target) && !baseline.SkippedTargets.Contains(target));
 
         var declarations = mutated.Count;

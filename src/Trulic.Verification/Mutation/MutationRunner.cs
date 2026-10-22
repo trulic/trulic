@@ -247,10 +247,10 @@ internal sealed class MutationRunner : IMutationRunner
     private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
         MutationBaseline baseline, MutationRunOptions options)
     {
-        var all = new List<(int ModuleIndex, int GeneratedIndex, MutationVariant Variant)>();
+        var all = new List<(int ModuleIndex, MutationVariant Variant)>();
         for (var m = 0; m < baseline.Modules.Count; m++)
         {
-            var variants = _variantSource.VariantsOf(baseline.Modules[m], baseline.Modules);
+            var variants = MutationRatchet.InRunOrder(_variantSource.VariantsOf(baseline.Modules[m], baseline.Modules));
             for (var i = 0; i < variants.Count; i++)
             {
                 if (options.TargetFqn is not null
@@ -263,16 +263,10 @@ internal sealed class MutationRunner : IMutationRunner
                 {
                     continue;
                 }
-                all.Add((m, i, variants[i]));
+                all.Add((m, variants[i]));
             }
         }
-        return all
-            .OrderBy(v => v.ModuleIndex)
-            .ThenBy(v => v.Variant.Location.Line)
-            .ThenBy(v => v.Variant.Location.Column)
-            .ThenBy(v => v.GeneratedIndex)
-            .Select(v => (v.ModuleIndex, v.Variant))
-            .ToList();
+        return all;
     }
 
     private object Prepare(

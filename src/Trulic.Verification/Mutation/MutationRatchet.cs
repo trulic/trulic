@@ -206,9 +206,27 @@ internal static class MutationRatchet
     public static string EditOf(MutationVariant variant) => $"{variant.Original} -> {variant.Replacement}";
 
     /// <summary>
+    /// One module's generated variants in the run's order: by where the edit
+    /// starts, then in generation order. <see cref="Identities"/> counts
+    /// occurrences in this order, so the editor, which places a stored
+    /// survivor by its identity, orders the same way.
+    /// </summary>
+    public static IReadOnlyList<MutationVariant> InRunOrder(IReadOnlyList<MutationVariant> generated)
+    {
+        ArgumentNullException.ThrowIfNull(generated);
+        return generated
+            .Select((variant, index) => (variant, index))
+            .OrderBy(v => v.variant.Location.Line)
+            .ThenBy(v => v.variant.Location.Column)
+            .ThenBy(v => v.index)
+            .Select(v => v.variant)
+            .ToList();
+    }
+
+    /// <summary>
     /// Each variant's identity within its declaration: its operator, its edit
     /// and which occurrence of that pair it is, counted in the order given
-    /// (the run's deterministic source order).
+    /// (the run's deterministic source order, <see cref="InRunOrder"/>).
     /// </summary>
     public static IReadOnlyDictionary<MutationVariant, (string Op, string Edit, int Occurrence)> Identities(
         IEnumerable<MutationVariant> variants)
