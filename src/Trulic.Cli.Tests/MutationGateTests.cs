@@ -55,6 +55,7 @@ public sealed class MutationGateTests : IDisposable
         var joined = lines[docs];
         while (!joined.EndsWith(tail, StringComparison.Ordinal) && end + 1 < lines.Count)
             joined += lines[++end];
+        Assert.True(joined.EndsWith(tail, StringComparison.Ordinal), $"the docs line does not name {tail} in:\n{output}");
         return string.Join("\n", lines.Skip(end + 1));
     }
 
