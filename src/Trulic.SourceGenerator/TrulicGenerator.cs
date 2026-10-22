@@ -83,6 +83,20 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             lineSpan: new Microsoft.CodeAnalysis.Text.LinePositionSpan(pos, pos));
     }
 
+    // A host that does not name the project folder leaves every
+    // trulic.json a candidate for the root.
+    private static bool IsAtOrAboveProject(string configPath, string? projectDirectory)
+    {
+        if (projectDirectory is null)
+            return true;
+        var configDirectory = System.IO.Path.GetDirectoryName(configPath);
+        if (string.IsNullOrEmpty(configDirectory))
+            return true;
+        var project = projectDirectory.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
+            + System.IO.Path.DirectorySeparatorChar;
+        return Trulic.Compiler.Config.TrulicSources.RelativeToRoot(configDirectory!, project) is not null;
+    }
+
     // Raised through DescriptorFor like every other Trulic diagnostic.
     private static readonly CompilerDiagnostic NoProjectConfig =
         Trulic.Compiler.Config.TrulicProjectConfigLoader.NoProjectConfigForGenerator();
@@ -136,10 +150,17 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             .WithTrackingName("TrulicConfigParse")
             .Collect();
 
-        context.RegisterSourceOutput(collected.Combine(configs).WithTrackingName("TrulicProject"), static (spc, pair) =>
+        // The .NET SDK makes ProjectDir visible to every C# compilation.
+        var projectDirectory = context.AnalyzerConfigOptionsProvider
+            .Select(static (options, _) =>
+                options.GlobalOptions.TryGetValue("build_property.ProjectDir", out var directory)
+                && !string.IsNullOrWhiteSpace(directory)
+                    ? directory
+                    : null);
+
+        context.RegisterSourceOutput(collected.Combine(configs).Combine(projectDirectory).WithTrackingName("TrulicProject"), static (spc, input) =>
         {
-            var modules = pair.Left;
-            var configEntries = pair.Right;
+            var ((modules, configEntries), projectDir) = input;
 
             // Each diagnostic is paired with the file it came from (null when it
             // spans the whole module set) so it can be reported against the right
@@ -151,14 +172,16 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // stamp every VerifyEntry with the originating .trulic path.
             var modulePaths = new System.Collections.Generic.List<string>();
 
-            // The root trulic.json is the one nearest the top: the props add
-            // it from the walk up, and add each trulic.json below the project
-            // folder so a nested root can claim its directory. Only the root's
+            // The props add the root trulic.json from the walk up, and each
+            // trulic.json below the project folder so a nested root can claim
+            // its directory. Only a file at or above the project folder can be
+            // the root; with none, the project has no root. Only the root's
             // settings apply, and only its diagnostics are reported.
             Trulic.Compiler.Config.TrulicProjectConfig? config = null;
             string? configDirectory = null;
             string? sourceRoot = null;
             var rootEntry = configEntries
+                .Where(entry => IsAtOrAboveProject(entry.Path, projectDir))
                 .OrderBy(static entry => System.IO.Path.GetDirectoryName(entry.Path)?.Length ?? 0)
                 .ThenBy(static entry => entry.Path, System.StringComparer.Ordinal)
                 .FirstOrDefault();
@@ -185,7 +208,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
             }
 
-            if (configEntries.IsEmpty && !modules.IsEmpty)
+            if (rootEntry.Path is null && !modules.IsEmpty)
             {
                 spc.ReportDiagnostic(Microsoft.CodeAnalysis.Diagnostic.Create(
                     DescriptorFor(NoProjectConfig), Location.None, NoProjectConfig.Message));
