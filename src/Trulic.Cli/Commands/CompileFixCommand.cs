@@ -48,12 +48,12 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var files = system.Sources;
         var filesChanged = 0;
 
-        // A system that declares a fixable name owns it, so the rename
-        // declines everywhere rather than renaming the author's own type.
-        var declaredSpellings = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var filePath in files)
-            declaredSpellings.UnionWith(ForeignSpellingRewriter.DeclaredFixableNames(File.ReadAllText(filePath)));
-
+        // Phase 1, per file: the syntactic rewrites. A file a rewrite would
+        // strip a comment from is skipped, but its text still joins the system
+        // the rename analyses below, because its declarations are the system's.
+        var pending = new List<(string Path, string FileName, string Original, string Source, int Fixes)>();
+        var systemSources = new List<string>();
+        var systemPaths = new List<string>();
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -74,6 +74,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 if (result.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
                 {
                     AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (rewrite would drop a comment)");
+                    systemSources.Add(source);
+                    systemPaths.Add(filePath);
                     continue;
                 }
 
@@ -93,16 +95,27 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
                 return 1;
             }
-            // The one foreign spelling with a fix (#1246): `DateTime` was a
-            // Trulic name, and `LocalDateTime` means what it meant.
-            var spelling = ForeignSpellingRewriter.Rewrite(grammar.Output, declaredSpellings);
-            if (spelling.Output is null)
-            {
-                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
-                DiagnosticOutput.WriteParseDiagnostics(spelling.Diagnostics, grammar.Output, fileName);
-                return 1;
-            }
-            var fixes = namespaceStripped + result.Applied + grammar.Applied + spelling.Applied;
+            pending.Add((filePath, fileName, original, grammar.Output, namespaceStripped + result.Applied + grammar.Applied));
+            systemSources.Add(grammar.Output);
+            systemPaths.Add(filePath);
+        }
+
+        // Phase 2, over the system: the one foreign spelling with a fix
+        // (#1246). `DateTime` was a Trulic name, and `LocalDateTime` means
+        // what it meant. Its sites are the ones analysis reports, so a name
+        // the system declares or binds is left alone.
+        var spellings = ForeignSpellingRewriter.Rewrite(
+            systemSources, system.Config, systemPaths, system.Directory);
+        var spellingByPath = new Dictionary<string, ForeignSpellingRewriter.RewriteResult>(StringComparer.Ordinal);
+        for (var i = 0; i < systemPaths.Count; i++)
+            spellingByPath[systemPaths[i]] = spellings[i];
+
+        // Phase 3, per file: the canonical format, then the write.
+        foreach (var (filePath, fileName, original, _, fixesSoFar) in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var spelling = spellingByPath[filePath];
+            var fixes = fixesSoFar + spelling.Applied;
 
             var formatted = Formatter.Format(spelling.Output, options);
             if (formatted.Output is null)

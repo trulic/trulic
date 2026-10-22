@@ -287,6 +287,48 @@ public partial class ValueSlotTypingE2ETests
             }
             """);
 
+    // ------------------------------------------------------- hex operands
+
+    /// <summary>
+    /// A hexadecimal literal is an <c>Integer</c> now that the widths are gone,
+    /// and beside a <c>Decimal</c> it is the number it spells, as a decimal
+    /// literal is (<c>ExpressionTypes.HexOperandBesideANumber</c>): an
+    /// equality and an arithmetic operator over a <c>Decimal</c> and a hex
+    /// operand, on either side and negated, compile and run.
+    /// </summary>
+    [Theory]
+    [InlineData("Boolean", "d == 0xFF", "(255.0) == true")]
+    [InlineData("Boolean", "0xFF != d", "(255.0) == false")]
+    [InlineData("Decimal", "d + 0x01", "(1.5) == 2.5")]
+    [InlineData("Decimal", "-0x01 + d", "(1.5) == 0.5")]
+    public void AHexOperandBesideADecimal_IsTheDecimalItSpells(string result, string expression, string row) =>
+        AssertRowsPass($$"""
+            module Test.HexBesideDecimal
+
+            pure F(d: Decimal): {{result}}
+              verify "the row" { {{row}} }
+            {
+              return {{expression}};
+            }
+            """);
+
+    /// <summary>The error path: beside a value that is no number, a hex
+    /// operand is the <c>Integer</c> it is, and the equality is refused.</summary>
+    [Fact]
+    public void AHexOperandBesideAString_IsAnIntegerAndTheEqualityIsRefused() =>
+        AssertRefused("""
+            module M
+            pure Same(s: String): Boolean
+              verify "the row" { ("x") == false }
+            {
+              return s == 0xFF;
+            }
+            """,
+            DiagnosticCodes.MismatchedScalarEquality,
+            "`String == Integer` is not an equality this language defines. A `String` is not an "
+            + "`Integer`, and this language defines no conversion between them.",
+            (5, 10));
+
     // ------------------------------------------------------------- AC6
 
     /// <summary>

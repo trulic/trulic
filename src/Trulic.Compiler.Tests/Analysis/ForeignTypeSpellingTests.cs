@@ -284,17 +284,36 @@ public class ForeignTypeSpellingTests
         Assert.Equal(spelling == "DateTime" ? 1 : 0, result.Applied);
     }
 
-    [Fact]
-    public void TheFix_Declines_WhereTheSystemDeclaresTheName()
+    /// <summary>A declaration of the name anywhere in the system owns it,
+    /// whatever kind: the rename declines in every module, the declaring one
+    /// and the one that uses it.</summary>
+    [Theory]
+    [InlineData("shape DateTime {\n  Ticks: Integer\n}\n")]
+    [InlineData("union Column {\n  Text\n  DateTime\n}\n")]
+    [InlineData("enum Precision {\n  Date\n  DateTime\n}\n")]
+    [InlineData("pure DateTime(): Integer {\n  return 1;\n}\n")]
+    public void TheFix_Declines_WhereTheSystemDeclaresTheName(string declaration)
     {
-        const string declaring = "module A\n\nshape DateTime {\n  Ticks: Integer\n}\n";
-        const string using_ = "module B\n\nimport A\n\npure F(d: DateTime): Integer {\n  return d.Ticks;\n}\n";
+        var declaring = "module A\n\n" + declaration;
+        const string using_ = "module B\n\nimport A\n\npure F(d: DateTime): Integer {\n  return 1;\n}\n";
 
-        var declared = ForeignSpellingRewriter.DeclaredFixableNames(declaring);
+        Assert.Equal(["DateTime"], ForeignSpellingRewriter.DeclaredFixableNames([TrulicParser.Parse(declaring)]));
+        Assert.All(ForeignSpellingRewriter.Rewrite([declaring, using_]), result => Assert.Equal(0, result.Applied));
+    }
 
-        Assert.Equal(["DateTime"], declared);
-        Assert.Equal(0, ForeignSpellingRewriter.Rewrite(declaring, declared).Applied);
-        Assert.Equal(0, ForeignSpellingRewriter.Rewrite(using_, declared).Applied);
+    /// <summary>The control: with no such declaration, the same use in a
+    /// second module of the system is renamed.</summary>
+    [Fact]
+    public void TheFix_RenamesAcrossTheSystem_WhenNoModuleDeclaresTheName()
+    {
+        const string other = "module A\n\nshape Ticks {\n  N: Integer\n}\n";
+        const string using_ = "module B\n\nimport A\n\npure F(d: DateTime): Integer {\n  return 1;\n}\n";
+
+        var results = ForeignSpellingRewriter.Rewrite([other, using_]);
+
+        Assert.Equal(0, results[0].Applied);
+        Assert.Equal(1, results[1].Applied);
+        Assert.Contains("d: LocalDateTime", results[1].Output, StringComparison.Ordinal);
     }
 
     private static IEnumerable<AstNode> Descendants(AstNode node) =>
