@@ -51,7 +51,7 @@ The C# type a Trulic scalar type name emits as.
 Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.
 
-**Obligations:** Happy paths 4/4
+**Obligations:** Happy paths 3/3
 
 **Verified behaviors:**
 

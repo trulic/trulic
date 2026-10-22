@@ -67,6 +67,7 @@ public class ForeignSpellingResidualTests
             ["docs/adr/0038-one-spelling-per-built-in.md"] = (Reason.History, 22),
             ["docs/generated/Trulic.Compiler.Analysis.TypeSpellingPolicy.md"] = (Reason.PointingError, 11),
             ["docs/generated/docs.json"] = (Reason.PointingError, 11),
+            ["docs/generated/index.html"] = (Reason.PointingError, 11),
             ["docs/language-reference.md"] = (Reason.PointingError, 5),
             ["docs/planning/first-public-release.md"] = (Reason.History, 1),
             ["docs/planning/issue-475-runtime-api-consistency.md"] = (Reason.History, 4),
