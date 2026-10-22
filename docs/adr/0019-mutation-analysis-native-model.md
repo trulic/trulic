@@ -6,6 +6,17 @@ amended: 2026-10-22
 
 # Mutation analysis measures distinguishing power natively
 
+> **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
+> removed. A universal claim has one spelling, `verify "label" forall (…) [where
+> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> Only when Z3 refuses does the sampler answer it, and the refusal still warns
+> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
+> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
+> refusal. Universal blocks — proven and sampled — judge mutation variants. A proven baseline whose variant Z3 no longer proves
+> distinguishes the variant. A sampled baseline is judged by the sampler under
+> the pinned seed.
+
 Issue #82 proposed native mutation testing: perturb the user's `.trulic` logic
 and check that their `verify` blocks notice, so a reviewer can tell whether
 AI-authored verifications actually defend the code. An eight-persona review and

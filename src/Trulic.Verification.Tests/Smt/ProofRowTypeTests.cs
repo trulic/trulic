@@ -12,10 +12,10 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// A `proof` row is never emitted, so nothing type-checks it (#796, ADR-0029).
+/// A `verify … forall` row is never emitted, so nothing type-checks it (#796, ADR-0029).
 /// <para>
 /// A `verify` row reaches Roslyn, which rejects a row that fills a `long` slot
-/// with a `DateTimeOffset`. A `proof` row and a `where` clause reach neither
+/// with a `DateTimeOffset`. A `verify … forall` row and a `where` clause reach neither
 /// Roslyn nor a type rule in the analyzer. Once a timeline name carries a HOST
 /// RANGE, a row could hand that range to a value that has none, and the proof
 /// reported `Verified`.
@@ -46,7 +46,7 @@ public class ProofRowTypeTests : IDisposable
               verify "picks the integer" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "the integer slot gets the instant" forall (p: Integer, q: Instant) {
+              verify "the integer slot gets the instant" forall (p: Integer, q: Instant) {
                 (q, q) >= {{InstantFloor}}
               }
             {
@@ -76,7 +76,7 @@ public class ProofRowTypeTests : IDisposable
               verify "picks the integer" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "the integer slot gets the integer" forall (p: Integer, q: Instant) {
+              verify "the integer slot gets the integer" forall (p: Integer, q: Instant) {
                 (p, q) >= {{InstantFloor}}
               }
             {
@@ -106,7 +106,7 @@ public class ProofRowTypeTests : IDisposable
               verify "picks the integer" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "a subset binding fills the integer slot" forall (q: Instant) {
+              verify "a subset binding fills the integer slot" forall (q: Instant) {
                 (q, q) >= {{InstantFloor}}
               }
             {
@@ -135,7 +135,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "an unnamed binding lends its range" forall (k: Instant) {
+              verify "an unnamed binding lends its range" forall (k: Instant) {
                 (k) >= {{InstantFloor}}
               }
             {
@@ -166,7 +166,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "an alias lends its range" forall (k: Stamp) {
+              verify "an alias lends its range" forall (k: Stamp) {
                 (k) >= {{InstantFloor}}
               }
             {
@@ -198,7 +198,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "a where clause bridges the two ranges" forall (p: Integer, q: Instant) where p == q {
+              verify "a where clause bridges the two ranges" forall (p: Integer, q: Instant) where p == q {
                 (p, q) >= {{InstantFloor}}
               }
             {
@@ -228,7 +228,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 (1, 2) == false
               }
-              proof "a value under another is not at least it" forall (a: Int32, b: Integer) where a < b {
+              verify "a value under another is not at least it" forall (a: Int32, b: Integer) where a < b {
                 (a, b) == false
               }
             {
@@ -256,7 +256,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z") == true
               }
-              proof "an ordered pair gives a window at or above zero" forall (a: Instant, b: Instant) where a <= b {
+              verify "an ordered pair gives a window at or above zero" forall (a: Instant, b: Instant) where a <= b {
                 (a, b) == true
               }
             {
@@ -285,7 +285,7 @@ public class ProofRowTypeTests : IDisposable
               verify "a zero window leaves the instant alone" {
                 ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
               }
-              proof "an epoch literal in the instant slot" forall (a, b) where a <= b {
+              verify "an epoch literal in the instant slot" forall (a, b) where a <= b {
                 (0, a, b) >= 0
               }
             {
@@ -323,7 +323,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "a big integer is at or above every instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+              verify "a big integer is at or above every instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
                 (n, q) >= q
               }
             {
@@ -368,7 +368,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5, "2026-01-01") == 5
               }
-              proof "an integer under a date stays under the date ceiling" forall (n: Integer, d: Date) where n < d {
+              verify "an integer under a date stays under the date ceiling" forall (n: Integer, d: Date) where n < d {
                 (n, d) <= 2932896
               }
             {
@@ -403,7 +403,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 (5) == true
               }
-              proof "an int32 field fills an integer slot" forall (r: Row) {
+              verify "an int32 field fills an integer slot" forall (r: Row) {
                 (r.Count) == true
               }
             {
@@ -440,7 +440,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "a literal fills the callee instant slot" forall (n: Integer, a: Instant, b: Instant) where Shift(0, a, b) >= a {
+              verify "a literal fills the callee instant slot" forall (n: Integer, a: Instant, b: Instant) where Shift(0, a, b) >= a {
                 (n) == n
               }
             {
@@ -476,7 +476,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "a big integer is at or above every instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+              verify "a big integer is at or above every instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
                 (n, q) >= q
               }
             {
@@ -506,7 +506,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "a big integer is never an instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+              verify "a big integer is never an instant" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
                 (n, q) != q
               }
             {
@@ -550,7 +550,7 @@ public class ProofRowTypeTests : IDisposable
               verify "a zero window leaves the instant alone" {
                 ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
               }
-              proof "a forward window stays at or above the floor" forall (dt: DateTime, a: Instant, b: Instant) where a <= b {
+              verify "a forward window stays at or above the floor" forall (dt: DateTime, a: Instant, b: Instant) where a <= b {
                 (dt, a, b) >= {{InstantFloor}}
               }
             {
@@ -580,7 +580,7 @@ public class ProofRowTypeTests : IDisposable
               verify "a zero window leaves the instant alone" {
                 ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z") == "2026-01-01T00:00:00Z"
               }
-              proof "a non negative window never moves the instant back" forall (at: Instant, a: Instant, b: Instant) where a <= b {
+              verify "a non negative window never moves the instant back" forall (at: Instant, a: Instant, b: Instant) where a <= b {
                 (at, a, b) >= at
               }
             {
@@ -638,7 +638,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 (1) == 1
               }
-              proof "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, q: Instant, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + ({{shifted}})) >= at)) {
+              verify "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, q: Instant, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + ({{shifted}})) >= at)) {
                 (k) == k
               }
             {
@@ -672,7 +672,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 (1) == 1
               }
-              proof "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + (if (c) { w } else { w })) >= at)) {
+              verify "a bounded window shifts the instant forward" forall (k: Integer, at: Instant, w: Duration, n: Integer, lo: Instant, hi: Instant, c: Boolean) where ((w >= (at - at)) && (w <= (hi - lo)) && (n >= 0) && (n <= 100) && ((at + (if (c) { w } else { w })) >= at)) {
                 (k) == k
               }
             {
@@ -723,7 +723,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (1) == 1
               }
-              proof "a picked instant is at or above itself" forall (k: Integer, q: Instant, dt: DateTime, c: Boolean) where (Pick(q, dt, c) >= Pick(q, dt, c)) {
+              verify "a picked instant is at or above itself" forall (k: Integer, q: Instant, dt: DateTime, c: Boolean) where (Pick(q, dt, c) >= Pick(q, dt, c)) {
                 (k) == k
               }
             {
@@ -785,7 +785,7 @@ public class ProofRowTypeTests : IDisposable
               verify "a one hour shift past the top of the range" {
                 ("9999-12-31T23:00:00", "02:00:00") == "9999-12-31T23:00:00Z"
               }
-              proof "a window bounded shift of a widened datetime stays in range" forall (dt: DateTime, w: Duration, lo: Instant, hi: Instant) where ((w >= (lo - lo)) && (w <= (hi - lo))) {
+              verify "a window bounded shift of a widened datetime stays in range" forall (dt: DateTime, w: Duration, lo: Instant, hi: Instant) where ((w >= (lo - lo)) && (w <= (hi - lo))) {
                 (dt, w) >= ToInstant(dt)
               }
             {
@@ -830,7 +830,7 @@ public class ProofRowTypeTests : IDisposable
               verify "smoke" {
                 ("2026-01-01T09:30") == true
               }
-              proof "a datetime equals itself" forall (a: DateTime) {
+              verify "a datetime equals itself" forall (a: DateTime) {
                 (a) == true
               }
             {
@@ -878,7 +878,7 @@ public class ProofRowTypeTests : IDisposable
               verify "when not c" {
                 (7, 3.5, false) == {{whenFalse}}
               }
-              proof "one branch of the pick is b" forall (a: Integer, b: Decimal, c: Boolean) where ({{guard}}) {
+              verify "one branch of the pick is b" forall (a: Integer, b: Decimal, c: Boolean) where ({{guard}}) {
                 (a, b, c) == b
               }
             {
@@ -910,7 +910,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "a datetime is at or above itself" forall (n: Integer, dt: DateTime) where ((dt) >= dt) {
+              verify "a datetime is at or above itself" forall (n: Integer, dt: DateTime) where ((dt) >= dt) {
                 (n) == n
               }
             {
@@ -947,7 +947,7 @@ public class ProofRowTypeTests : IDisposable
               verify "keep" {
                 ("2026-01-01T09:30") == "2026-01-01T09:30"
               }
-              proof "a datetime equals five" forall (dt: DateTime) where (dt == 5) {
+              verify "a datetime equals five" forall (dt: DateTime) where (dt == 5) {
                 (dt) == dt
               }
             {
@@ -986,7 +986,7 @@ public class ProofRowTypeTests : IDisposable
               verify "keep" {
                 ("2026-01-01T09:30") == "2026-01-01T09:30"
               }
-              proof "the kept datetime is at or above itself" forall (dt: DateTime) {
+              verify "the kept datetime is at or above itself" forall (dt: DateTime) {
                 (dt) >= dt
               }
             {
@@ -1020,7 +1020,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (5) == 5
               }
-              proof "a datetime equals a whole number" forall (n: Integer, dt: DateTime) where ((dt) == 5) {
+              verify "a datetime equals a whole number" forall (n: Integer, dt: DateTime) where ((dt) == 5) {
                 (n) == n
               }
             {
@@ -1066,7 +1066,7 @@ public class ProofRowTypeTests : IDisposable
               verify "echo" {
                 (1) == 1
               }
-              proof "a halved box is bounded" forall (k: Integer, b: Box) where ((b / 2 rounded Floor to 0) >= 0) {
+              verify "a halved box is bounded" forall (k: Integer, b: Box) where ((b / 2 rounded Floor to 0) >= 0) {
                 (k) == k
               }
             {
@@ -1115,8 +1115,8 @@ public class ProofRowTypeTests : IDisposable
             d => d.Code == analysisCode);
 
         var fn = module.Declarations.OfType<FunctionDecl>()
-            .Single(f => f.ProofBlocks.Count > 0);
-        var proof = fn.ProofBlocks.Single(
+            .Single(f => f.ForallBlocks.Count > 0);
+        var proof = fn.ForallBlocks.Single(
             p => p.Name.Contains(proofFragment, StringComparison.Ordinal));
         return ProofDischargeEngine.Discharge(proof, fn, module);
     }

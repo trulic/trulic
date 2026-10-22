@@ -7,7 +7,7 @@ using Trulic.Verification.VerificationPolicy;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Single entry point for discharging a Trulic <c>proof</c>:
+/// Single entry point for discharging a Trulic <c>verify … forall</c> claim:
 /// runs the #268 refusal predicate first, then dispatches surviving proofs
 /// to the SMT encoder. Returns one of the four verification states
 /// (verified / failed / unverified / refused) plus a human-readable detail.
@@ -46,7 +46,7 @@ public static class ProofDischargeEngine
         ProofEvidenceReport? ProofEvidence = null);
 
     public static Result Discharge(
-        ProofBlock proof,
+        ForallBlock proof,
         FunctionDecl enclosingFunction,
         ModuleDecl module,
         bool collectProofEvidence = false)
@@ -64,7 +64,7 @@ public static class ProofDischargeEngine
     /// out-of-module <see cref="Outcome.Refused"/> for an imported pure call).
     /// </summary>
     internal static Result Discharge(
-        ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
+        ForallBlock proof, FunctionDecl enclosingFunction, ModuleDecl module, ModuleAnalysis analysis,
         ExternTaintAnalyzer? externTaint = null,
         bool collectProofEvidence = false,
         Action<string>? captureVerifiedQuery = null,

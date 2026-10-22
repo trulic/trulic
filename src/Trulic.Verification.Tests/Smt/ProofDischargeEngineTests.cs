@@ -17,8 +17,8 @@ public class ProofDischargeEngineTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     // ----------------------------------------------------------------------
@@ -32,7 +32,7 @@ public class ProofDischargeEngineTests
 module Test.Discharge
 
 pure Double(n: Integer): Integer
-  proof ""double is plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""double is plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -49,7 +49,7 @@ pure Double(n: Integer): Integer
 module Test.Discharge
 
 pure NonNeg(n: Integer): Integer
-  proof ""non-negative output"" forall (n) where n >= 0 {
+  verify ""non-negative output"" forall (n) where n >= 0 {
     (n) >= 0
   }
 {
@@ -66,7 +66,7 @@ pure NonNeg(n: Integer): Integer
 module Test.Discharge
 
 pure Scale(x: Decimal, factor: Decimal): Decimal
-  proof ""scaling by one is identity"" forall (x) {
+  verify ""scaling by one is identity"" forall (x) {
     (x, 1.0) == x
   }
 {
@@ -83,7 +83,7 @@ pure Scale(x: Decimal, factor: Decimal): Decimal
 module Test.Discharge
 
 pure Sum(a: Decimal, b: Decimal): Decimal
-  proof ""sum commutes"" forall (a, b) where a >= -1000.0 && a <= 1000.0 && b >= -1000.0 && b <= 1000.0 {
+  verify ""sum commutes"" forall (a, b) where a >= -1000.0 && a <= 1000.0 && b >= -1000.0 && b <= 1000.0 {
     (a, b) == b + a
   }
 {
@@ -106,7 +106,7 @@ pure Sum(a: Decimal, b: Decimal): Decimal
 module Test.Discharge
 
 pure Square(n: Integer): Integer
-  proof ""square equals double"" forall (n) {
+  verify ""square equals double"" forall (n) {
     (n) == n + n
   }
 {
@@ -128,7 +128,7 @@ pure Square(n: Integer): Integer
 module Test.Refuse
 
 pure Half(x: Decimal, n: Decimal): Decimal
-  proof ""half"" forall (x) {
+  verify ""half"" forall (x) {
     (x, 2.0) >= 0
   }
 {
@@ -146,7 +146,7 @@ pure Half(x: Decimal, n: Decimal): Decimal
 module Test.Refuse
 
 pure Round2(x: Decimal): Decimal
-  proof ""rounded identity"" forall (x) {
+  verify ""rounded identity"" forall (x) {
     (x) == x
   }
 {

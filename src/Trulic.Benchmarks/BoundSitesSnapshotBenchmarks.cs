@@ -134,7 +134,7 @@ public class BoundSitesSnapshotBenchmarks
             || function.Params[0].Type.TypeArgs.Count != 0 || function.ReturnType.Name != "Integer"
             || function.ReturnType.TypeArgs.Count != 0 || function.Body is null
             || function.Rejects is not null || function.Capabilities.Count != 0 || function.Checks.Count != 0
-            || function.Fulfills.Count != 0 || function.ProofBlocks.Count != 0 || function.ConjectureBlocks.Count != 0
+            || function.Fulfills.Count != 0 || function.ForallBlocks.Count != 0
             || function.ReturnTags.Count != 0
             || function.Body.Statements.Count != (name == "Empty" ? 1 : 33)
             || function.VerifyBlocks.Count != 1 || function.VerifyBlocks[0].Name != "arithmetic"

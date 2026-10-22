@@ -25,22 +25,22 @@ public sealed class VerifiedProofQueryTests : IDisposable
 
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }
-              proof "proved" forall (n) where n >= -1000 && n <= 1000 { (n) == n }
+              verify "proved" forall (n) where n >= -1000 && n <= 1000 { (n) == n }
             { return n; }
 
             pure FalseClaim(n: Integer): Integer
               verify "concrete" { (1) == 1 }
-              proof "false" forall (n) where n >= -1000 && n <= 1000 { (n) == n + 1 }
+              verify "false" forall (n) where n >= -1000 && n <= 1000 { (n) == n + 1 }
             { return n; }
 
             pure Increment(n: Integer): Integer
               verify "defined sample" { (1) == 2 }
-              proof "goal holds but addition can overflow" forall (n) { (n) == n + 1 }
+              verify "goal holds but addition can overflow" forall (n) { (n) == n + 1 }
             { return n + 1; }
 
             pure Rounded(n: Decimal): Decimal
               verify "rounded" { (2.0) == 1.00 }
-              proof "refused" forall (n) { (n) == n / 2.0 rounded HalfUp to 2 }
+              verify "refused" forall (n) { (n) == n / 2.0 rounded HalfUp to 2 }
             { return n / 2.0 rounded HalfUp to 2; }
             """);
         var queries = new List<VerifiedProofQuery>();
@@ -50,18 +50,25 @@ public sealed class VerifiedProofQueryTests : IDisposable
             queries.Add, CancellationToken.None);
 
         var proofs = run.Results
-            .Where(result => result.EntryName.StartsWith("proof_", StringComparison.Ordinal))
+            .Where(result => result.EntryName.StartsWith("forall_", StringComparison.Ordinal))
             .ToDictionary(result => result.EntryName, StringComparer.Ordinal);
         Assert.True(proofs.Count == 4,
             $"expected 4 proof results, got {proofs.Count}:\n"
             + string.Join("\n", run.Diagnostics.Select(diagnostic =>
                 $"{diagnostic.Code}: {diagnostic.Message}")));
-        Assert.Equal(VerificationState.Verified, proofs["proof_Identity_proved"].State);
-        Assert.Equal(VerificationState.Failed, proofs["proof_FalseClaim_false"].State);
-        var defect = proofs["proof_Increment_goal_holds_but_addition_can_overflow"];
-        Assert.Equal(VerificationState.Refused, defect.State);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, defect.Reason);
-        Assert.Equal(VerificationState.Refused, proofs["proof_Rounded_refused"].State);
+        Assert.Equal(VerificationState.Verified, proofs["forall_Identity_proved"].State);
+        Assert.Equal(VerificationState.Failed, proofs["forall_FalseClaim_false"].State);
+        var defect = proofs["forall_Increment_goal_holds_but_addition_can_overflow"];
+        // Z3 refuses both of the last two (defect-freedom unproven; a rounded
+        // division), so the sampler answers them (#922). It reaches the
+        // overflow in the first, and holds the second. Neither is proven, so
+        // neither may hand out a verified query.
+        Assert.Equal(VerificationState.Failed, defect.State);
+        Assert.NotNull(defect.SampledCases);
+        Assert.Contains("arithmetic overflow", defect.Message, StringComparison.Ordinal);
+        var sampled = proofs["forall_Rounded_refused"];
+        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.NotNull(sampled.SampledCases);
 
         var query = Assert.Single(queries);
         Assert.Equal("Test.QueryCapture", query.ModuleName);

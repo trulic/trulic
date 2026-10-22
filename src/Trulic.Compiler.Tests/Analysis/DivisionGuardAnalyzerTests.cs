@@ -1372,7 +1372,7 @@ public class DivisionGuardAnalyzerTests
 
     /// <summary>
     /// The source-position matrix. Function verifies cover every branch of
-    /// <c>AssertionRoots</c>. Proof and conjecture repeat input, where, and
+    /// <c>AssertionRoots</c>. forall repeat input, where, and
     /// expectation positions to exercise their distinct scopes. Transition and
     /// projection verifies cover input, equality, rejection, field-pattern, and
     /// predicate-pattern positions. Their grammars reject emits and tagged
@@ -1402,12 +1402,9 @@ public class DivisionGuardAnalyzerTests
         VerifyPatternField,
         VerifyPatternPredicate,
         VerifyTagArgumentExpectation,
-        ProofInput,
-        ProofWhere,
-        ProofExpectation,
-        ConjectureInput,
-        ConjectureWhere,
-        ConjectureExpectation,
+        ForallInput,
+        ForallWhere,
+        ForallExpectation,
         ShapeFieldTagArgument,
         EntityFieldTagArgument,
         FunctionParameterTagArgument,
@@ -1637,37 +1634,32 @@ public class DivisionGuardAnalyzerTests
     }
 
     [Fact]
-    public void ClaimScopes_DistinguishAProofParameterFromAnUnboundConjectureName()
+    public void AClaimScope_HoldsAParameterTheQuantifierDoesNotBind()
+    {
+        // Z3 introduces `d` and the sampler draws it (#922), so the claim's
+        // scope types it from the signature: a `DateTime` is no number, and
+        // the guard rule leaves it to the type checker. A scope holding only
+        // the bindings would read `d` as unknown and report it.
+        Assert.DoesNotContain(Analyze("""
+            module Test.DivisionRoots
+            pure F(d: DateTime): Decimal
+              verify "claim scope" forall (x: Decimal) { (x) == 1.0 / d }
+            { return 1.0; }
+            """), diagnostic => diagnostic.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
+    }
+
+    [Fact]
+    public void ClaimBindings_ShadowANonNumericParameter()
     {
         var diagnostic = Assert.Single(Analyze("""
             module Test.DivisionRoots
             pure F(d: DateTime): Decimal
-              proof "solver scope" forall (x: Decimal) { (x) == 1.0 / d }
-              conjecture "sample scope" forall (x: Decimal) { (x) == 1.0 / d }
+              verify "claim scope" forall (d: Decimal) { (d) == 1.0 / d }
             { return 1.0; }
             """));
 
         Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
         Assert.Contains("`d`", diagnostic.Message);
-    }
-
-    [Fact]
-    public void ClaimBindings_ShadowANonNumericParameterInBothTiers()
-    {
-        var diagnostics = Analyze("""
-            module Test.DivisionRoots
-            pure F(d: DateTime): Decimal
-              proof "solver scope" forall (d: Decimal) { (d) == 1.0 / d }
-              conjecture "sample scope" forall (d: Decimal) { (d) == 1.0 / d }
-            { return 1.0; }
-            """);
-
-        Assert.Equal(2, diagnostics.Count);
-        Assert.All(diagnostics, diagnostic =>
-        {
-            Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
-            Assert.Contains("`d`", diagnostic.Message);
-        });
     }
 
     private static string SharedRootFixture(SharedRootPosition position, string divisor) => position switch
@@ -1809,40 +1801,22 @@ public class DivisionGuardAnalyzerTests
               verify "row" { (a) is a tagged [@Owner(Amount: 1.0 / {{divisor}})] }
             { return a; }
             """,
-        SharedRootPosition.ProofInput => $$"""
+        SharedRootPosition.ForallInput => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Decimal
-              proof "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
+              verify "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
             { return a; }
             """,
-        SharedRootPosition.ProofWhere => $$"""
+        SharedRootPosition.ForallWhere => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Decimal
-              proof "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
+              verify "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
             { return a; }
             """,
-        SharedRootPosition.ProofExpectation => $$"""
+        SharedRootPosition.ForallExpectation => $$"""
             module Test.DivisionRoots
             pure F(a: Decimal): Decimal
-              proof "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
-            { return a; }
-            """,
-        SharedRootPosition.ConjectureInput => $$"""
-            module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
-              conjecture "row" forall (d: Decimal) { (1.0 / {{divisor}}) == d }
-            { return a; }
-            """,
-        SharedRootPosition.ConjectureWhere => $$"""
-            module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
-              conjecture "row" forall (d: Decimal) where 1.0 / {{divisor}} > 0.0 { (d) == d }
-            { return a; }
-            """,
-        SharedRootPosition.ConjectureExpectation => $$"""
-            module Test.DivisionRoots
-            pure F(a: Decimal): Decimal
-              conjecture "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
+              verify "row" forall (a: Decimal) { (a) == 1.0 / {{divisor}} }
             { return a; }
             """,
         SharedRootPosition.ShapeFieldTagArgument => TagArgumentFixture("shape-field", divisor),

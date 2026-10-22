@@ -47,7 +47,7 @@ public class SmtEncoderDirectTests
         return fn;
     }
 
-    private static ProofBlock BuildProof(string name, IReadOnlyList<ForallBinding> bindings,
+    private static ForallBlock BuildProof(string name, IReadOnlyList<ForallBinding> bindings,
         IReadOnlyList<VerifyAssertion> assertions, AstNode? where = null) =>
         new(name, bindings, where, assertions, Array.Empty<string>(), Loc);
 
@@ -76,7 +76,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("bad-op",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, weird) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -97,7 +97,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("bad-unary",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, weird) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.Unary", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -118,7 +118,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("none-rhs",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, none) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.None", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -140,7 +140,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("rejects",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { RejectsAssertion(n, new IdentifierExpr("SomeError", Loc)) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.Rej", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -161,7 +161,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("no-value",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { asn });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.NoVal", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -182,7 +182,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("bad-comp",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { asn });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.Comp", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -204,7 +204,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("stmt-form",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, n) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.Stmt", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -239,7 +239,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("callee-empty",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, n) });
-        f = f with { ProofBlocks = new[] { proof } };
+        f = f with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.BodyLess", new AstNode[] { helper, f });
 
         var r = ProofDischargeEngine.Discharge(proof, f, module);
@@ -266,7 +266,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("no-trail",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, n) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.NoTrail", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -289,7 +289,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("bad-target",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, n) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.BadTarget", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -309,7 +309,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("if-bad-cond",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, ife) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.IfCond", new AstNode[] { fn });
 
         var r = ProofDischargeEngine.Discharge(proof, fn, module);
@@ -330,7 +330,7 @@ public class SmtEncoderDirectTests
         var proof = BuildProof("str-lit",
             new[] { new ForallBinding("n", null, Loc) },
             new[] { Assertion(n, sLit) });
-        fn = fn with { ProofBlocks = new[] { proof } };
+        fn = fn with { ForallBlocks = new[] { proof } };
         var module = BuildModule("T.Direct.StrLit", new AstNode[] { fn });
 
         // An encoder GAP is a refusal — a warning that leaves the claim

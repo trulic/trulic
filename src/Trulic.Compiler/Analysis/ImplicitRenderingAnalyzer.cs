@@ -40,8 +40,8 @@ public static class ImplicitRenderingAnalyzer
 {
     /// <summary>
     /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
-    /// — the executable roots PLUS <c>verify</c> / <c>proof</c> /
-    /// <c>conjecture</c> rows, <c>example</c> values and <c>@Tag(…)</c>
+    /// — the executable roots PLUS <c>verify</c> rows
+    /// (with or without <c>forall</c>), <c>example</c> values and <c>@Tag(…)</c>
     /// arguments — because the question is "what text will be lowered", and
     /// <c>ManifestEmitter</c> / <c>ShapeEmitter</c> / <c>CommonEmitter</c> lower
     /// all three through the same <c>ExpressionEmitter</c> as a function body.

@@ -26,7 +26,7 @@ namespace Trulic.Verification.Internal;
 /// <para>
 /// Everything the stage consumes arrives as a parameter — modules, config,
 /// metadata references, the entry-selection filter. Deliberately absent is a
-/// proof-cache root: proof / conjecture discharge, and with it every
+/// proof-cache root: forall discharge, and with it every
 /// proof-cache read and write, lives outside this stage with its callers
 /// (VerifyRunner phase 8 / driver phase D), so a stage run is cache-free by
 /// construction — the <c>cacheRoot: null</c> contract ADR-0019 requires for

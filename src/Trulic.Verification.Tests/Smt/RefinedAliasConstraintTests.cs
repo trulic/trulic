@@ -19,8 +19,8 @@ public class RefinedAliasConstraintTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     // ----------------------------------------------------------------------
@@ -39,7 +39,7 @@ module T
 type Quantity: Integer check value > 0 rejects Inv(Integer)
 
 pure Bump(q: Quantity): Integer
-  proof ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
+  verify ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
     (q) >= 2
   }
 {
@@ -60,7 +60,7 @@ module T
 type Amount: Integer
 
 pure Bump(q: Amount): Integer
-  proof ""bumped amount is at least two"" forall (q) {
+  verify ""bumped amount is at least two"" forall (q) {
     (q) >= 2
   }
 {
@@ -82,7 +82,7 @@ type Positive: Integer check value > 0 rejects Inv(Integer)
 type Big: Positive check value >= 10 rejects Inv2(Integer)
 
 pure Shrink(b: Big): Integer
-  proof ""shrunk stays positive"" forall (b) {
+  verify ""shrunk stays positive"" forall (b) {
     (b) >= 1
   }
 {
@@ -108,7 +108,7 @@ module App
 import Lib
 
 pure Bump(q: Quantity): Integer
-  proof ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
+  verify ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
     (q) >= 2
   }
 {
@@ -118,7 +118,7 @@ pure Bump(q: Quantity): Integer
         var output = ProofConjectureDispatcher.Run(
             new[] { lib, app }, new[] { "lib.trulic", "app.trulic" });
         var proof = output.Results.Single(r =>
-            r.EntryName.StartsWith("proof_", System.StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", System.StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, proof.State);
     }
 
@@ -138,15 +138,15 @@ module T
 type Quantity: Integer check value > 0 rejects Inv(Integer)
 
 pure Bump(q: Quantity): Integer
-  conjecture ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
+  verify ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
     (q) >= 2
   }
 {
   return q + 1;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 50);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 50);
         Assert.NotEqual(ConjectureSampler.Outcome.Failed, r.Outcome);
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
     }
@@ -162,15 +162,15 @@ module T
 type Amount: Integer
 
 pure Bump(q: Amount): Integer
-  conjecture ""bumped amount is at least two"" forall (q) {
+  verify ""bumped amount is at least two"" forall (q) {
     (q) >= 2
   }
 {
   return q + 1;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
-        var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 50);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var r = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 50);
         Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
     }
 

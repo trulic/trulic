@@ -159,16 +159,13 @@ public sealed class OrderabilityAnalyzerTests
     }
 
     [Fact]
-    public void SortInsideProofAndConjecture_DoesNotGainAnEmitOnlyDiagnostic()
+    public void SortInsideAForallClaim_DoesNotGainAnEmitOnlyDiagnostic()
     {
         var diagnostics = Analyze("""
             module Test.Claims
 
             pure Count(xs: List<List<Integer>>): Integer
-              proof "sort is outside emitted code" forall (xs: List<List<Integer>>) {
-                (Count(xs.sort(x => x))) == xs.length
-              }
-              conjecture "sort is outside emitted code" forall (xs: List<List<Integer>>) {
+              verify "sort is outside emitted code" forall (xs: List<List<Integer>>) {
                 (Count(xs.sort(x => x))) == xs.length
               }
             {
@@ -179,17 +176,15 @@ public sealed class OrderabilityAnalyzerTests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
     }
 
-    [Theory]
-    [InlineData("proof")]
-    [InlineData("conjecture")]
-    public void RelationalClaimRows_KeepTheLoweredComparisonOwnership(string block)
+    [Fact]
+    public void RelationalClaimRows_KeepTheLoweredComparisonOwnership()
     {
-        var source = $$"""
+        var source = """
             module Test.Claims
             shape Key { Value: Integer }
 
             pure Echo(value: Key): Key
-              {{block}} "aggregate ordering" forall (value: Key) {
+              verify "aggregate ordering" forall (value: Key) {
                 (Echo(value)) < value
               }
             { return value; }

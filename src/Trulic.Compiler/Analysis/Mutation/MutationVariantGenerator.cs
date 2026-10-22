@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// every <see cref="MutationVariant"/> of a module's EXECUTABLE logic. Sites
 /// enumerate ONLY under <see cref="CodeRootEnumerator"/> roots, walked through
 /// the binder's own <see cref="BoundSites"/> traversal — specification
-/// expressions (verify / proof / conjecture rows, <c>example</c> values,
+/// expressions (verify rows, <c>example</c> values,
 /// <c>@Tag(…)</c> arguments) are never mutated, because
 /// <see cref="ExpressionRootEnumerator"/>'s extra roots are deliberately not
 /// consulted: mutating the oracle would test the test.

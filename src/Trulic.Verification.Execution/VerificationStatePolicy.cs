@@ -45,8 +45,7 @@ public static class VerificationStatePolicy
     public static VerificationPolicy.ClaimKind ToPolicy(this RuntimeClaimKind kind) => kind switch
     {
         RuntimeClaimKind.Verify => VerificationPolicy.ClaimKind.Verify,
-        RuntimeClaimKind.Proof => VerificationPolicy.ClaimKind.Proof,
-        RuntimeClaimKind.Conjecture => VerificationPolicy.ClaimKind.Conjecture,
+        RuntimeClaimKind.Forall => VerificationPolicy.ClaimKind.Forall,
         RuntimeClaimKind.ModuleVc => VerificationPolicy.ClaimKind.ModuleVc,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unmapped runtime claim kind"),
     };
@@ -54,23 +53,35 @@ public static class VerificationStatePolicy
     public static RuntimeClaimKind FromPolicy(VerificationPolicy.ClaimKind kind) => kind switch
     {
         VerificationPolicy.ClaimKind.Variants.Verify => RuntimeClaimKind.Verify,
-        VerificationPolicy.ClaimKind.Variants.Proof => RuntimeClaimKind.Proof,
-        VerificationPolicy.ClaimKind.Variants.Conjecture => RuntimeClaimKind.Conjecture,
+        VerificationPolicy.ClaimKind.Variants.Forall => RuntimeClaimKind.Forall,
         VerificationPolicy.ClaimKind.Variants.ModuleVc => RuntimeClaimKind.ModuleVc,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unmapped policy claim kind"),
     };
 
     /// <summary>
     /// The policy claim kind of a result row: module-VC rows are flagged by
-    /// <see cref="VerificationResult.Claim"/>; proof and conjecture rows by
-    /// their manifest entry-name prefix; everything else is a verify row.
+    /// <see cref="VerificationResult.Claim"/>; forall rows by their manifest
+    /// entry-name prefix; everything else is a verify row.
     /// </summary>
     public static VerificationPolicy.ClaimKind ClaimKindOf(VerificationResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
         if (result.Claim != ModuleVcClaim.None) return VerificationPolicy.ClaimKind.ModuleVc;
-        if (result.EntryName.StartsWith("proof_", StringComparison.Ordinal)) return VerificationPolicy.ClaimKind.Proof;
-        if (result.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)) return VerificationPolicy.ClaimKind.Conjecture;
+        if (result.EntryName.StartsWith("forall_", StringComparison.Ordinal)) return VerificationPolicy.ClaimKind.Forall;
         return VerificationPolicy.ClaimKind.Verify;
     }
+
+    /// <summary>True for a <c>verify … forall</c> result row.</summary>
+    public static bool IsForall(VerificationResult result) =>
+        ClaimKindOf(result) == VerificationPolicy.ClaimKind.Forall;
+
+    /// <summary>
+    /// True for a forall row Z3 proved. A sampled row is Verified too, but the
+    /// sampler held over finitely many cases, so it is no proof: it never
+    /// becomes an axiom for another claim (ADR-0003 §Proofs as axioms).
+    /// </summary>
+    public static bool IsProven(VerificationResult result) =>
+        IsForall(result)
+        && result.State == VerificationState.Verified
+        && result.SampledCases is null;
 }

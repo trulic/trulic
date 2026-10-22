@@ -37,10 +37,9 @@ public class ClaimKindBridgeabilityTests
     public void Bridge_Maps_Every_Runtime_Kind_To_Its_Namesake_Variant()
     {
         Assert.Equal(VerificationPolicy.ClaimKind.Verify, RuntimeClaimKind.Verify.ToPolicy());
-        Assert.Equal(VerificationPolicy.ClaimKind.Proof, RuntimeClaimKind.Proof.ToPolicy());
-        Assert.Equal(VerificationPolicy.ClaimKind.Conjecture, RuntimeClaimKind.Conjecture.ToPolicy());
+        Assert.Equal(VerificationPolicy.ClaimKind.Forall, RuntimeClaimKind.Forall.ToPolicy());
         Assert.Equal(VerificationPolicy.ClaimKind.ModuleVc, RuntimeClaimKind.ModuleVc.ToPolicy());
-        Assert.Equal(4, Enum.GetValues<RuntimeClaimKind>().Length);
+        Assert.Equal(3, Enum.GetValues<RuntimeClaimKind>().Length);
     }
 
     [Fact]

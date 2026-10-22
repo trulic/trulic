@@ -115,14 +115,14 @@ public class DecimalDomainTests
 module T
 
 pure Square(a: Decimal): Decimal
-  proof ""a square is never negative"" forall (a) {whereClause} {{
+  verify ""a square is never negative"" forall (a) {whereClause} {{
     (a) >= 0.0
   }}
 {{
   return a * a;
 }}
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 }

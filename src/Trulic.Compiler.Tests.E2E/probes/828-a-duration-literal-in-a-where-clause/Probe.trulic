@@ -32,7 +32,7 @@ pure Stale(inactivity: Duration, limit: Duration): Boolean
   verify "two hours is past one" {
     ("PT2H", "PT1H") == true
   }
-  proof "a window at or past the limit is stale" forall (inactivity: Duration, limit: Duration) where ((inactivity >= "PT0S") && (inactivity >= limit)) {
+  verify "a window at or past the limit is stale" forall (inactivity: Duration, limit: Duration) where ((inactivity >= "PT0S") && (inactivity >= limit)) {
     (inactivity, limit) == true
   }
 {

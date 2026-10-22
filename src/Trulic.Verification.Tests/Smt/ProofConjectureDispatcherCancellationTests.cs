@@ -29,13 +29,13 @@ public sealed class ProofConjectureDispatcherCancellationTests
         module Test.Cancel
 
         pure Double(n: Integer): Integer
-          proof "p1" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "p1" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-          proof "p2" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "p2" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-          proof "p3" forall (n) where n >= -1000000000 && n <= 1000000000 {
+          verify "p3" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {

@@ -340,7 +340,7 @@ public class LoweredRootReferenceSilenceTests
           verify "concrete case" {
             (1, 2) == 3
           }
-          proof "addition commutes" forall (x: Integer, y: Integer)
+          verify "addition commutes" forall (x: Integer, y: Integer)
             where x >= 0 && x <= 100 && y >= 0 && y <= 100 {
             (x, y) == Add(y, x)
           }

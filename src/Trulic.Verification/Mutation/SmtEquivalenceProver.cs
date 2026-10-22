@@ -50,7 +50,7 @@ internal sealed record EquivalenceAssessment(
 /// <summary>
 /// V1 equivalence check over the existing SMT fragment: express
 /// <c>∀ params. Original(params) == Candidate(params)</c> as a synthetic
-/// <c>proof</c> block on the original function, with the variant's mutated
+/// <c>verify … forall</c> block on the original function, with the variant's mutated
 /// declaration added to the module under a reserved candidate name, and
 /// discharge it through <see cref="ProofDischargeEngine"/> — the same
 /// refusal predicate, encoder, and ADR-0009 defect-freedom machinery every
@@ -168,8 +168,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             {
                 Name = CandidateName,
                 VerifyBlocks = Array.Empty<VerifyBlock>(),
-                ProofBlocks = Array.Empty<ProofBlock>(),
-                ConjectureBlocks = Array.Empty<ConjectureBlock>(),
+                ForallBlocks = Array.Empty<ForallBlock>(),
                 Fulfills = Array.Empty<string>(),
             });
         }
@@ -224,7 +223,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 TaggedWith: null,
                 Location: location),
             Location: location);
-        var proof = new ProofBlock(
+        var proof = new ForallBlock(
             Name: "equivalence",
             Bindings: bindings,
             Where: where,

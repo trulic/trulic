@@ -18,7 +18,7 @@ public class UnsatCoreEvidenceTests
           verify "identity" {
             (1) == 1
           }
-          proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+          verify "contradictory domain" forall (n) where n > 0 && n < 0 {
             (n) == n
           }
         {
@@ -36,7 +36,7 @@ public class UnsatCoreEvidenceTests
         var output = ProofConjectureDispatcher.Run(
             [module], ["t.trulic"], collectProofEvidence: true);
         var result = Assert.Single(output.Results, r =>
-            r.EntryName.StartsWith("proof_", System.StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", System.StringComparison.Ordinal));
 
         Assert.Equal(VerificationState.Verified, result.State);
         Assert.Equal(ProofEvidenceAvailability.Available, result.ProofEvidence!.Availability);
@@ -59,7 +59,7 @@ public class UnsatCoreEvidenceTests
 
         var output = ProofConjectureDispatcher.Run([module], ["t.trulic"]);
         var result = Assert.Single(output.Results, r =>
-            r.EntryName.StartsWith("proof_", System.StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", System.StringComparison.Ordinal));
 
         Assert.Equal(VerificationState.Verified, result.State);
         Assert.Null(result.ProofEvidence);
@@ -121,7 +121,7 @@ public class UnsatCoreEvidenceTests
     public void EvidenceStates_DistinguishUnrequestedFromUnavailable()
     {
         var unrequested = new VerificationResult(
-            "proof_F", "t.trulic", 1, 1, VerificationState.Verified);
+            "forall_F", "t.trulic", 1, 1, VerificationState.Verified);
         var unavailable = new ProofEvidenceReport(
             ProofEvidenceAvailability.Unavailable, []);
         Assert.Null(unrequested.ProofEvidence);
@@ -151,7 +151,7 @@ public class UnsatCoreEvidenceTests
 
             pure Half(n: Decimal): Decimal
               verify "case" { (2.0) == 1.00 }
-              proof "unencoded" forall (n) where n / 2.0 > 0.0 {
+              verify "unencoded" forall (n) where n / 2.0 > 0.0 {
                 (n) == n
               }
             {
@@ -161,9 +161,12 @@ public class UnsatCoreEvidenceTests
         var output = ProofConjectureDispatcher.Run(
             [module], ["t.trulic"], collectProofEvidence: true);
         var proof = Assert.Single(output.Results, r =>
-            r.EntryName.StartsWith("proof_", System.StringComparison.Ordinal));
+            r.EntryName.StartsWith("forall_", System.StringComparison.Ordinal));
 
-        Assert.Equal(VerificationState.Refused, proof.State);
+        // Z3 refuses the unencoded `where`, so the sampler answers (#922) and
+        // finds the rounding. No Z3 verdict, so no evidence either way.
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.NotNull(proof.SampledCases);
         Assert.Null(proof.ProofEvidence);
         Assert.DoesNotContain(output.Diagnostics, d => d.Code == "TRULIC3018");
     }

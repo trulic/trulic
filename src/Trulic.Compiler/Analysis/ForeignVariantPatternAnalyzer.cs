@@ -87,7 +87,7 @@ public static class ForeignVariantPatternAnalyzer
     /// — the executable roots (function bodies and <c>check</c> clauses, shape /
     /// entity checks and transition arrows, refined-alias checks, projection
     /// <c>init</c> and handler bodies) PLUS the specification blocks
-    /// (<c>verify</c>, <c>proof</c>, <c>conjecture</c>), <c>example</c>
+    /// (<c>verify</c>, with or without <c>forall</c>), <c>example</c>
     /// assignment values, and <c>@Tag(…)</c> arguments — so a pattern is caught
     /// wherever an emitter would lower it, including in a declaration that
     /// lowers no executable code at all (a shape with examples and no
@@ -122,7 +122,7 @@ public static class ForeignVariantPatternAnalyzer
         // ManifestEmitter / ShapeEmitter lower through the same
         // ExpressionEmitter as a function body, and would also skip a ROOTLESS
         // declaration entirely (a shape with examples and no functions). It
-        // also reaches `proof` / `conjecture` rows, whose `forall` bindings
+        // also reaches `verify … forall` rows, whose `forall` bindings
         // supply a TYPED scope — the one non-executable position where a
         // pattern's subject positively types today, and so the position that
         // makes this widening observable rather than theoretical.

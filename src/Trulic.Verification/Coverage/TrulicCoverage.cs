@@ -27,8 +27,8 @@ public sealed record FunctionCoverage(
 /// which decision outcomes (match arms, table rows, if branches) they took.
 ///
 /// <para>Semantics: a function's rows are its executed verify entries
-/// (<c>Verified</c> or <c>Failed</c> — proofs are discharged symbolically and
-/// conjectures are sampled outside the instrumented path, so neither counts).
+/// (<c>Verified</c> or <c>Failed</c> — forall claims are discharged symbolically, or
+/// sampled outside the instrumented path, so none counts).
 /// A line is hit by a row when every decision outcome enclosing it was taken
 /// by that row, joined through the emission-time branch table
 /// (<see cref="EmittedBranchSite"/>) — authoritative because the emitter records it
@@ -62,8 +62,7 @@ public static class TrulicCoverage
         // row rather than smeared across the function.
         var rowsByTarget = results
             .Where(r => r.Claim == ModuleVcClaim.None
-                && !r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
-                && !r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)
+                && !VerificationStatePolicy.IsForall(r)
                 && r.State is VerificationState.Verified or VerificationState.Failed)
             .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
 

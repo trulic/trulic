@@ -348,7 +348,7 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// Every verify-shaped row a function carries, by kind: <c>verify</c>,
-    /// <c>proof</c> and <c>conjecture</c>. A consumer asks here rather than
+    /// <c>verify … forall</c>. A consumer asks here rather than
     /// naming one list, so a fourth row kind reaches this walk when it is
     /// added rather than the day someone notices.
     /// <para>
@@ -359,7 +359,7 @@ public sealed partial class TypeChecker
     /// </summary>
     /// <para>
     /// Each block comes with the scope its rows are written in: a <c>verify</c>
-    /// row is closed, and a claim row sees what its tier binds
+    /// row is closed, and a forall row sees what its claim binds
     /// (<see cref="ExpressionRootEnumerator.ClaimScope"/>), so a <c>forall</c>
     /// binding shadows a variant of the same name.
     /// </para>
@@ -368,12 +368,9 @@ public sealed partial class TypeChecker
     {
         var closed = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var block in fn.VerifyBlocks) yield return (block.Assertions, closed, "verify");
-        foreach (var block in fn.ProofBlocks)
+        foreach (var block in fn.ForallBlocks)
             yield return (block.Assertions,
-                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Proof).Scope, "proof");
-        foreach (var block in fn.ConjectureBlocks)
-            yield return (block.Assertions,
-                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn, ClaimKind.Conjecture).Scope, "conjecture");
+                ExpressionRootEnumerator.ClaimScope(block.Bindings, fn).Scope, "forall");
     }
 
     /// <summary>
@@ -386,8 +383,8 @@ public sealed partial class TypeChecker
     /// input answers to the same rules as one in a body. Verify BODIES are not
     /// code roots (#600); this covers only the structured input surface.
     /// <para>
-    /// EVERY row kind, not only <c>verify</c>. A <c>proof</c> and a
-    /// <c>conjecture</c> row bind their tuple into the same slots through the
+    /// EVERY row kind, not only <c>verify</c>. A
+    /// <c>verify … forall</c> row binds their tuple into the same slots through the
     /// same owner (<see cref="Binding.RowInputSlots"/>, which
     /// <c>SmtEncoder.EncodeAssertion</c> also binds from), so a walk over
     /// <c>VerifyBlocks</c> alone left those two ungated — and a claim row is

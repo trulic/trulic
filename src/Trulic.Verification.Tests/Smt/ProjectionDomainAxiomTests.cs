@@ -157,15 +157,15 @@ shape Wrapper {
 module T
 
 pure LenFloor(s: String): Integer
-  proof ""length is never negative"" forall (s) {
+  verify ""length is never negative"" forall (s) {
     (s) >= 0
   }
 {
   return s.length;
 }
 ");
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        var r = ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var r = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 }

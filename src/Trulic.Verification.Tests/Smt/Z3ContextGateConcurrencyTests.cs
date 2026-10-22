@@ -24,7 +24,7 @@ public class Z3ContextGateConcurrencyTests
 module Test.Concurrent
 
 pure Double(n: Integer): Integer
-  proof ""double is plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify ""double is plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -36,8 +36,8 @@ pure Double(n: Integer): Integer
     public async Task Parallel_Discharges_Do_Not_Crash_And_All_Verify()
     {
         var module = TrulicParser.Parse(Source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        var proof = fn.ProofBlocks[0];
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var proof = fn.ForallBlocks[0];
 
         const int degree = 32;
         var outcomes = new ConcurrentBag<ProofDischargeEngine.Outcome>();

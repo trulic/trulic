@@ -983,8 +983,7 @@ public sealed partial class TypeChecker
             }
         }
 
-        foreach (var binding in func.ProofBlocks.SelectMany(p => p.Bindings)
-                     .Concat(func.ConjectureBlocks.SelectMany(c => c.Bindings)))
+        foreach (var binding in func.ForallBlocks.SelectMany(p => p.Bindings))
             if (binding.Type is not null)
                 CheckTypeRef(binding.Type);
 

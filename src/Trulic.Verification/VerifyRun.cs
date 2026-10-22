@@ -93,7 +93,7 @@ public sealed record VerifyRun(
 /// </summary>
 /// <param name="EntryName">The entry name the claim's result row would carry.</param>
 /// <param name="TargetFunction">The module-qualified function, <c>Module.Function</c>.</param>
-/// <param name="Kind">Proof or conjecture.</param>
+/// <param name="Kind">The claim kind, <see cref="Trulic.Runtime.Verification.ClaimKind.Forall"/>.</param>
 /// <param name="SourceFile">The claim's source file.</param>
 /// <param name="Line">The claim block's line.</param>
 /// <param name="Column">The claim block's column.</param>

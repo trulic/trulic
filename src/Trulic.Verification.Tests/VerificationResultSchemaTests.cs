@@ -91,7 +91,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.5", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.6", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -253,6 +253,30 @@ public class VerificationResultSchemaTests
             Tier: VcTier.Fast,
             BranchPath: new[] { new BranchStep(0, 1) },
             Trace: trace);
+
+        AssertConformsToSchema(result);
+    }
+
+    /// <summary>
+    /// A `verify … forall` claim Z3 refused and the sampler held (#922): the
+    /// row carries the sample count, which is what marks it sampled, not
+    /// proven, and keeps the reason Z3 refused.
+    /// </summary>
+    [Theory]
+    [InlineData(VerificationState.Verified, 200)]
+    [InlineData(VerificationState.Refused, 0)]
+    public void ASampledForallRow_ConformsToSchema(VerificationState state, int cases)
+    {
+        var result = new VerificationResult(
+            EntryName: "forall_Identity_identity",
+            SourceFile: "Billing.trulic",
+            Line: 7,
+            Column: 3,
+            State: state,
+            Message: "sampled",
+            TargetFunction: "Billing.Identity",
+            Reason: VerificationFailureReason.RefusedOperator,
+            SampledCases: cases);
 
         AssertConformsToSchema(result);
     }

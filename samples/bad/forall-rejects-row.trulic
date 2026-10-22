@@ -1,0 +1,12 @@
+module Test.Forall
+
+error Fault {
+  Negative
+}
+
+pure Checked(n: Integer): Integer
+  rejects Fault
+  verify "never negative" forall (n) {
+    (n) rejects Fault.Negative
+  }
+{ return n; }

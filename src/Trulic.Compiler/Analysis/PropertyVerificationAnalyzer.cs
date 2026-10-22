@@ -6,7 +6,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Validates <c>proof</c> and <c>conjecture</c> bindings (#200): every
+/// Validates <c>verify … forall</c> bindings (#200): every
 /// quantified name must either match a parameter of the enclosing function
 /// (its type is then inferred from the parameter) or carry an explicit
 /// <c>:&lt;Type&gt;</c> annotation. Anything else produces
@@ -27,29 +27,15 @@ public static class PropertyVerificationAnalyzer
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
         {
             var paramNames = new HashSet<string>(fn.Params.Select(p => p.Name), System.StringComparer.Ordinal);
-            foreach (var proof in fn.ProofBlocks)
+            foreach (var block in fn.ForallBlocks)
             {
-                foreach (var binding in proof.Bindings)
+                foreach (var binding in block.Bindings)
                 {
                     if (binding.Type is null && !paramNames.Contains(binding.Name))
                     {
                         diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.ForallBindingUnresolved,
-                            $"Binding '{binding.Name}' in proof '{proof.Name}' does not name a parameter of '{fn.Name}' and has no type annotation",
-                            DiagnosticSeverity.Error,
-                            binding.Location));
-                    }
-                }
-            }
-            foreach (var conjecture in fn.ConjectureBlocks)
-            {
-                foreach (var binding in conjecture.Bindings)
-                {
-                    if (binding.Type is null && !paramNames.Contains(binding.Name))
-                    {
-                        diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.ForallBindingUnresolved,
-                            $"Binding '{binding.Name}' in conjecture '{conjecture.Name}' does not name a parameter of '{fn.Name}' and has no type annotation",
+                            $"Binding '{binding.Name}' in forall claim '{block.Name}' does not name a parameter of '{fn.Name}' and has no type annotation",
                             DiagnosticSeverity.Error,
                             binding.Location));
                     }

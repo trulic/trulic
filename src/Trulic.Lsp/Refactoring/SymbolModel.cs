@@ -46,7 +46,7 @@ public enum UsageKind
     /// <summary>Used as a value: function call, variant constructor, field access, local read.</summary>
     ValuePosition,
 
-    /// <summary>Referenced inside a verify / proof / conjecture block.</summary>
+    /// <summary>Referenced inside a verify block (with or without `forall`).</summary>
     InVerify,
 
     /// <summary>Referenced as an updated field path inside a with-expression or transition with-update.</summary>

@@ -8,7 +8,7 @@ namespace Trulic.Lsp.Tests.Verification;
 /// <summary>
 /// Pins <see cref="VerificationStateStore.RetainForFile"/> reconciliation.
 /// Since #311 enumerates module VCs as descriptors, RetainForFile prunes
-/// module-VC rows exactly like verify / proof / conjecture rows — the old
+/// module-VC rows exactly like verify rows — the old
 /// <c>Claim != None</c> exemption is gone — so a deleted VC subject stops
 /// republishing its stale last result on the next edit.
 /// </summary>

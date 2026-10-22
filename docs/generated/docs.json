@@ -3447,10 +3447,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "no discount leaves the total unchanged",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "order"
@@ -3539,13 +3539,13 @@
     {
       "name": "Examples.PropertyVerification",
       "isExtern": false,
-      "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused.\n  A refusal has two causes: the body holds a non-exact\n  operation (rounded division, division over Decimal, opaque\n  external call), or the engine cannot show the body reaches\n  no defect over the whole domain -- an arithmetic result that\n  leaves the runtime range of its type throws (ADR-0009), for\n  an `Integer` and a `Decimal` alike.\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
+      "rationale": "A `verify` block with `forall` is Trulic's property-based\nverification surface. It states a claim over a function's\ninputs, and two tiers answer it, in order.\n\n- Z3 tries it first, under the encoding `Decimal` -> `Real`,\n  `Integer` -> `Int`. The claim is proven, failed (with a\n  counter-example model), or refused. A refusal has two causes:\n  the body holds a non-exact operation (rounded division,\n  division over Decimal, opaque external call), or the engine\n  cannot show the body reaches no defect over the whole domain\n  -- an arithmetic result that leaves the runtime range of its\n  type throws (ADR-0009), for an `Integer` and a `Decimal` alike.\n- When Z3 refuses, a randomised sampler with a deterministic\n  seed tries it. A sampled claim means \"no counter-example in\n  N seeded cases\", never \"proven\", and the refusal still warns.\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",
       "imports": [],
       "tags": [],
       "types": [
         {
           "name": "Amount",
-          "docs": "A ledger amount. The bound the proofs below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
+          "docs": "A ledger amount. The bound the claims below need lives HERE, on the\ntype, and not in each claim: the engine assumes a refined alias's\n`check` clauses for every binding of that type, so one statement of\nthe domain answers every claim over it. That is the second of the\ntwo remedies a refusal names, and the one that belongs in a domain\nmodel -- a `where` clause narrows one claim, a `check` constrains\nthe values themselves.\n\nA `check` constrains the values ENTERING a claim, and not the ones\nleaving a body. `Sum` returns `Decimal` for that reason: the sum of\ntwo `Amount`s can leave the `Amount` range, and a function that\ndeclared it returned one would be rejected at the boundary for an\ninput pair no tier reports.",
           "baseType": "Decimal",
           "checks": [
             {
@@ -3644,10 +3644,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "doubling equals self addition",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "n"
@@ -3670,7 +3670,7 @@
         },
         {
           "name": "Sum",
-          "docs": "Decimal addition is commutative. Neither proof carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second proof is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every proof\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first proof needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
+          "docs": "Decimal addition is commutative. Neither claim carries a `where`\nbound, and it is the `Amount` type that pays for the first one:\n`a + b` throws when the result leaves the `Decimal` range, so over a\nraw `Decimal` the claim is `Refused` for reachable overflow\n(ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim\nabove would be.\n\nThe second claim is named for what it states, and not for the law it\ncannot state. `== a` would be the additive identity, but the return\nis the base type and `a` is an `Amount`: comparing an alias with its\nbase is `TRULIC2094`, since the base operand has not passed the\nalias's validation. Written as `== a + 0.0` the goal side inlines to\nitself, so what the claim measures is the OTHER side every claim\ncarries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.\nThat is worth stating here, because the first claim needs the alias\nto say it and this one does not. A claim named for a law it does not\nhold would read as that law in the rendered docs.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
@@ -3701,10 +3701,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "addition commutes",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "a"
@@ -3728,7 +3728,7 @@
             },
             {
               "name": "adding zero reaches no defect",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "a"
@@ -3777,10 +3777,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "non-negative input passes through unchanged",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "n",
@@ -3804,7 +3804,7 @@
         },
         {
           "name": "ApplyDiscount",
-          "docs": "Conjecture sampling fits cases where the property is true but\noutside the SMT tier --- here, that a discount never inflates a\nnon-negative amount when the rate sits in `[0.0, 1.0]`. The\nseed is derived deterministically from the module, function,\nand block name so the same counter-example surfaces on reruns.",
+          "docs": "A discount never inflates a non-negative amount when the rate sits\nin `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,\nthe sampler would answer instead, with a seed derived from the\nmodule, function, and block name so the same counter-example\nsurfaces on reruns.",
           "kind": "pure",
           "returns": "Decimal",
           "params": [
@@ -3835,10 +3835,10 @@
               ]
             }
           ],
-          "proofs": [
+          "forallClaims": [
             {
               "name": "zero rate is the identity",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "amount"
@@ -3856,12 +3856,10 @@
                   }
                 }
               ]
-            }
-          ],
-          "conjectures": [
+            },
             {
               "name": "non-negative rate never inflates a non-negative amount",
-              "status": "verified",
+              "status": "proven",
               "bindings": [
                 {
                   "name": "amount"
@@ -10698,16 +10696,13 @@
         },
         {
           "name": "ClaimKind",
-          "docs": "The claim kinds that produce verification result rows.",
+          "docs": "The claim kinds that produce verification result rows. A Forall claim is\na `verify … forall` block: Z3 proves it, or samples it when Z3 refuses.",
           "variants": [
             {
               "name": "Verify"
             },
             {
-              "name": "Proof"
-            },
-            {
-              "name": "Conjecture"
+              "name": "Forall"
             },
             {
               "name": "ModuleVc"
@@ -10878,7 +10873,7 @@
         },
         {
           "name": "DefectLabel",
-          "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the conjecture sampler's\nfailed row and the proof tier's refusal both render from here.",
+          "docs": "The name a verdict prints for a defect (ADR-0009). One phrase per kind, so\na reader of a row learns which partial operation the run reached, and every\ntier that names a defect reads the same phrase: the sampler's failed row\nand the Z3 tier's refusal both render from here.",
           "kind": "pure",
           "returns": "String",
           "params": [
@@ -11260,6 +11255,110 @@
           ]
         },
         {
+          "name": "ForallDocBadge",
+          "docs": "Documentation badge rendered for a forall claim. A Verified claim is\n\"proven\" when Z3 proved it and \"sampled\" when Z3 refused and the sampler\nheld; the renderer appends the case count to \"sampled\".",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "state",
+              "type": "VerificationState"
+            },
+            {
+              "name": "sampled",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Forall badge per state",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "VerificationState.Verified",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"proven\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Verified",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"sampled\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Failed",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"failed\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Failed",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"failed\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Unverified",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"unverified\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Unverified",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"unverified\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Refused",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"refused\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Refused",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"refused\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "SeverityRank",
           "docs": "Badge precedence when folding several assertion outcomes into one\nblock-level status: failed > unverified > refused > verified.",
           "kind": "pure",
@@ -11445,6 +11544,62 @@
           ]
         },
         {
+          "name": "SampledForallState",
+          "docs": "The state of a forall claim Z3 refused, from the sampler's state (#922).\nThe sampler can only add evidence: a held sample makes the claim\nVerified (its badge reads sampled, not proven), and a counterexample\nmakes it Failed. A sampler that refuses or cannot finish leaves Z3's\nrefusal standing, so the claim stays Refused and still warns.",
+          "kind": "pure",
+          "returns": "VerificationState",
+          "params": [
+            {
+              "name": "sampled",
+              "type": "VerificationState"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Sampler outcome after a Z3 refusal",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "VerificationState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Verified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Failed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Failed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Refused"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Refused"
+                  }
+                },
+                {
+                  "inputs": [
+                    "VerificationState.Unverified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Refused"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "IsCacheable",
           "docs": "Whether a claim outcome may enter the proof cache. Unverified is\nexcluded: it can be transient (a Z3 timeout under load), and freezing\nit under the logic-hash key would stop an idle machine ever retrying\nuntil the logic changes (#392).",
           "kind": "pure",
@@ -11502,7 +11657,7 @@
         },
         {
           "name": "DiagnosticFor",
-          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\nA Verified proof with assumption evidence emits an informational diagnostic.\nOther Verified outcomes and module-VC rows surface nothing here.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.\n`defectReachable` splits a proof Refused because defect-freedom could not\nbe established (ADR-0009 — TRULIC3016, bound-the-input hint) from an\nordinary non-exact-operation refusal (TRULIC3006).",
+          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016/3018).\n`sampled` marks a forall claim Z3 refused, which the sampler then ran. A\nrefusal still warns when the sampler held: TRULIC3006, or TRULIC3016 when\nZ3 refused because defect-freedom could not be established (ADR-0009). A\nclaim both tiers refused is TRULIC3008. A Verified claim Z3 proved with\nassumption evidence emits an informational diagnostic. Other Verified\noutcomes and module-VC rows surface nothing here; Failed forall claims\nrender through the result-failure path. `transient` splits an Unverified\ncaused by a Z3 resource/time abort (retriable — reported at warning as\nTRULIC3015) from a genuinely undischarged claim (error, TRULIC3007).\nExtern taint dominates both.",
           "kind": "pure",
           "returns": "DiagnosticChoice",
           "params": [
@@ -11529,6 +11684,10 @@
             {
               "name": "assumptionEvidence",
               "type": "Boolean"
+            },
+            {
+              "name": "sampled",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -11538,8 +11697,9 @@
               "assertions": [
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Verified",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -11552,8 +11712,24 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Verified",
+                    "false",
+                    "false",
+                    "false",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3018\", Severity: DiagnosticSeverity.Info }"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ClaimKind.Forall",
+                    "VerificationState.Verified",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -11561,7 +11737,22 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3018\", Severity: DiagnosticSeverity.Info }"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3006\", Severity: DiagnosticSeverity.Warning }"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ClaimKind.Forall",
+                    "VerificationState.Verified",
+                    "false",
+                    "false",
+                    "true",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3016\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
@@ -11571,6 +11762,7 @@
                     "false",
                     "false",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -11580,8 +11772,9 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Refused",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -11594,11 +11787,12 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Refused",
                     "false",
                     "false",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -11608,12 +11802,13 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Conjecture",
+                    "ClaimKind.Forall",
                     "VerificationState.Refused",
                     "false",
                     "false",
                     "false",
-                    "false"
+                    "false",
+                    "true"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -11622,9 +11817,10 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
                     "true",
+                    "false",
                     "false",
                     "false",
                     "false"
@@ -11636,8 +11832,9 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -11650,10 +11847,11 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Unverified",
                     "false",
                     "true",
+                    "false",
                     "false",
                     "false"
                   ],
@@ -11664,22 +11862,9 @@
                 },
                 {
                   "inputs": [
-                    "ClaimKind.Conjecture",
-                    "VerificationState.Unverified",
-                    "false",
-                    "true",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3015\", Severity: DiagnosticSeverity.Warning }"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ClaimKind.Proof",
+                    "ClaimKind.Forall",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -11692,8 +11877,24 @@
                 },
                 {
                   "inputs": [
+                    "ClaimKind.Forall",
+                    "VerificationState.Failed",
+                    "false",
+                    "false",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.NoDiagnostic"
+                  }
+                },
+                {
+                  "inputs": [
                     "ClaimKind.Verify",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false",
                     "false",
@@ -12065,7 +12266,7 @@
     {
       "name": "Trulic.Verification.MutationPolicy",
       "isExtern": false,
-      "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by proof), indistinguishable, no independent\noracle, unassessed, or proved equivalent. The mutation runner calls the\nfunctions generated from this module instead of re-implementing the\nfold; the C# adapter translates vocabulary only.",
+      "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by a forall claim), indistinguishable, no independent\noracle, unassessed, or proved equivalent. The mutation runner calls the\nfunctions generated from this module instead of re-implementing the\nfold; the C# adapter translates vocabulary only.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -12122,7 +12323,7 @@
             },
             {
               "name": "ByProof",
-              "docs": "A baseline-Verified proof on the mutated declaration flipped under\nre-discharge (the opt-in proof tier)."
+              "docs": "A baseline-Verified `verify … forall` claim on the mutated declaration\nflipped under re-discharge (the opt-in forall tier). A proven claim is\njudged by Z3 and a sampled one by the sampler (#922)."
             }
           ]
         },
@@ -12604,7 +12805,7 @@
         },
         {
           "name": "ProofFlipDistinguishes",
-          "docs": "Whether a re-discharged proof outcome, against its baseline-Verified\nself, distinguishes the variant: a flip to Failed or Refused is\nevidence (the proof no longer holds, or no longer even encodes); a\nflip to Unverified is solver loss, evidence of nothing; Verified is no\nflip at all.",
+          "docs": "Whether a re-discharged forall claim's outcome, against its\nbaseline-Verified self, distinguishes the variant: a flip to Failed or\nRefused is evidence (the claim no longer holds, or no longer even\nencodes); a flip to Unverified is solver loss, evidence of nothing;\nVerified is no flip at all.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [
@@ -12660,7 +12861,7 @@
         },
         {
           "name": "ApplyProofTier",
-          "docs": "Fold the opt-in proof tier into a row-based outcome. Proof evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
+          "docs": "Fold the opt-in forall tier into a row-based outcome. Its evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
           "kind": "pure",
           "returns": "MutationOutcome",
           "params": [

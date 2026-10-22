@@ -75,10 +75,7 @@ public class DecimalContractPinTests : IDisposable
               verify "the smallest positive Decimal halves to zero" {
                 (0.0000000000000000000000000001) == 0.0
               }
-              proof "a positive input stays positive" forall (a) where a > 0.0 {
-                (a) > 0.0
-              }
-              conjecture "a positive input stays positive" forall (a) where a > 0.0 {
+              verify "a positive input stays positive" forall (a) where a > 0.0 {
                 (a) > 0.0
               }
             {
@@ -96,14 +93,13 @@ public class DecimalContractPinTests : IDisposable
 
         // The proof says every positive input stays positive, over the reals,
         // where it is true.
-        var proof = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("proof_Halve_", StringComparison.Ordinal));
+        var proof = Assert.Single(run.Results, r => r.EntryName == "forall_Halve_a_positive_input_stays_positive");
         Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.SampledCases);
 
         // And the sampler falsifies the proof with the value the row states,
         // because it evaluates where the host rounds.
-        var conjecture = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("conjecture_Halve_", StringComparison.Ordinal));
+        var conjecture = SamplerTier.Answer(run, "forall_Halve_a_positive_input_stays_positive");
         Assert.Equal(VerificationState.Failed, conjecture.State);
         Assert.Contains(
             "0.0000000000000000000000000001", conjecture.Message, StringComparison.Ordinal);
@@ -201,10 +197,10 @@ public class DecimalContractPinTests : IDisposable
               verify "the sum leaves the Amount range" {
                 (1000000.0, 1000000.0) == 2000000.0
               }
-              proof "addition commutes" forall (a, b) {
+              verify "addition commutes" forall (a, b) {
                 (a, b) == it(b, a)
               }
-              proof "the result is inside Amount" forall (a, b) {
+              verify "the result is inside Amount" forall (a, b) {
                 (a, b) <= 1000000.0
               }
             {
@@ -272,10 +268,10 @@ public class DecimalContractPinTests : IDisposable
               verify "the check cannot be evaluated on this input" {
                 (1000000000000000.0) == 1000000000000000.0
               }
-              proof "bounded" forall (n) {
+              verify "bounded" forall (n) {
                 (n) < 100000000000000000000.0
               }
-              conjecture "bounded sampled" forall (n) {
+              verify "bounded sampled" forall (n) {
                 (n) < 100000000000000000000.0
               }
             {
@@ -300,11 +296,9 @@ public class DecimalContractPinTests : IDisposable
 
         // Both quantified tiers exclude the band, so neither disagrees with the
         // other about a claim the row cannot answer.
-        var proved = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("proof_Id_", StringComparison.Ordinal));
+        var proved = Assert.Single(run.Results, r => r.EntryName == "forall_Id_bounded");
         Assert.Equal(VerificationState.Verified, proved.State);
-        var sampled = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("conjecture_Id_", StringComparison.Ordinal));
+        var sampled = SamplerTier.Answer(run, "forall_Id_bounded_sampled");
         Assert.Equal(VerificationState.Verified, sampled.State);
     }
 
@@ -318,8 +312,9 @@ public class DecimalContractPinTests : IDisposable
     /// <para><c>Decimal.MaxValue + 0.1</c> needs a 29th digit, so the host drops
     /// the fractional scale and returns <c>Decimal.MaxValue</c> — no throw. The
     /// encoder bounds the EXACT rational, which does pass the coefficient
-    /// bound, so the proof is <c>Refused</c> for a defect no run reaches while
-    /// the row and the conjecture both pass.</para>
+    /// bound, so Z3 refuses for a defect no run reaches while the row and the
+    /// sampler both pass. Since #922 the refusal hands the claim to the
+    /// sampler, so the pipeline's row is sampled, and keeps Z3's reason.</para>
     ///
     /// <para>At THIS end the direction is the safe one — a refusal, never a
     /// false <c>Verified</c> — which is the refuse-don't-pretend posture
@@ -338,7 +333,7 @@ public class DecimalContractPinTests : IDisposable
     /// decision has an issue of its own.</para>
     /// </summary>
     [Fact]
-    public void AResultThatRoundsBackIntoRange_IsRefused_ForAnOverflowNoRunReaches()
+    public void AResultThatRoundsBackIntoRange_IsRefusedByZ3_ForAnOverflowNoRunReaches()
     {
         WriteSource("round-back.trulic", """
             module Audit.RoundBack
@@ -347,10 +342,10 @@ public class DecimalContractPinTests : IDisposable
               verify "at the maximum the tenth rounds away" {
                 (79228162514264337593543950335.0) == 79228162514264337593543950335.0
               }
-              proof "adding a tenth does not decrease" forall (a) {
+              verify "adding a tenth does not decrease" forall (a) {
                 (a) >= a
               }
-              conjecture "adding a tenth does not decrease, sampled" forall (a) {
+              verify "adding a tenth does not decrease, sampled" forall (a) {
                 (a) >= a
               }
             {
@@ -368,15 +363,16 @@ public class DecimalContractPinTests : IDisposable
 
         // The sampler evaluates in the host decimal and draws that maximum, so
         // it agrees with the row.
-        var sampled = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("conjecture_Nudge_", StringComparison.Ordinal));
+        var sampled = SamplerTier.Answer(run, "forall_Nudge_adding_a_tenth_does_not_decrease__sampled");
         Assert.Equal(VerificationState.Verified, sampled.State);
 
-        // The proof reasons over exact rationals and refuses the overflow the
-        // rounding removes.
-        var proved = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("proof_Nudge_", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Refused, proved.State);
+        // Z3 reasons over exact rationals and refuses the overflow the
+        // rounding removes. The refusal sends the claim to the sampler, so the
+        // row is sampled, not proven, and the reason is still Z3's.
+        var proved = Assert.Single(run.Results, r => r.EntryName == "forall_Nudge_adding_a_tenth_does_not_decrease");
+        Assert.Equal(VerificationState.Verified, proved.State);
+        Assert.NotNull(proved.SampledCases);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, proved.Reason);
+        Assert.Contains("(Z3 refused to prove it: ", proved.Message, StringComparison.Ordinal);
     }
 }

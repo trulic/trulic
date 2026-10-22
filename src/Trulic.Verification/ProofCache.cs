@@ -24,13 +24,14 @@ public sealed record CachedClaim(
     string BlockName = "",
     VerificationFailureReason? Reason = null,
     ProofEvidenceReport? ProofEvidence = null,
-    ulong? ProofEvidenceLocationFingerprint = null);
+    ulong? ProofEvidenceLocationFingerprint = null,
+    int? SampledCases = null);
 
 /// <summary>A cached claim paired with its cache key (the claim hash).</summary>
 public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
 
 /// <summary>
-/// The proof / conjecture / module-VC discharge cache (#207). Verification is
+/// The forall-claim / module-VC discharge cache (#207). Verification is
 /// slow; re-discharging a claim whose logic has not changed is waste. The
 /// cache lives under <c>&lt;root&gt;/.trulic/proof-cache/</c> (gitignored) and
 /// is keyed by <c>{logicHash, toolchainVersion}</c> (ADR-0002), where the
@@ -38,7 +39,7 @@ public sealed record CachedEntry(ulong ClaimKey, CachedClaim Claim);
 /// version plus the toolchain fingerprint, so a prover build never replays
 /// another build's answers (#786).
 /// <para>
-/// Function-attached claims (<c>proof</c> / <c>conjecture</c>) are stored one
+/// Function-attached claims (<c>verify … forall</c>) are stored one
 /// file per module, <c>&lt;Module&gt;.json</c>, keyed by the claim's
 /// <c>Combine(transitive LogicHash, block content hash)</c> and upserted
 /// across runs — so editing one function never invalidates another's cached
@@ -93,7 +94,7 @@ public sealed class ProofCache
         return new ProofCache(dir, version);
     }
 
-    // ----- Function-attached (proof / conjecture) -----
+    // ----- Function-attached (forall) -----
 
     /// <summary>
     /// Look up a function-attached claim by its cache key. A hit requires the

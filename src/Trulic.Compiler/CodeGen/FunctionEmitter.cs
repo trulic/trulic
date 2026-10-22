@@ -230,14 +230,10 @@ public static class FunctionEmitter
         // `#line N "path"`; synthetic scaffolding below emits `#line default`.
         ExpressionEmitter.SetSourceFile(sourceFile);
 
-        // #359: a `rounded ... to 0` whole-number result casts to the function's
-        // integer return width. Only int/long targets matter; for any other
-        // return type the cast defaults to the 64-bit `Integer`.
-        var successType = ExternContracts.GetSuccessType(decl);
-        var successCs = CommonEmitter.ResolveType(successType, context);
-        ExpressionEmitter.SetIntegerResultType(successCs is "int" or "long" ? successCs : null);
         // #502: return values coerce to the declared success type (empty/typed
-        // list literals, date/uuid string literals).
+        // list literals, date/uuid string literals, and the width of a whole
+        // rounded result, #359).
+        var successType = ExternContracts.GetSuccessType(decl);
         ExpressionEmitter.SetSuccessReturnType(successType);
         ExpressionEmitter.SetRejectsSourceName(decl.Rejects?.Name);
 
@@ -250,7 +246,6 @@ public static class FunctionEmitter
             ExpressionEmitter.SetBranchTrackingEnabled(false);
             ExpressionEmitter.SetBindingTrackingEnabled(false);
             ExpressionEmitter.SetSourceFile(null);
-            ExpressionEmitter.SetIntegerResultType(null);
             ExpressionEmitter.SetSuccessReturnType(null);
             ExpressionEmitter.SetRejectsSourceName(null);
         }

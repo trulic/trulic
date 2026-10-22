@@ -17,7 +17,7 @@ namespace Trulic.Verification.Tests;
 /// <c>Reason</c> on every result whose state is not <c>Verified</c>, and a
 /// consumer that groups by it — an export, a report, the refusal census —
 /// reads that field as the answer to "what kind of work closes this row". Two
-/// paths broke the promise in different ways. A proof the refusal predicate
+/// paths broke the promise in different ways. A claim the refusal predicate
 /// declined carried no reason at all. And every refusal the SMT encoder raised
 /// deliberately carried <c>EqualityInexpressible</c>, because the reason was
 /// read off the exception TYPE rather than from the site, so a civil-conversion
@@ -76,8 +76,8 @@ public class RefusalReasonTests : IDisposable
     }
 
     /// <summary>
-    /// A proof the predicate declines for a non-exact <c>Decimal</c> division
-    /// carries <c>RefusedOperator</c>, end to end.
+    /// A claim the predicate declines for a non-exact <c>Decimal</c> division
+    /// carries <c>RefusedOperator</c>, end to end, and keeps it once sampled.
     /// </summary>
     /// <remarks>
     /// Red before #897: the predicate-refusal exit built its result without a
@@ -86,14 +86,14 @@ public class RefusalReasonTests : IDisposable
     /// message text.
     /// </remarks>
     [Fact]
-    public void APredicateRefusedProof_CarriesTheOperatorReason()
+    public void APredicateRefusedClaim_CarriesTheOperatorReason()
     {
         WriteSource("divide.trulic", """
             module Test.Divide
 
             pure Share(total: Decimal): Decimal
               verify "shares" { (9.0) == 3.0 }
-              proof "a share is not negative" forall (total: Decimal) {
+              verify "a share is not negative" forall (total: Decimal) where total >= 0.0 {
                 (total) >= 0.0
               }
             {
@@ -101,19 +101,23 @@ public class RefusalReasonTests : IDisposable
             }
             """);
 
-        var proof = Single(VerifyRunner.Run(_tempDir), "proof_Share_");
+        var claim = Single(VerifyRunner.Run(_tempDir), "forall_Share_");
 
-        Assert.Equal(VerificationState.Refused, proof.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
+        // Z3 refuses the non-exact division and the sampler then holds the
+        // claim (#922). The sampled row keeps Z3's reason, so a consumer that
+        // groups by reason still sees why the claim is not proven.
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.NotNull(claim.SampledCases);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, claim.Reason);
     }
 
     /// <summary>
-    /// A proof that calls a function of another module carries
+    /// A claim that calls a function of another module carries
     /// <c>OutOfModuleCall</c> — the reason added for it, because no member of
     /// the vocabulary named a body the tier cannot read.
     /// </summary>
     [Fact]
-    public void AProofOverAnImportedCall_CarriesTheOutOfModuleReason()
+    public void AClaimOverAnImportedCall_CarriesTheOutOfModuleReason()
     {
         WriteSource("helper.trulic", """
             module Test.Helper
@@ -131,7 +135,7 @@ public class RefusalReasonTests : IDisposable
 
             pure Quad(n: Integer): Integer
               verify "quadruples" { (2) == 8 }
-              proof "a quadruple of a non-negative is non-negative" forall (n) where n >= 0 {
+              verify "a quadruple of a non-negative is non-negative" forall (n) where n >= 0 {
                 (n) >= 0
               }
             {
@@ -139,13 +143,13 @@ public class RefusalReasonTests : IDisposable
             }
             """);
 
-        var proof = Single(VerifyRunner.Run(_tempDir), "proof_Quad_");
+        var proof = Single(VerifyRunner.Run(_tempDir), "forall_Quad_");
 
         Assert.Equal(VerificationState.Refused, proof.State);
         Assert.Equal(VerificationFailureReason.OutOfModuleCall, proof.Reason);
     }
 
-    // ---- D1: the conjecture sampler ----------------------------------------
+    // ---- D1: the sampler ---------------------------------------------------
 
     /// <summary>
     /// Every sampler outcome, and the exact reason it reports.
@@ -181,7 +185,7 @@ public class RefusalReasonTests : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>One outcome, four declines, and they are not one family. An
-    /// <c>extern</c> target is the boundary a proof reports as extern taint,
+    /// <c>extern</c> target is the boundary Z3 reports as extern taint,
     /// and a body-less target is a body the tier cannot read — the two
     /// distinctions this change exists to draw. Giving all four
     /// <c>RefusedOperator</c> told a reader that a missing generator and a
@@ -218,8 +222,8 @@ public class RefusalReasonTests : IDisposable
     }
 
     /// <summary>
-    /// A conjecture over a binding the sampler cannot draw reports a deferred
-    /// discharge, end to end — not an operator the tier could not state.
+    /// The sampler's answer to a binding it cannot draw is a deferred
+    /// discharge, from a real run — not an operator the tier could not state.
     /// </summary>
     /// <remarks>
     /// Red before the repair batch, where it read <c>RefusedOperator</c>. A raw
@@ -230,14 +234,14 @@ public class RefusalReasonTests : IDisposable
     /// at each site.
     /// </remarks>
     [Fact]
-    public void AConjectureTheSamplerCannotDraw_IsNotAnOperatorRefusal()
+    public void AClaimTheSamplerCannotDraw_IsNotAnOperatorRefusal()
     {
         WriteSource("draw.trulic", """
             module Test.Draw
 
             pure Echo(s: String): String
               verify "echoes" { ("a") == "a" }
-              conjecture "an echo is its input" forall (s: String) {
+              verify "an echo is its input" forall (s: String) {
                 (s) == s
               }
             {
@@ -245,10 +249,12 @@ public class RefusalReasonTests : IDisposable
             }
             """);
 
-        var conjecture = Single(VerifyRunner.Run(_tempDir), "conjecture_Echo_");
+        // Z3 proves `s == s`, so the pipeline never samples this claim. The
+        // sampler's own answer is the one this pins.
+        var sampled = SamplerTier.Answer(VerifyRunner.Run(_tempDir), "forall_Echo_an_echo_is_its_input");
 
-        Assert.Equal(VerificationState.Refused, conjecture.State);
-        Assert.Equal(VerificationFailureReason.DischargeDeferred, conjecture.Reason);
+        Assert.Equal(VerificationState.Refused, sampled.State);
+        Assert.Equal(VerificationFailureReason.DischargeDeferred, sampled.Reason);
     }
 
     /// <summary>
@@ -286,7 +292,7 @@ public class RefusalReasonTests : IDisposable
     // ---- D2: the encoder's own refusals ------------------------------------
 
     /// <summary>
-    /// A proof that reads a civil component off a date carries
+    /// A claim that reads a civil component off a date carries
     /// <c>RefusedOperator</c>, not the equality reason.
     /// </summary>
     /// <remarks>
@@ -304,7 +310,7 @@ public class RefusalReasonTests : IDisposable
 
             pure YearOf(d: Date): Integer
               verify "reads a year" { ("2026-01-01") == 2026 }
-              proof "a year is positive" forall (d: Date) {
+              verify "a year is positive" forall (d: Date) {
                 (d) > 0
               }
             {
@@ -312,7 +318,7 @@ public class RefusalReasonTests : IDisposable
             }
             """);
 
-        var proof = Single(VerifyRunner.Run(_tempDir), "proof_YearOf_");
+        var proof = Single(VerifyRunner.Run(_tempDir), "forall_YearOf_");
 
         Assert.Equal(VerificationState.Refused, proof.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, proof.Reason);
@@ -336,7 +342,7 @@ public class RefusalReasonTests : IDisposable
 
             pure Same(xs: List<Integer>, ys: List<Integer>): Boolean
               verify "compares" { ([1], [1]) == true }
-              proof "a list equals itself" forall (xs, ys) {
+              verify "a list equals itself" forall (xs, ys) {
                 (xs, xs) == true
               }
             {
@@ -344,7 +350,7 @@ public class RefusalReasonTests : IDisposable
             }
             """);
 
-        var proof = Single(VerifyRunner.Run(_tempDir), "proof_Same_");
+        var proof = Single(VerifyRunner.Run(_tempDir), "forall_Same_");
 
         Assert.Equal(VerificationState.Refused, proof.State);
         Assert.Equal(VerificationFailureReason.EqualityInexpressible, proof.Reason);
@@ -449,7 +455,7 @@ public class RefusalReasonTests : IDisposable
         {
             var diagnostic = ProofConjectureDispatcher.DiagnosticFor(
                 new VerificationResult(
-                    EntryName: "proof_F_p",
+                    EntryName: "forall_F_p",
                     SourceFile: "f.trulic",
                     Line: 1,
                     Column: 1,
@@ -475,7 +481,7 @@ public class RefusalReasonTests : IDisposable
             },
             steering);
 
-        // Named as well as counted: a refused proof emits TRULIC3006 whichever
+        // Named as well as counted: a refused claim emits TRULIC3006 whichever
         // of the reasons this change hands out it carries.
         foreach (var reason in new[]
         {

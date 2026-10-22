@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis;
 /// Computes, over the full parsed module set, which functions transitively
 /// reach an <c>extern</c> declaration through the cross-module call graph.
 /// An <c>extern</c> body cannot be expressed in Trulic and is opaque to the
-/// SMT encoder, so any <c>proof</c> on a function that reaches one can never
+/// SMT encoder, so any <c>verify … forall</c> claim on a function that reaches one can never
 /// be discharged symbolically — the verification layer reports that as a
 /// distinct <see cref="Diagnostics.DiagnosticCodes.ProofTaintedByExtern"/>
 /// (TRULIC3013) outcome, and the doc emitters surface it as a per-function

@@ -647,7 +647,7 @@ public partial class ValueSlotTypingE2ETests
     }
 
     /// <summary>The untargeted range checks read the host's width, so a
-    /// <c>proof</c> row, which is not lowered and whose whole numbers are
+    /// <c>verify … forall</c> row, which is not lowered and whose whole numbers are
     /// unbounded, is not refused: a <c>map</c> callback past <c>Integer</c>
     /// there is quiet, while the same callback in the body is refused.</summary>
     [Fact]
@@ -657,7 +657,7 @@ public partial class ValueSlotTypingE2ETests
             module Test.ProofRange
             pure Count(xs: List<Integer>): Integer
               verify "two" { ([1, 2]) == 2 }
-              proof "a wide callback has a length" forall (xs: List<Integer>) {
+              verify "a wide callback has a length" forall (xs: List<Integer>) {
                 (xs) == xs.map(x => 9223372036854775808).length
               }
             {
@@ -1565,7 +1565,7 @@ public partial class ValueSlotTypingE2ETests
         Assert.Equal("clean", outcome.Status);
     }
 
-    /// <summary>A <c>proof</c> row never reaches the host, and the host is the
+    /// <summary>A <c>verify … forall</c> row never reaches the host, and the host is the
     /// rule's reason, so an empty seed in one is not refused.</summary>
     [Fact]
     public void AnEmptySeedInAProofRow_IsNotRefused()
@@ -1574,7 +1574,7 @@ public partial class ValueSlotTypingE2ETests
             module Test.Seed
             pure Copy(xs: List<Integer>): List<Integer>
               verify "v" { ([1]) == [1] }
-              proof "a copy is the list" forall (xs: List<Integer>) where xs.length <= 3 {
+              verify "a copy is the list" forall (xs: List<Integer>) where xs.length <= 3 {
                 (xs) == xs.fold([], acc => x => acc.add(x))
               }
             {

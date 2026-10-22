@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Answers an ordering operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
-/// <c>&gt;=</c>) written as a <c>verify</c> / <c>proof</c> / <c>conjecture</c>
+/// <c>&gt;=</c>) written as a <c>verify</c> (with or without <c>forall</c>)
 /// ROW, by lowering the row to the comparison it states and handing that to the
 /// rules that own the question (#404, #908).
 ///
@@ -35,7 +35,7 @@ namespace Trulic.Compiler.Analysis;
 public static class ComparisonOperatorAnalyzer
 {
     /// <summary>
-    /// Analyze <paramref name="module"/>'s verify / proof / conjecture rows.
+    /// Analyze <paramref name="module"/>'s verify rows.
     /// <paramref name="allModules"/> is the import closure the lowered
     /// comparison resolves its names through — the same closure
     /// <see cref="ScalarArithmeticAnalyzer"/> builds, so an imported alias reads
@@ -59,17 +59,12 @@ public static class ComparisonOperatorAnalyzer
 
             foreach (var block in fn.VerifyBlocks)
                 CheckRows(
-                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, null),
-                    ClaimRowComparison.Types(successType, [], fn, null), analysis, diagnostics);
-            foreach (var block in fn.ProofBlocks)
+                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, forall: false),
+                    ClaimRowComparison.Types(successType, [], fn, forall: false), analysis, diagnostics);
+            foreach (var block in fn.ForallBlocks)
                 CheckRows(
-                    block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
-                    ClaimRowComparison.Types(successType, block.Bindings, fn, ClaimKind.Proof),
-                    analysis, diagnostics);
-            foreach (var block in fn.ConjectureBlocks)
-                CheckRows(
-                    block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
-                    ClaimRowComparison.Types(successType, block.Bindings, fn, ClaimKind.Conjecture),
+                    block.Assertions, ClaimRowComparison.Scope(success, block.Bindings, fn, forall: true),
+                    ClaimRowComparison.Types(successType, block.Bindings, fn, forall: true),
                     analysis, diagnostics);
         }
 

@@ -190,15 +190,14 @@ public static class VariantConstructionAnalyzer
         $"Variant '{owner}.{variant.Name}' expectation names field '{field}' twice. "
         + "An expectation states one value per field.";
 
-    /// <summary>Every verify / proof / conjecture assertion one function
+    /// <summary>Every verify assertion one function
     /// carries, in declaration order. Shared with
     /// <see cref="RejectionRowAnalyzer"/> so the set this analyzer WITHHOLDS a
     /// rejection head from and the set that rule answers for cannot drift.</summary>
     internal static IEnumerable<VerifyAssertion> AssertionsOf(FunctionDecl fn)
     {
         foreach (var a in fn.VerifyBlocks.SelectMany(b => b.Assertions)) yield return a;
-        foreach (var a in fn.ProofBlocks.SelectMany(b => b.Assertions)) yield return a;
-        foreach (var a in fn.ConjectureBlocks.SelectMany(b => b.Assertions)) yield return a;
+        foreach (var a in fn.ForallBlocks.SelectMany(b => b.Assertions)) yield return a;
     }
 
     /// <summary>Resolves a construct type name (qualified or bare) to a variant,
@@ -423,8 +422,7 @@ public static class VariantConstructionAnalyzer
         foreach (var c in fn.Checks) { yield return c.Condition; yield return c.RejectsExpr; }
         if (fn.Body is not null) yield return fn.Body;
         foreach (var n in fn.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
-        foreach (var n in fn.ProofBlocks.SelectMany(b => b.Assertions).SelectMany(AssertionNodes)) yield return n;
-        foreach (var n in fn.ConjectureBlocks.SelectMany(b => b.Assertions).SelectMany(AssertionNodes)) yield return n;
+        foreach (var n in fn.ForallBlocks.SelectMany(b => b.Assertions).SelectMany(AssertionNodes)) yield return n;
     }
 
     private static IEnumerable<AstNode> StructureRoots(
@@ -500,7 +498,7 @@ public static class VariantConstructionAnalyzer
         return (expectations, rejections);
     }
 
-    /// <summary>Every verify / proof / conjecture assertion a module carries, in
+    /// <summary>Every verify assertion a module carries, in
     /// the same declaration order <see cref="RootNodes"/> walks.</summary>
     private static IEnumerable<VerifyAssertion> Assertions(ModuleDecl module)
     {

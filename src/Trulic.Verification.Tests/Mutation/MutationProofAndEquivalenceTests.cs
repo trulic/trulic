@@ -62,7 +62,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
           verify "sign" {
             (5) == 1
           }
-          proof "zero stays zero" forall (n) where n == 0 {
+          verify "zero stays zero" forall (n) where n == 0 {
             (n) == 0
           }
         {
@@ -79,7 +79,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     {
         var baseline = Baseline(ProofTierSource);
         Assert.Contains(baseline.Results, r =>
-            r.EntryName.StartsWith("proof_", StringComparison.Ordinal)
+            r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
             && r.State == VerificationState.Verified);
 
         using var runner = new MutationRunner();
@@ -102,6 +102,91 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(MutationVariantOutcome.DistinguishedByProof, variant.Outcome);
         Assert.True(variant.CountsInDenominator);
         Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    /// <summary>
+    /// A rounded division the forall tier sees two ways (#922). Z3 proves the
+    /// whole-number `Floor` and refuses `Ceiling`, so the same claim is proven
+    /// over one mode and sampled over the other. The rows sit where both modes
+    /// agree, so the rounding flip is row-indistinguishable.
+    /// </summary>
+    private static string RoundingTierSource(string mode, string claim) => $$"""
+        module Probe.MutationForallTier
+
+        pure Third(n: Integer): Integer
+          verify "thirds that both modes agree on" {
+            (9) == 3
+            (0) == 0
+          }
+          verify "the claim" forall (n) where n >= 1 && n <= 1000 {
+            {{claim}}
+          }
+        {
+          return n / 3 rounded {{mode}} to 0;
+        }
+        """;
+
+    private static MutationVariantResult RoundingFlip(MutationRunReport report) =>
+        Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.RoundingModeFlip);
+
+    [Fact]
+    public void ForallTier_ASampledClaim_JudgesTheVariant()
+    {
+        // `Ceiling` is sampled at baseline, and every third rounds up to at
+        // least one. Flipped to `Floor`, a third of one is zero: the sampler
+        // finds it, and the variant is distinguished.
+        var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
+        var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.NotNull(claim.SampledCases);
+
+        using var runner = new MutationRunner();
+        var withTier = RoundingFlip(runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true }));
+        Assert.Equal(MutationVariantOutcome.DistinguishedByProof, withTier.Outcome);
+
+        var withoutTier = RoundingFlip(runner.Run(baseline, new MutationRunOptions { CheckEquivalence = false }));
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, withoutTier.Outcome);
+    }
+
+    /// <summary>
+    /// The forall tier re-samples a variant under the BASELINE's seed
+    /// (ADR-0019: the seed is pinned to the original program), so the variant
+    /// is judged on the case set the baseline held on. Rerun against the
+    /// unmutated modules, the sampled claim reproduces the baseline row
+    /// exactly — its message names the seed and the case count. A seed
+    /// derived from anything else would draw other cases.
+    /// </summary>
+    [Fact]
+    public void ForallTier_ReSamplesUnderTheBaselineSeed()
+    {
+        var baseline = Baseline(RoundingTierSource("Ceiling", "(n) >= 1"));
+        var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
+        Assert.NotNull(claim.SampledCases);
+        Assert.Contains("seed 0x", claim.Message, StringComparison.Ordinal);
+
+        var rerun = MutationRunner.RerunForallClaims(
+            baseline, baseline.Modules, moduleIndex: 0, "Third", System.Threading.CancellationToken.None);
+
+        var again = Assert.Single(rerun.Results, r => r.EntryName == "forall_Third_the_claim");
+        Assert.Equal(claim.State, again.State);
+        Assert.Equal(claim.SampledCases, again.SampledCases);
+        Assert.Equal(claim.Message, again.Message);
+    }
+
+    [Fact]
+    public void ForallTier_AProvenClaimThatZ3NoLongerProves_JudgesTheVariant()
+    {
+        // `Floor` is proven at baseline. Flipped to `Ceiling`, Z3 refuses, and
+        // the sampler would hold the claim. A proven claim is judged by Z3, so
+        // the refusal is the flip, as it was before sampling took refusals.
+        var baseline = Baseline(RoundingTierSource("Floor", "(n) >= 0"));
+        var claim = Assert.Single(baseline.Results, r => r.EntryName == "forall_Third_the_claim");
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.Null(claim.SampledCases);
+
+        using var runner = new MutationRunner();
+        var variant = RoundingFlip(runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true }));
+        Assert.Equal(MutationVariantOutcome.DistinguishedByProof, variant.Outcome);
     }
 
     // ---- Equivalence slot -----------------------------------------------------

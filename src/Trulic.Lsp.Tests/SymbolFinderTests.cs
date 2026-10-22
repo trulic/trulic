@@ -284,7 +284,7 @@ public class SymbolFinderTests
         module Test.It
 
         pure Sum(a: Integer, b: Integer): Integer
-          proof "addition commutes" forall (a, b) {
+          verify "addition commutes" forall (a, b) {
             it(a, b) == it(b, a)
           }
         {
@@ -297,7 +297,7 @@ public class SymbolFinderTests
     {
         var workspace = CreateWorkspace(ModuleWithIt);
 
-        // The first `it` on the proof row (line 5, column 5).
+        // The first `it` on the forall row (line 5, column 5).
         var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 5, 5);
 
         Assert.NotNull(result);

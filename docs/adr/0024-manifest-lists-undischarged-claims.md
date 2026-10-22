@@ -1,9 +1,21 @@
 ---
 status: accepted
 date: 2026-08-13
+amended: 2026-10-21
 ---
 
 # The verification manifest lists undischarged claims
+
+> **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
+> removed. A universal claim has one spelling, `verify "label" forall (…) [where
+> …] { … }`, allowed only on a function's `verify` block. Z3 answers it first.
+> Only when Z3 refuses does the sampler answer it, and the refusal still warns
+> (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
+> `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
+> forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
+> refusal. The manifest lists one claim kind, `ClaimKind.Forall`, in place of
+> `Proof` and `Conjecture`; the **Scope** section reads `verify … forall` claims
+> only.
 
 `__TrulicVerificationManifest` emits `VerifyEntries` and nothing else. A
 consumer that reads the manifest can therefore see every `verify` row, and has
