@@ -20,7 +20,12 @@ trap 'rm -rf "$work"' EXIT
 tar -xzf "$work/mermaid-$version.tgz" -C "$work" package/dist/mermaid.min.js package/LICENSE
 
 cp "$work/package/dist/mermaid.min.js" "$target/mermaid.min.js"
-sha="$(sha256sum "$target/mermaid.min.js" | cut -d' ' -f1)"
+# sha256sum is GNU; macOS has shasum.
+if command -v sha256sum >/dev/null; then
+  sha="$(sha256sum "$target/mermaid.min.js" | cut -d' ' -f1)"
+else
+  sha="$(shasum -a 256 "$target/mermaid.min.js" | cut -d' ' -f1)"
+fi
 printf 'version=%s\nsha256=%s\n' "$version" "$sha" > "$target/VERSION"
 
 echo "mermaid $version, sha256 $sha"

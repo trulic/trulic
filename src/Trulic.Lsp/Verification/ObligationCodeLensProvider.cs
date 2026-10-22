@@ -47,11 +47,13 @@ public static class ObligationCodeLensProvider
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(tokens);
 
-        var functions = module.Declarations.OfType<FunctionDecl>().ToDictionary(f => f.Name, StringComparer.Ordinal);
+        // One entry for each function with a body, in declaration order, so
+        // the pairing holds when two functions share a name (TRULIC2003).
+        var functions = module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null);
         var lenses = new List<ObligationCodeLens>();
-        foreach (var obligations in ContractValidator.ObligationsOf(module, allModules.Count > 0 ? allModules : [module]))
+        foreach (var (function, obligations) in functions.Zip(
+            ContractValidator.ObligationsOf(module, allModules.Count > 0 ? allModules : [module])))
         {
-            var function = functions[obligations.Function];
             var (line, character) = Target(function, obligations, source, tokens);
             lenses.Add(new ObligationCodeLens(
                 function.Name, function.Location.Line, function.Location.Column, obligations.Summary, line, character));

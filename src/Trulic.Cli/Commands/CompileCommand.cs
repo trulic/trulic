@@ -206,9 +206,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             AnsiConsole.MarkupLine($"Coverage report written to [blue]{Markup.Escape(coveragePath)}[/].");
         }
 
-        var docs = DocsOutput.Write(system, run, verifies, cancellationToken);
-        errors += docs.Errors;
-
         var (verified, failed, unverified, refused) = run.Counts();
         var summary = new Table().Border(TableBorder.Rounded);
         summary.AddColumn("State");
@@ -221,11 +218,6 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         summary.AddRow("Total", $"{run.Results.Count}");
         summary.AddRow("Time", $"{sw.ElapsedMilliseconds}ms");
         AnsiConsole.Write(summary);
-        if (docs.Replaced)
-        {
-            AnsiConsole.MarkupLine(
-                $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
-        }
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
         var failOn = new HashSet<VerificationState>(failOnStates.SelectMany(ToState));
@@ -238,13 +230,25 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn.Contains(VerificationState.Refused),
             failOnSampled);
 
-        errors += MutationGate.Run(
+        var mutation = MutationGate.Run(
             system,
             run,
             settings.UpdateBaseline,
             hasErrorDiagnostics: errors > 0,
             hasFailingStates: stateExit != 0,
             cancellationToken);
+        errors += mutation.Errors;
+
+        // The docs render after the mutation step, so the trust report lists
+        // the acceptances this build honoured, including the ones
+        // `--update-baseline` just wrote.
+        var docs = DocsOutput.Write(system, run, verifies, mutation.Honoured, cancellationToken);
+        errors += docs.Errors;
+        if (docs.Replaced)
+        {
+            AnsiConsole.MarkupLine(
+                $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
+        }
 
         // A state present but outside the failing set does not fail the
         // build, and the verdict names it so a green line hides nothing.

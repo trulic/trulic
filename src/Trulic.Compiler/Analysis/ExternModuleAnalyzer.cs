@@ -80,13 +80,17 @@ public static class ExternModuleAnalyzer
                                 DiagnosticSeverity.Warning,
                                 fn.Location));
                         }
-                        if (fn.IsPublic && fn.Because is null)
+                        // A blank reason records nothing, so it is no reason.
+                        if (fn.IsPublic && string.IsNullOrWhiteSpace(fn.Because))
                         {
                             diagnostics.Add(new Diagnostic(
                                 DiagnosticCodes.ExternMissingJustification,
-                                $"public extern '{fn.Name}' has no 'because' clause: nothing records what the domain relies on in its " +
-                                "host implementation, or why that is believed. Add 'because \"…\"' after the signature " +
-                                "(escalate to an error, or silence it, via trulic.json).",
+                                (fn.Because is null
+                                    ? $"public extern '{fn.Name}' has no 'because' clause: "
+                                    : $"public extern '{fn.Name}' has an empty 'because' clause: ")
+                                + "nothing records what the domain relies on in its host implementation, or why that is believed. "
+                                + (fn.Because is null ? "Add 'because \"…\"' after the signature " : "Write the reason in 'because \"…\"' ")
+                                + "(escalate to an error, or silence it, via trulic.json).",
                                 DiagnosticSeverity.Warning,
                                 fn.Location));
                         }

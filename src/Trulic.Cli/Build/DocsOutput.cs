@@ -5,6 +5,7 @@ using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Cli.Docs;
 using Trulic.Verification;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
@@ -64,10 +65,16 @@ internal static class DocsOutput
     /// <summary>
     /// Writes the docs of <paramref name="run"/>. <paramref name="verified"/>
     /// is false only under the test seam that skips the claims; the pages then
-    /// carry no badges.
+    /// carry no badges. <paramref name="honoured"/> is the acceptances the
+    /// build's mutation step honoured; when the step did not judge them
+    /// (null), the trust report lists the acceptances the baseline holds.
     /// </summary>
     public static DocsWritten Write(
-        TrulicRoot system, VerifyRun run, bool verified, CancellationToken cancellationToken)
+        TrulicRoot system,
+        VerifyRun run,
+        bool verified,
+        IReadOnlyList<(string Target, MutationRatchet.Acceptance Acceptance)>? honoured,
+        CancellationToken cancellationToken)
     {
         var config = system.Config;
         var formats = config.Docs;
@@ -116,8 +123,10 @@ internal static class DocsOutput
                 buildTrust =
                 [
                     .. DocTrustEntries.FromRun(modules, run.Results),
-                    .. DocTrustEntries.AcceptedSurvivors(
-                        modules, File.Exists(baselinePath) ? File.ReadAllText(baselinePath) : null),
+                    .. honoured is not null
+                        ? DocTrustEntries.AcceptedSurvivors(modules, honoured)
+                        : DocTrustEntries.AcceptedSurvivors(
+                            modules, File.Exists(baselinePath) ? File.ReadAllText(baselinePath) : null),
                 ];
             }
 

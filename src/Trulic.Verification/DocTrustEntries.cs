@@ -76,22 +76,37 @@ public static class DocTrustEntries
         if (baselineJson is null) return [];
         var (stored, _) = MutationRatchet.Read(baselineJson);
         if (stored is null) return [];
+        return AcceptedSurvivors(modules, stored
+            .Where(p => p.Value.Accepted is not null)
+            .SelectMany(p => p.Value.Accepted!.Select(a => (p.Key, a))));
+    }
 
+    /// <summary>
+    /// One <see cref="TrustKind.AcceptedSurvivor"/> entry per acceptance in
+    /// <paramref name="accepted"/> whose declaration is in
+    /// <paramref name="modules"/>: the acceptances the build's mutation step
+    /// honoured, so the docs agree with the verdict of the same build.
+    /// </summary>
+    internal static IReadOnlyList<ModuleTrustEntry> AcceptedSurvivors(
+        IReadOnlyList<ModuleDecl> modules,
+        IEnumerable<(string Target, MutationRatchet.Acceptance Acceptance)> accepted)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        ArgumentNullException.ThrowIfNull(accepted);
         var owners = new Dictionary<string, (string Module, string Declaration)>(StringComparer.Ordinal);
         foreach (var module in modules)
             foreach (var name in module.Declarations.Select(DeclarationName).OfType<string>())
                 owners[module.Name + "." + name] = (module.Name, name);
 
         var entries = new List<ModuleTrustEntry>();
-        foreach (var (target, entry) in stored)
+        foreach (var (target, acceptance) in accepted)
         {
-            if (entry.Accepted is null || !owners.TryGetValue(target, out var owner)) continue;
-            foreach (var acceptance in entry.Accepted)
-                entries.Add(new ModuleTrustEntry(owner.Module, new TrustEntry(
-                    TrustKind.AcceptedSurvivor,
-                    owner.Declaration,
-                    $"{acceptance.Op} {acceptance.Edit} #{acceptance.Occurrence}",
-                    acceptance.Reason)));
+            if (!owners.TryGetValue(target, out var owner)) continue;
+            entries.Add(new ModuleTrustEntry(owner.Module, new TrustEntry(
+                TrustKind.AcceptedSurvivor,
+                owner.Declaration,
+                $"{acceptance.Op} {acceptance.Edit} #{acceptance.Occurrence}",
+                acceptance.Reason)));
         }
         return entries;
     }

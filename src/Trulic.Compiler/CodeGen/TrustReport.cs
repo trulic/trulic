@@ -45,8 +45,12 @@ public static class TrustKind
 /// <param name="Kind">One of <see cref="TrustKind"/>.</param>
 /// <param name="Declaration">The declaration in the module the entry is about.</param>
 /// <param name="Subject">What it rests on: the extern reached, the claim or verify block, or the accepted edit.</param>
-/// <param name="Reason">Why it is trusted, or <c>null</c> when nothing states it (an extern with no <c>because</c>).</param>
-public sealed record TrustEntry(string Kind, string Declaration, string Subject, string? Reason);
+/// <param name="Reason">Why it is trusted, or <c>null</c> when nothing states it (an extern with no <c>because</c>, or a blank reason).</param>
+public sealed record TrustEntry(string Kind, string Declaration, string Subject, string? Reason)
+{
+    /// <summary>A blank reason states nothing, so it is <c>null</c>.</summary>
+    public string? Reason { get; init; } = string.IsNullOrWhiteSpace(Reason) ? null : Reason;
+}
 
 /// <summary>A <see cref="TrustEntry"/> that only a build can know, with the module it belongs to.</summary>
 public sealed record ModuleTrustEntry(string Module, TrustEntry Entry);

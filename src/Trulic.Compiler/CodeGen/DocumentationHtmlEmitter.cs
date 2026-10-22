@@ -350,7 +350,7 @@ public static class DocumentationHtmlEmitter
     }
 
     private static string Reason(string? reason) =>
-        reason is null ? "<em>none stated</em>" : MarkdownHtml.Text(reason.Replace("\r", "").Replace("\n", " "));
+        reason is null || string.IsNullOrWhiteSpace(reason) ? "<em>none stated</em>" : MarkdownHtml.Text(reason.Replace("\r", "").Replace("\n", " "));
 
     private const string Styles =
         """

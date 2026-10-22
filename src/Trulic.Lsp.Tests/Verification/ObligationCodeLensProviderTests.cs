@@ -20,6 +20,63 @@ public class ObligationCodeLensProviderTests
     }
 
     [Fact]
+    public void TwoFunctionsWithOneName_EachGetALens()
+    {
+        // TRULIC2003 is reported, and the editor still shows the lenses while
+        // the user fixes it.
+        var lenses = Lenses("""
+            module Test.Obligations
+
+            pure Twice(n: Integer): Integer
+              verify "rows" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+
+            pure Twice(n: Integer): Integer
+            {
+              return n * 2;
+            }
+            """);
+
+        Assert.Equal(
+            [
+                new ObligationCodeLens("Twice", 3, 1, "Happy paths 1/1", 4, 4),
+                new ObligationCodeLens("Twice", 11, 1, "Happy paths 0/1", 11, 0),
+            ],
+            lenses);
+    }
+
+    [Fact]
+    public void ACountTheModuleSetCannotDecide_OwesOneRow_AsTheDiagnosticsJudgeIt()
+    {
+        // `Marker` comes from a module the editor has not opened, so the
+        // match's Boolean closure is undetermined. The diagnostics then ask
+        // only for one happy-path row (ContractValidator), and so does the lens.
+        var lenses = Lenses("""
+            module Test.Obligations
+
+            import Test.Absent { Marker }
+
+            pure Asks(n: Marker, p: Boolean, q: Boolean): Integer
+              verify "rows" {
+                (Marker.A, true, true) == 1
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+                _ when p && q => 3
+              };
+            }
+            """);
+
+        Assert.Equal("Happy paths 1/1", Assert.Single(lenses).Title);
+    }
+
+    [Fact]
     public void EachFunctionWithABody_GetsItsSummary_AndAClickTarget()
     {
         var lenses = Lenses("""

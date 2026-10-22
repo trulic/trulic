@@ -505,6 +505,12 @@ public sealed class ContractValidator
     /// and the rejection kinds the function can produce against those a row
     /// demonstrates. <paramref name="allModules"/> types the receiver of a
     /// civil conversion, as for <see cref="Validate(ModuleDecl, IReadOnlyList{ModuleDecl})"/>.
+    /// The list holds one entry for each function with a body, in declaration
+    /// order, so two functions with one name (TRULIC2003) get one entry each.
+    /// Where the module set cannot decide the trace count
+    /// (<see cref="ComplexityAnalyzer.RequiredTracesAreDetermined"/>), the
+    /// requirement is one row, the only happy-path obligation the diagnostics
+    /// keep then.
     /// </summary>
     public static IReadOnlyList<FunctionObligations> ObligationsOf(
         ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
@@ -524,7 +530,7 @@ public sealed class ContractValidator
             return new FunctionObligations(
                 func.Name,
                 happyPathCount,
-                ComplexityAnalyzer.RequiredDistinctTraces(func),
+                ComplexityAnalyzer.RequiredTracesAreDetermined(func) ? ComplexityAnalyzer.RequiredDistinctTraces(func) : 1,
                 used,
                 used.Where(v => !verifiedRejections.Contains(v)).ToList());
         }).ToList();

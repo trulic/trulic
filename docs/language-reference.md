@@ -573,7 +573,7 @@ Each module page, `docs.json` and the single HTML page carry three things no com
   - `refused`: a `forall` claim that neither Z3 nor sampling answered.
   - `sampled`: a `forall` claim Z3 refused and sampling held. This is evidence, not proof.
   - `contextual default`: a verify block of a contextual function in which a row leaves a capability to the canonical default the run supplies.
-  - `accepted survivor`: a mutation survivor `mutation-baseline.json` accepts, with its reason.
+  - `accepted survivor`: a mutation survivor `mutation-baseline.json` accepts, with its reason, and that the same build's mutation step honours. The docs render after that step, so an acceptance `--update-baseline` writes shows at once, and one a change voided does not show.
 
   `docs.json` (schema 0.24) holds the list as each module's `trust`. The claim and survivor entries come from the build: a page rendered without one shows only the extern and capability-default entries.
 - **The single page (`"html"` in `docs.formats`).** `index.html` holds every page, a sidebar and a filter, and works offline. The filter matches declaration names and requirement ids as plain text; `@Tag` matches a tagged declaration, `trust:` (or `trust:sampled`, and so on) one with trust entries, and `missing:` (or `missing:Variant`) a function with an unmet obligation. The page ends with the whole-system trust report, the accepted mutation debt, every extern with its `because`, and the obligation map. Its one script block, the filter and a pinned Mermaid that draws the state diagrams, is the same bytes for every system, so a docs diff shows only the content lines that changed.
@@ -3858,7 +3858,7 @@ public extern Sha256(data: Bytes): Sha256Digest
   }
 ```
 
-The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. The text is not logic: changing it moves no Logic Hash and re-runs no mutation.
+The clause goes after the signature, on its own line before any `check` or `verify`; the formatter puts it there. The text reaches the docs, as the extern's **Trusted because** line and in the trust report of every module whose functions reach it (§2.2.5). It reaches the hover, and the `TRULIC3013` message of a `forall` claim the extern blocks. A `public extern` without the clause, or with a blank one, warns **`TRULIC3019`**, which `trulic.json` can raise to an error or silence; a bare, library-internal extern is exempt. The text is not logic: changing it moves no Logic Hash and re-runs no mutation.
 
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8; **`TRULIC2042`** on a literal UTF-8 cannot encode):
 
