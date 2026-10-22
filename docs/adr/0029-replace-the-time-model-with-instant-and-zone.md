@@ -1,9 +1,18 @@
 ---
 status: accepted
 date: 2026-08-17
+amended: 2026-10-22
 ---
 
 # Replace the time model with `Instant`, a zoneless `DateTime`, and `Zone`
+
+> **Amendment 2026-10-22 (#1246).** The zoneless type this ADR calls `DateTime`
+> is spelled `LocalDateTime` ([ADR-0038](0038-one-spelling-per-built-in.md)).
+> Its meaning, host mapping (`System.DateTime`, `Kind.Unspecified`), literal
+> forms and rules are unchanged. `DateTime` is now a foreign spelling,
+> `TRULIC2159`, whose message names `LocalDateTime` and `Instant`, and
+> `trulic compile fix` renames it. The text below keeps the name it was written
+> with.
 
 Trulic's time types are a rename of the host's time types (#793). The host set
 grew by history. It is not a model of time.

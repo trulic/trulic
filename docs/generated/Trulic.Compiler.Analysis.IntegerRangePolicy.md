@@ -12,22 +12,21 @@
 
 - **`Accepted`**
 - **`Unrepresentable`**
-- **`OutsideOperandRange`**
 - **`DeadBoundary`**
 
 ## Functions
 
-### `pure Judge(outsideHostRange: Boolean, outsideOperandRange: Boolean, deadBoundary: Boolean): RangeJudgment`
+### `pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment`
+
+One range: Integer is the only whole number and runs as a long
+(ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
+representable literal can only make a boundary comparison dead.
 
 **Verified behaviors:**
 
 - **Range outcomes** _[verified]_
-  - `(false, false, false)` == RangeJudgment.Accepted
-  - `(false, false, true)` == RangeJudgment.DeadBoundary
-  - `(false, true, false)` == RangeJudgment.OutsideOperandRange
-  - `(false, true, true)` == RangeJudgment.OutsideOperandRange
-  - `(true, false, false)` == RangeJudgment.Unrepresentable
-  - `(true, false, true)` == RangeJudgment.Unrepresentable
-  - `(true, true, false)` == RangeJudgment.Unrepresentable
-  - `(true, true, true)` == RangeJudgment.Unrepresentable
+  - `(false, false)` == RangeJudgment.Accepted
+  - `(false, true)` == RangeJudgment.DeadBoundary
+  - `(true, false)` == RangeJudgment.Unrepresentable
+  - `(true, true)` == RangeJudgment.Unrepresentable
 

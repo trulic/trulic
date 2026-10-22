@@ -211,7 +211,7 @@ kind does not carry, or one whose argument is a callback, is Unknown.
   - `("Map", "take")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
   - `("Map", "drop")` == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
   - `("Instant", "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-  - `("DateTime", "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+  - `("LocalDateTime", "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
   - `("Time", "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
   - `("Duration", "add")` == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
   - `("Map", "contains")` == ArgumentLookup.Unknown

@@ -18,7 +18,7 @@
 
 The scalar class a literal pattern or a subject type belongs to.
 Opaque is the built-in scalar family with a known lowering and no
-CONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration,
+CONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,
 CalendarDuration, Uuid
 and Bytes. They are open domains a match must still close, and domains no
 literal pattern can ever hit. Unclassified is the decline: outside the closed
@@ -68,11 +68,10 @@ enumerated as a decline.
 
 Each row is READ from what the name lowers to, and specifically from
 CsType, the only table this policy consults because it is the one that
-decides what the emitter writes. Byte is Integral because CsType emits
-`Byte` and a numeric constant pattern against it compiles; Date is
+decides what the emitter writes. Integer is Integral because CsType
+emits `long` and a numeric constant pattern against it compiles; Date is
 Opaque because CsType emits DateOnly, which has no constant-pattern
-spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
-apart and a different class.
+spelling, and so is Bytes (TrulicBytes).
 
 ExternFault is an error record, not a scalar, and
 CalendarShiftFault is a closed error union of rejection kinds.
@@ -89,15 +88,12 @@ through unnoticed.
 - **Scalar classes of type names** _[verified]_
   - `"Boolean"` == ScalarClass.Bool
   - `"Integer"` == ScalarClass.Integral
-  - `"Int64"` == ScalarClass.Integral
-  - `"Int32"` == ScalarClass.Integral
-  - `"Byte"` == ScalarClass.Integral
   - `"Decimal"` == ScalarClass.Fractional
   - `"String"` == ScalarClass.Text
   - `"Date"` == ScalarClass.Opaque
   - `"Time"` == ScalarClass.Opaque
   - `"Instant"` == ScalarClass.Opaque
-  - `"DateTime"` == ScalarClass.Opaque
+  - `"LocalDateTime"` == ScalarClass.Opaque
   - `"Uuid"` == ScalarClass.Opaque
   - `"Bytes"` == ScalarClass.Opaque
   - `"Duration"` == ScalarClass.Opaque
@@ -137,7 +133,7 @@ the decline is total on both axes, so widening the vocabulary can only
 turn declines into answers, never flip an answer. An Integral literal
 over a Fractional subject is Compatible: `match d { 1 => … }` over a
 Decimal is a legal constant pattern. An Opaque subject admits no literal
-at all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no
+at all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.
 

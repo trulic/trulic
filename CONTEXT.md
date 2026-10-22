@@ -90,7 +90,7 @@ _Avoid_: checked exceptions, error contract.
 
 **Defect**:
 A programmer error surfaced at runtime by a **closed, named list** of partial operations: arithmetic overflow, division by zero, out-of-bounds indexing. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions); where defect-freedom cannot be discharged, the claim is **refused**, never silently passed. The list is closed — new operations do not become defects without an ADR.
-An emitted bounded-integer comparison with a literal outside the `Int64` runtime range is `TRULIC2054` before it can reach the host compiler.
+An emitted bounded-integer comparison with a literal outside the 64-bit `Integer` runtime range is `TRULIC2054` before it can reach the host compiler.
 _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level "no").
 
 ### State machines
@@ -311,7 +311,9 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Instant"** — the Trulic type that names one point on the universal timeline. It maps to the host `System.DateTimeOffset` at offset zero. ADR-0022 decides that a host `System.DateTime` is refused for an `Instant` field unless its `Kind` is `Utc`. The capability **Moment** is a frozen instant, never a synonym for the type. Prefer *instant* for the concept when no type is meant.
 
-**"DateTime"** — overloaded between two types, and they are not interchangeable. (a) The Trulic type `DateTime`, a `Date` and a `Time` with no zone. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. The Trulic type maps to the host one with `Kind.Unspecified`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds.
+**"LocalDateTime"** — the Trulic type that names a `Date` and a `Time` with no zone: a label, not a point on the timeline. It maps to the host `System.DateTime` with `Kind.Unspecified`. Say *host `System.DateTime`* for the host type; the bare .NET name is not a Trulic type (see **Foreign spelling**).
+
+**"Foreign spelling"** — a name another language uses for a Trulic built-in, such as `Int32`, `long`, `Guid`, `string` or the bare .NET name of `LocalDateTime`. Each built-in has exactly one spelling ([ADR-0038](docs/adr/0038-one-spelling-per-built-in.md)), so a foreign spelling is never an alias: in a type position it is `TRULIC2159`, whose message names the Trulic type to write. `Integer` is the only whole number; a narrower range is a `check` clause, never a width.
 
 **"Zone"** — the Trulic type that names zone rules. It is a scalar, not a union: nothing closes the zone set, so no `match` is written over a zone. Its rules come from an IANA release `Trulic.Runtime` embeds, never from the operating system, and the release version is recorded in the verification manifest. Prefer *zone* for the concept; say *offset* only for a fixed number of minutes from UTC.
 
@@ -319,7 +321,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"CalendarDuration"** — the Trulic type that names a span of years, months and days. It is not a `Duration`, and the two are never interchangeable: a `Duration` is an exact count of ticks and means the same thing wherever it is added, while a calendar span means something only against a calendar. Say *span* for a calendar span and *window* for an exact one; never *duration* unqualified. **`CalendarShiftFault`** is the error union a shift rejects with, and its one variant is **`NoSuchDayInMonth`** — say *a day the shifted month does not have*, never "invalid date".
 
-ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. #797 landed the conversion up — `local.at(zone)`, its two total alternatives `.atEarlier`/`.atLater`, and `DaylightSavingFault`. #798 landed `CalendarDuration`, its three constructors, and the shift members `.plus` / `.plusClamping` / `.calendarDurationUntil` on both zoneless labels.
+ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless label (spelled `LocalDateTime` since ADR-0038), and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. #797 landed the conversion up — `local.at(zone)`, its two total alternatives `.atEarlier`/`.atLater`, and `DaylightSavingFault`. #798 landed `CalendarDuration`, its three constructors, and the shift members `.plus` / `.plusClamping` / `.calendarDurationUntil` on both zoneless labels.
 
 ## Example dialogue
 
