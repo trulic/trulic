@@ -261,6 +261,43 @@ public partial class ValueSlotTypingE2ETests
             (line, column));
     }
 
+    /// <summary>
+    /// N1 of #1246's review: an element of a <c>Bytes</c> literal is a
+    /// constant, so a parameter, a <c>let</c>, a <c>String</c> or a
+    /// <c>Decimal</c> there is <c>TRULIC2142</c>, which names the range and the
+    /// constructors that build a <c>Bytes</c> from a value, where analysis let
+    /// it through and the host refused it in <c>new byte[] { n }</c> (CS0266,
+    /// CS0029).
+    /// </summary>
+    [Theory]
+    [InlineData("pure F(n: Integer): Bytes\n  verify \"the row\" { (1) == Bytes.FromHex(\"01\") }\n{\n  return [n];\n}\n", "n", 5, 11)]
+    [InlineData("pure F(): Bytes\n  verify \"the row\" { () == Bytes.FromHex(\"0001\") }\n{\n  let b = 1;\n  return [0, b];\n}\n", "b", 6, 14)]
+    [InlineData("pure F(): Bytes\n  verify \"the row\" { () == Bytes.FromHex(\"61\") }\n{\n  return [\"a\"];\n}\n", "\"a\"", 5, 11)]
+    [InlineData("pure F(): Bytes\n  verify \"the row\" { () == Bytes.FromHex(\"01\") }\n{\n  return [1.5];\n}\n", "1.5", 5, 11)]
+    public void ABytesLiteralElementThatIsNoConstant_IsRefusedNamingTheConstructors(
+        string function, string element, int line, int column) =>
+        AssertRefused(
+            "module M\n" + function,
+            DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+            $"`{element}` cannot be an element of the `Bytes` slot required here: an element of a "
+            + "`Bytes` literal is one byte, a constant from 0 to 255. Write a constant in that range, or build "
+            + "the value with `Bytes.FromHex` or `Bytes.FromString`.",
+            (line, column));
+
+    /// <summary>The constant twin: an element that folds to a byte is one,
+    /// whether it is spelled as a literal or as constant arithmetic.</summary>
+    [Fact]
+    public void ABytesLiteralElementThatFoldsToAByte_Runs() =>
+        AssertRowsPass("""
+            module Test.ByteFold
+
+            pure Folded(): Bytes
+              verify "constant arithmetic" { () == Bytes.FromHex("ff0f") }
+            {
+              return [255 + 0, 0x0f * 1];
+            }
+            """);
+
     /// <summary>The in-range twin: the edges of a byte compile and run, and
     /// <c>Bytes.get</c> gives each one back as an <c>Integer</c>.</summary>
     [Fact]

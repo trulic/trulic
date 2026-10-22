@@ -950,7 +950,10 @@ arithmetic operator or a comparison, constant arithmetic past the range,
 it at 64 bits; make the other operand a `Decimal`. A `Decimal` slot holds every
 whole number up to its own range. An element of a `Bytes` literal is one byte:
 `[0x00, 0xff]` at a `Bytes` slot is a byte string, and `[256]` there is
-`TRULIC2142`, which names 0..255.
+`TRULIC2142`, which names 0..255. Each element must be a constant in 0..255,
+a literal or constant arithmetic such as `255 + 0`, so `[n]` over a parameter
+or a `let` is `TRULIC2142` too; build such a value with `Bytes.FromHex` or
+`Bytes.FromString`.
 
 A list the binder types fills only a `List` slot of the same element: a
 `List<Integer>` at a `List<Decimal>` slot, or the reverse, is `TRULIC2115`,

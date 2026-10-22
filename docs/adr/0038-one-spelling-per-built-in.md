@@ -77,7 +77,8 @@ states the range the rule cares about.
 - The width rules leave with the widths. `TRULIC2115` keeps the scalar-kind
   cases and the one narrowing that remains, a `Decimal` at an `Integer` slot.
   `TRULIC2142` refuses a whole-number constant past the 64-bit range, naming
-  `Decimal`, and a `Bytes` literal element outside 0..255. `TRULIC2054` reads
+  `Decimal`, and a `Bytes` literal element that is not a constant in 0..255.
+  `TRULIC2054` reads
   one range. The `Int32` slot rule, the constant-narrowing emit, the per-width
   signed minimum, the width join of the host arithmetic type and the `Byte`
   arithmetic rule are deleted.

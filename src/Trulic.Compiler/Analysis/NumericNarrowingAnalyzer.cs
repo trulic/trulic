@@ -836,10 +836,15 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// A list literal at a <c>Bytes</c> slot is a byte string, and each
-    /// element is one byte (#1246): an element is an <c>Integer</c>
-    /// constant, so it is judged against 0..255, the range a byte holds,
-    /// where the host refused it as a constant <c>byte</c> cannot hold
-    /// (CS0031). The slot is the built-in itself or an alias over it.
+    /// element is one byte (#1246): an element is a whole-number constant, a
+    /// literal (decimal or hexadecimal) or constant arithmetic over literals,
+    /// and it is judged against 0..255, the range a byte holds, where the host
+    /// refused it as a constant <c>byte</c> cannot hold (CS0031). An element
+    /// that is no constant, a parameter, a <c>let</c>, a <c>String</c> or a
+    /// <c>Decimal</c>, is refused too, where the host refused the value it is
+    /// (CS0266, CS0029); the message names the constructors that build a
+    /// <c>Bytes</c> from a value. The slot is the built-in itself or an alias
+    /// over it.
     /// </summary>
     private static void ReportIfByteElementOutsideRange(
         AstNode value, TypeRef requiredType, Context ctx, string? source)
@@ -849,10 +854,25 @@ public static class NumericNarrowingAnalyzer
         var where = source is null ? "here" : $"here by {source}";
         foreach (var element in list.Elements)
         {
-            if (WholeNumberConstants.Fold(element) is not { } folded || folded >= 0 && folded <= 255)
-                continue;
             var spelled = CodeGen.TrulicExpressionFormatter.Format(element);
-            var shown = WholeNumberConstants.IsArithmetic(element) ? $" (its value is {folded})" : string.Empty;
+            if (FoldByte(element) is not { } folded)
+            {
+                // An element that types as nothing is another rule's
+                // (an undefined name), so it is not reported twice.
+                if (TypesAsNothing(element, ctx))
+                    continue;
+                ctx.Diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+                    $"`{spelled}` cannot be an element of the `{requiredType.Format()}` slot required {where}: "
+                    + "an element of a `Bytes` literal is one byte, a constant from 0 to 255. Write a constant "
+                    + "in that range, or build the value with `Bytes.FromHex` or `Bytes.FromString`.",
+                    DiagnosticSeverity.Error,
+                    element.Location));
+                continue;
+            }
+            if (folded >= 0 && folded <= 255)
+                continue;
+            var shown = IsByteArithmetic(element) ? $" (its value is {folded})" : string.Empty;
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
                 $"`{spelled}`{shown} cannot be an element of the `{requiredType.Format()}` slot required {where}: "
@@ -861,6 +881,38 @@ public static class NumericNarrowingAnalyzer
                 element.Location));
         }
     }
+
+    /// <summary>The value of a <c>Bytes</c> literal element, folded exactly:
+    /// a <see cref="WholeNumberConstants"/> constant, where a hexadecimal
+    /// literal is one too, as the host reads <c>0xff</c> in
+    /// <c>new byte[] { 0xff }</c>; null for any other element.</summary>
+    private static System.Numerics.BigInteger? FoldByte(AstNode node) => node switch
+    {
+        ExprStatement statement => FoldByte(statement.Expression),
+        LiteralExpr { Kind: LiteralKind.HexByte, RawValue: var raw }
+            when raw.Length > 2
+                 && System.Numerics.BigInteger.TryParse(
+                     "0" + raw.Substring(2), System.Globalization.NumberStyles.AllowHexSpecifier,
+                     System.Globalization.CultureInfo.InvariantCulture, out var hex)
+            => hex,
+        UnaryExpr { Operator: "-", Operand: var negated } => -FoldByte(negated),
+        BinaryExpr { Operator: "+" or "-" or "*" } binary
+            when FoldByte(binary.Left) is { } left && FoldByte(binary.Right) is { } right
+            => binary.Operator switch
+            {
+                "+" => left + right,
+                "-" => left - right,
+                _ => left * right,
+            },
+        _ => WholeNumberConstants.Fold(node),
+    };
+
+    /// <summary>Whether a <c>Bytes</c> element is constant arithmetic, so the
+    /// message shows the value it folds to.</summary>
+    private static bool IsByteArithmetic(AstNode node) =>
+        FoldByte(node) is not null
+        && (node is ExprStatement statement ? statement.Expression : node)
+            is BinaryExpr or UnaryExpr { Operand: not LiteralExpr };
 
     private static bool IsBytesSlot(TypeRef slot, Context ctx)
     {
