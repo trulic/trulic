@@ -326,7 +326,7 @@ public sealed class MutationGateTests : IDisposable
               }
             }
 
-            """,
+            """.ReplaceLineEndings("\n"),
             File.ReadAllText(BaselinePath));
     }
 
