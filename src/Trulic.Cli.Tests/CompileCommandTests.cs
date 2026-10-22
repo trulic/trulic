@@ -348,7 +348,7 @@ public sealed class CompileCommandTests
             Assert.Contains(
                 $"ERR TRULIC4014: The root '{dir}' holds no .trulic file. Add a module under it, "
                 + $"or check the exclude globs in '{Path.Combine(dir, "trulic.json")}'.",
-                output.Replace("\n", "", StringComparison.Ordinal),
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
             Assert.Contains("Error: no .trulic file under the root; aborting the build.", output, StringComparison.Ordinal);
         });
@@ -455,7 +455,7 @@ public sealed class CompileCommandTests
             Assert.Contains(
                 $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' holds \"verified\", "
                 + "which is not a state. Valid: \"failed\", \"unverified\", \"refused\", \"sampled\".",
-                output.Replace("\n", "", StringComparison.Ordinal),
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
             Assert.Contains("Error: invalid trulic.json; aborting the build.", output, StringComparison.Ordinal);
         });
@@ -472,7 +472,7 @@ public sealed class CompileCommandTests
             Assert.Contains(
                 $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' must be an array of states: "
                 + "\"failed\", \"unverified\", \"refused\", \"sampled\".",
-                output.Replace("\n", "", StringComparison.Ordinal),
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
     }
@@ -547,7 +547,7 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Contains(
                 $"Error: --report junit and trx name the same path '{Path.Combine(dir, "r.xml")}'.",
-                output.Replace("\n", "", StringComparison.Ordinal),
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
     }
@@ -863,7 +863,7 @@ public sealed class CompileCommandTests
             // A long temp path (Windows) wraps at the console width.
             Assert.Contains(
                 $"Docs: 2 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
-                output.Replace("\n", "", StringComparison.Ordinal),
+                output.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal),
                 StringComparison.Ordinal);
         });
     }

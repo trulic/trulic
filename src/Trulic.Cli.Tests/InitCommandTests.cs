@@ -100,7 +100,7 @@ public sealed class InitCommandTests : IDisposable
 
         Assert.Equal(
             "{\n  \"$schema\": \"https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json\"\n}\n",
-            ReadFile("trulic.json"));
+            ReadFile("trulic.json").ReplaceLineEndings("\n"));
     }
 
     [Fact]
