@@ -375,7 +375,7 @@ public extern Sha256(data: Bytes): Bytes
   verify ""empty"" {
     (Bytes.Empty) == Bytes.FromHex(""e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"")
   }
-  conjecture ""deterministic"" forall (d) {
+  verify ""deterministic"" forall (d) {
     (d) == d
   }
 
@@ -385,7 +385,7 @@ public extern Sha512(data: Bytes): Bytes
         Assert.Equal(FunctionKind.Extern, sha256.Kind);
         Assert.Single(sha256.VerifyBlocks);
         Assert.Equal("empty", sha256.VerifyBlocks[0].Name);
-        Assert.Single(sha256.ConjectureBlocks);
+        Assert.Single(sha256.ForallBlocks);
         // A following extern still parses as its own declaration.
         Assert.Contains(module.Declarations.OfType<FunctionDecl>(), f => f.Name == "Sha512");
     }
@@ -445,12 +445,12 @@ public extern Derive(password: String, salt: Bytes): Result<String, HashError>
 extern module Test.Externs impl ""Test.impl.cs""
 
 public extern Sha256(data: Bytes): Bytes
-  proof ""nope"" forall (d) {
+  verify ""nope"" forall (d) {
     (d) == d
   }
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single();
-        Assert.Single(fn.ProofBlocks);
+        Assert.Single(fn.ForallBlocks);
     }
 
     [Fact]

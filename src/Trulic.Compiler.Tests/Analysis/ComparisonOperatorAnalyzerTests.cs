@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Tests for <see cref="ComparisonOperatorAnalyzer"/> (#404, #908): an ordering
 /// operator (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>, <c>&gt;=</c>) in a verify /
-/// proof / conjecture ROW over a type the language leaves unordered.
+/// forall ROW over a type the language leaves unordered.
 /// <para>
 /// The rule raises no code of its own. It lowers the row to the comparison it
 /// states and hands that to the rules that own the operator tables, so the
@@ -167,7 +167,7 @@ public class ComparisonOperatorAnalyzerTests
     }
 
     /// <summary>
-    /// A `proof` row carries the same ordering the rule already refuses in a
+    /// A `verify … forall` row carries the same ordering the rule already refuses in a
     /// `verify` row. The rule read two block kinds and the language reads three,
     /// so the same program was an error written one way and legal written the
     /// other (#908).
@@ -182,7 +182,7 @@ public class ComparisonOperatorAnalyzerTests
             module T
 
             pure Keep(v: {{type}}): {{type}}
-              proof "ordering" forall (v: {{type}}) {
+              verify "ordering" forall (v: {{type}}) {
                 ({{literal}}) >= v
               }
             {
@@ -209,7 +209,7 @@ public class ComparisonOperatorAnalyzerTests
     /// </summary>
     [Theory]
     [InlineData("verify \"ordering\" {\n    (true) >= false\n  }")]
-    [InlineData("conjecture \"ordering\" forall (v: Boolean) {\n    (true) >= v\n  }")]
+    [InlineData("verify \"ordering\" forall (v: Boolean) {\n    (true) >= v\n  }")]
     public void Flags_OrderingOperator_OnAScalarTheLanguageDoesNotOrder(string block)
     {
         var d = Analyze($$"""
@@ -246,7 +246,7 @@ public class ComparisonOperatorAnalyzerTests
             module T
 
             pure Keep(v: {{type}}): {{type}}
-              proof "ordering" forall (v: {{type}}) {
+              verify "ordering" forall (v: {{type}}) {
                 (v) >= v
               }
             {
@@ -333,7 +333,7 @@ public class ComparisonOperatorAnalyzerTests
     }
 
     /// <summary>
-    /// A `proof` sees its function's parameters whether or not the `forall`
+    /// A `verify … forall` claim sees its function's parameters whether or not the `forall`
     /// quantifies them, so a row whose comparand is an unquantified parameter
     /// states the same claim its `where` twin does. The rule kept its own copy
     /// of that scope and seeded only the bindings, so the row went silent
@@ -349,7 +349,7 @@ public class ComparisonOperatorAnalyzerTests
               verify "keeps its input" {
                 ("a", 1) == "a"
               }
-              proof "ordering" forall (v: String) {
+              verify "ordering" forall (v: String) {
                 (v, n) >= n
               }
             {
@@ -359,8 +359,8 @@ public class ComparisonOperatorAnalyzerTests
 
         var row = Diagnose(module);
         var where = Diagnose(module.Replace(
-            "proof \"ordering\" forall (v: String) {\n    (v, n) >= n\n  }",
-            "proof \"ordering\" forall (v: String) where (Keep(v, n) >= n) {\n    (v, n) == v\n  }",
+            "verify \"ordering\" forall (v: String) {\n    (v, n) >= n\n  }",
+            "verify \"ordering\" forall (v: String) where (Keep(v, n) >= n) {\n    (v, n) == v\n  }",
             System.StringComparison.Ordinal));
 
         Assert.Contains(row, d => d.Code == "TRULIC2117" && d.Severity == DiagnosticSeverity.Error);
@@ -418,12 +418,12 @@ public class ComparisonOperatorAnalyzerTests
     }
 
     private static string Row(string type, string expected) =>
-        $"proof \"ordering\" forall (v: {type}, n: Integer) {{\n    (v, n) >= {expected}\n  }}";
+        $"verify \"ordering\" forall (v: {type}, n: Integer) {{\n    (v, n) >= {expected}\n  }}";
 
     // A `where` clause is an ordinary expression, so the subject application has
     // to be written out: `(v, n)` there is a parenthesized expression, not a row.
     private static string Where(string type, string expected) =>
-        $"proof \"ordering\" forall (v: {type}, n: Integer) where (Keep(v, n) >= {expected}) {{\n    (v, n) == v\n  }}";
+        $"verify \"ordering\" forall (v: {type}, n: Integer) where (Keep(v, n) >= {expected}) {{\n    (v, n) == v\n  }}";
 
     private static string Module(string type, string literal, string block) => $$"""
         module T
@@ -471,7 +471,7 @@ public class ComparisonOperatorAnalyzerTests
             {{extra}}
 
             pure Keep(v: {{type}}): {{type}}
-              proof "ordering" forall (v: {{type}}) {
+              verify "ordering" forall (v: {{type}}) {
                 ({{literal}}) >= v
               }
             {

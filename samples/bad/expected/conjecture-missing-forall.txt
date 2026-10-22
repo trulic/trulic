@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected `forall` to quantify the conjecture, found `{`
-  --> conjecture-missing-forall.trulic:4:31
-  |
-4 |   conjecture "missing-forall" {
-  |                               ^ expected `forall` here
-  |
-help: conjecture blocks are universally quantified: `conjecture "..." forall (x: Type) { ... }`

@@ -5,7 +5,7 @@ namespace Trulic.Verification;
 /// <summary>
 /// Whole-module VC claim families (ADR-0003). Attached to every
 /// <see cref="VerificationResult"/> produced by the module-VC generator,
-/// and left <see cref="None"/> on verify / proof / conjecture rows.
+/// and left <see cref="None"/> on verify rows.
 /// </summary>
 public enum ModuleVcClaim
 {
@@ -142,7 +142,7 @@ public enum VerificationFailureReason
     EncoderError,
 
     /// <summary>
-    /// A <c>proof</c> holds over unbounded ℤ but the engine could not establish
+    /// A <c>verify … forall</c> claim holds over unbounded ℤ but the engine could not establish
     /// <em>defect-freedom</em> over the quantified domain (ADR-0009): an integer
     /// <c>+ - *</c> intermediate can overflow its runtime width. Because the
     /// generated code checks and <em>throws</em>, a bare <c>Verified</c> would
@@ -159,7 +159,7 @@ public enum VerificationFailureReason
     /// <para>
     /// Three paths report it. The invariant-preservation generator, when an
     /// arrow's field-assignment set overlaps the check's referenced-field set;
-    /// that use will retire as the SMT discharge path lands. The conjecture
+    /// that use will retire as the SMT discharge path lands. The
     /// sampler, when its interpreter meets a construct it has no case for. And
     /// the sampler again when it reaches no verdict at all — a binding no
     /// generator covers yet (#279), or a run where no sample reached the
@@ -171,21 +171,21 @@ public enum VerificationFailureReason
     DischargeDeferred,
 
     /// <summary>
-    /// A <c>proof</c> transitively reaches an <c>extern</c> declaration, whose
-    /// C# body the SMT encoder cannot see through. The proof can never be
+    /// A <c>verify … forall</c> claim transitively reaches an <c>extern</c> declaration, whose
+    /// C# body the SMT encoder cannot see through. The claim can never be
     /// discharged symbolically, so the outcome is <c>Unverified</c> carrying
     /// this reason and TRULIC3013 — distinct, at the report layer, from a
     /// <c>RefusedOperator</c> (a widenable "can't-yet"), without reopening the
     /// locked four-state model. Executable obligations on the extern boundary
-    /// are expressed as <c>verify</c> / <c>conjecture</c>, which run against
+    /// are expressed as <c>verify</c> rows without <c>forall</c>, which run against
     /// the bundled impl.
     /// </summary>
     ExternTaint,
 
     /// <summary>
     /// The claim reaches a body the tier cannot read, and the callee is not an
-    /// <c>extern</c>. For a <c>proof</c> that is a call into an imported pure
-    /// helper this tier does not yet inline (#66); for a <c>conjecture</c> it is
+    /// <c>extern</c>. For Z3 that is a call into an imported pure
+    /// helper this tier does not yet inline (#66); for the sampler it is
     /// a target that declares no body for the interpreter to run. Nothing here
     /// is permanent: a readable body closes it. The outcome is <c>Refused</c>
     /// carrying this reason.

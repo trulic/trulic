@@ -77,10 +77,10 @@ public class AuditVerdictPinTests : IDisposable
 
             pure Inc(n: Integer): Integer
               verify "v" { (1) == 2 }
-              proof "false for every n <= 0" forall (n) where n > -1000 && n < 1000 {
+              verify "false for every n <= 0" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Guarded(n) } else { 42 }
               }
-              conjecture "false for every n <= 0 sampled" forall (n) where n > -1000 && n < 1000 {
+              verify "false for every n <= 0 sampled" forall (n) where n > -1000 && n < 1000 {
                 (n) == if (n > 0) { Guarded(n) } else { 42 }
               }
             {
@@ -91,8 +91,8 @@ public class AuditVerdictPinTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Inc_", StringComparison.Ordinal));
-        var conjecture = Assert.Single(run.Results, r => r.EntryName.StartsWith("conjecture_Inc_", StringComparison.Ordinal));
+        var proof = Assert.Single(run.Results, r => r.EntryName == "forall_Inc_false_for_every_n____0");
+        var conjecture = SamplerTier.Answer(run, "forall_Inc_false_for_every_n____0_sampled");
 
         Assert.Equal(VerificationState.Failed, proof.State);
         Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
@@ -251,7 +251,7 @@ public class AuditVerdictPinTests : IDisposable
     /// under this pin without touching the sampler — the assertion therefore
     /// names the defect rather than a case index or a witness value.</para>
     ///
-    /// <para>This is one half of the tier agreement #910 asks for. The proof
+    /// <para>This is one half of the tier agreement #910 asks for. The Z3
     /// twin below states the other half, over the same body.</para>
     /// </summary>
     [Fact]
@@ -262,7 +262,7 @@ public class AuditVerdictPinTests : IDisposable
 
             pure Pow(a: Decimal): Decimal
               verify "v" { (1.0) == 1.0 }
-              conjecture "nonneg" forall (a) where a >= 0.0 {
+              verify "nonneg" forall (a) where a >= 0.0 {
                 (a) >= 0.0
               }
             {
@@ -272,8 +272,7 @@ public class AuditVerdictPinTests : IDisposable
 
         var run = VerifyRunner.Run(_tempDir);
 
-        var conjecture = Assert.Single(
-            run.Results, r => r.EntryName.StartsWith("conjecture_Pow_", StringComparison.Ordinal));
+        var conjecture = SamplerTier.Answer(run, "forall_Pow_nonneg");
         Assert.Equal(VerificationState.Failed, conjecture.State);
         Assert.Contains("arithmetic overflow", conjecture.Message, StringComparison.Ordinal);
         Assert.Contains("Decimal range", conjecture.Message, StringComparison.Ordinal);
@@ -288,14 +287,15 @@ public class AuditVerdictPinTests : IDisposable
     ///
     /// <para>The encoder states the <c>Decimal</c> value bound for a
     /// <c>Real</c> <c>+</c>, <c>-</c> and <c>*</c> (#910), and the bound is not
-    /// provable here — <c>a</c> ranges over the whole type — so the claim is
-    /// <c>Refused</c> with the bound-the-input hint ADR-0009 prescribes. It is
-    /// Refused rather than Failed because the proof tier answers a question the
-    /// sampler does not: it reports what it cannot establish, and the SAT model
-    /// behind that is a witness for the DEFECT, never for the claim.</para>
+    /// provable here — <c>a</c> ranges over the whole type — so Z3 refuses with
+    /// the bound-the-input hint ADR-0009 prescribes. Z3 reports what it cannot
+    /// establish, and the SAT model behind that is a witness for the DEFECT,
+    /// never for the claim. The refusal hands the claim to the sampler (#922),
+    /// which reaches the overflow itself, so the row is <c>Failed</c> with the
+    /// defect named and Z3's refusal is read off Z3 directly.</para>
     ///
-    /// <para>The proof twin holds its OWN module rather than a second block
-    /// beside the conjecture, so each verdict is read on its own row.</para>
+    /// <para>The Z3 twin holds its OWN module rather than a second block
+    /// beside the sampler's, so each verdict is read on its own row.</para>
     ///
     /// <para>The retirement is a VERDICT, so the verdict is what is asserted
     /// exactly. Phases 2 and 3 add diagnostics to fixtures shaped like this
@@ -303,14 +303,14 @@ public class AuditVerdictPinTests : IDisposable
     /// asserted no wider than the refusal code this change raises.</para>
     /// </summary>
     [Fact]
-    public void ProofOverDecimal_ThatOverflowsAtRunTime_IsRefused_ForTheUnprovenDecimalBound()
+    public void Z3OverDecimal_ThatOverflowsAtRunTime_RefusesForTheUnprovenDecimalBound_AndTheSamplerFails()
     {
         WriteSource("overflow-proof.trulic", $$"""
             module Audit.DecimalOverflowProof
 
             pure Pow(a: Decimal): Decimal
               verify "v" { (1.0) == 1.0 }
-              proof "nonneg" forall (a) where a >= 0.0 {
+              verify "nonneg" forall (a) where a >= 0.0 {
                 (a) >= 0.0
               }
             {
@@ -321,10 +321,19 @@ public class AuditVerdictPinTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        var proof = Assert.Single(run.Results, r => r.EntryName.StartsWith("proof_Pow_", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Refused, proof.State);
-        Assert.Contains("Decimal range", proof.Message, StringComparison.Ordinal);
-        Assert.Contains("where", proof.Message, StringComparison.Ordinal);
+        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pow_nonneg");
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.NotNull(claim.SampledCases);
+        Assert.Contains("arithmetic overflow", claim.Message, StringComparison.Ordinal);
+
+        // Z3's own half: it refuses, naming the unproven bound and the remedy.
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            File.ReadAllText(Path.Combine(_tempDir, "overflow-proof.trulic")));
+        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
+        Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
+        Assert.Contains("Decimal range", z3.Detail, StringComparison.Ordinal);
+        Assert.Contains("where", z3.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>

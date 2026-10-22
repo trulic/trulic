@@ -66,6 +66,7 @@ remediation guidance below is where it is named.
 | Class | Parse sites | Analysis | Risk | Note |
 |---|---|---|---|---|
 | `CallInliningTests` | 1 | named | low | Every case but one runs `VerifyRunner` and asserts the fixture is analysis-clean first, the soundness lever among them; the one parse feeds the single question no analysis-clean module can ask, a recursive callee, which TRULIC2038 refuses before the encoder sees it, and the test names that where it is used |
+| `AuditVerdictPinTests` | 1 | named | low | Every case runs `VerifyRunner` and asserts the fixture has no error diagnostic first; the one parse re-reads that same fixture to ask Z3 directly, because the pipeline samples the claim Z3 refuses (#922) and Z3's own refusal is the half being pinned |
 | `MatchEncodingTests` | 1 | named | low | Every pipeline case runs `VerifyRunner` and asserts the fixture is analysis-clean first; the one parse feeds the soundness pin, which reads the encoder's own axioms rather than an outcome |
 | `ModuleVcGeneratorTests` | 8 | none | high | The proven case (#608); the pipeline complement exists (`MatchExhaustivenessPipelineTests`) but the unit corpus still feeds raw ASTs |
 | `ModuleVcParallelTests` | 1 | named | high | Gates its fixture with `SemanticAnalyzer`, then asserts degree 4 matches degree 1 on VC results and diagnostics |
@@ -75,13 +76,13 @@ remediation guidance below is where it is named.
 | `RejectionWitnessIndexTests` | 5 | none | high | Same exposure as the row above, over the witness index |
 | `ListSequenceSortTests` | 1 | none | high | Asserts `Verified` against `Refused` per encoder member (#729, ADR-0028) on ungated fixtures — the outcome pair production computes from analyzed modules |
 | `IntrinsicProofRefusalTests` | 1 | named | high | Gates its seven-intrinsic fixture with `SemanticAnalyzer` before asserting the exact `Refused` outcomes |
-| `ClaimScopeTierAgreementTests` | 2 | none | medium | Runs each discharge tier and asserts which names resolved, on fixtures no gate admits |
+| `ClaimScopeTierAgreementTests` | 3 | none | medium | Runs each discharge tier and asserts which names resolved, on fixtures no gate admits |
 | `ModuleVcEnumerationConsistencyTests` | 6 | none | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | none | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 5 | named | medium | Check clauses are code roots the analyzer touches; the #979 fixtures go through `DischargeAnalysed`, which runs `SemanticAnalyzer` and asserts the fixture is error-free, while the older #499 fixtures still parse alone |
 | `GuardClauseProofPipelineTests` | 2 | named | high | Gates both source fixtures with `SemanticAnalyzer`, then uses `VerifyRunner` over files and asserts exact proof states and failure reasons |
 | `FieldAliasCheckAssumptionTests` | 2 | none | medium | Alias checks reached through a field projection (#946) are the same code roots, over fixtures no gate admits |
-| `CrossModuleAliasDischargeTests` | 1 | none | medium | Cross-module resolution is analysis work |
+| `CrossModuleAliasDischargeTests` | 2 | none | medium | Cross-module resolution is analysis work |
 | `ExternTaintDischargeTests` | 1 | none | medium | Same, over extern taint |
 | `MutationRunnerTests` | 1 | none | medium | Asserts distinguishability outcomes and the analysis-rejection gate's counter over baselines built from an ungated fixture |
 | `MutationProofAndEquivalenceTests` | 4 | named | medium | Baseline fixtures run through `MutationBaseline.Run`, and the internal-error fixture is analysis-clean; the direct extern-taint fixture isolates a component state the gate prevents because an extern caller must reject `ExternFault` while the prover fragment excludes rejecting functions |

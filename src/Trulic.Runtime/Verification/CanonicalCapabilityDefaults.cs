@@ -6,7 +6,7 @@ namespace Trulic.Runtime.Verification;
 /// Canonical capability values the verification runtime freezes per verify row
 /// (ADR-0002 "Capability defaults — centralized"): <c>ctx.Now</c> /
 /// <c>ctx.CauseId</c> resolve to these when a row does not supply them, and the
-/// conjecture sampler seeds from <see cref="Seed"/>. They live in
+/// sampler seeds from <see cref="Seed"/>. They live in
 /// <c>Trulic.Runtime</c> (netstandard2.0, Roslyn-free) so the single source of
 /// truth reaches the verification runtime without dragging the compiler
 /// (ADR-0023); <c>Trulic.Verification.CapabilityDefaults</c> forwards to them.

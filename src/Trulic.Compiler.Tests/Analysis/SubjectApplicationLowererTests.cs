@@ -128,7 +128,7 @@ public class SubjectApplicationLowererTests
             }
 
             pure Sum(a: Integer, b: Integer): Integer
-              proof "commutes" forall (a, b) {
+              verify "commutes" forall (a, b) {
                 it(a, b) == it(b, a)
               }
             {
@@ -139,11 +139,11 @@ public class SubjectApplicationLowererTests
         var lowered = SubjectApplicationLowerer.LowerModuleForProperties(module);
 
         var sum = lowered.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Sum");
-        Assert.All(sum.ProofBlocks.SelectMany(p => p.Assertions),
+        Assert.All(sum.ForallBlocks.SelectMany(p => p.Assertions),
             a => Assert.False(SubjectApplicationLowerer.ContainsIt(a)));
 
         // The block-less function is returned unchanged (early-out branch).
         var noBlocks = lowered.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "NoBlocks");
-        Assert.Empty(noBlocks.ProofBlocks);
+        Assert.Empty(noBlocks.ForallBlocks);
     }
 }

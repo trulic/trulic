@@ -14,5 +14,6 @@ if (args.Length > 0 && args[0] == "--smoke")
     return await BenchmarkSmoke.RunAsync().ConfigureAwait(false);
 }
 
+
 BenchmarkSwitcher.FromAssembly(typeof(LexerBenchmarks).Assembly).Run(args);
 return 0;

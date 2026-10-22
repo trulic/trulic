@@ -445,8 +445,7 @@ ModuleDecl @1:1-199:3
       Doc: DocComment @124:1-124:54
         Text: "Returns whether an order can still be cancelled."
       Fulfills: ["SPEC-CANCEL-001"]
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [12] UnionDecl @139:1-141:2
@@ -543,8 +542,7 @@ ModuleDecl @1:1-199:3
       Doc: DocComment @143:1-146:40
         Text: "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block."
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: []
       IsPublic: true
     [14] UnionDecl @165:1-168:2
@@ -631,8 +629,7 @@ ModuleDecl @1:1-199:3
       Doc: DocComment @170:1-170:75
         Text: "Strips personal data; the return contract proves the output is clean."
       Fulfills: []
-      ProofBlocks: []
-      ConjectureBlocks: []
+      ForallBlocks: []
       ReturnTags: [1]
         [0] TagApplication @171:42-171:49
           Name: "Public"

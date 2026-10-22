@@ -9,38 +9,56 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// End-to-end coverage for the verification status <c>trulic compile</c>
-/// renders into its docs (#407): a refused proof is warning-level (exit 0), so
-/// without status threading it would render identically to a verified claim.
-/// The build runs every claim and annotates each outcome in both the Markdown
-/// and JSON artifacts, so a refused, unverified or skipped claim is never
-/// presented as established behavior.
+/// renders into its docs (#407): a refused forall claim is warning-level
+/// (exit 0), so without status threading it would render identically to a
+/// verified claim. The build runs every claim and annotates each outcome in
+/// both the Markdown and JSON artifacts, so a refused, unverified or skipped
+/// claim is never presented as established behavior.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class DocsVerificationStatusTests
 {
-    // `/ 2.0` over Decimal is not statically exact, so the proof is refused
-    // (TRULIC3006) while the verify row passes.
-    private const string RefusedProofModule = """
+    // `rounded` over Decimal is outside Z3's exact fragment, so Z3 refuses
+    // the claim (TRULIC3006); the raw `String` binding has no generator, so
+    // the sampler refuses it too (TRULIC3008), while the verify row passes.
+    private const string RefusedForallModule = """
         module Test.Docs.Refused
 
-        pure Half(n: Decimal): Decimal
+        pure Half(n: Decimal, note: String): Decimal
           verify "concrete case" {
-            (10.0) == 5.00
+            (10.0, "a") == 5.00
           }
-          proof "halving is exact" forall (n) {
-            (n) == n / 2.0
+          verify "halving rounds" forall (n, note) {
+            (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
         """;
 
-    private const string VacuousProofModule = """
+    // `/ 2.0` over Decimal is outside Z3's exact fragment, so Z3 refuses the
+    // claim and the sampler answers it: the badge is `sampled(N)`.
+    private const string SampledForallModule = """
+        module Test.Docs.Sampled
+
+        pure Half(n: Decimal): Decimal
+          verify "concrete case" {
+            (10.0) == 5.0
+          }
+          verify "halves" forall (n) {
+            (n) == n / 2.0
+          }
+        {
+          return n / 2.0;
+        }
+        """;
+
+    private const string VacuousForallModule = """
         module Test.Docs.Vacuous
 
         pure Identity(n: Integer): Integer
           verify "identity" { (1) == 1 }
-          proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+          verify "contradictory domain" forall (n) where n > 0 && n < 0 {
             (n) == n
           }
         {
@@ -52,7 +70,7 @@ public sealed class DocsVerificationStatusTests
     {
         var input = Path.Combine(Path.GetTempPath(), "trulic-docs-" + Guid.NewGuid().ToString("N"));
         CliCommandHarness.MakeRoot(input);
-        File.WriteAllText(Path.Combine(input, "Module.trulic"), RefusedProofModule);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), RefusedForallModule);
         return (input, Path.Combine(input, "docs", "generated"));
     }
 
@@ -60,9 +78,9 @@ public sealed class DocsVerificationStatusTests
         CliCommandHarness.RunIn<CompileCommand>(input, "compile");
 
     [Fact]
-    public void ByDefault_RefusedProof_IsMarkedRefused_InMarkdownAndJson()
+    public void ByDefault_RefusedForall_IsMarkedRefused_InMarkdownAndJson()
     {
-        // The build runs every claim, and the refused proof is annotated in
+        // The build runs every claim, and the refused claim is annotated in
         // both artifacts.
         var (input, output) = Workspace();
         var (exit, _) = Compile(input);
@@ -73,16 +91,37 @@ public sealed class DocsVerificationStatusTests
 
         var json = File.ReadAllText(Path.Combine(output, "docs.json"));
         using var doc = JsonDocument.Parse(json);
-        var proof = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("proofs")[0];
-        Assert.Equal("refused", proof.GetProperty("status").GetString());
+        var claim = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.Equal("refused", claim.GetProperty("status").GetString());
     }
 
     [Fact]
-    public void OptedInVacuousProof_RendersEvidence_InMarkdownAndJson()
+    public void ByDefault_SampledForall_IsMarkedSampled_InMarkdownAndJson()
     {
         var (input, output) = Workspace();
-        File.WriteAllText(Path.Combine(input, "Module.trulic"), VacuousProofModule);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), SampledForallModule);
+
+        var (exit, _) = Compile(input);
+        Assert.Equal(0, exit);
+
+        var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Sampled.md"));
+        Assert.Matches(@"_\[sampled\(\d+\)\]_", md);
+        Assert.DoesNotContain("_[proven]_", md);
+
+        var json = File.ReadAllText(Path.Combine(output, "docs.json"));
+        using var doc = JsonDocument.Parse(json);
+        var claim = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.Equal("sampled", claim.GetProperty("status").GetString());
+        Assert.True(claim.GetProperty("sampleCount").GetInt32() > 0);
+    }
+
+    [Fact]
+    public void OptedInVacuousForall_RendersEvidence_InMarkdownAndJson()
+    {
+        var (input, output) = Workspace();
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), VacuousForallModule);
         File.WriteAllText(Path.Combine(input, "trulic.json"),
             """{ "verify": { "collectProofEvidence": true } }""");
 
@@ -95,9 +134,9 @@ public sealed class DocsVerificationStatusTests
 
         var json = File.ReadAllText(Path.Combine(output, "docs.json"));
         using var doc = JsonDocument.Parse(json);
-        var proof = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("proofs")[0];
-        Assert.Contains("vacuously verified", proof.GetProperty("assumptionEvidence").GetString());
+        var claim = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.Contains("vacuously verified", claim.GetProperty("assumptionEvidence").GetString());
         Assert.NotEmpty(Directory.GetFiles(
             Path.Combine(input, ".trulic", "proof-cache"), "*.json"));
 
@@ -113,9 +152,9 @@ public sealed class DocsVerificationStatusTests
         Assert.DoesNotContain("Assumption evidence:",
             File.ReadAllText(Path.Combine(output, "Test.Docs.Vacuous.md")));
         using var defaultDoc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
-        var defaultProof = defaultDoc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("proofs")[0];
-        Assert.False(defaultProof.TryGetProperty("assumptionEvidence", out _));
+        var defaultClaim = defaultDoc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.False(defaultClaim.TryGetProperty("assumptionEvidence", out _));
     }
 
     [Fact]
@@ -136,13 +175,13 @@ public sealed class DocsVerificationStatusTests
 
         var json = File.ReadAllText(Path.Combine(output, "docs.json"));
         using var doc = JsonDocument.Parse(json);
-        var proof = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("proofs")[0];
-        Assert.False(proof.TryGetProperty("status", out _));
+        var claim = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.False(claim.TryGetProperty("status", out _));
     }
 
-    // Q48: the example row fails, so the proof over the same function is not
-    // run; it renders as skipped, not as refused or failed.
+    // Q48: the example row fails, so the forall claim over the same function
+    // is not run; it renders as skipped, not as refused or failed.
     private const string FailedRowModule = """
         module Test.Docs.Skipped
 
@@ -150,7 +189,7 @@ public sealed class DocsVerificationStatusTests
           verify "wrong expectation" {
             (3) == 7
           }
-          proof "doubling is even" forall (n) where n >= 0 && n <= 1000 {
+          verify "doubling is even" forall (n) where n >= 0 && n <= 1000 {
             (n) == n + n
           }
         {
@@ -159,7 +198,7 @@ public sealed class DocsVerificationStatusTests
         """;
 
     [Fact]
-    public void AFailedRow_SkipsTheProof_AndTheDocsSaySo()
+    public void AFailedRow_SkipsTheForallClaim_AndTheDocsSaySo()
     {
         var (input, output) = Workspace();
         File.WriteAllText(Path.Combine(input, "Module.trulic"), FailedRowModule);
@@ -178,15 +217,15 @@ public sealed class DocsVerificationStatusTests
         Assert.Contains("_[skipped: rows failed]_", md, StringComparison.Ordinal);
 
         using var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
-        var proof = doc.RootElement.GetProperty("modules")[0]
-            .GetProperty("functions")[0].GetProperty("proofs")[0];
-        Assert.Equal("skipped", proof.GetProperty("status").GetString());
+        var claim = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("functions")[0].GetProperty("forallClaims")[0];
+        Assert.Equal("skipped", claim.GetProperty("status").GetString());
     }
 
     [Fact]
-    public void APassingRow_RunsTheProof()
+    public void APassingRow_RunsTheForallClaim()
     {
-        // The silence twin: the same proof under a passing row is discharged.
+        // The silence twin: the same claim under a passing row is discharged.
         var (input, output) = Workspace();
         File.WriteAllText(
             Path.Combine(input, "Module.trulic"),
@@ -198,6 +237,6 @@ public sealed class DocsVerificationStatusTests
         Assert.DoesNotContain("SKIP", text, StringComparison.Ordinal);
         var md = File.ReadAllText(Path.Combine(output, "Test.Docs.Skipped.md"));
         Assert.DoesNotContain("skipped", md, StringComparison.Ordinal);
-        Assert.Contains("_[verified]_", md, StringComparison.Ordinal);
+        Assert.Contains("_[proven]_", md, StringComparison.Ordinal);
     }
 }

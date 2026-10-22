@@ -25,11 +25,11 @@ public class EntryDescriptorTests
     {
         var a = new EntryDescriptor(
             "f", "f.trulic", 1, 1, "M.f",
-            EntryKind.Proof, VcTier.Fast, 0x1234UL,
+            EntryKind.Forall, VcTier.Fast, 0x1234UL,
             ModuleVcClaim.RejectionCompleteness);
         var b = new EntryDescriptor(
             "f", "f.trulic", 1, 1, "M.f",
-            EntryKind.Proof, VcTier.Fast, 0x1234UL,
+            EntryKind.Forall, VcTier.Fast, 0x1234UL,
             ModuleVcClaim.RejectionCompleteness);
 
         Assert.Equal(a, b);
@@ -52,7 +52,7 @@ public class EntryDescriptorTests
     {
         var a = new EntryDescriptor(
             "f", "f.trulic", 1, 1, "M.f",
-            EntryKind.Proof, VcTier.Fast, 0x1UL);
+            EntryKind.Forall, VcTier.Fast, 0x1UL);
         var b = a with { Tier = VcTier.Background };
 
         Assert.NotEqual(a, b);

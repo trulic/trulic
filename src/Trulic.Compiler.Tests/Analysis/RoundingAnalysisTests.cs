@@ -41,9 +41,9 @@ public class RoundingAnalysisTests
     [InlineData("q rounded Floor to 0", "q: Quantity", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
     [InlineData("b rounded HalfUp to 2", "b: Byte", "`rounded HalfUp to 2` over a `Byte` changes nothing: a whole number has no fraction to round")]
     [InlineData("(a + b) rounded Floor to 0", "a: Integer, b: Integer", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
-    // A rounded whole number is a whole number, whatever its operand's name.
-    [InlineData("(n rounded HalfUp by 10) rounded HalfUp to 2", "n: Integer", "`rounded HalfUp to 2` over a whole number changes nothing: a whole number has no fraction to round")]
-    [InlineData("(d rounded Floor to 0) rounded HalfUp by 0.5", "d: Decimal", "`rounded HalfUp by 0.5` over a whole number changes nothing: every whole number is already a multiple of 0.5")]
+    // A rounded whole number is an `Integer`, whatever its operand's type.
+    [InlineData("(n rounded HalfUp by 10) rounded HalfUp to 2", "n: Integer", "`rounded HalfUp to 2` over an `Integer` changes nothing: a whole number has no fraction to round")]
+    [InlineData("(d rounded Floor to 0) rounded HalfUp by 0.5", "d: Decimal", "`rounded HalfUp by 0.5` over an `Integer` changes nothing: every whole number is already a multiple of 0.5")]
     public void ARoundingThatChangesNothing_OverAWholeNumber_IsRefused(string body, string parameters, string message)
     {
         var error = Assert.Single(Errors(body, parameters, "Decimal"));
@@ -249,6 +249,72 @@ public class RoundingAnalysisTests
     {
         var error = Assert.Single(LetErrors("n / 2", "m == n", "n: Integer", "Boolean"));
         Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, error.Code);
+    }
+
+    /// <summary>
+    /// A number compared with a rounded value or a quotient is compared as a
+    /// number, as it was before the binder typed both terms where they stand
+    /// (#749). The host compares a <c>long</c> or a <c>decimal</c> with any
+    /// number.
+    /// </summary>
+    [Theory]
+    [InlineData("d == x rounded HalfUp to 0", "d: Decimal, x: Decimal")]
+    [InlineData("k == n / 2 rounded Floor to 0", "k: Int32, n: Integer")]
+    [InlineData("n == n / 2", "n: Integer")]
+    [InlineData("d != n rounded HalfUp by 10", "d: Decimal, n: Integer")]
+    [InlineData("n + (d rounded HalfUp to 2) == n", "n: Integer, d: Decimal")]
+    public void ANumber_ComparedWithARoundedValueOrAQuotient_IsAccepted(string body, string parameters)
+    {
+        Assert.Empty(Errors(body, parameters, "Boolean"));
+    }
+
+    /// <summary>A value that is no number, and a list or an option built from
+    /// a rounded value, compare by their types.</summary>
+    [Theory]
+    [InlineData("s == d rounded HalfUp to 0", "s: String, d: Decimal")]
+    [InlineData("xs == [d rounded HalfUp to 0]", "xs: List<Decimal>, d: Decimal")]
+    [InlineData("o == Some(n rounded HalfUp by 10)", "o: Option<Decimal>, n: Integer")]
+    public void AComparisonThatIsNotOfTwoNumbers_ComparesTypes(string body, string parameters)
+    {
+        var error = Assert.Single(Errors(body, parameters, "Boolean"));
+        Assert.Equal(DiagnosticCodes.MismatchedScalarEquality, error.Code);
+    }
+
+    /// <summary>
+    /// A list, an option, a callback result and an accumulator built from a
+    /// rounded value or a quotient take their type from it (#749).
+    /// </summary>
+    [Theory]
+    [InlineData("[d rounded HalfUp to 0]", "List<Integer>")]
+    [InlineData("Some(d rounded HalfUp to 2)", "Option<Decimal>")]
+    [InlineData("[1].map(z => n / 4)", "List<Decimal>")]
+    [InlineData("[d rounded HalfUp to 0].map(x => x rounded HalfUp by 10)", "List<Integer>")]
+    [InlineData("[d rounded HalfUp to 0].head", "Option<Integer>")]
+    public void AValueBuiltFromARoundedValueOrAQuotient_HasItsType(string body, string returnType)
+    {
+        Assert.Empty(Errors(body, "d: Decimal, n: Integer", returnType));
+    }
+
+    [Theory]
+    [InlineData("[d rounded HalfUp to 0].sum(x => x)", "Int32", "Integer")]
+    [InlineData("[1].fold(0, acc => z => acc + n / 4)", "Integer", "Decimal")]
+    public void AValueBuiltFromARoundedValueOrAQuotient_AtANarrowerSlot_IsRefused(
+        string body, string returnType, string declared)
+    {
+        var error = Assert.Single(Errors(body, "d: Decimal, n: Integer", returnType));
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+        Assert.Contains($"`{declared}` cannot fill the `{returnType}` slot", error.Message);
+    }
+
+    /// <summary>A quotient at an integer slot is a <c>Decimal</c> to the slot
+    /// rule too; the division rule alone reports it, with its remedy.</summary>
+    [Theory]
+    [InlineData("n / 4")]
+    [InlineData("n + d / 2")]
+    public void AQuotient_AtAnIntegerSlot_IsRefusedOnce(string body)
+    {
+        var error = Assert.Single(Errors(body, "d: Decimal, n: Integer", "Integer"));
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, error.Code);
     }
 
     /// <summary>The emitter has no cast to a <c>Byte</c>, so a whole result

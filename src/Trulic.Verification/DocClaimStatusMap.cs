@@ -15,13 +15,15 @@ namespace Trulic.Verification;
 /// doc-freshness tests share one implementation rather than each re-deriving
 /// the claim-to-row matching.
 ///
-/// <para>Proof and conjecture rows carry the block's own location, so they key
-/// directly; verify rows are per-assertion, so a verify block's badge is the
+/// <para>Forall rows carry the block's own location, so they key
+/// directly, and their badge is <c>proven</c> when Z3 proved the claim and
+/// <c>sampled(N)</c> when Z3 refused and the sampler held over N cases
+/// (#922); verify rows are per-assertion, so a verify block's badge is the
 /// worst outcome across its assertions
 /// (<c>failed &gt; unverified &gt; refused &gt; verified</c>). Keys are computed
 /// with the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
 /// Module-VC rows (<see cref="ModuleVcClaim"/> other than <c>None</c>) are not
-/// verify/proof/conjecture claims and are excluded.</para>
+/// function, alias, transition or projection claims and are excluded.</para>
 ///
 /// <para><see cref="Build"/> keys every claim owner the verification driver
 /// files rows for, which since #787 includes the shape / entity / projection
@@ -44,10 +46,7 @@ public static class DocClaimStatusMap
 
         foreach (var claim in skipped ?? [])
         {
-            var kind = claim.Kind == Trulic.Runtime.Verification.ClaimKind.Proof
-                ? DocVerificationStatus.Proof
-                : DocVerificationStatus.Conjecture;
-            map[DocVerificationStatus.KeyFor(claim.TargetFunction, kind, claim.Line, claim.Column)] =
+            map[DocVerificationStatus.KeyFor(claim.TargetFunction, DocVerificationStatus.Forall, claim.Line, claim.Column)] =
                 DocVerificationStatus.Skipped;
         }
 
@@ -55,16 +54,18 @@ public static class DocClaimStatusMap
         {
             if (claim.State is not { } state) continue;
             map[DocVerificationStatus.KeyFor(claim.Target, claim.Kind, claim.Line, claim.Column)] =
-                StatusString(state);
+                claim.Kind == DocVerificationStatus.Forall
+                    ? ForallStatusString(state, claim.SampledCases)
+                    : StatusString(state);
         }
 
         foreach (var result in results.Where(r =>
-                     IsKind(r, DocVerificationStatus.Proof)
+                     IsKind(r, DocVerificationStatus.Forall)
                      && ProofEvidenceFormatter.HasReportableEvidence(r.ProofEvidence)))
         {
             map[DocVerificationStatus.EvidenceKeyFor(
                 result.TargetFunction,
-                DocVerificationStatus.Proof,
+                DocVerificationStatus.Forall,
                 result.Line,
                 result.Column)] = result.Message ?? "unsat-core assumption evidence is available";
         }
@@ -135,7 +136,7 @@ public static class DocClaimStatusMap
     }
 
     /// <summary>
-    /// One entry per <c>verify</c> / <c>proof</c> / <c>conjecture</c> block
+    /// One entry per <c>verify</c> block, with or without <c>forall</c>,
     /// the module DECLARES, carrying that block's folded outcome, or
     /// <c>null</c> when no result row matched it. Both maps above read this,
     /// so the claim-to-row matching has exactly one implementation.
@@ -203,13 +204,18 @@ public static class DocClaimStatusMap
         var target = module.Name + "." + f.Name;
         var rows = byTarget[target].ToList();
 
-        foreach (var p in f.ProofBlocks)
-            yield return new Claim(module.Name, target, DocVerificationStatus.Proof, p.Location.Line, p.Location.Column,
-                Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Proof) && At(r, p.Location))));
-
-        foreach (var c in f.ConjectureBlocks)
-            yield return new Claim(module.Name, target, DocVerificationStatus.Conjecture, c.Location.Line, c.Location.Column,
-                Fold(rows.Where(r => IsKind(r, DocVerificationStatus.Conjecture) && At(r, c.Location))));
+        foreach (var b in f.ForallBlocks)
+        {
+            var matches = rows.Where(r => IsKind(r, DocVerificationStatus.Forall) && At(r, b.Location)).ToList();
+            var state = Fold(matches);
+            // A forall block files one row. Its sample count is the badge's N
+            // only when that row is the sampler's Verified answer.
+            var sampled = state == VerificationState.Verified
+                ? matches.Select(r => r.SampledCases).FirstOrDefault(n => n is not null)
+                : null;
+            yield return new Claim(module.Name, target, DocVerificationStatus.Forall, b.Location.Line, b.Location.Column,
+                state, sampled);
+        }
 
         foreach (var claim in VerifyClaimsFrom(module, rows, target, f.VerifyBlocks))
             yield return claim;
@@ -239,13 +245,13 @@ public static class DocClaimStatusMap
     }
 
     private readonly record struct Claim(
-        string Module, string Target, string Kind, int Line, int Column, VerificationState? State);
+        string Module, string Target, string Kind, int Line, int Column, VerificationState? State,
+        int? SampledCases = null);
 
     private static bool IsKind(VerificationResult r, string kind)
     {
         var name = r.EntryName;
-        if (name.StartsWith("proof_", StringComparison.Ordinal)) return kind == DocVerificationStatus.Proof;
-        if (name.StartsWith("conjecture_", StringComparison.Ordinal)) return kind == DocVerificationStatus.Conjecture;
+        if (name.StartsWith("forall_", StringComparison.Ordinal)) return kind == DocVerificationStatus.Forall;
         return kind == DocVerificationStatus.Verify;
     }
 
@@ -273,4 +279,12 @@ public static class DocClaimStatusMap
 
     private static string StatusString(VerificationState s) =>
         s.ToPolicy().DocBadge();
+
+    // The forall badge string is the policy's ForallDocBadge; the renderer
+    // appends the sample count to "sampled".
+    private static string ForallStatusString(VerificationState s, int? sampledCases)
+    {
+        var badge = s.ToPolicy().ForallDocBadge(sampledCases is not null);
+        return sampledCases is { } n && badge == "sampled" ? DocVerificationStatus.Sampled(n) : badge;
+    }
 }

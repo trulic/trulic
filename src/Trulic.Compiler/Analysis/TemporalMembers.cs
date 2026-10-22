@@ -256,7 +256,7 @@ public static class TemporalMembers
     /// Every temporal member site in <paramref name="module"/>, with the C#
     /// shape it lowers to, over every expression
     /// <see cref="ExpressionRootEnumerator"/> enumerates — the executable roots
-    /// PLUS the <c>verify</c> / <c>proof</c> / <c>conjecture</c> rows,
+    /// PLUS the <c>verify</c> (with or without <c>forall</c>) rows,
     /// <c>example</c> values and <c>@Tag(…)</c> arguments. The question is
     /// "what text will be lowered".
     /// </summary>

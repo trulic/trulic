@@ -600,14 +600,14 @@ public class DocsSnippetsCompilationTests
         $"{snippet.RelativePath}: block #{snippet.BlockIndex} (opens at line {snippet.StartLine})";
 
     /// <summary>
-    /// The rows the document's author WROTE — <c>verify</c>, <c>proof</c> and
-    /// <c>conjecture</c> — which is what <see cref="ModuleVcClaim.None"/>
+    /// The rows the document's author WROTE — <c>verify</c>, with or without
+    /// <c>forall</c> — which is what <see cref="ModuleVcClaim.None"/>
     /// selects. The whole-module VCs a run also produces carry a claim and are
     /// counted by <see cref="ClaimsBesideTheRows_AreCountedNotHidden"/>.
     /// <para>
-    /// Nothing here reads an entry NAME. The dispatcher prefixes a proof row
-    /// with <c>proof_</c>, and so is a verify row on a function someone spelled
-    /// <c>proof_Something</c>; classifying by that prefix would drop a real
+    /// Nothing here reads an entry NAME. The dispatcher prefixes a forall row
+    /// with <c>forall_</c>, and so is a verify row on a function someone spelled
+    /// <c>forall_Something</c>; classifying by that prefix would drop a real
     /// row's verdict on a name collision.
     /// </para>
     /// </summary>

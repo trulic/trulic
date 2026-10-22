@@ -434,13 +434,9 @@ internal sealed class DocumentSymbolWalker
             foreach (var verify in function.VerifyBlocks)
                 WalkVerify(verify, function.ReturnType.Name);
 
-            foreach (var proof in function.ProofBlocks)
-                WalkProofLike(proof.Bindings, proof.Where, proof.Assertions, proof.Fulfills,
-                    proof.Location, function.ReturnType.Name);
-
-            foreach (var conjecture in function.ConjectureBlocks)
-                WalkProofLike(conjecture.Bindings, conjecture.Where, conjecture.Assertions,
-                    conjecture.Fulfills, conjecture.Location, function.ReturnType.Name);
+            foreach (var forall in function.ForallBlocks)
+                WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
+                    forall.Location, function.ReturnType.Name);
 
             if (function.Body is not null)
                 WalkBlock(function.Body);
@@ -563,7 +559,7 @@ internal sealed class DocumentSymbolWalker
     }
 
     // -------------------------------------------------------------------------
-    // Verify / proof / conjecture
+    // Verify blocks, with and without `forall`
     // -------------------------------------------------------------------------
 
     private void WalkVerify(VerifyBlock verify, string? subjectTypeName)
@@ -579,7 +575,7 @@ internal sealed class DocumentSymbolWalker
         _inVerify = wasInVerify;
     }
 
-    private void WalkProofLike(
+    private void WalkForall(
         IReadOnlyList<ForallBinding> bindings, AstNode? where,
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyList<string> fulfills,
         SourceLocation location, string? subjectTypeName)
@@ -1197,8 +1193,8 @@ internal sealed class DocumentSymbolWalker
     /// The variant a bare pattern names over <paramref name="subject"/>. The
     /// union the binder types the subject to answers first: it is the reading
     /// TRULIC2098 and TRULIC2100 use, and it follows alias chains to a hidden
-    /// base. Where the binder has no union, as for a <c>conjecture</c> row that
-    /// reads an unquantified parameter, the subject's declared union answers.
+    /// base. Where the binder has no union, the subject's declared union
+    /// answers.
     /// Otherwise the pattern references nothing: a workspace name search could
     /// attach it to an unrelated declaration (#611).
     /// </summary>

@@ -31,7 +31,7 @@ pure YearOf(d: Date): Integer
   verify "a year is read off the date" {
     ("2026-01-01") == 2026
   }
-  proof "a year is positive" forall (d: Date) {
+  verify "a year is positive" forall (d: Date) {
     (d) >= 1
   }
 {

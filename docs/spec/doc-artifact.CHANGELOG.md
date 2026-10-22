@@ -16,10 +16,21 @@ When the shape changes:
 
 ## 0.21 — 2026-10 (current)
 
-`verificationStatus` gains `skipped`: a `proof` or `conjecture` that the run
-did not discharge, because a verify row of the same function failed or did
-not run. The row failure already fails the build, and the universal claims of
-logic known to be wrong would spend solver time for no verdict (#922).
+A `verify … forall` block replaces the `proof` and `conjecture` blocks (#922).
+A function's `proofs` and `conjectures` arrays are gone. One `forallClaims`
+array of `forallClaim` objects (the former `propertyBlock` shape) takes their
+place. A forall claim's `status` is a `forallStatus`: `proven` when Z3 proved
+it, or `sampled` when Z3 refused and the sampler held. A `sampled` status
+carries `sampleCount`, the number of cases the sampler ran. `failed`,
+`refused` and `unverified` are unchanged. The example rows of a `verify`
+block without `forall` keep `verificationStatus`. A `requirementAnchor` loses
+the `proof` and `conjecture` kinds and fields: a forall block's `fulfills`
+anchor is a `verification` anchor that names the block.
+
+A forall claim's `status` gains `skipped`: a claim the run did not
+discharge, because a verify row of the same function failed or did not run.
+The row failure already fails the build, and the universal claims of logic
+known to be wrong would spend solver time for no verdict (#922).
 `trulic compile` always omits `generatedAt`; the `--deterministic` flag that
 omitted it is removed.
 

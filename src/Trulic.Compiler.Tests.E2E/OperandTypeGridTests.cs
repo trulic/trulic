@@ -1081,12 +1081,14 @@ public class OperandTypeGridTests
         // cannot. The fallback is one route whatever the kind, and the entry
         // field grid crosses it, with a conditional receiver among its
         // receivers, against every rule that reads the base.
+        ["Block"] = BoundFallback,
         ["ExprStatement"] = BoundFallback,
         ["IfExpr"] = BoundFallback,
         ["IndexExpr"] = BoundFallback,
         ["LambdaExpr"] = BoundFallback,
         ["ListExpr"] = BoundFallback,
         ["MatchExpr"] = BoundFallback,
+        ["RoundedExpr"] = BoundFallback,
         ["SomeExpr"] = BoundFallback,
         ["TableExpr"] = BoundFallback,
         ["WithExpr"] = BoundFallback,
@@ -1380,18 +1382,14 @@ public class OperandTypeGridTests
     /// The claim TIER the position axis reaches, read from the slot owner's own
     /// <c>Surface</c> enum.
     /// <para>
-    /// <c>Proof</c> is only PARTLY covered, and the split is stated rather than
+    /// <c>Forall</c> is only PARTLY covered, and the split is stated rather than
     /// rounded up: <c>NumericNarrowingAnalyzer.CheckRowInputs</c> sets it for a
-    /// proof's <c>where</c> filter — which <c>where-clause</c> crosses — and
-    /// also for every proof assertion ROW, which no position here crosses,
-    /// because both row positions build <c>verify</c> blocks. That is declined,
-    /// not covered.
-    /// </para>
-    /// <para>
-    /// <c>Conjecture</c> is uncovered and stated as such: a conjecture is
-    /// sampled rather than compiled, so this classifier — which stops at Roslyn
-    /// — cannot see it, and the cells that would live there belong to the
-    /// verification tier.
+    /// claim's <c>where</c> filter — which <c>where-clause</c> crosses — and
+    /// also for every forall assertion ROW, which no position here crosses,
+    /// because both row positions build <c>verify</c> blocks without
+    /// <c>forall</c>. That is declined, not covered. A sampled claim is
+    /// evaluated, not compiled, so this classifier — which stops at Roslyn —
+    /// cannot see the sampler's side either.
     /// </para>
     /// </summary>
     [Fact]
@@ -1405,15 +1403,14 @@ public class OperandTypeGridTests
         var covered = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["Executable"] = "every position but `where-clause`",
-            ["Proof"] = "PARTLY — the `where-clause` position crosses a proof's `where` filter. "
-                + "The same surface is set for a proof assertion ROW, which no position here "
+            ["Forall"] = "PARTLY — the `where-clause` position crosses a forall claim's `where` filter. "
+                + "The same surface is set for a forall assertion ROW, which no position here "
                 + "crosses: both row positions build `verify` blocks. That half is #853's, which "
                 + "crosses this route axis at the ENCODER tier; this grid is the analysis/Roslyn "
                 + "tier and neither covers the other. It is cited by NUMBER until its grid exists, "
                 + "because CitationIntegrityTests.EveryCitedTestTypeExists resolves a named test "
-                + "type against what the assembly compiles.",
-            ["Conjecture"] = "UNCOVERED — sampled, not compiled; the cells belong to the "
-                + "verification tier and are not crossed here",
+                + "type against what the assembly compiles. A claim Z3 refuses is sampled, not "
+                + "compiled, so the sampler's cells belong to the verification tier.",
         };
 
         var named = Enum.GetNames(surface).OrderBy(n => n, StringComparer.Ordinal).ToList();
@@ -1514,7 +1511,7 @@ public class OperandTypeGridTests
               verify "concrete case" {
                 (3) == 6
               }
-              proof "twice is at or above n" forall (n: Integer) where Twice(n / 1) >= n {
+              verify "twice is at or above n" forall (n: Integer) where Twice(n / 1) >= n {
                 (n) == n + n
               }
             {

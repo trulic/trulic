@@ -47,51 +47,41 @@ public sealed class CompileCommandTests
         }
         """;
 
-    // The proof body reaches a `rounded` operation, which the SMT tier refuses
-    // (TRULIC3006). The verify row still passes, so the module yields one
-    // Verified and one Refused.
+    // Z3 refuses the `rounded` operation (TRULIC3006), and the sampler cannot
+    // draw the raw `String` the claim also quantifies, so neither tier answers
+    // and the claim stays Refused (TRULIC3008, #922). The verify row still
+    // passes, so the module yields one Verified and one Refused.
     private const string RefusedModule = """
         module Test.Verify.Refused
 
-        pure Half(n: Decimal): Decimal
+        pure Half(n: Decimal, note: String): Decimal
           verify "concrete case" {
-            (10.0) == 5.00
+            (10.0, "a") == 5.00
           }
-          proof "refused: rounding is not SMT-encodable" forall (n) {
-            (n) == n / 2.0 rounded HalfUp to 2
+          verify "refused: neither tier answers" forall (n, note) {
+            (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
         }
         """;
 
-    // The proof quantifies a `rejects` expectation over a body whose `reject`
-    // statement the SMT encoder can't translate, so the proof lands Unverified
-    // (and reports TRULIC3007). The two verify rows pass, so the module yields
-    // Verified results plus one Unverified and no Failed.
+    // Z3 cannot represent a `List` result, so the claim lands Unverified (and
+    // reports TRULIC3007). Only a refusal is sampled, so it stays Unverified.
+    // The verify row passes, so the module yields one Verified result plus one
+    // Unverified and no Failed.
     private const string UnverifiedModule = """
         module Test.Verify.Unverified
 
-        error GuardError {
-          Negative
-        }
-
-        pure Guarded(n: Integer): Integer
-          rejects GuardError
-          verify "passes through" {
-            (5) == 5
+        pure Wrap(n: Integer): List<Integer>
+          verify "wraps" {
+            (5) == [5]
           }
-          verify "rejects negative" {
-            (-1) rejects GuardError.Negative
-          }
-          proof "rejects is not SMT-encodable" forall (n) where n < 0 {
-            (n) rejects GuardError.Negative
+          verify "a list is not SMT-encodable" forall (n) {
+            (n) == [n]
           }
         {
-          if (n < 0) {
-            reject GuardError.Negative;
-          }
-          return n;
+          return [n];
         }
         """;
 
@@ -126,7 +116,7 @@ public sealed class CompileCommandTests
 
         pure Identity(n: Integer): Integer
           verify "identity" { (1) == 1 }
-          proof "contradictory domain" forall (n) where n > 0 && n < 0 {
+          verify "contradictory domain" forall (n) where n > 0 && n < 0 {
             (n) == n
           }
         {
@@ -179,6 +169,47 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
             Assert.Equal(0, exit);
             Assert.Contains("Build passed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// Two verify blocks on one type alias with one label once ran as two rows
+    /// under one entry name, `type_Small_bounds`, and both printed PASS. The
+    /// label scope is the declaration (TRULIC2156, #922), so the run now stops
+    /// at analysis and names both blocks.
+    /// </summary>
+    [Fact]
+    public void DuplicateAliasVerifyLabels_StopAtAnalysis()
+    {
+        InTempWorkspace("""
+            module Repro.AliasDup
+
+            error SmallError {
+              TooBig
+            }
+
+            type Small: Integer
+              check "small" value < 10 rejects SmallError.TooBig
+                because "small values only"
+              verify "bounds" {
+                (3) == 3
+              }
+              verify "bounds" {
+                (30) rejects SmallError.TooBig
+              }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            // The harness console is 200 columns wide, so each line wraps.
+            static string Duplicate(int line) =>
+                $"  ERR TRULIC2156 Module.trulic({line},3): verify label 'bounds' is declared more than once "
+                + "on type alias `Small`; the verify labels of one declaration, with or without `forall`, "
+                + "must be unique because \neach names one verification entry — rename one";
+            Assert.Equal(
+                string.Join("\n", Duplicate(10), Duplicate(13), "Build aborted due to compilation errors.", ""),
+                output);
         });
     }
 
@@ -240,7 +271,7 @@ public sealed class CompileCommandTests
     {
         InTempWorkspace(UnverifiedModule, dir =>
         {
-            // An undischargeable proof surfaces Unverified and reports TRULIC3007
+            // An undischargeable claim surfaces Unverified and reports TRULIC3007
             // (error severity by default), so the build fails by default.
             var (exit, output) = RunVerify(dir);
             Assert.Equal(1, exit);
@@ -253,7 +284,7 @@ public sealed class CompileCommandTests
     {
         InTempWorkspace(UnverifiedModule, dir =>
         {
-            // Demote the undischarged-proof diagnostic to a warning so it no
+            // Demote the undischarged-claim diagnostic to a warning so it no
             // longer gates the build, then drop unverified from the failing set.
             // The Unverified *result* remains but no longer trips the exit code.
             WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3007": "warning" }""");
@@ -836,23 +867,24 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A conjecture whose domain the sampler cannot evaluate on every draw. The
-    // filter's own sum leaves the `Decimal` range at the extremes, so the
-    // boundary draws are excluded and the run measures a narrower domain than
-    // the claim states.
+    // A forall claim Z3 refuses (Decimal division), so the sampler answers it,
+    // and whose domain the sampler cannot evaluate on every draw. The filter's
+    // own sum leaves the `Decimal` range at the extremes, so the boundary
+    // draws are excluded and the run measures a narrower domain than the claim
+    // states.
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
         pure Id(a: Decimal): Decimal
           verify "concrete case" {
-            (1.0) == 1.0
+            (1.0) == 0.5
           }
-          conjecture "identity" forall (a)
+          verify "halves" forall (a)
             where a + 79228162514264337593543950335.0 >= 0.0 {
-            (a) == a
+            (a) == a / 2.0
           }
         {
-          return a;
+          return a / 2.0;
         }
         """;
 
@@ -872,7 +904,7 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir, "-v");
 
             Assert.Equal(0, exit);
-            AssertNoteFollowsItsOwnRow(output, "conjecture_Id_", "sample(s) left out");
+            AssertNoteFollowsItsOwnRow(output, "forall_Id_", "sample(s) left out");
         });
     }
 
@@ -896,34 +928,34 @@ public sealed class CompileCommandTests
             1, lines.Count(l => l.Contains(note, StringComparison.Ordinal)));
     }
 
-    // A conjecture that leaves nothing out and finishes its boundary phase:
-    // the shape whose row must stay one line. `PassingModule` cannot stand in
-    // for it — it declares no conjecture, so it produces no sampler
-    // bookkeeping to suppress.
-    private const string CleanConjectureModule = """
+    // A sampled forall claim that leaves nothing out and finishes its boundary
+    // phase: the shape whose row must stay one line. `PassingModule` cannot
+    // stand in for it — it declares no claim Z3 refuses, so it produces no
+    // sampler bookkeeping to suppress.
+    private const string CleanSampledModule = """
         module Test.Verify.Clean
 
-        pure Id(n: Int32): Int32
+        pure Id(n: Decimal): Decimal
           verify "concrete case" {
-            (1) == 1
+            (1.0) == 0.5
           }
-          conjecture "identity" forall (n) {
-            (n) == n
+          verify "halves" forall (n) {
+            (n) == n / 2.0
           }
         {
-          return n;
+          return n / 2.0;
         }
         """;
 
-    /// <summary>The control: a `Verified` conjecture with nothing to report
+    /// <summary>The control: a sampled `Verified` claim with nothing to report
     /// renders as ONE line. Without it the assertions above would pass on a
     /// change that prints every row's bookkeeping — and the fixture has to
-    /// carry a conjecture, or the regression it guards against cannot reach
-    /// it.</summary>
+    /// carry a sampled claim, or the regression it guards against cannot
+    /// reach it.</summary>
     [Fact]
-    public void AVerifiedConjectureWithNothingToReport_RendersAsOneLine()
+    public void ASampledClaimWithNothingToReport_RendersAsOneLine()
     {
-        InTempWorkspace(CleanConjectureModule, dir =>
+        InTempWorkspace(CleanSampledModule, dir =>
         {
             var (exit, output) = RunVerify(dir, "-v");
 
@@ -931,8 +963,8 @@ public sealed class CompileCommandTests
 
             var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
             var header = lines.FindIndex(
-                l => l.Contains("conjecture_Id_", StringComparison.Ordinal));
-            Assert.True(header >= 0, $"no conjecture row in:\n{output}");
+                l => l.Contains("forall_Id_", StringComparison.Ordinal));
+            Assert.True(header >= 0, $"no forall row in:\n{output}");
             Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
 
             // ONE line, stated as the shape rather than as three phrases it
@@ -941,7 +973,7 @@ public sealed class CompileCommandTests
             // not one — whatever a future formatter puts there.
             Assert.False(
                 lines[header + 1].StartsWith(DetailIndent, StringComparison.Ordinal),
-                $"the clean conjecture row carries a second line:\n{output}");
+                $"the clean sampled row carries a second line:\n{output}");
         });
     }
 
@@ -959,11 +991,12 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(0, exit);
-            AssertNoteFollowsItsOwnRow(output, "conjecture_Id_", "sample(s) left out");
+            AssertNoteFollowsItsOwnRow(output, "forall_Id_", "sample(s) left out");
         });
     }
 
-    // A conjecture whose two bindings carry a refined alias naming both bounds.
+    // A forall claim Z3 refuses (Decimal division) whose two bindings carry a
+    // refined alias naming both bounds.
     // Its boundary table is twenty-one values, so the pair phase is 401 cases
     // against the default budget of 200 and the run stops inside it.
     private const string TruncatedSweepModule = """
@@ -978,13 +1011,13 @@ public sealed class CompileCommandTests
 
         pure Add(a: Amount, b: Amount): Decimal
           verify "concrete case" {
-            (1.0, 2.0) == 3.0
+            (1.0, 2.0) == 1.5
           }
-          conjecture "addition commutes" forall (a, b) {
-            (a, b) == b + a
+          verify "the mean commutes" forall (a, b) {
+            (a, b) == (b + a) / 2.0
           }
         {
-          return a + b;
+          return (a + b) / 2.0;
         }
         """;
 
@@ -1001,7 +1034,7 @@ public sealed class CompileCommandTests
 
             Assert.Equal(0, exit);
             AssertNoteFollowsItsOwnRow(
-                output, "conjecture_Add_", "boundary sweep did not finish");
+                output, "forall_Add_", "boundary sweep did not finish");
         });
     }
 

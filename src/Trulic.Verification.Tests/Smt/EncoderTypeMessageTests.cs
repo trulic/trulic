@@ -84,7 +84,7 @@ public sealed class EncoderTypeMessageTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
 
         var expectedDiagnostic =
-            $"Proof 'operand type' on `Test.EncoderType.Keep` undischarged: encoder could not translate construct: {encoderMessage}";
+            $"Forall claim 'operand type' on `Test.EncoderType.Keep` undischarged: encoder could not translate construct: {encoderMessage}";
         Assert.Collection(
             run.Diagnostics,
             d =>
@@ -107,7 +107,7 @@ public sealed class EncoderTypeMessageTests : IDisposable
             },
             result =>
             {
-                Assert.Equal("proof_Keep_operand_type", result.EntryName);
+                Assert.Equal("forall_Keep_operand_type", result.EntryName);
                 Assert.Equal(VerificationState.Unverified, result.State);
                 Assert.Equal(VerificationFailureReason.EncoderError, result.Reason);
                 Assert.Equal("encoder could not translate construct: " + encoderMessage, result.Message);
@@ -122,7 +122,7 @@ public sealed class EncoderTypeMessageTests : IDisposable
 
         pure Keep(xs: List<Integer>): Integer
           verify "happy" { ([1]) == 1 }
-          proof "operand type" forall (xs) where xs.take(1) {{@operator}} xs.drop(1) {
+          verify "operand type" forall (xs) where xs.take(1) {{@operator}} xs.drop(1) {
             (xs) == 1
           }
         {

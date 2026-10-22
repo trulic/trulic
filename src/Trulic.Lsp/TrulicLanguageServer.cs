@@ -366,7 +366,7 @@ public static class TrulicLanguageServer
     /// coordinator has resolved for that file (projected via
     /// <see cref="VerifyDiagnosticsConverter"/>). This is the single path
     /// that reaches <c>textDocument/publishDiagnostics</c>, so a failing
-    /// verify / proof / conjecture surfaces in the Problems panel with the
+    /// verify row or forall claim surfaces in the Problems panel with the
     /// same TRULIC3xxx codes <c>trulic compile</c> emits.
     /// </summary>
     internal static void PublishMergedDiagnostics(

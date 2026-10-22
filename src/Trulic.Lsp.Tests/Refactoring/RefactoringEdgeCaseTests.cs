@@ -338,7 +338,7 @@ public class RefactoringEdgeCaseTests
               verify "idle" {
                 (Signal.Idle, 1) == 0
               }
-              conjecture "rate is at or above zero" forall (n) where n >= 0 && n <= 8 {
+              verify "rate is at or above zero" forall (n) where n >= 0 && n <= 8 {
                 (Signal.Idle, n) >= match s {
                   Ready(a) => a
                   _ => 0
@@ -1336,13 +1336,13 @@ public class RefactoringEdgeCaseTests
     [Fact]
     public void SubjectKeyword_It_IsRecorded_AsReferenceToTheEnclosingFunction()
     {
-        // ADR-0012: both `it` occurrences in a proof row reference the subject
+        // ADR-0012: both `it` occurrences in a forall row reference the subject
         // function `Sum`, so find-references and rename reach them.
         var source = """
             module Edge.It
 
             pure Sum(a: Integer, b: Integer): Integer
-              proof "addition commutes" forall (a, b) {
+              verify "addition commutes" forall (a, b) {
                 it(a, b) == it(b, a)
               }
             {
@@ -1367,7 +1367,7 @@ public class RefactoringEdgeCaseTests
             module Edge.ItRename
 
             pure Sum(a: Integer, b: Integer): Integer
-              proof "addition commutes" forall (a, b) {
+              verify "addition commutes" forall (a, b) {
                 it(a, b) == it(b, a)
               }
             {

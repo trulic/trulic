@@ -31,8 +31,8 @@ travel together.
   are unique across the whole compiled project, so a helper function called
   inside a verify never misattributes outcomes to its caller.
 - A row counts as *executed* when a `verify` entry ran (`Verified` or
-  `Failed`). `proof` blocks are discharged symbolically and `conjecture`
-  blocks are sampled outside the instrumented path, so neither contributes —
+  `Failed`). `verify … forall` blocks are proven symbolically, or sampled
+  outside the instrumented path when Z3 refuses, so they do not contribute —
   coverage tells you what your **worked examples** exercise.
 
 Known limits: `&&`/`||` short-circuits are not separately instrumented (the

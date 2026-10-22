@@ -1,0 +1,7 @@
+error[TRULIC1001]: `forall` is only allowed on a function's `verify` block
+  --> forall-on-transition-verify.trulic:17:18
+   |
+17 |     verify "pay" forall (order: Order) {
+   |                  ^^^^^^
+   |
+help: state the universal claim on the function it is about, or write example rows here: `verify "..." { ... }`

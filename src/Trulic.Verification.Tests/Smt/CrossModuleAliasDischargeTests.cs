@@ -6,12 +6,12 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// Dispatcher-level tests for cross-module alias resolution in proof discharge
-/// and conjecture sampling. A <c>proof</c> / <c>conjecture</c> over a parameter
-/// whose type is an alias declared in a *sibling* module must resolve that alias
-/// to its primitive base sort — otherwise the proof encoder sees an
-/// uninterpreted sort ("expected arithmetic operand, got Rate") and the
-/// conjecture sampler refuses ("type Rate for which no generator exists yet").
+/// Dispatcher-level tests for cross-module alias resolution in both tiers of a
+/// <c>verify … forall</c> claim. A claim over a parameter whose type is an
+/// alias declared in a *sibling* module must resolve that alias to its
+/// primitive base sort — otherwise the Z3 encoder sees an uninterpreted sort
+/// ("expected arithmetic operand, got Rate") and the sampler refuses ("type
+/// Rate for which no generator exists yet").
 /// The analysis is built over the whole module set, so the imported alias
 /// resolves the same way it would in a single-module program.
 /// </summary>
@@ -30,7 +30,7 @@ public class CrossModuleAliasDischargeTests
         type Rate: Decimal
         """;
 
-    // AddSelf(r) inlines to r + r, and the proof asserts AddSelf(r) == r + r —
+    // AddSelf(r) inlines to r + r, and the claim asserts AddSelf(r) == r + r —
     // trivially true once `r` encodes as a Real. With `Rate` left unresolved the
     // parameter becomes an uninterpreted sort and `r + r` cannot encode. The
     // `where` bound answers ADR-0009 rather than the claim: `r + r` is a checked
@@ -41,10 +41,7 @@ public class CrossModuleAliasDischargeTests
         import Lib.Types
 
         pure AddSelf(r: Rate): Rate
-          proof "double is plus self" forall (r) where r >= -1000.0 && r <= 1000.0 {
-            (r) == r + r
-          }
-          conjecture "double is plus self" forall (r) where r >= -1000.0 && r <= 1000.0 {
+          verify "double is plus self" forall (r) where r >= -1000.0 && r <= 1000.0 {
             (r) == r + r
           }
         {
@@ -52,28 +49,29 @@ public class CrossModuleAliasDischargeTests
         }
         """;
 
+    private const string Entry = "forall_AddSelf_double_is_plus_self";
+
     [Fact]
-    public void Proof_OverImportedAliasParam_ResolvesToBaseSort_AndVerifies()
+    public void Z3_OverImportedAliasParam_ResolvesToBaseSort_AndProves()
     {
         var output = Run(RateLib, AddSelfApp);
 
-        var proof = output.Results.Single(r =>
-            r.EntryName.StartsWith("proof_", System.StringComparison.Ordinal));
+        var proof = output.Results.Single(r => r.EntryName == Entry);
         Assert.Equal("App.Rates.AddSelf", proof.TargetFunction);
         Assert.Equal(VerificationState.Verified, proof.State);
+        Assert.Null(proof.SampledCases);
     }
 
     [Fact]
-    public void Conjecture_OverImportedAliasParam_ResolvesToBaseSort_AndSamples()
+    public void TheSampler_OverImportedAliasParam_ResolvesToBaseSort_AndSamples()
     {
-        var output = Run(RateLib, AddSelfApp);
+        var modules = new[] { RateLib, AddSelfApp }.Select(TrulicParser.Parse).ToList();
 
-        var conjecture = output.Results.Single(r =>
-            r.EntryName.StartsWith("conjecture_", System.StringComparison.Ordinal));
-        Assert.Equal("App.Rates.AddSelf", conjecture.TargetFunction);
+        var sampled = SamplerTier.Answer(modules, ["m0.trulic", "m1.trulic"], Entry);
+        Assert.Equal("App.Rates.AddSelf", sampled.TargetFunction);
         // Was spuriously Refused ("no generator exists yet") before the imported
         // alias resolved to Decimal.
-        Assert.Equal(VerificationState.Verified, conjecture.State);
-        Assert.NotEqual(VerificationState.Refused, conjecture.State);
+        Assert.Equal(VerificationState.Verified, sampled.State);
+        Assert.True(sampled.SampledCases > 0, $"expected sampled cases, got {sampled.SampledCases}");
     }
 }

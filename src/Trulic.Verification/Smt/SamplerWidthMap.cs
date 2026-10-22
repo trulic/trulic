@@ -5,8 +5,8 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Per-operation runtime integer width for the conjecture sampler (ADR-0009).
-/// A single width per conjecture is unsound: an unused <c>Integer</c> parameter
+/// Per-operation runtime integer width for the sampler (ADR-0009).
+/// A single width per claim is unsound: an unused <c>Integer</c> parameter
 /// would widen every operation to 64-bit and miss a genuine <c>Int32</c>
 /// overflow (a too-wide width = missed narrow overflow = false Verified). This
 /// pass statically computes the width of every integer <c>+ - *</c> (and unary
@@ -37,23 +37,23 @@ internal sealed class SamplerWidthMap
 
     public static SamplerWidthMap Build(
         FunctionDecl enclosing,
-        ConjectureBlock conjecture,
+        ForallBlock claim,
         IReadOnlyList<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)> bindings,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         ModuleAnalysis analysis)
     {
         var map = new SamplerWidthMap(functionsByName, analysis);
 
-        // Conjecture-scope env: the forall bindings, resolved to their base
+        // Claim-scope env: the forall bindings, resolved to their base
         // width. Tuple inputs, the `where` clause, and expectation RHS are
         // evaluated here.
         var bindingEnv = new Dictionary<string, SmtExprEncoder.IntWidth>(System.StringComparer.Ordinal);
         foreach (var b in bindings)
             bindingEnv[b.Name] = SmtExprEncoder.WidthForBaseType(analysis.ResolveBaseTypeName(b.TypeName));
 
-        if (conjecture.Where is not null)
-            map.Compute(conjecture.Where, bindingEnv, SmtExprEncoder.IntWidth.Unset);
-        foreach (var assertion in conjecture.Assertions)
+        if (claim.Where is not null)
+            map.Compute(claim.Where, bindingEnv, SmtExprEncoder.IntWidth.Unset);
+        foreach (var assertion in claim.Assertions)
         {
             for (int i = 0; i < assertion.Inputs.Count; i++)
             {

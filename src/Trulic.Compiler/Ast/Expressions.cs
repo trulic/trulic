@@ -28,7 +28,7 @@ public record QualifiedIdentifierExpr(
 ) : AstNode(Location);
 
 /// <summary>
-/// The verify/proof/conjecture subject keyword <c>it</c> (ADR-0012): denotes
+/// The verify subject keyword <c>it</c> (ADR-0012): denotes
 /// the block's attached declaration (function, transition, projection). It may
 /// appear anywhere in a row, any number of times, so real algebraic properties
 /// become writable — <c>it(a, b) == it(b, a)</c> (commutativity),

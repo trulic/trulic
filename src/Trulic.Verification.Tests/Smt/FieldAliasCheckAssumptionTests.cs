@@ -17,8 +17,8 @@ public class FieldAliasCheckAssumptionTests
     private static ProofDischargeEngine.Result Discharge(string source)
     {
         var module = TrulicParser.Parse(source);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        return ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
     }
 
     private static string AmountDueOver(string totalType) => $@"
@@ -40,7 +40,7 @@ entity Order {{
 }}
 
 pure AmountDue(order: Order, discount: Decimal): Decimal
-  proof ""a discount never raises the amount due"" forall (order, discount) where discount >= 0.0 && discount <= 1.0 {{
+  verify ""a discount never raises the amount due"" forall (order, discount) where discount >= 0.0 && discount <= 1.0 {{
     (order, discount) <= order.Total
   }}
 {{
@@ -115,7 +115,7 @@ entity Box {
 }
 
 pure Unwrap(box: Box): Decimal
-  proof ""the value is the value"" forall (box) {
+  verify ""the value is the value"" forall (box) {
     (box) == box.Value
   }
 {
@@ -140,7 +140,7 @@ entity Box {
 }
 
 pure Fourth(box: Box): Decimal
-  proof ""a fourth power is never negative"" forall (box) {
+  verify ""a fourth power is never negative"" forall (box) {
     (box) >= 0.0
   }
 {
@@ -172,7 +172,7 @@ entity Box {
 
 pure Unwrap(box: Box): Decimal
   verify ""concrete"" { (Box { Id: ""00000000-0000-0000-0000-000000000000"", Value: 2.0 }) == 2.0 }
-  conjecture ""the value is the value"" forall (box) {
+  verify ""the value is the value"" forall (box) {
     (box) == box.Value
   }
 {
@@ -180,9 +180,9 @@ pure Unwrap(box: Box): Decimal
 }
 ";
         var module = TrulicParser.Parse(sampled);
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
         var run = ConjectureSampler.Sample(
-            fn.ConjectureBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 20);
+            fn.ForallBlocks[0], fn, module, seed: 0xC0FFEE, caseCount: 20);
         Assert.Equal(ConjectureSampler.Outcome.Refused, run.Outcome);
         // `Refused` alone cannot say WHICH refusal: the sampler answers it for
         // a filter that rejected every drawn sample too, and that is a state in
@@ -229,7 +229,7 @@ entity Box {{
 }}
 
 pure Square(box: Box, flag: Boolean): Decimal
-  proof ""a square is never negative"" forall (box, flag) {{
+  verify ""a square is never negative"" forall (box, flag) {{
     (box, flag) >= 0.0
   }}
 {{
@@ -292,7 +292,7 @@ entity Box {{
 }}
 
 pure Square(box: Box): Decimal
-  proof ""a square is never negative"" forall (box) {{
+  verify ""a square is never negative"" forall (box) {{
     (box) >= 0.0
   }}
 {{

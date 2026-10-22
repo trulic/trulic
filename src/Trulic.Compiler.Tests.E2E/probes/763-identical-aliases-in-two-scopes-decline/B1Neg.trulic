@@ -8,9 +8,12 @@ module Probe.B1Neg
 //
 // The trade is deliberate: TRULIC2076 is a band-2 non-overridable error, so a
 // wrong one cannot even be suppressed, while this miss is still caught by the
-// C# compiler below. The standing fix is #763 — carry the payload slot's
-// DECLARING identity in the index instead of a bare name, which distinguishes
-// "same name, same meaning" from "same name, different meaning".
+// C# compiler below (CS1503): the quotient is a `decimal`, which converts to no
+// alias. Before #749 typed a quotient, the emitter cast it to the alias and the
+// C# compiler accepted a cast that drops the fraction. The standing fix is #763
+// — carry the payload slot's DECLARING identity in the index instead of a bare
+// name, which distinguishes "same name, same meaning" from "same name,
+// different meaning".
 
 import Test.LibC { Signal }
 

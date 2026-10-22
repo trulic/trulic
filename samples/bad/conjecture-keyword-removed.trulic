@@ -1,7 +1,7 @@
-module Test.Conjectures
+module Test.Forall
 
 pure Identity(n: Integer): Integer
-  conjecture "missing-forall" {
+  conjecture "identity" forall (n) {
     (n) == n
   }
 { return n; }

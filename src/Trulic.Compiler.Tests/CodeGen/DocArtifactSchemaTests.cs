@@ -111,21 +111,20 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
-    public void ProofAndConjectureArtifact_ConformsToSchema()
+    public void ForallClaimArtifact_ConformsToSchema()
     {
-        // Proof / conjecture blocks are not yet exercised by the
-        // examples or stdlib corpora, so the existing conformance
-        // checks above can't see them. This case keeps the schema
-        // entries for `proofs`, `conjectures`, `propertyBlock`,
-        // `forallBinding`, and the new `comparisonOp` field honest.
+        // This case keeps the schema entries for `forallClaims`,
+        // `forallClaim`, `forallStatus`, `sampleCount`, `forallBinding`,
+        // and the `comparisonOp` field honest, with each badge a forall
+        // claim can carry (#922).
         var module = TrulicParser.Parse("""
             module Test.PropertyBlocks
 
             pure ApplyDiscount(item: Decimal, rate: Decimal): Decimal
-              proof "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
+              verify "discount never exceeds the input" forall (item, rate) where rate >= 0.0 {
                 (item, rate) <= item
               }
-              conjecture "fresh binding samples a domain" forall (x: Integer) {
+              verify "fresh binding samples a domain" forall (x: Integer) {
                 (item, rate) == item
               }
             {
@@ -133,9 +132,26 @@ public class DocArtifactSchemaTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        AssertConformsToSchema(DocumentationJsonEmitter.Emit([module], result));
 
-        AssertConformsToSchema(json);
+        var blocks = module.Declarations.OfType<FunctionDecl>().Single().ForallBlocks;
+        string KeyOf(ForallBlock block) => DocVerificationStatus.KeyFor(
+            "Test.PropertyBlocks.ApplyDiscount", DocVerificationStatus.Forall,
+            block.Location.Line, block.Location.Column);
+        foreach (var (first, second) in new[]
+                 {
+                     (DocVerificationStatus.Proven, DocVerificationStatus.Sampled(200)),
+                     ("failed", "refused"),
+                     ("unverified", DocVerificationStatus.Sampled(0)),
+                 })
+        {
+            AssertConformsToSchema(DocumentationJsonEmitter.Emit([module], result,
+                verificationStatus: new Dictionary<string, string>
+                {
+                    [KeyOf(blocks[0])] = first,
+                    [KeyOf(blocks[1])] = second,
+                }));
+        }
     }
 
     [Fact]

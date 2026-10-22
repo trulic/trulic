@@ -18,7 +18,7 @@ namespace Trulic.Compiler.Analysis;
 /// apply here.</para>
 ///
 /// <para>Sites: expression <see cref="BinaryExpr"/> comparisons, and verify /
-/// conjecture / proof row equality expectations
+/// forall row equality expectations
 /// (<see cref="VerifyExpectation.EqualityValue"/> against the subject's success
 /// type). A row's <c>==</c> is never a <see cref="BinaryExpr"/>, so the walk
 /// over expression roots alone would miss it.</para>
@@ -55,7 +55,9 @@ public static class ScalarEqualityAnalyzer
         {
             foreach (var site in BoundSites.Collect(root, analysis, IsCandidate))
             {
-                if (site.Node is BinaryExpr binary)
+                if (site.Node is BinaryExpr binary
+                    && !NumberBesideARoundedOrDividedValue(
+                        binary, site.Scope, ExpressionTypes.SiteTypes.Of(site), analysis))
                 {
                     var before = diagnostics.Count;
                     CheckBinary(
@@ -74,19 +76,13 @@ public static class ScalarEqualityAnalyzer
             var subject = SubjectSite(successType);
             foreach (var block in fn.VerifyBlocks)
                 CheckAssertions(
-                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, null), null,
+                    block.Assertions, ClaimRowComparison.Scope(success, [], fn, forall: false), forall: false,
                     analysis, diagnostics, subject);
-            foreach (var block in fn.ConjectureBlocks)
+            foreach (var block in fn.ForallBlocks)
                 CheckAssertions(
                     block.Assertions,
-                    ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Conjecture),
-                    ClaimKind.Conjecture,
-                    analysis, diagnostics, subject);
-            foreach (var block in fn.ProofBlocks)
-                CheckAssertions(
-                    block.Assertions,
-                    ClaimRowComparison.Scope(success, block.Bindings, fn, ClaimKind.Proof),
-                    ClaimKind.Proof,
+                    ClaimRowComparison.Scope(success, block.Bindings, fn, forall: true),
+                    forall: true,
                     analysis, diagnostics, subject);
         }
 
@@ -98,7 +94,7 @@ public static class ScalarEqualityAnalyzer
             };
             foreach (var block in alias.VerifyBlocks)
                 CheckAssertions(
-                    block.Assertions, scope, null, analysis, diagnostics,
+                    block.Assertions, scope, forall: false, analysis, diagnostics,
                     SubjectSite(alias.BaseType));
         }
 
@@ -123,7 +119,7 @@ public static class ScalarEqualityAnalyzer
     private static void CheckAssertions(
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyDictionary<string, string> scope,
-        ClaimKind? kind,
+        bool forall,
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics,
         ExpressionTypes.SiteTypes subject)
@@ -138,9 +134,40 @@ public static class ScalarEqualityAnalyzer
             CheckBinary(
                 ClaimRowComparison.Lower(assertion), scope, analysis, diagnostics, subject,
                 checkAliasOwner: ClaimRowComparison.DispatchesAliasOwner(
-                    assertion, kind, scope, analysis));
+                    assertion, forall, scope, analysis));
         }
     }
+
+    /// <summary>
+    /// A rounded term or a quotient compared with a number is compared as it
+    /// was before the binder typed both terms where they stand (#749). The
+    /// host compares a <c>long</c> or a <c>decimal</c> with any number, and
+    /// the decision on #749 keeps such an equality as lenient as it was. Each
+    /// result of both operands, read at its own site, must be a number or
+    /// type as nothing, so a branch with a result of another kind is judged
+    /// (<see cref="CheckDeclaredPair"/>). A list or an option built from one
+    /// is compared by its type.
+    /// </summary>
+    private static bool NumberBesideARoundedOrDividedValue(
+        BinaryExpr node,
+        IReadOnlyDictionary<string, string> scope,
+        ExpressionTypes.SiteTypes site,
+        ModuleAnalysis analysis)
+    {
+        return (ExpressionTypes.HoldsDivisionOrRounding(node.Left) || ExpressionTypes.HoldsDivisionOrRounding(node.Right))
+            && EachResultIsANumber(node.Left) && EachResultIsANumber(node.Right);
+
+        bool EachResultIsANumber(AstNode operand)
+        {
+            var baseOf = ExpressionTypes.BuiltInBaseOfParts(
+                operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            return ResultFlow.Leaves(operand).All(leaf =>
+                baseOf(leaf is ExprStatement { Expression: var inner } ? inner : leaf) is not { } baseType
+                || IsNumber(baseType));
+        }
+    }
+
+    private static bool IsNumber(string baseType) => baseType == "Byte" || ScalarSlotFit.IsNumeric(baseType);
 
     private static void CheckBinary(
         BinaryExpr node,
@@ -150,6 +177,8 @@ public static class ScalarEqualityAnalyzer
         ExpressionTypes.SiteTypes site,
         bool checkAliasOwner = false)
     {
+        if (NumberBesideARoundedOrDividedValue(node, scope, site, analysis))
+            return;
         // The bound types a `Some(<literal>)` payload is read against (#970):
         // a body site carries its own, and a lowered row carries its subject.
         var (left, right) = ExpressionTypes.OperandBaseTypes(
@@ -257,11 +286,31 @@ public static class ScalarEqualityAnalyzer
         {
             if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
                 continue;
-            if (left is null)
-                ReportIfDeclarationsDiffer(resultType, result.Slot, node.Operator, result.Node.Location, analysis, diagnostics);
-            else
-                ReportIfDeclarationsDiffer(result.Slot, resultType, node.Operator, result.Node.Location, analysis, diagnostics);
+            var (resultSide, slotSide) = (resultType, result.Slot);
+            var (leftType, rightType) = left is null ? (resultSide, slotSide) : (slotSide, resultSide);
+            var before = diagnostics.Count;
+            ReportIfDeclarationsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
+            if (diagnostics.Count == before)
+                ReportIfScalarKindsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
         }
+    }
+
+    /// <summary>
+    /// A built-in result beside a built-in of another kind: a text, a
+    /// <c>Boolean</c> or another scalar beside a number, or two scalars that
+    /// are not numbers. The host lands the result at the typed operand and
+    /// converts neither to the other. Two numbers of other widths are the
+    /// host's join, as before.
+    /// </summary>
+    private static void ReportIfScalarKindsDiffer(
+        BoundType left, BoundType right, string op, SourceLocation location,
+        ModuleAnalysis analysis, List<Diagnostic> diagnostics)
+    {
+        var (leftBase, rightBase) =
+            (ExpressionTypes.BuiltInBaseName(left, analysis), ExpressionTypes.BuiltInBaseName(right, analysis));
+        if (leftBase is null || rightBase is null || (IsNumber(leftBase) && IsNumber(rightBase)))
+            return;
+        CheckPair(leftBase, rightBase, op, location, null, null, analysis, diagnostics);
     }
 
     private static void ReportIfDeclarationsDiffer(

@@ -82,18 +82,19 @@ public sealed class DocsIndexTests : IDisposable
         }
         """;
 
-    // `/ 2.0` over Decimal is not statically exact, so the proof is refused
-    // (TRULIC3006) while the verify row passes — the module's worst outcome
-    // is therefore `refused`, not `verified`.
+    // `rounded` over Decimal is outside Z3's exact fragment and the raw
+    // `String` binding has no generator, so both tiers refuse the claim
+    // (TRULIC3006, TRULIC3008) while the verify row passes — the module's
+    // worst outcome is therefore `refused`, not `verified`.
     private const string RefusedModule = """
         module Test.Index.Refused
 
-        pure Half(n: Decimal): Decimal
+        pure Half(n: Decimal, note: String): Decimal
           verify "concrete case" {
-            (10.0) == 5.00
+            (10.0, "a") == 5.00
           }
-          proof "halving is exact" forall (n) {
-            (n) == n / 2.0
+          verify "halving rounds" forall (n, note) {
+            (n, note) == n / 2.0 rounded HalfUp to 2
           }
         {
           return n / 2.0 rounded HalfUp to 2;
@@ -229,7 +230,7 @@ public sealed class DocsIndexTests : IDisposable
         var readme = File.ReadAllText(Path.Combine(output, "README.md"));
         Assert.Contains("| Module | Summary | Status |", readme, StringComparison.Ordinal);
 
-        // The refused proof dominates the passing verify row on the same
+        // The refused claim dominates the passing verify row on the same
         // module: presenting this row as `verified` is exactly the rendering
         // #407 closed one altitude down.
         var refusedRow = Assert.Single(

@@ -16,7 +16,7 @@ public class DiagnosticSeveritySplitTests
 {
     private static VerificationResult ProofResult(VerificationFailureReason? reason) =>
         new(
-            EntryName: "proof_F_p",
+            EntryName: "forall_F_p",
             SourceFile: "f.trulic",
             Line: 3,
             Column: 1,
@@ -62,7 +62,7 @@ public class DiagnosticSeveritySplitTests
 
     private static VerificationResult RefusedProof(VerificationFailureReason? reason) =>
         new(
-            EntryName: "proof_F_p",
+            EntryName: "forall_F_p",
             SourceFile: "f.trulic",
             Line: 3,
             Column: 1,

@@ -247,7 +247,7 @@ public class UnorderableSortRefusalTests : IDisposable
               verify "keeps its input" {
                 (Box { N: 1 }) == Box { N: 1 }
               }
-              proof "ordering" forall (v: Box) {
+              verify "ordering" forall (v: Box) {
                 (v) >= 5
               }
             {
@@ -290,7 +290,7 @@ public class UnorderableSortRefusalTests : IDisposable
               verify "keeps its input" {
                 ({{literal}}) == {{literal}}
               }
-              proof "ordering" forall (v: {{type}}) {
+              verify "ordering" forall (v: {{type}}) {
                 {{row}}
               }
             {
@@ -336,7 +336,7 @@ public class UnorderableSortRefusalTests : IDisposable
               verify "keeps its input" {
                 ("a") == "a"
               }
-              proof "ordering" forall (v: String) {
+              verify "ordering" forall (v: String) {
                 (v) {{op}} "b"
               }
             {
@@ -387,7 +387,7 @@ public class UnorderableSortRefusalTests : IDisposable
               verify "echo" {
                 (5, "2026-01-01T00:00:00Z") == 5
               }
-              proof "ordering" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
+              verify "ordering" forall (n: Integer, q: Instant) where n >= 3155378975999999999 {
                 (n, q) >= q
               }
             {
@@ -401,8 +401,8 @@ public class UnorderableSortRefusalTests : IDisposable
             d => d.Code == DiagnosticCodes.UndefinedTemporalArithmetic
                 && d.Severity == DiagnosticSeverity.Error);
 
-        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
-        var result = ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var result = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
         Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
@@ -427,8 +427,8 @@ public class UnorderableSortRefusalTests : IDisposable
         var type = aliased ? "MaybeInt" : "Option<Integer>";
         var comparison = $"o {op} {other}";
         var proof = inWhere
-            ? $"proof \"ordering\" forall (o, p) where {comparison} {{\n    (o, p) == false\n  }}"
-            : "proof \"ordering\" forall (o, p) {\n    (o, p) == false\n  }";
+            ? $"verify \"ordering\" forall (o, p) where {comparison} {{\n    (o, p) == false\n  }}"
+            : "verify \"ordering\" forall (o, p) {\n    (o, p) == false\n  }";
         var run = Run($$"""
             module Test.Ordering
 
@@ -449,8 +449,11 @@ public class UnorderableSortRefusalTests : IDisposable
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, result.Reason);
         // The encoder names the base of an alias, so every cell names `Option`.
-        Assert.Equal(
-            $"this tier cannot state `{op}` over an `Option`: the sort it encodes carries no ordering",
+        // Z3's refusal sends the claim to the sampler, which has no generator
+        // for an `Option` either, so Z3's refusal stands and leads (#922).
+        Assert.StartsWith(
+            $"this tier cannot state `{op}` over an `Option`: the sort it encodes carries no ordering"
+            + "; the sampler did not answer either: ",
             result.Message);
     }
 
@@ -490,8 +493,8 @@ public class UnorderableSortRefusalTests : IDisposable
     private static string Module(Row row, Route route)
     {
         var proof = route == Route.RowExpectation
-            ? $"proof \"ordering\" forall (v: {row.Type}) {{\n    (v) >= v\n  }}"
-            : $"proof \"ordering\" forall (v: {row.Type}) where ((v) >= v) {{\n    (v) == v\n  }}";
+            ? $"verify \"ordering\" forall (v: {row.Type}) {{\n    (v) >= v\n  }}"
+            : $"verify \"ordering\" forall (v: {row.Type}) where ((v) >= v) {{\n    (v) == v\n  }}";
 
         return $$"""
             module Test.Ordering

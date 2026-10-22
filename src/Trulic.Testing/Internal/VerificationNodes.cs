@@ -97,7 +97,7 @@ internal static class VerificationNodes
     }
 
     /// <summary>
-    /// A <c>proof</c> or <c>conjecture</c> claim. The manifest carries no
+    /// A <c>verify … forall</c> claim. The manifest carries no
     /// delegate for it, so the row is skipped and says which command does
     /// discharge it (ADR-0024).
     /// </summary>
@@ -108,11 +108,9 @@ internal static class VerificationNodes
             descriptor.TargetFunction, descriptor.Name,
             DisplayName(descriptor.Block, descriptor.Name),
             descriptor.SourceFile, descriptor.Line, descriptor.Column, baseDirectory);
-        node.Properties.Add(new SkippedTestNodeStateProperty(string.Format(
-            CultureInfo.InvariantCulture,
-            "This {0} claim needs the solver, which the manifest does not carry. "
-            + "Run `trulic compile` to discharge it.",
-            descriptor.Kind == ClaimKind.Conjecture ? "conjecture" : "proof")));
+        node.Properties.Add(new SkippedTestNodeStateProperty(
+            "This forall claim needs the solver or the sampler, which the manifest does not carry. "
+            + "Run `trulic compile` to discharge it."));
         return node;
     }
 

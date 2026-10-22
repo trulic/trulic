@@ -17,7 +17,7 @@ namespace Trulic.Lsp.Verification;
 /// stash them for when the file opens.
 /// </param>
 /// <param name="Decorations">
-/// One row per assertion (verify / proof / conjecture / module-VC) the
+/// One row per assertion (verify row / forall claim / module-VC) the
 /// scheduler has produced state for. Order is stable per discharge
 /// pass: results are appended in the order the scheduler resolved
 /// them, never reordered by the publisher.

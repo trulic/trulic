@@ -93,8 +93,7 @@ public class BindingWalkConvergenceTests
             ["VerifyAssertion"] = "verify inputs/expectation are lifted by ExpressionRootEnumerator",
             ["VerifyExpectation"] = "verify expectation values are lifted by ExpressionRootEnumerator",
             ["VerifyPatternItem"] = "verify pattern items are lifted by ExpressionRootEnumerator",
-            ["ProofBlock"] = "proof rows are lifted to a walker root by ExpressionRootEnumerator",
-            ["ConjectureBlock"] = "conjecture rows are lifted to a walker root by ExpressionRootEnumerator",
+            ["ForallBlock"] = "forall rows are lifted to a walker root by ExpressionRootEnumerator",
             ["ForallBinding"] = "quantifier binding type only; no expression body",
             ["CheckClause"] = "check condition/rejects-expr are lifted by CodeRootEnumerator",
             ["ImplementBlock"] = "trait field alias mappings carry no expression body",
@@ -695,13 +694,13 @@ public class BindingWalkConvergenceTests
 
     /// <summary>
     /// A NARROW second axis, kept because it covers what the emitter-derived
-    /// gate below structurally cannot: <c>proof</c> and <c>conjecture</c> rows
+    /// gate below structurally cannot: <c>verify … forall</c> rows
     /// are never lowered by <c>ExpressionEmitter</c> (they take SMT discharge
     /// and interpreted sampling instead), so no call-graph walk from the
     /// emitters can see them, yet they bind names in the same module and
     /// <see cref="ExpressionRootEnumerator"/> carries them for the same
     /// over-approximation reason. Every declaration kind that can hold a
-    /// <c>verify</c> / <c>proof</c> / <c>conjecture</c> block must therefore
+    /// <c>verify</c> (with or without <c>forall</c>) block must therefore
     /// have a case there.
     /// </summary>
     [Fact]
@@ -727,7 +726,7 @@ public class BindingWalkConvergenceTests
             .ToList();
 
         Assert.True(unaccounted.Count == 0,
-            "AstNode subtype(s) carry a verify/proof/conjecture block but have no "
+            "AstNode subtype(s) carry a verify block but have no "
             + "ExpressionRootEnumerator.SpecificationRoots case and are not accounted for by an owner "
             + "(a binder inside them would be invisible to BoundNames, and the import-qualifier strip "
             + "would silently re-bind a member path rooted at it). Add a case, or an entry to "
@@ -1298,7 +1297,7 @@ public class BindingWalkConvergenceTests
     }
 
     // A node HOLDS a specification block iff one of its properties is a
-    // collection of VerifyBlock / ProofBlock / ConjectureBlock.
+    // collection of VerifyBlock / ForallBlock.
     private static bool HoldsSpecificationBlock(Type type)
     {
         foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
@@ -1306,8 +1305,8 @@ public class BindingWalkConvergenceTests
             if (prop.GetIndexParameters().Length != 0) continue;
             var element = EnumerableElement(prop.PropertyType);
             if (element == typeof(VerifyBlock)
-                || element == typeof(ProofBlock)
-                || element == typeof(ConjectureBlock))
+                || element == typeof(ForallBlock)
+                || element == typeof(ForallBlock))
             {
                 return true;
             }
