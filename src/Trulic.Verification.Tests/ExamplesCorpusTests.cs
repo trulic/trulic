@@ -99,12 +99,14 @@ public class ExamplesCorpusTests
 
         Assert.Equal(baselineVerdicts.Length, optedInVerdicts.Length);
         // 147 -> 149 in #1241 and 149 -> 151 with #744: each side adds two
-        // verified results to the corpus.
-        Assert.Equal(151, baselineVerdicts.Length);
+        // verified results to the corpus. 151 -> 166 with #744's guarded
+        // arrows: examples/Core.trulic's DeletionStatus adds ten rows and four
+        // chain claims, and Order's Confirm row one.
+        Assert.Equal(166, baselineVerdicts.Length);
         Assert.Equal(baselineVerdicts, optedInVerdicts);
         var expectedCounts = new Dictionary<VerificationState, int>
         {
-            [VerificationState.Verified] = 150,
+            [VerificationState.Verified] = 165,
             [VerificationState.Failed] = 0,
             [VerificationState.Unverified] = 0,
             [VerificationState.Refused] = 1,
@@ -147,6 +149,6 @@ public class ExamplesCorpusTests
 
         Assert.Equal(sequential.Results, parallel.Results);
         Assert.Equal(sequential.Diagnostics, parallel.Diagnostics);
-        Assert.Equal(151, sequential.Results.Count);
+        Assert.Equal(166, sequential.Results.Count);
     }
 }

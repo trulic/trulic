@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.VerificationPolicy;
 
 namespace Trulic.Verification.Smt;
 
@@ -280,8 +281,11 @@ internal static class TransitionChainGenerator
             Witness: witness,
             Tier: VcTier.Fast);
 
-    /// <summary>One TRULIC3006 per transition whose chain the encoder refuses:
-    /// the command's arrows are uncertified.</summary>
+    /// <summary>One diagnostic per transition whose chain the encoder refuses:
+    /// the command's arrows are uncertified. The code and its severity are the
+    /// policy's (<c>VerificationPolicy.trulic</c>, <c>DiagnosticFor</c>): a
+    /// chain the solver refuses surfaces as a claim Z3 refused does,
+    /// TRULIC3006.</summary>
     private sealed class UncertifiedOnce(TransitionEntry entry, string context)
     {
         private int _reported;
@@ -289,11 +293,17 @@ internal static class TransitionChainGenerator
         public void Report(List<Diagnostic> diagnostics, string why)
         {
             if (System.Threading.Interlocked.Exchange(ref _reported, 1) == 1) return;
+            if (VerificationPolicy.ClaimKind.Forall.DiagnosticFor(
+                    VerificationState.Refused.ToPolicy(), false, false, false, false, false)
+                is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
+            {
+                return;
+            }
             diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.ProofRefusedNonExactOperation,
+                emit.Code,
                 $"The guards of {context} are uncertified: the solver refuses them ({why}), so which arrow "
                     + "an input takes, and whether one is shadowed, is not proven",
-                DiagnosticSeverity.Warning,
+                VerificationDischargePolicy.FromPolicy(emit.Severity),
                 entry.Location)
             {
                 Help = "state the guard over integers, decimals, Booleans or union variants, or cover each arrow with a verify row",

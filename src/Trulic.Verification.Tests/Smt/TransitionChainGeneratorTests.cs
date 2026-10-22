@@ -1,4 +1,5 @@
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -15,8 +16,19 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 public class TransitionChainGeneratorTests
 {
-    private static ModuleVcGenerator.Output Run(string source) =>
-        ModuleVcGenerator.Run([TrulicParser.Parse(source)], ["test.trulic"]);
+    /// <summary>Generate the module VCs of a fixture analysis admits: the
+    /// claims are read on programs production would compile, rows included,
+    /// since a guarded transition owes a row per target.</summary>
+    private static ModuleVcGenerator.Output Run(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0, "the fixture must analyse clean:\n" + string.Join("\n", errors));
+        return ModuleVcGenerator.Run([module], ["test.trulic"]);
+    }
 
     private const string Header = """
         module Test.Chains
@@ -54,6 +66,12 @@ public class TransitionChainGeneratorTests
                   Candidate => Failed when attempts == 1
                   otherwise rejects JobError.GaveUp
                 }
+
+                verify "fail" {
+                  Fail(Candidate, FailureReason.Permanent, 1) == Manual
+                  Fail(Candidate, FailureReason.Transient, 1) == Failed
+                  Fail(Candidate, FailureReason.Transient, 0) rejects JobError.GaveUp
+                }
             """));
 
         var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
@@ -83,6 +101,12 @@ public class TransitionChainGeneratorTests
                   Candidate => Done when attempts >= 5
                   Candidate => Failed
                 }
+
+                verify "fail" {
+                  Fail(Candidate, 3) == Manual
+                  Fail(Candidate, 5) == Done
+                  Fail(Candidate, 1) == Failed
+                }
             """));
 
         var arrows = output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).ToList();
@@ -106,6 +130,12 @@ public class TransitionChainGeneratorTests
                   Candidate => Failed when attempts < 3
                   otherwise rejects JobError.GaveUp
                 }
+
+                verify "fail" {
+                  Fail(Candidate, 3) == Manual
+                  Fail(Candidate, 1) == Failed
+                  Fail(Candidate, 0) rejects JobError.GaveUp
+                }
             """));
 
         var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
@@ -121,6 +151,11 @@ public class TransitionChainGeneratorTests
                 Tag(label: String) {
                   Candidate => Done when label < "m"
                   otherwise rejects JobError.GaveUp
+                }
+
+                verify "tag" {
+                  Tag(Candidate, "a") == Done
+                  Tag(Candidate, "z") rejects JobError.GaveUp
                 }
             """));
 
@@ -148,11 +183,22 @@ public class TransitionChainGeneratorTests
               Status: Phase
               Count: Integer
 
+              example Low {
+                Status: Phase.Open
+                Count: 1
+              }
+
               transitions on Status {
                 Bump(n: Integer) {
                   Open => Escalated when Count + n > 3
                   Open => Open when Count + n > 10
                   otherwise rejects JobError.GaveUp
+                }
+
+                verify "bump" {
+                  Bump(Ticket.Low, 3) is { Status: Phase.Escalated }
+                  Bump(Ticket.Low, 20) is { Status: Phase.Open }
+                  Bump(Ticket.Low, 0) rejects JobError.GaveUp
                 }
               }
             }
@@ -165,6 +211,11 @@ public class TransitionChainGeneratorTests
                 Submit(priority: Integer) {
                   init => High when priority > 5
                   init => Low
+                }
+
+                verify "submit" {
+                  Submit(9) == High
+                  Submit(1) == Low
                 }
               }
             }

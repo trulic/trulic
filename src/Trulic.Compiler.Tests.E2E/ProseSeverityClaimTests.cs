@@ -446,9 +446,13 @@ public class ProseSeverityClaimTests
         // states TRULIC2020 and TRULIC2026 as errors in one item (2026 was a
         // warning), and the benefits list whose guardrail item restated
         // TRULIC2092 left with the retired keyword; item 12 still states it.
-        Assert.Equal(135, harvest.Claims.Count());
-        // 19 -> 18 warnings in #744: TRULIC2026 is an error now.
-        Assert.Equal(18, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 135 -> 139 with #744's guarded arrows: §3.6.1 states TRULIC2097's
+        // error for an open chain and TRULIC2049's warning for a dead arrow,
+        // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
+        Assert.Equal(139, harvest.Claims.Count());
+        // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
+        // with the guarded arrows: TRULIC2049's warning for a dead arrow.
+        Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

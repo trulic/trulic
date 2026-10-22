@@ -817,10 +817,12 @@ public class RefusalCensusTests
         // temporal `add` rows, and each is one verified table-reach VC.
         // 188 -> 187 in #744: probe 989 is refused at analysis (TRULIC3004),
         // so its verified `vc.reject.Uses.Nope` is no longer produced.
+        // 187 -> 191 with #744's guarded arrows: DeletionStatus in
+        // examples/Core.trulic adds three arrow claims and one fallthrough.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 187),
+                ("Verified", 191),
                 ("Refused", 6),
                 ("Failed", 3),
                 ("Unverified", 0),

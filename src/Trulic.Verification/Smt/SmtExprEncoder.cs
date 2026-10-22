@@ -2213,17 +2213,6 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Record the two facts that make the recognisers describe a union value
-    /// rather than an arbitrary tuple of booleans.
-    /// </summary>
-    /// <remarks>
-    /// Recorded as DOMAIN AXIOMS (#500), so every discharging caller conjoins
-    /// them with the formula it builds — the same seam a <c>.length</c>
-    /// projection's non-negativity travels through. Recorded once per (subject
-    /// term, union): two matches over one subject share the recognisers, so a
-    /// second copy would say nothing new.
-    /// </remarks>
-    /// <summary>
     /// <c>value == U.V</c> for a payload-free variant <c>V</c> of a union
     /// <c>U</c> this tier has the effective variants of, where <c>value</c>
     /// encodes as a term of <c>U</c>: the recogniser of <c>V</c> over the term.
@@ -2254,6 +2243,17 @@ internal sealed class SmtExprEncoder
     internal void AssertVariantDomain(Expr subject, string union, IReadOnlyList<EffectiveVariant> variants) =>
         RecordVariantAxioms(subject, union, variants);
 
+    /// <summary>
+    /// Record the two facts that make the recognisers describe a union value
+    /// rather than an arbitrary tuple of booleans.
+    /// </summary>
+    /// <remarks>
+    /// Recorded as DOMAIN AXIOMS (#500), so every discharging caller conjoins
+    /// them with the formula it builds — the same seam a <c>.length</c>
+    /// projection's non-negativity travels through. Recorded once per (subject
+    /// term, union): two matches over one subject share the recognisers, so a
+    /// second copy would say nothing new.
+    /// </remarks>
     private void RecordVariantAxioms(
         Expr subject, string union, IReadOnlyList<EffectiveVariant> variants)
     {
