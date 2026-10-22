@@ -1951,15 +1951,16 @@ public static class DiagnosticCodes
     public const string RoundedWholeNumberNoOp = "TRULIC2155";
 
     /// <summary>
-    /// Two or more <c>verify</c> blocks on one declaration carry the same label
-    /// (#922). The scope is the declaration: a function (with or without
-    /// <c>forall</c>), a type alias, a shape's or entity's transitions, or a
-    /// projection. A label names the block's verification entry, and two
-    /// blocks with one label get one entry name, so a report, the
-    /// proof-status sidecar, the editor's state store and <c>compile
-    /// mutate</c> would merge or drop one of them. One label on two
-    /// declarations is fine. Reported on each colliding block so every
-    /// location is named; rename one. Modeled on
+    /// Two or more <c>verify</c> labels name the same verification entry
+    /// (#922). Either one declaration carries one label twice — a function
+    /// (with or without <c>forall</c>), a type alias, a shape's or entity's
+    /// transitions, or a projection — or different labels collapse to one
+    /// entry name under <c>VerifyEntryNaming</c> (<c>a-b</c> and <c>a b</c>
+    /// on two forall claims), possibly on two declarations of one module.
+    /// Two blocks with one entry name would make a report, the proof-status
+    /// sidecar, the editor's state store and <c>compile mutate</c> merge or
+    /// drop one of them. Reported on each colliding block, naming the other
+    /// label, so every location is named; rename one. Modeled on
     /// <see cref="DuplicateCheckLabel"/>.
     /// </summary>
     public const string DuplicateVerifyLabel = "TRULIC2156";

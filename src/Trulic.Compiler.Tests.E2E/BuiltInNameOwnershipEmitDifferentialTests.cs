@@ -268,7 +268,8 @@ public class BuiltInNameOwnershipEmitDifferentialTests
             entry.Run(context);
             // Add, never index-assign: a defensive assert. The key is the
             // block label, not the entry name. TRULIC2156 refuses two blocks
-            // with one label on one declaration, so this fixture set cannot
+            // with one label on one declaration (and labels that name one
+            // entry), so this fixture set cannot
             // reach it that way, but a fixture with two rows in one block, or
             // one label on two declarations, still would. An index assignment
             // would then keep the last row silently, and an assertion on the

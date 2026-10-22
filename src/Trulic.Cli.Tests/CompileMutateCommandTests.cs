@@ -268,6 +268,50 @@ public sealed class CompileMutateCommandTests : IDisposable
     }
 
     /// <summary>
+    /// Two forall labels that differ only in punctuation, `a-b` and `a b`, name
+    /// one entry, `forall_Clamp_a_b`. Analysis passed them, and
+    /// `--with-proofs` threw indexing the baseline by entry name (#922). The
+    /// labels are now refused because they name the same entry (TRULIC2156).
+    /// </summary>
+    [Fact]
+    public void Mutate_ForallLabelsThatNameOneEntry_RefuseAtAnalysis_InsteadOfThrowing()
+    {
+        WriteFixture("Dup.trulic", """
+            module Repro.Collapse
+
+            pure Clamp(n: Integer): Integer
+              verify "row" { (5) == 5 }
+              verify "a-b" forall (n) where n >= 0 && n <= 100 { (n) >= 0 }
+              verify "a b" forall (n) where n >= 0 && n <= 100 { (n) <= 100 }
+            {
+              if (n > 50) {
+                return n;
+              }
+              return n;
+            }
+            """);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--with-proofs");
+
+        Assert.Equal(2, exit);
+        // The harness console is 200 columns wide, so each line wraps.
+        static string Collision(string label, string other) =>
+            $"  TRULIC2156: verify label '{label}' on function `Clamp` names the verification entry "
+            + $"`forall_Clamp_a_b`, as verify label '{other}' on function `Clamp` does; labels that name the "
+            + "same entry would merge two \nclaims into one — rename one";
+        var expected = string.Join("\n", new[]
+        {
+            "Mutation analysis refused — baseline run has error diagnostics.",
+            Collision("a-b", "a b"),
+            Collision("a b", "a-b"),
+            "Make `compile verify` green, then re-run mutation analysis.",
+            "",
+        });
+        Assert.Equal(expected, output);
+    }
+
+    /// <summary>
     /// Two forall blocks with one label once reached the proof tier as one
     /// entry name, and `--with-proofs` threw building its baseline index
     /// (#922). Analysis now refuses the duplicate (TRULIC2156), so the run

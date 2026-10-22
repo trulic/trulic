@@ -116,10 +116,9 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
 
-        // Phase 0.26: the verify labels of one declaration — a function's,
-        // with or without `forall`, an alias's, a transitions block's, a
-        // projection's — are one namespace (#922, TRULIC2156): each names one
-        // entry.
+        // Phase 0.26: every verify label names its own entry (#922,
+        // TRULIC2156): no label twice on one declaration, and no two labels
+        // that the entry naming collapses to one name.
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
 
