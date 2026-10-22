@@ -2,7 +2,7 @@ module Probe
 
 rationale {
   A callee that REJECTS answers a `Result`, and timeline arithmetic over that
-  call passes `compile check`.
+  call passes analysis.
 
   `ExpressionTypes` types the call by the callee's declared return type, so the
   temporal table reads the operand base as `Instant`. The `Result` the emitter

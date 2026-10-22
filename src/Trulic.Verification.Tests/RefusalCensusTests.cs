@@ -19,7 +19,7 @@ namespace Trulic.Verification.Tests;
 /// <remarks>
 /// <para>The engine reports <see cref="VerificationState.Refused"/> as one of
 /// four states and then discards it, so the census takes the same production
-/// run — <see cref="VerifyRunner.RunFiles"/>, the path <c>compile verify</c>
+/// run — <see cref="VerifyRunner.RunFiles"/>, the path <c>trulic compile</c>
 /// takes — over every <c>.trulic</c> file git tracks, and keeps the refusals.
 /// Running this class re-takes the measurement, and the ranking below is the
 /// assertion, so a corpus change that moves a count fails here rather than
@@ -805,11 +805,13 @@ public class RefusalCensusTests
 
         // Probe 860-b's `vc.reject.Both.Bad` and `vc.reject.Host.Bad` count as
         // Verified: a match over a callee that both rejects and emits
-        // propagates the call (§4.2).
+        // propagates the call (§4.2). 192 -> 183 in #922 B2: the CLI policy
+        // module lost the fail-on and empty-input tables, and their nine
+        // table-reach VCs with them.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 192),
+                ("Verified", 183),
                 ("Refused", 6),
                 ("Failed", 3),
                 ("Unverified", 0),
@@ -871,7 +873,7 @@ public class RefusalCensusTests
     /// shipped examples do reach refusals, and every one of them is a
     /// whole-module VC. No <c>verify</c> claim, with or without <c>forall</c>,
     /// in <c>examples/</c> refuses, which is why
-    /// <c>docs/generated/examples/docs.json</c> documents no refused claim and
+    /// <c>docs/generated/docs.json</c> documents no refused claim and
     /// the documentation surface exercises no refusal at all.
     /// <para>One row is left, and it is the reason the render did not move when
     /// the examples' decision tables started discharging: the file records
@@ -953,9 +955,8 @@ public class RefusalCensusTests
     /// Run the corpus and keep every demand row.
     /// </summary>
     /// <remarks>
-    /// The unit of a run is a DIRECTORY, because that is the unit
-    /// <c>compile verify --input</c> takes and the unit whose cross-file imports
-    /// resolve. A directory whose run produces no verdict is re-run one file at
+    /// The unit of a run is a DIRECTORY, because that is the unit whose
+    /// cross-file imports resolve. A directory whose run produces no verdict is re-run one file at
     /// a time, so a fixture that only shares a folder with a deliberately-broken
     /// one is still measured. A file is measured at most once: the per-file pass
     /// runs only where the directory pass kept nothing.

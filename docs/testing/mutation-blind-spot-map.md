@@ -4,13 +4,13 @@
 spots are different in kind.** Establish which one a claim is about before
 reading the claim. ADR-0019 fixes the convention: *"mutation baseline" without
 qualification refers to #337* — Stryker.NET over the compiler's C# — *not* to
-native `compile mutate` over `.trulic` logic.
+the native mutation step of `trulic compile` over `.trulic` logic.
 
 This is the **cannot generate the input** axis of
 [the unfalsifiable-surface taxonomy](unfalsifiable-surface-taxonomy.md). Ask its
 question of every entry below; AGENTS.md § Testing guidelines states it.
 
-| | Stryker.NET | `compile mutate` |
+| | Stryker.NET | `trulic compile` mutation |
 |---|---|---|
 | Mutates | C# source of `Trulic.Compiler` and `Trulic.Runtime` | dogfooded `.trulic` modules |
 | Runs | `mutation.yml`, on the triggers derived below | a step in `dotnet-tests.yml`, on the triggers derived below |
@@ -209,11 +209,11 @@ Neither gate names these projects at all:
 
 Judgement, not derivation. Each entry names the case that established it. The
 first two are properties of deriving edits from existing source, so they hold of
-`compile mutate` equally.
+the native mutation step equally.
 
 **No mutant of an arm that does not exist.** Tier 5 of #793: the binder could
 type no built-in constructor call, so `d + CalendarDuration.Months(n)` passed
-`compile check` and failed Roslyn. Mutating the analyzer's operand guard is
+analysis and failed Roslyn. Mutating the analyzer's operand guard is
 killed by the existing parameter-based tests, and the missing case has no code
 to mutate — a fault whose signature is *absence* is invisible to an operator
 that edits what is present. #846 states the general form: a sweep whose mutation
@@ -234,7 +234,7 @@ their composition was not. This is the entry that matters most, because it is
 the case where a *high* score is actively misleading rather than merely
 incomplete.
 
-## `compile mutate`: the derived catalog
+## Native mutation: the derived catalog
 
 The native catalog is a closed union, and these are its members:
 
@@ -246,11 +246,15 @@ What each one edits is stated once, on the member itself in
 `src/Trulic.Compiler/Analysis/Mutation/MutationOp.cs`, and the rationale for the
 union being closed is ADR-0019. Neither is restated here.
 
-The gate that consumes it runs per pull request, in two modes:
+The gate that consumes it is the mutation step of the per-pull-request
+`trulic compile`, once over the whole system, against the root
+`mutation-baseline.json`. A project the baseline names a module of is
+ratcheted, and a module of it the baseline does not name is new to the ratchet
+and strict. A project the baseline names no module of is strict, so any
+indistinguishable variant fails:
 
 <!-- derived:mutate-gate begin -->
-- `--fail-on-new` → `Trulic.Compiler` `Trulic.Verification` `Trulic.Verification.Execution`
-- `--fail-on indistinguishable` → `Trulic.Cli` `Trulic.Lsp`
+- `ratcheted` → `Trulic.Cli` `Trulic.Compiler` `Trulic.Lsp` `Trulic.Verification` `Trulic.Verification.Execution`
 <!-- derived:mutate-gate end -->
 
 Its workflow answers to these triggers:
@@ -268,7 +272,7 @@ github.event.pull_request.draft == false`, so a draft pull request runs no
 mutation gate either. Neither qualification is derived here — the trigger keys
 are, and the rest is in `dotnet-tests.yml`.
 
-## `compile mutate`: what it cannot derive
+## Native mutation: what it cannot derive
 
 Judgement again. #755 holds the run behind every entry below: across one
 brownfield adoption, every distinct edit that fired was a binary-operator or a
@@ -355,7 +359,7 @@ looks covered:
   and this file's rounding entry would be quietly false. `MutationOp`'s own doc
   comment holds that line by convention — a new edit kind is a new member — and
   a new member does fail the comparison.
-- *The `README.md` claims this map moved.* The `compile mutate` guarantee and the
+- *The `README.md` claims this map moved.* The native mutation guarantee and the
   closing caveat were both corrected against this file, and neither correction
   is gated: a claim that exists only as prose has no executable counterpart to
   edit, which is this file's own "no mutant of a paragraph" entry pointed at the

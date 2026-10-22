@@ -356,7 +356,7 @@ public class ForeignVariantPatternTests
     /// so both tiers read the same scope. This rule reads the subject through
     /// <c>ExpressionRootEnumerator</c>'s scope like the narrowing rule does, so
     /// the claim scope is not one consumer's concern: a scope holding only the
-    /// quantified names leaves this program clean at <c>compile check</c> with
+    /// quantified names leaves this program clean at analysis with
     /// an arm no execution can reach.
     /// </summary>
     [Theory]

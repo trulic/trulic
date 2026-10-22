@@ -97,7 +97,7 @@ public class CallSiteEffectLoweringE2ETests
     /// Where the call sits in the host's body. <c>CALL</c> is the callee name.
     /// <paramref name="Expected"/> is the host's answer for input 2 over a
     /// doubling callee and <paramref name="ForZero"/> its answer for 0, so
-    /// the rows re-take both under <c>compile verify</c> where the cell is
+    /// the rows re-take both under <c>trulic compile</c> where the cell is
     /// accepted (two rows, because a decision table asks for two traces).
     /// A table's INPUT is a name by grammar, so that unconditional edge has
     /// no cell: a call cannot be written there.

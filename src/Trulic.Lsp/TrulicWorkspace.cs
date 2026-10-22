@@ -25,8 +25,17 @@ public sealed class TrulicWorkspace
     /// </summary>
     private readonly object _gate = new();
 
-    /// <summary>The workspace root directory, set by <see cref="InitializeRoot"/>.</summary>
+    /// <summary>
+    /// The system root, set by <see cref="InitializeRoot"/>: the folder of the
+    /// root <c>trulic.json</c>, or the open folder when there is none.
+    /// </summary>
     public string? RootPath { get; private set; }
+
+    /// <summary>
+    /// The folder the editor opened. A <c>trulic.json</c> reload walks up from
+    /// here again, so the root can move when one is created or deleted.
+    /// </summary>
+    public string? WorkspaceFolder { get; set; }
 
     private Trulic.Compiler.Config.TrulicProjectConfig? _projectConfig;
 
@@ -35,7 +44,7 @@ public sealed class TrulicWorkspace
     /// LSP initialization and fed into semantic analysis so config-dependent
     /// diagnostics — chiefly TRULIC2045 collisions caused by
     /// <c>namespace_prefix</c> — surface in the editor exactly as they would
-    /// in <c>compile check</c>/CI. Setting it re-analyzes loaded documents.
+    /// in analysis/CI. Setting it re-analyzes loaded documents.
     /// </summary>
     public Trulic.Compiler.Config.TrulicProjectConfig? ProjectConfig
     {
@@ -58,30 +67,39 @@ public sealed class TrulicWorkspace
     }
 
     /// <summary>
-    /// Scans <paramref name="rootPath"/> recursively for .trulic files and loads
-    /// them as disk documents so workspace-wide refactoring sees unopened files.
-    /// Files that fail to read are skipped; files that fail to parse are loaded
-    /// with their parse diagnostics.
+    /// The root's <c>exclude</c> globs, set by <see cref="InitializeRoot"/>.
+    /// With <see cref="RootPath"/> they decide which files on disk are sources.
     /// </summary>
-    public void InitializeRoot(string rootPath)
+    public IReadOnlyList<Trulic.Compiler.Config.SourceGlob> Exclude { get; private set; } = [];
+
+    /// <summary>
+    /// Loads the system's sources under <paramref name="rootPath"/> as disk
+    /// documents, by the CLI's own rule (<see cref="Trulic.Compiler.Config.TrulicSources"/>),
+    /// so workspace-wide refactoring sees unopened files. A disk document that
+    /// is no longer a source is dropped. Files that fail to read are skipped;
+    /// files that fail to parse are loaded with their parse diagnostics.
+    /// </summary>
+    /// <param name="rootPath">The folder of the root <c>trulic.json</c>, or the open folder when there is none.</param>
+    /// <param name="exclude">The root's exclude globs.</param>
+    /// <param name="configPath">The root <c>trulic.json</c>, or null when there is none.</param>
+    /// <returns>The scan's errors in the root's exclude list or layout.</returns>
+    public IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> InitializeRoot(
+        string rootPath,
+        IReadOnlyList<Trulic.Compiler.Config.SourceGlob>? exclude = null,
+        string? configPath = null)
     {
         lock (_gate)
         {
             _symbolGraph = null;
             RootPath = Path.GetFullPath(rootPath);
+            Exclude = exclude ?? [];
 
-            if (!Directory.Exists(RootPath))
-                return;
+            var scan = Directory.Exists(RootPath)
+                ? Trulic.Compiler.Config.TrulicSources.Scan(RootPath, Exclude, configPath)
+                : new Trulic.Compiler.Config.SourceScan([], []);
 
-            // IgnoreInaccessible: an unreadable subdirectory (permissions, broken
-            // symlink) must not abort loading the rest of the workspace
-            var enumeration = new EnumerationOptions
-            {
-                IgnoreInaccessible = true,
-                RecurseSubdirectories = true,
-            };
-
-            foreach (var file in Directory.EnumerateFiles(RootPath, "*.trulic", enumeration))
+            var sources = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var file in scan.Sources)
             {
                 string content;
                 try
@@ -98,6 +116,7 @@ public sealed class TrulicWorkspace
                 }
 
                 var uri = PathToUri(file);
+                sources.Add(uri);
 
                 // Don't clobber a document the editor already has open
                 if (_documents.TryGetValue(uri, out var existing) && existing.IsOpen)
@@ -106,7 +125,26 @@ public sealed class TrulicWorkspace
                 _documents[uri] = ParseAndAnalyze(content, isOpen: false, version: null, diskContent: content);
             }
 
+            foreach (var uri in _documents.Where(d => !d.Value.IsOpen && !sources.Contains(d.Key)).Select(d => d.Key).ToList())
+                _documents.Remove(uri);
+
             ReanalyzeAll();
+            return scan.Diagnostics;
+        }
+    }
+
+    /// <summary>
+    /// True when <paramref name="path"/> is a source of the system under
+    /// <see cref="RootPath"/>. With no root loaded, every file is.
+    /// </summary>
+    public bool IsSourcePath(string path)
+    {
+        lock (_gate)
+        {
+            if (RootPath is null)
+                return true;
+            var relative = Trulic.Compiler.Config.TrulicSources.RelativeToRoot(RootPath, path);
+            return relative is not null && Trulic.Compiler.Config.TrulicSources.IsSource(relative, Exclude);
         }
     }
 

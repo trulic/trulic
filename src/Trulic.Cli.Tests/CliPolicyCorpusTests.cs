@@ -3,16 +3,15 @@ using System.IO;
 using System.Linq;
 using Trulic.Verification;
 using Xunit;
-using PolicyCachedState = Trulic.Cli.CliPolicy.CachedProofState;
-using PolicyLoggerFormat = Trulic.Cli.CliPolicy.LoggerFormat;
+using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
 using Trulic.Cli.ProofChecking;
 
 namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// The dogfooded <c>CliPolicy.trulic</c> module — the source of truth the
-/// <c>--logger</c> validation and the <c>proof status</c> labels compile
-/// against — must itself verify cleanly through the runtime it ships, with
+/// <c>--report</c> kinds and the proof artifact check compile against — must
+/// itself verify cleanly through the runtime it ships, with
 /// every assertion Verified and full source coverage (the same bar
 /// <c>VerificationPolicyCorpusTests</c> sets for the verification policy).
 /// </summary>
@@ -83,28 +82,20 @@ public class CliPolicyCorpusTests
 public class CliPolicyAdapterTests
 {
     [Fact]
-    public void ToLoggerFormat_Maps_Every_Input_Shape()
+    public void ReportKindOf_MapsEveryKindName_AndNothingElse()
     {
-        Assert.Equal(PolicyLoggerFormat.NoLogger, CliPolicyAdapter.ToLoggerFormat(null));
-        Assert.Equal(PolicyLoggerFormat.Trx, CliPolicyAdapter.ToLoggerFormat("trx"));
-        Assert.Equal(PolicyLoggerFormat.Trx, CliPolicyAdapter.ToLoggerFormat("TRX"));
-        Assert.Equal(PolicyLoggerFormat.Junit, CliPolicyAdapter.ToLoggerFormat("junit"));
-        Assert.Equal(PolicyLoggerFormat.Junit, CliPolicyAdapter.ToLoggerFormat("JUnit"));
-        Assert.Equal(PolicyLoggerFormat.Unknown, CliPolicyAdapter.ToLoggerFormat("nunit"));
-        Assert.Equal(PolicyLoggerFormat.Unknown, CliPolicyAdapter.ToLoggerFormat(""));
-    }
+        var kinds = new[] { "junit", "trx", "cobertura", "proofs" }
+            .ToDictionary(name => name, Trulic.Cli.CliPolicy.CliPolicyFunctions.ReportKindOf);
 
-    [Fact]
-    public void ToCachedProofState_Maps_Every_State_And_Null()
-    {
-        Assert.Equal(PolicyCachedState.Verified, CliPolicyAdapter.ToCachedProofState(VerificationState.Verified));
-        Assert.Equal(PolicyCachedState.Failed, CliPolicyAdapter.ToCachedProofState(VerificationState.Failed));
-        Assert.Equal(PolicyCachedState.Unverified, CliPolicyAdapter.ToCachedProofState(VerificationState.Unverified));
-        Assert.Equal(PolicyCachedState.Refused, CliPolicyAdapter.ToCachedProofState(VerificationState.Refused));
-        Assert.Equal(PolicyCachedState.Uncached, CliPolicyAdapter.ToCachedProofState(null));
-        // The nullable state has exactly 4 non-null values; a fifth would need
-        // an explicit policy mapping.
-        Assert.Equal(4, Enum.GetValues<VerificationState>().Length);
+        Assert.Equal(ReportKind.Junit, kinds["junit"]);
+        Assert.Equal(ReportKind.Trx, kinds["trx"]);
+        Assert.Equal(ReportKind.Cobertura, kinds["cobertura"]);
+        Assert.Equal(ReportKind.Proofs, kinds["proofs"]);
+        // Four names, four kinds, and Unknown for the rest: the union bounds
+        // the population, so a fifth kind fails here until it gets a name.
+        Assert.Equal(5, typeof(ReportKind.Variants).GetNestedTypes().Length);
+        Assert.Equal(ReportKind.Unknown, Trulic.Cli.CliPolicy.CliPolicyFunctions.ReportKindOf("JUnit"));
+        Assert.Equal(ReportKind.Unknown, Trulic.Cli.CliPolicy.CliPolicyFunctions.ReportKindOf(""));
     }
 
     [Fact]
@@ -121,58 +112,5 @@ public class CliPolicyAdapterTests
         Assert.False(actual[ProofLogGenerationStatus.ProofRejected]);
         Assert.False(actual[ProofLogGenerationStatus.TimedOut]);
         Assert.Single(actual, pair => pair.Value);
-    }
-
-    [Fact]
-    public void FailOnSet_Population_IsBoundedByTheUnion()
-    {
-        // The values of every cell are asserted once, by the verify block in
-        // CliPolicy.trulic, which PolicyModule_Verifies_Every_Assertion runs.
-        // This test asserts only the population that block folds over,
-        // derived from the union rather than from a list written here: a
-        // fifth FailOnSet fails here before it can become a case the block
-        // never covers.
-        Assert.Equal(4, typeof(Trulic.Cli.CliPolicy.FailOnSet.Variants).GetNestedTypes().Length);
-    }
-
-    [Fact]
-    public void FailOnSelection_AnswersTheCombinationTheCommandLineCannotProduce()
-    {
-        // `none` belongs to the flag that carries it, so "none requested with
-        // neither flag" is unreachable through ResolveFailOn. The claim is
-        // documented in CliPolicy.trulic; this asserts the answer the module
-        // gives anyway, so the eighth combination is not merely asserted to be
-        // impossible.
-        Assert.Equal(
-            Trulic.Cli.CliPolicy.FailOnMode.Select(Trulic.Cli.CliPolicy.FailOnSet.Default),
-            Trulic.Cli.CliPolicy.CliPolicyFunctions.FailOnSelection(
-                hasAdditive: false, hasReplacing: false, noneRequested: true));
-    }
-
-    [Fact]
-    public void StatusLabelOf_Maps_Every_Row_Shape()
-    {
-        static ProofStatus.StatusRow Row(
-            VerificationState? state, bool isStale = false, VerificationFailureReason? reason = null,
-            int? sampledCases = null) =>
-            new("forall_F_p", "M.F", "f.trulic", state, isStale, reason, SampledCases: sampledCases);
-
-        // Full mapping, exact labels: stale dominates, extern taint renders
-        // distinctly, then the four cached states plus uncached. A Verified
-        // claim is proven or sampled, and a sampled one names its count.
-        Assert.Equal("stale", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, isStale: true)));
-        Assert.Equal("stale", CliPolicyAdapter.StatusLabelOf(
-            Row(VerificationState.Unverified, isStale: true, reason: VerificationFailureReason.ExternTaint)));
-        Assert.Equal("tainted-by-extern", CliPolicyAdapter.StatusLabelOf(
-            Row(VerificationState.Unverified, reason: VerificationFailureReason.ExternTaint)));
-        Assert.Equal("proven", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified)));
-        Assert.Equal("sampled(200)", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, sampledCases: 200)));
-        Assert.Equal("sampled(0)", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, sampledCases: 0)));
-        Assert.Equal("stale", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Verified, isStale: true, sampledCases: 200)));
-        Assert.Equal("refused", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Refused, sampledCases: 0)));
-        Assert.Equal("failed", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Failed)));
-        Assert.Equal("unverified", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Unverified)));
-        Assert.Equal("refused", CliPolicyAdapter.StatusLabelOf(Row(VerificationState.Refused)));
-        Assert.Equal("uncached", CliPolicyAdapter.StatusLabelOf(Row(state: null)));
     }
 }

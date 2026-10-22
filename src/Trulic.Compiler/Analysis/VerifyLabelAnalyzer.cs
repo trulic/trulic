@@ -11,8 +11,8 @@ namespace Trulic.Compiler.Analysis;
 /// Every <c>verify</c> label must name its own verification entry
 /// (<see cref="DiagnosticCodes.DuplicateVerifyLabel"/>, #922). A label names
 /// the block's entry, so two blocks that name one entry would reach every
-/// consumer of entry names — reports, the proof-status sidecar, the editor's
-/// state store, <c>compile mutate</c> — as one claim. Two rules, both
+/// consumer of entry names — reports, the proof cache, the editor's state
+/// store, the mutation step — as one claim. Two rules, both
 /// reported on each colliding block, as <see cref="CheckLabelAnalyzer"/> does
 /// for check labels:
 /// <list type="bullet">

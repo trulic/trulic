@@ -7,7 +7,7 @@ module Probe
 //
 // Dropping the binder instead leaves the join unannotated, and the outer match
 // over a Boolean then emits a fallback arm for a case that cannot occur — "The
-// pattern is unreachable" (CS8510), on a module `compile check` accepts. That
+// pattern is unreachable" (CS8510), on a module analysis accepts. That
 // was this probe's recorded state while the walk answered only for a pattern
 // bottoming out at a NAME.
 //

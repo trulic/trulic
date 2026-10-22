@@ -395,7 +395,8 @@ public class ProseSeverityClaimTests
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
             "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
-            "TRULIC3017", "TRULIC4003", "TRULIC4007",
+            "TRULIC3017", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4013",
+            "TRULIC4014",
         ];
 
         var harvest = HarvestProse(Breakers, DeclaredSeverities());
@@ -430,7 +431,13 @@ public class ProseSeverityClaimTests
         // 122 and 123 are TRULIC2102's and TRULIC2077's warning severity for a
         // guarded match left to the guard-cover proof, and 124 is TRULIC2097's
         // error severity in the audit row of `GuardCoverAgreementTests` (#605).
-        Assert.Equal(124, harvest.Claims.Count());
+        // 125 and 126 are getting-started's TRULIC4010 and TRULIC4013 config
+        // errors for an exclude glob that matches nothing and a nested root
+        // (#922). 127 to 131 come with `trulic compile` as the build (#922),
+        // whose prose states the severities of TRULIC4001 (`verify.failOn`),
+        // TRULIC4011 (its raise site now declares one), TRULIC4014 and
+        // TRULIC3017; §6.12's TRULIC3017 claim moved from warning to error.
+        Assert.Equal(131, harvest.Claims.Count());
         Assert.Equal(15, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

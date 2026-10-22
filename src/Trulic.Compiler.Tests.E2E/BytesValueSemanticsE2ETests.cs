@@ -113,7 +113,7 @@ public sealed class BytesValueSemanticsE2ETests
     /// The members a <c>Bytes</c> receiver carries, each one returning the
     /// type <c>Analysis.BytesMembers</c> states for it and never a list — the
     /// emitted <c>TrulicList.From(…)</c> did not convert to the declared return
-    /// and reached Roslyn as CS0029 on a program <c>compile check</c> accepted.
+    /// and reached Roslyn as CS0029 on a program analysis accepted.
     /// </summary>
     [Fact]
     public void TheBytesMembers_CompileAndRunOverAByteString()

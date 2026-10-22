@@ -43,7 +43,7 @@ discharge.
 
 **Scope: `proof` and `conjecture` only.** Whole-module VCs are synthesized at
 discharge time and carry no source span, so they cannot become a navigable row.
-They stay with `compile verify`.
+They stay with `trulic compile`.
 
 The field is **additive**. `VerifyEntries` keeps its shape, and
 `ManifestLoader` tolerates the new field's absence, so an assembly built by an
@@ -64,7 +64,7 @@ deliberately rather than working around it.
 ## Consequences
 
 - A manifest consumer reports each descriptor as an explicit skipped row that
-  names `trulic compile verify`. This applies the "Refuse Rather Than Pretend"
+  names `trulic compile`. This applies the "Refuse Rather Than Pretend"
   principle to discovery: a claim the consumer cannot discharge appears as a
   stated refusal, never as an absence.
 - The source generator learns the new descriptor. The doc emitters and

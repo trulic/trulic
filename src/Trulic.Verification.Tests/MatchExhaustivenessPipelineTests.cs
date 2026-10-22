@@ -22,7 +22,7 @@ namespace Trulic.Verification.Tests;
 /// <para>The shapes here matter for a second reason. TRULIC2097 leaves a
 /// guarded match to this tier wherever this tier answers it (#605), so these
 /// matches, in a lambda body or out of one, get no verdict from
-/// <c>compile check</c>. <c>GuardCoverAgreementTests</c> holds the two tiers
+/// analysis. <c>GuardCoverAgreementTests</c> holds the two tiers
 /// to that one population.</para>
 /// </summary>
 public class MatchExhaustivenessPipelineTests : IDisposable
@@ -46,7 +46,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     [Fact]
     public void MatchInsideALambda_IsReachable_AndReportsTheGenuineGap()
     {
-        // The claim family is NOT unreachable. `compile check` passes, as
+        // The claim family is NOT unreachable. Analysis passes, as
         // TRULIC2097 leaves this match to the proof, and the SMT tier both
         // sees the site and finds the real gap at n == 0.
         WriteSource("live.trulic", """

@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The conversion UP from a civil label to the timeline, taken to execution
 /// (#797, ADR-0029).
 /// <para>
-/// `compile check` passing does not mean the emitted C# compiles, and
+/// Analysis passing does not mean the emitted C# compiles, and
 /// compiling does not mean it answers. Every case here runs analysis, feeds
 /// the emitted C# to Roslyn, and then EXECUTES it.
 /// </para>

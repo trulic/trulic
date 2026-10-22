@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The analyzer-level pin calls one rule directly, which answers on a program
 /// the pipeline may refuse for other reasons first. This asserts the whole
 /// <c>SemanticAnalyzer</c> verdict instead: TRULIC2119 is the ONLY error, so
-/// the extern arm is reached on a program `compile check` genuinely judges
+/// the extern arm is reached on a program analysis genuinely judges
 /// rather than one it was going to turn away anyway.
 /// </para>
 /// </summary>

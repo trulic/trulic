@@ -352,7 +352,7 @@ The sampler refuses a raw `String` or `Bytes` binding until a generator for thos
 
 Start at `verify` and climb only when a claim earns it.
 
-1. **Write `verify` rows first, always.** Rows are the only tier that discharges the contract obligations ([language reference §6.6.1](language-reference.md#661-contract-verification-obligations)). A `forall` block never executes, so it records no happy-path trace, and a universal claim is vacuously true of a function that rejects every input. Rows are also the only tier that runs on an `extern`, the only one that prints a value trace when it fails, and the only oracle `compile mutate` runs by default. A function with a `forall` block and no rows does not build.
+1. **Write `verify` rows first, always.** Rows are the only tier that discharges the contract obligations ([language reference §6.6.1](language-reference.md#661-contract-verification-obligations)). A `forall` block never executes, so it records no happy-path trace, and a universal claim is vacuously true of a function that rejects every input. Rows are also the only tier that runs on an `extern`, and the only one that prints a value trace when it fails. A function with a `forall` block and no rows does not build.
 2. **Add a `verify … forall` block when the property is a law over a domain.** It is `proven` when the body stays inside the SMT tier. An identity such as `(order, 0.0) == order.Total`, commutativity, monotonicity, an upper or lower bound. Integer and Decimal arithmetic without division, comparisons, `if`, shape and entity equality, and timeline differences all discharge. A proof of arithmetic also proves that the arithmetic never overflows over the domain, which no finite set of rows can show.
 3. **When Z3 refuses, bound the claim before you accept a sample.** `TRULIC3016` names the range the term left. A `where` clause or a `check` precondition usually lands the claim back in the tier, and a bound the code already writes counts too: a term on the right of `&&` is discharged under the left operand, and one on the right of `||` under its negation, so `x < 1000 && x * x < 1000000` needs no `where` clause of its own — while `x >= 1000 || x * x < 1000000` is bounded by `x < 1000`, which is what reaches the product. [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) shows `Double` sampled unbounded and proven with a bound.
 4. **Accept `sampled(N)` only when the body is outside the tier for good.** Non-exact Decimal division, a `rounded` operation, a collection fold, a civil calendar component. The sampler keeps the claim written down and machine-checked. It is where a claim lands, never where it starts, and it is not a cheaper proof: a pass over a few hundred samples of an infinite domain is evidence, and the badge says `sampled(N)` so nobody reads it as more.
@@ -362,10 +362,10 @@ The README module is the smallest worked case: `AmountDue` keeps its two rows, g
 
 ### Checked proof artifacts
 
-Use `compile verify --proof-artifacts <DIR>` when an audit needs the exact SMT
-query, the Z3 proof log, and its check result. The option writes artifacts only
+Use `trulic compile --report proofs=<DIR>` when an audit needs the exact SMT
+query, the Z3 proof log, and its check result. The report holds artifacts only
 for verified proof claims and bypasses cached proof results. A requested
-artifact failure makes the command fail separately from the verification
+artifact failure makes the build fail separately from the verification
 verdict.
 
 The check is Z3 self-validation. It covers the primary proof query and does not
@@ -1207,14 +1207,13 @@ already.
 6. Rename a type of yours named `Zone` that another module imports. An
    import of one is `CS0104` (#653, #812). A type only your own module uses
    emits fine. A `trait Zone`, a `tag Zone` or a value named `Zone` is
-   `TRULIC2110` at `compile check`.
+   `TRULIC2110` at analysis.
 
 **Your zone answers come from Trulic, not from the machine.** The runtime
 embeds an IANA release and reads no operating-system zone data. So two machines
 that run one build agree. Seven host routes to the machine's zone are refused for
 an `extern`. An `extern` therefore cannot reach past the bundled set. The
-release version is recorded in the emitted verification manifest and in
-`proof-status.json`. Expect that version to move when the toolchain does.
+release version is recorded in the emitted verification manifest. Expect that version to move when the toolchain does.
 Expect a rule near a transition date to move with it.
 
 ### 17.3 Time proofs: a window can now be proved

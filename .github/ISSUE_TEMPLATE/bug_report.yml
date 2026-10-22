@@ -60,7 +60,7 @@ body:
       label: Where the bug surfaces
       multiple: true
       options:
-        - CLI (compile run / check / docs)
+        - CLI (compile / compile fix / init)
         - Source generator (NuGet)
         - LSP / IDE
         - Generated C# (runtime behavior)

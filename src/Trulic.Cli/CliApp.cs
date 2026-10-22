@@ -1,4 +1,6 @@
 using Spectre.Console.Cli;
+using Spectre.Console.Cli.Help;
+using Spectre.Console.Rendering;
 using Trulic.Cli.Commands;
 using Trulic.Verification;
 
@@ -11,11 +13,11 @@ namespace Trulic.Cli;
 /// so a test can compare the tree against the assembly's shipped command types
 /// by TYPE rather than by count.
 /// </summary>
-/// <param name="Path">The command path, e.g. <c>["compile", "proof", "status"]</c>.</param>
+/// <param name="Path">The command path, e.g. <c>["compile", "fix"]</c>.</param>
 /// <param name="CommandType">The concrete command type behind that path.</param>
 public sealed record CommandRegistration(IReadOnlyList<string> Path, Type CommandType)
 {
-    /// <summary>The path as a user would type it, e.g. <c>compile proof status</c>.</summary>
+    /// <summary>The path as a user would type it, e.g. <c>compile fix</c>.</summary>
     public string Spelling => string.Join(' ', Path);
 }
 
@@ -52,6 +54,7 @@ public static class CliApp
         // Derived from the assembly's informational version (stamped by MinVer
         // from the release git tag), so `trulic --version` can never drift.
         config.SetApplicationVersion(TrulicVersion.Current);
+        config.SetHelpProvider(new BranchDefaultHelpProvider(config.Settings));
 
         ICommandConfigurator AddRoot<TCommand>(string name)
             where TCommand : class, ICommand
@@ -68,11 +71,9 @@ public static class CliApp
             return branch.AddCommand<TCommand>(name);
         }
 
-        // `trulic init` (#342): scaffold a buildable, toolchain-wired project —
-        // host csproj + generator reference, pinned tool manifest, starter
-        // trulic.json, and the CI verify gate (ADR-0016).
+        // `trulic init` (#342): scaffold a buildable, toolchain-wired project.
         AddRoot<InitCommand>("init")
-            .WithDescription("Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, CI verify gate")
+            .WithDescription("Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module")
             .WithExample("init")
             .WithExample("init", "my-domain", "--name", "Acme.Billing");
 
@@ -81,68 +82,33 @@ public static class CliApp
 
         config.AddBranch(CompileBranch, compile =>
         {
-            compile.SetDescription("Compile and verify .trulic source files");
+            compile.SetDescription("Build the system the root trulic.json holds: verify every claim and render its docs");
 
-            AddUnder<CompileVerifyCommand>(compile, compilePath, "verify")
-                .WithDescription("Run the unified verification runtime over the .trulic source tree (ADR-0002)")
-                .WithExample("compile", "verify", "--input", "./domain");
-
-            AddUnder<CompileMutateCommand>(compile, compilePath, "mutate")
-                .WithDescription("Measure the verify surface's distinguishing power: derive variants of the executable logic and report which ones no oracle row separates from the original (ADR-0019)")
-                .WithExample("compile", "mutate", "--input", "./domain")
-                .WithExample("compile", "mutate", "--input", "./domain", "--fail-on-new", "mutation-baseline.json");
-
-            AddUnder<CompileCheckCommand>(compile, compilePath, "check")
-                .WithDescription("Parse and analyze without executing verifications")
-                .WithExample("compile", "check", "--input", "./domain");
-
-            AddUnder<CompileEmitCommand>(compile, compilePath, "emit")
-                .WithDescription("Write the generated C# for a .trulic source tree to a directory (source-based codegen, ADR-0018)")
-                .WithExample("compile", "emit", "--input", "./domain", "--output", "./Generated");
-
-            AddUnder<CompileDocsCommand>(compile, compilePath, "docs")
-                .WithDescription("Render living documentation (JSON + Markdown + Mermaid) from .trulic sources")
-                .WithExample("compile", "docs", "--input", "./domain", "--output", "./docs-out");
-
-            AddUnder<CompileFormatCommand>(compile, compilePath, "format")
-                .WithDescription("Rewrite .trulic sources into Trulic's canonical format")
-                .WithExample("compile", "format", "--input", "./domain");
+            // A bare `trulic compile` is the build (#922).
+            registrations?.Add(new CommandRegistration(compilePath, typeof(CompileCommand)));
+            compile.SetDefaultCommand<CompileCommand>();
+            compile.AddExample("compile");
+            compile.AddExample("compile", "--report", "junit=results.xml", "--report", "cobertura=coverage.xml");
 
             AddUnder<CompileFixCommand>(compile, compilePath, "fix")
-                .WithDescription("Apply auto-applicable refactoring suggestions (if-reject -> check preconditions, #209)")
-                .WithExample("compile", "fix", "--input", "./domain");
-
-            // `compile run` was removed in v0.2; keep the slot wired to a
-            // stub command that prints a friendly redirect so users running
-            // the old command get a clear next step rather than an
-            // unknown-command error.
-            AddUnder<CompileRunCommand>(compile, compilePath, "run")
-                // Spectre renders descriptions as MARKUP, so a bare `[deprecated]`
-                // is parsed as a style tag and there is no style by that name:
-                // `trulic compile --help` threw before rendering a single row.
-                // The brackets must be escaped to reach the user as literal text.
-                .WithDescription("[[deprecated]] Use 'compile verify' instead");
-
-            // `compile proof *` (#207): proof-cache inspection and the committable
-            // verification-claim sidecar. Discharge itself folds into `verify`.
-            const string ProofBranch = "proof";
-            string[] proofPath = [.. compilePath, ProofBranch];
-
-            compile.AddBranch(ProofBranch, proof =>
-            {
-                proof.SetDescription("Inspect and export the `verify … forall` discharge cache (#207)");
-
-                AddUnder<CompileProofStatusCommand>(proof, proofPath, "status")
-                    .WithDescription("Show the cached state of each forall claim: proven, sampled(N), failed, refused (--stale for drifted entries)")
-                    .WithExample("compile", "proof", "status", "--input", "./domain");
-
-                AddUnder<CompileProofExportCacheCommand>(proof, proofPath, "export-cache")
-                    .WithDescription("Write the committable proof-status.json sidecar for CI gating")
-                    .WithExample("compile", "proof", "export-cache", "--input", "./domain");
-            });
+                .WithDescription("Apply the automatic fixes and reprint every source in the canonical format")
+                .WithExample("compile", "fix")
+                .WithExample("compile", "fix", "--check");
         });
 
         AddRoot<LspCommand>("lsp")
             .WithDescription("Start the Trulic language server over stdio");
     }
+}
+
+/// <summary>
+/// Help that lists a branch's default-command options on the branch's own
+/// page. <c>trulic compile</c> is both the build and the branch that holds
+/// <c>fix</c>, and Spectre otherwise lists the branch's empty settings there,
+/// which would hide every option the build takes.
+/// </summary>
+internal sealed class BranchDefaultHelpProvider(ICommandAppSettings settings) : HelpProvider(settings)
+{
+    public override IEnumerable<IRenderable> GetOptions(ICommandModel model, ICommandInfo? command) =>
+        base.GetOptions(model, command is { IsBranch: true, DefaultCommand: { } build } ? build : command);
 }

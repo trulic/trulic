@@ -76,8 +76,11 @@ public class SourceGeneratorDependencyBenchmarks
     public GeneratorDriver UnrelatedLeafBodyEdit_50DependencyModules() => _warmDriver
         .ReplaceAdditionalText(_inputs[LeafIndex], _leafEdit).RunGenerators(_host);
 
+    // Without the project's trulic.json the generator warns TRULIC4011.
+    private static readonly AdditionalText ProjectConfig = new MemoryText("trulic.json", "{}");
+
     private GeneratorDriver RunCold(AdditionalText[] inputs) => CSharpGeneratorDriver
-        .Create(new TrulicGenerator().AsSourceGenerator()).AddAdditionalTexts([.. inputs]).RunGenerators(_host);
+        .Create(new TrulicGenerator().AsSourceGenerator()).AddAdditionalTexts([.. inputs, ProjectConfig]).RunGenerators(_host);
 
     private void ValidateEdit(GeneratorDriver driver, AdditionalText replacement, int editedIndex,
         IReadOnlyDictionary<string, string> baseline)

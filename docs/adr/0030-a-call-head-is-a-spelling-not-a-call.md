@@ -90,7 +90,7 @@ Each door looks the spelling up rather than declining:
   against the **entry** the row names.
 
 Where a door does decline, the decline is not free: these consumers uphold *if
-`compile check` passes, the emitted C# compiles*, so each decline site carries a
+Analysis passes, the emitted C# compiles*, so each decline site carries a
 `probes/` entry recording which side of that line it lands on.
 
 ## Consequences
@@ -102,7 +102,7 @@ Where a door does decline, the decline is not free: these consumers uphold *if
   version of this rule withheld the call door's answer wherever a constructor
   form claimed the same name. That silenced the check on positions the emitter
   had already resolved — `Ready(a / 2)` beside `pure Ready(k: Integer)` reached
-  Roslyn as CS1503 with `compile check` clean — and it silenced them widely: the
+  Roslyn as CS1503 with analysis clean — and it silenced them widely: the
   built-in `ExternFault.Unexpected` is in scope for every module in the
   language, and a variant of payload arity ≥ 2 cannot be spelled with
   parentheses at all ([ADR-0013](0013-arity-based-variant-construction.md);

@@ -153,7 +153,7 @@ public class IntentInferrerTests
             """);
 
         // The `import` is load-bearing, not decoration. Without it this fixture
-        // is a program the pipeline REJECTS — `compile check` reports TRULIC2002
+        // is a program the pipeline REJECTS — analysis reports TRULIC2002
         // "Function 'LogAudit' is not defined" — so omitting it would assert
         // cross-module inference on something that can never be emitted.
         var appModule = ParseModule("""

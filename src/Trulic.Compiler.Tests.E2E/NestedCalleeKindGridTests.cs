@@ -206,7 +206,7 @@ public class NestedCalleeKindGridTests
     /// <summary>
     /// Every cell's fixture is a program the pipeline would actually emit — a
     /// parse-only fixture would make the signature assertion a claim about
-    /// something `compile check` rejects — or one whose only refusal is the
+    /// something analysis rejects — or one whose only refusal is the
     /// conditional-position rule the cell states (<see cref="Cell.Errors"/>).
     /// </summary>
     [Theory]

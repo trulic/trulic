@@ -48,6 +48,11 @@
     <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- NuGet imports build/<PackageId>.props into every consumer: it adds
+         the root trulic.json and the default **/*.trulic items (#1186). -->
+    <None Update="build\Trulic.SourceGenerator.props" Pack="true" PackagePath="build\Trulic.SourceGenerator.props" />
+  </ItemGroup>
+  <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>

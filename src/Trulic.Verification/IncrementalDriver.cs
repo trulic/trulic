@@ -354,7 +354,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // ExecuteEntries call (#1014).
             var propOutput = ProofConjectureDispatcher.Run(
                 moduleList, pathList, cache, _targetHashes, requestedModules,
-                _collectProofEvidence, maxParallelSmt: 1, cancellationToken);
+                _collectProofEvidence, maxParallelSmt: 1, cancellationToken: cancellationToken);
             cache?.Flush();
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));

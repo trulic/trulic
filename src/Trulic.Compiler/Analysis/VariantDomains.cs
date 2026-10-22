@@ -371,7 +371,7 @@ internal static class VariantDomains
     /// analysis set — so the walk halts on every input, including a chain that
     /// is pathologically long but acyclic. A hop cap is a defect rather than
     /// belt-and-braces: past it an ACYCLIC chain silently truncates — measured,
-    /// a 33-hop chain passes `compile check` and emits C# that fails with
+    /// a 33-hop chain passes analysis and emits C# that fails with
     /// CS0103, because the union stops resolving and the arms go unqualified
     /// while the subject is still unwrapped. A depth limit is defensible;
     /// silently miscompiling past it is not.
@@ -638,7 +638,7 @@ internal static class VariantDomains
     /// <see cref="ExternFaultDomain"/> for the same reason — it has no AST
     /// declaration to enumerate, so without it a <c>match</c> over a
     /// <c>Locale</c> subject is not exhaustiveness-checked, and a missing arm
-    /// passes `compile check` silently.
+    /// passes analysis silently.
     /// </summary>
     internal static VariantDomain LocaleDomain() =>
         BuiltInUnion(typeof(Runtime.Locale));
@@ -648,7 +648,7 @@ internal static class VariantDomains
     /// the calendar closes the set at. Registered beside
     /// <see cref="LocaleDomain"/> for the same reason — with no AST
     /// declaration to enumerate, a <c>match</c> over a weekday is not
-    /// exhaustiveness-checked and a missing arm passes `compile check`.
+    /// exhaustiveness-checked and a missing arm passes analysis.
     /// </summary>
     internal static VariantDomain DayOfWeekDomain() =>
         BuiltInUnion(typeof(Runtime.DayOfWeek));

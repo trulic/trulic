@@ -65,7 +65,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// Workspace root for the proof-discharge cache (#207, ADR-0002).
     /// Passed straight to the driver, which writes
     /// <c>&lt;root&gt;/.trulic/proof-cache/</c> — the same location
-    /// <c>compile verify</c> uses, so live and CLI runs share cache hits.
+    /// <c>trulic compile</c> uses, so live and CLI runs share cache hits.
     /// Null disables the cache (every discharge runs fresh).
     /// </param>
     /// <param name="collectProofEvidence">
@@ -106,7 +106,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// the coordinator's own mirror tracks open documents and drops a file on
     /// <c>didClose</c>: with the mirror as the closure, closing the tab of an
     /// imported file made this file's import stop resolving and its TRULIC3005
-    /// vanish while <c>compile verify</c> still reported it. Null falls back to
+    /// vanish while <c>trulic compile</c> still reported it. Null falls back to
     /// the mirror (callers with no workspace, e.g. coordinator-level tests).
     /// <para>
     /// A FACTORY, not a list, because this runs on every diagnostics publish

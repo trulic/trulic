@@ -45,9 +45,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// pipeline's verdict on the same program and the executing twin below.
 /// </para>
 /// <para>
-/// So the divergence is a <c>compile check</c> defect over programs that do
+/// So the divergence is an analysis defect over programs that do
 /// not yet emit — which matters precisely because
-/// <c>compile check</c> is its own gate and TRULIC2097 is non-overridable: a
+/// analysis is its own gate and TRULIC2097 is non-overridable: a
 /// false one is a refusal with no escape, where the Roslyn error at least names
 /// a type. The executing half of the claim is the last test here, on the same
 /// construct with the base union visible.

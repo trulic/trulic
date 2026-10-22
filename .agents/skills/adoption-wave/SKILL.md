@@ -60,19 +60,21 @@ The host keeps its public signatures. The adapter translates representations and
 ### 3. Prove it
 
 ```
-compile format --input <domain>
-compile verify --input <domain>
+trulic compile fix
+trulic compile
 ```
 
-`compile check` is the fast analyzer gate and catches plenty on its own. What it does **not** do is emit: it stops before code generation, so it cannot establish that the generated code compiles. `compile verify` emits, compiles and executes, so a wave's claim rests on it and never on `check` alone.
+The editor's analysis catches plenty on its own. What it does **not** do is emit: it stops before code generation, so it cannot establish that the generated code compiles. `trulic compile` emits, compiles and executes, so a wave's claim rests on it and never on the editor alone.
 
 Then build the host and run its suite. Record both counts — verifications and tests — in the findings file, with the date and the toolchain revision they were measured at. A retired `.feature` file's scenarios passing unchanged is the strongest evidence a port is faithful; keep them and say what they now cover.
 
 ### 4. Mutate
 
 ```
-compile mutate --input <domain>
+trulic compile
 ```
+
+The build's mutation step mutates every declaration that `mutation-baseline.json` at the root does not name or whose logic changed since, so a wave's new and edited declarations are always measured. A project with no baseline file runs no mutation: create one that names nothing (`{ "SchemaVersion": "0.1", "Declarations": { } }`) and the first build mutates every declaration.
 
 Standing rule: no wave is complete until this has run and every **addressable** surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all.
 
@@ -89,19 +91,15 @@ Compute a pinning row's expected value **from the rule**, never by running the c
 Finish by refreshing the baseline when the wave changed logic:
 
 ```
-compile mutate --input <domain> --write-baseline mutation-baseline.json
-compile mutate --input <domain> --fail-on-new mutation-baseline.json
+trulic compile --update-baseline
+trulic compile
 ```
 
 **Never re-baseline on a red gate without first checking the ratio and the survivor list.** A red gate has two possible causes and the one-line remedy looks identical for both: the rule's logic changed, or the toolchain underneath it did. Regenerating restores green either way. Confirm the distinguished ratio and the survivor list are unchanged first; then it is a version artifact and the refresh is safe. This has fired on an upgrade with byte-identical sources, so treat it as expected rather than as evidence of a real gap.
 
 ### 5. Document
 
-```
-compile docs --input <domain> --output <docs-dir> --deterministic --include-mermaid
-```
-
-Run this last, so the page renders the wave's final state — pinning rows included — and commit the output. Regenerating every wave makes the diff the doc review: a rule whose logic changed and whose page did not is a finding. Keep the flags identical from wave to wave; a run deletes what an earlier run emitted and no longer produces, so dropping one quietly removes committed pages.
+Every `trulic compile` renders `docs/generated` under the root. Commit it after the wave's last build, so the page shows the wave's final state — pinning rows included. Regenerating every wave makes the diff the doc review: a rule whose logic changed and whose page did not is a finding. A build deletes what an earlier build rendered and no longer produces, so a renamed module leaves no orphan page.
 
 Always-current documentation derived from the source is the claim the adoption is testing, and only a rendered page tests it. Read the page as the domain reader who inherited the retired scenarios, not as the author who just wrote the module:
 
@@ -126,9 +124,9 @@ A **surprise** is any moment of "why didn't that work?" or "why is Trulic doing 
 
 A wave is done when all of these hold:
 
-- `compile verify` is green, and its count is recorded with the revision it was measured at.
+- `trulic compile` is green, and its count is recorded with the revision it was measured at.
 - The host suite is green, and its count is recorded.
-- `compile mutate` has run, every addressable survivor has a pinning row, and each remaining survivor is recorded with its bucket and its argument.
+- The mutation step has run over the wave's declarations, every addressable survivor has a pinning row, and each remaining survivor is recorded with its bucket and its argument.
 - The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker, and then filed or fixed.
 - The findings file names this wave's scope, defects, and the updated queue — and every lesson that outlives the wave has been carried into `PORTING.md` or `SURPRISES.md`.

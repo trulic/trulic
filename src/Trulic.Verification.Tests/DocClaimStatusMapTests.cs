@@ -118,6 +118,31 @@ public class DocClaimStatusMapTests
     }
 
     [Fact]
+    public void SkippedForallClaim_KeysAtBlockLocation_AsSkipped()
+    {
+        // Q48: a forall claim skipped because its function's rows failed has no
+        // result row; the skip list alone gives it a badge.
+        var module = ParseAnalyzed("""
+            module T
+            pure F(n: Integer): Integer
+              verify "happy" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            { return n; }
+            """);
+        var claim = Fn(module).ForallBlocks.Single();
+        var skipped = new SkippedClaim(
+            "forall_F_identity", "T.F", Trulic.Runtime.Verification.ClaimKind.Forall,
+            "T.trulic", claim.Location.Line, claim.Location.Column);
+
+        var map = DocClaimStatusMap.Build(new[] { module }, Array.Empty<VerificationResult>(), new[] { skipped });
+
+        var key = DocVerificationStatus.KeyFor("T.F", DocVerificationStatus.Forall,
+            claim.Location.Line, claim.Location.Column);
+        Assert.Equal(DocVerificationStatus.Skipped, map[key]);
+        Assert.Single(map);
+    }
+
+    [Fact]
     public void ModuleVcRow_IsExcluded()
     {
         var module = ParseAnalyzed("""

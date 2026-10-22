@@ -14,9 +14,9 @@ namespace Trulic.Verification.Tests;
 /// <summary>
 /// The two tiers that judge a guarded match agree on who answers it (#605).
 /// TRULIC2097 leaves a guarded match to the guard-cover proof only where the
-/// proof answers, so a match that passes <c>compile check</c> without
+/// proof answers, so a match that passes analysis without
 /// TRULIC2097 must get a <c>Verified</c> or <c>Failed</c> row from
-/// <c>compile verify</c>, never a <c>Refused</c> row or no row at all. The
+/// <c>trulic compile</c>, never a <c>Refused</c> row or no row at all. The
 /// guarded matches are counted from the parse alone, independent of both tiers.
 /// </summary>
 public class GuardCoverAgreementTests : IDisposable

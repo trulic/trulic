@@ -5,7 +5,7 @@ namespace Trulic.Lsp.Tests;
 
 /// <summary>
 /// Turnstile pin for #979: <c>trulic.json</c> severity overrides do not reach
-/// the editor. <c>compile check</c> runs the loader's <c>ApplyOverrides</c>
+/// the editor. Analysis runs the loader's <c>ApplyOverrides</c>
 /// over its diagnostics; nothing in <c>src/Trulic.Lsp</c> calls it, so a
 /// project that has silenced a code still sees it underlined.
 ///

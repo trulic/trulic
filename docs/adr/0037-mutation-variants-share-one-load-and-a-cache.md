@@ -1,7 +1,13 @@
 ---
 status: accepted
 date: 2026-10-16
+amended: 2026-10-21
 ---
+
+> **Amendment 2026-10-21 (#922).** Mutation is a step of `trulic compile`;
+> `compile mutate` and its `--no-cache` flag are removed, so the outcome cache
+> is always read. Delete `.trulic/mutation-cache/` to execute every variant
+> fresh. The measurements below were taken with `compile mutate`.
 
 # Mutation variants share one load and an outcome cache
 
@@ -87,7 +93,7 @@ because their cause can be transient. A run is stored only when its rows are
 exactly the selected rows, each one time. An entry that does not read, that
 does not give each field, or whose rows are not exactly the selected rows is
 a miss, and the run writes it again. A failed write does not change the result of the
-run. `compile mutate --no-cache` ignores the cache. The classification,
+run. Deleting `.trulic/mutation-cache/` empties the cache. The classification,
 equivalence check and report do not change: the cache replaces only the
 execution of the rows.
 

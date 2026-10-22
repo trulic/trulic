@@ -53,16 +53,11 @@ internal static class NativePolicyMutationCatalog
 
     private static readonly NativeMutationSite[] CliSites =
     [
-        Cell("LoggerSelection", "(Unknown, _) => LoggerDecision.RejectUnknownFormat", "LoggerDecision.RejectUnknownFormat", "LoggerDecision.RejectFileWithoutFormat"),
-        Cell("LoggerSelection", "(NoLogger, true) => LoggerDecision.RejectFileWithoutFormat", "LoggerDecision.RejectFileWithoutFormat", "LoggerDecision.Proceed"),
-        Cell("LoggerSelection", "(_, _) => LoggerDecision.Proceed", "LoggerDecision.Proceed", "LoggerDecision.RejectUnknownFormat"),
-        Cell("FailOnSelection", "(true, true, _) => FailOnMode.RejectBothFlags", "FailOnMode.RejectBothFlags", "FailOnMode.RejectNoneOnAdditive"),
-        Cell("FailOnSelection", "(true, _, true) => FailOnMode.RejectNoneOnAdditive", "FailOnMode.RejectNoneOnAdditive", "FailOnMode.RejectBothFlags"),
-        new("StateFailsBuild", "BooleanConnectiveSwap", "(AddToDefault, _, _) => mentioned || inDefaultSet", "mentioned || inDefaultSet", "mentioned && inDefaultSet", "||", "&&"),
-        Cell("StateFailsBuild", "(_, _, _) => false", "false", "true"),
-        Cell("EmptyInputVerdict", "(true, _) => EmptyInputDecision.Proceed", "EmptyInputDecision.Proceed", "EmptyInputDecision.AllowEmpty"),
-        Cell("EmptyInputVerdict", "(_, true) => EmptyInputDecision.AllowEmpty", "EmptyInputDecision.AllowEmpty", "EmptyInputDecision.RejectEmpty"),
-        Cell("EmptyInputVerdict", "(_, _) => EmptyInputDecision.RejectEmpty", "EmptyInputDecision.RejectEmpty", "EmptyInputDecision.Proceed"),
+        Arm("ReportKindOf", "\"junit\"", "ReportKind.Junit", "ReportKind.Trx"),
+        Arm("ReportKindOf", "\"trx\"", "ReportKind.Trx", "ReportKind.Cobertura"),
+        Arm("ReportKindOf", "\"cobertura\"", "ReportKind.Cobertura", "ReportKind.Proofs"),
+        Arm("ReportKindOf", "\"proofs\"", "ReportKind.Proofs", "ReportKind.Unknown"),
+        Arm("ReportKindOf", "_", "ReportKind.Unknown", "ReportKind.Junit"),
     ];
 
     private static readonly NativeMutationSite[] LspSites =
@@ -92,9 +87,6 @@ internal static class NativePolicyMutationCatalog
     [
         new("WorstOf", "RelationalSwap", "return if (SeverityRank(a) >= SeverityRank(b))", "SeverityRank(a) >= SeverityRank(b)", "SeverityRank(a) > SeverityRank(b)", ">=", ">"),
     ];
-
-    private static NativeMutationSite Cell(string function, string anchor, string before, string after) =>
-        new(function, "TableCellFlip", anchor, before, after);
 
     private static NativeMutationSite Arm(string function, string pattern, string before, string after) =>
         new(function, "MatchArmResultStep", pattern + " => " + before, before, after);

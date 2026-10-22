@@ -5,252 +5,57 @@ USAGE:
 EXAMPLES:
     trulic init
     trulic init my-domain --name Acme.Billing
-    trulic compile verify --input ./domain
-    trulic compile mutate --input ./domain
-    trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
+    trulic compile
+    trulic compile --report junit=results.xml --report cobertura=coverage.xml
+    trulic compile fix
 
 OPTIONS:
     -h, --help       Prints help information
     -v, --version    Prints version information
 
 COMMANDS:
-    init       Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, CI verify gate
-    compile    Compile and verify .trulic source files
+    init       Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
+    compile    Build the system the root trulic.json holds: verify every claim and render its docs
     lsp        Start the Trulic language server over stdio
 
 === trulic compile --help (exit 0) ===
 DESCRIPTION:
-Compile and verify .trulic source files
+Build the system the root trulic.json holds: verify every claim and render its docs
 
 USAGE:
-    trulic compile [OPTIONS] <COMMAND>
+    trulic compile [OPTIONS] [COMMAND]
 
 EXAMPLES:
-    trulic compile verify --input ./domain
-    trulic compile mutate --input ./domain
-    trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
-    trulic compile check --input ./domain
-    trulic compile emit --input ./domain --output ./Generated
+    trulic compile
+    trulic compile --report junit=results.xml --report cobertura=coverage.xml
 
 OPTIONS:
-    -h, --help    Prints help information
+    -h, --help                  Prints help information
+    -v, --verbose               Show every claim's outcome, not just the ones that need attention
+        --report <KIND=PATH>    Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds
+        --update-baseline       Write mutation-baseline.json at the root from this build, accepting the mutation survivors it has
 
 COMMANDS:
-    verify    Run the unified verification runtime over the .trulic source tree (ADR-0002)
-    mutate    Measure the verify surface's distinguishing power: derive variants of the executable logic and report which ones no oracle row separates from the original (ADR-0019)
-    check     Parse and analyze without executing verifications
-    emit      Write the generated C# for a .trulic source tree to a directory (source-based codegen, ADR-0018)
-    docs      Render living documentation (JSON + Markdown + Mermaid) from .trulic sources
-    format    Rewrite .trulic sources into Trulic's canonical format
-    fix       Apply auto-applicable refactoring suggestions (if-reject -> check preconditions, #209)
-    run       [deprecated] Use 'compile verify' instead
-    proof     Inspect and export the `verify … forall` discharge cache (#207)
-
-=== trulic compile check --help (exit 0) ===
-DESCRIPTION:
-Parse and analyze without executing verifications
-
-USAGE:
-    trulic compile check [OPTIONS]
-
-EXAMPLES:
-    trulic compile check --input ./domain
-
-OPTIONS:
-    -h, --help             Prints help information
-    -i, --input <DIR>      Directory containing .trulic source files
-        --config <PATH>    Path to trulic.json project config (default: auto-discovered from --input)
-    -v, --verbose          Show detailed output including parsed module info
-        --allow-empty      Exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the run)
-
-=== trulic compile docs --help (exit 0) ===
-DESCRIPTION:
-Render living documentation (JSON + Markdown + Mermaid) from .trulic sources
-
-USAGE:
-    trulic compile docs [OPTIONS]
-
-EXAMPLES:
-    trulic compile docs --input ./domain --output ./docs-out
-
-OPTIONS:
-    -h, --help                      Prints help information
-    -i, --input <DIR>               Directory containing .trulic source files
-    -o, --output <DIR>              Directory for generated documentation artifacts. The directory is owned by the tool: each run overwrites the files it generates there, README.md included, and
-                                    deletes the ones a previous run generated and this one no longer does
-    -f, --format <FORMAT>           Output format(s): json, markdown, or all (default: all)
-        --include-mermaid           Also emit standalone .mmd state diagrams alongside the primary format(s)
-        --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)
-        --deterministic             Emit reproducible output: omit `generatedAt` from docs.json so regeneration produces identical bytes
-        --no-verification-status    Skip verification when generating docs. By default `compile docs` runs verification and annotates each verify row and forall claim with its outcome
-                                    (verified/proven/sampled/failed/refused/unverified) so docs never present a refused or unverified claim as established behavior; pass this to generate AST-only docs
-                                    without running verification
-    -v, --verbose                   Show detailed output
-
-=== trulic compile emit --help (exit 0) ===
-DESCRIPTION:
-Write the generated C# for a .trulic source tree to a directory (source-based codegen, ADR-0018)
-
-USAGE:
-    trulic compile emit [OPTIONS]
-
-EXAMPLES:
-    trulic compile emit --input ./domain --output ./Generated
-
-OPTIONS:
-    -h, --help             Prints help information
-    -i, --input <DIR>      Directory containing .trulic source files
-    -o, --output <DIR>     Directory to write the generated .g.cs files to (existing *.g.cs in it are replaced)
-        --config <PATH>    Path to trulic.json project config (default: auto-discovered from --input)
+    fix    Apply the automatic fixes and reprint every source in the canonical format
 
 === trulic compile fix --help (exit 0) ===
 DESCRIPTION:
-Apply auto-applicable refactoring suggestions (if-reject -> check preconditions, #209)
+Apply the automatic fixes and reprint every source in the canonical format
 
 USAGE:
     trulic compile fix [OPTIONS]
 
 EXAMPLES:
-    trulic compile fix --input ./domain
+    trulic compile fix
+    trulic compile fix --check
 
 OPTIONS:
-    -h, --help             Prints help information
-    -i, --input <DIR>      Directory containing .trulic source files
-        --config <PATH>    Path to trulic.json project config (default: auto-discovered from --input)
-        --check            Exit 1 if any file would change; print the list and write nothing
-
-=== trulic compile format --help (exit 0) ===
-DESCRIPTION:
-Rewrite .trulic sources into Trulic's canonical format
-
-USAGE:
-    trulic compile format [OPTIONS]
-
-EXAMPLES:
-    trulic compile format --input ./domain
-
-OPTIONS:
-    -h, --help             Prints help information
-    -i, --input <DIR>      Directory containing .trulic source files
-        --config <PATH>    Path to trulic.json project config (default: auto-discovered from --input)
-        --check            Exit 1 if any file would change; print the list and write nothing
-        --stdout           Write formatted output to stdout instead of rewriting files
-        --allow-empty      With --check, exit 0 when the input directory holds no .trulic file (without it, an empty tree fails the check)
-
-=== trulic compile mutate --help (exit 0) ===
-DESCRIPTION:
-Measure the verify surface's distinguishing power: derive variants of the executable logic and report which ones no oracle row separates from the original (ADR-0019)
-
-USAGE:
-    trulic compile mutate [OPTIONS]
-
-EXAMPLES:
-    trulic compile mutate --input ./domain
-    trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
-
-OPTIONS:
-    -h, --help                      Prints help information
-    -i, --input <DIR>               Directory containing .trulic source files
-        --config <PATH>             Path to trulic.json project config (default: auto-discovered from --input)
-        --target <DECLARATION>      Scope the run to one declaration (module-qualified, e.g. Billing.Invoice.TotalDue)
-        --with-proofs               Opt-in forall tier: re-discharge baseline-verified `verify … forall` claims, proven and sampled, against otherwise-indistinguishable variants (full SMT cost)
-        --no-prove-equivalence      Skip the default SMT equivalence check for indistinguishable variants
-        --format <FORMAT>           Output format: 'table' (default) or 'json' (the schema-pinned run artifact on stdout)
-        --fail-on <OUTCOMES>        Comma-separated outcomes that fail the build. Valid: indistinguishable (default: none — the run is informational)
-        --fail-on-new <BASELINE>    Logic-Hash ratchet: fail only on indistinguishable variants whose declaration's Logic Hash changed against the stored baseline file (the intended CI gate)
-        --write-baseline <PATH>     Write the per-declaration Logic-Hash baseline file consumed by --fail-on-new (whole-tree only: refused with --target)
-        --max-parallel <N>          Upper bound on concurrently-executing variants (default: processor count). Result ordering does not change
-        --no-cache                  Execute every variant fresh, ignoring the .trulic/mutation-cache
-        --allow-empty               Exit 0 and end the run when the input directory holds no .trulic file; --format json then writes an empty artifact with Loss 'NothingDerived' (without it, an empty
-                                    tree fails the run)
-
-=== trulic compile proof --help (exit 0) ===
-DESCRIPTION:
-Inspect and export the `verify … forall` discharge cache (#207)
-
-USAGE:
-    trulic compile proof [OPTIONS] <COMMAND>
-
-EXAMPLES:
-    trulic compile proof status --input ./domain
-    trulic compile proof export-cache --input ./domain
-
-OPTIONS:
-    -h, --help    Prints help information
-
-COMMANDS:
-    status          Show the cached state of each forall claim: proven, sampled(N), failed, refused (--stale for drifted entries)
-    export-cache    Write the committable proof-status.json sidecar for CI gating
-
-=== trulic compile proof export-cache --help (exit 0) ===
-DESCRIPTION:
-Write the committable proof-status.json sidecar for CI gating
-
-USAGE:
-    trulic compile proof export-cache [OPTIONS]
-
-EXAMPLES:
-    trulic compile proof export-cache --input ./domain
-
-OPTIONS:
-    -h, --help             Prints help information
-    -i, --input <DIR>      Project directory whose .trulic/proof-cache is exported
-    -o, --output <PATH>    Sidecar output path (default: <input>/verify/proof-status.json)
-
-=== trulic compile proof status --help (exit 0) ===
-DESCRIPTION:
-Show the cached state of each forall claim: proven, sampled(N), failed, refused (--stale for drifted entries)
-
-USAGE:
-    trulic compile proof status [OPTIONS]
-
-EXAMPLES:
-    trulic compile proof status --input ./domain
-
-OPTIONS:
-    -h, --help           Prints help information
-    -i, --input <DIR>    Directory containing .trulic source files
-        --stale          Show only entries whose cached logic has drifted from the current source
-
-=== trulic compile run --help (exit 0) ===
-DESCRIPTION:
-[deprecated] Use 'compile verify' instead
-
-USAGE:
-    trulic compile run [OPTIONS]
-
-OPTIONS:
-    -h, --help           Prints help information
-    -i, --input <DIR>    Directory containing .trulic source files
-
-=== trulic compile verify --help (exit 0) ===
-DESCRIPTION:
-Run the unified verification runtime over the .trulic source tree (ADR-0002)
-
-USAGE:
-    trulic compile verify [OPTIONS]
-
-EXAMPLES:
-    trulic compile verify --input ./domain
-
-OPTIONS:
-    -h, --help                     Prints help information
-    -i, --input <DIR>              Directory containing .trulic source files
-        --config <PATH>            Path to trulic.json project config (default: auto-discovered from --input)
-    -v, --verbose                  Show every verify entry's status, not just failures
-        --logger <FORMAT>          Emit results in 'trx' or 'junit' format to the file given by --logger-file
-        --logger-file <PATH>       Output file for --logger (defaults to trulic-results.trx / trulic-results.xml)
-        --no-cache                 Discharge every forall claim fresh, ignoring the .trulic/proof-cache
-        --fail-on <STATES>         Comma-separated states that join the default failing set failed,unverified: failed,unverified,refused
-        --fail-on-only <STATES>    Comma-separated states that replace the default failing set: failed,unverified,refused, or none for the empty set. Cannot be combined with --fail-on
-        --allow-empty              Exit 0 when the input directory holds no .trulic file; --logger then writes an empty passing suite and --coverage a 0-line report (without it, an empty tree fails
-                                   the run)
-        --coverage <PATH>          Write a Cobertura XML report of .trulic source coverage (lines and decision outcomes exercised by the executed verifications) to PATH
-        --proof-artifacts <DIR>    Write checked Z3 proof artifacts for verified proof claims to DIR
+    -h, --help     Prints help information
+        --check    Write nothing; list the files a fix or the formatter would change and exit 1 when there is one
 
 === trulic init --help (exit 0) ===
 DESCRIPTION:
-Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, CI verify gate
+Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
 
 USAGE:
     trulic init [DIRECTORY] [OPTIONS]
@@ -263,13 +68,10 @@ ARGUMENTS:
     [DIRECTORY]    Directory to initialize (created if missing; default: current directory)
 
 OPTIONS:
-    -h, --help                Prints help information
-        --name <NAME>         Project name for the host .csproj (default: the directory name)
-        --no-csproj           Do not scaffold the host .csproj (for adding Trulic to an existing project)
-        --no-tool-manifest    Do not scaffold .config/dotnet-tools.json pinning the trulic CLI
-        --no-config           Do not scaffold the starter trulic.json
-        --no-ci               Do not scaffold the CI workflow that runs `trulic compile verify`
-        --force               Overwrite files that already exist (default: existing files are left untouched)
+    -h, --help           Prints help information
+        --name <NAME>    Project name for the host .csproj (default: the directory name)
+        --no-csproj      Do not scaffold the host .csproj (for adding Trulic to an existing project)
+        --force          Overwrite files that already exist (default: existing files are left untouched)
 
 === trulic lsp --help (exit 0) ===
 DESCRIPTION:

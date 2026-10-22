@@ -110,7 +110,7 @@ internal static class VerificationNodes
             descriptor.SourceFile, descriptor.Line, descriptor.Column, baseDirectory);
         node.Properties.Add(new SkippedTestNodeStateProperty(
             "This forall claim needs the solver or the sampler, which the manifest does not carry. "
-            + "Run `trulic compile verify` to discharge it."));
+            + "Run `trulic compile` to discharge it."));
         return node;
     }
 

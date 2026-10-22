@@ -283,7 +283,7 @@ public sealed class BytesReceiverGridTests
     /// A chain rooted in a shape `check`'s bare name. The root hop and every
     /// hop after it must be the same member path to the binder: reading only
     /// the member-access spelling typed the root and lost the rest, so the
-    /// outer member took the collection lowering on a program `compile check`
+    /// outer member took the collection lowering on a program analysis
     /// accepted.
     /// <para>
     /// The reach is one member deep PER SEGMENT, which is what the emitter can

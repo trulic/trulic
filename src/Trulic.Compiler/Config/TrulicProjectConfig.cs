@@ -34,6 +34,12 @@ public sealed record TrulicProjectConfig(
     FormattingOptions? Formatting = null,
     ModuleNamesConfig? ModuleNames = null)
 {
+    /// <summary>
+    /// The <c>exclude</c> globs (#922): files under the root that are not
+    /// sources of the system. <see cref="TrulicSources"/> applies them.
+    /// </summary>
+    public IReadOnlyList<SourceGlob> Exclude { get; init; } = [];
+
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
@@ -78,16 +84,29 @@ public sealed record ModuleNamesConfig(
 /// </summary>
 /// <param name="MaxParallelSmt">
 /// Worker-pool ceiling for concurrent SMT discharges in
-/// <c>compile verify</c> and the LSP scheduler. When null the CLI uses
+/// <c>trulic compile</c> and the LSP scheduler. When null the CLI uses
 /// <c>ProcessorCount</c>; the LSP uses <c>min(8, max(1, ProcessorCount - 1))</c>.
 /// </param>
 /// <param name="CollectProofEvidence">
 /// When true, verified proofs run a separate unsat-core solve and report
 /// per-obligation assumption evidence. False by default.
 /// </param>
+/// <param name="FailOn">
+/// The verification states that fail <c>trulic compile</c>, lowercased and
+/// each one of <see cref="FailOnStates"/>. Null when the key is absent, which
+/// means <see cref="DefaultFailOn"/>.
+/// </param>
 public sealed record VerifyConfig(
     int? MaxParallelSmt = null,
-    bool CollectProofEvidence = false);
+    bool CollectProofEvidence = false,
+    IReadOnlyList<string>? FailOn = null)
+{
+    /// <summary>The states <c>verify.failOn</c> may name.</summary>
+    public static readonly IReadOnlyList<string> FailOnStates = ["failed", "unverified", "refused"];
+
+    /// <summary>The failing set when <c>verify.failOn</c> is absent (ADR-0002).</summary>
+    public static readonly IReadOnlyList<string> DefaultFailOn = ["failed", "unverified"];
+}
 
 /// <summary>
 /// Severity value that a diagnostic code may be overridden to in <c>trulic.json</c>.

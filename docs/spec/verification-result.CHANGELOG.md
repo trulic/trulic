@@ -5,7 +5,7 @@ runtime (`Trulic.Verification`, ADR-0002) and locked in
 `docs/spec/verification-result.schema.json`. Property names and enum values
 mirror the C# record verbatim, matching the runtime's `System.Text.Json`
 serialization. External consumers — the equivalence harness, the TRX / JUnit
-exporters, editor / CI integrations that read `compile verify` output, and
+exporters, editor / CI integrations that read `trulic compile` output, and
 #207's proof-apply round-trip — can rely on the contract for a given version;
 anything not listed in the schema or this changelog is not part of the stable
 contract.
@@ -202,8 +202,7 @@ full record:
   diagnostic-only, excluded from record equality).
 
 Serialization contract: PascalCase property names (no naming policy) and
-string-valued enums, the form the committed `proof-status.json` sidecar already
-emits. Enum spellings are the C# member names verbatim; the four non-`None`
+string-valued enums. Enum spellings are the C# member names verbatim; the four non-`None`
 `moduleVcClaim` members intentionally match the doc-artifact schema's
 `moduleVcClaim` (there rendered camelCase for the documentation surface).
 

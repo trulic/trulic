@@ -22,8 +22,8 @@ public sealed record CorpusRow(string Name, string State, string SourceFile, int
 
 /// <summary>
 /// A corpus prepared for the dogfood gate: the domain assembly an adopter's
-/// build produces, and the rows <c>trulic compile verify</c> reports for the
-/// same <c>.trulic</c> files.
+/// build produces, and the rows <c>trulic compile</c> reports for the same
+/// <c>.trulic</c> files.
 /// <para>
 /// The two sides reach the manifest by different routes. The framework reads a
 /// domain assembly the source generator built through MSBuild; the CLI compiles
@@ -45,8 +45,15 @@ public abstract class DogfoodCorpus
 
     /// <param name="fixtureFolder">Folder under <c>Dogfood/</c>.</param>
     /// <param name="projectFile">The domain project an adopter would build.</param>
-    /// <param name="corpusPath">The corpus, relative to the repository root.</param>
-    protected DogfoodCorpus(string fixtureFolder, string projectFile, string corpusPath)
+    /// <param name="systemRoot">
+    /// The folder that holds the corpus's <c>trulic.json</c>, relative to the
+    /// repository root. The CLI runs there and verifies that whole system.
+    /// </param>
+    /// <param name="corpusPath">
+    /// The corpus, relative to the repository root. Only the CLI rows from
+    /// files in it are compared.
+    /// </param>
+    protected DogfoodCorpus(string fixtureFolder, string projectFile, string systemRoot, string corpusPath)
     {
         var configuration = DotnetCli.Configuration;
         RepositoryRoot = Path.GetFullPath(DotnetCli.Recorded("TrulicRepositoryRoot"));
@@ -62,25 +69,68 @@ public abstract class DogfoodCorpus
 
         var report = Path.Combine(
             Path.GetTempPath(), "trulic-dogfood-" + Guid.NewGuid().ToString("N") + ".trx");
+        var copy = Path.Combine(Path.GetTempPath(), "trulic-dogfood-system-" + Guid.NewGuid().ToString("N"));
         try
         {
-            // Run from the repository root with a root-relative --input, so the
-            // paths the CLI reports resolve against one known directory.
-            // --no-cache keeps a proof cache out of the corpus directory and
-            // makes a re-run report what this run proved.
+            // The build runs on a copy of the system: it renders docs into the
+            // root and writes its proof cache there, and neither may touch the
+            // checkout. The copy holds no mutation baseline, so the build's
+            // mutation step is off. Rows are mapped back onto the checkout.
+            var root = Path.GetFullPath(Path.Combine(RepositoryRoot, systemRoot));
+            var corpus = Path.GetFullPath(Path.Combine(RepositoryRoot, corpusPath))
+                + Path.DirectorySeparatorChar;
+            CopySystem(root, copy);
             var verify = DotnetCli.Run(
-                $"\"{Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"))}\" compile verify "
-                + $"--input \"{corpusPath}\" --no-cache --logger trx --logger-file \"{report}\"",
-                RepositoryRoot);
+                $"\"{Path.GetFullPath(DotnetCli.Recorded("TrulicCliAssembly"))}\" compile "
+                + $"--report \"trx={report}\"",
+                copy);
             CliExitCode = verify.ExitCode;
             CliLog = verify.Output;
             CliRows = File.Exists(report)
-                ? ReadTrx(report, RepositoryRoot)
+                ? ReadTrx(report, copy)
+                    .Select(row => row with
+                    {
+                        SourceFile = Path.GetFullPath(Path.GetRelativePath(copy, row.SourceFile), root),
+                    })
+                    .Where(row => row.SourceFile.StartsWith(corpus, StringComparison.Ordinal))
+                    .ToList()
                 : Array.Empty<CorpusRow>();
         }
         finally
         {
             if (File.Exists(report)) File.Delete(report);
+            if (Directory.Exists(copy)) Directory.Delete(copy, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// Copies every <c>trulic.json</c> under <paramref name="root"/>, and every
+    /// file of a folder that holds a <c>.trulic</c> file, to the same relative
+    /// path under <paramref name="destination"/>, skipping the folders no
+    /// system reads. A whole folder, because an <c>extern</c> module's
+    /// <c>impl</c> file sits beside the module that names it.
+    /// </summary>
+    private static void CopySystem(string root, string destination)
+    {
+        var pending = new Stack<string>([root]);
+        while (pending.Count > 0)
+        {
+            var directory = pending.Pop();
+            foreach (var child in Directory.EnumerateDirectories(directory))
+            {
+                if (Path.GetFileName(child) is not ("bin" or "obj" or ".git" or ".trulic" or "node_modules"))
+                    pending.Push(child);
+            }
+            var files = Directory.GetFiles(directory);
+            var holdsSource = files.Any(file => file.EndsWith(".trulic", StringComparison.Ordinal));
+            foreach (var file in files)
+            {
+                if (!holdsSource && Path.GetFileName(file) != "trulic.json")
+                    continue;
+                var target = Path.Combine(destination, Path.GetRelativePath(root, file));
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                File.Copy(file, target);
+            }
         }
     }
 

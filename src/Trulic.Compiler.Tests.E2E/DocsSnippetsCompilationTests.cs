@@ -22,7 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A block that is a complete, copy-pasteable module opts IN to the stronger
 /// contract with an <c>emit</c> flag: its emitted C# must also compile. Semantic
 /// analysis cannot see a codegen defect, so a documented example can pass
-/// <c>compile check</c> and still fail to build — which is how #586 shipped a
+/// analysis and still fail to build — which is how #586 shipped a
 /// language-reference guard example whose generated pattern Roslyn rejected.
 /// </para>
 /// <para>
@@ -241,7 +241,7 @@ public class DocsSnippetsCompilationTests
     [Fact]
     public void EveryEmitGatedSnippet_EmitsCompilableCSharp()
     {
-        // `compile check` proves the SOURCE is true; it says nothing about the
+        // Analysis proves the SOURCE is true; it says nothing about the
         // C# the compiler generates from it. #586 shipped a documented `match`
         // guard whose emitted pattern Roslyn rejected — analysis was clean, the
         // generated code was not. A block that claims to be a complete,
@@ -256,7 +256,7 @@ public class DocsSnippetsCompilationTests
             var fatal = DocSnippetChecker.Check(snippet.Code);
             if (fatal.Count > 0)
             {
-                failures.AppendLine($"{where} — failed `compile check`:");
+                failures.AppendLine($"{where} — failed analysis:");
                 foreach (var d in fatal)
                     failures.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
                 continue;
@@ -417,7 +417,7 @@ public class DocsSnippetsCompilationTests
                 .ToList();
             if (errors.Count > 0)
             {
-                failures.AppendLine($"{where} — `compile verify` reported errors:");
+                failures.AppendLine($"{where} — `trulic compile` reported errors:");
                 foreach (var d in errors)
                     failures.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
             }
@@ -624,7 +624,7 @@ public class DocsSnippetsCompilationTests
             .ToList());
 
     /// <summary>
-    /// One snippet through the shipped <c>compile verify</c> pipeline. The
+    /// One snippet through the shipped <c>trulic compile</c> pipeline. The
     /// runner is path-based, so the snippet is written to a temp file — the
     /// same shape <c>PatternTemplatesTests</c> and <c>ExamplesCorpusTests</c>
     /// use. <c>cacheRoot</c> stays null so nothing is read from or written to a

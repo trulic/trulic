@@ -24,8 +24,8 @@ This skill reads and recommends. It changes nothing on the tracker unless the us
 - **Stray child**: a child, at any depth, whose milestone differs from its top-level umbrella's milestone. As the one exception to the rule above, rank it as a unit in its own milestone, together with its own descendants, and report it under "Drift".
 - **Next item** of a unit: for a standalone issue, the issue itself. For an umbrella, walk its sub-issue list in order and take the first child that passes. Skip a closed child, an assigned child, a child that is in flight, a child with an open blocker, and a stray child. When the child is an umbrella, walk its sub-issue list the same way: if the walk finds an item, that item is the next item; if not, go on to the parent's next child. The umbrella body gives the build order and the reason, and the sub-issue list holds the same order.
 - **Class** of an issue, from the first rule that matches:
-  - **A**: the Priority field is `Urgent`. Or, when the field is empty: the defect gives a wrong `compile verify` verdict, emits code that means something other than the source, crashes a tool, or loses source.
-  - **B**: `compile check` passes and the emitted C# does not compile, or it compiles and throws at run time where the source is total.
+  - **A**: the Priority field is `Urgent`. Or, when the field is empty: the defect gives a wrong `trulic compile` verdict, emits code that means something other than the source, crashes a tool, or loses source.
+  - **B**: analysis passes and the emitted C# does not compile, or it compiles and throws at run time where the source is total.
   - **C**: the docs say something the tool does not do, or a first-session step fails (install, init, compile, verify, edit in VS Code).
   - **D**: everything else: features, ergonomics, performance, refactors without a user-visible defect.
 

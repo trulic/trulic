@@ -10,7 +10,7 @@ using Xunit;
 namespace Trulic.Verification.Tests.Mutation;
 
 /// <summary>
-/// The `--fail-on-new` Logic-Hash ratchet's stored side: the baseline file is
+/// The Logic-Hash mutation ratchet's stored side: the baseline file is
 /// deterministic and sorted, round-trips, declines (null) on anything it
 /// cannot positively read, and <see cref="MutationRatchet.IsNew"/> classifies
 /// the full (current, stored) grid — absent-anywhere and changed are new,
@@ -71,7 +71,7 @@ public sealed class MutationRatchetTests
             expected.Keys.OrderBy(k => k, StringComparer.Ordinal),
             stored!.Keys.OrderBy(k => k, StringComparer.Ordinal));
         foreach (var (fqn, hash) in expected)
-            Assert.Equal(MutationRunExporter.FormatLogicHash(hash), stored[fqn]);
+            Assert.Equal(MutationRatchet.FormatLogicHash(hash), stored[fqn]);
 
         // The serialized key order is itself sorted (diff-friendly file).
         using var doc = JsonDocument.Parse(first);
@@ -81,7 +81,7 @@ public sealed class MutationRatchetTests
 
         // A committed baseline ends with a newline (.editorconfig), and the
         // WRITER puts it there: the file has to reproduce byte for byte from
-        // `--write-baseline`, so a newline added by hand would make the next
+        // `--update-baseline`, so a newline added by hand would make the next
         // regeneration a diff. A bare line feed, never Environment.NewLine,
         // because the rest of the content does not vary by platform.
         Assert.EndsWith("}\n", first, StringComparison.Ordinal);
@@ -98,7 +98,7 @@ public sealed class MutationRatchetTests
     // A malformed stored HASH is a decline too — flowing it into IsNew's
     // string compare would misreport the declaration as changed (a gate
     // failure, exit 3) instead of the malformed-baseline rejection (exit 1)
-    // the --fail-on-new contract promises.
+    // the ratchet promises.
     [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "not-a-hash" } }""")]
     [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "00000000DEADBEEF" } }""")]
     [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "0000" } }""")]
@@ -120,9 +120,9 @@ public sealed class MutationRatchetTests
         };
         var stored = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["M.Unchanged"] = MutationRunExporter.FormatLogicHash(0x1UL),
-            ["M.Changed"] = MutationRunExporter.FormatLogicHash(0xFUL),
-            ["M.Retired"] = MutationRunExporter.FormatLogicHash(0x4UL),
+            ["M.Unchanged"] = MutationRatchet.FormatLogicHash(0x1UL),
+            ["M.Changed"] = MutationRatchet.FormatLogicHash(0xFUL),
+            ["M.Retired"] = MutationRatchet.FormatLogicHash(0x4UL),
         };
 
         // The full (current, stored) grid: only a byte-equal stored hash is

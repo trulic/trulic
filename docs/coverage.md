@@ -2,20 +2,20 @@
 
 Trulic measures coverage at the **`.trulic` source level**, from the
 verification runtime's own execution records — not by instrumenting the
-generated C#. `compile verify` can emit the result as Cobertura XML, the
+generated C#. `trulic compile` can write the result as Cobertura XML, the
 interchange format existing .NET coverage pipelines already consume.
 
 ```bash
-trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
+trulic compile --report cobertura=coverage/trulic.xml
 ```
 
 **A report over nothing reports 100%.** A Cobertura report with
 `lines-valid="0"` carries `line-rate="1"`, which every coverage threshold reads
-as passing. Two runs produce one: a tree with no `.trulic` file at all, which
-`compile verify` refuses unless `--allow-empty` is passed, and a tree whose
-declarations carry no verification, which is legal and runs. Read `lines-valid`
+as passing. A tree whose declarations carry no verification produces one: that
+is legal and runs. (A tree with no `.trulic` file at all is the config error
+`TRULIC4014` and writes no coverage report.) Read `lines-valid`
 before the rate: zero means the report covers nothing, not that everything is
-covered. The run says so itself — the verdict line and the `--logger` artifact
+covered. The build says so itself — the verdict line and a JUnit or TRX report
 both carry `0 rows evaluated …` — so a green report and a silent console never
 travel together.
 

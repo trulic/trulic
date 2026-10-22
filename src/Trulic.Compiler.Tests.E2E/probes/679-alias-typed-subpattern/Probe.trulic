@@ -6,7 +6,7 @@ module Probe.AliasTypedSubpattern
 // does not: the field keeps the wrapper and the emitted constant pattern is
 // compared against `Count`, which C# refuses (CS9135).
 //
-// Every function here passes `compile check`. TRULIC2101 (#642) is correctly
+// Every function here passes analysis. TRULIC2101 (#642) is correctly
 // silent: the literal's class matches the position's declared type, and
 // refusing these arms would claim they can never match when the identical
 // literal matches the identical type one level up.

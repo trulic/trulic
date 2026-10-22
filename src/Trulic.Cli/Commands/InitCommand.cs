@@ -10,12 +10,13 @@ namespace Trulic.Cli.Commands;
 /// <c>trulic init</c> — scaffolds a buildable, toolchain-wired Trulic project
 /// (#342). It writes a host <c>.csproj</c> referencing
 /// <c>Trulic.SourceGenerator</c> (which flows <c>Trulic.Runtime</c> to the
-/// generated code), a local tool manifest pinning the <c>trulic</c> CLI, a
-/// starter <c>trulic.json</c>, a starter domain module, a CI workflow that runs
-/// <c>trulic compile verify</c> as the gate (ADR-0016), and a <c>.gitignore</c>.
+/// generated code), a local tool manifest pinning the <c>trulic</c> CLI, the
+/// root <c>trulic.json</c>, a starter domain module and a <c>.gitignore</c>.
 /// After <c>init</c>, <c>dotnet tool restore &amp;&amp; dotnet build</c> emits the
-/// domain code with no manual wiring. Individual pieces can be skipped with the
-/// <c>--no-*</c> flags for adding Trulic to an existing solution.
+/// domain code with no manual wiring, and <c>dotnet trulic compile</c> verifies
+/// it and renders its docs. <c>--no-csproj</c> adds Trulic to an existing
+/// project. It writes no CI workflow: <c>trulic compile</c> is the gate,
+/// wherever a project runs it.
 /// </summary>
 public sealed class InitCommand : Command<InitCommand.Settings>
 {
@@ -32,18 +33,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         [CommandOption("--no-csproj")]
         [Description("Do not scaffold the host .csproj (for adding Trulic to an existing project)")]
         public bool NoCsproj { get; init; }
-
-        [CommandOption("--no-tool-manifest")]
-        [Description("Do not scaffold .config/dotnet-tools.json pinning the trulic CLI")]
-        public bool NoToolManifest { get; init; }
-
-        [CommandOption("--no-config")]
-        [Description("Do not scaffold the starter trulic.json")]
-        public bool NoConfig { get; init; }
-
-        [CommandOption("--no-ci")]
-        [Description("Do not scaffold the CI workflow that runs `trulic compile verify`")]
-        public bool NoCi { get; init; }
 
         [CommandOption("--force")]
         [Description("Overwrite files that already exist (default: existing files are left untouched)")]
@@ -77,23 +66,18 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             created.Add(relativePath);
         }
 
-        // Starter domain module — a verified pure function so `compile verify`
-        // has something to prove and the CI gate is green on first push.
+        // Starter domain module: a verified pure function, so the first
+        // `trulic compile` has a claim to run.
         WriteFile(
             Path.Combine("domain", "Sample.trulic"),
             StarterModule());
 
-        if (!settings.NoConfig)
-            WriteFile("trulic.json", StarterConfig());
+        WriteFile("trulic.json", StarterConfig());
 
         if (!settings.NoCsproj)
             WriteFile($"{projectName}.csproj", HostCsproj(version));
 
-        if (!settings.NoToolManifest)
-            WriteFile(Path.Combine(".config", "dotnet-tools.json"), ToolManifest(version));
-
-        if (!settings.NoCi)
-            WriteFile(Path.Combine(".github", "workflows", "trulic-verify.yml"), CiWorkflow());
+        WriteFile(Path.Combine(".config", "dotnet-tools.json"), ToolManifest(version));
 
         // .gitignore is appended-to rather than overwritten so an existing one
         // (e.g. from `dotnet new gitignore`) keeps its entries; only the Trulic
@@ -114,7 +98,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         rationale {
           Starter module scaffolded by trulic init. Replace the type and
           function below with your own domain rules, then run:
-          dotnet trulic compile verify --input domain
+          dotnet trulic compile
         }
 
         type Quantity: Integer
@@ -151,17 +135,12 @@ public sealed class InitCommand : Command<InitCommand.Settings>
           </PropertyGroup>
 
           <ItemGroup>
-            <!-- Compiles domain/*.trulic into C# during the build. Trulic.Runtime
-                 (Option/Result/TrulicList/TrulicMap) flows transitively for the
-                 generated code — no separate reference needed. -->
+            <!-- Compiles every .trulic file under this folder into C# during the
+                 build, with the settings of the trulic.json found above it.
+                 Trulic.Runtime (Option/Result/TrulicList/TrulicMap) flows
+                 transitively for the generated code — no separate reference
+                 needed. -->
             <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
-          </ItemGroup>
-
-          <ItemGroup>
-            <!-- The generator reads .trulic sources and trulic.json through Roslyn
-                 AdditionalFiles; they are not compiled as C# directly. -->
-            <AdditionalFiles Include="domain/**/*.trulic" />
-            <AdditionalFiles Include="trulic.json" Condition="Exists('trulic.json')" />
           </ItemGroup>
 
         </Project>
@@ -185,43 +164,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             }
           }
         }
-
-        """;
-
-    private static string CiWorkflow() =>
-        // ADR-0016: CI is the gate-time verification channel. `trulic compile
-        // verify` is the enforcement point, wired here by default so every
-        // project born from `init` enforces verification from day one.
-        """
-        name: Trulic Verify
-
-        on:
-          push:
-            branches: [main]
-          pull_request:
-
-        jobs:
-          verify:
-            runs-on: ubuntu-latest
-            steps:
-              - uses: actions/checkout@v4
-
-              - name: Setup .NET
-                uses: actions/setup-dotnet@v4
-                with:
-                  dotnet-version: '10.0.x'
-
-              - name: Restore tools
-                run: dotnet tool restore
-
-              - name: Build (emits domain code)
-                run: dotnet build -c Release
-
-              # Gate-time verification (ADR-0016): the pipeline fails if any
-              # verify row or forall claim does not hold. This is the enforcement
-              # point — `dotnet build` never runs verification by default.
-              - name: Verify domain logic
-                run: dotnet trulic compile verify --input domain
 
         """;
 
@@ -302,10 +244,8 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         AnsiConsole.MarkupLine($"[green]Initialized Trulic project[/] [bold]{Markup.Escape(projectName)}[/] in {Markup.Escape(displayDir)}.");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Next steps:[/]");
-        AnsiConsole.MarkupLine("  [cyan]dotnet tool restore[/]                    restore the pinned trulic CLI");
-        AnsiConsole.MarkupLine("  [cyan]dotnet build[/]                           compile domain/*.trulic into C#");
-        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile check[/]            parse and analyze the domain");
-        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile verify[/] [dim]--input domain[/]  run verifications (the CI gate)");
-        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile docs[/] [dim]--input domain[/]    render living documentation");
+        AnsiConsole.MarkupLine("  [cyan]dotnet tool restore[/]      restore the pinned trulic CLI");
+        AnsiConsole.MarkupLine("  [cyan]dotnet build[/]             compile every .trulic file into C#");
+        AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile[/]    verify the system and render its docs");
     }
 }

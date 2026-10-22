@@ -6,7 +6,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Runs the <c>compile check</c> pipeline (parse + semantic analysis, no verify
+/// Runs the analysis pipeline (parse + semantic analysis, no verify
 /// execution) over a single documentation snippet and reports the diagnostics
 /// that make an example untruthful — i.e. syntax the language does not accept
 /// or references that do not resolve.
@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// documentation snippet legitimately triggers but that say nothing about
 /// whether the demonstrated construct is implemented: the verification-obligation
 /// family (a snippet need not carry a full verify suite) and the formatting
-/// check (snippets are hand-laid-out for the page, not `compile format` output).
+/// check (snippets are hand-laid-out for the page, not `trulic compile fix` output).
 /// <para>
 /// <see cref="DiagnosticCodes.MissingRejectionVerification"/> is NOT among
 /// them, though it is one of that family. The line is not severity — TRULIC3001
@@ -61,7 +61,7 @@ public static class DocSnippetChecker
             return Fatal(parseDiagnostics);
 
         // Report parse and semantic diagnostics together (the toolchain's
-        // `compile check` contract). When TryParse recovers, it returns a module
+        // analysis contract). When TryParse recovers, it returns a module
         // alongside the parse diagnostics; surfacing only the analysis pass would
         // silently drop a recovered parse error and let an untrue snippet through.
         var analysis = SemanticAnalyzer.Analyze([module]);

@@ -118,7 +118,6 @@ remediation guidance below is where it is named.
 | `EncoderTypeMessageTests` | 1 | named | low | Gates the production message fixture with `SemanticAnalyzer.Analyze` before `VerifyRunner.Run`, and pins the analysis refusal of list arithmetic; its direct tests use hand-built expressions |
 | `ForallBindingTypeTests` | 1 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
-| `ProofStatusTests` | 1 | named | low | Runs `VerifyRunner.RunFiles` over files on disk |
 
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and

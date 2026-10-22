@@ -61,8 +61,8 @@ reopen it yourself.>
    user-visible construct or diagnostic you added goes into every surface
    `AGENTS.md` names for it (the doc emitters, the doc-artifact schema,
    the VS Code grammar) before you regenerate `docs/generated/` with its
-   own command and commit the diff. Run `compile mutate` over any
-   dogfooded `.trulic` module you touched. Both gates are dark on a draft
+   own command and commit the diff. `trulic compile` mutates every
+   dogfooded `.trulic` declaration you touched. Both gates are dark on a draft
    (gate.md), so this is the only place they run before the flip.
 4. DOCS — WRITE THE DOCUMENTATION FOR WHAT YOU BUILT, per numbered
    requirement. A feature's behavior gets described where a reader looks
@@ -74,7 +74,7 @@ reopen it yourself.>
    line. `docs/generated/` does not discharge this step: it describes the
    source, not the feature, and step 3 already handles it.
 5. MUTATION CATALOG — ASK WHETHER THE MUTATION ENGINE SHOULD LEARN TO
-   PERTURB WHAT YOU BUILT. `compile mutate` derives every variant from
+   PERTURB WHAT YOU BUILT. The mutation step derives every variant from
    `MutationOp`, a closed union (ADR-0019), so a new operator, rounding
    mode, rejection form or decision-table shape stays invisible to the
    gate until the catalog claims it; `MutationOp`'s own summary names the

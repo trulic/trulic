@@ -13,8 +13,7 @@ amended: 2026-10-21
 > (`TRULIC3006`). The claim carries one of four badges: `proven`, `sampled(N)`,
 > `failed` or `refused`. Below, read "`proof`" as the Z3 tier of a `verify …
 > forall` claim and "`conjecture`" as the sampler tier that answers after a Z3
-> refusal. With `--with-proofs`, universal blocks — proven and sampled — judge
-> mutation variants. A proven baseline whose variant Z3 no longer proves
+> refusal. Universal blocks — proven and sampled — judge mutation variants. A proven baseline whose variant Z3 no longer proves
 > distinguishes the variant. A sampled baseline is judged by the sampler under
 > the pinned seed.
 
@@ -27,6 +26,20 @@ Trulic — it is the missing third instrument beside the TCC obligation
 semantic *sensitivity* — but that Stryker's model (binary oracle,
 killed/survived vocabulary, percentage threshold) cannot be transplanted onto
 the four-state verification model. This ADR records the native re-derivation.
+
+> **Amendment 2026-10-21 (#922).** Mutation analysis is a step of
+> `trulic compile`, not a command of its own: `compile mutate`, its flags, its
+> exit codes and the JSON run artifact are removed. The build ratchets against
+> one `mutation-baseline.json` at the root — only declarations whose Logic Hash
+> changed against it, or that it does not name, are mutated — and a survivor on
+> a public declaration is the error `TRULIC3017`, which `trulic.json` can
+> override. Re-discharging the mutated declaration's proofs and the equivalence
+> check always run. `VariantsLost` and `NothingAssessed` fail the build.
+> `trulic compile --update-baseline` writes the baseline from a passing build. A
+> declaration whose own verify rows did not pass is left out of the step rather
+> than refusing the run (#922 Q48). The **Command**, **Exit codes** and **Docs
+> artifact** sections below record the original decision; this block is the
+> current one.
 
 ## Decision
 
@@ -146,10 +159,10 @@ whatever it lost: a gate is what turns a loss into a verdict, and
 and takes no gate condition — it declines on ANY loss, because the ratchet's
 stored side records what a measurement accounted for, and the invocation that
 creates a baseline is exactly the one that selects no gate. It also records
-EVERY declaration the hasher covers, so `--target` is refused alongside it
-(exit 2): a scoped run would file whole-tree hashes off one declaration's
-measurement, absolving the rest until their logic next changes — the ratchet's
-own silent green.
+EVERY declaration the hasher covers, which is sound because every run covers
+the whole system (#922 removed `--target`): a scoped run would file
+whole-tree hashes off one declaration's measurement, absolving the rest until
+their logic next changes — the ratchet's own silent green.
 
 **Layout.** Variant generation is a pure, deterministic AST-to-AST transform
 and lives in `Trulic.Compiler` (netstandard2.0) beside the binder walks it

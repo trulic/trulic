@@ -274,7 +274,7 @@ internal static class VerificationPipeline
                 Path.Combine(runtimeDir, "System.Console.dll"),
                 // Extern impls (e.g. stdlib Security/Encoding) lean on these;
                 // keep the fallback set in step with the normal TPA path so
-                // `compile verify` doesn't fail with TRULIC0001 in single-file /
+                // `trulic compile` doesn't fail with TRULIC0001 in single-file /
                 // native-AOT hosts. Missing files are skipped by File.Exists.
                 Path.Combine(runtimeDir, "System.Security.Cryptography.dll"),
                 Path.Combine(runtimeDir, "System.Text.Encoding.dll"),

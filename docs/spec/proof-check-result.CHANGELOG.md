@@ -1,6 +1,7 @@
 # proof-check-result schema changelog
 
-The schema describes each result from `compile verify --proof-artifacts`.
+The schema describes each result from `trulic compile --report proofs=<DIR>`
+(`compile verify --proof-artifacts` before #922; the shape did not change).
 
 ## 0.1
 

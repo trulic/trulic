@@ -8,52 +8,14 @@ using Policy = Trulic.Verification.MutationPolicy;
 namespace Trulic.Verification.Tests.Mutation;
 
 /// <summary>
-/// The `compile mutate` gate and diagnostic decisions, exercised through the
+/// The mutation step's loss and diagnostic decisions, exercised through the
 /// C# adapter onto the dogfooded <c>MutationPolicy.trulic</c> functions —
-/// full mappings, per the N-state → M-state rule: every (gate-selection)
-/// combination, every measurement-loss branch, every exit-code branch, and
-/// every outcome × visibility cell of the contract-diagnostic surface.
+/// full mappings, per the N-state → M-state rule: every measurement-loss
+/// branch and every outcome × visibility cell of the contract-diagnostic
+/// surface.
 /// </summary>
 public sealed class MutationGatePolicyTests
 {
-    [Theory]
-    [InlineData(3, 1, false, false, 0)]
-    [InlineData(3, 1, true, false, 3)]
-    [InlineData(3, 1, false, true, 1)]
-    // Every ratchet finding IS an indistinguishable variant, so the full
-    // gate subsumes the ratchet — never a double count.
-    [InlineData(3, 1, true, true, 3)]
-    [InlineData(0, 0, true, true, 0)]
-    public void MutateGateFindings_CountsExactlyTheSelectedGates(
-        int indistinguishable, int fresh, bool failOnIndistinguishable, bool failOnNew, int expected)
-    {
-        Assert.Equal(expected, MutationOutcomePolicy.MutateGateFindings(
-            indistinguishable, fresh, failOnIndistinguishable, failOnNew));
-    }
-
-    [Theory]
-    [InlineData(true, "NoLoss", true, 0, 2)]
-    [InlineData(true, "VariantsLost", true, 0, 2)]
-    [InlineData(true, "NoLoss", true, 5, 2)]
-    [InlineData(false, "NoLoss", true, 0, 0)]
-    [InlineData(false, "NothingDerived", true, 0, 0)]
-    [InlineData(false, "VariantsLost", true, 0, 4)]
-    [InlineData(false, "NothingAssessed", true, 0, 4)]
-    // A finding outranks a loss: the run did measure something, and the
-    // finding is the actionable half.
-    [InlineData(false, "VariantsLost", true, 2, 3)]
-    [InlineData(false, "NoLoss", true, 1, 3)]
-    // An informational run gates nothing, so it exits 0 whatever it lost —
-    // and this is the only place the selected gate enters the decision.
-    [InlineData(false, "VariantsLost", false, 0, 0)]
-    [InlineData(false, "NothingAssessed", false, 0, 0)]
-    public void MutateExitCode_SeparatesRefusalFromLossAndFromGateFailure(
-        bool baselineRefused, string loss, bool gateSelected, int findings, int expected)
-    {
-        Assert.Equal(expected, MutationOutcomePolicy.MutateExitCode(
-            baselineRefused, LossNamed(loss), gateSelected, findings));
-    }
-
     private static Policy.MutationLoss LossNamed(string name) => name switch
     {
         "NoLoss" => Policy.MutationLoss.NoLoss,
@@ -95,7 +57,7 @@ public sealed class MutationGatePolicyTests
     [InlineData(0, 0, 1, 1, "NoLoss")]
     // A variant the harness dropped. The CLI cannot reach this shape on
     // demand — it needs a codegen or host regression — so the policy seam is
-    // where it is pinned; Mutate_FailOn_EveryVariantHasNoIndependentOracle_ExitsFour
+    // where it is pinned; EveryChangedVariantWithoutAnOracle_FailsAsAssessedNothing
     // reaches the next shape from the command (#979).
     [InlineData(1, 0, 0, 1, "VariantsLost")]
     [InlineData(0, 1, 0, 1, "NothingAssessed")]

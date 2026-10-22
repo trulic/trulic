@@ -57,7 +57,7 @@ public class ProofDischargeBenchmarks : IDisposable
         _proofModule = module;
         // Write the source the module path points at: the dispatcher only
         // reads ASTs today, but a path that resolves to a real file keeps the
-        // benchmark environment consistent with an actual `compile verify` run.
+        // benchmark environment consistent with an actual `trulic compile` run.
         var proofsPath = Path.Combine(_cacheParentDir, "proofs.trulic");
         File.WriteAllText(proofsPath, ProofModuleSource);
         _modulePaths = [proofsPath];
@@ -68,7 +68,8 @@ public class ProofDischargeBenchmarks : IDisposable
         File.WriteAllText(Path.Combine(pipelineDirectory, "proofs.trulic"), ExportedProofModuleSource);
         var capturedQueries = new List<VerifiedProofQuery>();
         var captureRun = VerifyRunner.RunWithProofQueries(
-            pipelineDirectory, config: null, capturedQueries.Add, CancellationToken.None);
+            Directory.GetFiles(pipelineDirectory, "*.trulic"), config: null, configDirectory: null,
+            capturedQueries.Add, CancellationToken.None);
         _queryCaptureDetails = "diagnostics="
             + string.Join(" | ", captureRun.Diagnostics.Select(diagnostic =>
                 $"{diagnostic.Code}: {diagnostic.Message}"))
@@ -227,7 +228,7 @@ public class ProofDischargeBenchmarks : IDisposable
     /// <summary>
     /// Warm cache (#207 hit path): every claim key already stored. Includes
     /// constructing <see cref="ProofCache"/> from disk, as a fresh
-    /// <c>compile verify</c> run would.
+    /// <c>trulic compile</c> run would.
     /// </summary>
     [Benchmark(Description = "Dispatcher: warm cache (hits only)")]
     public ProofConjectureDispatcher.Output Dispatcher_WarmCache()

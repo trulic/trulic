@@ -101,9 +101,13 @@ public class SourceGeneratorBenchmarks
         .ReplaceAdditionalText(_editTarget, _bodyEditedText)
         .RunGenerators(_compilation);
 
+    // A project's root trulic.json rides along as an AdditionalFile; without
+    // one the generator warns TRULIC4011, which the corpus must not carry.
+    private static readonly AdditionalText ProjectConfig = new InMemoryAdditionalText("trulic.json", "{}");
+
     private GeneratorDriver RunCold(AdditionalText[] texts) => CSharpGeneratorDriver
         .Create(new TrulicGenerator().AsSourceGenerator())
-        .AddAdditionalTexts([.. texts])
+        .AddAdditionalTexts([.. texts, ProjectConfig])
         .RunGenerators(_compilation);
 
     private static AdditionalText[] BuildCorpus(int count) => Enumerable.Range(0, count)

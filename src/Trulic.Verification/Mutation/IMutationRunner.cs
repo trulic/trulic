@@ -55,6 +55,12 @@ internal sealed record MutationRunOptions
     public string? TargetFqn { get; init; }
 
     /// <summary>
+    /// Scope the run to the declarations this predicate accepts, by
+    /// module-qualified name. Null (the default) accepts every declaration.
+    /// </summary>
+    public Func<string, bool>? TargetFilter { get; init; }
+
+    /// <summary>
     /// The root of the variant outcome cache (ADR-0037): entries live under
     /// <c>&lt;root&gt;/.trulic/mutation-cache/</c>. Null (the default) reads
     /// and writes no cache.

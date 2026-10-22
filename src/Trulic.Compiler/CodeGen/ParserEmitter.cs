@@ -730,7 +730,7 @@ public static class ParserEmitter
     /// but this set omits lets <see cref="ClassifyChecks"/> call the check
     /// single-field and emit it inline after some EARLIER field, ahead of the
     /// omitted field's local — <c>CS0841: cannot use local variable before it
-    /// is declared</c> on a program <c>compile check</c> accepted. That is
+    /// is declared</c> on a program analysis accepted. That is
     /// exactly what the hand-rolled walk this replaced did: it enumerated
     /// expression node kinds by hand and had no case for <c>ExprStatement</c>,
     /// which is what a <c>match</c> arm body parses to, so

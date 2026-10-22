@@ -11,7 +11,7 @@ rationale {
 
   Both spellings sit here: an ordinary rejecting function and the civil
   conversion. They must classify the same, because the form belongs to the
-  rejecting call, not to one error union. The rows run under `compile verify`.
+  rejecting call, not to one error union. The rows run under `trulic compile`.
 }
 
 error MathError {

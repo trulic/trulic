@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The zone projection and the civil components, taken to execution (#795,
 /// ADR-0029).
 /// <para>
-/// `compile check` passing does not mean the emitted C# compiles, and
+/// Analysis passing does not mean the emitted C# compiles, and
 /// compiling does not mean it gives the right answer. Every case here runs
 /// analysis, feeds the emitted C# to Roslyn, and then EXECUTES it.
 /// </para>

@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Analysis;
 ///
 /// <para>Without this rule the pair reaches the host. <c>Decimal / Uuid</c>
 /// is CS0019 naming <c>Guid</c>, and <c>Boolean / Decimal</c> is CS0030 — a
-/// C# type nothing in the source spells, on a program <c>compile check</c>
+/// C# type nothing in the source spells, on a program analysis
 /// accepted. <c>Uuid &lt; Uuid</c> is sharper: the host defines an ordering
 /// over <c>Guid</c>, so it COMPILED into an operation the language never
 /// named.</para>

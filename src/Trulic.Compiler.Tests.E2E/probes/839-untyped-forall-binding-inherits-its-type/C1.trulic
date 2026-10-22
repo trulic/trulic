@@ -7,7 +7,7 @@ module Probe.C1
 // row went unchecked on the very surface #839 is about.
 //
 // The control beside this file spells the type out. Both must classify the
-// same, or `compile check` depends on whether the author wrote the annotation.
+// same, or analysis depends on whether the author wrote the annotation.
 
 union Signal {
   Idle

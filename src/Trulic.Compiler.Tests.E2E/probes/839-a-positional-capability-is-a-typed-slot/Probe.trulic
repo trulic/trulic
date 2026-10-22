@@ -5,7 +5,7 @@ module Probe.PositionalCapability
 // that position from the declaration's capability list — so the literal is
 // lowered through `Instant`, whose parse assumes UTC for a text that carries no
 // zone. Analysis read only the declared parameters and stopped, so the
-// positional form reached that parse with `compile check` clean.
+// positional form reached that parse with analysis clean.
 //
 // Both surfaces that declare capabilities are here. The transition surface also
 // leaked the NAMED form: its slot walk yielded the capability and the checker

@@ -260,7 +260,7 @@ internal static class MatchCoverageGrid
 
     /// <summary>The module for one shape cell, subject <c>s</c> and guard input
     /// <c>k</c>. The guard reads a <c>String</c>, which the guard-cover proof of
-    /// <c>compile verify</c> cannot state, so a guarded cell stays with the
+    /// <c>trulic compile</c> cannot state, so a guarded cell stays with the
     /// coverage tables TRULIC2097 reads (#605).</summary>
     public static string Source(Cell cell)
     {

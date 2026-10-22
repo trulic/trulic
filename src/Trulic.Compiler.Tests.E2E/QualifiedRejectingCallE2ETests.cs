@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A propagation that requires a bare <c>IdentifierExpr</c> target misses a
 /// call the lowering has QUALIFIED and splices a
 /// <c>Result&lt;T,E&gt;</c> where the unwrapped value belongs — C# that does not
-/// compile after a clean <c>compile check</c>. A qualified target reaches emit
+/// compile after a clean analysis. A qualified target reaches emit
 /// two ways: the author writes the import qualifier
 /// (<c>Rq.Lib.Risky(n)</c>), or <c>UfcsRewriter</c> qualifies the call into an
 /// emitted functions class, which it does for EVERY imported callee and for a
@@ -168,7 +168,7 @@ public class QualifiedRejectingCallE2ETests
     /// Derived from that rule rather than from a hand list of cells, so the
     /// grid states the documented contract and the pipeline is measured against
     /// it. An alias that switched the other two spellings off in the analyzer
-    /// and the emitter would pass `compile check` and emit C# naming a class
+    /// and the emitter would pass analysis and emit C# naming a class
     /// that is not emitted anywhere.
     /// </para>
     /// </summary>
@@ -731,7 +731,7 @@ public class QualifiedRejectingCallE2ETests
     //
     // Both the ANALYSIS and the EMIT answer are cells here, and the two must
     // agree. A foreign channel has no compiling form in either direction. So
-    // `compile check` refuses it (#714) and the emitter declines the
+    // analysis refuses it (#714) and the emitter declines the
     // propagation.
     //
     // The two directions are one `import` line apart. A name-collision test
@@ -866,7 +866,7 @@ public class QualifiedRejectingCallE2ETests
 
     /// <summary>
     /// One channel-identity cell. <paramref name="Analysis"/> is the diagnostic
-    /// codes <c>compile check</c> reports, EMPTY by default: a cell whose two
+    /// codes analysis reports, EMPTY by default: a cell whose two
     /// sides name one declaration is a legal program. A foreign channel is
     /// ill-typed and no emit of it compiles in either direction, so analysis
     /// refuses it (#714) — and the emit expectations stay beside the refusal
@@ -1316,7 +1316,7 @@ public class QualifiedRejectingCallE2ETests
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
         // A same-channel cell is a legal program, so its expectation is empty.
-        // A foreign-channel cell is ill-typed and `compile check` says so (#714)
+        // A foreign-channel cell is ill-typed and analysis says so (#714)
         // — asserted as the EXACT code list, so a refusal that arrives for a
         // second, unrelated reason cannot pass for this one.
         Assert.Equal(
@@ -1660,7 +1660,7 @@ public class QualifiedRejectingCallE2ETests
     private static CSharpCompilation Compile(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
     {
-        // The claim is "a program `compile check` accepts", so pin the premise
+        // The claim is "a program analysis accepts", so pin the premise
         // before asserting anything about the emit.
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)

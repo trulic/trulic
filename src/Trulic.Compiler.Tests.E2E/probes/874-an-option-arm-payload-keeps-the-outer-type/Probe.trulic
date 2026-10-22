@@ -7,7 +7,7 @@ module Probe
 // one layer per `Some`, so `v` is a `DateTime` in the arm and the arithmetic
 // rule refuses the pair where it stands (TRULIC2107) — the host would have
 // refused the same line ("Operator '+' cannot be applied to operands of type
-// 'DateTime' and 'int'") on a module `compile check` accepted.
+// 'DateTime' and 'int'") on a module analysis accepted.
 //
 // The enclosing `v: Integer` never stands in for the payload: leaving it
 // would let this rule answer by luck and would cost the zero guard on a

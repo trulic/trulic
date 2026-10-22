@@ -43,8 +43,7 @@ public class VerificationResultSchemaTests
     /// <summary>
     /// The exact serialization <c>Trulic.Verification</c> uses for these
     /// records: PascalCase property names (no naming policy) and string-valued
-    /// enums, matching the committed <c>proof-status.json</c> sidecar
-    /// (<see cref="ProofStatus.ExportSidecar(string, string)"/>).
+    /// enums.
     /// </summary>
     private static readonly JsonSerializerOptions ResultJsonOptions = new()
     {

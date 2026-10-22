@@ -11,13 +11,14 @@ namespace Trulic.Verification;
 /// <summary>
 /// Builds the <c>claim → status</c> map the documentation emitters consume
 /// (#407) from a verification run's result rows. Lives in
-/// <c>Trulic.Verification</c> so both the CLI (<c>compile docs</c>) and the
+/// <c>Trulic.Verification</c> so both the CLI (<c>trulic compile</c>) and the
 /// doc-freshness tests share one implementation rather than each re-deriving
 /// the claim-to-row matching.
 ///
 /// <para>Forall rows carry the block's own location, so they key
 /// directly, and their badge is <c>proven</c> when Z3 proved the claim and
-/// <c>sampled(N)</c> when Z3 refused and the sampler held over N cases (#922); verify rows are per-assertion, so a verify block's badge is the
+/// <c>sampled(N)</c> when Z3 refused and the sampler held over N cases
+/// (#922); verify rows are per-assertion, so a verify block's badge is the
 /// worst outcome across its assertions
 /// (<c>failed &gt; unverified &gt; refused &gt; verified</c>). Keys are computed
 /// with the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
@@ -34,12 +35,20 @@ namespace Trulic.Verification;
 public static class DocClaimStatusMap
 {
     public static IReadOnlyDictionary<string, string> Build(
-        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<VerificationResult> results)
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<SkippedClaim>? skipped = null)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(results);
 
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        foreach (var claim in skipped ?? [])
+        {
+            map[DocVerificationStatus.KeyFor(claim.TargetFunction, DocVerificationStatus.Forall, claim.Line, claim.Column)] =
+                DocVerificationStatus.Skipped;
+        }
 
         foreach (var claim in EnumerateClaims(modules, results))
         {

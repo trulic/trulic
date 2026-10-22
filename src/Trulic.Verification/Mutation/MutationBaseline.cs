@@ -47,8 +47,10 @@ internal sealed class MutationBaseline
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<VerificationResult> oracleRows,
         int refusedVerifyRowCount,
-        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        IReadOnlySet<string> skippedTargets)
     {
+        SkippedTargets = skippedTargets;
         Modules = modules;
         ModulePaths = modulePaths;
         AbsolutePaths = absolutePaths;
@@ -61,6 +63,13 @@ internal sealed class MutationBaseline
         _targetHashes = new Lazy<IReadOnlyDictionary<string, ulong>>(
             () => LogicHasher.ComputeTargetHashes(Modules));
     }
+
+    /// <summary>
+    /// The declarations whose own verify rows failed or did not run, which a
+    /// run assesses no variant of (Q48). Empty unless <see cref="From"/> was
+    /// asked to skip them rather than refuse.
+    /// </summary>
+    public IReadOnlySet<string> SkippedTargets { get; }
 
     private readonly Lazy<IReadOnlyDictionary<string, ulong>> _targetHashes;
 
@@ -128,11 +137,16 @@ internal sealed class MutationBaseline
     /// refuses with the offenders named. Failed forall claims or module VCs do not
     /// block — they are not row oracles — but their diagnostics do when they
     /// carry error severity.
+    /// <para>With <paramref name="skipFailedDeclarations"/>, a failed or
+    /// unverified verify row does not refuse: its declaration joins
+    /// <see cref="SkippedTargets"/>, and its rows stay out of the oracle like
+    /// every row that is not Verified (Q48).</para>
     /// </summary>
     public static Result<MutationBaseline, MutationBaselineRejection> From(
         VerifyRun run,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
-        string? configDirectory = null)
+        string? configDirectory = null,
+        bool skipFailedDeclarations = false)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -146,14 +160,12 @@ internal sealed class MutationBaseline
                 new MutationBaselineRejection("baseline run has error diagnostics", errorDiagnostics));
         }
 
-        var verifyRows = run.Results
-            .Where(r => VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify)
-            .ToList();
-        var notGreen = verifyRows
-            .Where(r => r.State is VerificationState.Failed or VerificationState.Unverified)
-            .Select(r => $"{r.EntryName} [{r.State}]")
-            .ToList();
-        if (notGreen.Count > 0)
+        var verifyRows = VerifyRows(run);
+        var notGreen = NotGreen(verifyRows).Select(r => $"{r.EntryName} [{r.State}]").ToList();
+        var skippedTargets = skipFailedDeclarations
+            ? SkippedTargetsOf(run)
+            : new HashSet<string>(StringComparer.Ordinal);
+        if (!skipFailedDeclarations && notGreen.Count > 0)
         {
             return Result.Error<MutationBaseline, MutationBaselineRejection>(
                 new MutationBaselineRejection("baseline verify rows are not green", notGreen));
@@ -171,8 +183,54 @@ internal sealed class MutationBaseline
 
         return Result.Ok<MutationBaseline, MutationBaselineRejection>(new MutationBaseline(
             run.Modules, run.ModulePaths, absolute, config, configDirectory,
-            run.Results, oracle, refused, run.BranchTables));
+            run.Results, oracle, refused, run.BranchTables, skippedTargets));
     }
+
+    /// <summary>
+    /// The declarations whose own verify rows failed or did not run in
+    /// <paramref name="run"/>: the targets a run that skips them leaves out
+    /// (Q48), and whose logic no passing row measured.
+    /// </summary>
+    public static IReadOnlySet<string> SkippedTargetsOf(VerifyRun run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in NotGreen(VerifyRows(run)))
+        {
+            if (row.TargetFunction is { } target)
+                targets.Add(target);
+        }
+        return targets;
+    }
+
+    /// <summary>
+    /// The module, its source path and the function that a target FQN
+    /// (<c>Module.Name</c>) names. Null when no module of the baseline has
+    /// that name; the function is null when the module declares no function
+    /// of that name.
+    /// </summary>
+    public (ModuleDecl Module, string Path, FunctionDecl? Function)? Locate(string targetFqn)
+    {
+        var split = targetFqn.LastIndexOf('.');
+        if (split <= 0) return null;
+        var moduleName = targetFqn[..split];
+        var declName = targetFqn[(split + 1)..];
+        for (var i = 0; i < Modules.Count && i < ModulePaths.Count; i++)
+        {
+            if (!string.Equals(Modules[i].Name, moduleName, StringComparison.Ordinal)) continue;
+            var function = Modules[i].Declarations.OfType<FunctionDecl>()
+                .FirstOrDefault(fn => string.Equals(fn.Name, declName, StringComparison.Ordinal));
+            return (Modules[i], ModulePaths[i], function);
+        }
+        return null;
+    }
+
+    private static List<VerificationResult> VerifyRows(VerifyRun run) => run.Results
+        .Where(r => VerificationStatePolicy.ClaimKindOf(r) == VerificationPolicy.ClaimKind.Verify)
+        .ToList();
+
+    private static IEnumerable<VerificationResult> NotGreen(IEnumerable<VerificationResult> verifyRows) =>
+        verifyRows.Where(r => r.State is VerificationState.Failed or VerificationState.Unverified);
 
     private static string Render(CompilerDiagnostic d) => $"{d.Code}: {d.Message}";
 }

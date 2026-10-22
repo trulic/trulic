@@ -95,6 +95,39 @@ public sealed class MutationBaselineTests : IDisposable
     }
 
     [Fact]
+    public void From_FailingVerifyRow_WithSkip_RecordsItsDeclaration_AndKeepsTheRest()
+    {
+        // Q48: the build's mutation step skips the declaration whose rows
+        // failed instead of refusing the whole run.
+        var run = RunSource("""
+            module Probe.MutationBaselineSkip
+
+            pure Red(n: Integer): Integer
+              verify "red" {
+                (1) == 3
+              }
+            {
+              return n + 1;
+            }
+
+            pure Green(n: Integer): Integer
+              verify "green" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+            """);
+
+        var result = MutationBaseline.From(run, skipFailedDeclarations: true);
+
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+        Assert.Equal(new[] { "Probe.MutationBaselineSkip.Red" }, result.Value.SkippedTargets);
+        var oracle = Assert.Single(result.Value.OracleRows);
+        Assert.Equal("Probe.MutationBaselineSkip.Green", oracle.TargetFunction);
+    }
+
+    [Fact]
     public void From_ErrorDiagnostic_RefusesNamingTheCode()
     {
         var run = RunSource("""

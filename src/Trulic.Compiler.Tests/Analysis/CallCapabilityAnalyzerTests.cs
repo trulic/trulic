@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// One code, two quantifiers. A <c>pure</c> caller holds no capability at all;
 /// a <c>contextual</c> caller holds exactly its <c>using [...]</c> list. Both
 /// leave <c>ExpressionEmitter</c> nothing to thread, and the emitted call then
-/// reached Roslyn as CS7036 on a program <c>compile check</c> accepted.
+/// reached Roslyn as CS7036 on a program analysis accepted.
 /// </para>
 /// <para>
 /// The silence half of this class is not decoration. A non-overridable error
@@ -620,7 +620,7 @@ public class CallCapabilityAnalyzerTests
     /// is a call and the rule answers.
     /// <para>
     /// The direction matters more than the case. A decline here is the side
-    /// that ships CS7036 on a program `compile check` accepted, which is the
+    /// that ships CS7036 on a program analysis accepted, which is the
     /// invariant this rule exists to hold — so the receiver must be resolved,
     /// never the name alone.
     /// </para>
@@ -946,7 +946,7 @@ public class CallCapabilityAnalyzerTests
     /// The fixture is one the whole pipeline accepts — an extern module that
     /// imports its callee, and a <c>Result</c> return its <c>check</c> clause
     /// can reject into. A fixture refused for two other reasons would let this
-    /// pin pass on a program `compile check` never judges;
+    /// pin pass on a program analysis never judges;
     /// <c>ExternCallerPipelineTests</c> is the altitude that holds that.
     /// </para>
     /// </summary>

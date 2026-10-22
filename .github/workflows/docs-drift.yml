@@ -1,35 +1,32 @@
 name: Docs Drift Check
 
-# Regenerates living documentation into a scratch directory and fails the
-# job if the output differs from what's committed in docs/generated/. Keeps
+# Regenerates living documentation into docs/generated/ and fails the job if
+# the output differs from what's committed there. Keeps
 # docs/generated/ honest without auto-committing — contributors regenerate
 # locally and commit the diff themselves.
 #
-# docs/generated/ carry per-claim verification status (#407): `compile docs`
-# runs verification and annotates each claim by default, so the regenerated docs
-# reflect real outcomes. The example/stdlib corpus discharges deterministically,
+# docs/generated/ carry per-claim verification status (#407): `trulic compile`
+# runs every claim and annotates each one, so the regenerated docs reflect real
+# outcomes. The example/stdlib corpus discharges deterministically,
 # so the committed artifacts are stable.
 #
-# docs/generated/toolchain/ documents the toolchain's own dogfooded policy
+# The system is every .trulic source the root trulic.json holds (#922): the
+# examples, the stdlib, the patterns, and the toolchain's own dogfooded policy
 # modules (the .trulic sources inside src/), so the rules the compiler, CLI,
 # LSP, and verification runtime run on are readable without opening the code.
+# A bare `trulic compile` renders all of it into docs/generated, so this job
+# and that folder cannot drift from each other.
 #
 # To resolve a failure locally:
-#   dotnet run --project src/Trulic.Cli -c Release -- \
-#     compile docs --input examples --output docs/generated/examples --deterministic --include-mermaid
-#   dotnet run --project src/Trulic.Cli -c Release -- \
-#     compile docs --input stdlib --output docs/generated/stdlib --deterministic --include-mermaid
-#   (and likewise per src project: src/Trulic.Compiler → docs/generated/toolchain/compiler,
-#    src/Trulic.Verification → toolchain/verification,
-#    src/Trulic.Verification.Execution → toolchain/verification-execution,
-#    src/Trulic.Cli → toolchain/cli, src/Trulic.Lsp → toolchain/lsp)
+#   dotnet run --project src/Trulic.Cli -c Release -- compile
 # then commit the result.
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+    # No branch filter: a stacked PR targets its parent branch, not main,
+    # and still needs CI.
     # Listing `types` replaces GitHub's defaults, so every type that must start a
     # run is named again here — `converted_to_draft` included, because the run it
     # creates is what cancels the one still in flight on a head that has just
@@ -72,36 +69,21 @@ jobs:
       - name: Build CLI
         run: dotnet build src/Trulic.Cli/Trulic.Cli.csproj --no-restore -c Release
 
-      - name: Regenerate docs into scratch directory
+      - name: Regenerate docs
+        # The build exits 1 on a failed claim after rendering it (#939); the
+        # drift check below still runs, and the dotnet-tests workflow owns the
+        # verdict.
         run: |
-          mkdir -p /tmp/docs-check
-          regen() {
-            dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- \
-              compile docs --input "$1" --output "/tmp/docs-check/$2" --deterministic --include-mermaid
-          }
-          regen examples examples
-          regen stdlib stdlib
-          regen src/Trulic.Compiler toolchain/compiler
-          regen src/Trulic.Verification toolchain/verification
-          regen src/Trulic.Verification.Execution toolchain/verification-execution
-          regen src/Trulic.Cli toolchain/cli
-          regen src/Trulic.Lsp toolchain/lsp
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile || true
 
       - name: Verify docs/generated matches source
         run: |
-          check() {
-            if ! diff -ruN "docs/generated/$2" "/tmp/docs-check/$2"; then
-              echo "::error::docs/generated/$2 is out of sync with $1 source."
-              echo "::error::Run: trulic compile docs --input $1 --output docs/generated/$2 --deterministic --include-mermaid"
-              echo "::error::Then commit the result."
-              exit 1
-            fi
-          }
-          check examples examples
-          check stdlib stdlib
-          check src/Trulic.Compiler toolchain/compiler
-          check src/Trulic.Verification toolchain/verification
-          check src/Trulic.Verification.Execution toolchain/verification-execution
-          check src/Trulic.Cli toolchain/cli
-          check src/Trulic.Lsp toolchain/lsp
+          if [ -n "$(git status --porcelain -- docs/generated)" ]; then
+            git status --porcelain -- docs/generated
+            git diff -- docs/generated
+            echo "::error::docs/generated is out of sync with the sources the root trulic.json holds."
+            echo "::error::Run: trulic compile"
+            echo "::error::Then commit the result."
+            exit 1
+          fi
           echo "✅ docs/generated/ matches source"

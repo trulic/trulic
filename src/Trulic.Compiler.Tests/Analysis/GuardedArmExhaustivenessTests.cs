@@ -48,7 +48,7 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void GuardedWildcardFinalArm_BooleanSubject_ProducesTRULIC2097()
     {
-        // The exact shape from #587. `compile check` accepted it; the emitted
+        // The exact shape from #587. Analysis accepted it; the emitted
         // switch expression threw at runtime when `p` was not "y".
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
@@ -135,7 +135,7 @@ public class GuardedArmExhaustivenessTests
 
     /// <summary>
     /// #605: TRULIC2097 leaves a guarded match to the guard-cover proof of
-    /// <c>compile verify</c> where the proof answers it, so a guard cover the
+    /// <c>trulic compile</c> where the proof answers it, so a guard cover the
     /// proof shows total is not refused. <c>GuardCoverAgreementTests</c> holds
     /// the proof to answering every match left to it.
     /// </summary>
@@ -1608,7 +1608,7 @@ public class GuardedArmExhaustivenessTests
     public void MatchInALambdaBody_ALiteralOfTheWrongTypeInASomePayload_IsTRULIC2101()
     {
         // TRULIC2101 stands in for a Roslyn error, which the lambda does not
-        // prevent: without it this program fails `compile verify` with CS0029.
+        // prevent: without it this program fails `trulic compile` with CS0029.
         var diagnostic = Assert.Single(Analyze("""
             module Probe.LambdaSome
             pure Count(os: List<Option<Integer>>): List<Integer> {

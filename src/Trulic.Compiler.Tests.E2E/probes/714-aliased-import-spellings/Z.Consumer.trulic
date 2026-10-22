@@ -4,7 +4,7 @@
 // the spelling probe 592-implicit-import-alias exists to keep working for a
 // PLAIN import.
 //
-// With that spelling unbound, both positions below pass `compile check` and
+// With that spelling unbound, both positions below pass analysis and
 // emit C# that does not compile: the call target emits `Lib.Risky(n)`, where
 // `Lib` resolves to the namespace and not to the functions class (CS0234), and
 // the variant pattern emits `Lib.Ev.Started` verbatim (CS9135). The call also

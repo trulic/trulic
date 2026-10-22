@@ -8,7 +8,7 @@ rationale {
   declined every pair the other three timeline names make and
   `TemporalArithmeticAnalyzer` never fired on one. The binder then typed `a + b`
   over two dates as a `Date` and the division as a number, both spellings passed
-  `compile check`, and the emitted C# did not compile — CS0019 for the addition,
+  analysis, and the emitted C# did not compile — CS0019 for the addition,
   CS0030 for the division.
 
   Closing it needed the ordering rows first, because ordering over the same three

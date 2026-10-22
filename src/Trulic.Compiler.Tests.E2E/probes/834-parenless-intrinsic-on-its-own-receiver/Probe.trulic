@@ -1,7 +1,7 @@
 module Probe
 
 rationale {
-  An intrinsic that takes an argument passes `compile check` in its parenless
+  An intrinsic that takes an argument passes analysis in its parenless
   spelling, and the emitted C# does not compile. The receiver is the RIGHT one
   in both functions here, which is what separates this from #810.
 

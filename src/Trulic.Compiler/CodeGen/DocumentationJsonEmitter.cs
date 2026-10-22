@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.21";
+    internal const string ArtifactVersion = "0.22";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -123,7 +123,7 @@ public static class DocumentationJsonEmitter
     /// <c>fulfills</c> annotation anywhere in the module graph. Each
     /// entry lists every function, verification, or transition that
     /// claims to fulfil it. Sorted deterministically so the
-    /// <c>--deterministic</c> CLI path stays byte-stable.</summary>
+    /// docs <c>trulic compile</c> writes stay byte-stable.</summary>
     private static void WriteRequirements(Utf8JsonWriter w, IReadOnlyList<ModuleDecl> modules)
     {
         var entries = GovernanceViews.BuildRequirements(modules);

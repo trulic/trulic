@@ -16,7 +16,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// left these three to the host's parse. So <c>"abc"</c> lowered to
 /// <c>DateOnly.Parse("abc")</c>, <c>TimeOnly.Parse("abc")</c> and
 /// <c>new Guid("abc")</c> — each an unconditional throw out of a function
-/// declaring no rejection, from a program <c>compile check</c> passed.
+/// declaring no rejection, from a program analysis passed.
 /// </para>
 /// <para>
 /// The refusal is an UNDER-approximation and says so. The compiler targets

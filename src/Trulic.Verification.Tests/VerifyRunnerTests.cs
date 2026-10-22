@@ -437,6 +437,48 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void A_Failed_Row_Skips_Its_Functions_Forall_Claims_And_No_Others()
+    {
+        // Q48: a red example row means the function's logic is wrong, so its
+        // forall claim is not run; the claim of the function beside it still is.
+        WriteSource("test.trulic", """
+            module Test.Skip
+
+            pure Wrong(n: Integer): Integer
+              verify "wrong expectation" {
+                (3) == 7
+              }
+              verify "doubling is even" forall (n) where n >= 0 && n <= 1000 {
+                (n) == n + n
+              }
+            {
+              return n * 2;
+            }
+
+            pure Right(n: Integer): Integer
+              verify "doubles" {
+                (3) == 6
+              }
+              verify "doubling is even" forall (n) where n >= 0 && n <= 1000 {
+                (n) == n + n
+              }
+            {
+              return n * 2;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var skipped = Assert.Single(run.SkippedClaims);
+        Assert.Equal("Test.Skip.Wrong", skipped.TargetFunction);
+        Assert.Equal(Trulic.Runtime.Verification.ClaimKind.Forall, skipped.Kind);
+        Assert.DoesNotContain(run.Results, r => r.TargetFunction == "Test.Skip.Wrong" && r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        var rightProof = Assert.Single(run.Results, r => r.TargetFunction == "Test.Skip.Right" && r.EntryName.StartsWith("forall_", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, rightProof.State);
+        Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+    }
+
+    [Fact]
     public void Failing_Verify_Yields_Failed_Result_With_Actual_And_Expected()
     {
         WriteSource("test.trulic", """

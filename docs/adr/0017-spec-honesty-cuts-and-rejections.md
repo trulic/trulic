@@ -23,7 +23,7 @@ amended: 2026-09-02
 > the removed appendix and now resolve to #918 and #919.
 
 The language reference documented multiple constructs as shipped that do not
-exist (#476, #477, #387) — several fail codegen after passing `compile check`,
+exist (#476, #477, #387) — several fail codegen after passing analysis,
 and the flagship examples were built on two of them. This ADR records the
 per-feature dispositions so they are not re-litigated ad hoc, and the standing
 policy for futures.
@@ -32,9 +32,9 @@ policy for futures.
 
 - **Nothing is documented as shipped unless it is implemented**, enforced
   mechanically: a CI gate extracts every fenced `.trulic` block in `docs/`
-  and runs `compile check`. A block that is a complete, copy-pasteable module
+  and runs analysis. A block that is a complete, copy-pasteable module
   opts in to the stronger contract with an `emit` flag on its fence info
-  string: its emitted C# must also compile. `compile check`
+  string: its emitted C# must also compile. Analysis
   alone cannot see a codegen defect, so a documented example can pass analysis
   and still not build (#586).
 - **A rule the build enforces is DEMONSTRATED, not asserted.** A block showing
@@ -45,7 +45,7 @@ policy for futures.
   Contract Rejection Obligation claim stood in four documents for four
   releases while `TRULIC3002` shipped as a warning (#859).
 - **A row in a doc is EXECUTED, not merely compiled.** The `emit` block's rows
-  run through `compile verify` and the gate fails on a row that does not hold
+  run through `trulic compile` and the gate fails on a row that does not hold
   (#866) — `verify`, `proof` and `conjecture` alike. Compilation cannot reach a
   row's verdict — a row asserts a value — so without this the language's own
   verification vocabulary sat in the reference manual unable to report a

@@ -18,7 +18,7 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Runtime` | netstandard2.0 | `Option`, `Result`, `TrulicList`, `TrulicMap` — used by generated code |
 | `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen |
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
-| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile verify/check/emit/docs/format/fix/proof`, `init`, `lsp`) |
+| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile`, `compile fix`, `init`, `lsp`) |
 | `Trulic.Lsp` | net10.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
 | `Trulic.Verification.Execution` | net10.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
 | `Trulic.Verification` | net10.0 | proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate |
@@ -277,16 +277,13 @@ When adding a new fixture, also register it in `Trulic.Compiler.Tests.csproj` as
 
 ## Regenerating Generated Docs
 
-`docs/generated/` is committed to the repo and must stay in sync with the `examples/` and `stdlib/` source. CI runs a drift check (`docs-drift.yml`) that fails the PR when the committed output differs from a fresh regeneration. To resolve:
+`docs/generated/` is committed to the repo and must stay in sync with its sources: every `.trulic` file the root `trulic.json` holds, which is `examples/`, `stdlib/`, `patterns/`, and the dogfooded modules under `src/`. Test fixtures and the samples are left out by the `exclude` globs in that file. CI runs a drift check (`docs-drift.yml`) that fails the PR when the committed output differs from a fresh regeneration. To resolve, regenerate the whole system in one command:
 
 ```bash
-dotnet run --project src/Trulic.Cli -c Release -- \
-  compile docs --input examples --output docs/generated/examples --deterministic
-dotnet run --project src/Trulic.Cli -c Release -- \
-  compile docs --input stdlib --output docs/generated/stdlib --deterministic
+dotnet run --project src/Trulic.Cli -c Release -- compile
 ```
 
-Then commit the resulting changes. The `--deterministic` flag omits `generatedAt` from the JSON output so regeneration produces identical bytes.
+Then commit the resulting changes. The build writes no timestamp, so regenerating unchanged sources produces identical bytes. A new `.trulic` file anywhere under the root is part of the system, so CI and `docs/generated/README.md` pick it up without a config change; add an `exclude` glob for a file that is not.
 
 ## Running Benchmarks
 

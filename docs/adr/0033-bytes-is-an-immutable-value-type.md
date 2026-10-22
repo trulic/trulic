@@ -27,7 +27,7 @@ with zero diagnostics.
 The representation also gave `Bytes` the wrong members. `.reverse` and `.take`
 on a `Bytes` receiver passed analysis and lowered to `TrulicList.From(…)`,
 which no `Bytes` slot accepts. The program reached Roslyn as CS0029 with
-`compile check` clean, which breaks the guarantee in `README.md` that accepted
+Analysis clean, which breaks the guarantee in `README.md` that accepted
 source compiles.
 
 `README.md` states the rule this ADR serves: *a value never changes after it

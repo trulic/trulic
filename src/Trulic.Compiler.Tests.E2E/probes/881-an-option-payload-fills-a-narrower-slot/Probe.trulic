@@ -7,7 +7,7 @@ module Probe
 // layer per `Some`, so `v` is an `Int64` in the arm and the slot rule refuses
 // it (TRULIC2115) — the host would have refused the emitted method for
 // returning a `long` where an `int` is declared (CS0029) on a module
-// `compile check` accepted.
+// analysis accepted.
 //
 // The enclosing `v: Int64` never stands in for the payload: leaving it would
 // let the slot rule answer here by luck and would cost the zero guard on a

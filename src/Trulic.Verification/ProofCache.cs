@@ -11,7 +11,7 @@ namespace Trulic.Verification;
 /// <summary>
 /// A slim, JSON-serializable projection of one cached verification outcome —
 /// enough to reconstruct the <see cref="VerificationResult"/> row and its
-/// diagnostic on a cache hit, and to render <c>compile proof status</c>.
+/// diagnostic on a cache hit.
 /// </summary>
 public sealed record CachedClaim(
     string EntryName,
@@ -132,9 +132,8 @@ public sealed class ProofCache
         // A claim's identity is its module-qualified target + entry name; its
         // cache key is the logic hash. When the logic drifts the key changes,
         // so drop any prior entry for the same identity under a different key
-        // before storing the replacement — otherwise the old hash lingers and
-        // `compile proof status` reports it as stale forever (and the sidecar
-        // keeps the dead entry).
+        // before storing the replacement — otherwise the old hash lingers in
+        // the cache file forever.
         var superseded = file.Entries
             .Where(kv => kv.Key != key
                 && kv.Value is not null
@@ -159,7 +158,7 @@ public sealed class ProofCache
     /// persisted on the next <see cref="Flush"/>. That makes stale-entry pruning
     /// cross-process: a phantom entry a prior run — or a concurrent process
     /// racing the same on-disk file — left behind clears for every later reader,
-    /// including <c>compile proof status</c> running in a separate process (#427).
+    /// including one running in a separate process (#427).
     /// </para>
     /// <para>
     /// No-op when the on-disk file is from a different toolchain version (its
@@ -220,8 +219,8 @@ public sealed class ProofCache
     // (`<sanitized>.json`, no `-<16hex>` suffix). A developer with a cache from
     // before that change would otherwise keep those orphans forever: they hold
     // a module's entries under a now-unused path, so LoadAllEntries would read
-    // them alongside the new-scheme file and `compile proof status` would report
-    // their (soon-stale) entries indefinitely — the very phantom #427 fixes.
+    // their (soon-stale) entries alongside the new-scheme file indefinitely —
+    // the very phantom #427 fixes.
     // The purged modules simply re-discharge on the next run (best-effort cache).
     // One-time in practice: after the first flush no legacy-named file remains.
     private void PurgeLegacyFiles()
@@ -267,9 +266,7 @@ public sealed class ProofCache
     /// <summary>
     /// Read every cached function-attached claim under <paramref name="rootDir"/>
     /// for the current toolchain build, pairing each with its cache key, without
-    /// discharging anything. Backs <c>compile proof status</c> (which compares
-    /// keys against the current source to detect drift) and the committable
-    /// sidecar.
+    /// discharging anything.
     /// </summary>
     public static IReadOnlyList<CachedEntry> LoadAllEntries(string rootDir) =>
         LoadAllEntries(rootDir, TrulicVersion.ProofCacheKey);

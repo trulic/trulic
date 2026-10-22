@@ -108,7 +108,7 @@ Supporting decisions:
   xUnit v3 is worthwhile and is its own issue.
 - **The dogfood gate diffs, it does not smoke-test.** The framework runs over
   `examples/` and its per-row outcomes are compared against
-  `trulic compile verify` for the same corpus, on row name, state, file, line,
+  `trulic compile` for the same corpus, on row name, state, file, line,
   and column. A corpus with a known failing row must fail identically on both
   sides. "Exits zero" would also be satisfied by the silent-zero failure above.
 - **Agreement is scoped to row outcomes.** `TRULIC3005` is an analyzer over a

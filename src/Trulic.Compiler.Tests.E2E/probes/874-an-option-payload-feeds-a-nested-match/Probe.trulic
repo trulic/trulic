@@ -6,7 +6,7 @@ module Probe
 //
 // Dropping the binder instead leaves the join unannotated, and the OUTER match
 // over a Boolean then emits a fallback arm for a case that cannot occur:
-// "The pattern is unreachable" (CS8510), on a module `compile check` accepts.
+// "The pattern is unreachable" (CS8510), on a module analysis accepts.
 // The arm binder shadows the parameter `x`, which is what makes the enclosing
 // scope's entry the one that would otherwise answer.
 pure PickOption(x: Boolean, o: Option<Boolean>): Integer

@@ -189,7 +189,7 @@ public class RejectsRowSpellingE2ETests
     /// construction over the identical value and slot both fail to lower, so
     /// the row is not special-cased in either direction. Making the pair LOWER
     /// is the coercion owner's (#970 for <c>Option</c>, #969 for an alias
-    /// chain); making <c>compile check</c> refuse it first is #842. This test
+    /// chain); making analysis refuse it first is #842. This test
     /// fails the day either lands, which is when the pair should be revisited.
     /// </para>
     /// <para>

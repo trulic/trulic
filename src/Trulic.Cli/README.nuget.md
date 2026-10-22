@@ -14,19 +14,21 @@ dotnet tool install --global Trulic.Cli
 
 ## Usage
 
-```bash
-# Run all verifications through the unified runtime (ADR-0002)
-trulic compile verify --input ./domain
+Every command acts on the whole system: the folder of the first `trulic.json` at or above the current folder, and every `.trulic` file under it. `trulic init` creates one.
 
-# Emit TRX / JUnit XML for CI integration
-trulic compile verify --input ./domain --logger trx
-trulic compile verify --input ./domain --logger junit
+```bash
+# Build the system: run every verification through the unified runtime
+# (ADR-0002) and render its docs into docs/generated
+trulic compile
+
+# Write TRX / JUnit XML and Cobertura coverage for CI integration
+trulic compile --report trx=results.trx --report cobertura=coverage.xml
 
 # Export checked Z3 proof artifacts for verified proof claims
-trulic compile verify --input ./domain --proof-artifacts ./proof-artifacts
+trulic compile --report proofs=proof-artifacts
 
-# Parse and analyze without executing verifications
-trulic compile check --input ./domain
+# Apply the automatic fixes and the formatter; --check only reports
+trulic compile fix --check
 
 # Start the language server (used by editor integrations)
 trulic lsp

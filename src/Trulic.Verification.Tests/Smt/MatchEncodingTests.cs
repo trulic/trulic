@@ -18,7 +18,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// </summary>
 /// <remarks>
 /// <para>Each case runs a whole module through <see cref="VerifyRunner"/>, the
-/// path <c>compile verify</c> takes, and asserts the fixture is analysis-clean
+/// path <c>trulic compile</c> takes, and asserts the fixture is analysis-clean
 /// before reading a verdict — a module that does not compile would report no
 /// verdict at all and every assertion below would pass over nothing.</para>
 /// <para>The soundness pin is separate and reads the axioms themselves, because

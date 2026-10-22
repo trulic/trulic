@@ -10,9 +10,9 @@ namespace Trulic.Cli.Tests;
 /// <summary>
 /// Tests for <c>trulic init</c> (#342): the scaffolded file set makes a
 /// buildable, toolchain-wired project — host csproj referencing the source
-/// generator, pinned tool manifest, starter trulic.json, CI verify gate
-/// (ADR-0016) — with opt-out flags for each piece, and next-steps output that
-/// references only current commands (no <c>compile run</c>).
+/// generator, pinned tool manifest, starter trulic.json — with an opt-out for
+/// the csproj, no CI workflow (<c>trulic compile</c> is the gate, #922), and
+/// next-steps output that references only current commands.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class InitCommandTests : IDisposable
@@ -59,12 +59,13 @@ public sealed class InitCommandTests : IDisposable
         Assert.True(File.Exists(PathOf("trulic.json")), "starter trulic.json missing");
         Assert.True(File.Exists(PathOf("Acme.Domain.csproj")), "host csproj missing");
         Assert.True(File.Exists(PathOf(Path.Combine(".config", "dotnet-tools.json"))), "tool manifest missing");
-        Assert.True(File.Exists(PathOf(Path.Combine(".github", "workflows", "trulic-verify.yml"))), "CI workflow missing");
         Assert.True(File.Exists(PathOf(".gitignore")), ".gitignore missing");
+        // No CI workflow: `trulic compile` is the gate wherever it runs.
+        Assert.False(Directory.Exists(PathOf(".github")));
     }
 
     [Fact]
-    public void Csproj_ReferencesSourceGenerator_AndWiresAdditionalFiles()
+    public void Csproj_ReferencesSourceGenerator_AndListsNoSources()
     {
         var (exit, _) = RunInit(_dir, "--name", "Acme.Domain");
         Assert.Equal(0, exit);
@@ -73,9 +74,8 @@ public sealed class InitCommandTests : IDisposable
         // The generator reference is what makes `dotnet build` emit domain code;
         // Trulic.Runtime flows transitively so no separate reference is needed.
         Assert.Contains("Trulic.SourceGenerator", csproj);
-        // .trulic sources and trulic.json reach the generator via AdditionalFiles.
-        Assert.Contains("<AdditionalFiles Include=\"domain/**/*.trulic\" />", csproj);
-        Assert.Contains("trulic.json", csproj);
+        // The package's props add trulic.json and every .trulic file (#1186).
+        Assert.DoesNotContain("AdditionalFiles", csproj);
     }
 
     [Fact]
@@ -89,19 +89,6 @@ public sealed class InitCommandTests : IDisposable
         Assert.Contains("\"trulic.cli\"", manifest);
         Assert.Contains("\"trulic\"", manifest);
         Assert.Contains("\"version\"", manifest);
-    }
-
-    [Fact]
-    public void CiWorkflow_WiresCompileVerifyAsGate()
-    {
-        var (exit, _) = RunInit(_dir);
-        Assert.Equal(0, exit);
-
-        var workflow = ReadFile(Path.Combine(".github", "workflows", "trulic-verify.yml"));
-        // ADR-0016: CI is the gate-time channel; `trulic compile verify` is the
-        // enforcement point, restored via the pinned local tool.
-        Assert.Contains("dotnet tool restore", workflow);
-        Assert.Contains("dotnet trulic compile verify --input domain", workflow);
     }
 
     [Fact]
@@ -135,28 +122,27 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
-    public void StarterModule_PassesCompileVerify()
+    public void StarterProject_Builds_WithItsOwnConfig()
     {
-        // The acceptance path: the scaffolded domain must verify green so the
-        // scaffolded CI gate is green on first push. Runs the real verify
-        // command over the scaffolded tree.
+        // The acceptance path: the scaffolded project builds green, from the
+        // domain folder up to its root. The starter trulic.json (Spaces2) and
+        // the starter module must agree, or the build warns out of the box.
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 
-        var (verifyExit, verifyOutput) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", Path.Combine(_dir, "domain"), "--no-cache");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_dir, "domain"), "compile");
 
-        Assert.Equal(0, verifyExit);
-        Assert.Contains("All verifications passed", verifyOutput);
+        Assert.Equal(0, exit);
+        Assert.Contains("Build passed", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("TRULIC9001", output, StringComparison.Ordinal);
+        Assert.True(File.Exists(PathOf(Path.Combine("docs", "generated", "Sample.Domain.md"))));
     }
 
     [Fact]
-    public void ScaffoldedGate_CannotBeGreenOnAnEmptyDomain()
+    public void StarterProject_CannotBeGreenOnAnEmptyDomain()
     {
-        // The scaffolded `trulic-verify.yml` gates on
-        // `compile verify --input domain`. An emptied or renamed domain
-        // directory must fail that gate, or the workflow reports a green
-        // build for a project with no rules at all.
+        // An emptied or renamed domain directory must fail the build, or it
+        // reports green for a project with no rules at all.
         var (initExit, _) = RunInit(_dir);
         Assert.Equal(0, initExit);
 
@@ -164,29 +150,10 @@ public sealed class InitCommandTests : IDisposable
         foreach (var module in Directory.GetFiles(domain, "*.trulic", SearchOption.AllDirectories))
             File.Delete(module);
 
-        var (verifyExit, verifyOutput) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", domain, "--no-cache");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(domain, "compile");
 
-        Assert.Equal(1, verifyExit);
-        Assert.Contains(
-            $"Error: no .trulic files found in {domain}.", verifyOutput, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void StarterProject_PassesCompileCheck_WithItsOwnConfig()
-    {
-        // The starter trulic.json (Spaces2) and the starter module must agree:
-        // `compile check` runs the formatting gate, so a starter module that
-        // doesn't match its own config would warn out of the box.
-        var (initExit, _) = RunInit(_dir);
-        Assert.Equal(0, initExit);
-
-        var (checkExit, checkOutput) = CliCommandHarness.Run<CompileCheckCommand>(
-            "check", "--input", Path.Combine(_dir, "domain"));
-
-        Assert.Equal(0, checkExit);
-        Assert.Contains("Check passed", checkOutput);
-        Assert.DoesNotContain("TRULIC9001", checkOutput);
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC4014", output, StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------
@@ -199,18 +166,17 @@ public sealed class InitCommandTests : IDisposable
         var (exit, output) = RunInit(_dir);
 
         Assert.Equal(0, exit);
-        // ADR-0002 removed `compile run`. The current surface is
-        // check/verify/docs.
-        Assert.DoesNotContain("compile run", output);
-        Assert.Contains("compile check", output);
-        Assert.Contains("compile verify", output);
-        Assert.Contains("compile docs", output);
-        Assert.Contains("dotnet tool restore", output);
-        Assert.Contains("dotnet build", output);
+        // The build is one command over the whole system (#922).
+        Assert.Equal(
+            "Next steps:\n"
+            + "  dotnet tool restore      restore the pinned trulic CLI\n"
+            + "  dotnet build             compile every .trulic file into C#\n"
+            + "  dotnet trulic compile    verify the system and render its docs\n",
+            output[output.IndexOf("Next steps:", StringComparison.Ordinal)..]);
     }
 
     // ---------------------------------------------------------------------
-    // Opt-out flags
+    // Opt-out flag
     // ---------------------------------------------------------------------
 
     [Fact]
@@ -222,36 +188,6 @@ public sealed class InitCommandTests : IDisposable
         Assert.False(File.Exists(PathOf("Acme.Domain.csproj")));
         Assert.True(File.Exists(PathOf(Path.Combine(".config", "dotnet-tools.json"))));
         Assert.True(File.Exists(PathOf("trulic.json")));
-    }
-
-    [Fact]
-    public void NoToolManifest_SkipsOnlyTheManifest()
-    {
-        var (exit, _) = RunInit(_dir, "--no-tool-manifest");
-
-        Assert.Equal(0, exit);
-        Assert.False(File.Exists(PathOf(Path.Combine(".config", "dotnet-tools.json"))));
-        Assert.True(File.Exists(PathOf("trulic.json")));
-    }
-
-    [Fact]
-    public void NoConfig_SkipsOnlyTrulicJson()
-    {
-        var (exit, _) = RunInit(_dir, "--no-config");
-
-        Assert.Equal(0, exit);
-        Assert.False(File.Exists(PathOf("trulic.json")));
-        Assert.True(File.Exists(PathOf(Path.Combine("domain", "Sample.trulic"))));
-    }
-
-    [Fact]
-    public void NoCi_SkipsOnlyTheWorkflow()
-    {
-        var (exit, _) = RunInit(_dir, "--no-ci");
-
-        Assert.Equal(0, exit);
-        Assert.False(Directory.Exists(PathOf(".github")));
-        Assert.True(File.Exists(PathOf(Path.Combine("domain", "Sample.trulic"))));
     }
 
     // ---------------------------------------------------------------------

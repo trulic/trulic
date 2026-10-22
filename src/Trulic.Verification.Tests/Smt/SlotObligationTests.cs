@@ -47,7 +47,7 @@ public class SlotObligationTests
     }
 
     /// <summary>
-    /// True when the fixture is a program <c>compile check</c> refuses with
+    /// True when the fixture is a program analysis refuses with
     /// TRULIC2076 (#839). The TERM half is cell data — a spelling declares
     /// whether it is a plain division, because re-deciding that in the test
     /// would be a second implementation of <c>ContainsPlainDivision</c> that
@@ -64,7 +64,7 @@ public class SlotObligationTests
     /// The SECOND author-tier route, #835's slot rule. A term that is a bare
     /// BINDING carries a declared type, and a declared scalar slot refuses one
     /// it does not fit — so `d: Decimal` written into an `Integer` slot is
-    /// refused at <c>compile check</c> before it reaches the encoder.
+    /// refused at analysis before it reaches the encoder.
     /// <para>
     /// Read from <see cref="ScalarSlotFit"/> rather than listed, so the two
     /// sides of every cell still come from different places. A term whose
@@ -75,7 +75,7 @@ public class SlotObligationTests
     /// <para>
     /// The encoder's guard is NOT retired by this. <c>SmtEquivalenceProver</c>
     /// builds a <c>ModuleAnalysis</c> and calls
-    /// <c>ProofDischargeEngine.Discharge</c> with no <c>compile check</c> in
+    /// <c>ProofDischargeEngine.Discharge</c> with no analysis in
     /// the path, which is the route these tests take, so dropping the encoder's
     /// refusal would still reopen #838 for it.
     /// </para>
@@ -90,7 +90,7 @@ public class SlotObligationTests
             && !ScalarSlotFit.Accepts(declared, slot);
     }
 
-    /// <summary>Whether <c>compile check</c> refuses the fixture at all, by
+    /// <summary>Whether analysis refuses the fixture at all, by
     /// either author-tier route.</summary>
     private static bool CompileCheckRefuses(Term term, string slot) =>
         NarrowsIntoAnIntegerSlot(term, slot) || SlotRuleRefuses(term, slot);
@@ -112,21 +112,21 @@ public class SlotObligationTests
     /// <summary>
     /// Production aborts on analysis errors before any verify phase runs
     /// (<c>VerifyRunner.cs</c>), so a parse-only fixture can be a program the
-    /// pipeline would never reach. Each fixture states its <c>compile check</c>
+    /// pipeline would never reach. Each fixture states its analysis
     /// verdict and it is asserted in both directions.
     /// <para>
     /// A fixture that writes a division into an integer slot is refused at
-    /// <c>compile check</c> (TRULIC2076, #839). That tier is the author's
+    /// analysis (TRULIC2076, #839). That tier is the author's
     /// diagnostic and is not what this class tests: the encoder's refusal is
     /// the backstop ADR-0009 puts underneath it, and it is reached with no
-    /// <c>compile check</c> in the path at all: <c>SmtEquivalenceProver</c>
+    /// analysis in the path at all: <c>SmtEquivalenceProver</c>
     /// builds a <c>ModuleAnalysis</c> and calls
     /// <c>ProofDischargeEngine.Discharge</c>, so dropping the encoder's refusal
     /// would reopen #838 for it. (The mutation runner does analyse each
     /// variant — <c>MutationRunner</c> classifies an analysis-rejected variant
     /// as Distinguished before the encoder — so it is not an example of this.) The two tiers are also not the
     /// same rule: a <c>Decimal</c> binding written into an <c>Integer</c> slot
-    /// carries no division, passes <c>compile check</c>, and is refused by the
+    /// carries no division, passes analysis, and is refused by the
     /// encoder alone — which the grid's <c>decimal</c> / <c>money</c> cells
     /// hold.
     /// </para>
@@ -254,7 +254,7 @@ pure Caller(m: {slot}): {slot}
     public void TheRefusalDetail_IsPinnedWhole(string source, string expected)
     {
         // Every detail pin is a divided term in an integer slot, so each one is
-        // also a program `compile check` refuses.
+        // also a program analysis refuses.
         var r = Discharge(source, compileCheckRefuses: true);
 
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -426,7 +426,7 @@ pure Bump(n: Int32): Int32
     /// <summary>
     /// A term spelling, the forall binding it needs, and the two facts about it
     /// no test may re-derive: whether it is a PLAIN division (what
-    /// `compile check` refuses in an integer slot) and whether it carries a
+    /// analysis refuses in an integer slot) and whether it carries a
     /// `rounded` operator (what `ProofRefusalPredicate` refuses before the
     /// encoder runs, at every slot type).
     /// </summary>
@@ -445,7 +445,7 @@ pure Bump(n: Int32): Int32
         new("money", "y: Money", "y"),
         new("dividedInteger", "n: Integer", "n / 1", IsPlainDivision: true),
         // `rounded … to 0` is the language's explicit integer narrowing, so
-        // `compile check` accepts it where the plain division above is refused.
+        // analysis accepts it where the plain division above is refused.
         // The SMT tier does NOT refuse every spelling of it. #807 landed the
         // exact case: `rounded Floor to 0` by a positive whole literal over an
         // integer base encodes to Z3's `div`, which IS the floor for a positive
@@ -561,7 +561,7 @@ pure Caller(m: Integer): Integer
     /// <summary>
     /// The cell that separates the tiers, stated on its own because it is the
     /// reason TRULIC2076's remedy is position-dependent: `rounded … to 0` is
-    /// what `compile check` ASKS FOR on an executable slot, it is accepted
+    /// what analysis ASKS FOR on an executable slot, it is accepted
     /// there, and the SMT tier refuses the spellings outside #807's accept set
     /// — so offering the spelling on a forall row can trade one refusal for
     /// another. `NumericNarrowingAnalyzerTests`
@@ -595,7 +595,7 @@ pure F(p: {slot}): {slot}
 }}
 ", NarrowsIntoAnIntegerSlot(term, slot));
 
-        // That `compile check` accepts it is already asserted: the false above
+        // That analysis accepts it is already asserted: the false above
         // is threaded into AssertCompileCheckVerdict, which fails if the
         // program is refused. Restating it here would compare the Terms table
         // with itself.

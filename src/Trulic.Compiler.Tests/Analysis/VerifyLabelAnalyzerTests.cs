@@ -216,9 +216,9 @@ public class VerifyLabelAnalyzerTests
     /// <summary>
     /// A forall claim's entry maps every character that is not a letter or a
     /// digit to <c>_</c>, so <c>a-b</c> and <c>a b</c> are one entry,
-    /// <c>forall_Clamp_a_b</c>. Two descriptors with one identity crashed
-    /// <c>compile mutate --with-proofs</c> and overwrite each other in every
-    /// store keyed by entry name.
+    /// <c>forall_Clamp_a_b</c>. Two descriptors with one identity crashed the
+    /// mutation run's forall tier and overwrite each other in every store
+    /// keyed by entry name.
     /// </summary>
     [Fact]
     public void TwoForallLabelsThatNameOneEntry_AreReported()

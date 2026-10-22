@@ -861,19 +861,22 @@ public class ProofRowTypeTests : IDisposable
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("if (c) { return a; } else { return b; }", "!c")]
-    [InlineData("if (c) { return b; } else { return a; }", "c")]
-    public void AnIfOverAnIntegerAndADecimal_StillDischarges(string body, string guard)
+    [InlineData("if (c) { return a; } else { return b; }", "!c", "7.0", "3.5")]
+    [InlineData("if (c) { return b; } else { return a; }", "c", "3.5", "7.0")]
+    public void AnIfOverAnIntegerAndADecimal_StillDischarges(
+        string body, string guard, string whenTrue, string whenFalse)
     {
+        // The rows follow the body, so they pass and the proof runs (Q48
+        // skips the proofs of a function whose row failed).
         var run = Run($$"""
             module Test.IteIntReal
 
             pure PickNum(a: Integer, b: Decimal, c: Boolean): Decimal
-              verify "picks a" {
-                (7, 3.5, true) == 7.0
+              verify "when c" {
+                (7, 3.5, true) == {{whenTrue}}
               }
-              verify "picks b" {
-                (7, 3.5, false) == 3.5
+              verify "when not c" {
+                (7, 3.5, false) == {{whenFalse}}
               }
               verify "one branch of the pick is b" forall (a: Integer, b: Decimal, c: Boolean) where ({{guard}}) {
                 (a, b, c) == b
@@ -1089,8 +1092,8 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// Discharge one proof DIRECTLY, with no <c>compile check</c> in the path,
-    /// and assert that <c>compile check</c> WOULD have refused the fixture.
+    /// Discharge one proof DIRECTLY, with no analysis in the path,
+    /// and assert that analysis WOULD have refused the fixture.
     /// <para>
     /// #835's slot rule refuses a scalar slot mismatch at analysis now, so
     /// <see cref="Run"/> aborts on these fixtures before any obligation is

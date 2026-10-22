@@ -22,9 +22,46 @@ internal static class CliCommandHarness
         var (exit, stdout, stderr) = RunCapturingStreams<TCommand>(verb, args);
         // The single-string overload folds AnsiConsole + Console.Out + stderr
         // into one blob for the majority of tests that only assert exit code and
-        // presence of a message. Tests that must distinguish the streams (e.g.
-        // `--stdout` payload vs. stderr warnings) use RunCapturingStreams.
+        // presence of a message. Tests that must tell stdout from stderr use
+        // RunCapturingStreams.
         return (exit, stdout + stderr);
+    }
+
+    /// <summary>
+    /// Runs a command as if from <paramref name="directory"/>: the command
+    /// walks up from there to the root <c>trulic.json</c> (#922). The process
+    /// working directory does not change.
+    /// </summary>
+    public static (int ExitCode, string Output) RunIn<TCommand>(string directory, string verb, params string[] args)
+        where TCommand : class, ICommand
+    {
+        using (CommandInput.StartIn(directory))
+            return Run<TCommand>(verb, args);
+    }
+
+    /// <summary>
+    /// <see cref="RunCapturingStreams{TCommand}"/> as if from
+    /// <paramref name="directory"/>; see <see cref="RunIn{TCommand}"/>.
+    /// </summary>
+    public static (int ExitCode, string Out, string Error) RunCapturingStreamsIn<TCommand>(
+        string directory, string verb, params string[] args)
+        where TCommand : class, ICommand
+    {
+        using (CommandInput.StartIn(directory))
+            return RunCapturingStreams<TCommand>(verb, args);
+    }
+
+    /// <summary>
+    /// Makes <paramref name="directory"/> the root of a system with an empty
+    /// <c>trulic.json</c>, unless it already holds one, and returns it.
+    /// </summary>
+    public static string MakeRoot(string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var config = Path.Combine(directory, "trulic.json");
+        if (!File.Exists(config))
+            File.WriteAllText(config, "{}");
+        return directory;
     }
 
     /// <summary>

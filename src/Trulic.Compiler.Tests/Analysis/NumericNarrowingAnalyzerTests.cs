@@ -524,7 +524,7 @@ public class NumericNarrowingAnalyzerTests
     // --- The forall surface (#839) --------------------------------------------
 
     /// <summary>
-    /// The narrowing is caught at `compile check`, where every other narrowing
+    /// The narrowing is caught at analysis, where every other narrowing
     /// position is caught, rather than only at discharge time. #840's encoder
     /// guard refuses the same program at discharge, so what this rule moves is
     /// WHERE the author learns of it — the analyzer that owns narrowing, not a
@@ -669,7 +669,7 @@ public class NumericNarrowingAnalyzerTests
     /// binding takes its same-named parameter's type
     /// (<c>SmtEncoder.ResolveBindingType</c>). The sampler draws the same
     /// names (<c>ConjectureSampler.DrawnBindings</c>, #922). So a cell that
-    /// behaves differently across this axis makes <c>compile check</c> depend on
+    /// behaves differently across this axis makes analysis depend on
     /// how the author wrote the quantifier rather than on what is claimed.
     /// </para>
     /// </summary>

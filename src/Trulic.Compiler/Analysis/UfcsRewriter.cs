@@ -3223,7 +3223,7 @@ internal static class UfcsRewriter
     /// resolve `Lib.Settings.Current` — typed by a hidden `type Status: Remote`
     /// — as a consumer-local `union Status`, qualifying the arms against the
     /// wrong union with zero <c>.Value</c> hops (CS8121, on a program
-    /// <c>compile check</c> accepts).
+    /// analysis accepts).
     /// </para>
     /// <para>
     /// Returns null off the code-gen path, where <see cref="_unionVariants"/>
@@ -3567,7 +3567,7 @@ internal static class UfcsRewriter
     /// consumer's simple names here exactly as it does for a match subject: a
     /// field typed by a hidden <c>type Money: Integer</c> unwrapped by the
     /// consumer's own two-link <c>Money</c> emitted <c>.Value.Value</c> over a
-    /// <c>long</c> (CS1061), on a program <c>compile check</c> accepts.
+    /// <c>long</c> (CS1061), on a program analysis accepts.
     /// </summary>
     private static AliasEntry? AliasChainOf(TypeRef? type) => SubjectAliasEntry(type).Entry;
 
@@ -4665,7 +4665,7 @@ internal static class UfcsRewriter
             // path, and pinning the branch to two parts left it spliced out
             // verbatim — a namespace-qualified name for a member that lives on
             // the generated functions class, so Roslyn reported CS0234 on a
-            // program `compile check` had passed (#650).
+            // program analysis had passed (#650).
             // The widening is bounded by two things, not by segment shape: the
             // joined prefix must be a key the import scan registered (an alias,
             // a short name, or a full module path — nothing else is in the

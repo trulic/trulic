@@ -8,16 +8,16 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Benchmarks;
 
 /// <summary>
-/// Markdown documentation emitter benchmarks: the user-facing <c>compile docs</c>
+/// Markdown documentation emitter benchmarks: the docs <c>trulic compile</c> renders
 /// output — Trulic's "always up-to-date documentation from the source" feature.
 ///
 /// <list type="bullet">
 ///   <item><c>SingleModule</c> mirrors <see cref="DocumentationJsonBenchmarks"/>
 ///   for the per-module render so the two emitters can be compared.</item>
-///   <item><c>ExamplesCorpus</c> is the realistic <c>compile docs</c> Markdown
+///   <item><c>ExamplesCorpus</c> is the realistic docs-render Markdown
 ///   pass: one <see cref="ExternTaintAnalyzer"/> over the whole set, then a
 ///   per-module render carrying it (so cross-module <c>reachesExtern</c>
-///   resolves), exactly as <c>CompileDocsCommand</c> drives it.</item>
+///   resolves), exactly as <c>trulic compile</c> drives it.</item>
 ///   <item><c>Requirements</c> / <c>TagGovernance</c> are the two aggregate,
 ///   Markdown-only pages the JSON emitter has no equivalent of — fulfills
 ///   indexing and tag governance grouped across module boundaries.</item>
@@ -104,7 +104,7 @@ public class DocumentationMarkdownBenchmarks
     }
 
     /// <summary>
-    /// The realistic <c>compile docs</c> Markdown loop over the examples corpus:
+    /// The realistic docs-render Markdown loop over the examples corpus:
     /// per-module render with the shared cross-module extern taint.
     /// </summary>
     [Benchmark(Description = "Markdown: examples/ per-module render")]

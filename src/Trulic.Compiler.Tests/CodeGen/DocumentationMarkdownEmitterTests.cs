@@ -1789,7 +1789,7 @@ public class DocumentationMarkdownEmitterTests
     public void EmitIndex_WithoutStatusMap_OmitsTheStatusColumnEntirely()
     {
         // #407 at the index altitude: a blank cell under a "Status" header
-        // reads as "verified". Under --no-verification-status there is no
+        // reads as "verified". A build that runs no claims has no
         // status to report, so there is no column.
         var md = DocumentationMarkdownEmitter.EmitIndex(ParseModules(IndexMid), false, false, moduleStatus: null);
 

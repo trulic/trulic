@@ -8,10 +8,9 @@ namespace Trulic.Cli.Tests;
 /// <summary>
 /// Contract Rejection Obligations fail the build (#859). The severity flip in
 /// <c>ContractValidator</c> is only half the claim — this is the half a user
-/// experiences: <c>compile check</c>, <c>compile verify</c> and
-/// <c>compile emit</c> all exit non-zero on a rule that declares a rejection
-/// kind no <c>verify</c> row produces, and the undemonstrated contract does not
-/// ship.
+/// experiences: <c>trulic compile</c> exits non-zero on a rule that declares a
+/// rejection kind no <c>verify</c> row produces, and the undemonstrated
+/// contract does not ship.
 /// <para>
 /// The obligation shipped as a warning for four releases behind tests that
 /// asserted only that <c>TRULIC3002</c> appeared. An exit code is what those
@@ -68,76 +67,39 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     private string Workspace(string source)
     {
         var input = Path.Combine(_dir, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(input);
+        CliCommandHarness.MakeRoot(input);
         File.WriteAllText(Path.Combine(input, "Module.trulic"), source);
         File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
         return input;
     }
 
     [Fact]
-    public void CompileCheck_ExitsNonZero_AndNamesTheKind()
+    public void Compile_ExitsNonZero_AndNamesTheKind()
     {
         var input = Workspace(Undemonstrated);
 
-        var (exit, output) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", input);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC3002", output, StringComparison.Ordinal);
         Assert.Contains("SkippedByDaylightSaving", output, StringComparison.Ordinal);
         Assert.Contains("AmbiguousByDaylightSaving", output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void CompileVerify_ExitsNonZero()
-    {
-        var input = Workspace(Undemonstrated);
-
-        var (exit, output) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", input, "--no-cache");
-
-        Assert.Equal(1, exit);
-        Assert.Contains("TRULIC3002", output, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void CompileEmit_ExitsNonZero_AndWritesNothing()
-    {
-        var input = Workspace(Undemonstrated);
-        var output = Path.Combine(_dir, "gen-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(output);
-
-        var (exit, text) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
-
-        Assert.Equal(1, exit);
-        Assert.Contains("TRULIC3002", text, StringComparison.Ordinal);
-        Assert.Empty(Directory.GetFiles(output));
+        Assert.Contains("Build aborted due to compilation errors.", output, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// The gate is the missing row, not the construct: the same rule with both
-    /// rows supplied passes all three verbs. Without this, the three assertions
-    /// above would also pass if `rejects DaylightSavingFault` had simply become
-    /// illegal.
+    /// rows supplied passes. Without this, the assertion above would also pass
+    /// if `rejects DaylightSavingFault` had simply become illegal.
     /// </summary>
     [Fact]
-    public void WithBothRows_AllThreeVerbsExitZero()
+    public void WithBothRows_TheBuildPasses()
     {
         var input = Workspace(Demonstrated);
-        var output = Path.Combine(_dir, "gen-ok-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(output);
 
-        var (check, checkText) = CliCommandHarness.Run<CompileCheckCommand>("check", "--input", input);
-        Assert.Equal(0, check);
-        Assert.DoesNotContain("TRULIC3002", checkText, StringComparison.Ordinal);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
 
-        var (verify, _) = CliCommandHarness.Run<CompileVerifyCommand>(
-            "verify", "--input", input, "--no-cache");
-        Assert.Equal(0, verify);
-
-        var (emit, _) = CliCommandHarness.Run<CompileEmitCommand>(
-            "emit", "--input", input, "--output", output);
-        Assert.Equal(0, emit);
-        Assert.NotEmpty(Directory.GetFiles(output));
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("TRULIC3002", output, StringComparison.Ordinal);
     }
 }

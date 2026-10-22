@@ -163,10 +163,16 @@ public class MutationBlindSpotMapTests
     private static readonly Regex ScriptExit = new(
         @"\b(sys\.exit|os\._exit|SystemExit|exit|quit)\b", RegexOptions.Compiled);
 
-    /// <summary>A <c>compile mutate</c> invocation, with the mode it runs in.</summary>
-    private static readonly Regex MutateGate = new(
-        @"compile mutate --input src/(?<project>[\w.]+).*?(?<mode>--fail-on-new|--fail-on indistinguishable)",
-        RegexOptions.Compiled);
+    /// <summary>
+    /// A <c>trulic compile</c> invocation: the build whose mutation step
+    /// ratchets against the root <c>mutation-baseline.json</c> (#922).
+    /// <c>compile fix</c> runs no mutation.
+    /// </summary>
+    private static readonly Regex MutateGate = new(@"-- compile(?! fix)\b", RegexOptions.Compiled);
+
+    /// <summary>The module a <c>.trulic</c> file declares.</summary>
+    private static readonly Regex ModuleDeclaration = new(
+        @"^module\s+(?<name>[\w.]+)", RegexOptions.Compiled | RegexOptions.Multiline);
 
     /// <summary>One name of the aggregate's <c>MARKERS</c> tuple.</summary>
     private static readonly Regex MarkerName = new(@"""([\w-]+)""", RegexOptions.Compiled);
@@ -720,31 +726,54 @@ public class MutationBlindSpotMapTests
     }
 
     /// <summary>
-    /// Which projects the per-PR <c>compile mutate</c> gate runs in which mode.
+    /// Which projects the per-PR mutation gate of <c>trulic compile</c> runs in which mode.
     /// The map's opening table contrasts the two gates, and the mode a project
-    /// runs in is the whole content of that contrast.
+    /// runs in is the whole content of that contrast. The gate is one run over
+    /// the whole system (#922): a project whose modules the baseline names is
+    /// ratcheted, and one it does not name is new to the ratchet, so any
+    /// indistinguishable variant of it fails.
     /// </summary>
     private static SortedDictionary<string, List<string>> GateModes()
     {
-        var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (Match gate in MutateGate.Matches(string.Join("\n", RunScripts(TestWorkflowPath))))
+        var gates = MutateGate.Matches(string.Join("\n", RunScripts(TestWorkflowPath)));
+        Assert.Single(gates);
+
+        var baseline = RepoFile("mutation-baseline.json");
+        using var document = JsonDocument.Parse(File.ReadAllText(baseline));
+        var ratcheted = document.RootElement.GetProperty("Declarations")
+            .EnumerateObject()
+            .Select(declaration => declaration.Name)
+            .ToList();
+
+        var system = Trulic.Compiler.Config.TrulicRoot.Find(GoldenFile.RepoRoot());
+        Assert.True(system is { HasErrors: false }, "The repository root trulic.json does not load.");
+
+        // A project is ratcheted when the baseline names any of its modules; a
+        // module it does not name is new to the ratchet and strict either way.
+        var ratchetedByProject = new SortedDictionary<string, bool>(StringComparer.Ordinal);
+        var src = Path.Combine(GoldenFile.RepoRoot(), "src") + Path.DirectorySeparatorChar;
+        foreach (var source in system!.Sources.Where(path => path.StartsWith(src, StringComparison.Ordinal)))
         {
-            var mode = gate.Groups["mode"].Value;
+            var project = source[src.Length..].Split(Path.DirectorySeparatorChar)[0];
+            var module = ModuleDeclaration.Match(File.ReadAllText(source)).Groups["name"].Value;
+            var named = ratcheted.Any(name => name.StartsWith(module + ".", StringComparison.Ordinal));
+            ratchetedByProject[project] = ratchetedByProject.GetValueOrDefault(project) || named;
+        }
+
+        var modes = new SortedDictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var (project, named) in ratchetedByProject)
+        {
+            var mode = named ? "ratcheted" : "strict";
             if (!modes.TryGetValue(mode, out var projects))
             {
                 projects = [];
                 modes[mode] = projects;
             }
 
-            projects.Add(gate.Groups["project"].Value);
+            projects.Add(project);
         }
 
         Assert.NotEmpty(modes);
-        foreach (var projects in modes.Values)
-        {
-            projects.Sort(StringComparer.Ordinal);
-        }
-
         return modes;
     }
 

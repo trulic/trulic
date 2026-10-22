@@ -480,7 +480,7 @@ public class UnorderableSortRefusalTests : IDisposable
     }
 
     /// <summary>
-    /// The fixture is a program `compile check` accepts, so the tier really is
+    /// The fixture is a program analysis accepts, so the tier really is
     /// the tier that answers. The TRULIC3 band is the verdict the caller asserts,
     /// not an analysis error.
     /// </summary>

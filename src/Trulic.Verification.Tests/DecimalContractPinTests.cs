@@ -174,7 +174,7 @@ public class DecimalContractPinTests : IDisposable
     /// <c>examples/Orders.trulic</c> and <c>patterns/money.trulic</c>, where no
     /// quantified claim reaches the pair. Retiring it is an owner's choice
     /// between two doors — the tier records an obligation for the result's
-    /// alias check, or `compile check` requires such a function to declare the
+    /// alias check, or analysis requires such a function to declare the
     /// alias's rejection — and this pin reddens on either, which is why it
     /// prescribes neither. It cites #979 until the decision has an issue of its
     /// own.</para>
@@ -241,7 +241,7 @@ public class DecimalContractPinTests : IDisposable
     ///
     /// <para>Pre-existing, and reachable from any refined alias whose check
     /// carries arithmetic. Retiring it is an owner's choice between two doors —
-    /// <c>compile check</c> reports an alias whose check can raise a defect, or
+    /// Analysis reports an alias whose check can raise a defect, or
     /// the alias boundary answers a rejection for it — and this pin reddens on
     /// either, which is why it prescribes neither. The host sentence it asserts
     /// is the same divergence #941 owns for the three surfaces; the uninhabited

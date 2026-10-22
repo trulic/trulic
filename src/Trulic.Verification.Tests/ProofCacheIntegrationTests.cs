@@ -256,10 +256,14 @@ public sealed class ProofCacheIntegrationTests : IDisposable
         var firstProof = Row(first, Proven);
         Assert.Equal(VerificationState.Verified, firstProof.State);
 
-        // Break the implementation: Double now triples. The proof
-        // `n == n + n` no longer holds, so the cache key changes (logic hash)
-        // and the re-discharged proof fails instead of serving the stale pass.
-        File.WriteAllText(files[0], ProofSource.Replace("return n * 2;", "return n * 3;"));
+        // Break the implementation: Double now triples except at the one
+        // input its verify row pins, so the row still passes and the proof
+        // still runs (Q48 skips the proofs of a function whose row failed).
+        // The proof `n == n + n` no longer holds, so the cache key changes
+        // (logic hash) and the re-discharged proof fails instead of serving
+        // the stale pass.
+        File.WriteAllText(files[0], ProofSource.Replace(
+            "return n * 2;", "return if (n == 3) { 6 } else { n * 3 };"));
 
         var second = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
         var secondProof = Row(second, Proven);
@@ -310,8 +314,8 @@ public sealed class ProofCacheIntegrationTests : IDisposable
     {
         // A prior process left a superseded entry (a since-renamed / drifted
         // claim under a key no longer in the source) whose identity PutClaim's
-        // per-write prune never revisits, so `compile proof status` would report
-        // it stale forever (#427). A later discharge run reconciles the module
+        // per-write prune never revisits, so LoadAllEntries would list it
+        // forever (#427). A later discharge run reconciles the module
         // against its live claims and clears it — cross-process.
         var files = WriteSource(ProofSource);
         _ = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);

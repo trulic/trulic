@@ -835,7 +835,7 @@ public class TrulicProjectConfigLoaderTests
     [Fact]
     public void Discover_RelativeInputPath_FindsParentConfig()
     {
-        // #479: a relative `--input` must discover a trulic.json in a parent
+        // #479: a relative start path must discover a trulic.json in a parent
         // directory exactly like an absolute path does. Before the GetFullPath
         // normalization the walk-up died immediately for a relative start
         // (Path.GetDirectoryName of a bare relative segment is "" then null) and
@@ -880,6 +880,26 @@ public class TrulicProjectConfigLoaderTests
         var child = System.IO.Path.Combine(repository, "subdir");
         Directory.CreateDirectory(child);
         Directory.CreateDirectory(System.IO.Path.Combine(repository, ".git"));
+        File.WriteAllText(
+            System.IO.Path.Combine(parent.Path, "trulic.json"),
+            """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Discover(child);
+
+        Assert.Same(TrulicProjectConfig.Empty, config);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void Discover_StopsAtAGitFile()
+    {
+        // A worktree or a submodule has a .git FILE that points at the git
+        // directory; its folder is the top of the checkout all the same.
+        using var parent = TempDir();
+        var checkout = System.IO.Path.Combine(parent.Path, "checkout");
+        var child = System.IO.Path.Combine(checkout, "subdir");
+        Directory.CreateDirectory(child);
+        File.WriteAllText(System.IO.Path.Combine(checkout, ".git"), "gitdir: /elsewhere/.git/worktrees/checkout\n");
         File.WriteAllText(
             System.IO.Path.Combine(parent.Path, "trulic.json"),
             """{ "trackers": { "GH": "https://github.com/org/repo/issues/{id}" } }""");
@@ -937,6 +957,51 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_VerifyFailOn_IsNullWhenAbsent()
+    {
+        using var tmp = TempJson("""{ "verify": { } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Null(config.Verify!.FailOn);
+        Assert.Equal(new[] { "failed", "unverified" }, VerifyConfig.DefaultFailOn);
+    }
+
+    [Theory]
+    [InlineData("""[]""", new string[0])]
+    [InlineData("""["refused"]""", new[] { "refused" })]
+    [InlineData("""["failed", "unverified", "refused"]""", new[] { "failed", "unverified", "refused" })]
+    [InlineData("""["failed", "failed"]""", new[] { "failed" })]
+    public void Load_VerifyFailOn_ParsesTheSet(string json, string[] expected)
+    {
+        using var tmp = TempJson($$"""{ "verify": { "failOn": {{json}} } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(expected, config.Verify!.FailOn);
+    }
+
+    [Theory]
+    [InlineData("\"failed\"", "must be an array of states: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("""["verified"]""", "holds \"verified\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("""["Failed"]""", "holds \"Failed\", which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    [InlineData("""[1]""", "holds 1, which is not a state. Valid: \"failed\", \"unverified\", \"refused\".")]
+    public void Load_VerifyFailOn_RejectsAnythingButAnArrayOfStates(string json, string expected)
+    {
+        using var tmp = TempJson($$"""{ "verify": { "failOn": {{json}} } }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigJsonParseError, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal($"'verify.failOn' in '{tmp.Path}' {expected}", diagnostic.Message);
+        Assert.Null(config.Verify!.FailOn);
+    }
+
+    [Fact]
     public void Load_VerifyMaxParallelSmtZero_EmitsError()
     {
         using var tmp = TempJson("""
@@ -982,6 +1047,62 @@ public class TrulicProjectConfigLoaderTests
         Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.ConfigUnknownField, diags[0].Code);
         Assert.Equal(DiagnosticSeverity.Warning, diags[0].Severity);
+    }
+
+    // -------------------------------------------------------------------------
+    // exclude (#922)
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void Load_Exclude_ParsesEveryGlobInOrder()
+    {
+        using var tmp = TempJson("""{ "exclude": ["samples/bad/**", "src/*.Tests/**"] }""");
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(["samples/bad/**", "src/*.Tests/**"], config.Exclude.Select(g => g.Pattern));
+    }
+
+    [Fact]
+    public void Load_NoExclude_IsEmpty()
+    {
+        using var tmp = TempJson("{}");
+
+        var (config, _) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(config.Exclude);
+    }
+
+    [Theory]
+    [InlineData("""{ "exclude": "samples/**" }""", "'exclude' must be an array of glob strings in '{0}'.")]
+    [InlineData("""{ "exclude": [42] }""", "Each 'exclude' entry must be a glob string in '{0}'.")]
+    [InlineData("""{ "exclude": ["!samples/**"] }""", "Exclude glob '!samples/**' starts with '!', and exclude globs have no negation in '{0}'.")]
+    public void Load_MalformedExclude_IsAnError(string json, string message)
+    {
+        using var tmp = TempJson(json);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigInvalidExclude, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(string.Format(System.Globalization.CultureInfo.InvariantCulture, message, tmp.Path), diagnostic.Message);
+        Assert.Empty(config.Exclude);
+    }
+
+    [Fact]
+    public void Load_TheRemovedDocsSection_IsAnUnknownField()
+    {
+        // docs.runs and docs.root were removed (#922): the output is always
+        // docs/generated under the root.
+        using var tmp = TempJson("""{ "docs": { "root": "docs/generated", "runs": [] } }""");
+
+        var (_, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diagnostic = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigUnknownField, diagnostic.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
     }
 
     // -------------------------------------------------------------------------

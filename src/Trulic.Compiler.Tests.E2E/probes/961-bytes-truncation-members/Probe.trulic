@@ -3,7 +3,7 @@ module Probe.BytesTruncation
 // The bounded truncations over a `Bytes` receiver. Each gives a `Bytes` back.
 // The collection lowering wraps its result in `TrulicList.From(…)`, which
 // yields a `TrulicList<byte>` that no `Bytes` slot accepts: the module below
-// passed `compile check` and reached Roslyn as CS0029, on a program the
+// passed analysis and reached Roslyn as CS0029, on a program the
 // README promises compiles.
 
 pure Prefix(d: Bytes): Bytes

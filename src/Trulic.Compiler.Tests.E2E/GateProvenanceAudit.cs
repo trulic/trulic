@@ -915,6 +915,12 @@ internal static class GateProvenanceAudit
                 "the host axis comes from SweepAxes, while the scenario axis is hand-kept. "
                 + "The class states that a new declaration scope or type-position consumer "
                 + "needs a scenario or an explicit omission"),
+            ["GeneratorRootTests"] = new(
+                NoClaim, "",
+                "named cells for the generator's half of the root system (#922, #1186): an "
+                + "excluded default item, a build-folder default item, a hand-listed excluded "
+                + "file, and TRULIC4011 fired, silenced by a trulic.json, absent with no file, "
+                + "and suppressed by NoWarn"),
             ["GenericTypeArgumentSpellingE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #700: an unspelled example or construction refused in a body, "

@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// and C# never chains user-defined conversions — so a value entering a
 /// <em>two</em>-hop chain (<c>type Bit: Boolean; type Flag: Bit</c>) needed a
 /// conversion that does not exist, and the program failed Roslyn with
-/// <c>CS1503</c> after passing <c>compile check</c>.
+/// <c>CS1503</c> after passing analysis.
 /// <para>
 /// The grid is derived from its two axes — chain DEPTH and the lowered
 /// POSITION — with <b>clean as the default</b>: a new depth or a new position

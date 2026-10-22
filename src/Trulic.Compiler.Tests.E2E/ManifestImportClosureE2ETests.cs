@@ -31,7 +31,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </list>
 /// <para>
 /// Both are asserted by COMPILING the whole emitted project — the invariant
-/// the corpus protects: if <c>compile check</c> passes, the emitted C#
+/// the corpus protects: if analysis passes, the emitted C#
 /// compiles. The whole Roslyn id set is pinned, so a fix that trades one
 /// failure for another cannot hide behind "no CS8510".
 /// </para>
@@ -170,7 +170,7 @@ public class ManifestImportClosureE2ETests
     internal static void AssertProjectCompiles(
         IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, IReadOnlyList<string> paths)
     {
-        // The claim is "a program `compile check` accepts", so pin the premise
+        // The claim is "a program analysis accepts", so pin the premise
         // before asserting anything about the emit.
         var analysis = SemanticAnalyzer.Analyze(modules);
         var errors = analysis.Diagnostics

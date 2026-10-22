@@ -109,7 +109,7 @@ public static class DocumentationManifest
                 // characters, unsupported format, exceeds platform limits)
                 // must skip just that line and keep the surrounding valid
                 // entries usable. Without this, one bad line would crash
-                // `trulic compile docs` instead of falling back to "no prior
+                // the docs render of `trulic compile` instead of falling back to "no prior
                 // state for that entry" as the docstring promises.
                 string resolved;
                 try

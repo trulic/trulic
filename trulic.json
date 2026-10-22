@@ -7,5 +7,12 @@
   },
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"
-  }
+  },
+  "exclude": [
+    "samples/bad/**",
+    "samples/refactors/**",
+    "src/Trulic.Compiler.Tests/**",
+    "src/Trulic.Compiler.Tests.E2E/**",
+    "src/Trulic.Testing.Tests/**"
+  ]
 }

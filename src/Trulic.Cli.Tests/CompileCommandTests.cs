@@ -1,0 +1,1080 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Xml.Linq;
+using Trulic.Cli.Commands;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// End-to-end coverage for <c>trulic compile</c> (#922): the verification-state
+/// → exit-code mapping, the <c>verify.failOn</c> set in <c>trulic.json</c>
+/// (#405), the <c>--report</c> files and the abort reports. The four states map
+/// to exit codes through <see cref="CompileCommand"/>: <c>Verified</c> → 0,
+/// <c>Failed</c>/<c>Unverified</c> → 1 by default, <c>Refused</c> → 0 by default
+/// but 1 when <c>verify.failOn</c> names it. These run the real command against
+/// on-disk fixtures; the mapping itself is unit-tested in Trulic.Verification.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class CompileCommandTests
+{
+    // A passing verify row: Double(3) == 6.
+    private const string PassingModule = """
+        module Test.Verify.Pass
+
+        pure Double(n: Integer): Integer
+          verify "concrete case" {
+            (3) == 6
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    // Structurally the same happy-path verify, but the asserted value is wrong,
+    // so the row executes and fails (a Failed result, not a compile error).
+    private const string FailingModule = """
+        module Test.Verify.Fail
+
+        pure Double(n: Integer): Integer
+          verify "wrong expectation" {
+            (3) == 7
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    // Z3 refuses the `rounded` operation (TRULIC3006), and the sampler cannot
+    // draw the raw `String` the claim also quantifies, so neither tier answers
+    // and the claim stays Refused (TRULIC3008, #922). The verify row still
+    // passes, so the module yields one Verified and one Refused.
+    private const string RefusedModule = """
+        module Test.Verify.Refused
+
+        pure Half(n: Decimal, note: String): Decimal
+          verify "concrete case" {
+            (10.0, "a") == 5.00
+          }
+          verify "refused: neither tier answers" forall (n, note) {
+            (n, note) == n / 2.0 rounded HalfUp to 2
+          }
+        {
+          return n / 2.0 rounded HalfUp to 2;
+        }
+        """;
+
+    // Z3 cannot represent a `List` result, so the claim lands Unverified (and
+    // reports TRULIC3007). Only a refusal is sampled, so it stays Unverified.
+    // The verify row passes, so the module yields one Verified result plus one
+    // Unverified and no Failed.
+    private const string UnverifiedModule = """
+        module Test.Verify.Unverified
+
+        pure Wrap(n: Integer): List<Integer>
+          verify "wraps" {
+            (5) == [5]
+          }
+          verify "a list is not SMT-encodable" forall (n) {
+            (n) == [n]
+          }
+        {
+          return [n];
+        }
+        """;
+
+    // The body names a symbol that does not exist, so semantic analysis reports
+    // an error and the run aborts before any verification executes.
+    private const string BrokenModule = """
+        module Test.Verify.Broken
+
+        pure Double(n: Integer): Integer
+          verify "concrete case" {
+            (3) == 6
+          }
+        {
+          return n * missing;
+        }
+        """;
+
+    // Declarations with nothing to verify: an entity carries no verify row
+    // and TRULIC3001 has no function to demand one of, so the tree compiles,
+    // passes the zero-input gate and evaluates zero rows.
+    private const string DataOnlyModule = """
+        module Test.Verify.DataOnly
+
+        entity Customer(Email) {
+          Email: String
+          Name: String
+        }
+        """;
+
+    private const string VacuousProofModule = """
+        module Test.Verify.Vacuous
+
+        pure Identity(n: Integer): Integer
+          verify "identity" { (1) == 1 }
+          verify "contradictory domain" forall (n) where n > 0 && n < 0 {
+            (n) == n
+          }
+        {
+          return n;
+        }
+        """;
+
+    private static string WorkspaceWith(string? moduleSource)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-verify-" + Guid.NewGuid().ToString("N"));
+        CliCommandHarness.MakeRoot(dir);
+        if (moduleSource is not null)
+            File.WriteAllText(Path.Combine(dir, "Module.trulic"), moduleSource);
+        return dir;
+    }
+
+    // The prefix `ResultOutput.RenderResult` writes every continuation
+    // line with. A row is one line iff the line after it does not start here.
+    private const string DetailIndent = "       ";
+
+    private static (int ExitCode, string Output) RunVerify(string dir, params string[] extra) =>
+        CliCommandHarness.RunIn<CompileCommand>(dir, "compile", extra);
+
+    private static void WriteFailOn(string dir, string failOn, string extra = "") =>
+        File.WriteAllText(
+            Path.Combine(dir, "trulic.json"),
+            $$"""{ "verify": { "failOn": {{failOn}} }{{extra}} }""");
+
+    private static void InTempWorkspace(string? source, Action<string> body)
+    {
+        var dir = WorkspaceWith(source);
+        try { body(dir); }
+        finally
+        {
+            // Best-effort cleanup: a transient file lock in CI must not fail the
+            // run or mask a real assertion failure thrown from the body.
+            if (Directory.Exists(dir))
+            {
+                try { Directory.Delete(dir, recursive: true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+    }
+
+    [Fact]
+    public void Verified_ExitsZero()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// Two verify blocks on one type alias with one label once ran as two rows
+    /// under one entry name, `type_Small_bounds`, and both printed PASS. The
+    /// label scope is the declaration (TRULIC2156, #922), so the run now stops
+    /// at analysis and names both blocks.
+    /// </summary>
+    [Fact]
+    public void DuplicateAliasVerifyLabels_StopAtAnalysis()
+    {
+        InTempWorkspace("""
+            module Repro.AliasDup
+
+            error SmallError {
+              TooBig
+            }
+
+            type Small: Integer
+              check "small" value < 10 rejects SmallError.TooBig
+                because "small values only"
+              verify "bounds" {
+                (3) == 3
+              }
+              verify "bounds" {
+                (30) rejects SmallError.TooBig
+              }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            // The harness console is 200 columns wide, so each line wraps.
+            static string Duplicate(int line) =>
+                $"  ERR TRULIC2156 Module.trulic({line},3): verify label 'bounds' is declared more than once "
+                + "on type alias `Small`; the verify labels of one declaration, with or without `forall`, "
+                + "must be unique because \neach names one verification entry — rename one";
+            Assert.Equal(
+                string.Join("\n", Duplicate(10), Duplicate(13), "Build aborted due to compilation errors.", ""),
+                output);
+        });
+    }
+
+    [Fact]
+    public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
+    {
+        InTempWorkspace(VacuousProofModule, dir =>
+        {
+            File.WriteAllText(
+                Path.Combine(dir, "trulic.json"),
+                """{ "verify": { "collectProofEvidence": true } }""");
+
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Equal(1, Occurrences(output, "TRULIC3018"));
+            Assert.Contains("vacuously verified", output, StringComparison.Ordinal);
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Failed_ExitsOne()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("Build failed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void Refused_DefaultFailOn_ExitsZero()
+    {
+        InTempWorkspace(RefusedModule, dir =>
+        {
+            // Refused is warning-level by default: the build passes but the
+            // summary flags the refused count rather than claiming a clean pass.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Contains("refused", output, StringComparison.OrdinalIgnoreCase);
+        });
+    }
+
+    [Fact]
+    public void Refused_FailOnRefused_ExitsOne()
+    {
+        InTempWorkspace(RefusedModule, dir =>
+        {
+            WriteFailOn(dir, """["failed", "unverified", "refused"]""");
+            var (exit, _) = RunVerify(dir);
+            Assert.Equal(1, exit);
+        });
+    }
+
+    [Fact]
+    public void Unverified_DefaultFailOn_ExitsOne()
+    {
+        InTempWorkspace(UnverifiedModule, dir =>
+        {
+            // An undischargeable claim surfaces Unverified and reports TRULIC3007
+            // (error severity by default), so the build fails by default.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("TRULIC3007", output);
+        });
+    }
+
+    [Fact]
+    public void Unverified_OutsideFailOn_ExitsZero()
+    {
+        InTempWorkspace(UnverifiedModule, dir =>
+        {
+            // Demote the undischarged-claim diagnostic to a warning so it no
+            // longer gates the build, then drop unverified from the failing set.
+            // The Unverified *result* remains but no longer trips the exit code.
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3007": "warning" }""");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            // Non-vacuous: the fixture must still produce exactly one Unverified
+            // result and no Failed/Refused, or exit 0 wouldn't exercise the
+            // "Unverified outside verify.failOn" path.
+            Assert.Equal(1, Occurrences(output, "UNV "));
+            Assert.DoesNotContain("FAIL", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("REF ", output, StringComparison.Ordinal);
+            Assert.Contains(
+                "Build passed (1 unverified excluded by verify.failOn — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    // Counts non-overlapping occurrences of a state label in captured output so
+    // a result-count assertion can't be satisfied by an absent or extra row.
+    private static int Occurrences(string haystack, string needle)
+    {
+        var count = 0;
+        for (var i = haystack.IndexOf(needle, StringComparison.Ordinal); i >= 0;
+             i = haystack.IndexOf(needle, i + needle.Length, StringComparison.Ordinal))
+            count++;
+        return count;
+    }
+
+    [Fact]
+    public void Coverage_WritesCoberturaReport()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // The report's exact document shape is pinned in
+            // Trulic.Verification.Tests; this exercises the command boundary:
+            // the report kind produces a well-formed Cobertura file at the path.
+            var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
+            var (exit, output) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+
+            Assert.Equal(0, exit);
+            Assert.Contains("Coverage report written", output);
+            var xml = File.ReadAllText(coveragePath);
+            Assert.Contains("<coverage line-rate=\"1\"", xml, StringComparison.Ordinal);
+            Assert.Contains("name=\"Test.Verify.Pass.Double\"", xml, StringComparison.Ordinal);
+            Assert.Contains("filename=\"Module.trulic\"", xml, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void EmptyRoot_ExitsOne_WithTrulic4014()
+    {
+        InTempWorkspace(source: null, dir =>
+        {
+            // A gate that passes on zero input files reports a green build for a
+            // renamed or emptied domain directory, so a root with no source is
+            // a config error.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            // The 200-column test console wraps the line; joined, it is whole.
+            Assert.Contains(
+                $"ERR TRULIC4014: The root '{dir}' holds no .trulic file. Add a module under it, "
+                + $"or check the exclude globs in '{Path.Combine(dir, "trulic.json")}'.",
+                output.Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.Contains("Error: no .trulic file under the root; aborting the build.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailOnRefused_KeepsTheFailedRowFailing()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            // Adding `refused` asks for a stricter gate, so the failing row
+            // must still fail the build.
+            WriteFailOn(dir, """["failed", "unverified", "refused"]""");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains("Build failed.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void EmptyFailOn_IsTheEmptySet_AndTheVerdictNamesTheFailedRow()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            WriteFailOn(dir, "[]");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Equal(1, Occurrences(output, "FAIL"));
+            // A green line over a red row is the defect this command exists to
+            // remove, so the verdict names every state it left out.
+            Assert.Contains(
+                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailingVerdict_AlsoNamesTheExcludedStates()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            // A run can hold a selected failure and an excluded state at once.
+            // The failing verdict must name the excluded one too, or the rule
+            // holds on the green path only.
+            File.WriteAllText(Path.Combine(dir, "Unverified.trulic"), UnverifiedModule);
+            WriteFailOn(dir, """["failed"]""", """, "diagnostics": { "TRULIC3007": "warning" }""");
+
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Equal(1, Occurrences(output, "FAIL"));
+            Assert.Equal(1, Occurrences(output, "UNV "));
+            Assert.Contains(
+                "Build failed (1 unverified excluded by verify.failOn — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void RefusedOutsideTheDefaultSet_IsNamedByTheVerdict()
+    {
+        InTempWorkspace(RefusedModule, dir =>
+        {
+            // The default set drops `refused`, so the same rule holds with no
+            // verify.failOn in trulic.json.
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Contains(
+                "Build passed (1 refused excluded by the default failing set — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailOnRefusedOnly_ReplacesTheDefaultSet()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            // The set replaces the default, so "refused but not failed" stays
+            // expressible, and the verdict still names the failed row it dropped.
+            WriteFailOn(dir, """["refused"]""");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(0, exit);
+            Assert.Equal(1, Occurrences(output, "FAIL"));
+            Assert.Contains(
+                "Build passed (1 failed excluded by verify.failOn — see the rows above).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailOnState_OutsideTheVocabulary_IsAConfigError()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // `verified` is not a failing state, so the set cannot hold it.
+            WriteFailOn(dir, """["failed", "verified"]""");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' holds \"verified\", "
+                + "which is not a state. Valid: \"failed\", \"unverified\", \"refused\".",
+                output.Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+            Assert.Contains("Error: invalid trulic.json; aborting the build.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailOn_NotAnArray_IsAConfigError()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            WriteFailOn(dir, "\"failed\"");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                $"ERR TRULIC4001: 'verify.failOn' in '{Path.Combine(dir, "trulic.json")}' must be an array of states: "
+                + "\"failed\", \"unverified\", \"refused\".",
+                output.Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void FailOn_EveryNamedState_IsAccepted()
+    {
+        // The vocabulary is derived from the enum, not from the loader's list:
+        // a fifth VerificationState must fail here until it gets a selection rule.
+        var states = Enum.GetValues<VerificationState>();
+        Assert.Equal(4, states.Length);
+
+        InTempWorkspace(PassingModule, dir =>
+        {
+            foreach (var state in states.Where(s => s != VerificationState.Verified))
+            {
+                WriteFailOn(dir, $"[\"{state.ToString().ToLowerInvariant()}\"]");
+                var (exit, output) = RunVerify(dir);
+                Assert.Equal(0, exit);
+                Assert.DoesNotContain("TRULIC4001", output, StringComparison.Ordinal);
+            }
+        });
+    }
+
+    [Fact]
+    public void UnknownReportKind_ExitsOne_AndWritesNothing()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", "html=out.html");
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                "Error: Unknown --report kind 'html'. Valid: junit, trx, cobertura, proofs.",
+                output,
+                StringComparison.Ordinal);
+            Assert.False(Directory.Exists(Path.Combine(dir, "docs")), "an invalid command line rendered docs");
+        });
+    }
+
+    [Theory]
+    [InlineData("junit", "--report takes <kind>=<path>, such as junit=results.xml; got 'junit'.")]
+    [InlineData("=a.xml", "--report takes <kind>=<path>, such as junit=results.xml; got '=a.xml'.")]
+    [InlineData("junit=", "--report takes <kind>=<path>, such as junit=results.xml; got 'junit='.")]
+    [InlineData("JUnit=a.xml", "Unknown --report kind 'JUnit'. Valid: junit, trx, cobertura, proofs.")]
+    public void MalformedReportSpec_ExitsOne(string spec, string message)
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", spec);
+            Assert.Equal(1, exit);
+            Assert.Contains("Error: " + message, output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ReportKindTwice_ExitsOne()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", "junit=a.xml", "--report", "junit=b.xml");
+            Assert.Equal(1, exit);
+            Assert.Contains("Error: --report names junit twice. Give each kind once.", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void TwoReportsOnOnePath_ExitsOne()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "--report", "junit=r.xml", "--report", "trx=r.xml");
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                $"Error: --report junit and trx name the same path '{Path.Combine(dir, "r.xml")}'.",
+                output.Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+        });
+    }
+
+    // The abort suite is one entry. Asserting its shape by existence would
+    // pass on three entries or on counters that disagree with the rows, which
+    // is the anti-pattern the mapping rule names, so each abort test reads the
+    // entry count and the counters together — the shape
+    // Trx_Summary_Counters_Match_Per_Test_Outcomes pins for this format.
+    private static void AssertSingleFailedTrxEntry(
+        string path, string expectedInMessage, bool positioned)
+    {
+        Assert.True(File.Exists(path), $"no TRX written to {path}");
+        var doc = XDocument.Parse(File.ReadAllText(path));
+        var ns = doc.Root!.Name.Namespace;
+
+        var results = doc.Descendants(ns + "UnitTestResult").ToList();
+        var result = Assert.Single(results);
+        Assert.Equal("trulic compile (aborted)", (string?)result.Attribute("testName"));
+        Assert.Equal("Failed", (string?)result.Attribute("outcome"));
+
+        var counters = doc.Descendants(ns + "Counters").Single();
+        Assert.Equal("1", (string?)counters.Attribute("total"));
+        Assert.Equal("0", (string?)counters.Attribute("passed"));
+        Assert.Equal("1", (string?)counters.Attribute("failed"));
+        Assert.Equal("0", (string?)counters.Attribute("notExecuted"));
+        Assert.Equal("Failed", (string?)doc.Descendants(ns + "ResultSummary").Single().Attribute("outcome"));
+
+        // The entry's four-state claim is Unverified, not Failed: no claim was
+        // attempted, so nothing was false. Both states render as TRX "Failed",
+        // so the outcome attribute alone cannot see the difference — the state
+        // reaches the artifact only through StdOut.
+        var stdOut = doc.Descendants(ns + "StdOut").Single().Value;
+        Assert.Contains("State: Unverified", stdOut, StringComparison.Ordinal);
+        Assert.Contains(expectedInMessage, stdOut, StringComparison.Ordinal);
+
+        // An abort with an offending diagnostic points at it; an abort
+        // whose cause has no position — a malformed config, an absent tree —
+        // points at the file alone. `(1,1)` would send a publisher to a line
+        // that abort has nothing to do with, so the two cases are asserted
+        // apart, in the shared helper every abort path runs through.
+        var where = (string)doc.Descendants(ns + "Description").Single();
+        var source = stdOut.Split('\n').Single(l => l.StartsWith("Source: ", StringComparison.Ordinal));
+        if (positioned)
+        {
+            Assert.Matches(@"\([1-9][0-9]*,[1-9][0-9]*\)$", where);
+            Assert.Matches(@"\([1-9][0-9]*,[1-9][0-9]*\)$", source);
+        }
+        else
+        {
+            Assert.DoesNotContain("(", where, StringComparison.Ordinal);
+            Assert.DoesNotContain("(", source, StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertSingleFailedJUnitEntry(
+        string path, string expectedInMessage, bool positioned)
+    {
+        Assert.True(File.Exists(path), $"no JUnit XML written to {path}");
+        var doc = XDocument.Parse(File.ReadAllText(path));
+
+        var cases = doc.Descendants("testcase").ToList();
+        var testCase = Assert.Single(cases);
+        Assert.Equal("trulic compile (aborted)", (string?)testCase.Attribute("name"));
+        // Same four-state claim as the TRX helper, in JUnit's vocabulary.
+        var failure = Assert.Single(testCase.Elements("failure"));
+        Assert.Equal("Unverified", (string?)failure.Attribute("type"));
+
+        var suite = doc.Descendants("testsuite").Single();
+        Assert.Equal("1", (string?)suite.Attribute("tests"));
+        Assert.Equal("1", (string?)suite.Attribute("failures"));
+        Assert.Equal("0", (string?)suite.Attribute("skipped"));
+
+        Assert.Contains(expectedInMessage, doc.Descendants("failure").Single().Value, StringComparison.Ordinal);
+
+        // JUnit's positional claim is an attribute rather than a rendered
+        // string, so an unknown position means an absent attribute — not
+        // `line="0"`, which a publisher reads as a line.
+        var source = doc.Descendants("failure").Single().Value
+            .Split('\n').Single(l => l.StartsWith("Source:   ", StringComparison.Ordinal));
+        if (positioned)
+        {
+            Assert.Matches(@"^[1-9][0-9]*$", (string?)testCase.Attribute("line"));
+            Assert.Matches(@"\([1-9][0-9]*,[1-9][0-9]*\)$", source);
+        }
+        else
+        {
+            Assert.Null(testCase.Attribute("line"));
+            Assert.DoesNotContain("(", source, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AnalysisAbort_Trx_CarriesTheAbortAsOneFailedEntry()
+    {
+        InTempWorkspace(BrokenModule, dir =>
+        {
+            // A CI publisher must see a failed suite, not an absent one.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, _) = RunVerify(dir, "--report", $"trx={trx}");
+
+            Assert.Equal(1, exit);
+            AssertSingleFailedTrxEntry(trx, "TRULIC2002", positioned: true);
+            // The entry names the file the diagnostic belongs to, so the
+            // publisher can open it.
+            Assert.Contains("Module.trulic", File.ReadAllText(trx), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void AnalysisAbort_JUnit_CarriesTheAbortAsOneFailedEntry()
+    {
+        InTempWorkspace(BrokenModule, dir =>
+        {
+            var junit = Path.Combine(dir, "results.xml");
+            var (exit, _) = RunVerify(dir, "--report", $"junit={junit}");
+
+            Assert.Equal(1, exit);
+            AssertSingleFailedJUnitEntry(junit, "TRULIC2002", positioned: true);
+            Assert.Contains("Module.trulic", File.ReadAllText(junit), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ConfigAbort_Trx_CarriesTheAbortAsOneFailedEntry()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // The config abort is its own branch and its own cause; the
+            // host-compile abort shares the branch the analysis abort takes.
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), "{ not json");
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, output) = RunVerify(dir, "--report", $"trx={trx}");
+
+            Assert.Equal(1, exit);
+            // This config diagnostic DOES carry a position — TRULIC4001 names
+            // where the JSON parse failed — so the entry points at it. The
+            // console line already did; the artifact dropping it was the
+            // console and the artifact answering one question two ways.
+            AssertSingleFailedTrxEntry(trx, "invalid trulic.json", positioned: true);
+            Assert.Contains("(1,3)", output, StringComparison.Ordinal);
+            Assert.Contains("trulic.json(1,3)", File.ReadAllText(trx), StringComparison.Ordinal);
+            // What neither surface may do is invent one: `(0,0)` is a place no
+            // file has, and a config read that fails before any token lands
+            // there.
+            Assert.DoesNotContain("(0,0)", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("(0,0)", File.ReadAllText(trx), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_NamesItselfInTheVerdict()
+    {
+        InTempWorkspace(DataOnlyModule, dir =>
+        {
+            // A tree of data declarations passes the zero-input gate and then
+            // measures nothing. The exit code stays 0 — such a tree is legal —
+            // but a bare `Build passed.` is the green over an
+            // unmeasured tree this command exists to remove.
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.Contains(
+                "Build passed (0 rows evaluated — no declaration in this tree "
+                + "carries a verification, so a passing suite is not evidence).",
+                output,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_Trx_CarriesTheNoteBesideItsPassingCounters()
+    {
+        InTempWorkspace(DataOnlyModule, dir =>
+        {
+            // `total="0"` with `outcome="Passed"` renders in a publisher as a
+            // passing suite, so the artifact carries the same sentence the
+            // console does rather than leaving the reading to inference.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, _) = RunVerify(dir, "--report", $"trx={trx}");
+
+            Assert.Equal(0, exit);
+            var doc = XDocument.Parse(File.ReadAllText(trx));
+            var ns = doc.Root!.Name.Namespace;
+            Assert.Empty(doc.Descendants(ns + "UnitTestResult"));
+            Assert.Equal("0", (string?)doc.Descendants(ns + "Counters").Single().Attribute("total"));
+            Assert.Contains(
+                VerificationRunNotes.NoRowsEvaluated,
+                doc.Descendants(ns + "ResultSummary").Single()
+                    .Descendants(ns + "StdOut").Single().Value,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_JUnit_CarriesTheNoteBesideItsPassingCounters()
+    {
+        InTempWorkspace(DataOnlyModule, dir =>
+        {
+            var junit = Path.Combine(dir, "results.xml");
+            var (exit, _) = RunVerify(dir, "--report", $"junit={junit}");
+
+            Assert.Equal(0, exit);
+            var doc = XDocument.Parse(File.ReadAllText(junit));
+            var suite = doc.Descendants("testsuite").Single();
+            Assert.Equal("0", (string?)suite.Attribute("tests"));
+            Assert.Contains(
+                VerificationRunNotes.NoRowsEvaluated,
+                suite.Elements("system-out").Single().Value,
+                StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ZeroRowRun_WithRows_SaysNothingAboutRowCount()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            // The negative twin: a run that evaluated something carries no
+            // note, in the verdict or in the artifact.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, output) = RunVerify(dir, "--report", $"trx={trx}");
+
+            Assert.Equal(0, exit);
+            Assert.Contains("Build passed.", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("0 rows evaluated", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("0 rows evaluated", File.ReadAllText(trx), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void OptionError_OutranksAMissingRoot_AndWritesNoArtifact()
+    {
+        // An invalid command line is the one abort that writes no artifact, so
+        // option validation must precede every system decision — including
+        // the missing-root abort, which does write one.
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, ".git"));
+        try
+        {
+            var trx = Path.Combine(dir, "results.trx");
+
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(
+                dir, "compile", "--report", "bogus=x.xml", "--report", $"trx={trx}");
+
+            Assert.Equal(1, exit);
+            Assert.Contains("Error: Unknown --report kind 'bogus'.", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("trulic.json", output, StringComparison.Ordinal);
+            Assert.False(File.Exists(trx), $"an invalid command line wrote an artifact: {trx}");
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public void EmptyRootRefusal_Trx_CarriesTheAbortAsOneFailedEntry()
+    {
+        InTempWorkspace(source: null, dir =>
+        {
+            // The refusal is a property of the system, so it writes the
+            // artifact like every other system abort.
+            var trx = Path.Combine(dir, "results.trx");
+            var (exit, _) = RunVerify(dir, "--report", $"trx={trx}");
+
+            Assert.Equal(1, exit);
+            AssertSingleFailedTrxEntry(trx, "no .trulic file under the root", positioned: false);
+            Assert.Contains("TRULIC4014", File.ReadAllText(trx), StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void NoRoot_WritesTheAbortArtifact()
+    {
+        // A deleted or misplaced trulic.json is the other half of the accident
+        // the zero-input gate catches, so it must not be the half that leaves a
+        // publisher with no suite at all. The .git folder stops the walk.
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-artifacts-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.Combine(dir, ".git"));
+        try
+        {
+            var trx = Path.Combine(dir, "results.trx");
+            var junit = Path.Combine(dir, "results.xml");
+
+            var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(
+                dir, "compile", "--report", $"trx={trx}", "--report", $"junit={junit}");
+
+            Assert.Equal(1, exit);
+            AssertSingleFailedTrxEntry(trx, "no trulic.json found", positioned: false);
+            AssertSingleFailedJUnitEntry(junit, "no trulic.json found", positioned: false);
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public void FailedRow_StillRendersTheDocs_ThenFails()
+    {
+        InTempWorkspace(FailingModule, dir =>
+        {
+            // A failed claim renders with its badge before the build exits 1
+            // (#939), so the docs never lag the code they describe.
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            var page = File.ReadAllText(Path.Combine(dir, "docs", "generated", "Test.Verify.Fail.md"));
+            Assert.Contains("_[failed]_", page, StringComparison.Ordinal);
+            // A long temp path (Windows) wraps at the console width.
+            Assert.Contains(
+                $"Docs: 3 file(s) written to {Path.Combine(dir, "docs", "generated")}.",
+                output.Replace("\n", "", StringComparison.Ordinal),
+                StringComparison.Ordinal);
+        });
+    }
+
+    // A forall claim Z3 refuses (Decimal division), so the sampler answers it,
+    // and whose domain the sampler cannot evaluate on every draw. The filter's
+    // own sum leaves the `Decimal` range at the extremes, so the boundary
+    // draws are excluded and the run measures a narrower domain than the claim
+    // states.
+    private const string PartiallyExcludedModule = """
+        module Test.Verify.Excluded
+
+        pure Id(a: Decimal): Decimal
+          verify "concrete case" {
+            (1.0) == 0.5
+          }
+          verify "halves" forall (a)
+            where a + 79228162514264337593543950335.0 >= 0.0 {
+            (a) == a / 2.0
+          }
+        {
+          return a / 2.0;
+        }
+        """;
+
+    /// <summary>
+    /// A row that PASSED while leaving samples out says so on the console. The
+    /// reference justifies the exclusion rule with "a filter that raises on
+    /// every draw cannot read as a clean run over a narrow domain" (§6.10), and
+    /// the console is the surface that claim is read on — the all-excluded case
+    /// is `Refused` and always printed, so the partial case is the one a silent
+    /// `PASS` would hide.
+    /// </summary>
+    [Fact]
+    public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount()
+    {
+        InTempWorkspace(PartiallyExcludedModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "-v");
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(output, "forall_Id_", "sample(s) left out");
+        });
+    }
+
+    /// <summary>
+    /// The note belongs to the row above it, and only that row. A `PASS`
+    /// anywhere and a note anywhere are two facts a substring pair cannot tell
+    /// from one row carrying both — so this walks the lines, finds the header
+    /// the entry name is on, and requires the note on the line after it and on
+    /// no other.
+    /// </summary>
+    private static void AssertNoteFollowsItsOwnRow(string output, string entryName, string note)
+    {
+        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+        var header = lines.FindIndex(l => l.Contains(entryName, StringComparison.Ordinal));
+        Assert.True(header >= 0, $"no row for `{entryName}` in:\n{output}");
+        Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
+        Assert.True(
+            header + 1 < lines.Count && lines[header + 1].Contains(note, StringComparison.Ordinal),
+            $"`{entryName}` does not carry `{note}` on its own next line:\n{output}");
+        Assert.Equal(
+            1, lines.Count(l => l.Contains(note, StringComparison.Ordinal)));
+    }
+
+    // A sampled forall claim that leaves nothing out and finishes its boundary
+    // phase: the shape whose row must stay one line. `PassingModule` cannot
+    // stand in for it — it declares no claim Z3 refuses, so it produces no
+    // sampler bookkeeping to suppress.
+    private const string CleanSampledModule = """
+        module Test.Verify.Clean
+
+        pure Id(n: Decimal): Decimal
+          verify "concrete case" {
+            (1.0) == 0.5
+          }
+          verify "halves" forall (n) {
+            (n) == n / 2.0
+          }
+        {
+          return n / 2.0;
+        }
+        """;
+
+    /// <summary>The control: a sampled `Verified` claim with nothing to report
+    /// renders as ONE line. Without it the assertions above would pass on a
+    /// change that prints every row's bookkeeping — and the fixture has to
+    /// carry a sampled claim, or the regression it guards against cannot
+    /// reach it.</summary>
+    [Fact]
+    public void ASampledClaimWithNothingToReport_RendersAsOneLine()
+    {
+        InTempWorkspace(CleanSampledModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir, "-v");
+
+            Assert.Equal(0, exit);
+
+            var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
+            var header = lines.FindIndex(
+                l => l.Contains("forall_Id_", StringComparison.Ordinal));
+            Assert.True(header >= 0, $"no forall row in:\n{output}");
+            Assert.Contains("PASS", lines[header], StringComparison.Ordinal);
+
+            // ONE line, stated as the shape rather than as three phrases it
+            // must not carry: `RenderResult` writes every continuation with the
+            // detail indent, so a clean row is followed by something that is
+            // not one — whatever a future formatter puts there.
+            Assert.False(
+                lines[header + 1].StartsWith(DetailIndent, StringComparison.Ordinal),
+                $"the clean sampled row carries a second line:\n{output}");
+        });
+    }
+
+    /// <summary>
+    /// The DEFAULT run says it too. §6.10 justifies the exclusion rule with "a
+    /// filter that raises on every draw cannot read as a clean run over a
+    /// narrow domain", and a default run printing a bare `PASS` is exactly the
+    /// clean-looking run that sentence says must not exist.
+    /// </summary>
+    [Fact]
+    public void AVerifiedRowThatLeftSamplesOut_PrintsTheCount_WithoutVerbose()
+    {
+        InTempWorkspace(PartiallyExcludedModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(output, "forall_Id_", "sample(s) left out");
+        });
+    }
+
+    // A forall claim Z3 refuses (Decimal division) whose two bindings carry a
+    // refined alias naming both bounds.
+    // Its boundary table is twenty-one values, so the pair phase is 401 cases
+    // against the default budget of 200 and the run stops inside it.
+    private const string TruncatedSweepModule = """
+        module Test.Verify.Truncated
+
+        error AmountError {
+          OutOfRange
+        }
+
+        type Amount: Decimal
+          check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+
+        pure Add(a: Amount, b: Amount): Decimal
+          verify "concrete case" {
+            (1.0, 2.0) == 1.5
+          }
+          verify "the mean commutes" forall (a, b) {
+            (a, b) == (b + a) / 2.0
+          }
+        {
+          return (a + b) / 2.0;
+        }
+        """;
+
+    /// <summary>The OTHER note a passing row can carry reaches the console the
+    /// same way. Without this the truncation half of the render condition is
+    /// unpinned — deleting it leaves every other suite green, because the
+    /// exclusion half carries all four rows above.</summary>
+    [Fact]
+    public void AVerifiedRowWhoseSweepWasCutShort_PrintsTheNote_WithoutVerbose()
+    {
+        InTempWorkspace(TruncatedSweepModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            AssertNoteFollowsItsOwnRow(
+                output, "forall_Add_", "boundary sweep did not finish");
+        });
+    }
+
+    /// <summary>The control for the row above: a default run over a module with
+    /// nothing to report prints no row at all, so the exception stays an
+    /// exception rather than becoming verbose-by-default.</summary>
+    [Fact]
+    public void ACleanDefaultRun_PrintsNoRows()
+    {
+        InTempWorkspace(PassingModule, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(0, exit);
+            Assert.DoesNotContain("PASS", output, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void StartBelowTheRoot_VerifiesTheWholeSystem()
+    {
+        // The walk up finds the root, and the run covers every source under
+        // it, not only the folder it started in (#922).
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-walk-" + Guid.NewGuid().ToString("N"));
+        CliCommandHarness.MakeRoot(dir);
+        Directory.CreateDirectory(Path.Combine(dir, ".git"));
+        Directory.CreateDirectory(Path.Combine(dir, "a"));
+        Directory.CreateDirectory(Path.Combine(dir, "b"));
+        File.WriteAllText(Path.Combine(dir, "a", "A.trulic"), "module Walk.A\n\npure One(): Integer\n  verify \"one\" {\n    () == 1\n  }\n{\n  return 1;\n}\n");
+        File.WriteAllText(Path.Combine(dir, "b", "B.trulic"), "module Walk.B\n\npure Two(): Integer\n  verify \"two\" {\n    () == 3\n  }\n{\n  return 2;\n}\n");
+        try
+        {
+            var (exit, output) = RunVerify(Path.Combine(dir, "a"));
+            Assert.Equal(1, exit);
+            Assert.Contains(Path.Combine("b", "B.trulic"), output, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}

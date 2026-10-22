@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/proof-check-result.schema.json",
   "title": "Trulic Proof Check Result",
-  "description": "Schema for each `check-result.json` file that `compile verify --proof-artifacts` writes. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to `proof-check-result.CHANGELOG.md`.",
+  "description": "Schema for each `check-result.json` file that `trulic compile --report proofs=<DIR>` writes. Property names are camelCase. Any change MUST bump `schemaVersion` and add an entry to `proof-check-result.CHANGELOG.md`.",
   "schemaVersion": "0.1",
   "type": "object",
   "required": [

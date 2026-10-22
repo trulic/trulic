@@ -9,12 +9,12 @@ rationale {
   expression statement checked it. A call anywhere else inside an expression
   was emitted verbatim, so a `Result` was spliced where the unwrapped value
   belongs (CS0019 at an operator, CS1503 at an argument) on a program
-  `compile check` passed.
+  analysis passed.
 
   The call-site lowering hoists every rejecting call in evaluation order ahead
   of its statement, so the operator and the outer call see the value and the
   rejection still leaves the caller. The rows state the answer each spelling
-  gives, and `compile verify` re-takes them.
+  gives, and `trulic compile` re-takes them.
 }
 
 error E {

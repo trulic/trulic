@@ -6,9 +6,10 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// Tests for <c>compile fix</c> (#209): <c>--check</c> reports without writing,
-/// the default rewrites in place and is idempotent, a parse error bails, and a
-/// tree with nothing to fix exits zero.
+/// Tests for <c>trulic compile fix</c> (#209, #217): <c>--check</c> reports
+/// without writing and fails when a fix or the formatter would change a file,
+/// the default rewrites in place and is idempotent, a parse error bails, and
+/// a system with nothing to fix exits zero.
 /// </summary>
 [Collection("CliConsole")]
 public sealed class CompileFixCommandTests : IDisposable
@@ -18,7 +19,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public CompileFixCommandTests()
     {
         _dir = Path.Combine(Path.GetTempPath(), "trulic-fix-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(_dir);
+        CliCommandHarness.MakeRoot(_dir);
     }
 
     public void Dispose()
@@ -42,7 +43,7 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     private (int ExitCode, string Output) RunFix(params string[] args) =>
-        CliCommandHarness.Run<CompileFixCommand>("fix", args);
+        CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix", args);
 
     private const string Guarded = """
         module M
@@ -61,7 +62,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void Check_OnGuardedSource_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("a.trulic", Guarded);
-        var (exit, output) = RunFix("--input", _dir, "--check");
+        var (exit, output) = RunFix("--check");
 
         Assert.Equal(1, exit);
         Assert.Contains("would fix", output);
@@ -72,7 +73,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void Default_RewritesInPlace_AndIsIdempotent()
     {
         var path = Write("a.trulic", Guarded);
-        var (exit, output) = RunFix("--input", _dir);
+        var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
         Assert.Contains("fixed", output);
@@ -81,7 +82,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.DoesNotContain("if (", written);
 
         // Re-running finds nothing to fix and leaves the file byte-identical.
-        var (exit2, _) = RunFix("--input", _dir);
+        var (exit2, _) = RunFix();
         Assert.Equal(0, exit2);
         Assert.Equal(written, File.ReadAllText(path));
     }
@@ -99,29 +100,90 @@ public sealed class CompileFixCommandTests : IDisposable
                 return a;
             }
             """;
-        var path = Write("a.trulic", clean);
-        var (exit, output) = RunFix("--input", _dir);
+        // Formatted first, so the formatter half has nothing to do either.
+        var formatted = Trulic.Compiler.Formatting.Formatter.Format(
+            clean, Trulic.Compiler.Formatting.FormattingOptions.Default).Output!;
+        var path = Write("a.trulic", formatted);
+        var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
-        Assert.Contains("Nothing to fix", output);
-        Assert.Equal(clean, File.ReadAllText(path)); // untouched
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+        Assert.Equal(formatted, File.ReadAllText(path)); // untouched
     }
 
     [Fact]
     public void ParseError_ExitsOne_AndDoesNotWrite()
     {
         var path = Write("bad.trulic", "module M\ntrait {{{ broken");
-        var (exit, _) = RunFix("--input", _dir);
+        var (exit, _) = RunFix();
 
         Assert.Equal(1, exit);
         Assert.Equal("module M\ntrait {{{ broken", File.ReadAllText(path)); // untouched
     }
 
     [Fact]
-    public void EmptyDir_ExitsZero()
+    public void EmptyRoot_ExitsOne_WithTrulic4014()
     {
-        var (exit, _) = RunFix("--input", _dir);
+        var (exit, output) = RunFix();
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC4014", output, StringComparison.Ordinal);
+        Assert.Contains("Error: no .trulic file under the root; not fixing.", output, StringComparison.Ordinal);
+    }
+
+    // The formatter half (#217): an unformatted but valid source, with extra
+    // blank lines and tight braces.
+    private const string Unformatted = "module M\n\n\n\ntrait A { X: Integer }\n";
+    private const string Formatted = "module M\n\ntrait A {\n    X: Integer\n}\n";
+
+    [Fact]
+    public void Check_OnUnformattedSource_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", Unformatted);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "  would fix a.trulic (formatting)\n1 of 1 file(s) would change. Run trulic compile fix.\n",
+            output);
+        Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
+    public void Check_OnFormattedSource_ExitsZero()
+    {
+        Write("a.trulic", Formatted);
+        var (exit, output) = RunFix("--check");
+
         Assert.Equal(0, exit);
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+    }
+
+    [Fact]
+    public void Default_Formats_InPlace_AndIsIdempotent()
+    {
+        var path = Write("a.trulic", Unformatted);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Equal("  fixed a.trulic (formatting)\nFixed 1 of 1 file(s).\n", output);
+        Assert.Equal(Formatted, File.ReadAllText(path));
+
+        var (exit2, _) = RunFix();
+        Assert.Equal(0, exit2);
+        Assert.Equal(Formatted, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void InvalidConfig_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", Unformatted);
+        Write("trulic.json", "{ \"formatting\": { \"indentStyle\": \"Spaces3\" } }");
+        var (exit, output) = RunFix();
+
+        Assert.Equal(1, exit);
+        Assert.Contains("indentStyle", output, StringComparison.Ordinal);
+        Assert.Contains("Error: invalid trulic.json; not fixing.", output, StringComparison.Ordinal);
+        Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
 
     // ADR-0014: `compile fix` strips a removed `namespace` clause, which is
@@ -131,7 +193,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void StripsRemovedNamespaceClause_InPlace()
     {
         var path = Write("m.trulic", "module M\nnamespace Acme.Billing\n\nshape S {\n  Id: String\n}\n");
-        var (exit, output) = RunFix("--input", _dir);
+        var (exit, output) = RunFix();
 
         Assert.Equal(0, exit);
         Assert.Contains("fixed", output);
@@ -146,7 +208,7 @@ public sealed class CompileFixCommandTests : IDisposable
     {
         var original = "module M\nnamespace Acme\n\nshape S {\n  Id: String\n}\n";
         var path = Write("m.trulic", original);
-        var (exit, output) = RunFix("--input", _dir, "--check");
+        var (exit, output) = RunFix("--check");
 
         Assert.Equal(1, exit);
         Assert.Contains("would fix", output);
@@ -171,7 +233,7 @@ public sealed class CompileFixCommandTests : IDisposable
                 return a;
             }
             """);
-        var (exit, _) = RunFix("--input", _dir);
+        var (exit, _) = RunFix();
 
         Assert.Equal(0, exit);
         var result = File.ReadAllText(path);

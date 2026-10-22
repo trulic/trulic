@@ -94,6 +94,16 @@
         }
       }
     },
+    "exclude": {
+      "type": "array",
+      "description": "Globs, relative to this trulic.json with '/' separators, for .trulic files that are not part of the system (#922). The system is every **/*.trulic file below this folder, except files in bin/, obj/, .git/ and node_modules/ and the files these globs match. '**' matches any number of folders, '*' any characters in one name and '?' one character; matching is case-sensitive and there is no negation. A glob that matches no file is an error (TRULIC4010). A trulic.json below this folder must be matched by a glob; it is then the root of a system of its own (TRULIC4013).",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "pattern": "^(?!!)(?!/)[^\\\\]*$"
+      },
+      "examples": [["samples/bad/**", "src/*.Tests/**"]]
+    },
     "verify": {
       "type": "object",
       "description": "Knobs governing the in-process verification runtime and the LSP scheduler (ADR-0004).",
@@ -102,12 +112,19 @@
         "maxParallelSmt": {
           "type": "integer",
           "minimum": 1,
-          "description": "Worker-pool ceiling for concurrent SMT discharges in `compile verify` and the LSP scheduler. Default: available processor count for the CLI; min(8, max(1, ProcessorCount - 1)) for the LSP. Set a positive integer to override either default."
+          "description": "Worker-pool ceiling for concurrent SMT discharges in `trulic compile` and the LSP scheduler. Default: available processor count for the CLI; min(8, max(1, ProcessorCount - 1)) for the LSP. Set a positive integer to override either default."
         },
         "collectProofEvidence": {
           "type": "boolean",
           "default": false,
           "description": "Run a separate unsat-core solve after a proof verifies. Reports contradictory and per-obligation unused assumptions without changing the verdict."
+        },
+        "failOn": {
+          "type": "array",
+          "items": { "enum": ["failed", "unverified", "refused"] },
+          "uniqueItems": true,
+          "default": ["failed", "unverified"],
+          "description": "The verification states that fail `trulic compile`. The list replaces the default set, so [] fails on no state; a state present but outside the set is still named in the verdict."
         }
       }
     },

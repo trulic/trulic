@@ -622,7 +622,7 @@ public sealed class CallGraph
     /// call written in a relational pattern operand — <c>(&gt; Limit(x))</c> —
     /// yields no edge either. That silence is bounded by the host: C# requires
     /// a constant pattern, so a pattern operand holding a call does not emit,
-    /// and `compile check` passing does not put such a program at run time.
+    /// and analysis passing does not put such a program at run time.
     /// <c>probes/874-a-pattern-division-needs-a-constant</c> records that line
     /// and owns any move of it; descending operands here would mean re-deriving
     /// which pattern positions evaluate, which is the hand-written walk this

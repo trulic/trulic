@@ -261,7 +261,7 @@ Trulic generates **product-owner-friendly documentation** directly from the same
 - **No Failing Docs**: If a verification fails during execution, the build fails—so published docs are inherently consistent with verified behavior.
 - **Two Delivery Channels**: Documentation is delivered through two surfaces, both produced from the same semantic model:
   - **IDE Integration**: XML doc comments emitted into generated C# for IntelliSense. Functions carry a `<remarks>` block listing their verified behaviors.
-  - **Static Artifacts**: JSON and Markdown produced by `trulic compile docs`. The JSON shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) for stable downstream consumption.
+  - **Static Artifacts**: JSON and Markdown that every `trulic compile` renders. The JSON shape is locked to a versioned schema (`docs/spec/doc-artifact.schema.json`) for stable downstream consumption.
 
 ---
 

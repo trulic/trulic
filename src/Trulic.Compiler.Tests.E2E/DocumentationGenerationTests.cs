@@ -50,7 +50,7 @@ public class DocumentationGenerationTests
 
         // Validate it parses as JSON and has the expected top-level shape.
         var doc = JsonDocument.Parse(json);
-        Assert.Equal("0.21", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.22", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.GetProperty("modules").GetArrayLength() > 0);
     }
 
@@ -90,61 +90,42 @@ public class DocumentationGenerationTests
     //
     // The repo commits the rendered docs under docs/generated/ as a working
     // demonstration of the pipeline. These tests catch drift when either:
-    //   (a) a stdlib/example source changed without regenerating the docs, or
+    //   (a) a source of the system changed without regenerating the docs, or
     //   (b) an emitter change altered the output shape.
     // On failure the test prints the regen command so the fix is obvious.
     // =========================================================================
 
     [Fact]
-    public void StdlibGeneratedDocs_MatchEmitterOutput()
+    public void SystemGeneratedDocs_MatchEmitterOutput()
     {
-        AssertGeneratedDocsAreFresh(
-            sourceDir: Path.Combine(RepoRoot(), "stdlib"),
-            generatedDir: Path.Combine(RepoRoot(), "docs", "generated", "stdlib"),
-            regenInputArg: "./stdlib",
-            regenOutputArg: "./docs/generated/stdlib");
-    }
+        // The repository is one system (#922): every source the root
+        // trulic.json holds renders into docs/generated, exactly as a bare
+        // `trulic compile` does. The config, the analysis and the verification
+        // run follow the CLI's path, so the freshness check keeps mirroring it
+        // when config affects doc output (namespace_prefix, tracker links).
+        var system = TrulicRoot.Find(RepoRoot());
+        Assert.True(system is { HasErrors: false }, "the repository root trulic.json does not load");
+        var config = system!.Config;
+        var generatedDir = Path.Combine(system.Directory, "docs", "generated");
 
-    [Fact]
-    public void ExamplesGeneratedDocs_MatchEmitterOutput()
-    {
-        AssertGeneratedDocsAreFresh(
-            sourceDir: Path.Combine(RepoRoot(), "examples"),
-            generatedDir: Path.Combine(RepoRoot(), "docs", "generated", "examples"),
-            regenInputArg: "./examples",
-            regenOutputArg: "./docs/generated/examples");
-    }
-
-    private static void AssertGeneratedDocsAreFresh(
-        string sourceDir,
-        string generatedDir,
-        string regenInputArg,
-        string regenOutputArg)
-    {
-        // Discover trulic.json exactly as `compile docs` does (walking up from
-        // the source dir to the repo root) and thread it through analysis,
-        // verification, and both emitters. Without this the freshness check
-        // would stop mirroring the CLI the moment config affects doc output
-        // (e.g. namespace_prefix/emitNamespace, tracker substitution).
-        var (config, _) = TrulicProjectConfigLoader.Discover(sourceDir);
-
-        var modules = LoadAll(sourceDir).ToList();
-        var result = SemanticAnalyzer.Analyze(modules, config);
+        var parsed = system.Sources.Select(path => TrulicParser.Parse(File.ReadAllText(path))).ToList();
+        var result = SemanticAnalyzer.Analyze(parsed, config, system.Sources, system.Directory);
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
+        var modules = result.Modules.ToList();
 
         // Living docs carry per-claim verification status by default (#407), so
         // the freshness check runs the verifier and threads the status map in —
-        // the same path `compile docs` takes — to match the committed artifacts.
-        var run = VerifyRunner.Run(sourceDir, cacheRoot: null, config: config);
-        var status = DocClaimStatusMap.Build(modules, run.Results);
+        // the same path `trulic compile` takes — to match the committed artifacts.
+        var run = VerifyRunner.RunFiles(system.Sources, cacheRoot: null, config: config, configDirectory: system.Directory);
+        var status = DocClaimStatusMap.Build(modules, run.Results, run.SkippedClaims);
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
-        // docs.json — emitted with omitTimestamp=true to match --deterministic.
+        // docs.json — emitted with omitTimestamp=true, as `trulic compile` writes it.
         var freshJson = NormalizeLineEndings(
             DocumentationJsonEmitter.Emit(modules, result, omitTimestamp: true, config: config, verificationStatus: status));
         var committedJsonPath = Path.Combine(generatedDir, "docs.json");
         var committedJson = NormalizeLineEndings(File.ReadAllText(committedJsonPath));
-        AssertEqualWithRegenHint(committedJson, freshJson, committedJsonPath, regenInputArg, regenOutputArg);
+        AssertEqualWithRegenHint(committedJson, freshJson, committedJsonPath);
 
         // Per-module Markdown.
         foreach (var module in modules)
@@ -153,7 +134,7 @@ public class DocumentationGenerationTests
             Assert.True(
                 File.Exists(committedMdPath),
                 $"Missing committed Markdown for module '{module.Name}': {committedMdPath}. " +
-                $"Regenerate with: dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid");
+                $"Regenerate with: {RegenerationCommand}");
 
             // Pass the full module set (as the CLI does) so injected error
             // variants originating in another module render identically to the
@@ -161,15 +142,15 @@ public class DocumentationGenerationTests
             var freshMd = NormalizeLineEndings(
                 DocumentationMarkdownEmitter.Emit(module, config, externTaint, out _, status, modules));
             var committedMd = NormalizeLineEndings(File.ReadAllText(committedMdPath));
-            AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath, regenInputArg, regenOutputArg);
+            AssertEqualWithRegenHint(committedMd, freshMd, committedMdPath);
         }
 
         // The two derived views. A view the emitter returns null for must not
         // be committed either.
         var requirements = DocumentationMarkdownEmitter.EmitRequirements(modules, config);
         var governance = DocumentationMarkdownEmitter.EmitTagGovernance(modules);
-        AssertDerivedViewIsFresh(requirements, Path.Combine(generatedDir, "REQUIREMENTS.md"), regenInputArg, regenOutputArg);
-        AssertDerivedViewIsFresh(governance, Path.Combine(generatedDir, "GOVERNANCE.md"), regenInputArg, regenOutputArg);
+        AssertDerivedViewIsFresh(requirements, Path.Combine(generatedDir, "REQUIREMENTS.md"));
+        AssertDerivedViewIsFresh(governance, Path.Combine(generatedDir, "GOVERNANCE.md"));
 
         // The index page (#787). Without this the committed README.md drifts
         // silently until the docs-drift CI job diffs the directories, which is
@@ -182,14 +163,15 @@ public class DocumentationGenerationTests
             moduleStatus: DocClaimStatusMap.BuildModuleRollup(modules, run.Results),
             config: config));
         var committedIndex = NormalizeLineEndings(File.ReadAllText(committedIndexPath));
-        AssertEqualWithRegenHint(committedIndex, freshIndex, committedIndexPath, regenInputArg, regenOutputArg);
+        AssertEqualWithRegenHint(committedIndex, freshIndex, committedIndexPath);
     }
+
+    private const string RegenerationCommand =
+        "dotnet run --project src/Trulic.Cli -- compile";
 
     private static void AssertDerivedViewIsFresh(
         string? fresh,
-        string committedPath,
-        string regenInputArg,
-        string regenOutputArg)
+        string committedPath)
     {
         if (fresh is null)
         {
@@ -203,17 +185,13 @@ public class DocumentationGenerationTests
         AssertEqualWithRegenHint(
             NormalizeLineEndings(File.ReadAllText(committedPath)),
             NormalizeLineEndings(fresh),
-            committedPath,
-            regenInputArg,
-            regenOutputArg);
+            committedPath);
     }
 
     private static void AssertEqualWithRegenHint(
         string committed,
         string fresh,
-        string committedPath,
-        string regenInputArg,
-        string regenOutputArg)
+        string committedPath)
     {
         if (committed == fresh) return;
 
@@ -221,7 +199,7 @@ public class DocumentationGenerationTests
             $"Generated documentation drift in {committedPath}: " +
             "the committed file no longer matches what the emitter produces from current source. " +
             "Regenerate with:\n\n" +
-            $"  dotnet run --project src/Trulic.Cli -- compile docs --input {regenInputArg} --output {regenOutputArg} --deterministic --include-mermaid\n\n" +
+            $"  {RegenerationCommand}\n\n" +
             "Then commit the diff. See docs/generated/README.md.");
     }
 

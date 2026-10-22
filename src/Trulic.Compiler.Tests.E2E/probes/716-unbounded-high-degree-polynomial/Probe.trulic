@@ -1,9 +1,9 @@
 module Probe.UnboundedHighDegreePolynomial
 
-/// A degree-40 monomial against a large constant. `compile check` accepts it;
+/// A degree-40 monomial against a large constant. Analysis accepts it;
 /// This query exposed that Z3 can miss both internal bounds. Current Z3 may
 /// refuse it for reachable arithmetic overflow before the difficult check.
-/// `ProbeCorpusTests` classifies with `compile check` plus Roslyn only, so the
+/// `ProbeCorpusTests` classifies with analysis plus Roslyn only, so the
 /// sweep records that the program is legal without discharging it.
 pure PowN(x: Integer): Boolean
   verify "a concrete case" {

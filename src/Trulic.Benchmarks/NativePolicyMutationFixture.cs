@@ -49,11 +49,11 @@ internal sealed class NativePolicyMutationFixture
         var (file, moduleName, sha256, target) = scope switch
         {
             "cli" => ("CliPolicy.trulic", "Trulic.Cli.CliPolicy",
-                "A5239A0C2F2AA83DFBBE8DFD0C73592333CBA53F1C130C4EC34547960A03D836", (string?)null),
+                "0E82D329D2ECC96B1D0341A83F370E1FE7BE2A481F3925AB2AA232F285E8A9F9", (string?)null),
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
                 "3AC193C4186B9D8DA26EB26832D6A76B308CC77B4879B7FEB12A80E9072E2766", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",
-                "4AE3C4B8EB6C3B4FF67FAFBD5849A6B6ABF3217AB3BA42706ED2ADDB8C2FC820", "Trulic.Verification.VerificationPolicy.WorstOf"),
+                "A76D244656E5C2C47EDA3604D2D471E44270FEF0A087CC42FCE744502B1315AD", "Trulic.Verification.VerificationPolicy.WorstOf"),
             _ => throw new InvalidOperationException("Unknown native mutation fixture."),
         };
         var path = Path.Combine(AppContext.BaseDirectory, "native-policy-corpus", file);

@@ -39,6 +39,9 @@ public sealed record VerifyRun(
     public IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> Modules { get; init; } =
         System.Array.Empty<Trulic.Compiler.Ast.ModuleDecl>();
 
+    /// <summary>The semantic analysis of <see cref="Modules"/>, or null when nothing parsed.</summary>
+    public AnalysisResult? Analysis { get; init; }
+
     /// <summary>Originating .trulic path per module, aligned with <see cref="Modules"/>.</summary>
     public IReadOnlyList<string> ModulePaths { get; init; } = System.Array.Empty<string>();
 
@@ -51,8 +54,16 @@ public sealed record VerifyRun(
         new Dictionary<string, IReadOnlyList<Trulic.Compiler.CodeGen.EmittedBranchSite>>();
 
     /// <summary>
+    /// The <c>proof</c> and <c>conjecture</c> claims the run did not discharge
+    /// because a verify row of the same function failed (Q48). The row failure
+    /// already fails the run; discharging the function's universal claims as
+    /// well would spend solver time on logic known to be wrong.
+    /// </summary>
+    public IReadOnlyList<SkippedClaim> SkippedClaims { get; init; } = System.Array.Empty<SkippedClaim>();
+
+    /// <summary>
     /// True when any compiler error or verification failure/unverified
-    /// state is present. Drives <c>compile verify</c>'s exit code.
+    /// state is present. Drives <c>trulic compile</c>'s exit code.
     /// </summary>
     public bool HasFailures =>
         Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error) ||
@@ -75,3 +86,21 @@ public sealed record VerifyRun(
         return (v, f, u, r);
     }
 }
+
+/// <summary>
+/// A <c>proof</c> or <c>conjecture</c> that a run did not discharge, because a
+/// verify row of <paramref name="TargetFunction"/> failed or did not run (Q48).
+/// </summary>
+/// <param name="EntryName">The entry name the claim's result row would carry.</param>
+/// <param name="TargetFunction">The module-qualified function, <c>Module.Function</c>.</param>
+/// <param name="Kind">The claim kind, <see cref="Trulic.Runtime.Verification.ClaimKind.Forall"/>.</param>
+/// <param name="SourceFile">The claim's source file.</param>
+/// <param name="Line">The claim block's line.</param>
+/// <param name="Column">The claim block's column.</param>
+public sealed record SkippedClaim(
+    string EntryName,
+    string TargetFunction,
+    Trulic.Runtime.Verification.ClaimKind Kind,
+    string SourceFile,
+    int Line,
+    int Column);
