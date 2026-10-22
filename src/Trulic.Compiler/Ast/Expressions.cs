@@ -25,7 +25,21 @@ public record IdentifierExpr(
 public record QualifiedIdentifierExpr(
     IReadOnlyList<string> Parts,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>The type arguments written on the head type of a variant of a
+    /// generic union, as in <c>Box&lt;Integer&gt;.Empty</c>; empty when none
+    /// are written.</summary>
+    public IReadOnlyList<TypeRef> HeadTypeArguments { get; init; } = [];
+
+    /// <summary>The name as written: the parts, with any head type
+    /// arguments after the type they apply to.</summary>
+    public string Spelling() => HeadTypeArguments.Count == 0
+        ? string.Join(".", Parts)
+        : string.Join(".", Parts.Take(Parts.Count - 1))
+          + "<" + string.Join(", ", HeadTypeArguments.Select(argument => argument.Format())) + ">."
+          + Parts[^1];
+}
 
 /// <summary>
 /// The verify subject keyword <c>it</c> (ADR-0012): denotes

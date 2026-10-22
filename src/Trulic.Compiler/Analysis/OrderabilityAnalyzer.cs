@@ -193,7 +193,7 @@ internal static class OrderabilityAnalyzer
         if (!ExpressionTypes.IsOrderingOperator(comparison.Operator)) return;
         if (Refusal(
                 comparison,
-                node => ExpressionTypes.ResolveBoundType(node, scope, types, null, analysis),
+                node => ExpressionTypes.Read(node, scope, types, null, analysis),
                 analysis) is { } refusal)
         {
             diagnostics.Add(refusal);
@@ -297,7 +297,7 @@ internal static class OrderabilityAnalyzer
             var comparison = (BinaryExpr)site.Node;
             if (Refusal(
                     comparison,
-                    node => ExpressionTypes.ResolveBoundType(
+                    node => ExpressionTypes.Read(
                         node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
                     analysis) is { } refusal)
             {

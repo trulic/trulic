@@ -105,7 +105,7 @@ internal static class IntrinsicOperations
         var named = IntrinsicCallSignatures.Named(member.MemberName);
         var collection = IntrinsicCallSignatures.CollectionOperation(member.MemberName);
         if (named.Count == 0 && collection is null) return null;
-        var receiver = ExpressionTypes.ResolveBoundType(
+        var receiver = ExpressionTypes.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         var signature = named.FirstOrDefault(candidate => candidate.Arity == arguments.Count);
         var resolvedReceiver = receiver is null || signature is null
@@ -117,7 +117,7 @@ internal static class IntrinsicOperations
         var slots = signature is null
             ? Array.Empty<BoundType?>()
             : IntrinsicCallSignatures.ArgumentSlots(signature, resolvedReceiver, analysis);
-        var argumentTypes = arguments.Select(argument => ExpressionTypes.ResolveBoundType(
+        var argumentTypes = arguments.Select(argument => ExpressionTypes.Read(
             argument, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)).ToList();
         var conversions = slots.Select((slot, i) =>
             slot is null || i >= argumentTypes.Count || argumentTypes[i] is not { } value ? null

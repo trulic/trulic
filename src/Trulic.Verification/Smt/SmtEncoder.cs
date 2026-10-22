@@ -154,7 +154,10 @@ internal sealed class SmtEncoder : IDisposable
         // (#364) rather than guessed from the field name.
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
-            analysis.MemberAliasChecks, new MatchVariantModel(analysis));
+            analysis.MemberAliasChecks, new MatchVariantModel(analysis))
+        {
+            TableBase = TableBaseOf(analysis),
+        };
     }
 
 
@@ -241,8 +244,17 @@ internal sealed class SmtEncoder : IDisposable
         _analysis = analysis;
         _exprEncoder = new SmtExprEncoder(
             _ctx, EncodeProofOnlyNode, memberType, new DeclaredEqualityModel(analysis),
-            memberChecks, new MatchVariantModel(analysis));
+            memberChecks, new MatchVariantModel(analysis))
+        {
+            TableBase = TableBaseOf(analysis),
+        };
     }
+
+    /// <summary>The typed table's built-in base for a node of the module the
+    /// analysis typed. A node is matched by reference only, so an inlined
+    /// callee from another module never reads this module's entries.</summary>
+    private static Func<AstNode, string?> TableBaseOf(ModuleAnalysis analysis) => node =>
+        Trulic.Compiler.Analysis.Binding.ExpressionTypes.BuiltInBaseName(analysis.Typed.RecordedTypeOf(node), analysis);
 
     /// <summary>The proof this encoder was built for, or a stated failure when
     /// it was built for the module-VC tier, which has none.</summary>
@@ -375,7 +387,7 @@ internal sealed class SmtEncoder : IDisposable
             // The width is the slot's obligation; the NAME is what the timeline
             // rules read (ADR-0029). `BindIntoSlot` owns the first and is the
             // only seeder of it, so the second is seeded beside the call.
-            _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(resolvedType.Name));
+            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(resolvedType));
             AddInputWidthBound(z3Const, bindWidth);
             AddRepresentableInputBound(z3Const, resolvedType);
             env.Bind(binding.Name, z3Const);
@@ -391,7 +403,7 @@ internal sealed class SmtEncoder : IDisposable
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
-            _exprEncoder.SeedBaseType(z3Const, _analysis.ResolveBaseTypeName(param.Type.Name));
+            _exprEncoder.SeedBaseType(z3Const, _analysis.BaseTypeName(param.Type));
             AddInputWidthBound(z3Const, paramWidth);
             AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
@@ -659,7 +671,7 @@ internal sealed class SmtEncoder : IDisposable
     // magnitude the type cannot hold.
     private void AddRepresentableInputBound(Expr z3Const, TypeRef typeRef)
     {
-        var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
+        var baseName = _analysis.BaseTypeName(typeRef);
         if (z3Const is IntExpr intConst && SmtTypeMapping.TemporalDomain(baseName) is { } domain)
         {
             _representableInputBounds.Add(_ctx.MkGe(intConst, (IntExpr)_ctx.MkInt(domain.Min)));
@@ -1022,7 +1034,7 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < paramCount; i++)
         {
-            var inputSlot = _analysis.ResolveBaseTypeName(Function.Params[i].Type.Name);
+            var inputSlot = _analysis.BaseTypeName(Function.Params[i].Type);
             var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
             // that width onto the bound argument (ADR-0009). Without this a literal
@@ -1102,7 +1114,7 @@ internal sealed class SmtEncoder : IDisposable
         var rhsStart = _exprEncoder.OverflowObligations.Count;
         var rhsValue = Encode(
             expectation.EqualityValue, env,
-            _analysis.ResolveBaseTypeName(Function.ReturnType.Name));
+            _analysis.BaseTypeName(Function.ReturnType));
         regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
         if (CompareCalleeRejections)
@@ -1288,7 +1300,7 @@ internal sealed class SmtEncoder : IDisposable
     private void RefuseSlotMismatch(
         Expr written, TypeRef slotType, string slotDescription, string what)
     {
-        var slotBase = _analysis.ResolveBaseTypeName(slotType.Name);
+        var slotBase = _analysis.BaseTypeName(slotType);
         var slotIsTimeline = SmtTypeMapping.IsTimelineName(slotBase);
         var writtenBase = _exprEncoder.BaseTypeOf(written);
 
@@ -1321,7 +1333,7 @@ internal sealed class SmtEncoder : IDisposable
         // means identity equality, not sameness of an opaque sort element.
         // The row's left side is the enclosing function's result, so its
         // declared type is known here and never has to be guessed from a sort.
-        var rowType = _analysis.ResolveBaseTypeName(Function.ReturnType.Name);
+        var rowType = _analysis.BaseTypeName(Function.ReturnType);
         // The row's left side is the function RESULT, so its declared type is
         // known here and is the right source. A term tag is not: ordinary
         // `Integer` arithmetic in the body leaves no tag, and reading one let
@@ -1364,7 +1376,7 @@ internal sealed class SmtEncoder : IDisposable
                 $"call to `{fn.Name}` is not encoded by the SMT expression encoder: it has no "
                 + "body to inline");
         }
-        return EncodeBlock(fn.Body, env, _analysis.ResolveBaseTypeName(fn.ReturnType.Name));
+        return EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType));
     }
 
     private Expr EncodeBlock(Block block, Environment env, string? resultBaseType = null)
@@ -1392,7 +1404,7 @@ internal sealed class SmtEncoder : IDisposable
                             let.Value,
                             localEnv,
                             let.TypeAnnotation is { } annotated
-                                ? _analysis.ResolveBaseTypeName(annotated.Name)
+                                ? _analysis.BaseTypeName(annotated)
                                 : null));
                     break;
                 case ReturnStatement ret:
@@ -1647,7 +1659,7 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
-            var argSlot = _analysis.ResolveBaseTypeName(callee.Params[i].Type.Name);
+            var argSlot = _analysis.BaseTypeName(callee.Params[i].Type);
             var argExpr = Encode(call.Arguments[i], env, argSlot);
             RefuseSlotMismatch(argExpr, callee.Params[i], $"argument {i + 1} to `{callee.Name}`");
             // The callee body computes with its parameter as the DECLARED type;
@@ -1767,7 +1779,7 @@ internal sealed class SmtEncoder : IDisposable
         // primitive base sort — otherwise it becomes an uninterpreted sort named
         // after the alias and any arithmetic on it refuses ("expected arithmetic
         // operand, got Foo").
-        var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
+        var baseName = _analysis.BaseTypeName(typeRef);
         return SmtTypeMapping.SortFor(_ctx, baseName);
     }
 
@@ -1788,7 +1800,7 @@ internal sealed class SmtEncoder : IDisposable
     /// </summary>
     private SmtExprEncoder.IntWidth BindIntoSlot(Expr written, TypeRef slotType, string slotName)
     {
-        var baseName = _analysis.ResolveBaseTypeName(slotType.Name);
+        var baseName = _analysis.BaseTypeName(slotType);
         if (!SlotObligation.CanCarry(written, baseName))
         {
             // States what the encoder knows — that it cannot record the

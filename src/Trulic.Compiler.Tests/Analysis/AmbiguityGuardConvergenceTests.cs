@@ -689,7 +689,7 @@ public class AmbiguityGuardConvergenceTests
         //   determined. It is a row.
         // * CAPABILITY names — a fixed built-in set, never user-declared, and
         //   never a union.
-        // * ExpressionTypes.ResolveMember / ResolveDeclaredType — the binder's
+        // * ExpressionTypes.ResolveMember / TypeNameOf — the binder's
         //   lookups, not this rule's. They carry ModuleAnalysis's own
         //   poison-on-conflict, and this rule consults them only for a local
         //   origin.

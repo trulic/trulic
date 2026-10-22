@@ -603,12 +603,28 @@ public sealed partial class Parser
             var speculated = Speculate(() =>
             {
                 var args = ParseGenericArgList();
-                if (!LooksLikeConstructorBlock(isMapConstructor))
+                if (!LooksLikeConstructorBlock(isMapConstructor) && !LooksLikeVariantAfterTypeArguments())
                     throw ParseFailureException.Instance;
                 return args;
             });
             if (speculated is not null)
                 typeArgs = speculated;
+        }
+
+        // A variant of a generic union with its type arguments written on the
+        // union: `Box<Integer>.Empty`, `Box<Integer>.Full(1)` (#1241, D2).
+        if (typeArgs.Count > 0 && LooksLikeVariantAfterTypeArguments())
+        {
+            Advance(); // .
+            parts.Add(Advance().Value);
+            var variantEnd = PrevEnd;
+            var variant = new QualifiedIdentifierExpr(parts, loc) { HeadTypeArguments = typeArgs, End = variantEnd };
+            if (Kind != TokenKind.LParen)
+                return variant;
+            Advance();
+            var variantArgs = ParseCommaSep(ParseCallArg, TokenKind.RParen);
+            Expect(TokenKind.RParen, "to close the argument list");
+            return Spanned(new CallExpr(variant, variantArgs, loc));
         }
 
         // The type reference ends here — at the last name part or the closing `>`
@@ -715,6 +731,10 @@ public sealed partial class Parser
 
         Expect(closing, closeContext);
     }
+
+    /// <summary>Whether a <c>.</c> and a name follow the closing <c>&gt;</c>
+    /// of type arguments: the variant of a generic union.</summary>
+    private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
 
     /// <summary>
     /// Lookahead deciding whether a <c>{</c> (possibly after newlines) opens a

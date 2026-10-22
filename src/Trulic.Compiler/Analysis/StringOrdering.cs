@@ -105,7 +105,7 @@ public static class StringOrdering
         if (hops == 0) return false;
         return ExpressionTypes.TypeNameOf(node, scope, analysis) is { } declared
             && analysis.IsAliasName(declared)
-            && analysis.ResolveBaseTypeName(declared, hops) == "String";
+            && analysis.BaseTypeName(declared, hops) == "String";
     }
 
     private static bool IsCandidate(AstNode node) =>

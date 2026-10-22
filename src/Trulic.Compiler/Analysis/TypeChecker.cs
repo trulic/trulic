@@ -222,8 +222,9 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// The type positions inside expression code: a <c>let</c> annotation and
-    /// a construction's type, judged by <see cref="CheckConstruction"/>.
+    /// The type positions inside expression code: a <c>let</c> annotation, the
+    /// type arguments written on a variant (<c>Box&lt;Integer&gt;.Empty</c>)
+    /// and a construction's type, judged by <see cref="CheckConstruction"/>.
     /// </summary>
     private void CheckExpressionTypeRefs(ModuleDecl module)
     {
@@ -251,6 +252,10 @@ public sealed partial class TypeChecker
             {
                 case LetStatement { TypeAnnotation: { } annotation }:
                     CheckTypeRef(annotation);
+                    break;
+                case QualifiedIdentifierExpr path:
+                    foreach (var argument in path.HeadTypeArguments)
+                        CheckTypeRef(argument);
                     break;
                 case ConstructExpr construct when !initMarkers.Contains(construct):
                     CheckConstruction(module, construct, inPattern);

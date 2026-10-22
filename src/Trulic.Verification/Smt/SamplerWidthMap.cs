@@ -49,7 +49,7 @@ internal sealed class SamplerWidthMap
         // evaluated here.
         var bindingEnv = new Dictionary<string, SmtExprEncoder.IntWidth>(System.StringComparer.Ordinal);
         foreach (var b in bindings)
-            bindingEnv[b.Name] = SmtExprEncoder.WidthForBaseType(analysis.ResolveBaseTypeName(b.TypeName));
+            bindingEnv[b.Name] = SmtExprEncoder.WidthForBaseType(analysis.BaseTypeName(b.TypeName));
 
         if (claim.Where is not null)
             map.Compute(claim.Where, bindingEnv, SmtExprEncoder.IntWidth.Unset);
@@ -82,7 +82,7 @@ internal sealed class SamplerWidthMap
         {
             var env = new Dictionary<string, SmtExprEncoder.IntWidth>(System.StringComparer.Ordinal);
             foreach (var p in fn.Params)
-                env[p.Name] = SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(p.Type.Name));
+                env[p.Name] = SmtExprEncoder.WidthForBaseType(_analysis.BaseTypeName(p.Type));
             var resultWidth = DeclaredWidth(fn.ReturnType);
             foreach (var check in fn.Checks)
                 Compute(check.Condition, env, resultWidth);
@@ -177,13 +177,13 @@ internal sealed class SamplerWidthMap
         // independent of this call site), then report its declared return width.
         ComputeFunctionBody(callee);
         return callee.ReturnType is { } rt
-            ? SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(rt.Name))
+            ? SmtExprEncoder.WidthForBaseType(_analysis.BaseTypeName(rt))
             : SmtExprEncoder.IntWidth.Unset;
     }
 
     private SmtExprEncoder.IntWidth DeclaredWidth(TypeRef? type) => type is null
         ? SmtExprEncoder.IntWidth.Unset
-        : SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(type.Name));
+        : SmtExprEncoder.WidthForBaseType(_analysis.BaseTypeName(type));
 
     private SmtExprEncoder.IntWidth ComputeBlock(
         Block block,

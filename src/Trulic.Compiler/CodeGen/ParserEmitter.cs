@@ -100,7 +100,7 @@ public static class ParserEmitter
                 ? Render(bound, substituteTypeParameter)
                 : CommonEmitter.ResolveType(type, context: null, substituteTypeParameter);
 
-        private string Render(BoundType type, Func<string, string?>? substituteTypeParameter) => CommonEmitter.ResolveBoundType(
+        private string Render(BoundType type, Func<string, string?>? substituteTypeParameter) => CommonEmitter.SpellBoundType(
             type,
             moduleName => _namespaces.TryGetValue(moduleName, out var resolved)
                 ? resolved

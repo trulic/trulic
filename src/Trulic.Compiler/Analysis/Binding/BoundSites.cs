@@ -533,7 +533,7 @@ internal static class BoundSites
                         var columns = Math.Min(row.Patterns.Count, t.InputVars.Count);
                         for (var j = 0; j < columns; j++)
                         {
-                            var columnOwner = ExpressionTypes.ResolveDeclaredType(
+                            var columnOwner = ExpressionTypes.TypeNameOf(
                                 t.InputVars[j], scope, analysis);
                             var columnType = colVars[j] is { } columnVar && types.TryGetValue(columnVar, out var declaredColumn)
                                 ? declaredColumn
@@ -685,7 +685,7 @@ internal static class BoundSites
                 // bypasses the bare-name poison. Null for a non-identifier
                 // subject (the honest-refuse residual).
                 var subjectOwner = RejectionSites.HandlingOf(m) is null
-                    ? ExpressionTypes.ResolveDeclaredType(m.Subject, scope, analysis)
+                    ? ExpressionTypes.TypeNameOf(m.Subject, scope, analysis)
                     : null;
                 // The subject's declared TypeRef, where the subject is a bare
                 // identifier the root typed: what a `Some(x)` payload is read
@@ -694,7 +694,7 @@ internal static class BoundSites
                 // by the binder, so `Some(e)` over it types `e` as well.
                 var subjectType = subjectVar is not null
                     ? types.TryGetValue(subjectVar, out var declaredSubject) ? declaredSubject : null
-                    : ExpressionTypes.ResolveBoundType(m.Subject, scope, types, null, analysis, binders)?.Type;
+                    : ExpressionTypes.Read(m.Subject, scope, types, null, analysis, binders)?.Type;
                 var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                 foreach (var arm in m.Arms)
                 {

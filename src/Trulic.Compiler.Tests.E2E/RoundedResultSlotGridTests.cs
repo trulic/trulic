@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// (<see cref="ScalarSlotFit.GovernedNames"/>): at a return, a call argument,
 /// a <c>let</c> that is returned, a <c>let</c> that is rounded again, and a
 /// call argument in a function that returns another type. The binder types
-/// both terms as the host does (<c>ExpressionTypes.HostArithmeticType</c>).
+/// both terms as the host does, in the typed table (<c>TypedModule.TypeOf</c>).
 /// <para>
 /// The oracle is the host, read independently of the rules: each program is
 /// emitted and compiled whatever analysis says. Analysis refuses exactly
@@ -29,7 +29,7 @@ public class RoundedResultSlotGridTests
     /// division rules tell apart, alone, inside a sum and among the results
     /// of a branch, a <c>match</c> arm's own binder among them. It is
     /// hand-kept, read off <c>Rounding.ResultIsWhole</c> and
-    /// <c>ExpressionTypes.HostArithmeticType</c>, and nothing enumerates it: a
+    /// the typed table (<c>TypedModule.TypeOf</c>), and nothing enumerates it: a
     /// value form those rules type differently and that is missing here is
     /// never compiled against the host. <c>Plain</c> is a value of the same
     /// shape with no rounding and no <c>/</c>, of the type the host gives the

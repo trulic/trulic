@@ -1,2 +1,5 @@
 // A check-verdict flip from the baseline, one per line: "+" (a new diagnostic) or "-" (a gone one),
 // the program, a tab, the verdict line, then " # " and the reason.
+- probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2157 33:5 # the let over the rejecting call is read from the table (Integer), so the arm rule for a bare name over a subject with no variants answers; the hole stays quiet beside it
++ probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2100 33:5 # the same: TRULIC2100 names the cause the hole stood for
+- probe:763-a-subject-typed-by-an-imported-field	Error TRULIC2076 29:11 # the let over `h.S` is the library's `Sig`, read in its declaring module (#763, #856), so `Ready`'s `Amount` is a Decimal and `4 / 1` fills it; the emitter reads the same table and the host compiles

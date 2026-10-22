@@ -1110,16 +1110,17 @@ public class DeclaredTypeSlotE2ETests
         Assert.Equal((line, column), (refusals[0].Location.Line, refusals[0].Location.Column));
     }
 
-    /// <summary>A result of an untyped operand is judged as the value it is
-    /// inside its containers, so a <c>Some(Some(b))</c> result meets a
-    /// <c>Some(a)</c> result one <c>Some</c> deeper.</summary>
+    /// <summary>A branch beside a <c>Some</c> of a branch is typed as a
+    /// whole (#1241: <c>None</c> takes the other result's type), so the
+    /// <c>Some(Some(b))</c> side meets the <c>Some(a)</c> side one
+    /// <c>Some</c> deeper and the equality is refused where it stands.</summary>
     [Fact]
     public void AResultOfAnUntypedOperandIsJudgedInsideItsContainers() =>
         AssertRefused($"{NoSlot}  return if ((if (p) {{ Some(Some(b)) }} else {{ None }}) == Some(if (q) {{ Some(a) }} else {{ None }})) {{ 0 }} else {{ 0 }};\n}}\n",
             DiagnosticCodes.DeclaredTypeMismatch,
             "`Option<Option<B>> == Option<Option<A>>` is not an equality this language defines: `B` and `A` are different declarations, "
             + "and a declared type converts to no other. Compare two values of one type.",
-            (33, 72));
+            (33, 15));
 
     /// <summary>An item added to a list that types is the list's element,
     /// so each result of a branching item is judged there (<c>TRULIC2132</c>)

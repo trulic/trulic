@@ -180,7 +180,7 @@ internal static class OperandTypeGrid
 
     /// <summary>
     /// How the value REACHES the position. The axis is closed against
-    /// <c>ExpressionTypes.ResolveDeclaredType</c> — the one owner of "what type
+    /// <c>ExpressionTypes.TypeNameOf</c> — the one owner of "what type
     /// is this expression" — by
     /// <c>OperandTypeGridTests.EveryExpressionKindTheTypeOwnerResolves_IsCoveredByAFeed</c>,
     /// which reads the node kinds it dispatches on out of its IL.
@@ -414,7 +414,7 @@ internal static class OperandTypeGrid
             "call" => (Source(left), "", "Source()", []),
 
             // A qualified call resolves through a different branch of
-            // `ExpressionTypes.ResolveDeclaredType` than a bare one — the
+            // `ExpressionTypes.TypeNameOf` than a bare one — the
             // callee's return type is read from the IMPORT index (#603).
             "qualified-call" => (
                 $"import {LibModule} as Lib\n\n",

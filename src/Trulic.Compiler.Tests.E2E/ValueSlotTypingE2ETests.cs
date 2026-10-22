@@ -1170,6 +1170,7 @@ public partial class ValueSlotTypingE2ETests
     [InlineData("List<Int32>", "List<Integer>", "return xs;", 5, 10)]
     [InlineData("List<Integer>", "List<Int32>", "let ones = xs.map(x => 1);\n  return ones;", 6, 10)]
     [InlineData("List<Integer>", "List<Int32>", "return xs.map(x => 1).reverse();", 5, 10)]
+    [InlineData("List<Integer>", "List<Decimal>", "return xs.map(x => 1).reverse();", 5, 10)]
     public void ADeclaredListAtAListSlotOfAnotherElement_IsRefused(
         string parameter, string result, string body, int line, int column)
     {
@@ -1786,6 +1787,17 @@ public partial class ValueSlotTypingE2ETests
     [InlineData("Option<List<Byte>>", "Some(xs.fold([], acc => x => if (x > 0) { acc.add(300) } else { acc }))", 60,
         "`300` cannot fill the `Byte` slot required here: a `Byte` holds 0 to 255. "
         + "Write a value in that range, or widen the slot to an `Int32`, which holds it.")]
+    [InlineData("List<Integer>", "xs.fold([], acc => x => acc.add(1.5))", 42,
+        "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
+        + "Narrowing is never implicit here — declare the value as an `Integer` (a `let` takes an annotation), "
+        + "or widen the slot.")]
+    [InlineData("Option<List<Integer>>", "Some(xs.fold([], acc => x => acc.add(1.5)))", 47,
+        "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. "
+        + "Narrowing is never implicit here — declare the value as an `Integer` (a `let` takes an annotation), "
+        + "or widen the slot.")]
+    [InlineData("List<Integer>", "xs.fold([], acc => x => acc.add(1).add(9223372036854775807 + 1))", 49,
+        "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Integer` slot required here: an `Integer` holds -9223372036854775808 to 9223372036854775807. "
+        + "Write a value in that range, or widen the slot to a `Decimal`, which holds it.")]
     public void AnItemAFoldStepAddsTheElementRefuses_IsRefused(string result, string body, int column, string message) =>
         AssertRefused($$"""
             module Test.FoldStepItem

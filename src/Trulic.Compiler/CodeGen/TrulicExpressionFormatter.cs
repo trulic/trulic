@@ -20,7 +20,7 @@ internal static class TrulicExpressionFormatter
         LiteralExpr lit => FormatLiteral(lit),
         IdentifierExpr id => id.Name,
         ItExpr => "it",
-        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        QualifiedIdentifierExpr qid => qid.Spelling(),
         BinaryExpr bin => FormatBinary(bin),
         UnaryExpr un => FormatUnary(un),
         RoundedExpr rounded => FormatRounded(rounded),

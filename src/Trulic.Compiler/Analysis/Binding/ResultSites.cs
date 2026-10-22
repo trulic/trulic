@@ -53,7 +53,7 @@ internal static class ResultSites
         {
             results.Add(new ResultSite(
                 site.Node,
-                ExpressionTypes.ResolveBoundType(
+                ExpressionTypes.Read(
                     site.Node is ExprStatement { Expression: var inner } ? inner : site.Node,
                     site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
                 slots[site.Node],
@@ -116,9 +116,9 @@ internal static class ResultSites
         foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, paths.ContainsKey))
         {
             var node = site.Node is ExprStatement { Expression: var inner } ? inner : site.Node;
-            var type = ExpressionTypes.ResolveBoundType(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+            var type = ExpressionTypes.Read(node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (type is null && typeSomeByPayload && node is SomeExpr { Value: var payload }
-                && ExpressionTypes.ResolveBoundType(payload, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } held)
+                && ExpressionTypes.Read(payload, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } held)
             {
                 type = analysis.BuiltInType("Option", [held], held.Type.Location);
             }

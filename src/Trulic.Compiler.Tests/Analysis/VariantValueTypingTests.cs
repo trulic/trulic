@@ -7,7 +7,7 @@ using Xunit;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The binder's variant-VALUE typing (<c>ExpressionTypes.ResolveDeclaredType</c>
+/// The binder's variant-VALUE typing (<c>ExpressionTypes.TypeNameOf</c>
 /// over <c>Union.Variant</c> and <c>Union.Variant(…)</c>): a two-segment head
 /// that positively names a visible union/error whose next segment is one of
 /// its variants denotes a value of that union — this is what lets an
@@ -47,7 +47,7 @@ public class VariantValueTypingTests
     {
         var module = TrulicParser.Parse(Source);
         var analysis = ModuleAnalysis.Build(module);
-        return ExpressionTypes.ResolveDeclaredType(
+        return ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression(expression), scope ?? EmptyScope, analysis);
     }
 
@@ -115,7 +115,7 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(module);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("LineItem.Standard"), EmptyScope, analysis));
     }
 
@@ -132,7 +132,7 @@ public class VariantValueTypingTests
             type Status: Integer
             """);
         var analysis = ModuleAnalysis.Build(module);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Status.Idle"), EmptyScope, analysis));
     }
 
@@ -151,7 +151,7 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(module);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Channel.RowFailure"), EmptyScope, analysis));
     }
 
@@ -183,7 +183,7 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, a, b]);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Channel.RowFailure"), EmptyScope, analysis));
     }
 
@@ -223,7 +223,7 @@ public class VariantValueTypingTests
         var consumer = TrulicParser.Parse(consumerSource);
         var lib = TrulicParser.Parse(LibSource);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
-        return ExpressionTypes.ResolveDeclaredType(
+        return ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression(expression), scope ?? EmptyScope, analysis);
     }
 
@@ -296,11 +296,11 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
-        Assert.Equal("Small", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Small", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Big.StatusOf(1)"), EmptyScope, analysis));
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Test.Big.StatusOf(1)"), EmptyScope, analysis));
     }
 
@@ -338,7 +338,7 @@ public class VariantValueTypingTests
             """;
         var consumerA = TrulicParser.Parse(shadowedBuiltIn);
         var libA = TrulicParser.Parse(builtInLib);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("IsReady(1)"),
             EmptyScope,
             ModuleAnalysis.Build(consumerA, [consumerA, libA])));
@@ -368,7 +368,7 @@ public class VariantValueTypingTests
             """;
         var consumerB = TrulicParser.Parse(ownStatus);
         var libB = TrulicParser.Parse(statusLib);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("StatusOf(1)"),
             EmptyScope,
             ModuleAnalysis.Build(consumerB, [consumerB, libB])));
@@ -400,9 +400,9 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
-        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
-        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Lib.StatusOf(1)"), EmptyScope, analysis));
     }
 
@@ -441,9 +441,9 @@ public class VariantValueTypingTests
             }
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
-        Assert.Equal("Big", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Big", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Big.StatusOf(1)"), EmptyScope, analysis));
     }
 
@@ -493,9 +493,9 @@ public class VariantValueTypingTests
         var analysis = ModuleAnalysis.Build(consumer, [consumer, rej]);
         // Poisoned, not skipped: were the rejecting import merely skipped, the
         // local non-rejecting sibling would type the bare spelling as Small.
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Rej.StatusOf(1)"), EmptyScope, analysis));
     }
 
@@ -541,15 +541,15 @@ public class VariantValueTypingTests
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
         // Direct emitter: bare and qualified spellings type.
-        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Send(1)"), EmptyScope, analysis));
-        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Emit.Send(1)"), EmptyScope, analysis));
         // Transitive emitter: same class, same answer.
-        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Relay(1)"), EmptyScope, analysis));
         // The non-emitting sibling, for the same answer.
-        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+        Assert.Equal("Status", ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Quiet(1)"), EmptyScope, analysis));
         // The emits index itself, which the call-site lowering's refusal
         // rule reads (TRULIC2139): the emitters answer true, the sibling false.
@@ -578,9 +578,9 @@ public class VariantValueTypingTests
             public extern Read(n: Integer): String
             """);
         var analysis = ModuleAnalysis.Build(consumer, [consumer, enc]);
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Read(1)"), EmptyScope, analysis));
-        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+        Assert.Null(ExpressionTypes.TypeNameOf(
             TrulicParser.ParseExpression("Enc.Read(1)"), EmptyScope, analysis));
     }
 

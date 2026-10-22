@@ -158,7 +158,7 @@ public sealed class ContractValidator
     {
         var emptyNames = new Dictionary<string, string>(StringComparer.Ordinal);
         var emptyTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        var actual = Binding.ExpressionTypes.ResolveBoundType(
+        var actual = Binding.ExpressionTypes.Read(
             value, emptyNames, emptyTypes, boundTypes: null, analysis);
         var required = analysis.BindType(alias.BaseType);
         if (actual is null || required is null || analysis.ValueFitsSlot(actual, required))

@@ -1599,7 +1599,7 @@ public sealed partial class TypeChecker
         return domain;
     }
 
-    /// <summary>Mirrors <c>ModuleAnalysis.ResolveBaseTypeName</c>'s cap so a
+    /// <summary>Mirrors <c>ModuleAnalysis.BaseTypeName</c>'s cap so a
     /// cyclic alias chain terminates.</summary>
     private const int AliasChainDepthCap = 32;
 

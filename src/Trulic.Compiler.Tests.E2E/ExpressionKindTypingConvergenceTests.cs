@@ -607,6 +607,9 @@ public class ExpressionKindTypingConvergenceTests
             ["ConstructExpr.Type"] = "declined: the type is written by the CONSUMER, in the "
                 + "expression itself, so it resolves in the consumer's own scope by construction — "
                 + "there is no foreign module for provenance to come from",
+            ["QualifiedIdentifierExpr.HeadTypeArguments"] = "declined: the type arguments of "
+                + "`Box<Integer>.Empty` are written by the consumer in the expression, exactly as "
+                + "ConstructExpr.Type, so they resolve in the consumer's own scope",
             ["LetStatement.TypeAnnotation"] = "declined: written by the consumer, exactly as "
                 + "ConstructExpr.Type — an annotation the author could not spell cannot be there",
             ["ParamDecl.Type"] = "declined: this pass rewrites only its OWN module's declarations, so "

@@ -3799,6 +3799,14 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
 - **Callbacks and payloads.** A lambda passed to a collection operation, a
   variant payload and an intrinsic's argument are checked against the slot
   the callee declares.
+- **Variants of a generic union** take their type arguments from the slot
+  they fill (a return, a parameter, either side of a verify row), or else
+  from their payload [1]. In a function that returns `Box<Integer>`,
+  `Box.Full(1)` and `Box.Empty` are `Box<Integer>`, and `let b = Box.Full(n)`
+  with `n: Integer` is one too. Where nothing pins them, write them on the
+  union, as `Box<Integer>.Empty` or `Box<Integer>.Full(2)`. A variant that
+  nothing pins is `TRULIC2157` at the variant, naming the parameter and the
+  spelling to write.
 
 ### 3.15.1 The conversion lattice
 

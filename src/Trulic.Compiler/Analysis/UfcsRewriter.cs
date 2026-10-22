@@ -2160,7 +2160,7 @@ internal static class UfcsRewriter
         foreach (var pair in scope)
             if (_moduleAnalysis.BindType(pair.Value) is { } bound)
                 boundTypes[pair.Key] = bound;
-        var resolvedType = ExpressionTypes.ResolveBoundType(
+        var resolvedType = ExpressionTypes.Read(
             expr, namedScope, scope, boundTypes, _moduleAnalysis);
         return new OwnedTypeResolution(resolvedType is not null, resolvedType);
     }

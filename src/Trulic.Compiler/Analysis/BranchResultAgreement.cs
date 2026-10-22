@@ -189,8 +189,10 @@ internal static class BranchResultAgreement
         var candidates = new List<BoundType>();
         if (ExpressionTypes.CommonType(typed, analysis) is { } common)
             candidates.Add(common);
-        candidates.AddRange(typed);
+        // An alias and its base join at the base (§3.7.5), so the bases are
+        // tried before the results' own types.
         candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
+        candidates.AddRange(typed);
         foreach (var candidate in candidates)
         {
             if (typed.All(type => Fills(type, candidate, analysis))
@@ -407,7 +409,7 @@ internal static class BranchResultAgreement
         foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, _ => true))
             sites[Unwrap(site.Node)] = site;
         return node => sites.TryGetValue(Unwrap(node), out var site)
-            ? ExpressionTypes.ResolveBoundType(Unwrap(node), site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            ? ExpressionTypes.Read(Unwrap(node), site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
             : null;
     }
 

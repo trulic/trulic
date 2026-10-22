@@ -364,7 +364,7 @@ public sealed class ConjectureSampler
             // sibling module (`type Rate: Decimal` in another module), collapses
             // to its primitive base — otherwise it is spuriously refused as a
             // type "for which no generator exists yet".
-            var baseName = analysis.ResolveBaseTypeName(typeRef.Name);
+            var baseName = analysis.BaseTypeName(typeRef);
             if (baseName == "String")
             {
                 return new Result(Outcome.Refused,
@@ -1156,7 +1156,7 @@ public sealed class ConjectureSampler
 
         var location = function.Location;
         var bindings = function.Params
-            .Select(p => (p.Name, analysis.ResolveBaseTypeName(p.Type.Name), analysis.CollectInheritedChecks(p.Type.Name)))
+            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.CollectInheritedChecks(p.Type.Name)))
             .ToList();
         var scope = new ForallBlock(
             "row",

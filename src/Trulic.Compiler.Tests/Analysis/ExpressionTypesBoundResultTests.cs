@@ -37,7 +37,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(returned.Value, scope, types, boundTypes, analysis);
         }
     }
 
@@ -123,7 +123,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(returned.Value, scope, types, boundTypes, analysis);
         }
 
         static void AssertBuiltInBoolean(BoundType? type)
@@ -180,7 +180,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(returned.Value, scope, types, boundTypes, analysis);
         }
     }
 
@@ -208,7 +208,7 @@ public sealed class ExpressionTypesBoundResultTests
         var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
         var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
 
-        Assert.Null(ExpressionTypes.ResolveBoundType(
+        Assert.Null(ExpressionTypes.Synthesize(
             returned.Value, scope, types, boundTypes, analysis));
     }
 
@@ -278,7 +278,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(returned.Value, scope, types, boundTypes, analysis);
         }
     }
 
@@ -326,7 +326,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(returned.Value, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(returned.Value, scope, types, boundTypes, analysis);
         }
 
         static void AssertBuiltInString(BoundType? type)
@@ -393,7 +393,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(conditional, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(conditional, scope, types, boundTypes, analysis);
         }
     }
 
@@ -437,7 +437,7 @@ public sealed class ExpressionTypesBoundResultTests
             var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
             var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
             var boundTypes = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-            return ExpressionTypes.ResolveBoundType(call, scope, types, boundTypes, analysis);
+            return ExpressionTypes.Synthesize(call, scope, types, boundTypes, analysis);
         }
 
         static void AssertBuiltInBoolean(BoundType? type)
@@ -515,9 +515,9 @@ public sealed class ExpressionTypesBoundResultTests
         var types = function.Params.ToDictionary(parameter => parameter.Name, parameter => parameter.Type);
         var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
 
-        var bound = ExpressionTypes.ResolveBoundType(returned.Value, scope, types, null, analysis);
+        var bound = ExpressionTypes.Synthesize(returned.Value, scope, types, null, analysis);
         Assert.Equal(new BoundTypeIdentity.Declared("Lib", "Fig"), bound?.Identity);
-        Assert.Null(ExpressionTypes.ResolveBoundType(
+        Assert.Null(ExpressionTypes.Synthesize(
             returned.Value, scope, types, null, analysis, new HashSet<string>(StringComparer.Ordinal) { "L" }));
     }
 }
