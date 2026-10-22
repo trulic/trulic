@@ -1110,6 +1110,85 @@ public sealed class ConjectureSampler
     private static string FormatAssignment(Dictionary<string, object> a) =>
         string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
+    /// <summary>A shape or entity value: its type and its fields by name.</summary>
+    internal sealed record RecordValue(string TypeName, IReadOnlyDictionary<string, object> Fields);
+
+    /// <summary>What one call of a function did: returned a value, was
+    /// rejected by a <c>check</c> clause, its own or a callee's, or could not
+    /// be evaluated.</summary>
+    internal abstract record CallOutcome
+    {
+        private CallOutcome() { }
+
+        public sealed record Returned(object Value) : CallOutcome;
+
+        /// <summary><paramref name="Owner"/> is the function whose
+        /// <paramref name="Check"/> rejected, and <paramref name="Arguments"/>
+        /// its parameters' values there, which the payload reads. A callee's
+        /// rejection propagates unchanged, because the interpreter declines a
+        /// <c>match</c> that handles one.</summary>
+        public sealed record Rejected(
+            FunctionDecl Owner, CheckClause Check, IReadOnlyDictionary<string, object> Arguments) : CallOutcome;
+
+        public sealed record Unknown(string Why) : CallOutcome;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="function"/> once on <paramref name="arguments"/>
+    /// with the interpreter the sampler uses, checks first. The mutation
+    /// equivalence prover reads the original's answer at the input Z3 found,
+    /// so the row it suggests states what the function does there (#922).
+    /// <paramref name="function"/> comes from the UFCS-lowered tree, whose
+    /// matches carry their handling forms. <paramref name="callable"/> answers
+    /// the calls the body makes, imports included; it defaults to the
+    /// module's own functions.
+    /// </summary>
+    internal static CallOutcome EvaluateCall(
+        FunctionDecl function,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, object> arguments,
+        IReadOnlyDictionary<string, FunctionDecl>? callable = null)
+    {
+        ArgumentNullException.ThrowIfNull(function);
+        ArgumentNullException.ThrowIfNull(analysis);
+        ArgumentNullException.ThrowIfNull(arguments);
+        if (function.Body is null) return new CallOutcome.Unknown("the function has no body");
+
+        var location = function.Location;
+        var bindings = function.Params
+            .Select(p => (p.Name, analysis.ResolveBaseTypeName(p.Type.Name), analysis.CollectInheritedChecks(p.Type.Name)))
+            .ToList();
+        var scope = new ForallBlock(
+            "row",
+            function.Params.Select(p => new ForallBinding(p.Name, p.Type, location)).ToList(),
+            null,
+            Array.Empty<VerifyAssertion>(),
+            Array.Empty<string>(),
+            location);
+        try
+        {
+            callable ??= analysis.FunctionsByName;
+            var widthMap = SamplerWidthMap.Build(function, scope, bindings, callable, analysis);
+            var interpreter = new Interpreter(function, callable, widthMap, handlingForms: null);
+            var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
+            foreach (var check in function.Checks)
+            {
+                if (interpreter.Eval(check.Condition, env) is not bool passed)
+                    return new CallOutcome.Unknown($"a check on `{function.Name}` did not evaluate to a boolean");
+                if (!passed) return new CallOutcome.Rejected(function, check, env);
+            }
+            return new CallOutcome.Returned(interpreter.EvalBlock(function.Body, env));
+        }
+        catch (SampleRejectedException rejected)
+        {
+            return new CallOutcome.Rejected(rejected.Owner, rejected.Check, rejected.Arguments);
+        }
+        catch (Exception e) when (e is InterpreterUnknownException or DefectException)
+        {
+            return new CallOutcome.Unknown(e.Message);
+        }
+    }
+
     /// <summary>
     /// Tiny tree-walking interpreter — covers the same expression surface as
     /// the SMT encoder, but produces concrete CLR values instead of Z3
@@ -1170,8 +1249,28 @@ public sealed class ConjectureSampler
                     return EvalMatch(match, env);
                 case ReturnStatement ret:
                     return Eval(ret.Value, env);
+                case MemberAccessExpr member when ReadField(member, env) is { } field:
+                    return field;
                 default:
                     throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
+            }
+        }
+
+        /// <summary>A field of a record value, which only a mutation witness
+        /// binds (#922); null for anything else, which stays outside this
+        /// interpreter's surface.</summary>
+        private object? ReadField(MemberAccessExpr member, Dictionary<string, object> env)
+        {
+            try
+            {
+                return Eval(member.Object, env) is RecordValue record
+                    && record.Fields.TryGetValue(member.MemberName, out var field)
+                    ? field
+                    : null;
+            }
+            catch (InterpreterUnknownException)
+            {
+                return null;
             }
         }
 
@@ -1541,7 +1640,7 @@ public sealed class ConjectureSampler
                     throw new InterpreterUnknownException(
                         $"check precondition on `{fn.Name}` did not evaluate to a boolean");
                 }
-                if (!vb) throw new SampleRejectedException();
+                if (!vb) throw new SampleRejectedException(fn, check, callEnv);
             }
         }
 
@@ -1650,9 +1749,27 @@ internal sealed class DefectException : Exception
 /// <summary>
 /// Control-flow signal for the sampler: a `check … rejects`
 /// precondition rejected the sampled input, so the function never returns for
-/// it and the sample is skipped rather than evaluated (#499).
+/// it and the sample is skipped rather than evaluated (#499). It names the
+/// check, so that <see cref="ConjectureSampler.EvaluateCall"/> can report a
+/// callee's rejection as the call's own.
 /// </summary>
 internal sealed class SampleRejectedException : Exception
 {
-    public SampleRejectedException() : base("sample rejected by check precondition") { }
+    public SampleRejectedException(
+        FunctionDecl owner, CheckClause check, IReadOnlyDictionary<string, object> arguments)
+        : base("sample rejected by check precondition")
+    {
+        Owner = owner;
+        Check = check;
+        Arguments = arguments;
+    }
+
+    /// <summary>The function whose check rejected.</summary>
+    public FunctionDecl Owner { get; }
+
+    /// <summary>The check that rejected.</summary>
+    public CheckClause Check { get; }
+
+    /// <summary>The owner's parameter values at the rejection.</summary>
+    public IReadOnlyDictionary<string, object> Arguments { get; }
 }

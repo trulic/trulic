@@ -76,7 +76,7 @@ public static class EntityEmitter
         {
             foreach (var example in decl.Examples)
             {
-                ShapeEmitter.EmitExample(sb, name, example, decl.Fields);
+                ShapeEmitter.EmitExample(sb, name, example, decl.Fields, docCrefs);
             }
         }
 
@@ -88,7 +88,7 @@ public static class EntityEmitter
         }
 
         sb.AppendLine("}");
-        ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context);
+        ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
         return sb.ToString();
     }
 

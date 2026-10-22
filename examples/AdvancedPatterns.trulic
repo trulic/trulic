@@ -103,6 +103,10 @@ pure DiscountTier(amount: Money): String
 
 type UserId: String
   check value.length > 0 rejects InvalidUserId("User ID cannot be empty")
+  verify "not empty" {
+    ("") rejects InvalidUserId
+    ("u") == "u"
+  }
 
 contextual CreateAuditStamp(userId: UserId): String
   using [Moment, CauseId]

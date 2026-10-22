@@ -228,7 +228,9 @@ public sealed record Order(
         return true;
     }
 
-    /// <summary>Example: Draft</summary>
+    /// <summary>
+    /// Example: Draft
+    /// </summary>
     public static readonly Order Draft = new(
         Id: new global::System.Guid("11111111-1111-1111-1111-111111111111"),
         Status: OrderStatus.Draft,

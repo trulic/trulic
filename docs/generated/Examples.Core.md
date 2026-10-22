@@ -304,6 +304,7 @@ carries the author's chosen error.
 
 - **Decorated division with HalfUp** _[verified]_
   - `(10.00, 3)` == 3.33
+  - `(0.05, 2)` == 0.03
   - `(10.00, 0)` rejects MathError.DivideByZero
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
@@ -313,6 +314,7 @@ carries the author's chosen error.
 - **Shipping Fee Grid** _[verified]_
   - `("90210", 20.00)` == 15.00
   - `("10001", 120.00)` == 0.00
+  - `("10001", 100.00)` == 0.00
   - `("10001", 30.00)` == 8.00
   - `("30301", 30.00)` == 10.00
 

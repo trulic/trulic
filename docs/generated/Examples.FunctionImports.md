@@ -13,6 +13,12 @@
 
 Restricts a raw integer to a valid range using UFCS syntax.
 
+**Rejects:** `ClampError`
+
+**Preconditions:**
+
+- `lo <= hi` rejects `ClampError.BoundsCrossed`
+
 **Verified behaviors:**
 
 - **below range is clamped up** _[verified]_
@@ -21,13 +27,25 @@ Restricts a raw integer to a valid range using UFCS syntax.
   - `(200, 0, 100)` == 100
 - **value in range is unchanged** _[verified]_
   - `(50, 0, 100)` == 50
+- **equal bounds give that bound** _[verified]_
+  - `(0, 0, 0)` == 0
+- **crossed bounds are rejected** _[verified]_
+  - `(1, 1, 0)` rejects ClampError.BoundsCrossed
 
 ### `pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer`
 
 Same semantics using the qualified call form (module alias prefix).
 
+**Rejects:** `ClampError`
+
+**Preconditions:**
+
+- `lo <= hi` rejects `ClampError.BoundsCrossed`
+
 **Verified behaviors:**
 
 - **qualified call below range** _[verified]_
   - `(0, 10, 100)` == 10
+  - `(0, 0, 0)` == 0
+  - `(1, 1, 0)` rejects ClampError.BoundsCrossed
 

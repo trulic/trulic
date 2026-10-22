@@ -807,11 +807,13 @@ public class RefusalCensusTests
         // Verified: a match over a callee that both rejects and emits
         // propagates the call (§4.2). 192 -> 183 in #922 B2: the CLI policy
         // module lost the fail-on and empty-input tables, and their nine
-        // table-reach VCs with them.
+        // table-reach VCs with them. 183 -> 184 in #922 B4: `Clamp` in
+        // examples/Shared.trulic and its two callers gained a `check` that
+        // rejects `ClampError.BoundsCrossed`, which adds one verified VC.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 183),
+                ("Verified", 184),
                 ("Refused", 6),
                 ("Failed", 3),
                 ("Unverified", 0),

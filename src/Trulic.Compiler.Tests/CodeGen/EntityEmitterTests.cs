@@ -207,7 +207,9 @@ public class EntityEmitterTests
             [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
             public static partial class Page
             {
-                /// <summary>Example: Empty</summary>
+                /// <summary>
+                /// Example: Empty
+                /// </summary>
                 public static readonly Page<long> Empty = new(
                     Id: new global::System.Guid("00000000-0000-0000-0000-000000000000"),
                     Items: global::Trulic.Runtime.TrulicList.Of<long>()
@@ -388,7 +390,7 @@ public class EntityEmitterTests
         var code = EntityEmitter.Emit(decl, ["Id"]);
 
         Assert.Contains(
-            "/// <summary>Example: Standard - a &lt; b &amp; c</summary>",
+            "    /// <summary>\n    /// Example: Standard - a &lt; b &amp; c\n    /// </summary>\n",
             code);
     }
 }

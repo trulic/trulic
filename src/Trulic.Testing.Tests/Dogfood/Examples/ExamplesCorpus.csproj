@@ -23,7 +23,11 @@
     <!-- The repository's own corpus, compiled the adopter's way. The dogfood
          gate diffs this build's rows against `trulic compile` over the
          same directory (ADR-0025). -->
-    <AdditionalFiles Include="..\..\..\..\examples\*.trulic" />
+    <!-- The root trulic.json excludes the failing half of the mutation worked
+         pair, and the generator honours an exclude only for default items,
+         so this hand-written list leaves it out too. -->
+    <AdditionalFiles Include="..\..\..\..\examples\*.trulic"
+                     Exclude="..\..\..\..\examples\MutationUnderConstrained.trulic" />
   </ItemGroup>
   <Import Project="..\..\..\Trulic.SourceGenerator\build\Trulic.SourceGenerator.props" />
 </Project>

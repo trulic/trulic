@@ -104,135 +104,147 @@
     | "type"→storage.type.definition.trulic  "Amount"→entity.name.type.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
  59 |   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
     | "check"→keyword.control.trulic  " value "→meta.type.trulic  ">="→keyword.operator.comparison.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " value "→meta.type.trulic  "<="→keyword.operator.comparison.trulic  "1000000.0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "AmountError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OutOfRange"→variable.other.member.trulic
- 61 | /// Decimal addition is commutative. Neither claim carries a `where`
+ 60 |   verify "both bounds belong to the range" {
+    | "verify"→keyword.declaration.verify.trulic  "\"both bounds belong to the range\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+ 61 |     (-1000000.1) rejects AmountError.OutOfRange
+    | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000.1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AmountError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OutOfRange"→variable.other.member.trulic
+ 62 |     (-1000000.0) == -1000000.0
+    | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "-"→keyword.operator.arithmetic.trulic  "1000000.0"→constant.numeric.decimal.trulic
+ 63 |     (1000000.0) == 1000000.0
+    | "    ("→meta.verify.attached.trulic  "1000000.0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "1000000.0"→constant.numeric.decimal.trulic
+ 64 |     (1000000.1) rejects AmountError.OutOfRange
+    | "    ("→meta.verify.attached.trulic  "1000000.1"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "AmountError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "OutOfRange"→variable.other.member.trulic
+ 65 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 67 | /// Decimal addition is commutative. Neither claim carries a `where`
     | "/// Decimal addition is commutative. Neither claim carries a `where`"→comment.line.documentation.trulic
- 62 | /// bound, and it is the `Amount` type that pays for the first one:
+ 68 | /// bound, and it is the `Amount` type that pays for the first one:
     | "/// bound, and it is the `Amount` type that pays for the first one:"→comment.line.documentation.trulic
- 63 | /// `a + b` throws when the result leaves the `Decimal` range, so over a
+ 69 | /// `a + b` throws when the result leaves the `Decimal` range, so over a
     | "/// `a + b` throws when the result leaves the `Decimal` range, so over a"→comment.line.documentation.trulic
- 64 | /// raw `Decimal` the claim is `Refused` for reachable overflow
+ 70 | /// raw `Decimal` the claim is `Refused` for reachable overflow
     | "/// raw `Decimal` the claim is `Refused` for reachable overflow"→comment.line.documentation.trulic
- 65 | /// (ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim
+ 71 | /// (ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim
     | "/// (ADR-0009 defect-freedom), exactly as the unbounded `Integer` claim"→comment.line.documentation.trulic
- 66 | /// above would be.
+ 72 | /// above would be.
     | "/// above would be."→comment.line.documentation.trulic
- 67 | ///
+ 73 | ///
     | "///"→comment.line.documentation.trulic
- 68 | /// The second claim is named for what it states, and not for the law it
+ 74 | /// The second claim is named for what it states, and not for the law it
     | "/// The second claim is named for what it states, and not for the law it"→comment.line.documentation.trulic
- 69 | /// cannot state. `== a` would be the additive identity, but the return
+ 75 | /// cannot state. `== a` would be the additive identity, but the return
     | "/// cannot state. `== a` would be the additive identity, but the return"→comment.line.documentation.trulic
- 70 | /// is the base type and `a` is an `Amount`: comparing an alias with its
+ 76 | /// is the base type and `a` is an `Amount`: comparing an alias with its
     | "/// is the base type and `a` is an `Amount`: comparing an alias with its"→comment.line.documentation.trulic
- 71 | /// base is `TRULIC2094`, since the base operand has not passed the
+ 77 | /// base is `TRULIC2094`, since the base operand has not passed the
     | "/// base is `TRULIC2094`, since the base operand has not passed the"→comment.line.documentation.trulic
- 72 | /// alias's validation. Written as `== a + 0.0` the goal side inlines to
+ 78 | /// alias's validation. Written as `== a + 0.0` the goal side inlines to
     | "/// alias's validation. Written as `== a + 0.0` the goal side inlines to"→comment.line.documentation.trulic
- 73 | /// itself, so what the claim measures is the OTHER side every claim
+ 79 | /// itself, so what the claim measures is the OTHER side every claim
     | "/// itself, so what the claim measures is the OTHER side every claim"→comment.line.documentation.trulic
- 74 | /// carries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.
+ 80 | /// carries — that `Sum(a, 0.0)` reaches no defect for any `Amount`.
     | "/// carries — that `Sum(a, 0.0)` reaches no defect for any `Amount`."→comment.line.documentation.trulic
- 75 | /// That is worth stating here, because the first claim needs the alias
+ 81 | /// That is worth stating here, because the first claim needs the alias
     | "/// That is worth stating here, because the first claim needs the alias"→comment.line.documentation.trulic
- 76 | /// to say it and this one does not. A claim named for a law it does not
+ 82 | /// to say it and this one does not. A claim named for a law it does not
     | "/// to say it and this one does not. A claim named for a law it does not"→comment.line.documentation.trulic
- 77 | /// hold would read as that law in the rendered docs.
+ 83 | /// hold would read as that law in the rendered docs.
     | "/// hold would read as that law in the rendered docs."→comment.line.documentation.trulic
- 78 | pure Sum(a: Amount, b: Amount): Decimal
+ 84 | pure Sum(a: Amount, b: Amount): Decimal
     | "pure"→storage.type.function.trulic  "Sum"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "a"→variable.parameter.trulic  ": "→meta.function.trulic  "Amount"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "b"→variable.parameter.trulic  ": "→meta.function.trulic  "Amount"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
- 79 |   verify "concrete case" {
+ 85 |   verify "concrete case" {
     | "verify"→keyword.declaration.verify.trulic  "\"concrete case\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 80 |     (1.50, 2.50) == 4.00
+ 86 |     (1.50, 2.50) == 4.00
     | "    ("→meta.verify.attached.trulic  "1.50"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2.50"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "4.00"→constant.numeric.decimal.trulic
- 81 |   }
-    | "}"→punctuation.section.block.end.trulic
- 82 |   verify "addition commutes" forall (a, b) {
-    | "verify"→keyword.declaration.verify.trulic  "\"addition commutes\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "a"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "b"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
- 83 |     (a, b) == it(b, a)
-    | "    (a, b) "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  "it"→variable.language.subject.trulic  "(b, a)"→meta.forall.trulic
- 84 |   }
-    | "}"→punctuation.section.block.end.trulic
- 85 |   verify "adding zero reaches no defect" forall (a) {
-    | "verify"→keyword.declaration.verify.trulic  "\"adding zero reaches no defect\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "a"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
- 86 |     (a, 0.0) == a + 0.0
-    | "    (a, "→meta.forall.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " a "→meta.forall.trulic  "+"→keyword.operator.arithmetic.trulic  "0.0"→constant.numeric.decimal.trulic
  87 |   }
     | "}"→punctuation.section.block.end.trulic
- 88 | {
+ 88 |   verify "addition commutes" forall (a, b) {
+    | "verify"→keyword.declaration.verify.trulic  "\"addition commutes\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "a"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "b"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
+ 89 |     (a, b) == it(b, a)
+    | "    (a, b) "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  "it"→variable.language.subject.trulic  "(b, a)"→meta.forall.trulic
+ 90 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 91 |   verify "adding zero reaches no defect" forall (a) {
+    | "verify"→keyword.declaration.verify.trulic  "\"adding zero reaches no defect\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "a"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
+ 92 |     (a, 0.0) == a + 0.0
+    | "    (a, "→meta.forall.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " a "→meta.forall.trulic  "+"→keyword.operator.arithmetic.trulic  "0.0"→constant.numeric.decimal.trulic
+ 93 |   }
+    | "}"→punctuation.section.block.end.trulic
+ 94 | {
     | "{"→-
- 89 |   return a + b;
+ 95 |   return a + b;
     | "return"→keyword.control.trulic  " a "→-  "+"→keyword.operator.arithmetic.trulic  " b"→-  ";"→punctuation.terminator.statement.trulic
- 90 | }
+ 96 | }
     | "}"→-
- 92 | /// `where` narrows the universe the claim quantifies over: a
+ 98 | /// `where` narrows the universe the claim quantifies over: a
     | "/// `where` narrows the universe the claim quantifies over: a"→comment.line.documentation.trulic
- 93 | /// non-negative input must pass through `Abs` unchanged. The
+ 99 | /// non-negative input must pass through `Abs` unchanged. The
     | "/// non-negative input must pass through `Abs` unchanged. The"→comment.line.documentation.trulic
- 94 | /// explicitly typed binding form (`n: Integer`) is how to
+100 | /// explicitly typed binding form (`n: Integer`) is how to
     | "/// explicitly typed binding form (`n: Integer`) is how to"→comment.line.documentation.trulic
- 95 | /// quantify over a type that isn't a parameter of the function.
+101 | /// quantify over a type that isn't a parameter of the function.
     | "/// quantify over a type that isn't a parameter of the function."→comment.line.documentation.trulic
- 96 | pure Abs(n: Integer): Integer
+102 | pure Abs(n: Integer): Integer
     | "pure"→storage.type.function.trulic  "Abs"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "n"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
- 97 |   verify "negative input flips sign" {
+103 |   verify "negative input flips sign" {
     | "verify"→keyword.declaration.verify.trulic  "\"negative input flips sign\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
- 98 |     (-5) == 5
+104 |     (-5) == 5
     | "    ("→meta.verify.attached.trulic  "-"→keyword.operator.arithmetic.trulic  "5"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "5"→constant.numeric.decimal.trulic
- 99 |   }
+105 |   }
     | "}"→punctuation.section.block.end.trulic
-100 |   verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
+106 |   verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
     | "verify"→keyword.declaration.verify.trulic  "\"non-negative input passes through unchanged\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "n"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic  ")"→meta.forall.trulic  "where"→keyword.control.trulic  " n "→meta.forall.trulic  ">="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
-101 |     (n) == n
+107 |     (n) == n
     | "    (n) "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " n"→meta.forall.trulic
-102 |   }
-    | "}"→punctuation.section.block.end.trulic
-103 | {
-    | "{"→-
-104 |   if (n < 0) {
-    | "if"→keyword.control.trulic  " (n "→-  "<"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  ") {"→-
-105 |     return 0 - n;
-    | "return"→keyword.control.trulic  "0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " n"→-  ";"→punctuation.terminator.statement.trulic
-106 |   } else {
-    | "  } "→-  "else"→keyword.control.trulic  " {"→-
-107 |     return n;
-    | "return"→keyword.control.trulic  " n"→-  ";"→punctuation.terminator.statement.trulic
 108 |   }
+    | "}"→punctuation.section.block.end.trulic
+109 | {
+    | "{"→-
+110 |   if (n < 0) {
+    | "if"→keyword.control.trulic  " (n "→-  "<"→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  ") {"→-
+111 |     return 0 - n;
+    | "return"→keyword.control.trulic  "0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " n"→-  ";"→punctuation.terminator.statement.trulic
+112 |   } else {
+    | "  } "→-  "else"→keyword.control.trulic  " {"→-
+113 |     return n;
+    | "return"→keyword.control.trulic  " n"→-  ";"→punctuation.terminator.statement.trulic
+114 |   }
     | "  }"→-
-109 | }
+115 | }
     | "}"→-
-111 | /// A discount never inflates a non-negative amount when the rate sits
+117 | /// A discount never inflates a non-negative amount when the rate sits
     | "/// A discount never inflates a non-negative amount when the rate sits"→comment.line.documentation.trulic
-112 | /// in `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,
+118 | /// in `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,
     | "/// in `[0.0, 1.0]`. Z3 proves both claims here. Had it refused one,"→comment.line.documentation.trulic
-113 | /// the sampler would answer instead, with a seed derived from the
+119 | /// the sampler would answer instead, with a seed derived from the
     | "/// the sampler would answer instead, with a seed derived from the"→comment.line.documentation.trulic
-114 | /// module, function, and block name so the same counter-example
+120 | /// module, function, and block name so the same counter-example
     | "/// module, function, and block name so the same counter-example"→comment.line.documentation.trulic
-115 | /// surfaces on reruns.
+121 | /// surfaces on reruns.
     | "/// surfaces on reruns."→comment.line.documentation.trulic
-116 | pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
+122 | pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
     | "pure"→storage.type.function.trulic  "ApplyDiscount"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "amount"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Decimal"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
-117 |   verify "10% off 100" {
+123 |   verify "10% off 100" {
     | "verify"→keyword.declaration.verify.trulic  "\"10% off 100\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-118 |     (100.00, 0.10) == 90.00
+124 |     (100.00, 0.10) == 90.00
     | "    ("→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "90.00"→constant.numeric.decimal.trulic
-119 |   }
-    | "}"→punctuation.section.block.end.trulic
-120 |   verify "zero rate is the identity" forall (amount) {
-    | "verify"→keyword.declaration.verify.trulic  "\"zero rate is the identity\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "amount"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
-121 |     (amount, 0.0) == amount
-    | "    (amount, "→meta.forall.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " amount"→meta.forall.trulic
-122 |   }
-    | "}"→punctuation.section.block.end.trulic
-123 |   verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
-    | "verify"→keyword.declaration.verify.trulic  "\"non-negative rate never inflates a non-negative amount\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "amount"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "rate"→variable.parameter.trulic  ")"→meta.forall.trulic  "where"→keyword.control.trulic  " amount "→meta.forall.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→meta.forall.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→meta.forall.trulic  "<="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
-124 |     (amount, rate) <= amount
-    | "    (amount, rate) "→meta.forall.trulic  "<="→keyword.operator.comparison.trulic  " amount"→meta.forall.trulic
 125 |   }
     | "}"→punctuation.section.block.end.trulic
-126 | {
+126 |   verify "zero rate is the identity" forall (amount) {
+    | "verify"→keyword.declaration.verify.trulic  "\"zero rate is the identity\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "amount"→variable.parameter.trulic  ")"→meta.forall.trulic  "{"→punctuation.section.block.begin.trulic
+127 |     (amount, 0.0) == amount
+    | "    (amount, "→meta.forall.trulic  "0.0"→constant.numeric.decimal.trulic  ") "→meta.forall.trulic  "=="→keyword.operator.comparison.trulic  " amount"→meta.forall.trulic
+128 |   }
+    | "}"→punctuation.section.block.end.trulic
+129 |   verify "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
+    | "verify"→keyword.declaration.verify.trulic  "\"non-negative rate never inflates a non-negative amount\""→string.quoted.double.title.trulic  "forall"→keyword.control.trulic  " ("→meta.forall.trulic  "amount"→variable.parameter.trulic  ","→punctuation.separator.comma.trulic  "rate"→variable.parameter.trulic  ")"→meta.forall.trulic  "where"→keyword.control.trulic  " amount "→meta.forall.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→meta.forall.trulic  ">="→keyword.operator.comparison.trulic  "0.0"→constant.numeric.decimal.trulic  "&&"→keyword.operator.logical.trulic  " rate "→meta.forall.trulic  "<="→keyword.operator.comparison.trulic  "1.0"→constant.numeric.decimal.trulic  "{"→punctuation.section.block.begin.trulic
+130 |     (amount, rate) <= amount
+    | "    (amount, rate) "→meta.forall.trulic  "<="→keyword.operator.comparison.trulic  " amount"→meta.forall.trulic
+131 |   }
+    | "}"→punctuation.section.block.end.trulic
+132 | {
     | "{"→-
-127 |   return amount * (1.0 - rate);
+133 |   return amount * (1.0 - rate);
     | "return"→keyword.control.trulic  " amount "→-  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " rate)"→-  ";"→punctuation.terminator.statement.trulic
-128 | }
+134 | }
     | "}"→-

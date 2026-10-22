@@ -1,7 +1,7 @@
 ---
 status: accepted (per-variant pipeline and the schemata consequence superseded in part by ADR-0037)
 date: 2026-08-05
-amended: 2026-10-21
+amended: 2026-10-22
 ---
 
 # Mutation analysis measures distinguishing power natively
@@ -40,6 +40,32 @@ the four-state verification model. This ADR records the native re-derivation.
 > than refusing the run (#922 Q48). The **Command**, **Exit codes** and **Docs
 > artifact** sections below record the original decision; this block is the
 > current one.
+
+> **Amendment 2026-10-22 (#922 B4).** The baseline (schema 0.2) stores two
+> hashes per declaration — the Logic Hash and a **rows hash** over every spec
+> block that can judge it — and the survivors accepted for it. A declaration is
+> mutated when either hash changed, so a new row re-measures what it judges. The
+> equivalence check assumes the function's `check` preconditions as
+> antecedents, as the proof tier does (#499), so a check-bearing function is no
+> longer refused outright. It can still be refused: the candidate's arithmetic
+> is checked for defects with none of the checks assumed, so a function whose
+> checks are what bound its arithmetic is refused. The checks of the functions
+> either side calls are compared rather than assumed: the two sides must reject
+> on the same inputs, and return the same value where neither rejects. Its verdict decides what a survivor may become: a
+> **disproved** survivor is never acceptable, and the error names Z3's witness
+> input and the boundary row that kills the variant (the prover returns the
+> model; the language server's quick fix inserts the row); a **refused**
+> survivor may be accepted in the baseline with a non-empty reason. An
+> acceptance is pinned to both hashes, so a change to the declaration or its
+> judges voids it, and an acceptance no survivor needs any more is a stale
+> acceptance error. Accepted survivors print no per-build warning; the summary
+> line counts them. Every build asks the equivalence check again about the
+> accepted survivors of unchanged declarations (their rows hash pins their
+> judges, so only the verdict can move): one now proved is stale, and one now
+> disproved is an error naming the row, so a cold CI build notices a prover
+> that improved. The language server publishes the build's TRULIC3017
+> survivors from `.trulic/mutation-results.json` and offers the row as a quick
+> fix on that diagnostic.
 
 ## Decision
 
@@ -118,7 +144,10 @@ printed as context; it is never a gate.
 are lazily submitted to the encoder to prove variant ≡ original over the
 declared input domain *including defect-freedom side-condition deltas* —
 ℤ-equivalence alone is unsound under bounded runtime integers (ADR-0008/0009).
-Proved-equivalent variants are excluded with a certificate. A refusal leaves
+Proved-equivalent variants are excluded with a certificate. The function's
+`check` preconditions are antecedents of the claim (amendment 2026-10-22). A
+disproof carries Z3's model, from which the build names the distinguishing
+input and the row that pins it. A refusal leaves
 the variant **indistinguishable** and records its diagnostic code and cause.
 It never becomes `Equivalent` or the unassessed outcome. Reclassifying a
 refusal would let a variant escape through the encoder's boundary. Constrained

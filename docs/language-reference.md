@@ -6441,28 +6441,60 @@ The claim is deliberately modest: a machine-checked, **empirical lower bound on 
 | Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
 | No independent oracle | Every candidate row was entangled with the edited declaration | no |
 | Unassessed | The run was lost to infrastructure (compile failure, wall-clock expiry) | no |
-| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable and records the refusal code and cause | no |
+| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), assuming the function's `check` preconditions as the proof tier does, excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable and records the refusal code and cause | no |
 
-The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** surfaces as the error `TRULIC3017` and fails the build; `trulic.json` can override its severity as the project's escape hatch. It is rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed. A disproved equivalence check recommends a verify row that pins the edited behavior. A refused or skipped check reports its status and does not prescribe a row.
+The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** surfaces as the error `TRULIC3017` and fails the build; `trulic.json` can override its severity as the project's escape hatch. It is rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed, and it ends with what the equivalence check found:
+
+- **Disproved.** Z3 found an input on which the variant and the original differ. The error names that input and the boundary row to add, which states what the original does there: `(20) == 5`, or `(0) rejects PickError.TooSmall` when a check rejects the input, the function's own or that of a function it calls. The expected side is read from the code, so check it against the rule before you add the row; the error says so too. The input is spelled in literals: whole numbers, `Decimal`, `Boolean` and `String`, and a shape or entity as a construction of its fields (`Price { Amount: 0.0, Currency: "A" }`). Z3 treats a string as an opaque value, so a string in the input is a placeholder letter that only says which strings are equal. The row is offered when the function takes no capability and its result has such a literal; the expected side may run a function the module imports. Otherwise the error names the input alone. The language server's quick fix **Add verify row** inserts the row into the function's last verify block, or opens a `verify "boundary"` block when it has none. A disproved survivor can never be accepted.
+- **Refused.** The check could not decide the variant (a declaration that is not a function, an impure function, a body that rejects, a variant that changes only the error a check names, an operation the encoder does not model, a timeout). The error names the refusal code and cause. Such a survivor may be accepted in the baseline with a written reason.
+
+The check assumes the function's `check` preconditions as antecedents, so a variant whose difference lies only where a check already rejects is proved equivalent, and an edit to a check is decided where the earlier checks pass. The variant's arithmetic is checked for defects with none of those checks assumed, so a function whose checks are what bound its arithmetic (`check w >= -100 && w <= 100` before `10 + w`) can still be refused. The checks of the functions the two sides call are not assumed: the variant is equivalent only when, on every input, it rejects through the same callee check as the original (the first that fails), with the same payload, and returns the same value where neither rejects. So `Guard(a < b, a)` in place of `Guard(a <= b, a)` is disproved at `a == b`, and so is a variant that only changes which check of a callee rejects, or the payload it rejects with.
 
 **Tiers.** Verify rows, the mutated declaration's baseline-verified forall claims, proven and sampled alike (re-discharged against an otherwise-indistinguishable variant, at full SMT cost), and the equivalence check judge each variant. A sampled claim is re-sampled under the seed the baseline drew it with, so the variant is judged on the same cases. Module VCs do not judge a variant.
 
 **Speed.** Variants whose emitted C# differs from the baseline only in static method bodies share one compiled assembly, and a thread-static switch selects each variant's bodies. Other variants, and every variant of a project with extern host C#, compile on their own. The executed rows of each variant are stored in `.trulic/mutation-cache/` under the system root (gitignored), keyed by the toolchain, the process globalization, the mutated declaration's Logic Hash, and each row subject's logic and the spec blocks and examples it reaches, so a second run over unchanged source does not execute the rows again. A project with extern host C# is not cached, because host state can make an outcome depend on the order of the rows. The report does not change. See [ADR-0037](adr/0037-mutation-variants-share-one-load-and-a-cache.md).
 
-**The Logic-Hash ratchet.** The step reads `mutation-baseline.json` at the root, which maps each declaration to its transitive Logic Hash at the time its survivors were accepted. A build mutates only the declarations whose Logic Hash changed against that file and those it does not name, so edited logic must arrive with a verify surface that pins it, while accepted debt stays recorded without failing every build. With no baseline file the step is off and the build says so.
+**The ratchet.** The step reads `mutation-baseline.json` at the root. For each declaration it stores two hashes and the survivors accepted for it:
+
+```json
+{
+  "SchemaVersion": "0.2",
+  "Declarations": {
+    "Examples.Billing.Charge": {
+      "Logic": "1ffe730ce36fea5c",
+      "Rows": "ee312d92920b2c4b",
+      "Accepted": [
+        { "Op": "RelationalSwap", "Edit": "> -> >=", "Occurrence": 1, "Reason": "both sides of the bound reject with the same error, which no row can tell apart" }
+      ]
+    }
+  }
+}
+```
+
+`Logic` is the transitive Logic Hash, which folds everything the declaration calls. `Rows` covers every `verify` block, with or without `forall`, and every example block that can judge the declaration — its own and those of every declaration whose logic reaches it — and the logic of the names those blocks reference. A build mutates only the declarations whose two hashes differ from the stored ones, and those the file does not name. Every other declaration keeps its stored result, so an unchanged system mutates nothing. A new row moves `Rows` without moving `Logic`, and the declaration it judges is mutated again.
+
+An acceptance names one surviving variant by its operator, its edit, and which occurrence of that edit in the declaration it is, and it holds only while both stored hashes match. A change to the declaration or to any row that judges it voids its acceptances, and the build reports the survivors again. A build fails on:
+
+- an acceptance with an empty `Reason`;
+- a **stale** acceptance — the declaration was mutated again and the variant no longer survives, because a row now kills it or Z3 now proves it equivalent. An unchanged declaration is not mutated, but every build asks the equivalence check again about each of its accepted survivors, which costs one check each. Its rows hash pins the rows that judge it, so only the verdict can move: a survivor the check now proves is a stale acceptance, and one it now disproves is an error that names the input and the row, and `--update-baseline` leaves that declaration out so the next build mutates it. A cold CI build therefore notices a prover that improved;
+- a schema-0.1 file, which stored no rows hash and no acceptances.
+
+Accepted survivors print no per-build warning; the summary line counts them.
 
 ```bash
 trulic compile                     # mutates what changed since mutation-baseline.json
-trulic compile --update-baseline   # accept the current survivors: write the hashes of this build
+trulic compile --update-baseline   # write the hashes of this build and record its refused survivors
 ```
 
-`--update-baseline` writes the file from a build that passes and mutates nothing; a build that fails writes no baseline, because its hashes would accept logic no passing row measured. A verify row that failed or did not run refuses it too, even when `verify.failOn` leaves that state out of the verdict. The baseline records every declaration the hasher covers, which is sound because a build always covers the whole system (#922).
+`--update-baseline` writes both hashes of every declaration the hasher covers, which is sound because a build always covers the whole system (#922). It records each refused survivor as an acceptance with an empty `Reason`, which fails the build until the author writes why the survivor may stand. It never records a disproved survivor: that declaration stays out of the file, so the next build mutates it again. A build that fails writes no baseline, because its hashes would record logic no passing row measured. A verify row that failed or did not run refuses it too, even when `verify.failOn` leaves that state out of the verdict. With no baseline file the step is off and the build says so.
+
+The build also writes each declaration's last measured result to `.trulic/mutation-results.json` under the root (gitignored). The language server reads it while the editor's hashes of the declaration match the measured ones: the hover's status line counts the variants (`mutation 7/9 killed (1 equivalent, 1 survived)`, or `mutation pending` once the declaration or its rows changed since), each survivor the build reported shows as its `TRULIC3017`, at the severity the build gave it and placed where that variant's edit is in the text as it is now (the file stores which variant survived, not where), and the **Add verify row** quick fix is offered on that diagnostic. The server reads the file again when a build rewrites it.
 
 **Every run says what it lost.** `MutationPolicy.trulic` folds the run's counts into one `MutationLoss` value, and the build reads it. Four shapes. `VariantsLost` — the harness dropped a variant, so nothing judged it, which is what a codegen regression that breaks every variant's manifest looks like. `NothingAssessed` — the assessed denominator is empty with at least one **no independent oracle** variant in it, so entanglement emptied the rows entitled to judge. Reading the assessed denominator rather than the derived count is what stops one variant leaving by another door from hiding the emptiness. `NothingDerived` — the catalog derived no variant, so the run measured its own reach rather than the verify surface. `NoLoss` — everything the run derived reached a verdict, which includes a denominator emptied only by analysis-rejected or proved-equivalent variants, because those carry evidence rather than silence.
 
 **Two of those shapes fail the build.** `VariantsLost` and `NothingAssessed` are errors: zero survivors over evidence nothing judged is not the same claim as a clean step. `NothingDerived` is the common build in which nothing changed, and it passes.
 
-**Worked example.** `examples/MutationUnderConstrained.trulic` passes `trulic compile` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.
+**Worked example.** `examples/MutationUnderConstrained.trulic` passes every row yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable, and Z3 disproves its equivalence at `weightKg = 20`. The build fails on it and names the row `(20) == 5`, and a disproved survivor cannot be accepted, so the repository's root `trulic.json` excludes that file to keep it as the failing half of the pair. `examples/MutationStrengthened.trulic` adds the boundary row and the same variant is distinguished by row failure.
 
 ## 7. Domain Events (First-Class Event Emission)
 

@@ -61,5 +61,9 @@
          the layer stays internal (ADR-0019 §Layout) — the CLI renders, it
          decides nothing. -->
     <InternalsVisibleTo Include="trulic" />
+    <!-- The language server reads the build's mutation results and the root
+         baseline (#922): the hover's counts and the quick fix inserting the
+         row Z3 found. It renders them; the build decides them. -->
+    <InternalsVisibleTo Include="Trulic.Lsp" />
   </ItemGroup>
 </Project>

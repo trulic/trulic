@@ -138,23 +138,16 @@ jobs:
         #
         # The build also runs native Trulic mutation analysis (ADR-0019, #82)
         # against the root mutation-baseline.json: only declarations whose
-        # Logic Hash changed since the baseline, or that it does not name, are
-        # mutated, and a variant no verify row distinguishes fails the build
-        # (TRULIC3017). NOT Stryker: mutation.yml is Stryker.NET over the C#
-        # compiler and Runtime sources (#337, #959). A declaration whose own
-        # rows failed is skipped (Q48). Rewrite the baseline with
-        # `trulic compile --update-baseline` only when accepting a proven or
-        # argued equivalent variant, never to silence an under-constraint
-        # finding. The two accepted toolchain variants are genuinely
-        # equivalent:
-        #   - VerificationPolicy.trulic WorstOf, `>=` -> `>`:
-        #     differs only when SeverityRank(a) == SeverityRank(b); ranks are
-        #     injective over the four states, so a == b and both branches
-        #     return the same value.
-        #   - Analysis/ObligationPolicy.trulic RequiredTraces (57,9-57,33),
-        #     `>` -> `>=`: the max() tie case — both sides equal.
-        # The examples' accepted variants include the ones they show on
-        # purpose (MutationUnderConstrained.trulic).
+        # Logic Hash or rows hash changed since the baseline, or that it does
+        # not name, are mutated, and a variant no verify row distinguishes
+        # fails the build (TRULIC3017). NOT Stryker: mutation.yml is
+        # Stryker.NET over the C# compiler and Runtime sources (#337, #959). A
+        # declaration whose own rows failed is skipped (Q48). A survivor Z3
+        # disproves can never be accepted; one whose equivalence check
+        # refused is accepted only with the Reason written beside it in
+        # mutation-baseline.json, which is where each accepted variant's
+        # argument lives. MutationUnderConstrained.trulic, the failing half of
+        # the worked pair, is excluded from the root system for that reason.
         run: |
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --report cobertura=coverage/trulic.xml
 

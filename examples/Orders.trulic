@@ -2,6 +2,10 @@ module Commerce.Orders
 
 type Money: Decimal
   check value >= 0.0 rejects InvalidMoney
+  verify "zero is money" {
+    (-0.01) rejects InvalidMoney
+    (0.00) == 0.00
+  }
 
 union OrderStatus {
   Draft
@@ -71,6 +75,7 @@ contextual IsOverdue(order: Order): Boolean
   using [Moment]
   verify "overdue is judged against the supplied clock" {
     (Order.Draft, moment: "2026-03-02T00:00:00Z") == true
+    (Order.Draft, moment: "2026-03-01T00:00:00Z") == false
     (Order.Draft, moment: "2026-02-01T00:00:00Z") == false
     (Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z") == false
   }

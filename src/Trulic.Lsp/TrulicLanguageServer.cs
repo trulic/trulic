@@ -13,6 +13,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Workspace;
 using OmniSharp.Extensions.LanguageServer.Server;
 using Trulic.Compiler.Config;
 using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 
@@ -438,6 +439,11 @@ public static class TrulicLanguageServer
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
                 coordinator.RunDiagnosticsForFile(uri)));
         }
+
+        // The survivors the last `trulic compile` reported (#922): the editor
+        // runs no mutation, so it shows the build's own TRULIC3017.
+        lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
+            [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)]));
 
         // De-dupe: the same code/range/message can arrive from more than one
         // channel (e.g. a parse error the workspace and a driver run both saw).
@@ -1581,6 +1587,8 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             }));
         }
 
+        actions.AddRange(AddVerifyRowActions(uri, module, request.Context?.Diagnostics));
+
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
         if (onDeclaration)
@@ -1606,6 +1614,58 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) =>
         Task.FromResult(request);
+
+    /// <summary>
+    /// "Add verify row": the quick fix on a survivor's TRULIC3017 that the
+    /// last build reported with a row Z3 found (#922). The diagnostic is the
+    /// one <see cref="MutationStatus.Survivors"/> publishes, so the fix is
+    /// offered only while the function and its rows are as the build
+    /// measured them, since a row read from older text can be wrong.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> AddVerifyRowActions(
+        string uri, ModuleDecl module, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null) yield break;
+        var source = _workspace.GetDocumentContent(uri);
+        if (source is null) yield break;
+        var placed = MutationStatus.Survivors(_workspace, uri);
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.IndistinguishableMutationVariant) continue;
+            var match = placed.FirstOrDefault(p =>
+                p.Survivor.Row is not null
+                && p.Diagnostic.Location.Line - 1 == diagnostic.Range.Start.Line
+                && p.Diagnostic.Location.Column - 1 == diagnostic.Range.Start.Character
+                && string.Equals(p.Diagnostic.Message, diagnostic.Message, StringComparison.Ordinal));
+            if (match is null) continue;
+            var function = module.Declarations.OfType<FunctionDecl>()
+                .FirstOrDefault(f => string.Equals(module.Name + "." + f.Name, match.Target, StringComparison.Ordinal));
+            if (function is null) continue;
+            var row = match.Survivor.Row!;
+            if (VerifyRowInsertion.For(source, _workspace.GetTokens(uri), function, row) is not { } edit) continue;
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = $"Add verify row `{row}` to {function.Name}",
+                Kind = CodeActionKind.QuickFix,
+                Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                Edit = new WorkspaceEdit
+                {
+                    Changes = new Dictionary<DocumentUri, IEnumerable<TextEdit>>
+                    {
+                        [DocumentUri.From(uri)] =
+                        [
+                            new TextEdit
+                            {
+                                Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                    edit.StartLine, edit.StartCharacter, edit.EndLine, edit.EndCharacter),
+                                NewText = edit.Text,
+                            },
+                        ],
+                    },
+                },
+            });
+        }
+    }
 }
 
 /// <summary>
@@ -1653,6 +1713,13 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 {
                     GlobPattern = new GlobPattern("**/" + TrulicProjectConfigLoader.FileName),
                     Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                },
+                // A build that rewrites its mutation results changes the
+                // TRULIC3017 survivors the open documents show (#922).
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/.trulic/mutation-results.json"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
                 }),
         };
 
@@ -1660,6 +1727,7 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
     {
         var coordinator = _coordinator();
         var configChanged = false;
+        var resultsChanged = false;
 
         foreach (var change in request.Changes)
         {
@@ -1681,6 +1749,16 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 TrulicLanguageServer.PublishConfigDiagnostics(
                     _server, canonicalUri, Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>());
                 configChanged = true;
+                continue;
+            }
+
+            if (_workspace.RootPath is { } root
+                && string.Equals(
+                    Path.GetFullPath(path),
+                    Path.GetFullPath(Path.Combine(root, Trulic.Verification.Mutation.MutationResults.RelativePath)),
+                    StringComparison.Ordinal))
+            {
+                resultsChanged = true;
                 continue;
             }
 
@@ -1737,7 +1815,10 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
                         _workspace, coordinator, uri, FileChangeType.Created).ConfigureAwait(false);
             }
+        }
 
+        if (configChanged || resultsChanged)
+        {
             foreach (var uri in _workspace.GetAllDocumentUris())
             {
                 if (_workspace.IsOpenDocument(uri))

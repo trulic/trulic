@@ -57,6 +57,12 @@ error AmountError {
 /// input pair no tier reports.
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
+  verify "both bounds belong to the range" {
+    (-1000000.1) rejects AmountError.OutOfRange
+    (-1000000.0) == -1000000.0
+    (1000000.0) == 1000000.0
+    (1000000.1) rejects AmountError.OutOfRange
+  }
 
 /// Decimal addition is commutative. Neither claim carries a `where`
 /// bound, and it is the `Amount` type that pays for the first one:

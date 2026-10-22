@@ -10,6 +10,12 @@
 
 - `value >= 0.0` rejects `InvalidMoney`
 
+**Verified construction:**
+
+- **zero is money** _[verified]_
+  - `-0.01` rejects InvalidMoney
+  - `0.00` == 0.00
+
 ## Unions
 
 ### `OrderStatus`
@@ -95,6 +101,7 @@ stateDiagram-v2
 
 - **overdue is judged against the supplied clock** _[verified]_
   - `(Order.Draft, moment: "2026-03-02T00:00:00Z")` == true
+  - `(Order.Draft, moment: "2026-03-01T00:00:00Z")` == false
   - `(Order.Draft, moment: "2026-02-01T00:00:00Z")` == false
   - `(Order.Draft with { Status: OrderStatus.Paid }, moment: "2026-03-02T00:00:00Z")` == false
 

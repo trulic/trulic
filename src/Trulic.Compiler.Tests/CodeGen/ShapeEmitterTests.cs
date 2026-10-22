@@ -284,7 +284,7 @@ public class ShapeEmitterTests
 
         Assert.Contains("/// <summary>\n/// A line item in a cart.\n/// </summary>\n", code);
         Assert.DoesNotContain("/// <remarks>", code);
-        Assert.Contains("/// <summary>Example: Standard</summary>", code);
+        Assert.Contains("    /// <summary>\n    /// Example: Standard\n    /// </summary>\n", code);
     }
 
     // =========================================================================
@@ -312,7 +312,7 @@ public class ShapeEmitterTests
         var code = ShapeEmitter.Emit(decl);
 
         Assert.Contains(
-            "/// <summary>Example: Standard - cheap &amp; cheerful &lt;sample&gt;</summary>",
+            "    /// <summary>\n    /// Example: Standard - cheap &amp; cheerful &lt;sample&gt;\n    /// </summary>\n",
             code);
         Assert.DoesNotContain("<sample>", code);
     }

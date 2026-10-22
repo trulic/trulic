@@ -1,6 +1,6 @@
 module Examples.FunctionImports
 
-import Examples.Shared as Shared { Clamp }
+import Examples.Shared as Shared { Clamp, ClampError }
 
 rationale {
   Demonstrates cross-module function imports and the two call forms
@@ -11,6 +11,8 @@ rationale {
 
 /// Restricts a raw integer to a valid range using UFCS syntax.
 pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
+  rejects ClampError
+  check lo <= hi rejects ClampError.BoundsCrossed
   verify "below range is clamped up" {
     (0, 10, 100) == 10
   }
@@ -20,14 +22,24 @@ pure BoundedValue(raw: Integer, lo: Integer, hi: Integer): Integer
   verify "value in range is unchanged" {
     (50, 0, 100) == 50
   }
+  verify "equal bounds give that bound" {
+    (0, 0, 0) == 0
+  }
+  verify "crossed bounds are rejected" {
+    (1, 1, 0) rejects ClampError.BoundsCrossed
+  }
 {
   return raw.Clamp(lo, hi);
 }
 
 /// Same semantics using the qualified call form (module alias prefix).
 pure BoundedValueQualified(raw: Integer, lo: Integer, hi: Integer): Integer
+  rejects ClampError
+  check lo <= hi rejects ClampError.BoundsCrossed
   verify "qualified call below range" {
     (0, 10, 100) == 10
+    (0, 0, 0) == 0
+    (1, 1, 0) rejects ClampError.BoundsCrossed
   }
 {
   return Shared.Clamp(raw, lo, hi);

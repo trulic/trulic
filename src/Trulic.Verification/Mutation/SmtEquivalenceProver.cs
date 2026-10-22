@@ -5,6 +5,7 @@ using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Smt;
 
@@ -26,13 +27,24 @@ internal interface IEquivalenceProver
         CancellationToken cancellationToken);
 }
 
+/// <param name="Witness">On a disproof, the input Z3 found, as the message
+/// names it (<c>n = 10</c>); null when it could not be read.</param>
+/// <param name="Row">On a disproof, the verify row that kills the variant:
+/// the witness input and what the original does there. Null when the input or
+/// the original's answer has no literal form.</param>
+/// <param name="RowNote">What <paramref name="Row"/> leaves out, when it
+/// states a rejection's member without the payload; null otherwise.</param>
 internal sealed record EquivalenceAssessment(
     EquivalenceVerdict Verdict,
     string? DiagnosticCode = null,
-    string? Cause = null)
+    string? Cause = null,
+    string? Witness = null,
+    string? Row = null,
+    string? RowNote = null)
 {
     public static EquivalenceAssessment Proved() => new(EquivalenceVerdict.Proved);
-    public static EquivalenceAssessment Disproved() => new(EquivalenceVerdict.Disproved);
+    public static EquivalenceAssessment Disproved(string? witness = null, string? row = null, string? rowNote = null) =>
+        new(EquivalenceVerdict.Disproved, Witness: witness, Row: row, RowNote: rowNote);
 
     public static EquivalenceAssessment Refused(string diagnosticCode, string cause) =>
         new(EquivalenceVerdict.Refused, diagnosticCode, cause);
@@ -51,13 +63,35 @@ internal sealed record EquivalenceAssessment(
 /// original lacks can never discharge Verified — the engine either fails or
 /// refuses. The conservative direction is always refusal.
 /// <para>
+/// The checks of the functions either side calls are not assumed, as a proof
+/// row assumes them, because whether a call rejects is part of what the two
+/// sides compute. Under the function's own checks, the original's callees
+/// must reject exactly where the candidate's do, and the two must return the
+/// same value where neither does. Assuming them would compare the bodies only
+/// where both callees pass, so a variant that makes a callee reject more would
+/// read as equivalent.
+/// </para>
+/// <para>
+/// The function's <c>check</c> preconditions are antecedents, as they are for
+/// any proof row (#499): the bodies are compared only where the checks admit
+/// the input, which is where either body runs. That holds only while both
+/// sides have the same checks, so a variant that edits a check is decided
+/// apart: the two are equivalent exactly when the edited check passes on the
+/// same inputs as the original wherever the checks before it pass (the bodies
+/// are the same, and a later check sees the same inputs).
+/// </para>
+/// <para>
 /// The fragment is deliberately narrow, and everything outside it refuses
-/// positively: only a <c>pure</c>, bodied, non-rejecting, check-free
-/// function with at least one parameter is attempted (checks constrain the
-/// declared domain in ways this synthetic proof does not model, and a
-/// zero-parameter function quantifies over nothing); everything else —
-/// unencodable parameter types, out-of-module calls, non-exact operators,
-/// unprovable defect-freedom — is refused by the engine itself.
+/// positively: only a <c>pure</c>, bodied function with at least one
+/// parameter whose body rejects nothing itself is attempted (a zero-parameter
+/// function quantifies over nothing, and a rejecting body is a partiality the
+/// encoder does not model); everything else — unencodable parameter types,
+/// out-of-module calls, non-exact operators, unprovable defect-freedom — is
+/// refused by the engine itself.
+/// </para>
+/// <para>
+/// A disproof carries Z3's input and, where it can be spelled, the row that
+/// states what the original does there (<see cref="EquivalenceWitness"/>).
 /// </para>
 /// </summary>
 internal sealed class SmtEquivalenceProver : IEquivalenceProver
@@ -66,6 +100,11 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     /// the synthetic module. Not spellable in Trulic source, so it can only
     /// collide with another tool-injected name.</summary>
     internal const string CandidateName = "__TrulicEquivalenceCandidate";
+
+    /// <summary>Reserved names of the two predicates a check-edit variant is
+    /// decided by: the original's edited check and the variant's.</summary>
+    internal const string OriginalCheckName = "__TrulicEquivalenceCheck";
+    internal const string CandidateCheckName = "__TrulicEquivalenceCandidateCheck";
 
     public EquivalenceAssessment Check(
         ModuleDecl originalModule,
@@ -100,32 +139,54 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     private static EquivalenceAssessment CheckCore(
         ModuleDecl originalModule, IReadOnlyList<ModuleDecl> allModules, MutationVariant variant)
     {
-        if (variant.SubjectKind != MutationSubjectKind.Function)
-            return Refused("the target does not resolve to a function in both the original and variant modules");
+        if (KindName(variant.SubjectKind) is { } kind)
+            return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions only");
         var targetName = SimpleName(variant.TargetFqn);
         var original = FunctionNamed(originalModule, targetName);
+        if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
         var mutated = FunctionNamed(variant.Module, targetName);
-        if (original is null || mutated is null)
-            return Refused("the target does not resolve to a function in both the original and variant modules");
+        if (mutated is null) return Refused($"no function `{targetName}` is declared in the variant module");
 
-        // The attempted fragment: pure, bodied, non-rejecting, check-free,
-        // at least one parameter. Everything else refuses positively.
+        // The attempted fragment: pure, bodied, at least one parameter, and a
+        // body that rejects nothing itself. Everything else refuses positively.
         if (original.Kind != FunctionKind.Pure) return Refused("the target function is not pure");
         if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
-        if (original.Checks.Count > 0) return Refused("the target function has a check clause; constrained subject equivalence is outside the supported fragment");
-        if (original.Rejects is not null) return Refused("the target function declares rejection behavior");
         if (original.Params.Count == 0) return Refused("the target function has no parameter to quantify");
+        if (BodyRejects(original.Body))
+            return Refused("the target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections");
+
+        var edited = EditedCheck(original, mutated);
+        if (edited is { ConditionChanged: false })
+            return Refused("the variant changes the error a check rejects with; the equivalence check decides where a check passes, not which error it names");
 
         var location = original.Location;
-        var candidate = mutated with
+        var extra = new List<AstNode>();
+        string subjectName;
+        string candidateName;
+        if (edited is { Index: var index })
         {
-            Name = CandidateName,
-            VerifyBlocks = Array.Empty<VerifyBlock>(),
-            ForallBlocks = Array.Empty<ForallBlock>(),
-            Fulfills = Array.Empty<string>(),
-        };
+            // A check edit: the bodies are the same, so compare the edited
+            // check with the original's wherever the checks before it pass.
+            subjectName = OriginalCheckName;
+            candidateName = CandidateCheckName;
+            extra.Add(Predicate(original, OriginalCheckName, original.Checks[index].Condition));
+            extra.Add(Predicate(original, CandidateCheckName, mutated.Checks[index].Condition));
+        }
+        else
+        {
+            subjectName = targetName;
+            candidateName = CandidateName;
+            extra.Add(mutated with
+            {
+                Name = CandidateName,
+                VerifyBlocks = Array.Empty<VerifyBlock>(),
+                ForallBlocks = Array.Empty<ForallBlock>(),
+                Fulfills = Array.Empty<string>(),
+            });
+        }
 
-        var declarations = new List<AstNode>(originalModule.Declarations) { candidate };
+        var declarations = new List<AstNode>(originalModule.Declarations);
+        declarations.AddRange(extra);
         var synthetic = originalModule with { Declarations = declarations };
 
         // The engine's encoder and interpreter handle direct call targets
@@ -151,8 +212,11 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             // callee's fallback would build it from a set this method already
             // narrowed (ProjectWideWorkPlacementTests).
             calleeEmits: UfcsRewriter.BuildCalleeEmits(rewriteScope));
-        var enclosing = FunctionNamed(rewritten, targetName);
+        var enclosing = FunctionNamed(rewritten, subjectName);
         if (enclosing is null) return Refused("the rewritten target function cannot be resolved");
+        var where = edited is { Index: var checkIndex }
+            ? Conjoin(FunctionNamed(rewritten, targetName)!.Checks.Take(checkIndex).Select(c => c.Condition).ToList(), location)
+            : null;
 
         var bindings = original.Params
             .Select(p => (ForallBinding)new ForallBinding(p.Name, p.Type, location))
@@ -164,7 +228,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Inputs: arguments,
             Expected: new VerifyExpectation(
                 EqualityValue: new CallExpr(
-                    new IdentifierExpr(CandidateName, location), arguments, location),
+                    new IdentifierExpr(candidateName, location), arguments, location),
                 PatternItems: null,
                 RejectsValue: null,
                 EmitsValues: null,
@@ -174,7 +238,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var proof = new ForallBlock(
             Name: "equivalence",
             Bindings: bindings,
-            Where: null,
+            Where: where,
             Assertions: new[] { assertion },
             Fulfills: Array.Empty<string>(),
             Location: location);
@@ -183,12 +247,15 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         var analysis = ModuleAnalysis.Build(rewritten, dischargeModules);
         var externTaint = ExternTaintAnalyzer.Analyze(dischargeModules);
         var result = ProofDischargeEngine.Discharge(
-            proof, enclosing, rewritten, analysis, externTaint);
+            proof, enclosing, rewritten, analysis, externTaint,
+            resolveRecordWitnesses: true, compareCalleeRejections: true);
 
         return result.Outcome switch
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
-            ProofDischargeEngine.Outcome.Failed => EquivalenceAssessment.Disproved(),
+            ProofDischargeEngine.Outcome.Failed => Disproved(
+                FunctionNamed(rewritten, targetName)!, analysis, result.Witness,
+                Callable(rewritten, dischargeModules, analysis)),
             ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.DefectFreedomUnproven
                     ? DiagnosticCodes.ProofRefusedDefectReachable
@@ -206,6 +273,86 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         };
     }
 
+    private static EquivalenceAssessment Disproved(
+        FunctionDecl original,
+        ModuleAnalysis analysis,
+        WitnessModel? witness,
+        IReadOnlyDictionary<string, FunctionDecl> callable)
+    {
+        var arguments = EquivalenceWitness.Arguments(original, analysis, witness);
+        if (arguments is null) return EquivalenceAssessment.Disproved();
+        var row = EquivalenceWitness.Row(original, analysis, arguments, callable, out var note);
+        return EquivalenceAssessment.Disproved(
+            EquivalenceWitness.Describe(original, analysis, arguments), row, note);
+    }
+
+    /// <summary>
+    /// The functions a row's expected side may run: the module's own, then
+    /// those of the modules it imports. An imported name two of those modules
+    /// declare is left out rather than guessed, so its call stays unknown and
+    /// the error names the input alone.
+    /// </summary>
+    private static Dictionary<string, FunctionDecl> Callable(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> modules, ModuleAnalysis analysis)
+    {
+        var callable = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
+        var imported = module.Imports
+            .SelectMany(import => modules.Where(m => string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)))
+            .Distinct()
+            .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+            .GroupBy(f => f.Name, StringComparer.Ordinal);
+        foreach (var group in imported)
+        {
+            if (group.Count() == 1) callable.TryAdd(group.Key, group.Single());
+        }
+        return callable;
+    }
+
+    /// <summary>The check a variant edits, and whether the edit is in its
+    /// condition; null when the checks read the same.</summary>
+    private static (int Index, bool ConditionChanged)? EditedCheck(FunctionDecl original, FunctionDecl mutated)
+    {
+        for (var i = 0; i < original.Checks.Count && i < mutated.Checks.Count; i++)
+        {
+            var condition = !SameText(original.Checks[i].Condition, mutated.Checks[i].Condition);
+            if (condition || !SameText(original.Checks[i].RejectsExpr, mutated.Checks[i].RejectsExpr))
+                return (i, condition);
+        }
+        return null;
+    }
+
+    private static bool SameText(AstNode a, AstNode b) =>
+        string.Equals(TrulicExpressionFormatter.Format(a), TrulicExpressionFormatter.Format(b), StringComparison.Ordinal);
+
+    /// <summary>A check-free predicate over the function's parameters that
+    /// returns <paramref name="condition"/>.</summary>
+    private static FunctionDecl Predicate(FunctionDecl owner, string name, AstNode condition) =>
+        new(
+            FunctionKind.Pure,
+            name,
+            owner.Params,
+            TypeRef.Simple("Boolean"),
+            Rejects: null,
+            Capabilities: owner.Capabilities,
+            Checks: Array.Empty<CheckClause>(),
+            VerifyBlocks: Array.Empty<VerifyBlock>(),
+            Body: new Block(Array.Empty<AstNode>(), condition, owner.Location),
+            Doc: null,
+            Fulfills: Array.Empty<string>(),
+            Location: owner.Location);
+
+    private static AstNode? Conjoin(List<AstNode> conditions, SourceLocation location)
+    {
+        if (conditions.Count == 0) return null;
+        var result = conditions[0];
+        for (var i = 1; i < conditions.Count; i++)
+            result = new BinaryExpr(result, "&&", conditions[i], location);
+        return result;
+    }
+
+    private static bool BodyRejects(Block body) =>
+        RejectionSites.FindRejectStatements(body).Any();
+
     private static EquivalenceAssessment Refused(string cause) =>
         EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation, cause);
 
@@ -217,6 +364,18 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             list.Add(ReferenceEquals(module, original) ? replacement : module);
         return list;
     }
+
+    /// <summary>The declaration kind a non-function subject names in a
+    /// refusal; null for a function, or for a variant that records no kind,
+    /// which is then looked up as a function.</summary>
+    private static string? KindName(MutationSubjectKind kind) => kind switch
+    {
+        MutationSubjectKind.TypeAlias => "a type alias",
+        MutationSubjectKind.Shape => "a shape",
+        MutationSubjectKind.Entity => "an entity",
+        MutationSubjectKind.Projection => "a projection",
+        _ => null,
+    };
 
     private static FunctionDecl? FunctionNamed(ModuleDecl module, string name) =>
         module.Declarations.OfType<FunctionDecl>()

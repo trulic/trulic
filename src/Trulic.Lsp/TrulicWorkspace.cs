@@ -371,6 +371,22 @@ public sealed class TrulicWorkspace
 
     private SymbolGraph? _symbolGraph;
 
+    /// <summary>
+    /// The modules as the last semantic analysis left them — the form the
+    /// build hashes, so a Logic Hash computed here matches the one the build
+    /// stored. A new list after every reanalysis, so a reader may cache what
+    /// it derives from one by reference.
+    /// </summary>
+    public IReadOnlyList<ModuleDecl> GetAnalyzedModules()
+    {
+        lock (_gate)
+        {
+            return _analyzedModules;
+        }
+    }
+
+    private IReadOnlyList<ModuleDecl> _analyzedModules = [];
+
     /// <summary>Returns the URI for a given module name, if open.</summary>
     public string? GetUriForModule(string moduleName)
     {
@@ -411,7 +427,10 @@ public sealed class TrulicWorkspace
             .ToList();
 
         if (modules.Count == 0)
+        {
+            _analyzedModules = [];
             return;
+        }
 
         // Build per-module symbol tables with import resolution
         var tables = new Dictionary<string, SymbolTable>();
@@ -439,6 +458,7 @@ public sealed class TrulicWorkspace
         // emit-namespace collisions (TRULIC2045) squiggle in the editor, not
         // just in CI.
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
+        _analyzedModules = analysisResult.Modules;
 
         // Attribute diagnostics to the module identity carried by semantic
         // analysis. File-local line numbers overlap across open documents, so

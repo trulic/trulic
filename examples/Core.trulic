@@ -299,6 +299,7 @@ pure SplitBill(totalBill: Money, guestCount: Integer): Money
   check guestCount != 0 rejects MathError.DivideByZero
   verify "Decorated division with HalfUp" {
     (10.00, 3) == 3.33
+    (0.05, 2) == 0.03
     (10.00, 0) rejects MathError.DivideByZero
   }
 {
@@ -313,6 +314,7 @@ pure ShippingFee(zip: ZipCode, subtotal: Money): Money
   verify "Shipping Fee Grid" {
     ("90210", 20.00) == 15.00
     ("10001", 120.00) == 0.00
+    ("10001", 100.00) == 0.00
     ("10001", 30.00) == 8.00
     ("30301", 30.00) == 10.00
   }

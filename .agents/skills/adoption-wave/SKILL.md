@@ -74,7 +74,7 @@ Then build the host and run its suite. Record both counts — verifications and 
 trulic compile
 ```
 
-The build's mutation step mutates every declaration that `mutation-baseline.json` at the root does not name or whose logic changed since, so a wave's new and edited declarations are always measured. A project with no baseline file runs no mutation: create one that names nothing (`{ "SchemaVersion": "0.1", "Declarations": { } }`) and the first build mutates every declaration.
+The build's mutation step mutates every declaration that `mutation-baseline.json` at the root does not name, or whose logic or judging rows changed since, so a wave's new and edited declarations are always measured. A project with no baseline file runs no mutation: create one that names nothing (`{ "SchemaVersion": "0.2", "Declarations": { } }`) and the first build mutates every declaration.
 
 Standing rule: no wave is complete until this has run and every **addressable** surviving variant carries a pinning row. A green suite hides gaps — eight waves of green tests once hid 28 of 72 indistinguishable variants, including a `/` → `*` edit that survived because a money rule's entire capped branch had no row at all.
 
@@ -82,9 +82,9 @@ Triage every survivor into one of three buckets:
 
 | Bucket | Action |
 | --- | --- |
-| **Real gap** — a row can distinguish it | Write the row. |
-| **Equivalent** — the SMT check proves the edit does not change behaviour | Keep the tool's certificate. If the check refuses, record its code and cause with any manual argument. |
-| **Not addressable by a row** — the edited construct is one the verification surface cannot reach | Record it with the reason, and re-check next pull. This bucket shrinks as the verification surface grows, so a survivor parked here is a standing question, not a closed one. |
+| **Real gap** — a row can distinguish it | Write the row. When Z3 disproved the equivalence, the error names the input and a row; the row's expected side is what the code does there now, so check it against the rule before you add it. A disproved survivor can never be accepted. |
+| **Equivalent** — the SMT check proves the edit does not change behaviour | Nothing to do: the build excludes it with the certificate. |
+| **Not addressable by a row** — the check refused, and the edited construct is one the verification surface cannot reach | `trulic compile --update-baseline` records it in `mutation-baseline.json` with an empty `Reason`; write the reason, with the refusal's code and cause and any manual argument. A change to the declaration or its rows voids the acceptance, so a survivor parked here is a standing question, not a closed one. |
 
 Compute a pinning row's expected value **from the rule**, never by running the code and copying the output — a row fitted to the implementation is the tautology mutation analysis exists to catch. Two shapes recur: a rounding tie, where two rounding modes differ only at an exact `.5`; and a boundary, where a strict and a non-strict comparison differ only at equality.
 

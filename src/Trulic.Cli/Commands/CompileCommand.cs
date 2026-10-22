@@ -37,7 +37,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public string[] Reports { get; init; } = [];
 
         [CommandOption("--update-baseline")]
-        [Description("Write mutation-baseline.json at the root from this build, accepting the mutation survivors it has")]
+        [Description("Write mutation-baseline.json at the root from this build: every declaration's hashes, and each refused survivor awaiting its reason")]
         public bool UpdateBaseline { get; init; }
     }
 

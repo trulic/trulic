@@ -45,6 +45,14 @@ input pair no tier reports.
 
 - `value >= -1000000.0 && value <= 1000000.0` rejects `AmountError.OutOfRange`
 
+**Verified construction:**
+
+- **both bounds belong to the range** _[verified]_
+  - `-1000000.1` rejects AmountError.OutOfRange
+  - `-1000000.0` == -1000000.0
+  - `1000000.0` == 1000000.0
+  - `1000000.1` rejects AmountError.OutOfRange
+
 ## Errors
 
 ### `AmountError`

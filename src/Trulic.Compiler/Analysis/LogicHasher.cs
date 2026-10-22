@@ -403,6 +403,117 @@ public static class LogicHasher
         return TransitiveHashes(ownHash, refs);
     }
 
+    /// <summary>
+    /// The <b>rows hash</b> of every declaration (#922): a hash over the
+    /// specification blocks (<c>verify</c>, <c>proof</c>, <c>conjecture</c>,
+    /// examples) that can judge a variant of it — its own, and those of every
+    /// declaration whose logic reaches it, since a caller's row runs the
+    /// callee. Each block also folds the Logic Hash of the names it references,
+    /// so an edit to a helper only a row names moves it. The mutation baseline
+    /// stores it beside the Logic Hash: a declaration whose logic is unchanged
+    /// but whose judges changed must be mutated again, because a new row can
+    /// kill a survivor the old rows let stand. Over-approximate in the same
+    /// direction as the Logic Hash closure: it can move without need, never
+    /// stay put when a judge changed.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ulong> ComputeRowHashes(IReadOnlyList<ModuleDecl> modules)
+    {
+        var rewritten = RewriteForHashing(modules);
+        var (ownHash, refs) = BuildRewrittenReferenceGraph(rewritten, PropertiesOf);
+        var targetHashes = TransitiveHashes(ownHash, refs);
+
+        var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        foreach (var module in rewritten)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                var name = DeclName(decl);
+                if (name is null) continue;
+                var qualified = module.Name + "." + name;
+                var blocks = new List<AstNode>();
+                CollectSpecificationBlocks(decl, blocks);
+                if (blocks.Count == 0) continue;
+                var tokens = new HashSet<string>(StringComparer.Ordinal);
+                var h = specification.TryGetValue(qualified, out var earlier) ? earlier : 0UL;
+                foreach (var block in blocks)
+                {
+                    h = Combine(h, NodeHash(block));
+                    CollectNameTokens(block, tokens);
+                }
+                specification[qualified] = FoldTokens(h, tokens, qualified, targetHashes);
+            }
+        }
+
+        // Who can judge whom: a declaration's rows judge every declaration in
+        // its logic closure.
+        var judges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var judge in specification.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal) { judge };
+            var pending = new Stack<string>();
+            pending.Push(judge);
+            while (pending.Count > 0)
+            {
+                var current = pending.Pop();
+                if (!refs.TryGetValue(current, out var edges)) continue;
+                foreach (var next in edges)
+                    if (seen.Add(next)) pending.Push(next);
+            }
+            foreach (var judged in seen)
+            {
+                if (!judges.TryGetValue(judged, out var list))
+                {
+                    list = new List<string>();
+                    judges[judged] = list;
+                }
+                list.Add(judge);
+            }
+        }
+
+        var result = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        foreach (var target in ownHash.Keys)
+        {
+            var h = 0UL;
+            if (judges.TryGetValue(target, out var list))
+            {
+                foreach (var judge in list)
+                    h = Combine(Combine(h, XxHash64(Encoding.UTF8.GetBytes(judge))), specification[judge]);
+            }
+            result[target] = h;
+        }
+        return result;
+    }
+
+    // Every specification block under a declaration, at any depth (a
+    // transition arrow and a projection carry their own), in source order.
+    private static void CollectSpecificationBlocks(object? value, List<AstNode> blocks)
+    {
+        switch (value)
+        {
+            case AstNode node:
+                foreach (var property in Readable(node.GetType()))
+                {
+                    var child = property.GetValue(node);
+                    if (SpecificationPropertyNames.Contains(property.Name))
+                    {
+                        if (child is IEnumerable items)
+                            foreach (var item in items)
+                                if (item is AstNode block) blocks.Add(block);
+                    }
+                    else
+                    {
+                        CollectSpecificationBlocks(child, blocks);
+                    }
+                }
+                break;
+            case string:
+                break;
+            case IEnumerable items:
+                foreach (var item in items) CollectSpecificationBlocks(item, blocks);
+                break;
+        }
+    }
+
     internal static (IReadOnlyDictionary<string, ulong> Target, IReadOnlyDictionary<string, ulong> Specified)
         ComputeTargetAndSpecifiedHashes(IReadOnlyList<ModuleDecl> modules)
     {
@@ -775,7 +886,9 @@ public static class LogicHasher
         return XxHash64(Encoding.UTF8.GetBytes(string.Join(";", entries)));
     }
 
-    private static string? DeclName(AstNode decl) => decl switch
+    /// <summary>The name a declaration is keyed by (<c>Module.Name</c>), or
+    /// null for a node that is no declaration the hasher keys.</summary>
+    internal static string? DeclName(AstNode decl) => decl switch
     {
         FunctionDecl f => f.Name,
         ShapeDecl s => s.Name,
