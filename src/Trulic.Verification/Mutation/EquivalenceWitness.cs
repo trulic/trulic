@@ -213,11 +213,12 @@ internal static class EquivalenceWitness
     }
 
     /// <summary>The member a rejection names, without its payload: a bare
-    /// member says nothing about the payload (§6.1.3).</summary>
+    /// member says nothing about the payload (§6.1.3). The braced form loses
+    /// its braces too, because the formatter writes <c>{}</c> as <c>{ }</c>.</summary>
     private static AstNode Member(AstNode rejection) => rejection switch
     {
         CallExpr call => call.Target,
-        ConstructExpr construct => construct with { Assignments = [] },
+        ConstructExpr construct => new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Location),
         _ => rejection,
     };
 

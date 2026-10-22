@@ -738,6 +738,44 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void Equivalence_AConstructedPayloadTheWitnessCannotBeWrittenInto_LeavesTheMemberAlone_WithANote()
+    {
+        // The braced payload form drops its braces too: `TooWide {}` states
+        // the member alone as well (§6.1.3), but the Add verify row quick fix
+        // inserts the row as written, and `compile fix --check` then asks for
+        // `TooWide { }`.
+        using var runner = new MutationRunner();
+        var assessment = Assert.Single(
+            runner.Run(Baseline("""
+                module Probe.MutationPayloadBraces
+
+                error WidthError {
+                  TooWide(Width: Integer)
+                }
+
+                pure Spread(w: Integer): Integer
+                  rejects WidthError
+                  check w < 100 rejects WidthError.TooWide { Width: if (w > 200) { 2 } else { 1 } }
+                  verify "spread" {
+                    (5) == 15
+                    (101) rejects WidthError.TooWide { Width: 1 }
+                  }
+                {
+                  return 10 + w;
+                }
+                """)).Variants,
+            v => v.Variant.Original == "<" && v.Variant.Replacement == "<=").EquivalenceAssessment;
+
+        Assert.Equal(
+            new EquivalenceAssessment(
+                EquivalenceVerdict.Disproved,
+                Witness: "w = 100",
+                Row: "(100) rejects WidthError.TooWide",
+                RowNote: "its payload could not be written with the witness values"),
+            assessment);
+    }
+
+    [Fact]
     public void EquivalenceProver_RefusesABodyThatRejects_AndAChangedRejection()
     {
         var baseline = Baseline("""
