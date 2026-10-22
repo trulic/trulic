@@ -45,13 +45,28 @@ public sealed class MutationGateTests : IDisposable
         CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", args);
 
     /// <summary>The lines after the build's docs line: the mutation step and the verdict.</summary>
-    private static string AfterDocs(string output)
+    private string AfterDocs(string output)
     {
         var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         var docs = lines.FindIndex(l => l.StartsWith("Docs: ", StringComparison.Ordinal));
         Assert.True(docs >= 0, $"no docs line in:\n{output}");
-        return string.Join("\n", lines.Skip(docs + 1));
+        // A long temp path wraps the docs line at the console width; skip
+        // its continuation lines too.
+        var tail = Path.Combine(_dir, "docs", "generated") + ".";
+        var end = docs;
+        var joined = lines[docs];
+        while (!joined.EndsWith(tail, StringComparison.Ordinal) && end + 1 < lines.Count)
+            joined += lines[++end];
+        return string.Join("\n", lines.Skip(end + 1));
     }
+
+    /// <summary>
+    /// <paramref name="text"/> with its line breaks removed. A pin that names
+    /// the temp root compares this way: a long temp path (Windows) wraps at
+    /// the console width, and the wrap keeps the space it breaks at.
+    /// </summary>
+    private static string Flat(string text) =>
+        text.Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
 
     private const string WeakSource = """
         module Examples.MutationUnderConstrained
@@ -189,13 +204,13 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
+            Flat("  ERR TRULIC3017 Weak.trulic(10,14): Indistinguishable mutation variant of "
             + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. Z3 found an input that tells it \n"
             + "apart (weightKg = 20): add the row `(20) == 5` to a verify block of `ParcelFee`. Its expected side is read from the code, so check it against the rule first.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 0 accepted.\n"
-            + "Build failed.\n",
-            AfterDocs(output));
+            + "Build failed.\n"),
+            Flat(AfterDocs(output)));
         // The declaration stays out of the baseline, so the next build mutates
         // it again rather than taking the survivor as settled.
         Assert.Equal(
@@ -211,10 +226,10 @@ public sealed class MutationGateTests : IDisposable
         var (writeExit, writeOutput) = Compile("--update-baseline");
         Assert.Equal(0, writeExit);
         Assert.Equal(
-            $"Mutation baseline written to {BaselinePath}.\n"
+            Flat($"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s), 0 accepted.\n"
-            + "Build passed.\n",
-            AfterDocs(writeOutput));
+            + "Build passed.\n"),
+            Flat(AfterDocs(writeOutput)));
         Assert.Equal(
             "{\n  \"SchemaVersion\": \"0.2\",\n  \"Declarations\": {\n"
             + "    \"Examples.MutationStrengthened.ParcelFee\": {\n"
@@ -279,12 +294,12 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            $"Mutation baseline written to {BaselinePath}.\n"
+            Flat($"Mutation baseline written to {BaselinePath}.\n"
             + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
             + "Write why this survivor may stand in its `Reason`.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
-            + "Build failed.\n",
-            AfterDocs(output));
+            + "Build failed.\n"),
+            Flat(AfterDocs(output)));
         // CapError's rows hash is Cap's: Cap's rows construct its error.
         Assert.Equal(
             """
@@ -580,13 +595,13 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            $"Mutation baseline written to {BaselinePath}.\n"
+            Flat($"Mutation baseline written to {BaselinePath}.\n"
             + "Error: the acceptance in mutation-baseline.json of 'Examples.Refused.Cap': `> -> >=` (occurrence 1) has no reason. "
             + "It was accepted before the declaration changed, because \"n == 10 is the documented \n"
             + "boundary; it is covered by the cap rule's own row in Pricing\". Write why it may still stand in its `Reason`.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s), 1 accepted.\n"
-            + "Build failed.\n",
-            AfterDocs(output));
+            + "Build failed.\n"),
+            Flat(AfterDocs(output)));
         Assert.Contains("\"Reason\": \"\"", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
     }
 
@@ -617,10 +632,10 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            $"Error: {BaselinePath} is not a readable mutation baseline. "
+            Flat($"Error: {BaselinePath} is not a readable mutation baseline. "
             + "`trulic compile --update-baseline` rewrites it.\n"
-            + "Build failed.\n",
-            AfterDocs(output));
+            + "Build failed.\n"),
+            Flat(AfterDocs(output)));
     }
 
     [Fact]
@@ -635,10 +650,10 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            $"Error: {BaselinePath} is a schema 0.1 baseline, which stores no rows hash and no accepted survivors. `trulic compile "
+            Flat($"Error: {BaselinePath} is a schema 0.1 baseline, which stores no rows hash and no accepted survivors. `trulic compile "
             + "\n--update-baseline` rewrites it.\n"
-            + "Build failed.\n",
-            AfterDocs(output));
+            + "Build failed.\n"),
+            Flat(AfterDocs(output)));
     }
 
     [Fact]

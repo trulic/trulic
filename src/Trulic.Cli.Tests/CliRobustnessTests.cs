@@ -73,10 +73,12 @@ public sealed class CliRobustnessTests : IDisposable
             var (exit, output, error) = RunOutsideASystem(bare, verb);
 
             Assert.Equal(1, exit);
+            // A long temp path wraps at the console width, so the pin
+            // compares the text with the line breaks removed.
             Assert.Equal(
                 $"Error: no trulic.json in {bare} or a parent directory (the search stops at a directory that "
-                + "holds .git).\nRun trulic init to create one.\n",
-                output + error);
+                + "holds .git).Run trulic init to create one.",
+                (output + error).Replace("\r", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal));
         }
         finally
         {
