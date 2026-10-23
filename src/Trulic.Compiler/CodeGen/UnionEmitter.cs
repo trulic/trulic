@@ -13,12 +13,16 @@ public static class UnionEmitter
         bool isDomainEvent = false,
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyDictionary<string, string>? docCrefs = null,
-        bool statusColumn = false)
+        bool statusColumn = false,
+        string? nestedMembers = null)
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         var variants = decl.Variants;
         if (statusColumn)
             parsers = (parsers is null ? "" : parsers + "\n") + EmitStatusColumn(decl.Name, variants);
+        // A transitions block's command union (#744) nests in the union.
+        if (!string.IsNullOrEmpty(nestedMembers))
+            parsers = (parsers is null ? "" : parsers + "\n") + nestedMembers;
         return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs);
     }
 

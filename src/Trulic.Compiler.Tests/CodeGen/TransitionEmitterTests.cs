@@ -218,19 +218,10 @@ public class TransitionEmitterTests
 
     public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
 
-    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
-    public abstract record Command
-    {
-        private Command() { }
-
-        /// <summary>The <c>Publish</c> transition.</summary>
-        public sealed record Publish() : Command;
-    }
-
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Command command) => command switch
+    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
     {
-        Command.Publish => Publish(self),
+        Doc.Command.Publish => Publish(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 """,
@@ -294,19 +285,10 @@ public class TransitionEmitterTests
 
     public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
 
-    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
-    public abstract record Command
-    {
-        private Command() { }
-
-        /// <summary>The <c>Publish</c> transition.</summary>
-        public sealed record Publish() : Command;
-    }
-
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Command command) => command switch
+    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
     {
-        Command.Publish => Publish(self),
+        Doc.Command.Publish => Publish(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 """,
@@ -390,19 +372,10 @@ public class TransitionEmitterTests
 
     public static bool IsTerminal(Outer self) => self.Status is Status.Variants.Active;
 
-    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
-    public abstract record Command
-    {
-        private Command() { }
-
-        /// <summary>The <c>Complete</c> transition.</summary>
-        public sealed record Complete() : Command;
-    }
-
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Apply(Outer self, Command command) => command switch
+    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Apply(Outer self, Outer.Command command) => command switch
     {
-        Command.Complete => Complete(self),
+        Outer.Command.Complete => Complete(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 """,

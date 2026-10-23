@@ -340,7 +340,8 @@ public static class CSharpEmitter
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var body = UnionEmitter.EmitUnion(
-                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, statusColumn);
+                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, statusColumn,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);
@@ -382,7 +383,8 @@ public static class CSharpEmitter
             var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -410,7 +412,8 @@ public static class CSharpEmitter
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
                 decl, identityFields, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)

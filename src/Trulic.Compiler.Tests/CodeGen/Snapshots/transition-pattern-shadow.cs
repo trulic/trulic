@@ -424,6 +424,18 @@ public sealed record Box(
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Box>(new Box(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Box>(errors);
     }
+
+    /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
+    public abstract record Command
+    {
+        private Command() { }
+
+        /// <summary>The <c>Seal</c> transition.</summary>
+        public sealed record Seal() : Command;
+
+        /// <summary>The <c>Guarded</c> transition.</summary>
+        public sealed record Guarded() : Command;
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -474,23 +486,11 @@ public static class BoxTransitions
 
     public static bool IsTerminal(Box self) => self.Stage is Phase.Variants.Closed;
 
-    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
-    public abstract record Command
-    {
-        private Command() { }
-
-        /// <summary>The <c>Seal</c> transition.</summary>
-        public sealed record Seal() : Command;
-
-        /// <summary>The <c>Guarded</c> transition.</summary>
-        public sealed record Guarded() : Command;
-    }
-
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Box self, Command command) => command switch
+    public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Box self, Box.Command command) => command switch
     {
-        Command.Seal => Seal(self),
-        Command.Guarded => Guarded(self),
+        Box.Command.Seal => Seal(self),
+        Box.Command.Guarded => Guarded(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 
