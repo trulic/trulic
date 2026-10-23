@@ -1573,6 +1573,10 @@ internal static class GateProvenanceAudit
                 + "reading refuses any flag outside the permitted set, while the compiler config "
                 + "owns the independently asserted whole-project floor",
                 Owner.Filling(".github/workflows/mutation.yml")),
+            ["WorkflowTrulicGateTests"] = new(
+                NoClaim, "",
+                "the two workflows that hold a trulic job, each named and read for its one "
+                + "build and the drift step after it"),
             ["ZoneDataProvenanceTests"] = new(
                 Derived, "TheRuntime_ReachesNoHostZoneData",
                 "the calls come from every method the runtime assembly declares, read from IL, "

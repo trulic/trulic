@@ -7,8 +7,9 @@ amended: 2026-10-22
 # Unified verification runtime
 
 > **Amendment 2026-10-22 (#922).** CI gates on the build as one required job,
-> `trulic`: `trulic compile fix --check`, a cold `trulic compile` (no proof
-> cache), then `git diff --exit-code docs/generated`. It replaces the separate
+> `trulic`: `trulic compile fix --check`, a cold `trulic compile
+> --update-baseline` (no proof cache), then `git diff --exit-code docs/generated
+> mutation-baseline.json`, so a stale mutation baseline fails as stale docs do. It replaces the separate
 > docs-drift workflow and the CLI steps inside the test jobs. A release runs
 > the same job first and attaches the rendered single-page docs. `trulic init`
 > writes no CI workflow, since the build is the gate wherever a project runs
