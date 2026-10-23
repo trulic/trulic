@@ -344,23 +344,6 @@ public record TransitionsBlock(
     public bool Decorated { get; init; }
 }
 
-/// <summary>
-/// The clauses a shape's or an entity's <c>transitions on Field</c> block adds
-/// to a transition its field's union declares (#744, Q5): the transition's
-/// name and the shape's own parameters on the header line, then
-/// <c>check … rejects …</c>, <c>with { … }</c> and <c>fulfills</c> indented
-/// below, with no arrow. The union's graph supplies the arrows.
-/// </summary>
-public sealed record TransitionClauses(
-    IReadOnlyList<CheckClause> Checks,
-    IReadOnlyList<FieldAssignment> WithUpdates,
-    IReadOnlyList<string> Fulfills,
-    SourceLocation Location)
-{
-    /// <summary>A trailing comma after the last <c>with</c> update, kept for the formatter.</summary>
-    public bool WithTrailingComma { get; init; }
-}
-
 public record TransitionEntry(
     string Name,
     IReadOnlyList<ParamDecl> Params,
@@ -399,10 +382,13 @@ public record TransitionEntry(
 
     /// <summary>
     /// The clauses of a clauses-only transition (#744, Q5), which names a
-    /// transition of its field's union and declares no arrow; null for a
-    /// transition that declares its arrows. <see cref="Arrows"/> is then empty.
+    /// transition of its field's union and declares no arrow: the
+    /// <c>check</c>, <c>with</c> and <c>fulfills</c> written under the name,
+    /// held as an arrow with no source and no target so every walk of an
+    /// arrow's clauses reads them. Null for a transition that declares its
+    /// arrows; <see cref="Arrows"/> is empty when it is set.
     /// </summary>
-    public TransitionClauses? Clauses { get; init; }
+    public TransitionArrow? Clauses { get; init; }
 }
 
 public record TransitionArrow(

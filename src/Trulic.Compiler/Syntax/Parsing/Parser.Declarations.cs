@@ -2567,7 +2567,7 @@ public sealed partial class Parser
         if (!unionHost && Kind != TokenKind.LBrace
             && (NextPastNewlinesIs(TokenKind.Check) || NextPastNewlinesIs(TokenKind.With) || NextPastNewlinesIs(TokenKind.Fulfills)))
         {
-            var clauses = ParseTransitionClauses(loc);
+            var clauses = ParseTransitionClauses();
             return Spanned(new TransitionEntry(name.Value, parameters, [], loc)
             {
                 Doc = doc,
@@ -2726,13 +2726,13 @@ public sealed partial class Parser
     }
 
     /// <summary>The clauses under a clauses-only transition's header (#744, Q5).</summary>
-    private TransitionClauses ParseTransitionClauses(SourceLocation loc)
+    private TransitionArrow ParseTransitionClauses()
     {
-        var arrow = ParseTransitionArrow(clausesOnly: true);
-        if (arrow.EmptyWith)
+        var clauses = ParseTransitionArrow(clausesOnly: true);
+        if (clauses.EmptyWith)
             throw Error("a clauses-only transition's `with { }` sets nothing", Previous,
                 help: "drop the empty `with { }`, or name the fields it sets");
-        return new TransitionClauses(arrow.Checks, arrow.WithUpdates, arrow.Fulfills, loc) { WithTrailingComma = arrow.WithTrailingComma };
+        return clauses;
     }
 
     /// <summary>Whether the current token is the contextual word <c>otherwise</c>.</summary>
