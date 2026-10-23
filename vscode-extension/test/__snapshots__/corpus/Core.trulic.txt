@@ -424,239 +424,251 @@
     | "Retry"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "DeletionCandidate"→entity.name.type.custom.trulic  ", "→meta.verify.trulic  "1"→constant.numeric.decimal.trulic  ") "→meta.verify.trulic  "rejects"→keyword.control.trulic  "NotAllowed"→entity.name.type.custom.trulic
 252 |     }
     | "}"→punctuation.section.block.end.trulic
-253 |   }
+253 |     verify "a permanent failure needs a person" forall (state, attempts) {
+    | "verify"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "a permanent failure needs a person"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (state, attempts) "→meta.transitions.trulic  "{"→punctuation.section.block.begin.trulic
+254 |       Fail(state, FailureReason.Permanent, attempts) == NeedsManualDeletion
+    | "Fail"→entity.name.type.custom.trulic  "(state, "→meta.block.trulic  "FailureReason"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Permanent"→variable.other.member.trulic  ", attempts) "→meta.block.trulic  "=="→keyword.operator.comparison.trulic  "NeedsManualDeletion"→entity.name.type.custom.trulic
+255 |     }
     | "}"→punctuation.section.block.end.trulic
-254 | }
+256 |     verify "a retry returns to review" forall (state, attempts) {
+    | "verify"→keyword.declaration.trulic  "\""→punctuation.definition.string.begin.trulic  "a retry returns to review"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  "forall"→keyword.control.trulic  " (state, attempts) "→meta.transitions.trulic  "{"→punctuation.section.block.begin.trulic
+257 |       Retry(state, attempts) == DeletionCandidate
+    | "Retry"→entity.name.type.custom.trulic  "(state, attempts) "→meta.block.trulic  "=="→keyword.operator.comparison.trulic  "DeletionCandidate"→entity.name.type.custom.trulic
+258 |     }
     | "}"→punctuation.section.block.end.trulic
-256 | // -----------------------------------------------------------------------------
+259 |   }
+    | "}"→punctuation.section.block.end.trulic
+260 | }
+    | "}"→punctuation.section.block.end.trulic
+262 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-257 | // Pure Functions
+263 | // Pure Functions
     | "// Pure Functions"→comment.line.double-slash.trulic
-258 | // -----------------------------------------------------------------------------
+264 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-260 | pure AddItem(order: Order, item: LineItem): Order
+266 | pure AddItem(order: Order, item: LineItem): Order
     | "pure"→storage.type.function.trulic  "AddItem"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "item"→variable.parameter.trulic  ": "→meta.function.trulic  "LineItem"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Order"→entity.name.type.custom.trulic
-261 |   rejects ItemLimitError
+267 |   rejects ItemLimitError
     | "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic
-262 |   check order.Items.length < 10
+268 |   check order.Items.length < 10
     | "check"→keyword.control.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  "<"→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
-263 |     rejects ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }
+269 |     rejects ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }
     | "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  " { "→-  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  "1"→constant.numeric.decimal.trulic  ", "→-  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  " }"→-
-264 |   verify "Add Item" {
+270 |   verify "Add Item" {
     | "verify"→keyword.declaration.verify.trulic  "\"Add Item\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-265 |     (Order.Draft, LineItem.Standard) is {
+271 |     (Order.Draft, LineItem.Standard) is {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-266 |       Items.length: 2,
+272 |       Items.length: 2,
     | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "length"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-267 |       Total: > 30.00,
+273 |       Total: > 30.00,
     | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  ">"→keyword.operator.comparison.trulic  "30.00"→constant.numeric.decimal.trulic  ","→meta.block.trulic
-268 |       Items.contains(LineItem.Standard),
+274 |       Items.contains(LineItem.Standard),
     | "Items"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "contains"→variable.other.member.trulic  "("→meta.block.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  "),"→meta.block.trulic
-269 |     }
+275 |     }
     | "}"→punctuation.section.block.end.trulic
-270 |   }
+276 |   }
     | "}"→punctuation.section.block.end.trulic
-271 |   verify "Item limit rejects" {
+277 |   verify "Item limit rejects" {
     | "verify"→keyword.declaration.verify.trulic  "\"Item limit rejects\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-272 |     (Order.Draft with {
+278 |     (Order.Draft with {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
-273 |       Items: List.Repeat(LineItem.Standard, 10),
+279 |       Items: List.Repeat(LineItem.Standard, 10),
     | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "List"→support.type.generic.trulic  "."→punctuation.accessor.trulic  "Repeat"→variable.other.member.trulic  "("→meta.block.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ", "→meta.block.trulic  "10"→constant.numeric.decimal.trulic  "),"→meta.block.trulic
-274 |     }, LineItem.Standard) rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
+280 |     }, LineItem.Standard) rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
     | "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "LineItem"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Standard"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ItemLimitError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "TooManyItems"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "Current"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "11"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Max"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "10"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic
-275 |   }
+281 |   }
     | "}"→punctuation.section.block.end.trulic
-276 | {
+282 | {
     | "{"→-
-277 |   let lineTotal = item.UnitPrice * item.Quantity;
+283 |   let lineTotal = item.UnitPrice * item.Quantity;
     | "let"→keyword.other.trulic  " lineTotal "→-  "="→keyword.operator.assignment.trulic  " item"→-  "."→punctuation.accessor.trulic  "UnitPrice"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " item"→-  "."→punctuation.accessor.trulic  "Quantity"→variable.other.member.trulic  ";"→punctuation.terminator.statement.trulic
-278 |   return order with {
+284 |   return order with {
     | "return"→keyword.control.trulic  " order "→-  "with"→keyword.control.trulic  " {"→-
-279 |     Items: order.Items.add(item),
+285 |     Items: order.Items.add(item),
     | "Items"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " order"→-  "."→punctuation.accessor.trulic  "Items"→variable.other.member.trulic  "."→punctuation.accessor.trulic  "add"→variable.other.member.trulic  "(item),"→-
-280 |     Total: order.Total + lineTotal,
+286 |     Total: order.Total + lineTotal,
     | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " order"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "+"→keyword.operator.arithmetic.trulic  " lineTotal,"→-
-281 |   };
+287 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
-282 | }
+288 | }
     | "}"→-
-284 | pure MarkPriority(order: Order): Order
+290 | pure MarkPriority(order: Order): Order
     | "pure"→storage.type.function.trulic  "MarkPriority"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "order"→variable.parameter.trulic  ": "→meta.function.trulic  "Order"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Order"→entity.name.type.custom.trulic
-285 |   verify "Mark Priority via Deep Path" {
+291 |   verify "Mark Priority via Deep Path" {
     | "verify"→keyword.declaration.verify.trulic  "\"Mark Priority via Deep Path\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-286 |     (Order.Draft) is {
+292 |     (Order.Draft) is {
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ") "→meta.verify.attached.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
-287 |       Flags.Priority: true,
+293 |       Flags.Priority: true,
     | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Priority"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  ","→meta.block.trulic
-288 |       Flags.GiftWrap: false,
+294 |       Flags.GiftWrap: false,
     | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "GiftWrap"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "false"→constant.language.boolean.trulic  ","→meta.block.trulic
-289 |     }
+295 |     }
     | "}"→punctuation.section.block.end.trulic
-290 |   }
+296 |   }
     | "}"→punctuation.section.block.end.trulic
-291 | {
+297 | {
     | "{"→-
-292 |   return order with {
+298 |   return order with {
     | "return"→keyword.control.trulic  " order "→-  "with"→keyword.control.trulic  " {"→-
-293 |     Flags.Priority: true,
+299 |     Flags.Priority: true,
     | "Flags"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Priority"→variable.other.member.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  ","→-
-294 |   };
+300 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
-295 | }
+301 | }
     | "}"→-
-297 | // Trait-polymorphic function: works on any Billable shape
+303 | // Trait-polymorphic function: works on any Billable shape
     | "// Trait-polymorphic function: works on any Billable shape"→comment.line.double-slash.trulic
-298 | pure ApplyDiscount(item: Billable, rate: Rate): Money
+304 | pure ApplyDiscount(item: Billable, rate: Rate): Money
     | "pure"→storage.type.function.trulic  "ApplyDiscount"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "item"→variable.parameter.trulic  ": "→meta.function.trulic  "Billable"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "rate"→variable.parameter.trulic  ": "→meta.function.trulic  "Rate"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic
-299 |   verify "10% off an Order" {
+305 |   verify "10% off an Order" {
     | "verify"→keyword.declaration.verify.trulic  "\"10% off an Order\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-300 |     (Order.Draft, 0.10) == 18.00
+306 |     (Order.Draft, 0.10) == 18.00
     | "    ("→meta.verify.attached.trulic  "Order"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  ", "→meta.verify.attached.trulic  "0.10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "18.00"→constant.numeric.decimal.trulic
-301 |   }
+307 |   }
     | "}"→punctuation.section.block.end.trulic
-302 | {
+308 | {
     | "{"→-
-303 |   return item.Total * (1.0 - rate);
+309 |   return item.Total * (1.0 - rate);
     | "return"→keyword.control.trulic  " item"→-  "."→punctuation.accessor.trulic  "Total"→variable.other.member.trulic  "*"→keyword.operator.arithmetic.trulic  " ("→-  "1.0"→constant.numeric.decimal.trulic  "-"→keyword.operator.arithmetic.trulic  " rate)"→-  ";"→punctuation.terminator.statement.trulic
-304 | }
+310 | }
     | "}"→-
-306 | // -----------------------------------------------------------------------------
+312 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-307 | // Division and Rounding Strategies
+313 | // Division and Rounding Strategies
     | "// Division and Rounding Strategies"→comment.line.double-slash.trulic
-308 | // -----------------------------------------------------------------------------
+314 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-310 | pure SplitEvenly(total: Money, parts: Integer): Money
+316 | pure SplitEvenly(total: Money, parts: Integer): Money
     | "pure"→storage.type.function.trulic  "SplitEvenly"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "total"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "parts"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic
-311 |   rejects MathError
+317 |   rejects MathError
     | "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic
-312 |   check parts != 0 rejects MathError.DivideByZero
+318 |   check parts != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " parts "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-313 |   verify "Exact division" {
+319 |   verify "Exact division" {
     | "verify"→keyword.declaration.verify.trulic  "\"Exact division\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-314 |     (20.00, 2) == 10.00
+320 |     (20.00, 2) == 10.00
     | "    ("→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10.00"→constant.numeric.decimal.trulic
-315 |   }
+321 |   }
     | "}"→punctuation.section.block.end.trulic
-316 |   verify "Rejects division by zero" {
+322 |   verify "Rejects division by zero" {
     | "verify"→keyword.declaration.verify.trulic  "\"Rejects division by zero\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-317 |     (20.00, 0) rejects MathError.DivideByZero
+323 |     (20.00, 0) rejects MathError.DivideByZero
     | "    ("→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-318 |   }
+324 |   }
     | "}"→punctuation.section.block.end.trulic
-319 | {
+325 | {
     | "{"→-
-320 |   return total / parts;
+326 |   return total / parts;
     | "return"→keyword.control.trulic  " total "→-  "/"→keyword.operator.arithmetic.trulic  " parts"→-  ";"→punctuation.terminator.statement.trulic
-321 | }
+327 | }
     | "}"→-
-323 | /// Calculates completion percentage as a decimal ratio.
+329 | /// Calculates completion percentage as a decimal ratio.
     | "/// Calculates completion percentage as a decimal ratio."→comment.line.documentation.trulic
-324 | /// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
+330 | /// Note: Integer/Integer division returns Decimal (0.25 = 1/4).
     | "/// Note: Integer/Integer division returns Decimal (0.25 = 1/4)."→comment.line.documentation.trulic
-325 | /// A divisor must be guarded against zero (`check planned != 0`); the rejection
+331 | /// A divisor must be guarded against zero (`check planned != 0`); the rejection
     | "/// A divisor must be guarded against zero (`check planned != 0`); the rejection"→comment.line.documentation.trulic
-326 | /// carries the author's chosen error.
+332 | /// carries the author's chosen error.
     | "/// carries the author's chosen error."→comment.line.documentation.trulic
-327 | pure CompletionRatio(done: Quantity, planned: Integer): Decimal
+333 | pure CompletionRatio(done: Quantity, planned: Integer): Decimal
     | "pure"→storage.type.function.trulic  "CompletionRatio"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "done"→variable.parameter.trulic  ": "→meta.function.trulic  "Quantity"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "planned"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Decimal"→support.type.primitive.trulic
-328 |   rejects MathError
+334 |   rejects MathError
     | "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic
-329 |   check planned != 0 rejects MathError.DivideByZero
+335 |   check planned != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " planned "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-330 |   verify "Integer division returns Decimal" {
+336 |   verify "Integer division returns Decimal" {
     | "verify"→keyword.declaration.verify.trulic  "\"Integer division returns Decimal\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-331 |     (1, 4) == 0.25
+337 |     (1, 4) == 0.25
     | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "4"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.25"→constant.numeric.decimal.trulic
-332 |     (1, 0) rejects MathError.DivideByZero
+338 |     (1, 0) rejects MathError.DivideByZero
     | "    ("→meta.verify.attached.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-333 |   }
+339 |   }
     | "}"→punctuation.section.block.end.trulic
-334 | {
+340 | {
     | "{"→-
-335 |   return done / planned;
+341 |   return done / planned;
     | "return"→keyword.control.trulic  " done "→-  "/"→keyword.operator.arithmetic.trulic  " planned"→-  ";"→punctuation.terminator.statement.trulic
-336 | }
+342 | }
     | "}"→-
-338 | pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
+344 | pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
     | "pure"→storage.type.function.trulic  "PageCount"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "totalItems"→variable.parameter.trulic  ": "→meta.function.trulic  "Quantity"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "itemsPerPage"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Integer"→support.type.primitive.trulic
-339 |   rejects MathError
+345 |   rejects MathError
     | "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic
-340 |   check itemsPerPage != 0 rejects MathError.DivideByZero
+346 |   check itemsPerPage != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " itemsPerPage "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-341 |   verify "Decorated division with Ceiling" {
+347 |   verify "Decorated division with Ceiling" {
     | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with Ceiling\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-342 |     (105, 10) == 11
+348 |     (105, 10) == 11
     | "    ("→meta.verify.attached.trulic  "105"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "11"→constant.numeric.decimal.trulic
-343 |     (100, 10) == 10
+349 |     (100, 10) == 10
     | "    ("→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "10"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10"→constant.numeric.decimal.trulic
-344 |     (100, 0) rejects MathError.DivideByZero
+350 |     (100, 0) rejects MathError.DivideByZero
     | "    ("→meta.verify.attached.trulic  "100"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-345 |   }
+351 |   }
     | "}"→punctuation.section.block.end.trulic
-346 | {
+352 | {
     | "{"→-
-347 |   return totalItems / itemsPerPage rounded Ceiling to 0;
+353 |   return totalItems / itemsPerPage rounded Ceiling to 0;
     | "return"→keyword.control.trulic  " totalItems "→-  "/"→keyword.operator.arithmetic.trulic  " itemsPerPage "→-  "rounded"→keyword.operator.rounding.trulic  "Ceiling"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "0"→constant.numeric.decimal.trulic  ";"→punctuation.terminator.statement.trulic
-348 | }
+354 | }
     | "}"→-
-350 | pure SplitBill(totalBill: Money, guestCount: Integer): Money
+356 | pure SplitBill(totalBill: Money, guestCount: Integer): Money
     | "pure"→storage.type.function.trulic  "SplitBill"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "totalBill"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "guestCount"→variable.parameter.trulic  ": "→meta.function.trulic  "Integer"→support.type.primitive.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic
-351 |   rejects MathError
+357 |   rejects MathError
     | "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic
-352 |   check guestCount != 0 rejects MathError.DivideByZero
+358 |   check guestCount != 0 rejects MathError.DivideByZero
     | "check"→keyword.control.trulic  " guestCount "→-  "!="→keyword.operator.comparison.trulic  "0"→constant.numeric.decimal.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-353 |   verify "Decorated division with HalfUp" {
+359 |   verify "Decorated division with HalfUp" {
     | "verify"→keyword.declaration.verify.trulic  "\"Decorated division with HalfUp\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-354 |     (10.00, 3) == 3.33
+360 |     (10.00, 3) == 3.33
     | "    ("→meta.verify.attached.trulic  "10.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "3"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "3.33"→constant.numeric.decimal.trulic
-355 |     (0.05, 2) == 0.03
+361 |     (0.05, 2) == 0.03
     | "    ("→meta.verify.attached.trulic  "0.05"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "2"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.03"→constant.numeric.decimal.trulic
-356 |     (10.00, 0) rejects MathError.DivideByZero
+362 |     (10.00, 0) rejects MathError.DivideByZero
     | "    ("→meta.verify.attached.trulic  "10.00"→constant.numeric.decimal.trulic  ", "→meta.verify.attached.trulic  "0"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "MathError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "DivideByZero"→variable.other.member.trulic
-357 |   }
+363 |   }
     | "}"→punctuation.section.block.end.trulic
-358 | {
+364 | {
     | "{"→-
-359 |   return totalBill / guestCount rounded HalfUp to 2;
+365 |   return totalBill / guestCount rounded HalfUp to 2;
     | "return"→keyword.control.trulic  " totalBill "→-  "/"→keyword.operator.arithmetic.trulic  " guestCount "→-  "rounded"→keyword.operator.rounding.trulic  "HalfUp"→support.constant.rounding-mode.trulic  "to"→keyword.operator.rounding.trulic  "2"→constant.numeric.decimal.trulic  ";"→punctuation.terminator.statement.trulic
-360 | }
+366 | }
     | "}"→-
-362 | // -----------------------------------------------------------------------------
+368 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-363 | // Decision Table Example
+369 | // Decision Table Example
     | "// Decision Table Example"→comment.line.double-slash.trulic
-364 | // -----------------------------------------------------------------------------
+370 | // -----------------------------------------------------------------------------
     | "// -----------------------------------------------------------------------------"→comment.line.double-slash.trulic
-366 | pure ShippingFee(zip: ZipCode, subtotal: Money): Money
+372 | pure ShippingFee(zip: ZipCode, subtotal: Money): Money
     | "pure"→storage.type.function.trulic  "ShippingFee"→entity.name.function.trulic  "("→punctuation.section.parameters.begin.trulic  "zip"→variable.parameter.trulic  ": "→meta.function.trulic  "ZipCode"→entity.name.type.custom.trulic  ","→punctuation.separator.parameter.trulic  "subtotal"→variable.parameter.trulic  ": "→meta.function.trulic  "Money"→entity.name.type.custom.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  "Money"→entity.name.type.custom.trulic
-367 |   verify "Shipping Fee Grid" {
+373 |   verify "Shipping Fee Grid" {
     | "verify"→keyword.declaration.verify.trulic  "\"Shipping Fee Grid\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
-368 |     ("90210", 20.00) == 15.00
+374 |     ("90210", 20.00) == 15.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "90210"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "20.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "15.00"→constant.numeric.decimal.trulic
-369 |     ("10001", 120.00) == 0.00
+375 |     ("10001", 120.00) == 0.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "120.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.00"→constant.numeric.decimal.trulic
-370 |     ("10001", 100.00) == 0.00
+376 |     ("10001", 100.00) == 0.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "100.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "0.00"→constant.numeric.decimal.trulic
-371 |     ("10001", 30.00) == 8.00
+377 |     ("10001", 30.00) == 8.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "30.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "8.00"→constant.numeric.decimal.trulic
-372 |     ("30301", 30.00) == 10.00
+378 |     ("30301", 30.00) == 10.00
     | "    ("→meta.verify.attached.trulic  "\""→punctuation.definition.string.begin.trulic  "30301"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→meta.verify.attached.trulic  "30.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "=="→keyword.operator.comparison.trulic  "10.00"→constant.numeric.decimal.trulic
-373 |   }
+379 |   }
     | "}"→punctuation.section.block.end.trulic
-374 | {
+380 | {
     | "{"→-
-375 |   return table (zip, subtotal) {
+381 |   return table (zip, subtotal) {
     | "return"→keyword.control.trulic  "table"→keyword.control.trulic  " (zip, subtotal) {"→-
-376 |     ("90210", _) => 15.00
+382 |     ("90210", _) => 15.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "90210"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", _) "→-  "=>"→keyword.operator.arrow.trulic  "15.00"→constant.numeric.decimal.trulic
-377 |     ("10001", >= 100.00) => 0.00
+383 |     ("10001", >= 100.00) => 0.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", "→-  ">="→keyword.operator.comparison.trulic  "100.00"→constant.numeric.decimal.trulic  ") "→-  "=>"→keyword.operator.arrow.trulic  "0.00"→constant.numeric.decimal.trulic
-378 |     ("10001", _) => 8.00
+384 |     ("10001", _) => 8.00
     | "    ("→-  "\""→punctuation.definition.string.begin.trulic  "10001"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ", _) "→-  "=>"→keyword.operator.arrow.trulic  "8.00"→constant.numeric.decimal.trulic
-379 |     (_, _) => 10.00
+385 |     (_, _) => 10.00
     | "    (_, _) "→-  "=>"→keyword.operator.arrow.trulic  "10.00"→constant.numeric.decimal.trulic
-380 |   };
+386 |   };
     | "  }"→-  ";"→punctuation.terminator.statement.trulic
-381 | }
+387 | }
     | "}"→-
