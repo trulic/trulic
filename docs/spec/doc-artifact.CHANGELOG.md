@@ -23,7 +23,10 @@ optional `otherwise` array: for each guarded chain closed by
 `otherwise rejects E.Member`, the source (`init` for a creation chain), the
 transition's `name` and the rendered `rejects` value. `moduleVcClaim` gains
 `transitionArrowReachability` and `transitionFallthrough`, mirroring the two
-new runtime claim families.
+new runtime claim families. A `transitionGraph` gains an optional
+`forallClaims` array in a function's `forallClaim` shape: the block's
+`verify … forall` claims, each about one transition over its parameters and
+the state, with the outcome filed under the declaring union, shape or entity.
 
 ## 0.25 — 2026-10
 

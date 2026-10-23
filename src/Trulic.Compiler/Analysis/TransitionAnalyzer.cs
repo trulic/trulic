@@ -162,6 +162,52 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// A <c>verify … forall</c> row (#744) calls a transition the block
+    /// declares, with the state (none for a creation transition) and one
+    /// argument for each parameter. A claim row is never emitted, so the host
+    /// compiler that refuses a verify row's wrong call never sees it: an
+    /// unknown name is TRULIC2002 and a wrong count TRULIC2128, as for any
+    /// call.
+    /// </summary>
+    private static IEnumerable<Diagnostic> ClaimRowCalls(
+        string declKind, string declName, TransitionsBlock transitions)
+    {
+        foreach (var row in transitions.ForallBlocks.SelectMany(block => block.Assertions))
+        {
+            if (row.Inputs is not [CallExpr { Target: IdentifierExpr target } call])
+                continue;
+            var entry = transitions.Entries.FirstOrDefault(
+                e => string.Equals(e.Name, target.Name, StringComparison.Ordinal));
+            if (entry is null)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.UndefinedSymbol,
+                    $"`{target.Name}` names no transition of {declKind} '{declName}'",
+                    DiagnosticSeverity.Error,
+                    target.Location)
+                {
+                    Help = $"call one of: {string.Join(", ", transitions.Entries.Select(e => e.Name).Distinct())}",
+                };
+                continue;
+            }
+            var states = entry.IsCreation ? 0 : 1;
+            var takes = states + entry.Params.Count;
+            if (call.Arguments.Count == takes)
+                continue;
+            var what = entry.IsCreation
+                ? Count(entry.Params.Count, "parameter")
+                : entry.Params.Count == 0 ? "the state" : $"the state and {Count(entry.Params.Count, "parameter")}";
+            yield return new Diagnostic(
+                DiagnosticCodes.FunctionCallArity,
+                $"'{entry.Name}' takes {Count(takes, "argument")} ({what}), and this row passes {call.Arguments.Count}.",
+                DiagnosticSeverity.Error,
+                call.Location);
+        }
+
+        static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+    }
+
+    /// <summary>
     /// A qualified rejection target whose union names nothing in scope (#713).
     /// The union resolves under its written qualifier or bare, as an import
     /// binds both. A bare target is TRULIC3004's.
@@ -211,6 +257,7 @@ public static class TransitionAnalyzer
 
         diagnostics.AddRange(RetiredSpellings(transitions));
         diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
+        diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
 
         // #415: a block's helpers return a single typed Result<Shape, U>, so its
         // arrows may reject at most one domain error union. Mixing unions has no

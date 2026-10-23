@@ -1734,9 +1734,9 @@ public sealed partial class Parser
             : (IReadOnlyList<string>)Array.Empty<string>();
         if (Kind == TokenKind.Forall)
             throw Error(
-                "`forall` is only allowed on a function's `verify` block",
+                "`forall` is only allowed on a function's or a `transitions` block's `verify` block",
                 Current,
-                help: "state the universal claim on the function it is about, or write example rows here: `verify \"...\" { ... }`");
+                help: "state the universal claim on the function or the transition it is about, or write example rows here: `verify \"...\" { ... }`");
         Expect(TokenKind.LBrace, "to open the verify block");
         return (name, fulfills);
     }
@@ -2136,7 +2136,37 @@ public sealed partial class Parser
     // Forall blocks (#200)
     // -------------------------------------------------------------------------
 
-    private ForallBlock ParseForallBlock()
+    private ForallBlock ParseForallBlock() =>
+        ParseForallBlock(
+            static kind => kind is TokenKind.LParen or TokenKind.It,
+            parser => parser.ParseFunctionVerifyAssertion(forall: true));
+
+    /// <summary>
+    /// A <c>verify … forall</c> block in a <c>transitions</c> block (#744). Its
+    /// rows call one transition, <c>Fail(state, attempts) == Failed</c>, over
+    /// the bindings: the claim is about that transition, and a row that calls
+    /// another is a parse error at the row's transition name.
+    /// </summary>
+    private ForallBlock ParseTransitionForallBlock()
+    {
+        string? entry = null;
+        return ParseForallBlock(
+            static kind => kind == TokenKind.TypeIdentifier,
+            parser =>
+            {
+                var head = parser.Current;
+                entry ??= head.Value;
+                if (!string.Equals(entry, head.Value, StringComparison.Ordinal))
+                    throw parser.Error(
+                        $"a `verify … forall` block states a claim about one transition, and this row calls `{head.Value}` after `{entry}`",
+                        head,
+                        help: $"move the `{head.Value}` rows to a `verify … forall` block of their own");
+                return parser.ParseTransitionVerifyAssertion(forall: true);
+            });
+    }
+
+    private ForallBlock ParseForallBlock(
+        Func<TokenKind, bool> startsRow, Func<Parser, VerifyAssertion> parseRow)
     {
         var loc = Loc;
         Advance(); // verify
@@ -2163,9 +2193,9 @@ public sealed partial class Parser
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
-        while (Kind is TokenKind.LParen or TokenKind.It)
+        while (startsRow(Kind))
         {
-            assertions.Add(ParseFunctionVerifyAssertion(forall: true));
+            assertions.Add(parseRow(this));
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -2249,6 +2279,7 @@ public sealed partial class Parser
         var entries = new List<TransitionEntry>();
         var never = new List<NeverTransitionEntry>();
         var verifies = new List<VerifyBlock>();
+        var foralls = new List<ForallBlock>();
         string? initState = null;
         SourceLocation? initLocation = null;
 
@@ -2270,6 +2301,15 @@ public sealed partial class Parser
             else if ((Kind == TokenKind.Never || IsRetiredForbidden) && doc is null)
             {
                 ParseNeverMember(never);
+            }
+            else if (Kind == TokenKind.Verify && IsForallVerify())
+            {
+                if (doc is not null)
+                    throw Error(
+                        "a doc comment cannot describe a `verify … forall` block",
+                        Current,
+                        help: "use `//` for a regular comment, or move the doc comment before a `verify` block without `forall`");
+                foralls.Add(ParseTransitionForallBlock());
             }
             else if (Kind == TokenKind.Verify)
             {
@@ -2302,6 +2342,7 @@ public sealed partial class Parser
         {
             InitState = initState,
             InitLocation = initLocation,
+            ForallBlocks = foralls,
         });
     }
 
@@ -2610,7 +2651,10 @@ public sealed partial class Parser
         {
             SkipNewlines();
             Advance(); // when
-            guard = ParseExpr();
+            // Below the `with` suffix, as the target is (#495): a guard is a
+            // Boolean, which takes no update, so a `with { … }` after it is
+            // the arrow's own update clause.
+            guard = ParseLogicalOr();
         }
 
         var checks = new List<CheckClause>();
@@ -2676,7 +2720,7 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    private VerifyAssertion ParseTransitionVerifyAssertion()
+    private VerifyAssertion ParseTransitionVerifyAssertion(bool forall = false)
     {
         var loc = Loc;
         var name = Advance(); // TypeIdentifier (dispatched by caller)
@@ -2692,6 +2736,11 @@ public sealed partial class Parser
         var call = Spanned(new CallExpr(callee, args, loc));
 
         SkipNewlines();
+        if (forall && Kind == TokenKind.Rejects)
+            throw Error(
+                "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
+                Current,
+                help: "move the row to a `verify` block without `forall`: `verify \"...\" { Ship(Draft) rejects NotAllowed }`");
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
         return Spanned(new VerifyAssertion([call], expectation, loc));
     }

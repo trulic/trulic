@@ -1044,6 +1044,19 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
+        // A claim over a transition (#744), in a function's `forallClaims`
+        // shape, filed under the host.
+        if (transitions.ForallBlocks.Count > 0)
+        {
+            w.WriteStartArray("forallClaims");
+            foreach (var p in transitions.ForallBlocks)
+                WriteForallBlock(w, p,
+                    StatusFor(verificationStatus, targetDeclaration, DocVerificationStatus.Forall, p.Location),
+                    EvidenceFor(verificationStatus, targetDeclaration, DocVerificationStatus.Forall, p.Location),
+                    redactedInputIndexes: null);
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
     }
 

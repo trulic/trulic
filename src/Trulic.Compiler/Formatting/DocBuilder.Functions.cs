@@ -72,8 +72,7 @@ internal sealed partial class DocBuilder
         }
         foreach (var p in f.ForallBlocks)
             AddSpec(p.Location.Line, FunctionSpecCategory.Forall, p.Location.Line, true,
-                () => BuildForall(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
-                    p.OpeningBraceLocation?.Line ?? p.Location.Line, p.End?.Line ?? p.Location.Line));
+                () => BuildForall(p, VerifyInputStyle.Function));
 
         var captured = new List<(FunctionSpecCategory Category, int Sequence, List<LeadingLine> Leading, Doc Content)>();
         foreach (var item in pending.OrderBy(item => item.SourceLine).ThenBy(item => item.Sequence))
@@ -320,6 +319,10 @@ internal sealed partial class DocBuilder
     // Forall
     // -------------------------------------------------------------------------
 
+    private Doc BuildForall(ForallBlock block, VerifyInputStyle style) =>
+        BuildForall(block.Name, block.Bindings, block.Where, block.Assertions, block.Fulfills,
+            block.OpeningBraceLocation?.Line ?? block.Location.Line, block.End?.Line ?? block.Location.Line, style);
+
     private Doc BuildForall(
         string name,
         IReadOnlyList<ForallBinding> bindings,
@@ -327,7 +330,8 @@ internal sealed partial class DocBuilder
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyList<string> fulfills,
         int headerLine,
-        int closingLine)
+        int closingLine,
+        VerifyInputStyle style)
     {
         var sb = new StringBuilder("verify " + Quote(name) + " ");
         if (fulfills.Count > 0)
@@ -342,7 +346,7 @@ internal sealed partial class DocBuilder
 
         var rows = assertions
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line,
-                () => BuildAssertion(a, VerifyInputStyle.Function)))
+                () => BuildAssertion(a, style)))
             .ToList();
         return BracedMembers(header, headerLine, rows, closingLine);
     }
@@ -389,6 +393,9 @@ internal sealed partial class DocBuilder
         foreach (var v in t.VerifyBlocks)
             members.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,
                 () => BuildVerifyBlock(v, VerifyInputStyle.Transition)));
+        foreach (var p in t.ForallBlocks)
+            members.Add(new MemberItem(p.Location.Line, p.Location.Line,
+                () => BuildForall(p, VerifyInputStyle.Transition)));
         members.Sort((a, b) => a.TopLine.CompareTo(b.TopLine));
         // Blank lines are the author's (#744): one-line transitions read as a
         // table, so the printer keeps the source's grouping rather than

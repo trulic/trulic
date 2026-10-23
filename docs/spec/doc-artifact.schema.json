@@ -379,6 +379,11 @@
           },
           "description": "Transition-level `verify` blocks declared inside the transitions block. Same shape as function verifications, `status` included: the verification driver files these rows under the declaring shape or entity, so a transition claim carries its own outcome. Omitted when the block declares none."
         },
+        "forallClaims": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/forallClaim" },
+          "description": "`verify … forall` blocks declared inside the transitions block (#744), in a function's `forallClaims` shape: each states a claim about one transition over its parameters and the state, and carries its own outcome, filed under the declaring union, shape or entity. Omitted when the block declares none."
+        },
         "transitions": {
           "type": "array",
           "items": {

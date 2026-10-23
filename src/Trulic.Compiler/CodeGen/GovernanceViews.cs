@@ -238,6 +238,9 @@ internal static class GovernanceViews
         foreach (var vb in transitions.VerifyBlocks)
             foreach (var req in vb.Fulfills)
                 Add(byId, req, new Anchor(module, "verification", string.Empty, vb.Name, owner, null));
+        foreach (var fb in transitions.ForallBlocks)
+            foreach (var req in fb.Fulfills)
+                Add(byId, req, new Anchor(module, "verification", string.Empty, fb.Name, owner, null));
 
         foreach (var entry in transitions.Entries)
         {

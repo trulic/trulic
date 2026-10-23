@@ -523,13 +523,20 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (transitions.VerifyBlocks.Count == 0)
+        if (transitions.VerifyBlocks.Count == 0 && transitions.ForallBlocks.Count == 0)
             return;
 
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var block in transitions.VerifyBlocks)
+        // A claim row (#744) sees what its claim binds, as a function's does.
+        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
+        var host = TypeRef.Simple(declName);
+        var blocks = transitions.VerifyBlocks
+            .Select(block => (block.Assertions, Scope: (IReadOnlyDictionary<string, string>)closed))
+            .Concat(transitions.ForallBlocks.Select(block => (
+                block.Assertions,
+                Scope: (IReadOnlyDictionary<string, string>)TransitionClaims.Scope(block, transitions, host).Scope)));
+        foreach (var (assertions, emptyScope) in blocks)
         {
-            foreach (var assertion in block.Assertions)
+            foreach (var assertion in assertions)
             {
                 // The head is call-SHAPED and is not a call: resolving its
                 // target by name and pairing by arity answers about a

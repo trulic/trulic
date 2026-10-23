@@ -326,6 +326,13 @@ public record TransitionsBlock(
 
     /// <summary>Where <see cref="InitState"/> was written.</summary>
     internal SourceLocation? InitLocation { get; init; }
+
+    /// <summary>
+    /// The block's <c>verify … forall</c> claims (#744), each over the
+    /// parameters of one transition and the state: <c>verify "…" forall
+    /// (state, attempts) { Fail(state, attempts) == Failed }</c>.
+    /// </summary>
+    public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = [];
 }
 
 public record TransitionEntry(

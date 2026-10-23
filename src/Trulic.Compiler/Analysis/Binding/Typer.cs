@@ -302,18 +302,23 @@ internal sealed class Typer
                 }
             }
         }
-        foreach (var block in transitions.VerifyBlocks)
-            foreach (var assertion in block.Assertions)
+        // A claim block's rows (#744) call the transition as a verify row
+        // does, over its bindings; its `where` is a Boolean.
+        var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
+            .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
+        foreach (var assertion in rows)
+        {
+            if (RowInputSlots.TransitionRowHead(assertion) is { Target: IdentifierExpr target } head)
             {
-                if (RowInputSlots.TransitionRowHead(assertion) is { Target: IdentifierExpr target } head)
-                {
-                    var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
-                    foreach (var slot in RowInputSlots.OfTransition(assertion, name, transitions))
-                        slots[slot.Input] = _analysis.BindType(slot.Type);
-                    _transitionHeads[head] = new TransitionHead(owner, target.Name, slots);
-                }
-                Expectation(assertion.Expected, owner, null, transitionRow: true);
+                var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+                foreach (var slot in RowInputSlots.OfTransition(assertion, name, transitions))
+                    slots[slot.Input] = _analysis.BindType(slot.Type);
+                _transitionHeads[head] = new TransitionHead(owner, target.Name, slots);
             }
+            Expectation(assertion.Expected, owner, null, transitionRow: true);
+        }
+        foreach (var block in transitions.ForallBlocks)
+            if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
     }
 
     /// <summary>A root that reads <c>self</c>, the shape or entity it
@@ -407,16 +412,25 @@ internal sealed class Typer
         foreach (var function in _module.Declarations.OfType<FunctionDecl>())
             foreach (var block in function.ForallBlocks)
                 foreach (var binding in block.Bindings)
-                {
-                    var declared = binding.Type
-                        ?? function.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type;
-                    var bound = declared is null ? null : _analysis.BindType(declared);
-                    _typed.RecordType(binding, bound);
-                    if (bound is null)
-                        _typed.ReportHole(TypeNotInferred(binding, $"the type of `{binding.Name}` cannot be inferred here"), binding);
-                    if (binding.Type is not null)
-                        _typed.RecordType(binding.Type, _analysis.BindType(binding.Type));
-                }
+                    TypeForallBinding(binding, binding.Type
+                        ?? function.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type);
+        foreach (var (_, _, transitions, host) in TransitionClaims.Blocks(_module))
+            foreach (var block in transitions.ForallBlocks)
+            {
+                var entry = TransitionClaims.EntryOf(block, transitions);
+                foreach (var binding in block.Bindings)
+                    TypeForallBinding(binding, TransitionClaims.BindingType(binding, entry, host));
+            }
+    }
+
+    private void TypeForallBinding(ForallBinding binding, TypeRef? declared)
+    {
+        var bound = declared is null ? null : _analysis.BindType(declared);
+        _typed.RecordType(binding, bound);
+        if (bound is null)
+            _typed.ReportHole(TypeNotInferred(binding, $"the type of `{binding.Name}` cannot be inferred here"), binding);
+        if (binding.Type is not null)
+            _typed.RecordType(binding.Type, _analysis.BindType(binding.Type));
     }
 
     /// <summary>The bound sites of one root, by node and by place: a tree the

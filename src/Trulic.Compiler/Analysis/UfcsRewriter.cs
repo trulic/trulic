@@ -1110,7 +1110,25 @@ internal static class UfcsRewriter
         var verifyBlocks = transitions.VerifyBlocks
             .Select(vb => RewriteVerifyBlock(vb, shapeFieldScope, functionsByName, typeFieldsByName))
             .ToList();
-        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks };
+        // A claim row (#744) sees its bindings, which shadow a field of the
+        // same name, typed as the analysis types them.
+        var host = TypeRef.Simple(hostTypeName, transitions.Location);
+        var forallBlocks = transitions.ForallBlocks
+            .Select(block =>
+            {
+                var scope = CopyScope(shapeFieldScope);
+                foreach (var binding in TransitionClaims.Scope(block, transitions, host).Types)
+                    scope[binding.Key] = binding.Value;
+                var where = block.Where is null
+                    ? null
+                    : RewriteExpr(block.Where, CopyScope(scope), functionsByName, typeFieldsByName);
+                var assertions = block.Assertions
+                    .Select(a => RewriteVerifyAssertion(a, CopyScope(scope), functionsByName, typeFieldsByName))
+                    .ToList();
+                return block with { Where = where, Assertions = assertions };
+            })
+            .ToList();
+        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks, ForallBlocks = forallBlocks };
     }
 
     private static TransitionEntry RewriteTransitionEntry(
