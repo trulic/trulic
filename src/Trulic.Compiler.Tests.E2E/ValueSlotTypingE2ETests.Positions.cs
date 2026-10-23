@@ -116,6 +116,7 @@ public partial class ValueSlotTypingE2ETests
         ["TransitionEntry.OtherwiseRejects"] = "the error a guarded chain rejects with when no guard holds: its payload positions are CallExpr.Arguments, and no declaration types the error itself",
         ["TransitionEntry.Params"] = Members,
         ["TransitionsBlock.Entries"] = Members,
+        ["TransitionsBlock.ForallBlocks"] = Rows,
         ["TransitionsBlock.Never"] = Members,
         ["TransitionsBlock.VerifyBlocks"] = Rows,
         ["TypeAliasDecl.BaseType"] = TypeSpelling,

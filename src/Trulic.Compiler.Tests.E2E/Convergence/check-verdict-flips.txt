@@ -4,17 +4,17 @@
 + probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2100 33:5 # the same: TRULIC2100 names the cause the hole stood for
 - probe:763-a-subject-typed-by-an-imported-field	Error TRULIC2076 29:11 # the let over `h.S` is the library's `Sig`, read in its declaring module (#763, #856), so `Ready`'s `Amount` is a Decimal and `4 / 1` fills it; the emitter reads the same table and the host compiles
 // #744 (the transitions block and its guarded arrows) merged this baseline in after it was captured. The three
-// trans-never-* samples are main's trans-forbidden-* samples, renamed and rewritten in the new grammar by #744 PR1;
-// their baseline keys are renamed to match, and the moved lines are the flips below.
-- bad:trans-never-block-form	Error TRULIC1001 8:17 # #744 PR1 rewrites the sample (once trans-forbidden-empty-block) in the transitions grammar, so the same parse error stands one line lower
+// trans-never-* samples are main's samples of the retired ban keyword, renamed after `never` and rewritten in the
+// new grammar by #744 PR1; their baseline keys are renamed to match, and the moved lines are the flips below.
+- bad:trans-never-block-form	Error TRULIC1001 8:17 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar, so the same parse error stands one line lower
 + bad:trans-never-block-form	Error TRULIC1001 9:11 # the same: the error now sits at the block-form arrow the sample is about
-- bad:trans-never-missing-arrow	Error TRULIC1001 8:21 # #744 PR1 rewrites the sample (once trans-forbidden-missing-arrow) in the transitions grammar
+- bad:trans-never-missing-arrow	Error TRULIC1001 8:21 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar
 + bad:trans-never-missing-arrow	Error TRULIC1001 9:18 # the same parse error at the rewritten line
-- bad:trans-never-missing-target	Error TRULIC1001 8:23 # #744 PR1 rewrites the sample (once trans-forbidden-missing-target) in the transitions grammar
+- bad:trans-never-missing-target	Error TRULIC1001 8:23 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar
 + bad:trans-never-missing-target	Error TRULIC1001 9:20 # the same parse error at the rewritten line
 - bad:forall-on-transition-verify	Error TRULIC1001 17:18 # #744 PR2 allows `verify ... forall` in a transitions block, so the sample now holds what is still refused there: a claim block whose rows call two transitions
 + bad:forall-on-transition-verify	Error TRULIC1001 14:7 # the same: the error is at the head of the row that calls the second transition
-- probe:994-a-rejecting-call-in-an-arrow	Warning TRULIC3003 39:1 # #744 PR1 no longer injects `InvalidState` into a union a transition rejects with, so `Bad` has no member `Risky` leaves unused
+- probe:994-a-rejecting-call-in-an-arrow	Warning TRULIC3003 39:1 # #744 PR1 no longer injects a member into a union a transition rejects with, so `Bad` has no member `Risky` leaves unused
 + probe:989-injected-member-named-in-its-declaring-module	Error TRULIC3004 13:17 # #744 PR1 retargets the probe: the row rejects `NotAllowed`, the transition refusal, which is no member of `E` (the probe's expected status is TRULIC3004)
 - probe:743-transition-verify-rejects-unresolved	Error TRULIC2001 29:25 # #744 PR1: a transition's rejects row is resolved against the block's declared rejections, so an unknown error is an undeclared rejection
 + probe:743-transition-verify-rejects-unresolved	Error TRULIC2007 29:25 # the same: TRULIC2007 at the same place (the probe's expected status)

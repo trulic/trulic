@@ -170,6 +170,19 @@ public class TransitionClaimTests
     }
 
     [Fact]
+    public void ABindingThatWritesAnUndeclaredType_IsTRULIC2001_AsInAFunctionsClaim()
+    {
+        var error = Assert.Single(Errors(Machine("""
+                verify "finish" forall (state, w: Nothing) {
+                  Finish(state) == Done
+                }
+            """)));
+
+        Assert.Equal(DiagnosticCodes.UndefinedType, error.Code);
+        Assert.Equal("Type 'Nothing' is not defined", error.Message);
+    }
+
+    [Fact]
     public void TwoClaimBlocksWithOneLabel_AreADuplicateLabel()
     {
         var duplicates = SemanticAnalyzer.Analyze([TrulicParser.Parse(Machine("""

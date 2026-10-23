@@ -335,8 +335,8 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.GenericExample", 1),
         // §3.6.1's guarded arrows (#744): two chains, a row per target and
-        // the `otherwise` rejection.
-        ("docs/language-reference.md#Docs.GuardedArrows", 4),
+        // the `otherwise` rejection, and the claim about `Fail` (§6.9.6).
+        ("docs/language-reference.md#Docs.GuardedArrows", 5),
         ("docs/language-reference.md#Docs.HandlingForm", 6),
         ("docs/language-reference.md#Docs.Inference", 3),
         ("docs/language-reference.md#Docs.MapEntries", 2),

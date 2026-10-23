@@ -313,6 +313,7 @@ position/alias/container-element | clean
 position/alias/entity-example-type | clean
 position/alias/entity-field | clean
 position/alias/entity-trait-impl | rejected [TRULIC2151]
+position/alias/entity-transition-claim-binding | clean
 position/alias/entity-transition-parameter | clean
 position/alias/error-payload | clean
 position/alias/example-type | clean
@@ -327,7 +328,9 @@ position/alias/return | clean
 position/alias/tag-field | rejected [TRULIC2063]
 position/alias/trait-field | clean
 position/alias/trait-impl | rejected [TRULIC2151]
+position/alias/transition-claim-binding | clean
 position/alias/transition-parameter | clean
+position/alias/union-transition-claim-binding | clean
 position/alias/union-transition-parameter | clean
 position/alias/variant-payload | clean
 position/alias/variant-type-arguments | clean
@@ -337,6 +340,7 @@ position/built-in/container-element | clean
 position/built-in/entity-example-type | clean
 position/built-in/entity-field | clean
 position/built-in/entity-trait-impl | rejected [TRULIC2151]
+position/built-in/entity-transition-claim-binding | clean
 position/built-in/entity-transition-parameter | clean
 position/built-in/error-payload | clean
 position/built-in/example-type | clean
@@ -351,7 +355,9 @@ position/built-in/return | clean
 position/built-in/tag-field | clean
 position/built-in/trait-field | clean
 position/built-in/trait-impl | rejected [TRULIC2151]
+position/built-in/transition-claim-binding | clean
 position/built-in/transition-parameter | clean
+position/built-in/union-transition-claim-binding | clean
 position/built-in/union-transition-parameter | clean
 position/built-in/variant-payload | clean
 position/built-in/variant-type-arguments | clean
@@ -361,6 +367,7 @@ position/entity/container-element | clean
 position/entity/entity-example-type | clean
 position/entity/entity-field | clean
 position/entity/entity-trait-impl | rejected [TRULIC2151]
+position/entity/entity-transition-claim-binding | clean
 position/entity/entity-transition-parameter | clean
 position/entity/error-payload | clean
 position/entity/example-type | clean
@@ -375,7 +382,9 @@ position/entity/return | clean
 position/entity/tag-field | rejected [TRULIC2063]
 position/entity/trait-field | clean
 position/entity/trait-impl | rejected [TRULIC2151]
+position/entity/transition-claim-binding | clean
 position/entity/transition-parameter | clean
+position/entity/union-transition-claim-binding | clean
 position/entity/union-transition-parameter | clean
 position/entity/variant-payload | clean
 position/entity/variant-type-arguments | clean
@@ -385,6 +394,7 @@ position/enum/container-element | clean
 position/enum/entity-example-type | clean
 position/enum/entity-field | clean
 position/enum/entity-trait-impl | rejected [TRULIC2151]
+position/enum/entity-transition-claim-binding | clean
 position/enum/entity-transition-parameter | clean
 position/enum/error-payload | clean
 position/enum/example-type | clean
@@ -399,7 +409,9 @@ position/enum/return | clean
 position/enum/tag-field | rejected [TRULIC2063]
 position/enum/trait-field | clean
 position/enum/trait-impl | rejected [TRULIC2151]
+position/enum/transition-claim-binding | clean
 position/enum/transition-parameter | clean
+position/enum/union-transition-claim-binding | clean
 position/enum/union-transition-parameter | clean
 position/enum/variant-payload | clean
 position/enum/variant-type-arguments | clean
@@ -409,6 +421,7 @@ position/error/container-element | clean
 position/error/entity-example-type | clean
 position/error/entity-field | clean
 position/error/entity-trait-impl | rejected [TRULIC2151]
+position/error/entity-transition-claim-binding | clean
 position/error/entity-transition-parameter | clean
 position/error/error-payload | clean
 position/error/example-type | clean
@@ -423,7 +436,9 @@ position/error/return | clean
 position/error/tag-field | rejected [TRULIC2063]
 position/error/trait-field | clean
 position/error/trait-impl | rejected [TRULIC2151]
+position/error/transition-claim-binding | clean
 position/error/transition-parameter | clean
+position/error/union-transition-claim-binding | clean
 position/error/union-transition-parameter | clean
 position/error/variant-payload | clean
 position/error/variant-type-arguments | clean
@@ -433,6 +448,7 @@ position/shape/container-element | clean
 position/shape/entity-example-type | clean
 position/shape/entity-field | clean
 position/shape/entity-trait-impl | rejected [TRULIC2151]
+position/shape/entity-transition-claim-binding | clean
 position/shape/entity-transition-parameter | clean
 position/shape/error-payload | clean
 position/shape/example-type | clean
@@ -447,7 +463,9 @@ position/shape/return | clean
 position/shape/tag-field | rejected [TRULIC2063]
 position/shape/trait-field | clean
 position/shape/trait-impl | rejected [TRULIC2151]
+position/shape/transition-claim-binding | clean
 position/shape/transition-parameter | clean
+position/shape/union-transition-claim-binding | clean
 position/shape/union-transition-parameter | clean
 position/shape/variant-payload | clean
 position/shape/variant-type-arguments | clean
@@ -457,6 +475,7 @@ position/tag/container-element | rejected [TRULIC2150]
 position/tag/entity-example-type | rejected [TRULIC2150]
 position/tag/entity-field | rejected [TRULIC2150]
 position/tag/entity-trait-impl | rejected [TRULIC2150]
+position/tag/entity-transition-claim-binding | rejected [TRULIC2150]
 position/tag/entity-transition-parameter | rejected [TRULIC2150]
 position/tag/error-payload | rejected [TRULIC2150]
 position/tag/example-type | rejected [TRULIC2150]
@@ -471,7 +490,9 @@ position/tag/return | rejected [TRULIC2150]
 position/tag/tag-field | rejected [TRULIC2063]
 position/tag/trait-field | rejected [TRULIC2150]
 position/tag/trait-impl | rejected [TRULIC2150]
+position/tag/transition-claim-binding | rejected [TRULIC2150]
 position/tag/transition-parameter | rejected [TRULIC2150]
+position/tag/union-transition-claim-binding | rejected [TRULIC2150]
 position/tag/union-transition-parameter | rejected [TRULIC2150]
 position/tag/variant-payload | rejected [TRULIC2150]
 position/tag/variant-type-arguments | rejected [TRULIC2150]
@@ -481,6 +502,7 @@ position/trait/container-element | clean
 position/trait/entity-example-type | clean
 position/trait/entity-field | clean
 position/trait/entity-trait-impl | clean
+position/trait/entity-transition-claim-binding | clean
 position/trait/entity-transition-parameter | clean
 position/trait/error-payload | clean
 position/trait/example-type | clean
@@ -495,7 +517,9 @@ position/trait/return | clean
 position/trait/tag-field | rejected [TRULIC2063]
 position/trait/trait-field | clean
 position/trait/trait-impl | clean
+position/trait/transition-claim-binding | clean
 position/trait/transition-parameter | clean
+position/trait/union-transition-claim-binding | clean
 position/trait/union-transition-parameter | clean
 position/trait/variant-payload | clean
 position/trait/variant-type-arguments | clean
@@ -505,6 +529,7 @@ position/undeclared/container-element | rejected [TRULIC2001]
 position/undeclared/entity-example-type | rejected [TRULIC2001]
 position/undeclared/entity-field | rejected [TRULIC2001]
 position/undeclared/entity-trait-impl | rejected [TRULIC2001]
+position/undeclared/entity-transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/entity-transition-parameter | rejected [TRULIC2001]
 position/undeclared/error-payload | rejected [TRULIC2001]
 position/undeclared/example-type | rejected [TRULIC2001]
@@ -519,7 +544,9 @@ position/undeclared/return | rejected [TRULIC2001]
 position/undeclared/tag-field | rejected [TRULIC2063]
 position/undeclared/trait-field | rejected [TRULIC2001]
 position/undeclared/trait-impl | rejected [TRULIC2001]
+position/undeclared/transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/transition-parameter | rejected [TRULIC2001]
+position/undeclared/union-transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/union-transition-parameter | rejected [TRULIC2001]
 position/undeclared/variant-payload | rejected [TRULIC2001]
 position/undeclared/variant-type-arguments | rejected [TRULIC2001]
@@ -529,6 +556,7 @@ position/union/container-element | clean
 position/union/entity-example-type | clean
 position/union/entity-field | clean
 position/union/entity-trait-impl | rejected [TRULIC2151]
+position/union/entity-transition-claim-binding | clean
 position/union/entity-transition-parameter | clean
 position/union/error-payload | clean
 position/union/example-type | clean
@@ -543,7 +571,9 @@ position/union/return | clean
 position/union/tag-field | rejected [TRULIC2063]
 position/union/trait-field | clean
 position/union/trait-impl | rejected [TRULIC2151]
+position/union/transition-claim-binding | clean
 position/union/transition-parameter | clean
+position/union/union-transition-claim-binding | clean
 position/union/union-transition-parameter | clean
 position/union/variant-payload | clean
 position/union/variant-type-arguments | clean

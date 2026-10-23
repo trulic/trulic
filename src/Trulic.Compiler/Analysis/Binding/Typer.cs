@@ -156,7 +156,7 @@ internal sealed class Typer
                     break;
                 case UnionDecl { Transitions: { } unionTransitions } union:
                     // A union's own block (#744): the state is the union value.
-                    Aggregate(union.Name, [], [], [], unionTransitions);
+                    Aggregate(union.Name, [], [], [], unionTransitions, union.TypeParams);
                     break;
             }
         }
@@ -254,7 +254,8 @@ internal sealed class Typer
 
     private void Aggregate(
         string name, IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
-        IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions)
+        IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions,
+        IReadOnlyList<string>? typeParams = null)
     {
         var owner = _analysis.BindType(TypeRef.Simple(name));
         foreach (var field in fields)
@@ -271,8 +272,20 @@ internal sealed class Typer
         foreach (var check in checks)
             Self(check.Condition, owner);
         if (transitions is null) return;
-        // A union block (#744) has no target field: its state is the owner.
-        var state = transitions.TargetField is not { } targetField ? owner
+        // A union block (#744) has no target field: its state is the owner,
+        // and a generic union's is the owner over its own parameters, so an
+        // arrow's target (`Make: init => Empty` of `Box<T>`) is `Box<T>`
+        // rather than a variant nothing pins (#1241's TRULIC2157).
+        var state = transitions.TargetField is not { } targetField
+            ? owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
+                ? owner with
+                {
+                    TypeArguments = [.. typeParams.Select(parameter => new BoundType(
+                        TypeRef.Simple(parameter),
+                        new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter),
+                        []))],
+                }
+                : owner
             : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
         foreach (var entry in transitions.Entries)
         {

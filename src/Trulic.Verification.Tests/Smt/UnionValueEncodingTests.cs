@@ -123,4 +123,56 @@ public class UnionValueEncodingTests
 
         Assert.NotEqual(VerificationState.Verified, Claim(output, "forall_Same_same_is_the_identity").State);
     }
+
+    [Fact]
+    public void AShapeWithAPayloadFreeUnionField_ComparesTheFieldByVariant()
+    {
+        // The two fixtures EntityIdentityProjectionTests now holds with a
+        // payload variant, read here over a payload-free union: the field
+        // joins the shape's field-wise equality, so the false claim fails and
+        // the true one is proven.
+        var output = Run("""
+            module Test.Unions
+
+            union Status {
+              Draft
+              Paid
+            }
+
+            shape Invoice {
+              Ref: String
+              State: Status
+            }
+
+            shape Window {
+              Span: Status
+              Ref: String
+            }
+
+            pure SameInvoice(x: Invoice, y: Invoice): Boolean
+              verify "s" {
+                (Invoice { Ref: "a", State: Status.Draft }, Invoice { Ref: "a", State: Status.Draft }) == true
+              }
+              verify "invoices with the same ref are equal" forall (x, y) where x.Ref == y.Ref {
+                (x, y) == true
+              }
+            {
+              return x == y;
+            }
+
+            pure SameSpan(x: Window, y: Window): Boolean
+              verify "s" {
+                (Window { Span: Status.Draft, Ref: "a" }, Window { Span: Status.Draft, Ref: "a" }) == true
+              }
+              verify "equal windows share a ref" forall (x, y) where x == y {
+                (x, y) == true
+              }
+            {
+              return x.Ref == y.Ref;
+            }
+            """);
+
+        Assert.Equal(VerificationState.Failed, Claim(output, "forall_SameInvoice_invoices_with_the_same_ref_are_equal").State);
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_SameSpan_equal_windows_share_a_ref").State);
+    }
 }
