@@ -351,6 +351,60 @@ public record TransitionsBlock(
     /// Set by <c>TransitionDecoration.Expand</c>.
     /// </summary>
     public string? LentErrorUnion { get; init; }
+
+    /// <summary>
+    /// The entry a verify row's head names, or <see langword="null"/> when the
+    /// name does not identify exactly one. Two entries in a block may share a
+    /// name, and the row binds to whichever the host's overload resolution
+    /// picks, which a name alone cannot predict, so the answer is "exactly one
+    /// claimant, or decline" (<c>probes/839-ambiguous-transition-entry-in-a-row</c>).
+    /// </summary>
+    public TransitionEntry? EntryNamed(string name)
+    {
+        TransitionEntry? found = null;
+        foreach (var entry in Entries)
+        {
+            if (!string.Equals(entry.Name, name, StringComparison.Ordinal))
+                continue;
+            if (found is not null)
+                return null;
+            found = entry;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The entry a row's call selects among the entries its head names (#744):
+    /// the one whose signature takes the call's positional arguments, the
+    /// state (none for a creation entry) and the entry's parameters, matched
+    /// exactly first, then with any of the block's capabilities after them.
+    /// A name declared once is that entry. Overloads that take the same count,
+    /// which the arguments cannot tell apart, decline as
+    /// <see cref="EntryNamed"/> does.
+    /// </summary>
+    public TransitionEntry? EntryCalledBy(CallExpr call)
+    {
+        if (call.Target is not IdentifierExpr target)
+            return null;
+        var named = new List<TransitionEntry>();
+        foreach (var entry in Entries)
+            if (string.Equals(entry.Name, target.Name, StringComparison.Ordinal))
+                named.Add(entry);
+        if (named.Count <= 1)
+            return named.Count == 1 ? named[0] : null;
+
+        var positional = 0;
+        foreach (var argument in call.Arguments)
+            if (argument is not FieldAssignment)
+                positional++;
+        static int Least(TransitionEntry entry) => (entry.IsCreation ? 0 : 1) + entry.Params.Count;
+        var exact = named.FindAll(entry => Least(entry) == positional);
+        if (exact.Count > 0)
+            return exact.Count == 1 ? exact[0] : null;
+        var withCapabilities = named.FindAll(entry =>
+            positional > Least(entry) && positional <= Least(entry) + Capabilities.Count);
+        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
+    }
 }
 
 public record TransitionEntry(
@@ -535,6 +589,20 @@ public record VerifyAssertion(
     /// and projection rows name their subject explicitly).
     /// </summary>
     public bool SubjectExplicit { get; init; }
+
+    /// <summary>
+    /// The head <c>ParseTransitionVerifyAssertion</c> synthesizes for a row in a
+    /// TRANSITION verify block, or null when the row carries no such head. It
+    /// answers about the shape of the row, not where it sits: a function row
+    /// whose first input is a call answers here too, and is a real call, so a
+    /// caller asks only of rows inside a <see cref="TransitionsBlock"/>. There
+    /// the head is call-SHAPED and is not a call: a consumer that classifies
+    /// <see cref="CallExpr"/> nodes declines on it. A method rather than a
+    /// property, so a reflective walk of the tree's properties never visits
+    /// the head twice.
+    /// </summary>
+    public CallExpr? TransitionHead() =>
+        Inputs.Count > 0 && Inputs[0] is CallExpr { Target: IdentifierExpr } call ? call : null;
 }
 
 /// <summary>

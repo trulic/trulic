@@ -1,6 +1,7 @@
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -266,7 +267,7 @@ public sealed class SemanticAnalyzer
         var rewrittenModules = modules
             .Select(m =>
             {
-                var bareVariants = TypeChecker.BareVariantValues(m, modules, moduleLookup, calleeEmits);
+                var bareVariants = BareVariants.Resolve(m, modules, moduleLookup, calleeEmits);
                 return UfcsRewriter.RewriteModule(
                     m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
                     calleeEmits: calleeEmits,
@@ -700,7 +701,7 @@ public sealed class SemanticAnalyzer
                 TemporalArithmeticAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 26: mismatched scalar equality (#789, TRULIC2116).
-        // See ScalarEqualityAnalyzer / ScalarSlotFit.EqualityAccepts.
+        // See ScalarEqualityAnalyzer / ConversionLattice.EqualityAccepts.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarEqualityAnalyzer.Analyze(module, analyses.For(module)));

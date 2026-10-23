@@ -85,9 +85,12 @@ Each door looks the spelling up rather than declining:
 - `Binding/PatternSlots` types a pattern position from its **subject**, never
   from its head's name — a pattern head names a variant of whatever the subject
   already is (#680, #696).
-- `Binding/RowInputSlots` owns the transition verify row: `TransitionRowHead`
-  identifies the synthesized head, and `OfTransition` pairs the row's inputs
-  against the **entry** the row names.
+- The typing pass owns the transition verify row (#1241, AC4; this door was
+  `Binding/RowInputSlots` until then): `VerifyAssertion.TransitionHead()`
+  identifies the synthesized head, and the pass pairs the row's inputs against
+  the **entry** the row names and records each slot
+  (`TypedModule.RowSlotsOf`), which the rules, the manifest emitter and the
+  sampler read.
 
 Where a door does decline, the decline is not free: these consumers uphold *if
 Analysis passes, the emitted C# compiles*, so each decline site carries a
@@ -126,14 +129,14 @@ Analysis passes, the emitted C# compiles*, so each decline site carries a
 ## Known gap
 
 The synthesized transition-row head's "call-shaped, not a call" fact has an
-owner (`RowInputSlots.TransitionRowHead`) that a consumer *may* ask, but
+owner (`VerifyAssertion.TransitionHead()`) that a consumer *may* ask, but
 nothing makes it ask. Two consumers still re-derive it inline —
 `ContractValidator.cs:127` and `ManifestEmitter.cs:798`, the latter as an
 unguarded cast — and
 `NumericNarrowingAnalyzer` asks the owner but then carries the answer itself in
 a per-analysis set of declined nodes. A new consumer that walks `CallExpr`
-nodes inherits no protection and must remember. (`SmtEncoder` and
-`ConjectureSampler` do not make this test at all: they pair a row's inputs
-against a function's parameters by arity, which is a different assumption about
-the same position.) Making the synthesized head its own AST node kind would
+nodes inherits no protection and must remember. (`SmtEncoder` does not make
+this test at all: it pairs a row's inputs against a function's parameters by
+arity, which is a different assumption about the same position.
+`ConjectureSampler` reads the slots the typing pass records, #1241.) Making the synthesized head its own AST node kind would
 make the decline structural — inherited by anything that switches on node kind.

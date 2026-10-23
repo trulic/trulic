@@ -393,4 +393,63 @@ public class GenericUnionVariantInferenceE2ETests
             $"expected the error at {line + 1}:{column}, got {error.Code} at {error.Location.Line}:{error.Location.Column}: {error.Message}");
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
     }
+
+    /// <summary>A call-form variant with no slot pins its type parameter
+    /// from its argument; where the argument gives the parameter two types
+    /// (a map of <c>Integer</c> to <c>String</c> at a <c>Map&lt;T, T&gt;</c>),
+    /// it is refused at the argument, naming both types (Codex P1). A literal
+    /// and a stored value are judged alike. A call form takes one payload
+    /// field (TRULIC2067), so one field that names the parameter twice is the
+    /// only place two types meet. A bare type parameter as a map key is also
+    /// refused at the declaration (TRULIC2125), an error of its own that this
+    /// one does not hide.</summary>
+    [Theory]
+    [InlineData("Box.Full(Map { 1: \"x\" })", "Map { 1: \"x\" }", "Map<Integer, String>", "Map<Integer, Integer>")]
+    [InlineData("Box.Full(m)", "m", "Map<Integer, String>", "Map<Integer, Integer>")]
+    public void ACallFormVariantsArgument_ThatDisagreesWithTheInstanceItPins_IsRefusedThere(
+        string construction, string argument, string given, string slot)
+    {
+        var source = $$"""
+            module Test.GenericVariant
+            union Box<T> {
+              Full(M: Map<T, T>)
+            }
+            pure Make(m: Map<Integer, String>): Integer
+              verify "zero" { (Map { 1: "x" }) == 0 }
+            {
+              let b = {{construction}};
+              return 0;
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.UnorderableKey && d.Location.Line == 3);
+        var error = Assert.Single(errors, d => d.Code != DiagnosticCodes.UnorderableKey);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentMismatch, error.Code);
+        Assert.Contains($"A value of type `{given}` cannot fill the `{slot}` slot", error.Message);
+        Assert.Contains("at `Box<Integer>`, the instance its arguments pin", error.Message);
+        var line = source.Split('\n')[7];
+        Assert.Equal((8, line.IndexOf(construction, StringComparison.Ordinal) + construction.IndexOf(argument, StringComparison.Ordinal) + 1),
+            (error.Location.Line, error.Location.Column));
+    }
+
+    /// <summary>Arguments that give the parameter one type build the
+    /// instance they pin, and the rows run.</summary>
+    [Fact]
+    public void ACallFormVariantsArguments_ThatAgree_BuildTheInstance() =>
+        AssertRowsPass("""
+            module Test.GenericVariant
+            union Box<T> {
+              Full(M: Map<String, T>)
+              Many(Xs: List<T>)
+            }
+            pure Make(n: Integer): Boolean
+              verify "same" { (1) == true }
+            {
+              let b = Box.Many([n, 2]);
+              let f = Box.Full(Map { "a": n });
+              return b == Box.Many([1, 2]) && f != Box.Full(Map { "b": 2 });
+            }
+            """);
 }

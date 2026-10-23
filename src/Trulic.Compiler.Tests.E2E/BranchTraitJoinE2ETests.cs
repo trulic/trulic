@@ -101,4 +101,58 @@ public class BranchTraitJoinE2ETests
             """], withActual: true);
         Assert.Equal(["total: Pass", "bill: Pass", "card: Pass"], rows);
     }
+
+    /// <summary>Numbers join at the wider type through a list and a map a
+    /// branch builds (review B2): the literal results are built at the
+    /// joined element, so `[1]` beside `[1.5]` is a `List&lt;Decimal&gt;` and
+    /// the host runs it.</summary>
+    [Fact]
+    public void NumbersInBuiltListsAndMaps_JoinAtTheWiderElement()
+    {
+        const string Source = """
+            module Test.Join
+            pure Mixed(p: Boolean): Boolean
+              verify "whole" { (true) == true }
+              verify "fraction" { (false) == true }
+            {
+              let xs = if (p) { [1] } else { [1.5] };
+              let m = if (p) { Map { "a": 1 } } else { Map { "a": 1.5 } };
+              let o = if (p) { Some(1) } else { Some(1.5) };
+              return xs.length() == 1 && m.containsKey("a") && o != None;
+            }
+            """;
+        var module = TrulicParser.Parse(Source);
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var analyses = result.Analyses!;
+        var typed = analyses.For(analyses.Modules[0]).Typed;
+        var lets = analyses.Modules[0].Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single()
+            .Body!.Statements.OfType<Trulic.Compiler.Ast.LetStatement>().ToList();
+        Assert.Equal(
+            ["List<Decimal>", "Map<String, Decimal>", "Option<Decimal>"],
+            lets.Select(let => typed.TypeOf(let)?.Type.Format()).ToList());
+        var rows = ListSlotElementGridTests.RunRows([Source], withActual: true);
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
+    }
+
+    /// <summary>A stored list converts none of its elements, so two stored
+    /// lists of two numbers have no join, and the branch is refused at the
+    /// result that differs.</summary>
+    [Fact]
+    public void NumbersInStoredLists_DoNotJoin()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Join
+            pure Stored(p: Boolean): Integer
+              verify "zero" { (true) == 0 }
+            {
+              let a = [1];
+              let b = [1.5];
+              let xs = if (p) { a } else { b };
+              return 0;
+            }
+            """));
+        Assert.Contains("`List<Integer>` and `List<Decimal>`", error.Message, StringComparison.Ordinal);
+    }
 }

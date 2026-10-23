@@ -114,8 +114,8 @@ public class CapabilityVocabularyAgreementTests
     /// <summary>
     /// Every casing a row may write resolves to the capability's DECLARED type.
     /// <para>
-    /// This asserts the SPELLING axis only. <c>RowInputSlots.CapabilityType</c>
-    /// and <c>ManifestEmitter.CapabilityTypeRef</c> both forward to
+    /// This asserts the SPELLING axis only. The typing pass's row slots and
+    /// <c>ManifestEmitter.CapabilityTypeRef</c> both forward to
     /// <c>Capabilities.DeclaredType</c>, so agreement across that seam is
     /// structural and asserting it would state a tautology. The seam the policy
     /// does NOT own is the scalar ABI table — see
@@ -137,8 +137,8 @@ public class CapabilityVocabularyAgreementTests
         Assert.NotNull(declared);
         foreach (var spelling in Spellings(capability))
         {
-            var slot = RowInputSlots.CapabilityType(spelling);
-            Assert.True(slot is not null, $"Analysis declines the spelling `{spelling}`");
+            var slot = ManifestEmitter.CapabilityTypeRef(spelling);
+            Assert.True(slot is not null, $"The slot declines the spelling `{spelling}`");
             Assert.Equal(declared!.Name, slot!.Name);
         }
     }
@@ -181,7 +181,6 @@ public class CapabilityVocabularyAgreementTests
     public void AnUndeclaredName_ResolvesToNoType_OnBothSides()
     {
         Assert.Null(Capabilities.DeclaredType("NotACapability"));
-        Assert.Null(RowInputSlots.CapabilityType("NotACapability"));
         Assert.Null(ManifestEmitter.CapabilityTypeRef("NotACapability"));
     }
 

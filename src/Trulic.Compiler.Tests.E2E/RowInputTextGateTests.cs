@@ -14,8 +14,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// <c>TypeChecker.CheckVerifyRowInputs</c> walked <c>fn.VerifyBlocks</c> alone.
 /// A <c>verify … forall</c> row binds the SAME slots through the
-/// same owner — <c>RowInputSlots.Of</c>, which <c>SmtEncoder.EncodeAssertion</c>
-/// also binds from — so their inputs reached neither that walk nor
+/// same slots — the typing pass's (<c>TypedModule.RowSlotsOf</c>), which
+/// <c>SmtEncoder.EncodeAssertion</c> also binds from — so their inputs reached neither that walk nor
 /// <c>ScalarLiteralOperands.Collect</c>. Not the <c>where</c> clause: a
 /// comparison operand there is covered, and
 /// <see cref="AWhereClauseOperand_WasAlreadyCovered"/> keeps that measured

@@ -1,19 +1,16 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.Analysis;
+namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// Whether a value of a declared type positively cannot stand where another
-/// declared type is required (#1198, #1205): a declared type converts to no
-/// other declaration, and a generic shape or entity to no other instantiation
-/// of itself. Each side is read through its aliases, and an <c>Option</c> or a
-/// <c>List</c> on both sides is judged at its argument, layer by layer. The
-/// slot owner and the equality rule ask here, so a slot and an operand of
-/// <c>==</c> are judged alike.
-/// </summary>
-internal static class DeclaredTypeFit
+// Declarations. Whether a value of a declared type positively cannot stand
+// where another declared type is required (#1198, #1205): a declared type
+// converts to no other declaration, and a generic shape or entity to no other
+// instantiation of itself. The slot check of the typing pass and the equality
+// rule ask here, so a slot and an operand of `==` are judged alike.
+internal static partial class ConversionLattice
 {
     internal enum Misfit
     {
@@ -142,7 +139,7 @@ internal static class DeclaredTypeFit
     /// <summary>A built-in scalar the ABI maps, or a built-in container.</summary>
     public static bool IsJudgedBuiltIn(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-        && (ScalarSlotFit.Governs(name, name) || name is "List" or "Option" or "Map" or "Set");
+        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set");
 
     /// <summary>A type's identity with its arguments, the whole bound type
     /// without its source location.</summary>
@@ -150,18 +147,6 @@ internal static class DeclaredTypeFit
         type.TypeArguments.Count == 0
             ? type.Identity.ToString()
             : $"{type.Identity}<{string.Join(", ", type.TypeArguments.Select(Key))}>";
-
-    /// <summary>Why the two declarations disagree, as one clause;
-    /// <paramref name="owner"/> names whose type arguments differ.</summary>
-    public static string Reason(Mismatch mismatch, string owner)
-    {
-        if (mismatch.Kind == Misfit.TypeArguments)
-            return $"{owner} type arguments differ, and a generic type converts to no other instantiation of itself";
-        var (value, slot) = mismatch.Names();
-        return mismatch.ValueIsATrait
-            ? $"`{value}` is a trait, and a trait value converts to no type that declares it"
-            : $"`{value}` and `{slot}` are different declarations, and a declared type converts to no other";
-    }
 
     private static string NameOf(AstNode declaration) => declaration switch
     {

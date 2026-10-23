@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 /// The contextual-capability vocabulary: which names a <c>using [...]</c> clause
 /// may declare, and what type each one's slot holds. One owner, because three
 /// tiers read it — the checker refuses an undeclared name,
-/// <c>Binding.RowInputSlots</c> types a verify row's capability input, and
+/// the typing pass (<c>Binding.Typer</c>) types a verify row's capability input, and
 /// codegen coerces that input into the parameter it emitted.
 /// <para>
 /// The decisions themselves live in

@@ -83,7 +83,7 @@ public sealed class SymbolGraph
                 continue;
 
             var analysis = ModuleAnalysis.Build(module, modules);
-            var bareVariantValues = TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits);
+            var bareVariantValues = BareVariants.Resolve(module, modules, moduleLookup, calleeEmits);
             // Which matches are the handling form is the rewriter's decision;
             // the walk reads the tree as written, so it reads the forms by
             // the location of their match.
@@ -934,8 +934,8 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
-        // A bare variant value names the variant its slot resolved it to
-        // (TypeChecker.BareVariantValues), the same answer codegen qualifies.
+        // A bare variant value names the variant the typing pass resolved it
+        // to (BareVariants), the same answer codegen qualifies.
         if (BareVariantKey(id) is { } variantKey)
         {
             AddRefAt(variantKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));

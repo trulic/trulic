@@ -72,7 +72,7 @@ public class ScalarArithmeticGridTests
 
     /// <summary>
     /// The numeric scalars, WRITTEN DOWN here rather than read from
-    /// <c>ScalarSlotFit.IsNumeric</c>, so a mutation of the production
+    /// <c>ConversionLattice.IsNumeric</c>, so a mutation of the production
     /// predicate moves the pipeline's answer and not this prediction. The
     /// sibling grid names the same two as the guardable divisors;
     /// <c>ScalarSlotFitTests.TheWrittenGuardableDivisors_AreExactlyTheNumericScalars</c>

@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -294,7 +295,7 @@ public class TemporalArithmeticGridTests
     /// <para>
     /// The numeric set is <see cref="OperandTypeGrid.GuardableDivisorsByTheLanguage"/>
     /// — WRITTEN DOWN in the test layer rather than read back from
-    /// <c>ScalarSlotFit.IsNumeric</c>, so a mutation of the production
+    /// <c>ConversionLattice.IsNumeric</c>, so a mutation of the production
     /// predicate moves the pipeline's answer and not this prediction.
     /// <c>ScalarSlotFitTests.TheWrittenGuardableDivisors_AreExactlyTheNumericScalars</c>
     /// is the one crossing.

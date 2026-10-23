@@ -85,6 +85,45 @@ public class TypedTableTotalityTests
             .Select(gap => gap.Kind).OrderBy(kind => kind, StringComparer.Ordinal).ToList();
         Assert.Equal(["binding", "conversion", "lambda-parameter", "symbol", "type"], gaps);
     }
+
+    /// <summary>
+    /// A hole the typing pass leaves silent, because it believes another
+    /// rule refuses the value, is answered only by that rule's error at the
+    /// node: the gate does not read the pass's own cascade flag (review R1).
+    /// A foreign bare variant is such a hole, and TRULIC2099 is the error.
+    /// </summary>
+    [Fact]
+    public void ASilentHole_IsAnsweredByAnotherRulesErrorAtIt_NotByThePassesFlag()
+    {
+        const string source = """
+            module Test.Totality
+
+            union Holder {
+              Holds
+              Empty
+            }
+
+            union Other {
+              Kept
+            }
+
+            pure Pick(n: Integer): Holder {
+              return Kept;
+            }
+            """;
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var foreign = Assert.Single(result.Diagnostics, d => d.Code == "TRULIC2099");
+        var module = result.Analyses!.Modules[0];
+        var typed = result.Analyses.For(module).Typed;
+        var kept = module.Declarations.OfType<FunctionDecl>().Single().Body!.Statements
+            .OfType<ReturnStatement>().Single().Value;
+        Assert.True(typed.HoleAt(kept) is { Cascade: true }, "the pass leaves the hole silent");
+
+        Assert.Empty(TotalityWalk.Gaps(module, typed, result.Diagnostics));
+        var others = result.Diagnostics.Where(d => !ReferenceEquals(d, foreign)).ToList();
+        var gap = Assert.Single(TotalityWalk.Gaps(module, typed, others));
+        Assert.Equal(("type-error", 13), (gap.Kind, gap.Location.Line));
+    }
 }
 
 /// <summary>A node the typed table does not answer for.</summary>
@@ -110,6 +149,8 @@ internal sealed class TypedTableView(TypedModule typed)
     }
 
     public bool HasConversion(AstNode node) => !DropConversion(node) && typed.HasConversionEntry(node);
+
+    public TypedModule.Hole? HoleAt(AstNode node) => typed.HoleAt(node);
 
     public bool HasSymbol(AstNode node) => !DropSymbol(node) && typed.SymbolOf(node) is not null;
 
@@ -170,11 +211,9 @@ internal static class TotalityWalk
         var claimBinders = ClaimBinders(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            walker.Root = root.Node;
             walker.Binders = claimBinders.TryGetValue(root.Node, out var binders) ? binders : null;
             walker.Visit(root.Node, Role.Value);
         }
-        walker.Root = null;
         walker.Binders = null;
         foreach (var decl in module.Declarations.OfType<FunctionDecl>())
             foreach (var block in decl.ForallBlocks)
@@ -207,11 +246,6 @@ internal static class TotalityWalk
     private sealed class Walker(
         string module, TypedTableView typed, IReadOnlyList<CompilerDiagnostic> errors, List<TotalityGap> gaps)
     {
-        /// <summary>The root being walked. An <c>Error</c> entry stands for a
-        /// diagnostic at the node or at a node of the same root it depends on,
-        /// which the pass reports once rather than at every node it reaches.</summary>
-        public AstNode? Root { get; set; }
-
         /// <summary>The <c>forall</c> bindings the root reads, when it is a
         /// claim's row or <c>where</c> clause.</summary>
         public IReadOnlyList<ForallBinding>? Binders { get; set; }
@@ -353,9 +387,19 @@ internal static class TotalityWalk
             else if (type is null && !ErrorAt(node)) Gap(kind + "-error", node);
         }
 
+        /// <summary>An error lies at the node: within it, at a binding it
+        /// reads, or within what the typing pass records as its hole's cause
+        /// (the statement that holds it and the bindings it reads); or the
+        /// node is a binding whose value has an error at it. An error
+        /// elsewhere in the root does not answer for it (review N2), and
+        /// neither does the pass's own cascade flag: a hole the pass leaves
+        /// silent needs the other rule's error here (review R1).</summary>
         private bool ErrorAt(AstNode node) =>
-            ErrorWithin(node) || Root is { End: not null } root && ErrorWithin(root)
-            || node is IdentifierExpr { Name: var name } && Binders?.Any(binder => binder.Name == name && ErrorWithin(binder)) == true;
+            ErrorWithin(node)
+            || node is IdentifierExpr { Name: var name } && Binders?.Any(binder => binder.Name == name && ErrorWithin(binder)) == true
+            || typed.HoleAt(node) is { } hole && hole.Causes.Any(ErrorWithin)
+            // A binding is untyped where its value is.
+            || node is LetStatement { Value: var value } && ErrorAt(value);
 
         private bool ErrorWithin(AstNode node)
         {
