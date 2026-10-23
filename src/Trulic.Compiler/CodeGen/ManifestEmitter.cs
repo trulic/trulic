@@ -31,8 +31,11 @@ public static class ManifestEmitter
     /// fold cross-module event unions still emit but fall back to less
     /// precise variant resolution.
     /// </summary>
+    /// <remarks>Alone, the module is the whole program, so a shape that
+    /// decorates its union's graph (#744, Q5) emits the rows of the field
+    /// machine it makes, as <see cref="CodeGenPipeline.EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/> emits them.</remarks>
     public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
-        Emit(module, Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
+        Emit(Analysis.TransitionDecoration.Expand([module])[0], Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
 
     /// <summary>
     /// True when <paramref name="module"/> has any verify-bearing function,

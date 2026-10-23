@@ -186,6 +186,7 @@
 | TRULIC2161 | InitDeclaredAndUsed |
 | TRULIC2162 | NeverHoldsButRouteExists |
 | TRULIC2163 | CreationArrowNotAllowed |
+| TRULIC2164 | UngovernedGraphField |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

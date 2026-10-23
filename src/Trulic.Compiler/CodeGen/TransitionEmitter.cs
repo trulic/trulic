@@ -127,7 +127,7 @@ public static class TransitionEmitter
             {
                 EmitTransitionMethod(
                     sb, selfType, typeParamList, fields, state, errorType,
-                    entry, trans.Capabilities, renames, context);
+                    entry, trans.Capabilities, renames, context, trans.Decorated);
             }
             finally
             {
@@ -488,7 +488,8 @@ public static class TransitionEmitter
         TransitionEntry entry,
         IReadOnlyList<string> capabilities,
         IReadOnlyDictionary<string, string> renames,
-        EmitContext? context)
+        EmitContext? context,
+        bool decorated = false)
     {
         // A creation transition (`Start: init => X`, union blocks only) takes
         // no state: it enters its target from nothing.
@@ -518,7 +519,10 @@ public static class TransitionEmitter
         var paramStr = string.Join(", ", parameters);
         var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
 
-        sb.AppendLine($"    public static {result} {entry.Name}{typeParamList}({paramStr})");
+        // A decorated union's entries are internal (#744, Q5): the shape that
+        // holds the data produces its states, and the union keeps the
+        // questions, which read them, and its own verify rows.
+        sb.AppendLine($"    {(decorated ? "internal" : "public")} static {result} {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // The offset comes from the value, never from the machine (#724). An
         // entry method is a generated ingress, so its instant-bearing

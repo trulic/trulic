@@ -43,7 +43,11 @@ public static class CSharpEmitter
         string? sourceFile = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
         CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+            // Alone, the module is the whole program: a shape that decorates
+            // its union's graph (#744, Q5) emits the field machine it makes,
+            // as EmitProject emits it.
+            allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
+            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,

@@ -22,13 +22,15 @@ public class TransitionChainGeneratorTests
     /// since a guarded transition owes a row per target.</summary>
     private static ModuleVcGenerator.Output Run(string source)
     {
-        var module = TrulicParser.Parse(source);
-        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var errors = analysis.Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{d.Code}: {d.Message}")
             .ToList();
         Assert.True(errors.Count == 0, "the fixture must analyse clean:\n" + string.Join("\n", errors));
-        return ModuleVcGenerator.Run([module], ["test.trulic"]);
+        // The modules analysis hands on, as the build does: a decorating
+        // block is the field machine it makes (#744, Q5).
+        return ModuleVcGenerator.Run(analysis.Modules, ["test.trulic"]);
     }
 
     private const string Header = """
@@ -377,5 +379,45 @@ public class TransitionChainGeneratorTests
             [VerificationState.Verified, VerificationState.Verified],
             output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).Select(r => r.State));
         Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+    }
+    [Fact]
+    public void AnInheritedChain_IsTheUnionsClaim_NotTheDecoratingShapes()
+    {
+        // #744 Q5: a shape's `transitions on Field` block over a union that
+        // declares its graph takes the union's chain; the chain's arrows are
+        // claimed once, on the union.
+        var source = Machine("""
+                Fail(reason: FailureReason, attempts: Integer) {
+                  Candidate => Manual when reason == Permanent || attempts >= 3
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "fail" {
+                  Fail(Candidate, FailureReason.Permanent, 1) == Manual
+                  Fail(Candidate, FailureReason.Transient, 1) rejects JobError.GaveUp
+                }
+            """) + """
+
+            shape Ticket {
+              State: Job
+              Notes: Integer
+
+              transitions on State {
+                Fail
+                  with { Notes: Notes + 1 }
+
+                verify "fail" {
+                  Fail(Ticket { State: Job.Candidate, Notes: 0 }, FailureReason.Permanent, 1) is { State: Job.Manual, Notes: 1 }
+                }
+              }
+            }
+            """;
+        var output = Run(source);
+
+        var arrows = output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).ToList();
+        Assert.Equal(["vc.arrow.Job.Fail.Candidate.0"], arrows.Select(r => r.EntryName));
+        Assert.Equal(
+            ["vc.fallthrough.Job.Fail.Candidate"],
+            output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionFallthrough).Select(r => r.EntryName));
     }
 }

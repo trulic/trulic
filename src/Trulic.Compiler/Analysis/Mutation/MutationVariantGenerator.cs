@@ -55,8 +55,10 @@ internal static class MutationVariantGenerator
         foreach (var declaration in module.Declarations)
         {
             ctx.SubjectKind = SubjectKindOf(declaration);
+            var inherited = InheritedRoots(declaration);
             foreach (var root in CodeRootEnumerator.Enumerate(module, declaration))
             {
+                if (inherited.Contains(root.Node)) continue;
                 // A rejection payload's TOP node is the rejection-kind position;
                 // its interior (payload arguments) is ordinary executable code and
                 // falls through to the site walk below.
@@ -78,6 +80,51 @@ internal static class MutationVariantGenerator
         }
 
         return ctx.Results;
+    }
+
+    /// <summary>
+    /// The roots a decorating block (#744, Q5) takes from its field's union:
+    /// the union's guards, checks, targets and updates are the union's
+    /// mutation sites, and the shape's own clauses are mutated once, on the
+    /// first arrow of the transition, which every arrow repeats.
+    /// </summary>
+    private static HashSet<AstNode> InheritedRoots(AstNode declaration)
+    {
+        var roots = new HashSet<AstNode>(ByReference.Instance);
+        var block = declaration switch
+        {
+            ShapeDecl shape => shape.Transitions,
+            EntityDecl entity => entity.Transitions,
+            _ => null,
+        };
+        foreach (var entry in block?.Entries ?? [])
+        {
+            if (!entry.Arrows.Any(arrow => arrow.Inherited)) continue;
+            if (entry.OtherwiseRejects is { } otherwise) roots.Add(otherwise);
+            for (var a = 0; a < entry.Arrows.Count; a++)
+            {
+                var arrow = entry.Arrows[a];
+                if (arrow.Guard is { } guard) roots.Add(guard);
+                if (arrow.TargetVariant is { } target) roots.Add(target);
+                for (var c = 0; c < arrow.Checks.Count; c++)
+                    if (a > 0 || c < arrow.InheritedChecks)
+                    {
+                        roots.Add(arrow.Checks[c].Condition);
+                        roots.Add(arrow.Checks[c].RejectsExpr);
+                    }
+                for (var w = 0; w < arrow.WithUpdates.Count; w++)
+                    if (a > 0 || w < arrow.InheritedWithUpdates)
+                        roots.Add(arrow.WithUpdates[w].Value);
+            }
+        }
+        return roots;
+    }
+
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     private static bool IsCandidate(AstNode node) =>
@@ -684,6 +731,8 @@ internal static class MutationVariantGenerator
 
         foreach (var entry in transitions.Entries)
         {
+            // An inherited arrow (#744, Q5) is edited in its union's block.
+            if (entry.Arrows.Any(arrow => arrow.Inherited)) continue;
             for (var i = 0; i < entry.Arrows.Count; i++)
             {
                 var arrow = entry.Arrows[i];

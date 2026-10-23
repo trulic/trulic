@@ -60,7 +60,9 @@ internal static class TransitionChainGenerator
             if (host is null || block is null) continue;
             foreach (var entry in block.Entries)
             {
-                if (!TransitionChains.IsGuarded(entry)) continue;
+                // An inherited chain (#744, Q5) is the union's: its claims are
+                // the union block's subjects, not the decorating shape's.
+                if (!TransitionChains.IsGuarded(entry) || entry.Arrows.Any(arrow => arrow.Inherited)) continue;
                 var inputs = Inputs(fields!, entry);
                 var shadowed = entry.Params.Select(p => p.Name).ToHashSet(System.StringComparer.Ordinal);
                 var invariants = checks!

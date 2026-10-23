@@ -86,6 +86,14 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase -0.5: a union's graph is declared once (#744, Q5). A shape's
+        // or an entity's block over a union that declares its own adds
+        // clauses only; what it may not hold is reported on the blocks as
+        // written, and every later pass reads the field machine the union's
+        // graph and those clauses make.
+        AddAttributedDiagnostics(TransitionDecoration.Check(modules));
+        modules = TransitionDecoration.Expand(modules);
+
         // Phase 0: ADR-0001 — extern declarations are only legal inside an
         // 'extern module', and an extern module may contain only extern
         // declarations plus their supporting error and union types.

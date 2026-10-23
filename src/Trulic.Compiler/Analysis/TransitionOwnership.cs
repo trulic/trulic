@@ -49,6 +49,14 @@ public static class TransitionOwnership
         if (transitions?.TargetField is not { } field
             || fields.FirstOrDefault(f => f.Name == field)?.Type.Name is not { } typeName)
             return null;
+        return UnionNamed(module, typeName, moduleLookup);
+    }
+
+    /// <summary>The visible union <paramref name="typeName"/> names from
+    /// <paramref name="module"/> and the module that declares it, or null.</summary>
+    public static (ModuleDecl Module, UnionDecl Union)? UnionNamed(
+        ModuleDecl module, string typeName, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
         var simple = typeName.Contains('.') ? typeName.Substring(typeName.LastIndexOf('.') + 1) : typeName;
         if (VariantDomains.TypeDeclaringModule(module, simple, moduleLookup) is not { } declaring
             || declaring.Declarations.FirstOrDefault(d => VariantDomains.DeclaredTypeName(d) == simple) is not UnionDecl union)
@@ -113,12 +121,13 @@ public static class TransitionOwnership
     /// <summary>
     /// Whether a block generates the nested <see cref="CommandUnion"/>,
     /// <c>Apply</c> and, with an entry, <c>Replay</c> (#744): it declares a
-    /// transition, its transitions have names of their own, and its host takes
+    /// transition, its transitions have names of their own, its host takes
     /// no type parameters (a generic host's type arguments are the caller's
-    /// to name per call).
+    /// to name per call), and no shape decorates it (the producers are then
+    /// the shape's, Q5).
     /// </summary>
     public static bool GeneratesCommands(TransitionsBlock block, IReadOnlyList<string> typeParams) =>
-        typeParams.Count == 0 && block.Entries.Count > 0 && CommandsAreNamed(block);
+        typeParams.Count == 0 && block.Entries.Count > 0 && CommandsAreNamed(block) && !block.Decorated;
 
     /// <summary>The members a status-column union generates, which no variant may take.</summary>
     public static readonly IReadOnlyList<string> StatusColumnMembers = ["Name", "Parse"];

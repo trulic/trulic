@@ -333,6 +333,32 @@ public record TransitionsBlock(
     /// (state, attempts) { Fail(state, attempts) == Failed }</c>.
     /// </summary>
     public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = [];
+
+    /// <summary>
+    /// True on a union's own block that a shape's or an entity's
+    /// <c>transitions on Field</c> block decorates (#744, Q5): the union keeps
+    /// the questions (<c>Can</c>, <c>IsTerminal</c>, the diagram and the
+    /// matrix), its entries compile as internal, and the producers live on the
+    /// shape. Set by <c>TransitionDecoration.Expand</c>.
+    /// </summary>
+    public bool Decorated { get; init; }
+}
+
+/// <summary>
+/// The clauses a shape's or an entity's <c>transitions on Field</c> block adds
+/// to a transition its field's union declares (#744, Q5): the transition's
+/// name and the shape's own parameters on the header line, then
+/// <c>check … rejects …</c>, <c>with { … }</c> and <c>fulfills</c> indented
+/// below, with no arrow. The union's graph supplies the arrows.
+/// </summary>
+public sealed record TransitionClauses(
+    IReadOnlyList<CheckClause> Checks,
+    IReadOnlyList<FieldAssignment> WithUpdates,
+    IReadOnlyList<string> Fulfills,
+    SourceLocation Location)
+{
+    /// <summary>A trailing comma after the last <c>with</c> update, kept for the formatter.</summary>
+    public bool WithTrailingComma { get; init; }
 }
 
 public record TransitionEntry(
@@ -370,6 +396,13 @@ public record TransitionEntry(
     /// <summary>Where the <c>otherwise</c> word sits; null with no
     /// <see cref="OtherwiseRejects"/>.</summary>
     public SourceLocation? OtherwiseLocation { get; init; }
+
+    /// <summary>
+    /// The clauses of a clauses-only transition (#744, Q5), which names a
+    /// transition of its field's union and declares no arrow; null for a
+    /// transition that declares its arrows. <see cref="Arrows"/> is then empty.
+    /// </summary>
+    public TransitionClauses? Clauses { get; init; }
 }
 
 public record TransitionArrow(
@@ -412,6 +445,26 @@ public record TransitionArrow(
     /// source matches and whose guard holds is taken.
     /// </summary>
     public AstNode? Guard { get; init; }
+
+    /// <summary>
+    /// True for an arrow a decorating shape block takes from its field's
+    /// union (#744, Q5): the union's block owns it, so its rows, its chain
+    /// claims and its mutations are the union's, not the shape's.
+    /// </summary>
+    public bool Inherited { get; init; }
+
+    /// <summary>
+    /// How many of <see cref="Checks"/>, from the first, an
+    /// <see cref="Inherited"/> arrow takes from the union; the rest are the
+    /// shape's own clauses.
+    /// </summary>
+    public int InheritedChecks { get; init; }
+
+    /// <summary>
+    /// How many of <see cref="WithUpdates"/>, from the first, an
+    /// <see cref="Inherited"/> arrow takes from the union.
+    /// </summary>
+    public int InheritedWithUpdates { get; init; }
 }
 
 /// <summary>
