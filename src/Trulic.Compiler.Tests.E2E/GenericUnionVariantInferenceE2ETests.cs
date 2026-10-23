@@ -295,4 +295,102 @@ public class GenericUnionVariantInferenceE2ETests
                 + $"{error.Location.Line}:{error.Location.Column}: {error.Message}");
         }
     }
+
+    private const string Holders = """
+        union Bag<T> {
+          Empty
+          Items(Xs: List<T>)
+        }
+
+        union Slot<T> {
+          Nothing
+          Maybe(O: Option<T>)
+          Keyed(M: Map<String, T>)
+        }
+
+        shape Page<T> {
+          Item: T
+        }
+
+        shape Sheet<T> {
+          Rows: List<T>
+          Note: Option<T>
+        }
+        """;
+
+    /// <summary>
+    /// A hole inside a generic variant's payload, or inside a generic shape's
+    /// field, takes the instance's type argument (#1241, D2): the list literal
+    /// in <c>Bag.Items([1])</c> at a <c>Bag&lt;Integer&gt;</c> is a
+    /// <c>List&lt;Integer&gt;</c>, never a list of the open <c>T</c>. One cell
+    /// per hole kind (<c>[]</c>, <c>[1]</c>, <c>None</c>, <c>Some(…)</c>,
+    /// <c>Map { }</c>, a nested generic construction, a bare <c>{ … }</c>), in
+    /// the call form and the brace form, at a return and on the expected side
+    /// of a row; each row runs and passes. A payload field typed by another
+    /// generic declaration over <c>T</c> (<c>B: Box&lt;T&gt;</c>) is refused
+    /// at the declaration (TRULIC2052), so a nested construction is reached
+    /// through the instance's argument (<c>Bag&lt;Box&lt;Integer&gt;&gt;</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("Bag<Integer>", "Bag.Items([1])")]
+    [InlineData("Bag<Integer>", "Bag.Items([])")]
+    [InlineData("Bag<Integer>", "Bag.Items { Xs: [1] }")]
+    [InlineData("Bag<Integer>", "Bag.Items { Xs: [] }")]
+    [InlineData("Slot<Integer>", "Slot.Maybe(None)")]
+    [InlineData("Slot<Integer>", "Slot.Maybe(Some(1))")]
+    [InlineData("Slot<Integer>", "Slot.Maybe { O: None }")]
+    [InlineData("Slot<Integer>", "Slot.Keyed(Map { })")]
+    [InlineData("Slot<Integer>", "Slot.Keyed(Map { \"a\": 1 })")]
+    [InlineData("Slot<Integer>", "Slot.Keyed { M: Map { } }")]
+    [InlineData("Bag<Box<Integer>>", "Bag.Items([Box.Full(1)])")]
+    [InlineData("Bag<Box<Integer>>", "Bag.Items([Box.Empty])")]
+    [InlineData("Bag<Box<Integer>>", "Bag.Items { Xs: [Box.Empty] }")]
+    [InlineData("Slot<Box<Integer>>", "Slot.Maybe(Some(Box.Empty))")]
+    [InlineData("Bag<Page<Integer>>", "Bag.Items([{ Item: 1 }])")]
+    [InlineData("Bag<Page<Integer>>", "Bag.Items { Xs: [Page { Item: 1 }] }")]
+    [InlineData("Sheet<Integer>", "Sheet { Rows: [], Note: None }")]
+    [InlineData("Sheet<Integer>", "Sheet { Rows: [1], Note: Some(1) }")]
+    public void AHoleInAGenericPayload_TakesTheInstancesTypeArgument(string slot, string value) =>
+        AssertRowsPass($$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Holders}}
+            pure Make(): {{slot}}
+              verify "the same value" { () == {{value}} }
+            {
+              return {{value}};
+            }
+            """);
+
+    /// <summary>A value inside a generic payload's hole that the instance's
+    /// argument refuses is one error at that value.</summary>
+    [Theory]
+    [InlineData("Bag<Integer>", "Bag.Items([\"x\"])", "\"x\"")]
+    [InlineData("Bag<Integer>", "Bag.Items { Xs: [\"x\"] }", "\"x\"")]
+    [InlineData("Slot<Integer>", "Slot.Maybe(Some(\"x\"))", "\"x\"")]
+    [InlineData("Slot<Integer>", "Slot.Keyed(Map { \"a\": \"x\" })", "\"x\"")]
+    [InlineData("Sheet<Integer>", "Sheet { Rows: [\"x\"], Note: None }", "\"x\"")]
+    public void AValueInAGenericPayloadsHole_IsCheckedAtTheInstancesArgument(string slot, string value, string marker)
+    {
+        var source = $$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Holders}}
+            pure Make(): {{slot}}
+              verify "empty" { () != {{value}} }
+            {
+              return {{value.Replace(marker, "1", StringComparison.Ordinal)}};
+            }
+            """;
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        var error = Assert.Single(errors);
+        var lines = source.Split('\n');
+        var line = Array.FindIndex(lines, text => text.Contains(value, StringComparison.Ordinal));
+        var column = lines[line].IndexOf(value, StringComparison.Ordinal) + value.IndexOf(marker, StringComparison.Ordinal) + 1;
+        Assert.True((line + 1, column) == (error.Location.Line, error.Location.Column),
+            $"expected the error at {line + 1}:{column}, got {error.Code} at {error.Location.Line}:{error.Location.Column}: {error.Message}");
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
+    }
 }

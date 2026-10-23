@@ -89,6 +89,33 @@ public class EmittedCodeInferenceGateTests
         Assert.Empty(HostInference.Violations(Compile(spelled)));
     }
 
+    /// <summary>
+    /// A type parameter named outside the declaration that declares it (a
+    /// payload of a generic union spelled at its open <c>T</c>, #1241 D2) is
+    /// refused as <c>open-type-parameter</c>; the same name inside its
+    /// declaration is not.
+    /// </summary>
+    [Fact]
+    public void Walker_RefusesAnOpenTypeParameterOutsideItsDeclaration()
+    {
+        const string source = """
+            using System.Collections.Generic;
+            public sealed record Bag<T>(List<T> Xs);
+            public static class C
+            {
+                public static Bag<long> M() => new Bag<long>(new List<T>());
+            }
+            """;
+        var compilation = CSharpCompilation.Create(
+            "OpenTypeParameter",
+            [CSharpSyntaxTree.ParseText(source)],
+            RoslynReferences.Shared,
+            RoslynReferences.NrtStrictOptions);
+        var violation = Assert.Single(HostInference.Violations(compilation));
+        Assert.Equal("open-type-parameter", violation.Kind);
+        Assert.Equal("T", violation.Text);
+    }
+
     private static CSharpCompilation Compile(string source)
     {
         var compilation = CSharpCompilation.Create(
@@ -114,12 +141,23 @@ internal static class HostInference
     public static IReadOnlyList<HostInferenceViolation> Violations(CSharpCompilation compilation)
     {
         var violations = new List<HostInferenceViolation>();
+        // Every type parameter name an emitted declaration declares; one that
+        // binds to nothing was named outside the declaration.
+        var parameters = compilation.SyntaxTrees
+            .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeParameterSyntax>())
+            .Select(parameter => parameter.Identifier.Text)
+            .ToHashSet(StringComparer.Ordinal);
         foreach (var tree in compilation.SyntaxTrees)
         {
             var model = compilation.GetSemanticModel(tree);
             foreach (var node in tree.GetRoot().DescendantNodes())
             {
-                var kind = Classify(node, model);
+                var kind = node is IdentifierNameSyntax open
+                    && parameters.Contains(open.Identifier.Text)
+                    && model.GetSymbolInfo(open).Symbol is null
+                    && model.GetTypeInfo(open).Type is null or IErrorTypeSymbol
+                        ? "open-type-parameter"
+                        : Classify(node, model);
                 if (kind is null) continue;
                 var line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
                 var text = node.ToString().ReplaceLineEndings(" ");

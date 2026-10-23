@@ -267,14 +267,13 @@ public class UnionTransitionsExecutionTests
     }
 
     [Fact]
-    public void AGenericRow_PinnedThroughAList_PassesTheListAtTheInstance()
+    public void AGenericRow_PinnedThroughAList_RunsAtThatInstance()
     {
-        // Review C5 N2: `[1]` at `xs: List<T>` pins `T = Integer`, and the
-        // call passes `List<long>`, not the declared `List<T>`. The row's
-        // expectation `Items([1])` still lowers its payload at the declared
-        // `List<T>`, as a function row's `Bag.Items([1])` does (#1241 D2), so
-        // this pins the call the row makes rather than running it.
-        var module = TrulicParser.Parse("""
+        // Review C5 N2: `[1]` at `xs: List<T>` pins `T = Integer`. The call
+        // passes `List<long>`, not the declared `List<T>`, and the row's
+        // expectation `Items([1])` lowers its payload at the same instance
+        // (#1241 D2, bbb930a7), so the row runs.
+        const string source = """
             module Probe.GenericList
 
             union Bag<T> {
@@ -289,8 +288,8 @@ public class UnionTransitionsExecutionTests
                 }
               }
             }
-            """);
-        var analysis = SemanticAnalyzer.Analyze([module]);
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var manifest = string.Concat(CodeGenPipeline.EmitProject(analysis.Modules, ["Probe.trulic"], config: null)
             .Where(e => e.HintName.Contains("Manifest", StringComparison.Ordinal))
@@ -300,6 +299,8 @@ public class UnionTransitionsExecutionTests
             + "global::Trulic.Runtime.TrulicList.Of<long>(1))",
             manifest,
             StringComparison.Ordinal);
+
+        Assert.Equal([("put", true)], RunRows(source));
     }
 
     private static List<(string Block, bool Passed)> RunRows(string source)

@@ -1440,10 +1440,20 @@ public static class ManifestEmitter
             // set and each host type come from CommonEmitter, the same table
             // ExpressionEmitter builds the value from. Anything else a string
             // literal reaches is text.
-            LiteralKind.String => CommonEmitter.StringLiteralHostType(targetType?.Name) ?? "string",
+            // An alias over one of them takes its base's (#796).
+            LiteralKind.String => CommonEmitter.StringLiteralHostType(targetType?.Name)
+                ?? CommonEmitter.StringLiteralHostType(AliasBaseName(targetType))
+                ?? "string",
             _ => null,
         };
     }
+
+    /// <summary>The name of the built-in an alias resolves to, or null.</summary>
+    private static string? AliasBaseName(TypeRef? type) =>
+        type is not null && _aliases?.BindType(type) is { } bound
+        && _aliases.ResolveBaseType(bound) is { AliasHops: > 0, Base: var resolved }
+            ? resolved.Type.Name
+            : null;
 
     /// <summary>
     /// A <c>rejects</c> row: the call must reject, with the member the row
@@ -2390,7 +2400,9 @@ public static class ManifestEmitter
             .Where(a => a.Path.Count == 1)
             .ToDictionary(a => a.Path[0], a => a);
         var args = variant.Fields.Select(f =>
-            byName.TryGetValue(f.Name, out var a) ? CoerceValue(a.Value, f.Type) : "default");
+            byName.TryGetValue(f.Name, out var a)
+                ? CoerceValue(a.Value, ExpressionEmitter.FieldTypeAt(construct, f.Name, f.Type))
+                : "default");
         return $"{typeName}({string.Join(", ", args)})";
     }
 
