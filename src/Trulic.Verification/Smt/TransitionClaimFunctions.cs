@@ -52,6 +52,13 @@ internal static class TransitionClaimFunctions
     /// name a declaration can take, so no call in the module can reach it.</summary>
     internal static string FunctionName(string host, string entry) => $"{HiddenPrefix}{host}_{entry}";
 
+    /// <summary>The entry's name, with its place in the block where the name
+    /// is overloaded (#744), so two overloads' functions do not collide.</summary>
+    private static string OverloadName(TransitionsBlock transitions, TransitionEntry entry) =>
+        transitions.Entries.Count(e => e.Name == entry.Name) > 1
+            ? $"{entry.Name}_{transitions.Entries.ToList().IndexOf(entry)}"
+            : entry.Name;
+
     private const string HiddenPrefix = "__transition_";
 
     /// <summary>Whether a function is one this class built. Its rows pass
@@ -72,9 +79,12 @@ internal static class TransitionClaimFunctions
             foreach (var block in transitions.ForallBlocks)
             {
                 var entry = TransitionClaims.EntryOf(block, transitions);
-                claims.Add(entry is null
-                    ? new Claim(host, block, null, null, "the claim calls no transition this block declares")
-                    : Build(declaration, host, hostType, transitions, entry, block, analysis));
+                var name = block.Assertions.Select(TransitionClaims.RowEntryName).FirstOrDefault(n => n is not null);
+                claims.Add(entry is not null
+                    ? Build(declaration, host, hostType, transitions, entry, block, analysis)
+                    : name is not null && transitions.Entries.Any(e => e.Name == name)
+                        ? new Claim(host, block, null, null, $"the claim's rows select no single overload of `{name}`")
+                        : new Claim(host, block, null, null, "the claim calls no transition this block declares"));
             }
         }
         return claims;
@@ -196,7 +206,7 @@ internal static class TransitionClaimFunctions
 
         var function = new FunctionDecl(
             FunctionKind.Pure,
-            FunctionName(host, entry.Name),
+            FunctionName(host, OverloadName(transitions, entry)),
             parameters,
             hostType,
             Rejects: null,

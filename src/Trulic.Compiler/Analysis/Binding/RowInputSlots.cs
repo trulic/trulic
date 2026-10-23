@@ -131,9 +131,11 @@ internal static class RowInputSlots
     /// rather than restated there.
     /// <para>
     /// The caller supplies the entry, because the two tiers resolve a row's
-    /// head differently on purpose: analysis declines an ambiguous name
-    /// (<see cref="ResolveEntry"/>) where the emitter takes the host's first
-    /// match. An unresolved entry declines here — pairing a positional against
+    /// head differently on purpose: both take the overload the row's
+    /// arguments select (<see cref="ResolveEntry(TransitionsBlock, CallExpr)"/>),
+    /// and where overloads of one arity leave it ambiguous analysis declines
+    /// while the emitter takes the host's first match. An unresolved entry
+    /// declines here — pairing a positional against
     /// the capability list while the entry's parameter count is unknown states
     /// a slot the row never selected.
     /// </para>
@@ -194,7 +196,7 @@ internal static class RowInputSlots
             yield break;
         }
 
-        var entry = ResolveEntry(transitions, target.Name);
+        var entry = ResolveEntry(transitions, call);
         var positionalIndex = 0;
         foreach (var arg in call.Arguments)
         {
@@ -211,6 +213,39 @@ internal static class RowInputSlots
             if (PositionalSlot(declName, entry, transitions, positionalIndex++) is { Type: { } type } slot)
                 yield return new RowInputSlot(arg, type, slot.Name, slot.Kind);
         }
+    }
+
+    /// <summary>
+    /// The transition entry a row's call selects (#744): of the entries its
+    /// head names, the one whose signature takes its positional arguments,
+    /// the state (none for a creation entry) and the entry's parameters,
+    /// then any of the block's capabilities. A name declared once is that
+    /// entry. Overloads of one arity, which the arguments cannot tell
+    /// apart, decline as <see cref="ResolveEntry(TransitionsBlock, string)"/>
+    /// does (<c>probes/839-ambiguous-transition-entry-in-a-row</c>).
+    /// </summary>
+    public static TransitionEntry? ResolveEntry(TransitionsBlock transitions, CallExpr call)
+    {
+        if (call.Target is not IdentifierExpr target)
+            return null;
+        var named = new List<TransitionEntry>();
+        foreach (var entry in transitions.Entries)
+            if (string.Equals(entry.Name, target.Name, System.StringComparison.Ordinal))
+                named.Add(entry);
+        if (named.Count <= 1)
+            return named.Count == 1 ? named[0] : null;
+
+        var positional = 0;
+        foreach (var argument in call.Arguments)
+            if (argument is not FieldAssignment)
+                positional++;
+        static int Least(TransitionEntry entry) => (entry.IsCreation ? 0 : 1) + entry.Params.Count;
+        var exact = named.FindAll(entry => Least(entry) == positional);
+        if (exact.Count > 0)
+            return exact.Count == 1 ? exact[0] : null;
+        var withCapabilities = named.FindAll(entry =>
+            positional > Least(entry) && positional <= Least(entry) + transitions.Capabilities.Count);
+        return withCapabilities.Count == 1 ? withCapabilities[0] : null;
     }
 
     /// <summary>

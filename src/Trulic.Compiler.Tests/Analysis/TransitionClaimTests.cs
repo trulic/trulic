@@ -250,4 +250,70 @@ public class TransitionClaimTests
         Assert.Contains("verify \"finish ends a candidate\" forall (state: Job) {", once, StringComparison.Ordinal);
         Assert.Equal(2, TrulicParser.Parse(once).Declarations.OfType<UnionDecl>().Single().Transitions!.ForallBlocks.Count);
     }
+
+    [Fact]
+    public void AClaimOnTheSecondOverloadOfAName_IsAboutThatOverload()
+    {
+        // `Go(x)` comes before `Go(x, y)`: a claim whose rows pass the state
+        // and two arguments is about `Go(x, y)`, and its bindings take that
+        // overload's parameter types.
+        var module = TrulicParser.Parse("""
+            module Test.Overloaded
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Decimal, y: Integer): Off => Dim
+
+                verify "go" {
+                  Go(Off, 1) is On
+                  Go(Off, 1.5, 2) is Dim
+                }
+                verify "two arguments dim" forall (state, x, y) {
+                  Go(state, x, y) == Dim
+                }
+              }
+            }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var transitions = module.Declarations.OfType<UnionDecl>().Single().Transitions!;
+        var block = transitions.ForallBlocks.Single();
+        var entry = TransitionClaims.EntryOf(block, transitions);
+        Assert.Same(transitions.Entries[1], entry);
+        Assert.Equal("Decimal", TransitionClaims.BindingType(block.Bindings[1], entry, TypeRef.Simple("Light"))!.Name);
+    }
+
+    [Fact]
+    public void AClaimRowPassingACountNoOverloadTakes_IsTRULIC2128_NamingEachCount()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Overloaded
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+
+                verify "go" {
+                  Go(Off, 1) is On
+                  Go(Off, 1, 2) is Dim
+                }
+                verify "four" forall (state, x, y, z) {
+                  Go(state, x, y, z) == Dim
+                }
+              }
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.FunctionCallArity, error.Code);
+        Assert.StartsWith("'Go' takes 2 or 3 arguments", error.Message, StringComparison.Ordinal);
+    }
 }

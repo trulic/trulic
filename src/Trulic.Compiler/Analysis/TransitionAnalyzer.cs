@@ -176,9 +176,12 @@ public static class TransitionAnalyzer
         {
             if (row.Inputs is not [CallExpr { Target: IdentifierExpr target } call])
                 continue;
-            var entry = transitions.Entries.FirstOrDefault(
-                e => string.Equals(e.Name, target.Name, StringComparison.Ordinal));
-            if (entry is null)
+            // A name may be overloaded (#744): the row's count must be one
+            // that some overload takes.
+            var named = transitions.Entries
+                .Where(e => string.Equals(e.Name, target.Name, StringComparison.Ordinal))
+                .ToList();
+            if (named.Count == 0)
             {
                 yield return new Diagnostic(
                     DiagnosticCodes.UndefinedSymbol,
@@ -190,10 +193,22 @@ public static class TransitionAnalyzer
                 };
                 continue;
             }
-            var states = entry.IsCreation ? 0 : 1;
-            var takes = states + entry.Params.Count;
-            if (call.Arguments.Count == takes)
+            static int Takes(TransitionEntry overload) => (overload.IsCreation ? 0 : 1) + overload.Params.Count;
+            if (named.Any(overload => Takes(overload) == call.Arguments.Count))
                 continue;
+            if (named.Count > 1)
+            {
+                var counts = named.Select(Takes).Distinct().OrderBy(n => n).ToList();
+                yield return new Diagnostic(
+                    DiagnosticCodes.FunctionCallArity,
+                    $"'{target.Name}' takes {string.Join(" or ", counts)} arguments, one for the state and one for each parameter of an overload, "
+                        + $"and this row passes {call.Arguments.Count}.",
+                    DiagnosticSeverity.Error,
+                    call.Location);
+                continue;
+            }
+            var entry = named[0];
+            var takes = Takes(entry);
             var what = entry.IsCreation
                 ? Count(entry.Params.Count, "parameter")
                 : entry.Params.Count == 0 ? "the state" : $"the state and {Count(entry.Params.Count, "parameter")}";
