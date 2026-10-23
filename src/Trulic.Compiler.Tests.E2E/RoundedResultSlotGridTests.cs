@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -12,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A value whose arithmetic holds a <c>rounded</c> term or a <c>/</c> (#749),
 /// alone and inside a list, an option, a callback result and the step of a
 /// <c>fold</c> or a <c>reduce</c>, at every governed scalar slot
-/// (<see cref="ScalarSlotFit.GovernedNames"/>): at a return, a call argument,
+/// (<see cref="ConversionLattice.ScalarNames"/>): at a return, a call argument,
 /// a <c>let</c> that is returned, a <c>let</c> that is rounded again, and a
 /// call argument in a function that returns another type. The binder types
 /// both terms as the host does, in the typed table (<c>TypedModule.TypeOf</c>).
@@ -200,7 +201,7 @@ public class RoundedResultSlotGridTests
         foreach (var (id, _, _) in Values)
             foreach (var (container, _, _) in Containers)
                 foreach (var position in Positions.Where(position => position != "banded-let"))
-                    foreach (var slot in ScalarSlotFit.GovernedNames.Order(StringComparer.Ordinal))
+                    foreach (var slot in ConversionLattice.ScalarNames.Order(StringComparer.Ordinal))
                         data.Add(id, container, position, slot);
         return data;
     }
@@ -210,7 +211,7 @@ public class RoundedResultSlotGridTests
         var data = new TheoryData<string, string, string>();
         foreach (var (id, _, _) in Values)
             foreach (var position in Positions)
-                foreach (var slot in ScalarSlotFit.GovernedNames.Order(StringComparer.Ordinal))
+                foreach (var slot in ConversionLattice.ScalarNames.Order(StringComparer.Ordinal))
                     data.Add(id, position, slot);
         return data;
     }

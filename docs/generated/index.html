@@ -129,7 +129,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy"><code>IntrinsicCallPolicy</code></a> <em>[verified]</em> — One policy owns each intrinsic member's receiver shape, argument roles, result shape, call form, equality requirement, and collection-lambda binding.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy"><code>MatchPatternPolicy</code></a> <em>[verified]</em> — Whether a match arm's literal pattern can ever match its subject.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy"><code>ObligationPolicy</code></a> <em>[verified]</em> — Single source of truth for the verification-obligation arithmetic (#42): how many distinct happy-path execution traces a function's verify rows must collectively exercise, combining the TCC axis with the decision table axis, and how a function's happy-path row count is judged against that requirement.</li>
-<li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy"><code>ScalarArithmeticPolicy</code></a> <em>[verified]</em> — Which built-in scalar fills which slot, and what an operator over two built-in scalars denotes.</li>
+<li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy"><code>ScalarArithmeticPolicy</code></a> <em>[verified]</em> — What an operator over two built-in scalars denotes, and which names are numbers.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy"><code>TypeSpellingPolicy</code></a> <em>[verified]</em> — Each built-in has exactly one spelling (ADR-0038).</li>
 </ul>
 <h3><code>Trulic.Verification</code></h3>
@@ -3366,14 +3366,14 @@ few rows cannot reach the required distinct traces (TRULIC3005).</p>
 <h1>Module: Trulic.Compiler.Analysis.ScalarArithmeticPolicy</h1>
 <h2>Rationale</h2>
 <blockquote>
-<p>Which built-in scalar fills which slot, and what an operator over two
-built-in scalars denotes. ScalarSlotFit and ExpressionTypes keep the
-questions they share with the rest of the compiler (which names are
-governed, which are temporal, which are aggregates) and ask this policy
-for the answer once a pair is known to be its business. The prose of
-every refusal stays in C#; this module decides only whether a pair fits
-and which type it denotes. Compiled into Trulic.Compiler through the
-checked-in bootstrap snapshot (ADR-0018).</p>
+<p>What an operator over two built-in scalars denotes, and which names are
+numbers. Which scalar fills which slot is the conversion lattice's
+(ConversionLatticePolicy), which the typing pass reads. ExpressionTypes
+keeps the questions it shares with the rest of the compiler (which names
+are temporal, which are aggregates) and asks this policy for the answer
+once a pair is known to be its business. The prose of every refusal stays
+in C#; this module decides only which type an operator denotes. Compiled
+into Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</p>
 </blockquote>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth" data-name="numericwidth">
@@ -3425,49 +3425,6 @@ are numbers.</p>
 <li><code>"Integer"</code> == true</li>
 <li><code>"Decimal"</code> == true</li>
 <li><code>"Boolean"</code> == false</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Widens" data-name="widens">
-<h3><code>pure Widens(value: NumericWidth, slot: NumericWidth): Boolean</code></h3>
-<p>Whether a value of one width fits a slot of another: at or above its own
-width. A name that is not a number widens to nothing.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>width order</strong> <em>[verified]</em>
-<ul>
-<li><code>(NumericWidth.Whole, NumericWidth.Whole)</code> == true</li>
-<li><code>(NumericWidth.Whole, NumericWidth.Real)</code> == true</li>
-<li><code>(NumericWidth.Whole, NumericWidth.NotNumeric)</code> == false</li>
-<li><code>(NumericWidth.Real, NumericWidth.Whole)</code> == false</li>
-<li><code>(NumericWidth.Real, NumericWidth.Real)</code> == true</li>
-<li><code>(NumericWidth.Real, NumericWidth.NotNumeric)</code> == false</li>
-<li><code>(NumericWidth.NotNumeric, NumericWidth.Whole)</code> == false</li>
-<li><code>(NumericWidth.NotNumeric, NumericWidth.Real)</code> == false</li>
-<li><code>(NumericWidth.NotNumeric, NumericWidth.NotNumeric)</code> == false</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts" data-name="accepts">
-<h3><code>pure Accepts(valueBase: String, slotBase: String): Boolean</code></h3>
-<p>Whether a value of one governed scalar fills a slot declared as another
-(#835, TRULIC2115). Identical names fit, and an Integer fits a Decimal
-slot. The caller asks whether the pair is governed first, so false here
-for an ungoverned pair is not a refusal.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>slot fit</strong> <em>[verified]</em>
-<ul>
-<li><code>("Integer", "Integer")</code> == true</li>
-<li><code>("Integer", "Decimal")</code> == true</li>
-<li><code>("Decimal", "Integer")</code> == false</li>
-<li><code>("Instant", "Instant")</code> == true</li>
-<li><code>("LocalDateTime", "Instant")</code> == false</li>
-<li><code>("String", "Integer")</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -5878,8 +5835,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"><code>JudgeHappyPaths</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"><code>WidthOf</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric"><code>IsNumeric</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Widens"><code>Widens</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts"><code>Accepts</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"><code>IsOrderingOperator</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td>Happy paths 1/1</td></tr>

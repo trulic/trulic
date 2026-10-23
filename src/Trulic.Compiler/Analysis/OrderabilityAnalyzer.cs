@@ -214,7 +214,7 @@ internal static class OrderabilityAnalyzer
                 ? Diagnostic(
                     DiagnosticCodes.NonScalarRelationalOperand,
                     $"`{comparison.Operator}` orders two `Option` values only when they hold one payload "
-                    + $"type that orders. {ScalarSlotFit.Capitalised(judgement.Left)} and "
+                    + $"type that orders. {TypeProse.Capitalised(judgement.Left)} and "
                     + $"{judgement.Right} do not: {reason}.",
                     comparison)
                 : null;
@@ -226,7 +226,7 @@ internal static class OrderabilityAnalyzer
         return Diagnostic(
             DiagnosticCodes.NonScalarRelationalOperand,
             $"`{comparison.Operator}` requires scalar operands. "
-            + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
+            + $"{TypeProse.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
             comparison);
     }
 

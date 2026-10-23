@@ -741,10 +741,6 @@
       "Logic": "d0650a5b4225dae1",
       "Rows": "4d00bdb6fca1f0d7"
     },
-    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts": {
-      "Logic": "867c78e9c3826036",
-      "Rows": "d3d26580a01fb3ab"
-    },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult": {
       "Logic": "96fd45cd2bc03b23",
       "Rows": "e1ac3555b67c6a78"
@@ -763,7 +759,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth": {
       "Logic": "3aee07e97fa703c2",
-      "Rows": "94cb4c7012fbbd05"
+      "Rows": "46ae7c872c079c79"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult": {
       "Logic": "56d277cfe810c258",
@@ -789,13 +785,9 @@
       "Logic": "9210ab0e2c947820",
       "Rows": "4fefa1695c80cae5"
     },
-    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Widens": {
-      "Logic": "f6121b867e10f72f",
-      "Rows": "670491498efeb381"
-    },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf": {
       "Logic": "940e15268d27a3a8",
-      "Rows": "92c7ca2cf7db1537"
+      "Rows": "46ae7c872c079c79"
     },
     "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling": {
       "Logic": "e7d2dfc7408d9e4e",

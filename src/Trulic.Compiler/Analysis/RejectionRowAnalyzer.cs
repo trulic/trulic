@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -32,7 +33,7 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="DiagnosticCodes.UndeclaredRejection"/>, a payload writes its
 /// fields under the two codes ADR-0013 states, and a value the field's declared
 /// type cannot hold is <see cref="DiagnosticCodes.ScalarSlotTypeMismatch"/>,
-/// through <see cref="ScalarSlotFit"/>.
+/// through <see cref="Binding.ConversionLattice"/>.
 /// </para>
 /// </summary>
 public static class RejectionRowAnalyzer
@@ -324,17 +325,17 @@ public static class RejectionRowAnalyzer
         // its literal kind names, and only the MESSAGE depends on it — the
         // refusal was decided above, by the owner.
         if (WrittenClass(value) is not { } written
-            || !ScalarSlotFit.Governs(written, slot)
-            || ScalarSlotFit.Accepts(written, slot))
+            || !ConversionLattice.Governs(written, slot)
+            || ConversionLattice.Accepts(written, slot))
         {
             yield break;
         }
 
         yield return new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"{ScalarSlotFit.Describe(written)} cannot fill the `{slot}` slot required here by "
+            $"{TypeProse.Describe(written)} cannot fill the `{slot}` slot required here by "
             + $"field '{field.Name}' of '{owner}.{member}': "
-            + ScalarSlotFit.Remedy(written, slot) + ".",
+            + TypeProse.Remedy(written, slot) + ".",
             DiagnosticSeverity.Error,
             value.Location);
     }

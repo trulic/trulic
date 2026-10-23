@@ -306,7 +306,7 @@ internal static class ExpressionTypes
                     unary.Operand, scope, types, boundTypes, analysis, binders);
                 var operandBase = BuiltInBaseName(operand, analysis);
                 return operandBase is not null
-                       && ScalarSlotFit.IsNumeric(operandBase)
+                       && ConversionLattice.IsNumeric(operandBase)
                     ? analysis.BuiltInType(operandBase, unary.Location)
                     : null;
             }
@@ -976,7 +976,7 @@ internal static class ExpressionTypes
     /// </summary>
     internal static string? SumWidth(BoundType selected, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(selected)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-        && ScalarSlotFit.IsNumeric(name)
+        && ConversionLattice.IsNumeric(name)
             ? IsRealBase(name) ? "Decimal" : "Integer"
             : null;
 
@@ -2073,9 +2073,9 @@ internal static class ExpressionTypes
     {
         if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
             return (left, right);
-        if (IsHexOperand(node.Left) && right is not null && ScalarSlotFit.IsNumeric(right))
+        if (IsHexOperand(node.Left) && right is not null && ConversionLattice.IsNumeric(right))
             return (right, right);
-        if (IsHexOperand(node.Right) && left is not null && ScalarSlotFit.IsNumeric(left))
+        if (IsHexOperand(node.Right) && left is not null && ConversionLattice.IsNumeric(left))
             return (left, left);
         return (left, right);
 
@@ -2095,14 +2095,14 @@ internal static class ExpressionTypes
     /// Whether a bare literal SPELLS <paramref name="slotBase"/> under the
     /// comparison target-typing rules — string scalars via
     /// <see cref="ScalarLiteralConstructors.Names"/>, numeric bases via
-    /// <see cref="ScalarSlotFit.IsNumeric"/>. Used by equality-site consumers
+    /// <see cref="ConversionLattice.IsNumeric"/>. Used by equality-site consumers
     /// that are not a <see cref="BinaryExpr"/> (verify-row expectations).
     /// </summary>
     public static bool LiteralSpellsBase(LiteralExpr literal, string slotBase) =>
         literal.Kind switch
         {
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
-            LiteralKind.Integer or LiteralKind.HexByte => ScalarSlotFit.IsNumeric(slotBase),
+            LiteralKind.Integer or LiteralKind.HexByte => ConversionLattice.IsNumeric(slotBase),
             LiteralKind.Decimal =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             _ => false,
@@ -2333,7 +2333,7 @@ internal static class ExpressionTypes
     /// </para>
     /// <para>
     /// Every other governed name carries equality alone, which is
-    /// <see cref="ScalarSlotFit.EqualityAccepts"/>'s question and not this
+    /// <see cref="ConversionLattice.EqualityAccepts"/>'s question and not this
     /// table's. A <c>Uuid</c> is an identifier and has no order, whatever the
     /// host defines over a <c>Guid</c>. A <c>Boolean</c>, a <c>Bytes</c>, a
     /// <c>DayOfWeek</c> and a <c>Zone</c> are not quantities. Every operator
@@ -2365,7 +2365,7 @@ internal static class ExpressionTypes
                 || op == "+" && (left == "String" || right == "String");
             return new ScalarArithmeticFit(!declined, null);
         }
-        if (!ScalarSlotFit.Governs(left, right))
+        if (!ConversionLattice.Governs(left, right))
             return new ScalarArithmeticFit(false, null);
         if (IsTemporalBase(left) || IsTemporalBase(right))
             return new ScalarArithmeticFit(false, null);
@@ -2381,7 +2381,7 @@ internal static class ExpressionTypes
             return new ScalarArithmeticFit(
                 true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.TextResult(op)));
 
-        if (ScalarSlotFit.IsNumeric(left!) && ScalarSlotFit.IsNumeric(right!))
+        if (ConversionLattice.IsNumeric(left!) && ConversionLattice.IsNumeric(right!))
             return new ScalarArithmeticFit(
                 true, DenotedName(ArithmeticPolicy.ScalarArithmeticPolicyFunctions.NumericResult(op, left!, right!)));
 
@@ -2428,8 +2428,8 @@ internal static class ExpressionTypes
     internal static bool IsGovernedNonNumeric(string? baseType) =>
         IsAggregateName(baseType)
         || baseType is not null
-           && ScalarSlotFit.Governs(baseType, baseType)
-           && !ScalarSlotFit.IsNumeric(baseType)
+           && ConversionLattice.Governs(baseType, baseType)
+           && !ConversionLattice.IsNumeric(baseType)
            && !IsTemporalBase(baseType);
 
     /// <summary>
@@ -2646,7 +2646,7 @@ internal static class ExpressionTypes
             }
             case UnaryExpr { Operator: "-" } negation:
                 return ArithmeticResult(negation.Operand, baseOf) is { } negated
-                       && ScalarSlotFit.IsNumeric(negated)
+                       && ConversionLattice.IsNumeric(negated)
                     ? negated
                     : null;
             default:
@@ -2656,7 +2656,7 @@ internal static class ExpressionTypes
     }
 
     private static bool IsNumber(string? type) =>
-        type is not null && (ScalarSlotFit.IsNumeric(type) || Rounding.IsWholeNumberBase(type));
+        type is not null && (ConversionLattice.IsNumeric(type) || Rounding.IsWholeNumberBase(type));
 
     /// <summary>
     /// The type the host gives a branch whose results have
@@ -2674,7 +2674,7 @@ internal static class ExpressionTypes
         if (!types.All(IsNumber))
             return null;
         var widened = types.Distinct().ToList();
-        var joins = widened.Where(candidate => widened.All(type => ScalarSlotFit.Accepts(type, candidate))).ToList();
+        var joins = widened.Where(candidate => widened.All(type => ConversionLattice.Accepts(type, candidate))).ToList();
         return joins.Count == 1 ? joins[0] : null;
     }
 

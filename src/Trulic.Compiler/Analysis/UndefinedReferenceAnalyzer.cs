@@ -39,7 +39,7 @@ namespace Trulic.Compiler.Analysis;
 ///   (<see cref="Binding.ExpressionRootEnumerator.ClaimValueRoots"/>): no
 ///   emitter lowers a claim, so a bare name there has no host diagnostic for
 ///   this rule to replace. A transition row's synthesized HEAD is withheld by
-///   its own owner, <see cref="Binding.RowInputSlots.TransitionRowHead"/>, which
+///   its own owner, <see cref="VerifyAssertion.TransitionHead"/>, which
 ///   this walk never sees.</item>
 ///   <item>A transition arrow's target payload is walked in the arrow's scope,
 ///   beside the guards and the <c>with</c> updates; the target's NAME belongs

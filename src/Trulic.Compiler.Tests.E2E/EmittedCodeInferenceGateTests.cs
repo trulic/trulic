@@ -37,6 +37,73 @@ public class EmittedCodeInferenceGateTests
     }
 
     /// <summary>
+    /// The conversion the emitter spells where a value lands at a slot is the
+    /// one the typed table records (#1241 Design 4, review B1): where the
+    /// typing pass checked the value at that slot, the table's entry is the
+    /// lattice's answer for the two types, and the emitter lands the value at
+    /// the slot the typing pass checked, never at another of its own.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Programs))]
+    public void EmittedProgram_SpellsTheConversionTheTableRecords(string name)
+    {
+        var spelled = EmittedProgramCorpus.SpelledConversions(name);
+        var wrong = TableConversions.Disagreements(spelled);
+        Assert.True(wrong.Count == 0,
+            $"'{name}' spells {wrong.Count} conversion(s) the typed table does not record:\n"
+            + string.Join("\n", wrong.Take(40).Select(w => "  " + w)));
+    }
+
+    /// <summary>
+    /// The conversion comparison can go red: a table entry that is not the
+    /// lattice's answer, and a landing at a slot other than the one the table
+    /// checked, are each reported; the honest entries are not.
+    /// </summary>
+    [Fact]
+    public void ConversionComparison_RefusesAWrongEntry_AndAcceptsTheTablesOwn()
+    {
+        const string source = """
+            module Gate.Conversions
+
+            type Money: Decimal
+
+            pure Charge(amount: Money): Money
+              verify "same" { (1.5) == 1.5 }
+            {
+              return amount;
+            }
+
+            pure Total(count: Integer): Money
+              verify "two" { (2) == 2 }
+            {
+              return Charge(count);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var analyses = Analysis.SemanticAnalyzer.Analyze([module]).Analyses!;
+        var analysis = analyses.For(analyses.Modules[0]);
+        var total = module.Declarations.OfType<Ast.FunctionDecl>().Single(f => f.Name == "Total");
+        var call = (Ast.CallExpr)((Ast.ReturnStatement)total.Body!.Statements[0]).Value;
+        var argument = call.Arguments[0];
+        var integer = analysis.Typed.TypeOf(argument)!;
+        var money = analysis.Typed.SlotAt(argument)!;
+        var honest = analysis.Typed.ConversionAt(argument);
+        Assert.IsType<Analysis.Binding.Conversion.Path>(honest);
+
+        Assert.Empty(TableConversions.Disagreements(
+            [new ExpressionEmitter.SpelledConversion(argument, integer, money, honest, true, analysis)]));
+
+        var corrupt = new Analysis.Binding.Conversion.ToAlias(1);
+        var wrong = Assert.Single(TableConversions.Disagreements(
+            [new ExpressionEmitter.SpelledConversion(argument, integer, money, corrupt, true, analysis)]));
+        Assert.Contains("records ToAlias", wrong, StringComparison.Ordinal);
+
+        var elsewhere = Assert.Single(TableConversions.Disagreements(
+            [new ExpressionEmitter.SpelledConversion(argument, integer, integer, Analysis.Binding.Conversion.None.Instance, false, analysis)]));
+        Assert.Contains("lands it at `Integer`", elsewhere, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The walk can go red: each refused form, written by hand, is reported
     /// with its kind, and the spelled form of each is not.
     /// </summary>
@@ -138,6 +205,10 @@ internal sealed record HostInferenceViolation(string Kind, string File, int Line
 /// <summary>The Roslyn walk the no-inference gate reads.</summary>
 internal static class HostInference
 {
+    /// <summary>The path prefix of an extern module's hand-written host
+    /// implementation in a corpus compilation, which the walk does not judge.</summary>
+    public const string HostImplementationPrefix = "host-impl:";
+
     public static IReadOnlyList<HostInferenceViolation> Violations(CSharpCompilation compilation)
     {
         var violations = new List<HostInferenceViolation>();
@@ -147,7 +218,8 @@ internal static class HostInference
             .SelectMany(tree => tree.GetRoot().DescendantNodes().OfType<TypeParameterSyntax>())
             .Select(parameter => parameter.Identifier.Text)
             .ToHashSet(StringComparer.Ordinal);
-        foreach (var tree in compilation.SyntaxTrees)
+        foreach (var tree in compilation.SyntaxTrees.Where(tree =>
+                     !tree.FilePath.StartsWith(HostImplementationPrefix, StringComparison.Ordinal)))
         {
             var model = compilation.GetSemanticModel(tree);
             foreach (var node in tree.GetRoot().DescendantNodes())
@@ -210,6 +282,38 @@ internal static class HostInference
     };
 }
 
+/// <summary>The comparison of each conversion the emitter spelled with the
+/// typed table's entry at the same value (review B1).</summary>
+internal static class TableConversions
+{
+    public static IReadOnlyList<string> Disagreements(IEnumerable<ExpressionEmitter.SpelledConversion> spelled)
+    {
+        var wrong = new List<string>();
+        foreach (var entry in spelled)
+        {
+            var typed = entry.Analysis.Typed;
+            var at = $"`{TrulicExpressionFormatter.Format(entry.Node)}` at "
+                + $"{entry.Node.Location.Line}:{entry.Node.Location.Column}";
+            if (entry.FromTable)
+            {
+                var lattice = Analysis.Binding.ConversionLattice.Between(entry.Source, entry.Target, entry.Analysis);
+                if (!Equals(entry.Conversion, lattice))
+                    wrong.Add($"{at}: the table records {Name(entry.Conversion)} from `{entry.Source.Type.Format()}` "
+                        + $"to `{entry.Target.Type.Format()}`, the lattice {Name(lattice)}");
+                continue;
+            }
+            if (typed.SlotAt(entry.Node) is { } slot && !Analysis.ModuleAnalysis.SameType(slot, entry.Target)
+                && typed.TypeOf(entry.Node) is { } type && Analysis.ModuleAnalysis.SameType(type, entry.Source))
+                wrong.Add($"{at}: the typing pass checked it at `{slot.Type.Format()}`, the emitter lands it at "
+                    + $"`{entry.Target.Type.Format()}`");
+        }
+        return wrong;
+    }
+
+    private static string Name(Analysis.Binding.Conversion? conversion) =>
+        conversion?.ToString() ?? "no conversion";
+}
+
 /// <summary>
 /// The programs whose emitted C# the no-inference gate walks: the shipped
 /// examples, the stdlib, the dogfooded policy modules, each codegen snapshot,
@@ -231,8 +335,45 @@ internal static class EmittedProgramCorpus
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         var emitted = CodeGenPipeline.EmitProject(modules, sources.Select(s => s.Path).ToList()).ToList();
         var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
-        return CSharpCompilation.Create(
+        // An extern module's host implementation is compiled beside it, as
+        // the verify pipeline does; it is hand-written, so the walk skips it.
+        var root = GoldenFile.RepoRoot();
+        foreach (var (module, (path, _)) in modules.Zip(sources))
+        {
+            foreach (var impl in module.ImplPaths)
+            {
+                var file = Path.Combine(root, Path.GetDirectoryName(path) ?? "", impl);
+                trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: HostInference.HostImplementationPrefix + impl));
+            }
+        }
+        var compilation = CSharpCompilation.Create(
             "InferenceGate", trees, RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+        // The walk classifies a generic call and a conversion by their bound
+        // symbols, so a program the host refuses would hide both (review N5).
+        var errors = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.ToString())
+            .ToList();
+        Assert.True(errors.Count == 0, $"{name} does not compile:\n" + string.Join("\n", errors.Take(10)));
+        return compilation;
+    }
+
+    /// <summary>Every conversion the emitter spells for <paramref name="name"/>
+    /// where a value lands at a slot.</summary>
+    public static IReadOnlyList<ExpressionEmitter.SpelledConversion> SpelledConversions(string name)
+    {
+        var sources = All.Value[name];
+        var modules = sources.Select(s => TrulicParser.Parse(s.Source)).ToList();
+        ExpressionEmitter.SpelledConversions = [];
+        try
+        {
+            _ = CodeGenPipeline.EmitProject(modules, sources.Select(s => s.Path).ToList()).ToList();
+            return ExpressionEmitter.SpelledConversions;
+        }
+        finally
+        {
+            ExpressionEmitter.SpelledConversions = null;
+        }
     }
 
     private static Dictionary<string, IReadOnlyList<(string Path, string Source)>> Build()

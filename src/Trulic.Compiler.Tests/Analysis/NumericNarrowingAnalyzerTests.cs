@@ -2242,7 +2242,7 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
-    /// `RowInputSlots.ResolveEntry` is a SHARED owner: the narrowing rule and
+    /// `TransitionsBlock.EntryNamed` is a SHARED owner: the narrowing rule and
     /// `TypeChecker.CheckTransitionVerifyInputs` both read it, so both
     /// directions are asserted here — the one-claimant path resolves that
     /// entry, and the ambiguous path declines. A change to either moves
@@ -2255,16 +2255,16 @@ public class NumericNarrowingAnalyzerTests
             TrulicParser.Parse(source).Declarations.OfType<EntityDecl>().Single().Transitions!;
 
         var one = TransitionsOf(EntryFixture(EntryResolution.Unambiguous));
-        var resolved = RowInputSlots.ResolveEntry(one, "Go");
+        var resolved = one.EntryNamed("Go");
         Assert.NotNull(resolved);
         Assert.Same(one.Entries.Single(e => e.Name == "Go"), resolved);
 
         var two = TransitionsOf(EntryFixture(EntryResolution.Ambiguous));
         Assert.Equal(2, two.Entries.Count(e => e.Name == "Go"));
-        Assert.Null(RowInputSlots.ResolveEntry(two, "Go"));
+        Assert.Null(two.EntryNamed("Go"));
 
         // A name no entry claims is the third direction, and it declines too.
-        Assert.Null(RowInputSlots.ResolveEntry(one, "Nope"));
+        Assert.Null(one.EntryNamed("Nope"));
     }
 
     // --- Silence corpus: TRULIC2076 is band-2, so an over-fire is unsuppressable

@@ -213,7 +213,7 @@ public static class TransitionAnalyzer
     {
         foreach (var row in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
-            if (Binding.RowInputSlots.TransitionRowHead(row) is not { Target: IdentifierExpr target } call)
+            if (row.TransitionHead() is not { Target: IdentifierExpr target } call)
                 continue;
             if (RowArity(transitions, target.Name, call, capabilities: true) is { } wrong)
                 yield return wrong;

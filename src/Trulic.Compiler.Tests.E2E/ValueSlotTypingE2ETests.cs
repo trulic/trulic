@@ -1159,7 +1159,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"A value of type `{parameter}` cannot fill the `{result}` slot required here: a list converts none of "
-            + $"its elements, and {ScalarSlotFit.Describe(valueElement)} element is not {ScalarSlotFit.Describe(slotElement)} one. "
+            + $"its elements, and {TypeProse.Describe(valueElement)} element is not {TypeProse.Describe(slotElement)} one. "
             + $"Declare the value as a `{result}` (a `let` takes an annotation), or declare the slot as a `{parameter}`.",
             at: (line, column));
     }
@@ -1787,7 +1787,7 @@ public partial class ValueSlotTypingE2ETests
             """,
             DiagnosticCodes.ScalarSlotTypeMismatch,
             $"A value of type `{valueType}` cannot fill the `{result}` slot required here: a list converts none of its "
-            + $"elements, and {ScalarSlotFit.Describe(valueBase)} element is not {ScalarSlotFit.Describe(slotBase)} one. "
+            + $"elements, and {TypeProse.Describe(valueBase)} element is not {TypeProse.Describe(slotBase)} one. "
             + $"Declare the value as `{result}` (a `let` takes an annotation), or declare the slot as `{valueType}`.",
             at: (5, body.LastIndexOf("return ", StringComparison.Ordinal) + 10));
 

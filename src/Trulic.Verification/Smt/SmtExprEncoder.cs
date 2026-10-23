@@ -401,6 +401,12 @@ internal sealed class SmtExprEncoder
     /// checker and the emitter read it.</summary>
     public Func<AstNode, string?>? TableBase { get; init; }
 
+    /// <summary>Whether the typed table records that a node widens an
+    /// <c>Integer</c> to the <c>Decimal</c> its slot holds (#1241, AC4). The
+    /// encoder states that conversion on the term, so an integer value at a
+    /// decimal slot is a real there, as the host's cast makes it.</summary>
+    public Func<AstNode, bool>? TableWidens { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946).
@@ -504,6 +510,12 @@ internal sealed class SmtExprEncoder
         ArgumentNullException.ThrowIfNull(node);
         ArgumentNullException.ThrowIfNull(env);
 
+        var term = EncodeTerm(node, env, expectedBaseType);
+        return term is IntExpr whole && TableWidens?.Invoke(node) == true ? _ctx.MkInt2Real(whole) : term;
+    }
+
+    private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
+    {
         switch (node)
         {
             case LiteralExpr lit:
@@ -1220,7 +1232,7 @@ internal sealed class SmtExprEncoder
         // one arithmetic side fails `SortsMeet` and left as a mismatch above, so
         // reaching here means the two share one sort that carries no ordering.
         var sort = DescribeSort(left);
-        var article = Compiler.Analysis.ScalarSlotFit.ArticleFor(sort)
+        var article = Compiler.Analysis.TypeProse.ArticleFor(sort)
             ?? (sort.Length > 0 && "AEIOU".Contains(sort[0], StringComparison.Ordinal) ? "an" : "a");
         throw new EncoderOrderingRefusalException(
             $"this tier cannot state `{op}` over {article} `{sort}`: the sort it "

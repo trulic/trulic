@@ -4,8 +4,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Config;
 using Trulic.Runtime.Verification;
-using RowInputSlotKind = Trulic.Compiler.Analysis.Binding.RowInputSlotKind;
-using RowInputSlots = Trulic.Compiler.Analysis.Binding.RowInputSlots;
+using RowSlotKind = Trulic.Compiler.Analysis.Binding.RowSlotKind;
 
 namespace Trulic.Compiler.CodeGen;
 
@@ -1100,7 +1099,7 @@ public static class ManifestEmitter
         var transitionName = ((IdentifierExpr)call.Target).Name;
         // The entry the row's arguments select among overloads of the name
         // (#744); one arity's overloads stay the host's to resolve.
-        var entry = RowInputSlots.ResolveEntry(transitions, call)
+        var entry = transitions.EntryCalledBy(call)
             ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
         // A generic union's row lowers a slot built over the union's
@@ -1121,14 +1120,19 @@ public static class ManifestEmitter
             }
             else
             {
-                var slot = RowInputSlots.PositionalSlot(declName, entry, transitions, positionalIndex++);
-                emittedArgs.Add(slot is { Kind: RowInputSlotKind.Capability }
+                // The typing pass bound the row's slots (the table). It
+                // declines an entry name two entries share, where the host
+                // takes the first match, as this lowering does.
+                var slot = RowSlotOf(arg)
+                    ?? Analysis.Binding.Typer.PositionalRowSlot(declName, entry, transitions, positionalIndex);
+                positionalIndex++;
+                emittedArgs.Add(slot is { Kind: RowSlotKind.Capability }
                     ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
                     : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type, unionParameters)));
                 // A positional past the entity and the declared params consumes
                 // a capability — track it so it is not double-forwarded from
                 // ctx below.
-                if (slot is { Kind: RowInputSlotKind.Capability } capability)
+                if (slot is { Kind: RowSlotKind.Capability } capability)
                     providedCapabilities.Add(capability.Name);
             }
         }
@@ -1148,7 +1152,7 @@ public static class ManifestEmitter
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
             module.Name, EmittedTypeNames.ForTransitions(declName));
         // A generic host is the instantiation the row's subject spells.
-        var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not "var"
+        var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not ExpressionEmitter.UntypedFragment
             ? typed
             : CommonEmitter.ResolveTypeName(declName);
         var stateCs = TransitionEmitter.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
@@ -1252,14 +1256,15 @@ public static class ManifestEmitter
                     providedCapabilities.Add(fa.Path[0]);
                     break;
                 default:
-                    var slot = RowInputSlots.PositionalSlot(func, paramIndex++);
-                    args.Add(slot is { Kind: RowInputSlotKind.Capability }
+                    var slot = RowSlotOf(input) ?? Analysis.Binding.Typer.PositionalRowSlot(func, paramIndex);
+                    paramIndex++;
+                    args.Add(slot is { Kind: RowSlotKind.Capability }
                         ? CoerceOwnedCapabilityValue(sb, input, slot.Value.Type, ref ownedCapabilityIndex)
                         : CoerceValue(input, slot?.Type));
                     // A positional past the declared params consumes a
                     // capability — track it so it is not double-forwarded
                     // from ctx.
-                    if (slot is { Kind: RowInputSlotKind.Capability } capability)
+                    if (slot is { Kind: RowSlotKind.Capability } capability)
                         providedCapabilities.Add(capability.Name);
                     break;
             }
@@ -1304,10 +1309,17 @@ public static class ManifestEmitter
         _ => null,
     };
 
+    /// <summary>The slot the typing pass bound a row argument to
+    /// (<see cref="Analysis.Binding.TypedModule.RowSlotOf"/>), as the declared
+    /// type, name and kind the lowering coerces by; null where the table holds
+    /// none.</summary>
+    private static (TypeRef? Type, string Name, RowSlotKind Kind)? RowSlotOf(AstNode argument) =>
+        _aliases?.Typed.RowSlotOf(argument) is { } slot ? (slot.Declared, slot.Name, slot.Kind) : null;
+
     /// <summary>
     /// The TypeRef a contextual capability's slot holds, from the one owner of
     /// the capability vocabulary (<c>Analysis.Capabilities</c>) — the same
-    /// answer <c>Binding.RowInputSlots</c> types the row's input with, so the
+    /// answer the typing pass types the row's input with, so the
     /// coercion emitted here cannot disagree with the slot analysis checked.
     /// Null for a name no capability answers to: the checker refuses one before
     /// codegen runs, and naming the slot after the spelling would state a type
