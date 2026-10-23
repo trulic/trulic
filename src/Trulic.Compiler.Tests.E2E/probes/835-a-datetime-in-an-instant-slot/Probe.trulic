@@ -3,7 +3,7 @@ module Probe
 rationale {
   The one slot pair no diagnostic ever caught, on either side.
 
-  A `DateTime` written where an `Instant` is declared COMPILED. The host
+  A `LocalDateTime` written where an `Instant` is declared COMPILED. The host
   defines an implicit `System.DateTime` to `DateTimeOffset` conversion, and
   that conversion reads `TimeZoneInfo.Local` — so the emitted code gained the
   machine's offset, the ticks moved, and neither Trulic nor Roslyn said
@@ -15,15 +15,15 @@ rationale {
   it replaces SILENCE, and it is the flip #835 records — `accepted,
   machine-dependent` becomes `rejected TRULIC2115`.
 
-  A `DateTime` is a `Date` and a `Time` with no zone, so it names no point on
+  A `LocalDateTime` is a `Date` and a `Time` with no zone, so it names no point on
   the timeline. There is no spelling that goes up: ADR-0029 designs
-  `DateTime.at(Zone)`, which takes a zone and may reject, and the language does
+  `LocalDateTime.at(Zone)`, which takes a zone and may reject, and the language does
   not have it yet. A value that has to name a point arrives as an `Instant`,
   and `Instant.in(Zone)` projects it down to a label.
 }
 
 /// A zoneless label returned where a point on the timeline is declared.
-pure MomentOf(label: DateTime): Instant
+pure MomentOf(label: LocalDateTime): Instant
   verify "unreachable — a label names no point" {
     ("2026-06-11T09:30") == "2026-06-11T09:30:00Z"
   }
@@ -32,7 +32,7 @@ pure MomentOf(label: DateTime): Instant
 }
 
 /// The same pair one position over: an argument rather than a return.
-pure Recorded(label: DateTime): Instant
+pure Recorded(label: LocalDateTime): Instant
   verify "unreachable — a label names no point" {
     ("2026-06-11T09:30") == "2026-06-11T09:30:00Z"
   }

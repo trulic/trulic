@@ -69,15 +69,12 @@ public class LiteralPatternTypingGridTests
     [
         ("Boolean", "true"),
         ("Integer", "1"),
-        ("Int32", "1"),
-        ("Int64", "1"),
-        ("Byte", "1"),
         ("Decimal", "1.5"),
         ("String", "\"s\""),
         ("Date", "Date(\"2026-01-01\")"),
         ("Time", "Time(\"10:00:00\")"),
         ("Instant", "Instant(\"2026-01-01T00:00:00Z\")"),
-        ("DateTime", "DateTime(\"2026-01-01T09:30:00\")"),
+        ("LocalDateTime", "LocalDateTime(\"2026-01-01T09:30:00\")"),
         ("Uuid", "Uuid(\"00000000-0000-0000-0000-000000000000\")"),
         ("Duration", "Duration(\"P180D\")"),
         ("Bytes", "Bytes.Empty"),
@@ -268,30 +265,15 @@ public class LiteralPatternTypingGridTests
     /// </summary>
     [Theory]
     // subject, literal, expected-to-be-refused
-    [InlineData("Byte", "0", false)]
-    [InlineData("Byte", "255", false)]
-    [InlineData("Byte", "256", true)]
-    [InlineData("Byte", "-1", true)]
-    [InlineData("Byte", "0xFF", false)]
-    [InlineData("Byte", "0x100", true)]
-    [InlineData("Byte", "-0x1", true)]
-    [InlineData("Int32", "-2147483648", false)]
-    [InlineData("Int32", "-2147483647", false)]
-    [InlineData("Int32", "2147483647", false)]
-    [InlineData("Int32", "2147483648", true)]
-    [InlineData("Int32", "-2147483649", true)]
-    [InlineData("Int32", "0xFFFFFFFF", true)]
-    [InlineData("Int32", "1_000", false)]
-    [InlineData("Int64", "-9223372036854775808", false)]
-    [InlineData("Int64", "-9223372036854775807", false)]
-    [InlineData("Int64", "9223372036854775807", false)]
-    [InlineData("Int64", "9223372036854775808", true)]
     [InlineData("Integer", "-9223372036854775808", false)]
     [InlineData("Integer", "-9223372036854775807", false)]
     [InlineData("Integer", "9223372036854775807", false)]
     [InlineData("Integer", "9223372036854775808", true)]
     [InlineData("Integer", "-9223372036854775809", true)]
     [InlineData("Integer", "0xFFFFFFFFFFFFFFFF", true)]
+    [InlineData("Integer", "0x7FFFFFFFFFFFFFFF", false)]
+    [InlineData("Integer", "0xFF", false)]
+    [InlineData("Integer", "1_000", false)]
     // Decimal is a BOUND, not an exemption. An in-range Decimal row alone is a
     // control for "the check is not keyed on the literal", which is a real
     // question — but it exercises only the silent side and so cannot see a
@@ -341,13 +323,14 @@ public class LiteralPatternTypingGridTests
     }
 
     [Theory]
-    [InlineData("Int32", "-2147483648")]
-    [InlineData("Int64", "-9223372036854775808")]
+    [InlineData("Integer", "-9223372036854775808")]
+    [InlineData("Count", "-9223372036854775808")]
     public void TheExactMinimumOfASignedWidth_IsInRangeAndCompiles(
         string subjectType, string literal)
     {
         var module = TrulicParser.Parse($$"""
             module Test.Grid
+            type Count: Integer
             pure Pick(v: {{subjectType}}): Integer {
               return match v {
                 {{literal}} => 1
@@ -978,8 +961,8 @@ public class LiteralPatternTypingGridTests
     /// and checks it BOTH ways: a name the grid measures must classify and
     /// compile, and a name it excludes must do neither. Asking Roslyn rather
     /// than asking whether <c>CsType</c> has a ROW, because those differ —
-    /// <c>CsType</c> falls through to the name itself, and for <c>Byte</c> that
-    /// lands on a real BCL type. Presence of a row is not the invariant;
+    /// <c>CsType</c> falls through to the name itself, and for a host name
+    /// such as <c>Guid</c> that lands on a real BCL type. Presence of a row is not the invariant;
     /// emitting something that exists is.
     /// </para>
     /// </summary>

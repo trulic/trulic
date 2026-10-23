@@ -61,15 +61,13 @@ public class DeclaredEqualityGateTests : IDisposable
     {
         ["Boolean"] = "true",
         ["Integer"] = "42",
-        ["Int64"] = "42",
-        ["Int32"] = "42",
         ["Decimal"] = "1.50",
         ["String"] = "\"abc\"",
         ["Uuid"] = "\"11111111-1111-1111-1111-111111111111\"",
         ["Date"] = "\"2026-01-20\"",
         ["Time"] = "\"12:00:00\"",
         ["Instant"] = "\"2026-01-20T12:00:00Z\"",
-        ["DateTime"] = "\"2026-01-20T12:00\"",
+        ["LocalDateTime"] = "\"2026-01-20T12:00\"",
         ["Duration"] = "\"180.00:00:00\"",
         ["Bytes"] = "Bytes.FromHex(\"00ff\")",
         // Two separate allocations of one zone, which is the case this gate
@@ -90,9 +88,6 @@ public class DeclaredEqualityGateTests : IDisposable
     /// </summary>
     private static readonly Dictionary<string, string> NotCompared = new(StringComparer.Ordinal)
     {
-        // No host ABI mapping — the emitter passes the name through, so these
-        // are stdlib or user-space declarations rather than lowered scalars.
-        ["Byte"] = "no host mapping",
         ["DayOfWeek"] = "a closed union, compared by variant rather than as a scalar",
         ["Locale"] = "a closed union, compared by variant rather than as a scalar",
         // A rejection channel, never a parameter type, so `==` over it is not
@@ -272,22 +267,14 @@ public class DeclaredEqualityGateTests : IDisposable
     }
 
     [Fact]
-    public void OperandsOfDifferentNumericWidths_AreRefusedAtAnalysis()
+    public void OperandsOfDifferentNumericTypes_AreRefusedAtAnalysis()
     {
-        // Owner A (#789): identical declared bases only at ==/!=. Cross-width
-        // pairs refuse TRULIC2116 instead of verifying through host promotion.
+        // Owner A (#789): identical declared bases only at ==/!=. A mixed
+        // pair refuses TRULIC2116 instead of verifying through host promotion.
         // A whole literal against a Decimal still target-types and stays legal
         // — that case is not this gate.
         WriteSource("widths.trulic", """
             module Test.MixedWidthGate
-
-            pure IntegerVsInt32(a: Integer, b: Int32): Boolean
-              verify "an Integer equals an Int32 of the same number" {
-                (5, 5) == true
-              }
-            {
-              return a == b;
-            }
 
             pure IntegerVsDecimal(a: Integer, b: Decimal): Boolean
               verify "an Integer equals a Decimal of the same number" {
@@ -296,14 +283,6 @@ public class DeclaredEqualityGateTests : IDisposable
             {
               return a == b;
             }
-
-            pure Int64VsInt32(a: Int64, b: Int32): Boolean
-              verify "an Int64 differs from an Int32 of another number" {
-                (5, 6) == true
-              }
-            {
-              return a != b;
-            }
             """);
 
         var run = VerifyRunner.Run(_tempDir);
@@ -311,13 +290,9 @@ public class DeclaredEqualityGateTests : IDisposable
         var mismatches = run.Diagnostics
             .Where(d => d.Code == DiagnosticCodes.MismatchedScalarEquality)
             .ToList();
-        Assert.Equal(3, mismatches.Count);
-        Assert.Contains(mismatches, d => d.Message.Contains("Integer", StringComparison.Ordinal)
-            && d.Message.Contains("Int32", StringComparison.Ordinal));
-        Assert.Contains(mismatches, d => d.Message.Contains("Integer", StringComparison.Ordinal)
-            && d.Message.Contains("Decimal", StringComparison.Ordinal));
-        Assert.Contains(mismatches, d => d.Message.Contains("Int64", StringComparison.Ordinal)
-            && d.Message.Contains("Int32", StringComparison.Ordinal));
+        var mismatch = Assert.Single(mismatches);
+        Assert.Contains("Integer", mismatch.Message, StringComparison.Ordinal);
+        Assert.Contains("Decimal", mismatch.Message, StringComparison.Ordinal);
     }
 
     [Fact]

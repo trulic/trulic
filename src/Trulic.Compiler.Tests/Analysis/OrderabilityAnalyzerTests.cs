@@ -262,11 +262,11 @@ public sealed class OrderabilityAnalyzerTests
         var accepted = verdicts.Where(pair => pair.Value).Select(pair => pair.Key).Order().ToArray();
         Assert.Equal(new[]
         {
-            "Boolean", "Byte", "Date", "DateTime", "Decimal", "Duration", "Instant",
-            "Int32", "Int64", "Integer", "String", "Time", "Uuid",
+            "Boolean", "Date", "Decimal", "Duration", "Instant",
+            "Integer", "LocalDateTime", "String", "Time", "Uuid",
         }, accepted);
-        Assert.Equal(13, verdicts.Count(pair => pair.Value));
-        Assert.Equal(verdicts.Count - 13, verdicts.Count(pair => !pair.Value));
+        Assert.Equal(10, verdicts.Count(pair => pair.Value));
+        Assert.Equal(verdicts.Count - 10, verdicts.Count(pair => !pair.Value));
         Assert.False(verdicts["Bytes"]);
         Assert.False(verdicts["Locale"]);
         Assert.False(verdicts["ExternFault"]);

@@ -19,7 +19,6 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
     {
         public sealed record Accepted() : RangeJudgment;
         public sealed record Unrepresentable() : RangeJudgment;
-        public sealed record OutsideOperandRange() : RangeJudgment;
         public sealed record DeadBoundary() : RangeJudgment;
     }
 
@@ -31,16 +30,14 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
         {
             Variants.Accepted _ => 0,
             Variants.Unrepresentable _ => 1,
-            Variants.OutsideOperandRange _ => 2,
-            Variants.DeadBoundary _ => 3,
+            Variants.DeadBoundary _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.Accepted _ => 0,
             Variants.Unrepresentable _ => 1,
-            Variants.OutsideOperandRange _ => 2,
-            Variants.DeadBoundary _ => 3,
+            Variants.DeadBoundary _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -48,8 +45,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
         {
             (Variants.Accepted left, Variants.Accepted right) => CompareVariant0(left, right),
             (Variants.Unrepresentable left, Variants.Unrepresentable right) => CompareVariant1(left, right),
-            (Variants.OutsideOperandRange left, Variants.OutsideOperandRange right) => CompareVariant2(left, right),
-            (Variants.DeadBoundary left, Variants.DeadBoundary right) => CompareVariant3(left, right),
+            (Variants.DeadBoundary left, Variants.DeadBoundary right) => CompareVariant2(left, right),
             _ => 0
         };
 
@@ -63,12 +59,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
             return 0;
         }
 
-        static int CompareVariant2(Variants.OutsideOperandRange left, Variants.OutsideOperandRange right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.DeadBoundary left, Variants.DeadBoundary right)
+        static int CompareVariant2(Variants.DeadBoundary left, Variants.DeadBoundary right)
         {
             return 0;
         }
@@ -76,7 +67,6 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
 
     public static readonly RangeJudgment Accepted = new Variants.Accepted();
     public static readonly RangeJudgment Unrepresentable = new Variants.Unrepresentable();
-    public static readonly RangeJudgment OutsideOperandRange = new Variants.OutsideOperandRange();
     public static readonly RangeJudgment DeadBoundary = new Variants.DeadBoundary();
 
     public static global::Trulic.Runtime.ParseResult<RangeJudgment> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -87,7 +77,7 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, OutsideOperandRange, DeadBoundary" })); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, DeadBoundary" })); return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors); }
         switch (__tag)
         {
             case "Accepted":
@@ -98,16 +88,12 @@ public abstract record RangeJudgment : global::System.IComparable<RangeJudgment>
             {
                 return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(RangeJudgment.Unrepresentable);
             }
-            case "OutsideOperandRange":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(RangeJudgment.OutsideOperandRange);
-            }
             case "DeadBoundary":
             {
                 return global::Trulic.Runtime.ParseResult.Success<RangeJudgment>(RangeJudgment.DeadBoundary);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, OutsideOperandRange, DeadBoundary" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Accepted, Unrepresentable, DeadBoundary" }));
                 return global::Trulic.Runtime.ParseResult.Failure<RangeJudgment>(errors);
         }
     }

@@ -151,7 +151,7 @@ public class DurationProofDischargeTests : IDisposable
     /// <para>
     /// The floor is a parameter, not a literal. A shifted instant is checked
     /// against the `Instant` range, so `inactivity >= "PT0S"` alone leaves the
-    /// result free to fall below `DateTime.MinValue` and the proof refuses. The
+    /// result free to fall below `System.DateTime.MinValue` and the proof refuses. The
     /// cap is what makes the claim true, and only the literal is blocked.
     /// </para>
     /// </summary>

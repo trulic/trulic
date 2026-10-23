@@ -40,7 +40,7 @@ public class TimeLiteralParseAgreementTests
         ["Date"] = "2026-06-11",
         ["Time"] = "09:30:00",
         ["Duration"] = "PT1H30M",
-        ["DateTime"] = "2026-06-11T09:30",
+        ["LocalDateTime"] = "2026-06-11T09:30",
         ["Uuid"] = "3f2504e0-4f89-11d3-9a0c-0305e82c3301",
     };
 
@@ -73,7 +73,7 @@ public class TimeLiteralParseAgreementTests
     }
 
     /// <summary>
-    /// The unit each host value is counted in. A <c>DateTime</c> and a
+    /// The unit each host value is counted in. A <c>LocalDateTime</c> and a
     /// <c>Uuid</c> reach no count on purpose — the names are off the Int sort
     /// (#831, ADR-0029) — so they fall through to null and the encoder must
     /// answer null too.

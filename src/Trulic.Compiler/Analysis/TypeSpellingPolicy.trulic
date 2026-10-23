@@ -1,0 +1,82 @@
+module Trulic.Compiler.Analysis.TypeSpellingPolicy
+
+rationale {
+  Each built-in has exactly one spelling (ADR-0038). A name another
+  language uses for a built-in is not an alias: in a type position it is
+  TRULIC2159, and the message names the Trulic type to write. The width
+  spellings name Integer and a check clause, because Integer is the only
+  whole number and a bound is the author's to state. DateTime names
+  LocalDateTime, the zoneless label, or Instant, the point in time. A
+  name outside this table is no foreign spelling and resolves, or not, as
+  any other name. Compiled into Trulic.Compiler through the checked-in
+  bootstrap snapshot (ADR-0018).
+}
+
+/// The advice the pointing error gives for a foreign spelling of a
+/// built-in. Empty for a name that is no known foreign spelling.
+pure ForeignSpellingAdvice(name: String): String
+  verify "whole-number spellings" {
+    ("Int64") == "write `Integer`; bound it with a `check` clause"
+    ("Int32") == "write `Integer`; bound it with a `check` clause"
+    ("Byte") == "write `Integer`; bound it with a `check` clause"
+    ("int") == "write `Integer`; bound it with a `check` clause"
+    ("long") == "write `Integer`; bound it with a `check` clause"
+    ("short") == "write `Integer`; bound it with a `check` clause"
+    ("uint") == "write `Integer`; bound it with a `check` clause"
+    ("ulong") == "write `Integer`; bound it with a `check` clause"
+  }
+  verify "the other spellings" {
+    ("DateTime") == "it names no zone; write `LocalDateTime`, or `Instant` for a point in time"
+    ("Guid") == "write `Uuid`"
+    ("string") == "write `String`"
+    ("bool") == "write `Boolean`"
+    ("decimal") == "write `Decimal`"
+    ("double") == "Trulic has no floating point (ADR-0007); write `Decimal`"
+    ("float") == "Trulic has no floating point (ADR-0007); write `Decimal`"
+  }
+  verify "names that are no foreign spelling" {
+    ("Integer") == ""
+    ("LocalDateTime") == ""
+    ("Uuid") == ""
+    ("Bytes") == ""
+    ("Invoice") == ""
+  }
+{
+  return match name {
+    "Int64" => "write `Integer`; bound it with a `check` clause"
+    "Int32" => "write `Integer`; bound it with a `check` clause"
+    "Byte" => "write `Integer`; bound it with a `check` clause"
+    "int" => "write `Integer`; bound it with a `check` clause"
+    "long" => "write `Integer`; bound it with a `check` clause"
+    "short" => "write `Integer`; bound it with a `check` clause"
+    "uint" => "write `Integer`; bound it with a `check` clause"
+    "ulong" => "write `Integer`; bound it with a `check` clause"
+    "DateTime" => "it names no zone; write `LocalDateTime`, or `Instant` for a point in time"
+    "Guid" => "write `Uuid`"
+    "string" => "write `String`"
+    "bool" => "write `Boolean`"
+    "decimal" => "write `Decimal`"
+    "double" => "Trulic has no floating point (ADR-0007); write `Decimal`"
+    "float" => "Trulic has no floating point (ADR-0007); write `Decimal`"
+    _ => ""
+  };
+}
+
+/// The spelling `trulic compile fix` writes in place of a foreign one.
+/// Only DateTime has one: it was a Trulic name, and LocalDateTime means
+/// what it meant. Int64, Int32 and Byte were Trulic names too, but the
+/// bound a check clause states is the author's. The other spellings never
+/// compiled, so no source needs them migrated.
+pure FixedSpelling(name: String): String
+  verify "the one rename" {
+    ("DateTime") == "LocalDateTime"
+    ("Int32") == ""
+    ("Guid") == ""
+    ("LocalDateTime") == ""
+  }
+{
+  return match name {
+    "DateTime" => "LocalDateTime"
+    _ => ""
+  };
+}

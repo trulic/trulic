@@ -41,7 +41,7 @@ public sealed class HostInstantAcceptanceTests
         type Stamps: Batch<Instant>
 
         shape Civil {
-          Label: DateTime
+          Label: LocalDateTime
         }
         """;
 
@@ -51,7 +51,7 @@ public sealed class HostInstantAcceptanceTests
     private static readonly DateTimeOffset Instant = new(2026, 6, 11, 9, 30, 0, TimeSpan.Zero);
 
     // -------------------------------------------------------------------------
-    // A host System.DateTime into a `DateTime` field. The Kind axis is read off
+    // A host System.DateTime into a `LocalDateTime` field. The Kind axis is read off
     // the enum, so a future DateTimeKind member crosses this rule for free.
     // -------------------------------------------------------------------------
 
@@ -66,7 +66,7 @@ public sealed class HostInstantAcceptanceTests
     [MemberData(nameof(Kinds))]
     public void InstantField_AcceptsHostDateTime_ExactlyWhenItCarriesUtc(DateTimeKind kind)
     {
-        var (ok, errors, value) = Parse("Event", EventInput(new DateTime(2026, 6, 11, 9, 30, 0, kind)));
+        var (ok, errors, value) = Parse("Event", EventInput(new System.DateTime(2026, 6, 11, 9, 30, 0, kind)));
 
         if (kind == DateTimeKind.Utc)
         {
@@ -82,17 +82,17 @@ public sealed class HostInstantAcceptanceTests
     [Fact]
     public void InstantField_DefaultDateTime_IsRefusedAndNeverThrows()
     {
-        // default(DateTime) is 0001-01-01 with Kind.Unspecified. Applying a
-        // positive local offset underflowed DateTime.MinValue and threw out of
+        // default(System.DateTime) is 0001-01-01 with Kind.Unspecified. Applying a
+        // positive local offset underflowed System.DateTime.MinValue and threw out of
         // ParseResult; the rule refuses the value before any offset is applied.
-        var (ok, errors, _) = Parse("Event", EventInput(default(DateTime)));
+        var (ok, errors, _) = Parse("Event", EventInput(default(System.DateTime)));
 
         Assert.False(ok);
         Assert.Equal("MissingTimeZone", Assert.Single(errors, e => e.Path == "When").Code);
     }
 
     // -------------------------------------------------------------------------
-    // MissingTimeZone narrows to `Instant` (ADR-0029). A zoneless `DateTime`
+    // MissingTimeZone narrows to `Instant` (ADR-0029). A zoneless `LocalDateTime`
     // field ACCEPTS the exact host value an instant field refuses, because
     // Kind.Unspecified is what that type denotes. Both directions run over one
     // Kind axis, so a rule that widened again fails here.
@@ -104,12 +104,12 @@ public sealed class HostInstantAcceptanceTests
     {
         var (ok, errors, value) = Parse("Civil", new Dictionary<string, object?>
         {
-            ["Label"] = new DateTime(2026, 6, 11, 9, 30, 0, kind),
+            ["Label"] = new System.DateTime(2026, 6, 11, 9, 30, 0, kind),
         });
 
         Assert.True(ok, Describe(errors));
-        var label = Member<DateTime>(value!, "Label");
-        Assert.Equal(new DateTime(2026, 6, 11, 9, 30, 0), label);
+        var label = Member<System.DateTime>(value!, "Label");
+        Assert.Equal(new System.DateTime(2026, 6, 11, 9, 30, 0), label);
         // The stored value states no zone, whatever the host stated. A Kind
         // that survived would make the field an instant wearing another name.
         Assert.Equal(DateTimeKind.Unspecified, label.Kind);
@@ -118,13 +118,13 @@ public sealed class HostInstantAcceptanceTests
     /// <summary>
     /// The narrowing, asserted as one biconditional over one value. The SAME
     /// host <c>Kind.Unspecified</c> value is refused by an <c>Instant</c> field
-    /// and accepted by a <c>DateTime</c> field. Two separate theories could
+    /// and accepted by a <c>LocalDateTime</c> field. Two separate theories could
     /// both pass while the two fields shared one rule.
     /// </summary>
     [Fact]
     public void OneUnspecifiedValue_IsRefusedByInstant_AndAcceptedByDateTime()
     {
-        var value = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Unspecified);
+        var value = new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Unspecified);
 
         var instant = Parse("Event", EventInput(value));
         Assert.False(instant.IsSuccess);
@@ -132,7 +132,7 @@ public sealed class HostInstantAcceptanceTests
 
         var civil = Parse("Civil", new Dictionary<string, object?> { ["Label"] = value });
         Assert.True(civil.IsSuccess, Describe(civil.Errors));
-        Assert.Equal(value, Member<DateTime>(civil.Value!, "Label"));
+        Assert.Equal(value, Member<System.DateTime>(civil.Value!, "Label"));
     }
 
     /// <summary>
@@ -196,8 +196,8 @@ public sealed class HostInstantAcceptanceTests
             Assert.Equal("InvalidFormat", Assert.Single(errors, e => e.Path == "Label").Code);
             return;
         }
-        Assert.Equal(new DateTime(2026, 6, 11, 9, 30, 0), Member<DateTime>(value!, "Label"));
-        Assert.Equal(DateTimeKind.Unspecified, Member<DateTime>(value!, "Label").Kind);
+        Assert.Equal(new System.DateTime(2026, 6, 11, 9, 30, 0), Member<System.DateTime>(value!, "Label"));
+        Assert.Equal(DateTimeKind.Unspecified, Member<System.DateTime>(value!, "Label").Kind);
     }
 
     [Fact]
@@ -330,7 +330,7 @@ public sealed class HostInstantAcceptanceTests
         // DateTimeOffset holds 100ns ticks, so a sub-tick fraction cannot be
         // carried faithfully. It is refused, never truncated.
         "2026-06-11T09:30:00.123456789Z",
-        // Adjusting this to UTC underflows DateTime.MinValue. It fails the same
+        // Adjusting this to UTC underflows System.DateTime.MinValue. It fails the same
         // way in every machine zone, which is the point.
         "0001-01-01T00:00:00+14:00",
     };
@@ -353,7 +353,7 @@ public sealed class HostInstantAcceptanceTests
     [Fact]
     public void InstantAlias_RefusesAZonelessDateTime()
     {
-        var (ok, errors, _) = ParseRaw("Stamp", new DateTime(2026, 6, 11, 9, 30, 0));
+        var (ok, errors, _) = ParseRaw("Stamp", new System.DateTime(2026, 6, 11, 9, 30, 0));
 
         Assert.False(ok);
         Assert.Equal("MissingTimeZone", Assert.Single(errors).Code);
@@ -364,7 +364,7 @@ public sealed class HostInstantAcceptanceTests
     {
         var (ok, errors, _) = ParseRaw("Stamps", new Dictionary<string, object?>
         {
-            ["Items"] = new List<object?> { new DateTime(2026, 6, 11, 9, 30, 0) },
+            ["Items"] = new List<object?> { new System.DateTime(2026, 6, 11, 9, 30, 0) },
         });
 
         Assert.False(ok);
@@ -381,8 +381,8 @@ public sealed class HostInstantAcceptanceTests
     [MemberData(nameof(Kinds))]
     public void DateAndTimeFields_AcceptAHostDateTime_UnderEveryKind(DateTimeKind kind)
     {
-        var day = new DateTime(2026, 6, 11, 9, 30, 0, kind);
-        var input = EventInput(new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc));
+        var day = new System.DateTime(2026, 6, 11, 9, 30, 0, kind);
+        var input = EventInput(new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc));
         input["Day"] = day;
         input["At"] = day;
 
@@ -445,8 +445,8 @@ public sealed class HostInstantAcceptanceTests
     private static Dictionary<string, object?> EventInput(object? when) => new()
     {
         ["When"] = when,
-        ["Day"] = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
-        ["At"] = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
+        ["Day"] = new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
+        ["At"] = new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
     };
 
     private static (bool IsSuccess, IReadOnlyList<ParseError> Errors, object? Value) Parse(

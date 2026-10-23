@@ -9,30 +9,23 @@ rationale {
 union RangeJudgment {
   Accepted
   Unrepresentable
-  OutsideOperandRange
   DeadBoundary
 }
 
-pure Judge(
-  outsideHostRange: Boolean,
-  outsideOperandRange: Boolean,
-  deadBoundary: Boolean
-): RangeJudgment
+/// One range: Integer is the only whole number and runs as a long
+/// (ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
+/// representable literal can only make a boundary comparison dead.
+pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment
   verify "Range outcomes" {
-    (false, false, false) == RangeJudgment.Accepted
-    (false, false, true) == RangeJudgment.DeadBoundary
-    (false, true, false) == RangeJudgment.OutsideOperandRange
-    (false, true, true) == RangeJudgment.OutsideOperandRange
-    (true, false, false) == RangeJudgment.Unrepresentable
-    (true, false, true) == RangeJudgment.Unrepresentable
-    (true, true, false) == RangeJudgment.Unrepresentable
-    (true, true, true) == RangeJudgment.Unrepresentable
+    (false, false) == RangeJudgment.Accepted
+    (false, true) == RangeJudgment.DeadBoundary
+    (true, false) == RangeJudgment.Unrepresentable
+    (true, true) == RangeJudgment.Unrepresentable
   }
 {
-  return table (outsideHostRange, outsideOperandRange, deadBoundary) {
-    (true, _, _) => RangeJudgment.Unrepresentable
-    (false, true, _) => RangeJudgment.OutsideOperandRange
-    (false, false, true) => RangeJudgment.DeadBoundary
-    (_, _, _) => RangeJudgment.Accepted
+  return table (outsideHostRange, deadBoundary) {
+    (true, _) => RangeJudgment.Unrepresentable
+    (false, true) => RangeJudgment.DeadBoundary
+    (_, _) => RangeJudgment.Accepted
   };
 }

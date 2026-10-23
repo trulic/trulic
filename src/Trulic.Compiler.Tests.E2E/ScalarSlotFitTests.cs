@@ -14,9 +14,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A value of one built-in scalar written where a slot of a different one is
 /// declared is refused (#835, TRULIC2115).
 /// <para>
-/// The worst pair is <c>DateTime</c> in an <c>Instant</c> slot, and it is worst
+/// The worst pair is <c>LocalDateTime</c> in an <c>Instant</c> slot, and it is worst
 /// because it COMPILED. The host defines an implicit
-/// <c>DateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
+/// <c>LocalDateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
 /// <c>TimeZoneInfo.Local</c>, so the value gained the machine's offset and its
 /// ticks moved, with no diagnostic on either side.
 /// <see cref="TheZoneInventingConversion_MovesTheTicks"/> measures that against
@@ -61,7 +61,7 @@ public class ScalarSlotFitTests
     [Fact]
     public void TheZoneInventingConversion_MovesTheTicks()
     {
-        var naive = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Unspecified);
+        var naive = new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Unspecified);
         DateTimeOffset widened = naive;
 
         Assert.Equal(TimeZoneInfo.Local.GetUtcOffset(naive), widened.Offset);
@@ -73,11 +73,11 @@ public class ScalarSlotFitTests
     public void ADateTimeInAnInstantSlot_WasAcceptedAndIsNowRefused(string position, string feed)
     {
         var outcome = InvariantClassifier.ClassifySources(
-            OperandTypeGrid.Build(position, "DateTime", "Instant", feed));
+            OperandTypeGrid.Build(position, "LocalDateTime", "Instant", feed));
 
         Assert.True(
             outcome.Render() == $"rejected [{DiagnosticCodes.ScalarSlotTypeMismatch}]",
-            $"A `DateTime` in an `Instant` slot at {position}|{feed} is '{outcome.Render()}'. "
+            $"A `LocalDateTime` in an `Instant` slot at {position}|{feed} is '{outcome.Render()}'. "
             + "This pair compiled through a conversion that reads TimeZoneInfo.Local, so it is "
             + "the one cell of this rule where the refusal changes what a program DOES rather "
             + "than which diagnostic reports it.\n" + outcome.Detail);
@@ -93,13 +93,11 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// Every intrinsic whose result is an <c>Integer</c>, at an <c>Int32</c>
-    /// and an <c>Integer</c> slot, in each form a value takes there: bare, with
+    /// Every intrinsic whose result is an <c>Integer</c>, at an <c>Integer</c>
+    /// and a <c>Decimal</c> slot, in each form a value takes there: bare, with
     /// <c>+ 1</c>, as a call argument, as a variant payload, and in a
     /// comparison (#1083). The population is
-    /// <see cref="IntrinsicReceiverGridTests.IntegerResults"/>, and each
-    /// <c>List&lt;Integer&gt;</c> row also runs over a <c>List&lt;Int32&gt;</c>,
-    /// where a <c>fold</c> or <c>sum</c> can accumulate at another width.
+    /// <see cref="IntrinsicReceiverGridTests.IntegerResults"/>.
     /// <para>
     /// The oracle is the host, read independently of the rule: the program is
     /// emitted and compiled whatever analysis says. Analysis refuses with
@@ -114,7 +112,7 @@ public class ScalarSlotFitTests
     [MemberData(nameof(IntegerResultSlotCells))]
     public void AnIntegerResult_FitsASlotExactlyWhereTheHostAccepts(string cell, string form, string slot)
     {
-        var (_, receiver, apply, other) = IntegerResultsWithInt32Lists().Single(entry => entry.Cell == cell);
+        var (_, receiver, apply, other) = IntrinsicReceiverGridTests.IntegerResults().Single(entry => entry.Cell == cell);
         var (returns, expression) = form switch
         {
             "bare" => (slot, apply),
@@ -156,29 +154,15 @@ public class ScalarSlotFitTests
     public static TheoryData<string, string, string> IntegerResultSlotCells()
     {
         var data = new TheoryData<string, string, string>();
-        foreach (var (cell, _, _, _) in IntegerResultsWithInt32Lists())
+        foreach (var (cell, _, _, _) in IntrinsicReceiverGridTests.IntegerResults())
         {
-            foreach (var slot in new[] { "Int32", "Integer" })
+            foreach (var slot in new[] { "Integer", "Decimal" })
                 foreach (var form in new[] { "bare", "plus-one", "argument", "payload" })
                     data.Add(cell, form, slot);
             data.Add(cell, "comparison", "Integer");
         }
         return data;
     }
-
-    private static IEnumerable<(string Cell, string Receiver, string Apply, string Other)> IntegerResultsWithInt32Lists() =>
-        IntrinsicReceiverGridTests.IntegerResults()
-            .Concat(IntrinsicReceiverGridTests.IntegerResults()
-                .Where(entry => entry.Receiver == "List<Integer>")
-                .Select(entry => (entry.Cell.Replace("List.", "List<Int32>.", StringComparison.Ordinal),
-                    "List<Int32>", entry.Apply, entry.Other)));
-
-    [Fact]
-    public void TheIntegerResultSlotAxis_HasEveryRowAndItsInt32Twin() =>
-        Assert.Equal(
-            IntrinsicReceiverGridTests.IntegerResults().Count
-            + IntrinsicReceiverGridTests.IntegerResults().Count(entry => entry.Receiver == "List<Integer>"),
-            IntegerResultsWithInt32Lists().Select(entry => entry.Cell).Distinct(StringComparer.Ordinal).Count());
 
     private static bool HostRefuses(Ast.ModuleDecl module)
     {
@@ -203,11 +187,11 @@ public class ScalarSlotFitTests
         var hit = Assert.Single(
             Diagnostics("""
                 module Test.SlotMessage
-                pure Op(d: DateTime): Instant { return d; }
+                pure Op(d: LocalDateTime): Instant { return d; }
                 """),
             x => x.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
 
-        Assert.Contains("`DateTime`", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("`LocalDateTime`", hit.Message, StringComparison.Ordinal);
         Assert.Contains("`Instant`", hit.Message, StringComparison.Ordinal);
         Assert.Contains(".at(zone)", hit.Message, StringComparison.Ordinal);
         Assert.Equal(2, hit.Location.Line);
@@ -317,14 +301,14 @@ public class ScalarSlotFitTests
         Assert.True(rejects == "DaylightSavingFault",
             $"a temporal member declares `rejects {rejects}`, and this fixture only knows how to "
             + "demonstrate DaylightSavingFault. Give the new union its rows here.");
-        Assert.True(receiver == "DateTime",
+        Assert.True(receiver == "LocalDateTime",
             $"a `{receiver}` receiver reaches a rejecting conversion, and only a civil label has "
             + "a gap and an overlap to write rows over.");
 
         const string zone = "Zone.Of(\"Europe/Stockholm\")";
-        return $"    (DateTime(\"2026-03-29T02:30\"), {zone})\n"
+        return $"    (LocalDateTime(\"2026-03-29T02:30\"), {zone})\n"
             + "      rejects DaylightSavingFault.SkippedByDaylightSaving\n"
-            + $"    (DateTime(\"2026-10-25T02:30\"), {zone})\n"
+            + $"    (LocalDateTime(\"2026-10-25T02:30\"), {zone})\n"
             + "      rejects DaylightSavingFault.AmbiguousByDaylightSaving\n";
     }
 
@@ -332,7 +316,7 @@ public class ScalarSlotFitTests
     /// reads the same moment from whichever side its receiver sits on.</summary>
     private static string LiteralOf(string typeName) => typeName switch
     {
-        "DateTime" => "DateTime(\"2026-01-20T12:00\")",
+        "LocalDateTime" => "LocalDateTime(\"2026-01-20T12:00\")",
         "Instant" => "Instant(\"2026-01-20T12:00:00Z\")",
         _ => throw new Xunit.Sdk.XunitException(
             $"a remedy names a conversion over `{typeName}`, which has no literal here."),
@@ -413,7 +397,6 @@ public class ScalarSlotFitTests
     /// </summary>
     [Theory]
     [InlineData("Integer", "Decimal", "clean")]
-    [InlineData("Integer", "Int64", "clean")]
     [InlineData("String", "Date", "clean")]
     [InlineData("String", "Time", "clean")]
     [InlineData("String", "Uuid", "clean")]
@@ -442,20 +425,19 @@ public class ScalarSlotFitTests
     /// node: <c>-42</c> parses as a unary minus over one.
     /// <para>
     /// This is a measured over-fire, not a hypothetical. The first cut of this
-    /// rule asked "is this node a literal" and refused <c>W: -42</c> at an
-    /// <c>Int32</c> field — the shape <c>ExplicitTextProjectionTests</c>' own
+    /// rule asked "is this node a literal" and refused <c>W: -42</c> at a
+    /// whole-number field — the shape <c>ExplicitTextProjectionTests</c>' own
     /// fixture carries, which is how it was caught. A non-overridable error on
     /// that program cannot be suppressed.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("Int32", "-42")]
-    [InlineData("Int32", "42")]
-    [InlineData("Int64", "-42")]
+    [InlineData("Integer", "-42")]
+    [InlineData("Integer", "42")]
     [InlineData("Decimal", "-1234.5")]
     [InlineData("Decimal", "-42")]
-    [InlineData("Int32", "-40 - 2")]
-    [InlineData("Int32", "2 * -21")]
+    [InlineData("Integer", "-40 - 2")]
+    [InlineData("Integer", "2 * -21")]
     public void ANegatedOrComputedConstant_TargetTypesLikeABareLiteral(
         string slotType, string constant)
     {
@@ -499,8 +481,8 @@ public class ScalarSlotFitTests
         "a `String` cannot fill the `Date` slot required here: a `String` and a `Date` denote different things, and this language defines no conversion between them.")]
     [InlineData("Time", "\"09:\" + \"30:00\"",
         "a `String` cannot fill the `Time` slot required here: a `String` and a `Time` denote different things, and this language defines no conversion between them.")]
-    [InlineData("DateTime", "\"2026-01-01\" + \"T09:30:00\"",
-        "a `String` cannot fill the `DateTime` slot required here: a `String` and a `DateTime` denote different things, and this language defines no conversion between them.")]
+    [InlineData("LocalDateTime", "\"2026-01-01\" + \"T09:30:00\"",
+        "a `String` cannot fill the `LocalDateTime` slot required here: a `String` and a `LocalDateTime` denote different things, and this language defines no conversion between them.")]
     [InlineData("Instant", "\"2026-01-01T00:00:00\" + \"Z\"",
         "a `String` cannot fill the `Instant` slot required here: a `String` and an `Instant` denote different things, and this language defines no conversion between them.")]
     [InlineData("Uuid", "\"11111111-1111-1111-\" + \"1111-111111111111\"",
@@ -529,8 +511,7 @@ public class ScalarSlotFitTests
     /// <summary>
     /// A name of a known constant fills the slot the constant fills. An
     /// unannotated <c>let n = 1</c> is the binder's <c>Integer</c>, a C#
-    /// <c>long</c> (#1211), and its value is known, so it narrows at an
-    /// <c>Int32</c> slot where every value it can take fits, as
+    /// <c>long</c> (#1211), so it fills an <c>Integer</c> slot as
     /// <c>return 1;</c> at the same slot does. Same constant, same answer, one
     /// <c>let</c> apart.
     /// <para>
@@ -545,8 +526,8 @@ public class ScalarSlotFitTests
     [InlineData("argument", "let n = 1;\n  return Id(n);")]
     [InlineData("shape-field", "let n = 1;\n  let b = Box { N: n };\n  return b.N;")]
     [InlineData("let-chain", "let a = 1;\n  let b = a;\n  return b;")]
-    [InlineData("annotated", "let n: Int32 = 4;\n  return n - 3;")]
-    [InlineData("negated", "let n = -2147483647;\n  return n - n + 1;")]
+    [InlineData("annotated", "let n: Integer = 4;\n  return n - 3;")]
+    [InlineData("negated", "let n = -9223372036854775807;\n  return n - n + 1;")]
     [InlineData("computed", "let n = 2 * 3 - 5;\n  return n;")]
     [InlineData("int-minimum", "let n = -2147483648;\n  return n + 2147483647 + 2;")]
     [InlineData("branch", "let n = if (true) { 1 } else { 2 };\n  return n;")]
@@ -556,10 +537,10 @@ public class ScalarSlotFitTests
             module Test.LetBoundConstant
 
             shape Box {
-              N: Int32
+              N: Integer
             }
 
-            pure Id(x: Int32): Int32
+            pure Id(x: Integer): Integer
               verify "identity" {
                 (1) == 1
               }
@@ -567,7 +548,7 @@ public class ScalarSlotFitTests
               return x;
             }
 
-            pure Op(): Int32
+            pure Op(): Integer
               verify "one" {
                 () == 1
               }
@@ -578,7 +559,7 @@ public class ScalarSlotFitTests
 
         Assert.True(outcome.Render() == "clean",
             $"The `{id}` row is '{outcome.Render()}'. A name of a known whole-number constant "
-            + "narrows at an `Int32` slot where its value fits, and the emitter narrows it there.\n"
+            + "fills an `Integer` slot, as the constant does.\n"
             + outcome.Detail);
     }
 
@@ -586,21 +567,19 @@ public class ScalarSlotFitTests
     /// What following a <c>let</c> must NOT cost. Each row is a refusal that
     /// survives the indirection: an annotated <c>let</c> IS a declaration and
     /// the emitter honours it, a non-constant initializer keeps the type the
-    /// binder reads, a constant an <c>Int32</c> cannot hold does not narrow,
-    /// and arithmetic beside a value the program does not know is the
-    /// <c>Integer</c> the host computes.
+    /// binder reads, and arithmetic beside a <c>Decimal</c> the program does
+    /// not know is the <c>Decimal</c> the host computes.
     /// </summary>
     [Theory]
-    [InlineData("annotated-integer", "Int32", "let n: Integer = 1; return n;")]
+    [InlineData("annotated-decimal", "Integer", "let n: Decimal = 1; return n;")]
     [InlineData("zone-inventing", "Instant", "let x = d; return x;")]
-    [InlineData("wider-than-int32", "Int32", "let n = 3000000000; return n;")]
-    [InlineData("beside-an-unknown-value", "Int32", "let k: Int32 = 2; let n = 1; return k + n;")]
-    [InlineData("text", "Int32", "let s = \"abc\"; return s;")]
+    [InlineData("beside-an-unknown-value", "Integer", "let k: Decimal = 2; let n = 1; return k + n;")]
+    [InlineData("text", "Integer", "let s = \"abc\"; return s;")]
     public void ALetDoesNotWalkAroundTheRule(string id, string returnType, string body)
     {
         var codes = Codes($$"""
             module Test.LetBoundResidual
-            pure Op(d: DateTime): {{returnType}} { {{body}} }
+            pure Op(d: LocalDateTime): {{returnType}} { {{body}} }
             """);
 
         Assert.True(
@@ -757,27 +736,15 @@ public class ScalarSlotFitTests
     }
 
     /// <summary>
-    /// The over-fire the corpus caught, and the residual that avoiding it
-    /// leaves. An ALIAS-typed slot is not checked, so a `Sku` (a `String`) in a
-    /// `Quantity` (an `Integer`) slot still reaches the host.
-    /// <para>
-    /// The rule cannot unfold an alias to decide. <c>BaseTypeName</c>
-    /// answers in the CONSUMING module's scope, and a chain whose intermediate
-    /// link is shadowed by an unrelated same-named alias there resolves to the
-    /// wrong primitive — <c>probes/602-alias-chain-intermediate-collision</c>
-    /// is a legal program where it answers `Integer` for a `Boolean` field, and
-    /// the first cut of this rule refused it. A wrong answer is worse than no
-    /// answer for a refusal nothing can suppress, so the rule declines and this
-    /// row records what that costs.
-    /// </para>
-    /// <para>
-    /// Asserted as the HOST error, so the day the alias question is settled
-    /// this fails and asks to be moved into the refusing theory rather than
-    /// sitting here as a stale carve-out.
-    /// </para>
+    /// An ALIAS-typed slot is checked: a `Sku` (a `String`) at a `Quantity`
+    /// (an `Integer`) slot is one TRULIC2115 at the value (#1241). This rule
+    /// still declines on an alias, because <c>BaseTypeName</c> answers in the
+    /// CONSUMING module's scope (<c>probes/602-alias-chain-intermediate-collision</c>);
+    /// the typing pass reads each alias in the module that declares it, so it
+    /// answers here and the host never sees the program.
     /// </summary>
     [Fact]
-    public void AnAliasTypedSlot_IsNotCheckedAndSaysSo()
+    public void AnAliasTypedSlot_IsRefusedByTheTypingPass()
     {
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
             module Test.AliasSlot
@@ -794,10 +761,8 @@ public class ScalarSlotFitTests
             }
             """)]);
 
-        Assert.True(outcome.Render() == "invariant-violation [CS0029]",
-            $"An alias-typed slot is '{outcome.Render()}'. If TRULIC2115 now reaches it, the "
-            + "alias question was settled and this row belongs with the refusals.\n"
-            + outcome.Detail);
+        Assert.True(outcome.Render() == "rejected [TRULIC2115]",
+            $"An alias-typed slot is '{outcome.Render()}'.\n" + outcome.Detail);
     }
 
     /// <summary>
@@ -831,9 +796,8 @@ public class ScalarSlotFitTests
     /// <see cref="ScalarSlotFit.Accepts"/> move one side of a comparison and
     /// not both.
     /// <para>
-    /// Sixteen governed names give 16 identity pairs; the numeric widenings add
-    /// <c>Int32</c> to three wider slots, <c>Int64</c> and <c>Integer</c> to
-    /// each other and to <c>Decimal</c>. That is 16 + 3 + 2 + 2 = 23.
+    /// Fourteen governed names give 14 identity pairs; the one numeric widening
+    /// adds <c>Integer</c> to <c>Decimal</c>. That is 14 + 1 = 15.
     /// </para>
     /// </summary>
     [Fact]
@@ -847,11 +811,11 @@ public class ScalarSlotFitTests
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(23, written.Count);
+        Assert.Equal(15, written.Count);
         Assert.Equal(written, owner);
-        Assert.DoesNotContain("DateTime|Instant", written);
-        Assert.DoesNotContain("Instant|DateTime", written);
-        Assert.DoesNotContain("Integer|Int32", written);
+        Assert.DoesNotContain("LocalDateTime|Instant", written);
+        Assert.DoesNotContain("Instant|LocalDateTime", written);
+        Assert.Contains("Integer|Decimal", written);
         Assert.DoesNotContain("Decimal|Integer", written);
     }
 
@@ -862,10 +826,10 @@ public class ScalarSlotFitTests
     /// <see cref="OperandTypeGrid.EqualityAcceptsByTheLanguage"/> for its
     /// expected side.
     /// <para>
-    /// Sixteen governed names give sixteen identity pairs and nothing else:
-    /// §3.1's numeric widenings are a SLOT rule, so the seven rows that
+    /// Fourteen governed names give fourteen identity pairs and nothing else:
+    /// §3.1's numeric widening is a SLOT rule, so the one row that
     /// separate this table from <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/>
-    /// are exactly the pairs equality refuses.
+    /// is exactly the pair equality refuses.
     /// </para>
     /// </summary>
     [Fact]
@@ -879,13 +843,11 @@ public class ScalarSlotFitTests
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(16, written.Count);
+        Assert.Equal(14, written.Count);
         Assert.Equal(written, owner);
-        Assert.DoesNotContain("Integer|Int64", written);
         Assert.DoesNotContain("Integer|Decimal", written);
-        Assert.DoesNotContain("Int32|Integer", written);
         Assert.Equal(
-            7,
+            1,
             OperandTypeGrid.SlotAcceptsByTheLanguage.Count
                 - OperandTypeGrid.EqualityAcceptsByTheLanguage.Count);
     }
@@ -908,8 +870,8 @@ public class ScalarSlotFitTests
     {
         string[] governed =
         [
-            "Boolean", "Bytes", "CalendarDuration", "Date", "DateTime", "DayOfWeek",
-            "Decimal", "Duration", "Instant", "Int32", "Int64", "Integer",
+            "Boolean", "Bytes", "CalendarDuration", "Date", "DayOfWeek",
+            "Decimal", "Duration", "Instant", "Integer", "LocalDateTime",
             "String", "Time", "Uuid", "Zone",
         ];
 
@@ -935,13 +897,11 @@ public class ScalarSlotFitTests
             ["Bytes"] = "a",
             ["CalendarDuration"] = "a",
             ["Date"] = "a",
-            ["DateTime"] = "a",
+            ["LocalDateTime"] = "a",
             ["DayOfWeek"] = "a",
             ["Decimal"] = "a",
             ["Duration"] = "a",
             ["Instant"] = "an",
-            ["Int32"] = "an",
-            ["Int64"] = "an",
             ["Integer"] = "an",
             ["String"] = "a",
             ["Time"] = "a",
@@ -986,7 +946,7 @@ public class ScalarSlotFitTests
     /// <summary>
     /// <see cref="RegexOptions.IgnoreCase"/> because a remedy spliced at the
     /// START of a sentence is capitalised, and a case-sensitive pattern reads
-    /// "An `Int32`" as no article at all. Every
+    /// "An `Integer`" as no article at all. Every
     /// <see cref="ScalarSlotFit.DescribeCapitalised"/> call site was invisible
     /// to this gate until it was.
     /// </summary>
@@ -1176,8 +1136,8 @@ public class ScalarSlotFitTests
     /// <summary>
     /// No refusal at an EQUALITY names a slot, and none claims a containment
     /// the rule's own widths contradict. Both were true of the slot remedy
-    /// spliced here: `Int32 == Int64` read "an `Int32` holds values an
-    /// `Int64` cannot", which is backwards, and offered "or widen the slot"
+    /// spliced here: `Integer == Decimal` read "an `Integer` holds values a
+    /// `Decimal` cannot", which is backwards, and offered "or widen the slot"
     /// at a site that has no slot. The code is not overridable, so a remedy
     /// false of the program it refuses is worse than none.
     /// <para>
@@ -1277,7 +1237,7 @@ public class ScalarSlotFitTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(["Decimal", "Int32", "Int64", "Integer"], numeric);
+        Assert.Equal(["Decimal", "Integer"], numeric);
         Assert.Equal(
             numeric,
             OperandTypeGrid.Names.Where(n => OperandTypeGrid.ConstantTargetTypes("Integer", n))

@@ -49,7 +49,7 @@ internal static class MatchArmSubsumption
         // must name here the declaration the author's chain names.
         if (declaredTypeName != typeName && !analysis.AliasChainReadsAsDeclared(declaredTypeName))
             return null;
-        return typeName is "Integer" or "Int32" or "Int64" or "Decimal" || variants is not null
+        return typeName is "Integer" or "Decimal" || variants is not null
             ? new GuardCoverSubject(subject.Name, declaredTypeName, typeName, variants)
             : null;
     }
@@ -131,12 +131,12 @@ internal static class MatchArmSubsumption
         {
             inScope[entry.Key] = analysis.BaseTypeName(entry.Value) switch
             {
-                "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
+                "Integer" or "Decimal" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
                 _ => GuardSort.None,
             };
         }
-        var numericSubject = subject.TypeName is "Integer" or "Int32" or "Int64" or "Decimal";
+        var numericSubject = subject.TypeName is "Integer" or "Decimal";
         var union = !numericSubject && subject.Variants is { } variants && !analysis.IsVisibleEnum(subject.TypeName)
             ? variants
             : null;
@@ -241,7 +241,7 @@ internal static class MatchArmSubsumption
             var declared = analysis.VariantNamedFieldTypeName(unionName, variant.Name, field);
             var sort = declared switch
             {
-                "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
+                "Integer" or "Decimal" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
                 _ => GuardSort.None,
             };

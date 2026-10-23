@@ -148,7 +148,7 @@ export function topLevelDeclarationKeywords(): Set<string> {
 /** `SymbolTable.BuiltInTypeNames`. */
 export function builtInTypeNames(): Set<string> {
   const source = readFileSync(SYMBOL_TABLE_CS, "utf-8");
-  return atLeast("built-in type names", parseBuiltInTypeNames(source), 20);
+  return atLeast("built-in type names", parseBuiltInTypeNames(source), 15);
 }
 
 /** The keys of `SymbolTable.BuiltInGenericArities`. */

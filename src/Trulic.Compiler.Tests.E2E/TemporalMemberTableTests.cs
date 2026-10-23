@@ -53,16 +53,16 @@ public class TemporalMemberTableTests
         ["Time.Hour"] = "0",
         ["Time.Minute"] = "30",
         ["Time.Second"] = "17",
-        ["DateTime.Date"] = "2026-02-12",
-        ["DateTime.Time"] = "00:30:17",
-        ["DateTime.startOfDay"] = "2026-02-12T00:00:00",
+        ["LocalDateTime.Date"] = "2026-02-12",
+        ["LocalDateTime.Time"] = "00:30:17",
+        ["LocalDateTime.startOfDay"] = "2026-02-12T00:00:00",
         // The label 2026-02-12T00:30:17 is neither skipped nor ambiguous in
         // Stockholm, so all three conversions up agree on the instant the
         // projection started from — rendered as §3.12's invariant text, which
         // carries an instant's offset.
-        ["DateTime.at"] = "2026-02-11T23:30:17.0000000+00:00",
-        ["DateTime.atEarlier"] = "2026-02-11T23:30:17.0000000+00:00",
-        ["DateTime.atLater"] = "2026-02-11T23:30:17.0000000+00:00",
+        ["LocalDateTime.at"] = "2026-02-11T23:30:17.0000000+00:00",
+        ["LocalDateTime.atEarlier"] = "2026-02-11T23:30:17.0000000+00:00",
+        ["LocalDateTime.atLater"] = "2026-02-11T23:30:17.0000000+00:00",
         // A calendar shift by `Span` — fourteen months and three days — from
         // 2026-02-12. Neither receiver's day is one a shifted month can miss,
         // so `plus` and `plusClamping` agree here and the day they DISAGREE on
@@ -70,9 +70,9 @@ public class TemporalMemberTableTests
         ["Date.plus"] = "2027-04-15",
         ["Date.plusClamping"] = "2027-04-15",
         ["Date.calendarDurationUntil"] = "P3D",
-        ["DateTime.plus"] = "2027-04-15T00:30:17",
-        ["DateTime.plusClamping"] = "2027-04-15T00:30:17",
-        ["DateTime.calendarDurationUntil"] = "P3D",
+        ["LocalDateTime.plus"] = "2027-04-15T00:30:17",
+        ["LocalDateTime.plusClamping"] = "2027-04-15T00:30:17",
+        ["LocalDateTime.calendarDurationUntil"] = "P3D",
     };
 
     /// <summary>The span every calendar-shift row takes: fourteen months and
@@ -89,7 +89,7 @@ public class TemporalMemberTableTests
         return member.Receiver switch
         {
             "Instant" => "at.in(zone)",
-            "DateTime" => $"at.in(zone).{member.Name}{arguments}",
+            "LocalDateTime" => $"at.in(zone).{member.Name}{arguments}",
             "Date" => $"at.in(zone).Date.{member.Name}{arguments}",
             "Time" => $"at.in(zone).Time.{member.Name}{arguments}",
             _ => throw new ArgumentOutOfRangeException(
@@ -120,7 +120,7 @@ public class TemporalMemberTableTests
         // Three days after the instant above. The count is then neither zero
         // nor a value another row already answers with.
         "Date" => $"Instant(\"{Later}\").in(zone).Date",
-        "DateTime" => $"Instant(\"{Later}\").in(zone)",
+        "LocalDateTime" => $"Instant(\"{Later}\").in(zone)",
         "CalendarDuration" => Span,
         _ => throw new ArgumentOutOfRangeException(
             nameof(member), member.Argument, "no argument shape for this type"),
@@ -185,7 +185,7 @@ public class TemporalMemberTableTests
     public void TheReceivers_AreTheFourTimeTypes()
     {
         Assert.Equal(
-            ["Date", "DateTime", "Instant", "Time"],
+            ["Date", "Instant", "LocalDateTime", "Time"],
             TemporalMembers.ReceiverTypes.OrderBy(r => r, StringComparer.Ordinal).ToArray());
     }
 
@@ -261,12 +261,12 @@ public class TemporalMemberTableTests
     {
         "DaylightSavingFault" => (
             "zone: Zone",
-            $"DateTime(\"{Label}\"), Zone.Of(\"Europe/Stockholm\")",
-            $"    (DateTime(\"{GapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
+            $"LocalDateTime(\"{Label}\"), Zone.Of(\"Europe/Stockholm\")",
+            $"    (LocalDateTime(\"{GapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
                 + "      rejects DaylightSavingFault.SkippedByDaylightSaving\n"
-                + $"    (DateTime(\"{OverlapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
+                + $"    (LocalDateTime(\"{OverlapLabel}\"), Zone.Of(\"Europe/Stockholm\"))\n"
                 + "      rejects DaylightSavingFault.AmbiguousByDaylightSaving\n",
-            [DateTime.ParseExact(
+            [System.DateTime.ParseExact(
                  Label, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
              Trulic.Runtime.Zone.Of("Europe/Stockholm")!]),
 
@@ -283,10 +283,10 @@ public class TemporalMemberTableTests
 
         "CalendarShiftFault" => (
             "span: CalendarDuration",
-            $"DateTime(\"{Label}\"), {Span}",
-            $"    (DateTime(\"{ShortMonthDate}T00:30:17\"), CalendarDuration.Months(1))\n"
+            $"LocalDateTime(\"{Label}\"), {Span}",
+            $"    (LocalDateTime(\"{ShortMonthDate}T00:30:17\"), CalendarDuration.Months(1))\n"
                 + "      rejects CalendarShiftFault.NoSuchDayInMonth\n",
-            [DateTime.ParseExact(
+            [System.DateTime.ParseExact(
                  Label, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture),
              Trulic.Runtime.CalendarDuration.Of(1, 2, 3)]),
 

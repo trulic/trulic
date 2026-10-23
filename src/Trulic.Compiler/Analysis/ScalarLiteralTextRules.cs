@@ -43,7 +43,7 @@ public static class ScalarLiteralTextRules
         string typeName, string text, string position, SourceLocation location) => typeName switch
     {
         "Instant" => CheckInstant(text, position, location),
-        "DateTime" => CheckZonelessDateTime(text, position, location),
+        "LocalDateTime" => CheckZonelessDateTime(text, position, location),
         "Duration" => CheckDuration(text, position, location),
         // These three THROW on a text they cannot read, where the three above
         // would hand back a value nobody wrote. Both are this owner's business:
@@ -158,16 +158,16 @@ public static class ScalarLiteralTextRules
             return null;
 
         var explanation = verdict == HostInstantFormats.Verdict.Zoned
-            ? "it carries a zone, and a `DateTime` holds none — write an `Instant` if this is " +
+            ? "it carries a zone, and a `LocalDateTime` holds none — write an `Instant` if this is " +
               "a point in time, or remove the 'Z' or the offset if it is a zoneless label " +
-              "(a `DateTime` field then accepts a host value with no offset, which an `Instant` refuses)"
+              "(a `LocalDateTime` field then accepts a host value with no offset, which an `Instant` refuses)"
             : "it is outside the accepted ISO 8601 zoneless formats — write a date and a time " +
               "with no zone, as in '2026-01-01T09:30:00'";
 
         return new Diagnostic(
             DiagnosticCodes.ZonedDateTimeLiteral,
-            $"Literal \"{text}\" cannot be a `DateTime` — {position}. " +
-            $"A `DateTime` is a `Date` and a `Time` with no zone: {explanation}.",
+            $"Literal \"{text}\" cannot be a `LocalDateTime` — {position}. " +
+            $"A `LocalDateTime` is a `Date` and a `Time` with no zone: {explanation}.",
             DiagnosticSeverity.Error,
             location);
     }

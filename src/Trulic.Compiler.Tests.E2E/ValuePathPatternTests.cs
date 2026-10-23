@@ -110,7 +110,7 @@ public sealed class ValuePathPatternTests : IDisposable
     /// <summary>The built-ins whose pattern takes a literal and a comparison:
     /// the ordered numbers.</summary>
     private static readonly HashSet<string> TakesLiteralAndComparison =
-        new(["Byte", "Decimal", "Int32", "Int64", "Integer"], StringComparer.Ordinal);
+        new(["Decimal", "Integer"], StringComparer.Ordinal);
 
     /// <summary>The built-ins whose pattern takes a literal and no comparison:
     /// the host refuses a relational pattern over <c>bool</c> and <c>string</c>
@@ -160,7 +160,7 @@ public sealed class ValuePathPatternTests : IDisposable
         var builtIns = SymbolTable.BuiltInTypeNames.ToHashSet(StringComparer.Ordinal);
         Assert.Empty(NotASubject.Keys.Except(builtIns));
         Assert.Empty(DeclaredSubjects.Intersect(builtIns));
-        Assert.Equal(18, NonUnionSubjects().Count());
+        Assert.Equal(15, NonUnionSubjects().Count());
     }
 
     [Theory]
@@ -412,7 +412,7 @@ public sealed class ValuePathPatternTests : IDisposable
               };
             }
 
-            pure G(local: DateTime, zone: Zone): Integer {
+            pure G(local: LocalDateTime, zone: Zone): Integer {
               return match local.at(zone) {
                 DaylightSavingFault.SkippedByDaylightSaving => 1
                 _ => 0

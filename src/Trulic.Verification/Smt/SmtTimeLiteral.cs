@@ -19,8 +19,8 @@ namespace Trulic.Verification.Smt;
 /// literal and compares its value to the count below.
 /// </para>
 /// <para>
-/// <c>DateTime</c> is absent, and its absence is #831 rather than an omission.
-/// The name is on the uninterpreted family, so no <c>DateTime</c> term reaches
+/// <c>LocalDateTime</c> is absent, and its absence is #831 rather than an omission.
+/// The name is on the uninterpreted family, so no <c>LocalDateTime</c> term reaches
 /// integer arithmetic; a literal that answered a tick count here would put it
 /// back on <c>Instant</c>'s tick line, which is the unsoundness #831 removed.
 /// <c>Uuid</c> is absent for the same reason one step further out: its sort

@@ -134,9 +134,6 @@ pure Id(x: Decimal): Decimal
     [Theory]
     [InlineData("Integer", "n == 9223372036854775807")]
     [InlineData("Integer", "n == -9223372036854775808")]
-    [InlineData("Int64", "n == 9223372036854775807")]
-    [InlineData("Int32", "n == 2147483647")]
-    [InlineData("Int32", "n == -2147483648")]
     public void TheIntegerDraw_StillReachesItsWidth(string typeName, string filter)
     {
         var r = Sample($@"
@@ -784,8 +781,6 @@ pure Id(a: Amount): Decimal
         return new Dictionary<string, object[]>(StringComparer.Ordinal)
         {
             ["Integer"] = Whole(long.MinValue, long.MaxValue, 10_000_000_000L),
-            ["Int64"] = Whole(long.MinValue, long.MaxValue, 10_000_000_000L),
-            ["Int32"] = Whole(int.MinValue, int.MaxValue, 100_000L),
             ["Decimal"] =
             [
                 0m, 1m, -1m,

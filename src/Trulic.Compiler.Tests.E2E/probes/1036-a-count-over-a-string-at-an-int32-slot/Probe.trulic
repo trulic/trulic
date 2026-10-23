@@ -1,10 +1,11 @@
 module Probe
 
 rationale {
-  A count is an Integer, and an Integer does not fit an Int32 slot
-  (TRULIC2115). A String walks as one-code-point Strings (#1103), so the
-  binder types `s.count(p)` as an Integer and the slot rule judges it.
-  `sum` over a String and both members over a Map read the same.
+  This program was written when `Int32` was a Trulic type, to pin a
+  narrower-width rule (#1103). Since #1246 `Integer` is the only whole
+  number and `Int32` is a foreign spelling: each one in a type position
+  is TRULIC2159, which names `Integer` and the `check` clause that bounds
+  it. The width rule it pinned no longer exists (ADR-0038).
 }
 
 pure Letters(s: String): Int32

@@ -193,7 +193,7 @@ Examples of this principle in action:
 - **Sampling a raw `String`**: random Unicode sampling gives false confidence on a function whose interesting inputs depend on lexical structure. The language refuses the claim and asks for a constrained alias (`Email`, `CountryCode`, etc.) with a generator derived from its `check` predicate.
 - **`Decimal` rounding ops in Z3 discharge**: SMT reals cannot model banker's rounding, so the encoder statically refuses to prove a claim over a `Decimal` rounding-bearing operation; the sampler answers the claim, its badge reads `sampled(N)`, and the refusal still warns. A `rounded` division of a whole number by a positive whole literal is exact, and it discharges (#807).
 - **Unprovable claims**: a `verify … forall` claim Z3 reached but could not close is a hard error (`TRULIC3007`), not a polite warning, and it is not sampled. The author must restrict the claim, or wait for the toolchain to widen.
-- **A civil label converted to an instant**: a date and a time of day with no zone do not always name one point on the timeline, so `DateTime.at(Zone)` refuses the two cases where they do not. This is the clearest example the language has, and it is worked below.
+- **A civil label converted to an instant**: a date and a time of day with no zone do not always name one point on the timeline, so `LocalDateTime.at(Zone)` refuses the two cases where they do not. This is the clearest example the language has, and it is worked below.
 
 **The worked example: a label plus a zone is not always an instant.**
 
@@ -209,14 +209,14 @@ Trulic refuses instead, and the refusal is a declared part of the contract:
 module Billing.Refusal
 
 /// The instant a billing day starts at, in the customer's zone.
-pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
   verify "a gap label and an overlap label each name their refusal" {
-    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-06-11T00:30:00Z")
-    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.SkippedByDaylightSaving
-    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {

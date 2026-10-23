@@ -177,10 +177,10 @@ public class LspLiveVerificationBenchmarks : IDisposable
         // publish the proof's settled decoration. The deadline turns a wiring
         // regression (decoration never published) into a failure instead of a
         // hang.
-        var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(60);
+        var deadline = System.DateTime.UtcNow + TimeSpan.FromSeconds(60);
         while (!_publisher.HasSettledProofDecoration("bench-proof-feedback"))
         {
-            if (DateTime.UtcNow > deadline)
+            if (System.DateTime.UtcNow > deadline)
                 throw new TimeoutException("Fast-tier proof decoration was not published within 60s.");
             await Task.Yield();
         }

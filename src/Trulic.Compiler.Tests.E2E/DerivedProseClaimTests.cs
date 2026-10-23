@@ -64,9 +64,9 @@ public class DerivedProseClaimTests
         var classes = ClassificationClaims(builtIns, lines).ToArray();
 
         Assert.Equal(10, counts.Length);
-        Assert.Equal(4, classes.Length);
+        Assert.Equal(3, classes.Length);
         Assert.Equal(
-            ["Byte:Integral", "Byte:Integral", "Byte:Integral", "Byte:Integral"],
+            ["Integer:Integral", "Integer:Integral", "Integer:Integral"],
             classes.Select(claim => claim.Match.Groups["name"].Value + ":"
                 + claim.Match.Groups["class"].Value).OrderBy(value => value, StringComparer.Ordinal));
     }
@@ -122,11 +122,11 @@ public class DerivedProseClaimTests
     public void TheClassificationGrammar_ReportsAWrongClassAndDeclinesOtherWording()
     {
         var claims = ClassificationClaims(
-            ["Byte", "Money", "NewBuiltIn"],
+            ["Integer", "Money", "NewBuiltIn"],
             [
                 ("sample.cs", 2, "// `Money` is Fractional."),
-                ("sample.cs", 3, "// Byte has an integral lowering."),
-                ("sample.cs", 4, "// Byte == ScalarClass.Integral."),
+                ("sample.cs", 3, "// Integer has an integral lowering."),
+                ("sample.cs", 4, "// Integer == ScalarClass.Integral."),
                 ("sample.cs", 5, "// NewBuiltIn is Opaque."),
             ]).ToArray();
 

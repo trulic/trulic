@@ -174,7 +174,7 @@ public sealed partial class Parser
             var places = Expect(TokenKind.IntegerLiteral, "for the number of decimal places");
 
             // Decimal supports at most 28 fractional digits; this also rejects
-            // literals too large for Int32 instead of crashing on overflow.
+            // literals too large for an int instead of crashing on overflow.
             if (!int.TryParse(places.Value, out placesValue) || placesValue > 28)
             {
                 throw Error(

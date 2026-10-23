@@ -265,7 +265,7 @@ internal static class MutationVariantGenerator
     // are not here either. The temporal table above answers for them. That
     // table reads the PAIR rather than each operand on its own.
     private static bool IsScalarNumeric(string? baseType) => baseType
-        is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal";
+        is "Integer" or "Decimal";
 
     // ---- Decision-table cell flips --------------------------------------------
 

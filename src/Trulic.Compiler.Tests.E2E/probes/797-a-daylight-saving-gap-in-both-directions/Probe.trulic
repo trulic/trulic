@@ -18,26 +18,26 @@ rationale {
 }
 
 /// The label an instant reads as, either side of the jump.
-pure LabelAt(at: Instant, zone: Zone): DateTime
+pure LabelAt(at: Instant, zone: Zone): LocalDateTime
   verify "the clocks read 02:00 and then 03:00" {
     (Instant("2026-03-29T00:59:59Z"), Zone.Of("Europe/Stockholm"))
-      == DateTime("2026-03-29T01:59:59")
+      == LocalDateTime("2026-03-29T01:59:59")
     (Instant("2026-03-29T01:00:00Z"), Zone.Of("Europe/Stockholm"))
-      == DateTime("2026-03-29T03:00:00")
+      == LocalDateTime("2026-03-29T03:00:00")
   }
 {
   return at.in(zone);
 }
 
 /// The instant a label names, refusing one the jump skipped.
-pure MomentOf(local: DateTime, zone: Zone): Instant
+pure MomentOf(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
   verify "a label inside the gap never happened" {
-    (DateTime("2026-03-29T01:59:59"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T01:59:59"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-03-29T00:59:59Z")
-    (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.SkippedByDaylightSaving
-    (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
@@ -45,9 +45,9 @@ pure MomentOf(local: DateTime, zone: Zone): Instant
 }
 
 /// The earlier of the two instants a skipped label could name.
-pure EarliestFor(local: DateTime, zone: Zone): Instant
+pure EarliestFor(local: LocalDateTime, zone: Zone): Instant
   verify "a stated policy shifts the label back past the jump" {
-    (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-03-29T00:30:00Z")
   }
 {
@@ -55,9 +55,9 @@ pure EarliestFor(local: DateTime, zone: Zone): Instant
 }
 
 /// The later of the two, which is a different instant.
-pure LatestFor(local: DateTime, zone: Zone): Instant
+pure LatestFor(local: LocalDateTime, zone: Zone): Instant
   verify "a stated policy shifts the label forward past the jump" {
-    (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-03-29T01:30:00Z")
   }
 {

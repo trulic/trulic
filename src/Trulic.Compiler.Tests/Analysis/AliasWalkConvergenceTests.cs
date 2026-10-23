@@ -211,7 +211,7 @@ public class AliasWalkConvergenceTests
                     + "ModuleAnalysis, and its own remaining "
                     + "loops are ResolveContainerShape, whose destination is a type carrying TYPE "
                     + "ARGUMENTS, and its scalar sibling ResolveScalarBaseName, whose destination "
-                    + "is a PRIMITIVE NAME — the `DateTime` position the instant-literal rule "
+                    + "is a PRIMITIVE NAME — the `LocalDateTime` position the instant-literal rule "
                     + "answers for (#724). Neither can end at a variant domain, so neither is a "
                     + "first-family walk: a union is not a container and not a primitive"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =

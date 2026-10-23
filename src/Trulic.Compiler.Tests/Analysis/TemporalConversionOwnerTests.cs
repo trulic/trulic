@@ -84,7 +84,7 @@ public class TemporalConversionOwnerTests
     private static string Sample(string? type) => type switch
     {
         "Date" => "Date(\"2026-01-20\")",
-        "DateTime" => "DateTime(\"2026-01-20T12:00\")",
+        "LocalDateTime" => "LocalDateTime(\"2026-01-20T12:00\")",
         "Zone" => "Zone.Utc",
         "CalendarDuration" => "CalendarDuration.Months(1)",
         _ => throw new System.ArgumentOutOfRangeException(nameof(type), type, "No sample value"),
@@ -93,7 +93,7 @@ public class TemporalConversionOwnerTests
     /// <summary>
     /// A conversion written so its RESULT is its own receiver's type again, so
     /// a row input can carry one. <c>Date.plus</c> already gives a
-    /// <c>Date</c>; <c>DateTime.at</c> reaches the timeline and comes back
+    /// <c>Date</c>; <c>LocalDateTime.at</c> reaches the timeline and comes back
     /// through the projection.
     /// <para>
     /// Hand-written, because the way back is a property of the member rather
@@ -263,12 +263,12 @@ public class TemporalConversionOwnerTests
     public void TheRejectingPopulation_IsWhatTheCellsCover()
     {
         Assert.Equal(
-            ["Date.plus", "DateTime.at", "DateTime.plus"],
+            ["Date.plus", "LocalDateTime.at", "LocalDateTime.plus"],
             Rejecting.Select(m => $"{m.Receiver}.{m.Name}")
                 .OrderBy(n => n, System.StringComparer.Ordinal).ToArray());
         Assert.Equal(
-            ["Date.plusClamping", "DateTime.atEarlier", "DateTime.atLater",
-                "DateTime.plusClamping"],
+            ["Date.plusClamping", "LocalDateTime.atEarlier", "LocalDateTime.atLater",
+                "LocalDateTime.plusClamping"],
             TotalSiblings.Select(m => $"{m.Receiver}.{m.Name}")
                 .OrderBy(n => n, System.StringComparer.Ordinal).ToArray());
         Assert.Equal(

@@ -92,7 +92,7 @@ public class TemporalArithmeticGridTests
     /// </para>
     /// </summary>
     private static readonly string[] Temporal =
-        ["Instant", "Duration", "Date", "Time", "DateTime", "CalendarDuration"];
+        ["Instant", "Duration", "Date", "Time", "LocalDateTime", "CalendarDuration"];
 
     /// <summary>
     /// How an operand REACHES the operator, crossed on EACH operand
@@ -138,10 +138,9 @@ public class TemporalArithmeticGridTests
         "Duration|+|Duration",
         "Duration|-|Duration",
         "Instant|-|Instant",
-        // A window scales by a whole count, in both orders (#796). Every
-        // integer width is a row, because each one is a whole count.
-        "Duration|*|Integer", "Duration|*|Int32", "Duration|*|Int64",
-        "Integer|*|Duration", "Int32|*|Duration", "Int64|*|Duration",
+        // A window scales by a whole count, in both orders (#796).
+        "Duration|*|Integer",
+        "Integer|*|Duration",
         "Duration|<|Duration", "Duration|<=|Duration", "Duration|>|Duration", "Duration|>=|Duration",
         "Instant|<|Instant", "Instant|<=|Instant", "Instant|>|Instant", "Instant|>=|Instant",
         // Ordering two values of ONE civil name is the only operation the three
@@ -149,14 +148,14 @@ public class TemporalArithmeticGridTests
         // those cells are refused like any other undefined pair.
         "Date|<|Date", "Date|<=|Date", "Date|>|Date", "Date|>=|Date",
         "Time|<|Time", "Time|<=|Time", "Time|>|Time", "Time|>=|Time",
-        "DateTime|<|DateTime", "DateTime|<=|DateTime", "DateTime|>|DateTime", "DateTime|>=|DateTime",
+        "LocalDateTime|<|LocalDateTime", "LocalDateTime|<=|LocalDateTime", "LocalDateTime|>|LocalDateTime", "LocalDateTime|>=|LocalDateTime",
         // Same-base equality over every temporal name (#789). Mismatched
         // scalars are TRULIC2116, not this arithmetic table.
         "Instant|==|Instant", "Instant|!=|Instant",
         "Duration|==|Duration", "Duration|!=|Duration",
         "Date|==|Date", "Date|!=|Date",
         "Time|==|Time", "Time|!=|Time",
-        "DateTime|==|DateTime", "DateTime|!=|DateTime",
+        "LocalDateTime|==|LocalDateTime", "LocalDateTime|!=|LocalDateTime",
         "CalendarDuration|==|CalendarDuration", "CalendarDuration|!=|CalendarDuration",
     };
 
@@ -350,19 +349,19 @@ public class TemporalArithmeticGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["documented-clean"] = 172,
+            ["documented-clean"] = 156,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 24,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 24,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 24,
             ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue] = 48,
-            ["mismatched-scalar-equality"] = 1160,
+            ["mismatched-scalar-equality"] = 968,
             ["rendering-not-time"] = 48,
             // `/` over a governed non-numeric parameter keeps TRULIC2107 alone
             // (DivisionGuard declines); those cells moved here from
             // unguarded-division (+264).
-            ["undefined-temporal"] = 4380,
-            ["undefined-temporal-divisor-written-in-place"] = 48,
-            ["undefined-temporal-unguarded-division"] = 312,
+            ["undefined-temporal"] = 3700,
+            ["undefined-temporal-divisor-written-in-place"] = 24,
+            ["undefined-temporal-unguarded-division"] = 264,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -397,7 +396,7 @@ public class TemporalArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 6240;
+    private const int ExpectedTotalCells = 5280;
 
     /// <summary>
     /// Why the cells a drift names are not the cells that moved. The baseline
@@ -481,14 +480,14 @@ public class TemporalArithmeticGridTests
     private static string Sample(string type) => type switch
     {
         "Boolean" => "true",
-        "Integer" or "Int64" or "Int32" => "42",
+        "Integer" => "42",
         "Decimal" => "1.50",
         "String" => "\"abc\"",
         "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
         "Date" => "\"2026-01-20\"",
         "Time" => "\"12:00:00\"",
         "Instant" => "\"2026-01-20T12:00:00Z\"",
-        "DateTime" => "\"2026-01-20T12:00\"",
+        "LocalDateTime" => "\"2026-01-20T12:00\"",
         "Duration" => "\"180.00:00:00\"",
         "Bytes" => "Bytes.FromHex(\"00ff\")",
         "DayOfWeek" => "DayOfWeek.Sunday",
@@ -521,9 +520,7 @@ public class TemporalArithmeticGridTests
     /// <para>
     /// The exclusions are checked against names the vocabulary REALLY holds, so
     /// each one exercises the filter. <c>Money</c> and <c>Quantity</c> are
-    /// advertised with no ABI row. <c>Byte</c> is the sharper case. It has no
-    /// row either, and its name happens to spell a real BCL type. It is
-    /// excluded for having no row, not for being unspellable.
+    /// advertised with no ABI row.
     /// </para>
     /// </summary>
     [Fact]
@@ -535,7 +532,6 @@ public class TemporalArithmeticGridTests
         // an operand cell, and that exclusion is the derivation working.
         Assert.DoesNotContain("Money", Types);
         Assert.DoesNotContain("Quantity", Types);
-        Assert.DoesNotContain("Byte", Types);
 
         // The axis is the vocabulary filtered, never a seed list filtered. A
         // name the vocabulary omits cannot appear, whatever the ABI says.
@@ -611,7 +607,7 @@ public class TemporalArithmeticGridTests
     /// <summary>
     /// Unary negation is the operator axis's one-operand end. Without a rule
     /// the temporal types fail differently there. <c>-Instant</c>, <c>-Date</c>,
-    /// <c>-Time</c> and <c>-DateTime</c> are CS0023. <c>-Duration</c> COMPILES,
+    /// <c>-Time</c> and <c>-LocalDateTime</c> are CS0023. <c>-Duration</c> COMPILES,
     /// because <c>TimeSpan</c> defines a negation this language never gave it.
     /// </summary>
     [Theory]
@@ -619,7 +615,7 @@ public class TemporalArithmeticGridTests
     [InlineData("Duration")]
     [InlineData("Date")]
     [InlineData("Time")]
-    [InlineData("DateTime")]
+    [InlineData("LocalDateTime")]
     public void NegatingATemporalOperand_IsRefused(string type)
     {
         var outcome = InvariantClassifier.ClassifySources([("Neg.trulic", $$"""

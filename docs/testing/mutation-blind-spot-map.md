@@ -229,7 +229,7 @@ derived and its judgement half says so.
 false.** Mutating `Between` to keep the time of day *is* killed by
 `CalendarShiftLawTests.ASpan_IgnoresTheTimeOfDay`, so the line reports as
 covered — while "the round trip is the inverse of `plusClamping`" was false for
-every `DateTime` receiver with a non-midnight clock. Both halves were measured;
+every `LocalDateTime` receiver with a non-midnight clock. Both halves were measured;
 their composition was not. This is the entry that matters most, because it is
 the case where a *high* score is actively misleading rather than merely
 incomplete.

@@ -112,9 +112,9 @@ public sealed class PathSegmentLoweringTests : IDisposable
         AssertRuns(1, ("M.trulic", """
             module Test.PathCalledTemporal
 
-            pure NextMonth(At: DateTime, span: CalendarDuration): Date
+            pure NextMonth(At: LocalDateTime, span: CalendarDuration): Date
               verify "clamps to the last day" {
-                (DateTime("2024-01-31T00:00:00"), CalendarDuration.Months(1)) == Date("2024-02-29")
+                (LocalDateTime("2024-01-31T00:00:00"), CalendarDuration.Months(1)) == Date("2024-02-29")
               }
             {
               return At.Date.plusClamping(span);

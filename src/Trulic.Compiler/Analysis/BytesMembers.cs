@@ -66,7 +66,7 @@ public static class BytesMembers
     private static readonly Member[] Table =
     [
         new("length", "Integer", 0, ".Length", Static: true),
-        new("get", "Option<Byte>", 1, ".Get({1})"),
+        new("get", "Option<Integer>", 1, ".Get({1})"),
         new("contains", "Boolean", 1, ".Contains({1})"),
         // The bounded truncations. Each gives a `Bytes` back, so none may take
         // the collection lowering, which materialises a `TrulicList<byte>`
@@ -79,7 +79,7 @@ public static class BytesMembers
 
     /// <summary>
     /// The scalar a member gives back, or null where no ONE built-in name
-    /// answers. <c>get</c> gives an <c>Option&lt;Byte&gt;</c>, which is a
+    /// answers. <c>get</c> gives an <c>Option&lt;Integer&gt;</c>, which is a
     /// composition rather than a name, so it declines: a consumer that cannot
     /// be told the truth is told nothing.
     /// </summary>
@@ -88,14 +88,14 @@ public static class BytesMembers
 
     /// <summary>
     /// The type a member gives back, bound: the scalar, or the
-    /// <c>Option&lt;Byte&gt;</c> that <c>get</c> gives. Null for a name this
+    /// <c>Option&lt;Integer&gt;</c> that <c>get</c> gives. Null for a name this
     /// table does not hold.
     /// </summary>
     internal static BoundType? ResultTypeOf(string name, SourceLocation location, ModuleAnalysis analysis) =>
         Of(name) is not { } member ? null
         : ScalarResultOf(name) is { } scalar ? analysis.BuiltInType(scalar, location)
-        : member.Result == "Option<Byte>"
-            ? analysis.BuiltInType("Option", [analysis.BuiltInType("Byte", location)], location)
+        : member.Result == "Option<Integer>"
+            ? analysis.BuiltInType("Option", [analysis.BuiltInType("Integer", location)], location)
             : null;
 
     private static readonly Dictionary<string, Member> ByName =

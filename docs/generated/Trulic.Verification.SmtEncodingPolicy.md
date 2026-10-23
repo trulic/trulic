@@ -104,15 +104,15 @@ epoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`
 fall to the default arm. Month work and zone work are not linear integer
 arithmetic.
 
-`DateTime` falls to the default arm too, and that is deliberate. A
-`DateTime` counts ticks, so an earlier revision gave it an `IntSort` row.
+`LocalDateTime` falls to the default arm too, and that is deliberate. A
+`LocalDateTime` counts ticks, so an earlier revision gave it an `IntSort` row.
 C# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That
 conversion reads `TimeZoneInfo.Local`. It shifts the value by the machine
 offset, and it throws at the top of the range. So the two names do not
 share one tick line. A proof that mixed them reported `Verified` and was
-false on a machine in another zone (#831). No rule refuses a `DateTime` in
-an `Instant` position yet, so this function leaves the whole name on the
-uninterpreted family. Equality over it still holds, because an element of an
+false on a machine in another zone (#831). TRULIC2115 now refuses a
+`LocalDateTime` in an `Instant` slot, and this function still leaves the
+whole name on the uninterpreted family. Equality over it still holds, because an element of an
 uninterpreted sort carries its own value. Arithmetic and ordering refuse.
 
 Each row here is named, not derived from the scalar ABI table. The ABI
@@ -125,8 +125,6 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
 - **Sort classification** _[verified]_
   - `"Integer"` == SmtSort.IntSort
-  - `"Int32"` == SmtSort.IntSort
-  - `"Int64"` == SmtSort.IntSort
   - `"Boolean"` == SmtSort.BoolSort
   - `"Decimal"` == SmtSort.RealSort
   - `"String"` == SmtSort.Uninterpreted
@@ -143,7 +141,7 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
   - `"CalendarDuration"` == SmtSort.Uninterpreted
   - `"Zone"` == SmtSort.Uninterpreted
   - `"DayOfWeek"` == SmtSort.Uninterpreted
-  - `"DateTime"` == SmtSort.Uninterpreted
+  - `"LocalDateTime"` == SmtSort.Uninterpreted
 
 ### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
 
@@ -184,9 +182,8 @@ else falls to its sort family.
   - `"Date"` == EqualityEncoding.ByValue
   - `"Time"` == EqualityEncoding.ByValue
   - `"Instant"` == EqualityEncoding.ByValue
-  - `"DateTime"` == EqualityEncoding.ByValue
+  - `"LocalDateTime"` == EqualityEncoding.ByValue
   - `"Duration"` == EqualityEncoding.ByValue
-  - `"Byte"` == EqualityEncoding.ByValue
   - `"Bytes"` == EqualityEncoding.ByValue
   - `"Zone"` == EqualityEncoding.ByValue
   - `"CalendarDuration"` == EqualityEncoding.ByValue
