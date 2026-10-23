@@ -576,7 +576,7 @@ public class FunctionEmitterTests
             extern module Test.Externs impl "x.cs"
 
             error HashError {
-              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+              WeakSalt(ActualLength: Integer, MinimumLength: Integer)
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>

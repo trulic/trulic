@@ -202,7 +202,7 @@ internal static class IntrinsicCallSignatures
 
     /// <summary>
     /// Whether a constant argument takes the type of its slot (§3): an integer
-    /// literal at an <c>Int32</c> element, or a string literal at a slot of a
+    /// literal at a <c>Decimal</c> element, or a string literal at a slot of a
     /// scalar that a string literal spells (§3.1, #1115). The shape rule is
     /// <see cref="NumericNarrowingAnalyzer.ConstantSpellsSlot"/>'s, the same
     /// rule a <c>let</c> reads. A string literal must also name a value of the

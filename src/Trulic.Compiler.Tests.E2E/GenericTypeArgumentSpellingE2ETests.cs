@@ -289,7 +289,7 @@ public class GenericTypeArgumentSpellingE2ETests
     [InlineData("List<Integer>", "[1]", "Option<Integer>")]
     [InlineData("List<Integer>", "[1]", "String")]
     [InlineData("String", "\"s\"", "List<Integer>")]
-    [InlineData("Byte", "1", "Integer")]
+    [InlineData("Decimal", "1.5", "Integer")]
     [InlineData("List<Integer>", "[1]", "List<String>")]
     public void ABuiltInArgumentExampleAtASlotOfAnotherHostType_IsRefused(string value, string payload, string slot) =>
         AssertRefused($$"""
@@ -415,25 +415,6 @@ public class GenericTypeArgumentSpellingE2ETests
               verify "in a body" { () == 2 }
             {
               return Lab(Box.One) * 2;
-            }
-            """);
-
-    /// <summary>Type arguments that lower to one host type agree.</summary>
-    [Fact]
-    public void AnInt64ExampleAtAnIntegerSlot_Runs() =>
-        AssertRowsPass("""
-            module Test.Spelling
-            shape Box<T> {
-              Payload: T
-
-              example Wide: Box<Int64> {
-                Payload: 7
-              }
-            }
-            pure Read(b: Box<Integer>): Integer
-              verify "the example" { (Box.Wide) == 7 }
-            {
-              return b.Payload;
             }
             """);
 

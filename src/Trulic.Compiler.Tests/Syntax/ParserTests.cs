@@ -423,7 +423,7 @@ public extern Sha512(data: Bytes): Bytes
 extern module Test.Externs impl ""Test.impl.cs""
 
 error HashError {
-  WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+  WeakSalt(ActualLength: Integer, MinimumLength: Integer)
 }
 
 public extern Derive(password: String, salt: Bytes): Result<String, HashError>
@@ -448,7 +448,7 @@ public extern Derive(password: String, salt: Bytes): Result<String, HashError>
 extern module Test.Externs impl ""Test.impl.cs""
 
 error HashError {
-  WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+  WeakSalt(ActualLength: Integer, MinimumLength: Integer)
 }
 
 public extern Derive(password: String, salt: Bytes): Result<String, HashError>

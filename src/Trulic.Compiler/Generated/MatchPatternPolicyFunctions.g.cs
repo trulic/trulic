@@ -28,11 +28,10 @@ public static class MatchPatternPolicyFunctions
     /// enumerated as a decline.</para>
     /// <para>Each row is READ from what the name lowers to, and specifically from
     /// CsType, the only table this policy consults because it is the one that
-    /// decides what the emitter writes. Byte is Integral because CsType emits
-    /// <c>Byte</c> and a numeric constant pattern against it compiles; Date is
+    /// decides what the emitter writes. Integer is Integral because CsType
+    /// emits <c>long</c> and a numeric constant pattern against it compiles; Date is
     /// Opaque because CsType emits DateOnly, which has no constant-pattern
-    /// spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
-    /// apart and a different class.</para>
+    /// spelling, and so is Bytes (TrulicBytes).</para>
     /// <para>ExternFault is an error record, not a scalar, and
     /// CalendarShiftFault is a closed error union of rejection kinds.
     /// Duration left this block when it gained its row. It emits TimeSpan,
@@ -47,25 +46,22 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 106 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 102 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, ScalarClass.Bool),
             "Integer" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 1, ScalarClass.Integral),
-            "Int64" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 2, ScalarClass.Integral),
-            "Int32" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 3, ScalarClass.Integral),
-            "Byte" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 4, ScalarClass.Integral),
-            "Decimal" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 5, ScalarClass.Fractional),
-            "String" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 6, ScalarClass.Text),
-            "Date" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 7, ScalarClass.Opaque),
-            "Time" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 8, ScalarClass.Opaque),
-            "Instant" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 9, ScalarClass.Opaque),
-            "DateTime" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 10, ScalarClass.Opaque),
-            "Uuid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 11, ScalarClass.Opaque),
-            "Bytes" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 12, ScalarClass.Opaque),
-            "Duration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 13, ScalarClass.Opaque),
-            "CalendarDuration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 14, ScalarClass.Opaque),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 15, ScalarClass.Unclassified),
+            "Decimal" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 2, ScalarClass.Fractional),
+            "String" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 3, ScalarClass.Text),
+            "Date" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 4, ScalarClass.Opaque),
+            "Time" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 5, ScalarClass.Opaque),
+            "Instant" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 6, ScalarClass.Opaque),
+            "LocalDateTime" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 7, ScalarClass.Opaque),
+            "Uuid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 8, ScalarClass.Opaque),
+            "Bytes" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 9, ScalarClass.Opaque),
+            "Duration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 10, ScalarClass.Opaque),
+            "CalendarDuration" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 11, ScalarClass.Opaque),
+            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 12, ScalarClass.Unclassified),
         };
         #line default
     }
@@ -81,7 +77,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 140 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 133 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 0, ScalarClass.Bool),
@@ -101,7 +97,7 @@ public static class MatchPatternPolicyFunctions
     /// turn declines into answers, never flip an answer. An Integral literal
     /// over a Fractional subject is Compatible: <c>match d { 1 =&gt; … }</c> over a
     /// Decimal is a legal constant pattern. An Opaque subject admits no literal
-    /// at all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no
+    /// at all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no
     /// constant-pattern spelling, so every classified literal over one can
     /// never match.</para>
     /// <para>The verify block below is the WHOLE 6x6 cross, not a sample: a partial
@@ -119,7 +115,7 @@ public static class MatchPatternPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 208 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 201 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 0, LiteralPatternFit.Undetermined),
@@ -154,7 +150,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 244 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 237 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 0, false),
@@ -188,7 +184,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 282 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 275 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Integral => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(11, 0, LiteralRemedy.LiteralOrComparison),

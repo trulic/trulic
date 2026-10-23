@@ -29,8 +29,8 @@ public class ZoneConversionTests
     // cross the hemisphere axis against the gap/overlap axis.
     private const string Auckland = "Pacific/Auckland";
 
-    private static DateTime Local(string text) =>
-        DateTime.ParseExact(
+    private static System.DateTime Local(string text) =>
+        System.DateTime.ParseExact(
             text, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     private static DateTimeOffset Utc(string text) =>
@@ -202,12 +202,12 @@ public class ZoneConversionTests
     {
         var z = Zone.Named(zone);
 
-        foreach (var end in new[] { DateTime.MinValue, DateTime.MaxValue })
+        foreach (var end in new[] { System.DateTime.MinValue, System.DateTime.MaxValue })
         {
             foreach (var instant in new[] { z.AtEarlier(end), z.AtLater(end) })
             {
                 Assert.InRange(
-                    instant.UtcTicks, DateTime.MinValue.Ticks, DateTime.MaxValue.Ticks);
+                    instant.UtcTicks, System.DateTime.MinValue.Ticks, System.DateTime.MaxValue.Ticks);
             }
 
             // `At` is the same walk with a different answer, so it must reach
@@ -227,11 +227,11 @@ public class ZoneConversionTests
     public void ALabelAtEitherEndOfTheRange_Saturates()
     {
         Assert.Equal(
-            DateTime.MinValue.Ticks,
-            Zone.FixedOffset(11, 0).AtEarlier(DateTime.MinValue).UtcTicks);
+            System.DateTime.MinValue.Ticks,
+            Zone.FixedOffset(11, 0).AtEarlier(System.DateTime.MinValue).UtcTicks);
         Assert.Equal(
-            DateTime.MaxValue.Ticks,
-            Zone.FixedOffset(-11, 0).AtLater(DateTime.MaxValue).UtcTicks);
+            System.DateTime.MaxValue.Ticks,
+            Zone.FixedOffset(-11, 0).AtLater(System.DateTime.MaxValue).UtcTicks);
     }
 
     /// <summary>The sub-second part of a label survives the conversion. A

@@ -214,19 +214,19 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
-    /// A user-defined parseable generic instantiated with the new scalar widths
-    /// must pass boundary-parser analysis (no TRULIC2052) — the analyzer's scalar
-    /// set has to recognize Int32/Int64 the same way the emitter does.
+    /// A user-defined parseable generic instantiated with each number must
+    /// pass boundary-parser analysis (no TRULIC2052) — the analyzer's scalar
+    /// set has to recognize the numbers the same way the emitter does.
     /// </summary>
     [Fact]
-    public void GenericInstantiation_WithInt32AndInt64_PassesBoundaryAnalysis()
+    public void GenericInstantiation_WithEachNumber_PassesBoundaryAnalysis()
     {
         AssertEmittedCodeCompiles("""
-            module Test.GenWidths
+            module Test.GenNumbers
             shape Box<T> { Value: T }
             shape Holder {
-              Narrow: Box<Int32>
-              Wide: Box<Int64>
+              Whole: Box<Integer>
+              Real: Box<Decimal>
             }
             """);
     }
@@ -330,46 +330,23 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
-    /// #359: a `rounded ... to 0` whole-number result used in an Int32-returning
-    /// function casts to `int`, so the generated method compiles and verifies
-    /// rather than emitting a `long` into an `int` method.
+    /// #359: a `rounded ... to 0` whole-number result used in an
+    /// Integer-returning function casts to `long`, so the generated method
+    /// compiles and verifies rather than returning a `decimal`.
     /// </summary>
     [Fact]
-    public void RoundedToZero_InInt32Function_CompilesAndVerifies()
+    public void RoundedToZero_InAnIntegerFunction_CompilesAndVerifies()
     {
         AssertEmittedCodeCompiles("""
-            module Test.RoundInt32
+            module Test.RoundInteger
             error MathError { DivideByZero }
-            pure Pages(items: Int32, perPage: Int32): Int32
+            pure Pages(items: Integer, perPage: Integer): Integer
               rejects MathError check perPage != 0 rejects MathError.DivideByZero
               verify "page count" {
                 (105, 10) == 11
                 (105, 0) rejects MathError.DivideByZero
               }
             { return items / perPage rounded Ceiling to 0; }
-            """);
-    }
-
-    /// <summary>
-    /// The explicit-width integer types compile to their C# counterparts
-    /// (`Int32`→`int`, `Int64`→`long`) and `Integer` is the 64-bit default, so a
-    /// module mixing all three — including width-preserving arithmetic — builds.
-    /// </summary>
-    [Fact]
-    public void IntegerWidths_Int32AndInt64_Compile()
-    {
-        AssertEmittedCodeCompiles("""
-            module Test.Widths
-            shape Counts { Small: Int32, Big: Int64, Default: Integer }
-            pure SumSmall(a: Int32, b: Int32): Int32
-              verify "adds" { (2, 3) == 5 }
-            { return a + b; }
-            pure SumBig(a: Int64, b: Int64): Int64
-              verify "adds" { (2, 3) == 5 }
-            { return a + b; }
-            pure SumDefault(a: Integer, b: Integer): Integer
-              verify "adds" { (2, 3) == 5 }
-            { return a + b; }
             """);
     }
 
@@ -1184,7 +1161,7 @@ public class CodeGenCompilationTests
     {
         AssertEmittedCodeCompiles("""
             module Test.Lambda
-            pure Zeros(items: List<Int32>): List<Int32>
+            pure Zeros(items: List<Integer>): List<Integer>
               verify "zeroes each item" {
                 ([1, 2]) == [0, 0]
               }
@@ -2239,14 +2216,14 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void RoundedToZero_InInt32Contexts_Compiles()
+    public void RoundedToZero_InIntegerContexts_Compiles()
     {
         // #359: the whole-number cast targets the typed result context — the
-        // Int32 return width and the Int32 let annotation.
+        // Integer return and the Integer let annotation.
         AssertEmittedCodeCompiles("""
             module Test.Rounding
 
-            pure Pages(x: Int32): Int32
+            pure Pages(x: Integer): Integer
               verify "rounds up" {
                 (5) == 3
               }
@@ -2254,12 +2231,12 @@ public class CodeGenCompilationTests
               return x / 2 rounded Ceiling to 0;
             }
 
-            pure Blocks(x: Int32): Integer
+            pure Blocks(x: Integer): Integer
               verify "rounds up to blocks" {
                 (5) == 2
               }
             {
-              let pages: Int32 = x / 4 rounded Ceiling to 0;
+              let pages: Integer = x / 4 rounded Ceiling to 0;
               return pages + 0;
             }
             """);

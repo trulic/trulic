@@ -49,19 +49,13 @@ public sealed class OptionTypingGridTests
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 
-    /// <summary>The whole-number narrowings: the payload converts, and a
-    /// value out of the slot's range fails at run time.</summary>
-    private static readonly HashSet<string> CheckedNarrowings =
-        new(StringComparer.Ordinal) { "Int64|Int32", "Integer|Int32" };
-
-    /// <summary>The narrowings from <c>Decimal</c>, which would drop a
+    /// <summary>The one narrowing, from <c>Decimal</c>, which would drop a
     /// fraction: <c>TRULIC2115</c>.</summary>
     private static readonly HashSet<string> RefusedNarrowings =
-        new(StringComparer.Ordinal) { "Decimal|Int32", "Decimal|Int64", "Decimal|Integer" };
+        new(StringComparer.Ordinal) { "Decimal|Integer" };
 
-    /// <summary>A value that fits the payload type and not the slot type, or
-    /// the largest value of an <c>Int32</c> payload when the pair widens.</summary>
-    private static string Big(string value) => value == "Int32" ? "2000000000" : "3000000000";
+    /// <summary>A value past the 32-bit range, which both numbers hold.</summary>
+    private const string Big = "3000000000";
 
     /// <summary>
     /// The positions of the slot. <c>h</c> is an <c>H</c>, whose field
@@ -208,14 +202,14 @@ public sealed class OptionTypingGridTests
         string value, string slot, string position, string spelling)
     {
         var pair = $"{value}|{slot}";
-        var big = Big(value);
+        const string big = Big;
         var (body, input) = Positions[position];
         var s = $"Option<{slot}>";
         var read = spelling == "value" ? "h.O" : "Some(h.X)";
         Func<string, string> wrap = position == "list" ? e => $"[{e}]" : e => e;
         var rows = $$"""
               verify "small" { ({{input("Small", spelling)}}) == {{wrap("Some(7)")}} }
-              verify "big" { ({{input("Big", spelling)}}) == {{wrap(CheckedNarrowings.Contains(pair) ? "None" : $"Some({big})")}} }
+              verify "big" { ({{input("Big", spelling)}}) == {{wrap($"Some({big})")}} }
               verify "empty" { ({{input("Empty", spelling)}}) == {{wrap(spelling == "value" ? "None" : "Some(0)")}} }
               verify "wrong" { ({{input("Small", spelling)}}) == {{wrap("Some(8)")}} }
             """;
@@ -248,27 +242,15 @@ public sealed class OptionTypingGridTests
         if (RefusedNarrowings.Contains(pair))
         {
             // A verify row is a slot of its own, so each of the four rows is
-            // refused, and so is each of the three examples. The "big" row
-            // compares `Some(3000000000)` with an `Option<Int32>` subject, a
-            // payload the element cannot hold, which the comparison owner
-            // refuses beside the slot's refusal (TRULIC2143, #1160); inside a
-            // list literal the payload is no comparison operand.
+            // refused, and so is each of the three examples.
             var slots = position switch { "verify-row" => 4, "example" => 3, _ => 1 };
-            string[] outsideRange = slot == "Int32" && position != "list"
-                ? [DiagnosticCodes.OptionPayloadOutsideElementRange]
-                : [];
             Assert.Equal(
-                [.. Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots), .. outsideRange],
+                Enumerable.Repeat(DiagnosticCodes.ScalarSlotTypeMismatch, slots),
                 AnalysisErrors([module]).Select(d => d.Code));
             return;
         }
 
-        var bigResult = !CheckedNarrowings.Contains(pair)
-            ? "big: Pass"
-            : position == "example"
-                ? "big: Unverified The type initializer for 'Probe.OptionSlot.GBig' threw an exception."
-                : "big: Unverified Arithmetic operation resulted in an overflow.";
-        Assert.Equal(["small: Pass", bigResult, "empty: Pass", "wrong: Fail"], RunRows([module]));
+        Assert.Equal(["small: Pass", "big: Pass", "empty: Pass", "wrong: Fail"], RunRows([module]));
     }
 
     /// <summary>The message of the refusal names the two <c>Option</c> types
@@ -279,7 +261,7 @@ public sealed class OptionTypingGridTests
         var module = """
             module Probe.OptionSlot
 
-            pure F(d: Option<Decimal>): Option<Int32>
+            pure F(d: Option<Decimal>): Option<Integer>
             {
               return d;
             }
@@ -287,10 +269,9 @@ public sealed class OptionTypingGridTests
         var diagnostic = Assert.Single(AnalysisErrors([module]));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
         Assert.Equal(
-            "A value of type `Option<Decimal>` cannot fill the `Option<Int32>` slot required here: "
-            + "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a "
-            + "whole-number payload narrows with a check. Declare the payload as an `Int32`, or "
-            + "widen the slot.",
+            "A value of type `Option<Decimal>` cannot fill the `Option<Integer>` slot required here: "
+            + "a `Decimal` payload would lose its fraction in an `Integer` payload. "
+            + "Declare the payload as an `Integer`, or widen the slot.",
             diagnostic.Message);
     }
 
@@ -305,12 +286,10 @@ public sealed class OptionTypingGridTests
         new(StringComparer.Ordinal)
         {
             ["Date"] = ("\"2026-01-01\"", "\"2026-01-02\""),
-            ["DateTime"] = ("\"2026-01-01T09:30\"", "\"2026-01-01T10:30\""),
+            ["LocalDateTime"] = ("\"2026-01-01T09:30\"", "\"2026-01-01T10:30\""),
             ["Decimal"] = ("1.5", "2.5"),
             ["Duration"] = ("\"PT1H\"", "\"PT2H\""),
             ["Instant"] = ("\"2026-01-01T00:00:00Z\"", "\"2026-01-02T00:00:00Z\""),
-            ["Int32"] = ("4", "5"),
-            ["Int64"] = ("4", "5"),
             ["Integer"] = ("4", "5"),
             ["String"] = ("\"a\"", "\"b\""),
             ["Time"] = ("\"09:30\"", "\"10:30\""),
@@ -442,7 +421,7 @@ public sealed class OptionTypingGridTests
         data.Add("Option<P>", "Option<P>", "typed-typed");
         data.Add("Option<Status>", "Option<Status>", "typed-typed");
         data.Add("Option<List<Integer>>", "Option<List<Integer>>", "typed-typed");
-        data.Add("Option<Integer>", "Option<Int32>", "typed-typed");
+        data.Add("Option<Integer>", "Option<Decimal>", "typed-typed");
         data.Add("Option<Integer>", "Integer", "typed-typed");
         data.Add("Integer", "Option<Integer>", "typed-typed");
         return data;
@@ -586,9 +565,9 @@ public sealed class OptionTypingGridTests
     [InlineData("Option<Bytes>", "Option<Bytes>",
         "`<` orders two `Option` values only when they hold one payload type that orders. "
         + "`Option<Bytes>` and `Option<Bytes>` do not: `Bytes` has no order.")]
-    [InlineData("Option<Integer>", "Option<Int32>",
+    [InlineData("Option<Integer>", "Option<Decimal>",
         "`<` orders two `Option` values only when they hold one payload type that orders. "
-        + "`Option<Integer>` and `Option<Int32>` do not: the payload types differ.")]
+        + "`Option<Integer>` and `Option<Decimal>` do not: the payload types differ.")]
     public void TheOptionOrderingRefusal_NamesWhy(string left, string right, string message)
     {
         var module = $$"""
@@ -855,9 +834,9 @@ public sealed class OptionTypingGridTests
     /// judged at the inner payload, as the emitter writes it.
     /// </summary>
     [Theory]
-    [InlineData("Option<Int32>", "Some(1.5)", "Some(1.5)", "Option<Int32>", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
-    [InlineData("Option<Option<Int32>>", "Some(Some(1.5))", "Some(1.5)", "Option<Int32>", "a `Decimal` payload would lose its fraction in an `Int32` payload, and only a whole-number payload narrows with a check. Declare the payload as an `Int32`, or widen the slot")]
-    [InlineData("Option<Int32>", "Some(\"x\")", "Some(\"x\")", "Option<Int32>", "a `String` is not an `Int32`, and this language defines no conversion between them")]
+    [InlineData("Option<Integer>", "Some(1.5)", "Some(1.5)", "Option<Integer>", "a `Decimal` payload would lose its fraction in an `Integer` payload. Declare the payload as an `Integer`, or widen the slot")]
+    [InlineData("Option<Option<Integer>>", "Some(Some(1.5))", "Some(1.5)", "Option<Integer>", "a `Decimal` payload would lose its fraction in an `Integer` payload. Declare the payload as an `Integer`, or widen the slot")]
+    [InlineData("Option<Integer>", "Some(\"x\")", "Some(\"x\")", "Option<Integer>", "a `String` is not an `Integer`, and this language defines no conversion between them")]
     public void AConstantPayloadThatDoesNotSpellItsSlot_IsRefused(
         string slot, string value, string judged, string judgedSlot, string remedy)
     {
@@ -877,9 +856,9 @@ public sealed class OptionTypingGridTests
     /// <summary>A <c>Some</c> of a constant that spells its payload slot still
     /// target-types.</summary>
     [Theory]
-    [InlineData("Option<Int32>", "Some(-4)", "Some(-4)")]
+    [InlineData("Option<Integer>", "Some(-4)", "Some(-4)")]
     [InlineData("Option<Decimal>", "Some(4)", "Some(4.0)")]
-    [InlineData("Option<Option<Int32>>", "Some(Some(4))", "Some(Some(4))")]
+    [InlineData("Option<Option<Integer>>", "Some(Some(4))", "Some(Some(4))")]
     [InlineData("Option<Date>", "Some(\"2026-01-01\")", "Some(\"2026-01-01\")")]
     public void AConstantPayloadThatSpellsItsSlot_TargetTypes(string slot, string value, string expected)
     {
@@ -903,22 +882,22 @@ public sealed class OptionTypingGridTests
     [Fact]
     public void TheWrittenTables_CoverTheDerivedAxes()
     {
-        Assert.Equal(["Decimal", "Int32", "Int64", "Integer"], Numerics);
+        Assert.Equal(["Decimal", "Integer"], Numerics);
 
         var narrowings = (from value in Numerics
                           from slot in Numerics
                           where !ScalarSlotFit.Accepts(value, slot)
                           select $"{value}|{slot}").Order(StringComparer.Ordinal).ToList();
         Assert.Equal(
-            CheckedNarrowings.Concat(RefusedNarrowings).Order(StringComparer.Ordinal).ToList(),
+            RefusedNarrowings.Order(StringComparer.Ordinal).ToList(),
             narrowings);
 
         Assert.Equal(
             CommonEmitter.HostMappedScalarNames.Order(StringComparer.Ordinal).ToList(),
             OrderedPayloads.Keys.Concat(UnorderedPayloads).Order(StringComparer.Ordinal).ToList());
 
-        Assert.Equal(16 * 10 * 2, PayloadCells().Count);
-        Assert.Equal(10 * 5, OrderingCells().Count);
+        Assert.Equal(4 * 10 * 2, PayloadCells().Count);
+        Assert.Equal(8 * 5, OrderingCells().Count);
         Assert.Equal(6 * 3 + 7, RefusedOrderings().Count);
         Assert.Equal(5 * 3 * 2, PatternCells().Count);
     }

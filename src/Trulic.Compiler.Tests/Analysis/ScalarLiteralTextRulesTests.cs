@@ -14,18 +14,18 @@ public class ScalarLiteralTextRulesTests
     {
         var location = new SourceLocation(2, 30);
         var diagnostic = ScalarLiteralTextRules.Check(
-            "DateTime", text, "the declared type of field 'When'", location);
+            "LocalDateTime", text, "the declared type of field 'When'", location);
 
         Assert.NotNull(diagnostic);
         Assert.Equal(DiagnosticCodes.ZonedDateTimeLiteral, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(location, diagnostic.Location);
         Assert.Equal(
-            $"Literal \"{text}\" cannot be a `DateTime` — the declared type of field 'When'. " +
-            "A `DateTime` is a `Date` and a `Time` with no zone: " +
-            "it carries a zone, and a `DateTime` holds none — write an `Instant` if this is " +
+            $"Literal \"{text}\" cannot be a `LocalDateTime` — the declared type of field 'When'. " +
+            "A `LocalDateTime` is a `Date` and a `Time` with no zone: " +
+            "it carries a zone, and a `LocalDateTime` holds none — write an `Instant` if this is " +
             "a point in time, or remove the 'Z' or the offset if it is a zoneless label " +
-            "(a `DateTime` field then accepts a host value with no offset, which an `Instant` refuses).",
+            "(a `LocalDateTime` field then accepts a host value with no offset, which an `Instant` refuses).",
             diagnostic.Message);
     }
 
@@ -33,13 +33,13 @@ public class ScalarLiteralTextRulesTests
     public void MalformedDateTime_KeepsTheZonelessFormatRemedy()
     {
         var diagnostic = ScalarLiteralTextRules.Check(
-            "DateTime", "not a date", "the declared type of field 'When'", new SourceLocation(2, 30));
+            "LocalDateTime", "not a date", "the declared type of field 'When'", new SourceLocation(2, 30));
 
         Assert.NotNull(diagnostic);
         Assert.Equal(DiagnosticCodes.ZonedDateTimeLiteral, diagnostic.Code);
         Assert.Equal(
-            "Literal \"not a date\" cannot be a `DateTime` — the declared type of field 'When'. " +
-            "A `DateTime` is a `Date` and a `Time` with no zone: " +
+            "Literal \"not a date\" cannot be a `LocalDateTime` — the declared type of field 'When'. " +
+            "A `LocalDateTime` is a `Date` and a `Time` with no zone: " +
             "it is outside the accepted ISO 8601 zoneless formats — write a date and a time " +
             "with no zone, as in '2026-01-01T09:30:00'.",
             diagnostic.Message);
@@ -49,6 +49,6 @@ public class ScalarLiteralTextRulesTests
     public void ZonelessDateTime_NeedsNoRemedy()
     {
         Assert.Null(ScalarLiteralTextRules.Check(
-            "DateTime", "2026-01-01T09:30:00", "the declared type of field 'When'", new SourceLocation(2, 30)));
+            "LocalDateTime", "2026-01-01T09:30:00", "the declared type of field 'When'", new SourceLocation(2, 30)));
     }
 }

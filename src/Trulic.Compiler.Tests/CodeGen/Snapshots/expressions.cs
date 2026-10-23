@@ -11,7 +11,7 @@ namespace Test.ExprSnapshot;
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class ExprSnapshotFunctions
 {
-    public static int Calc(int a, int b, int c)
+    public static long Calc(long a, long b, long c)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
@@ -19,7 +19,7 @@ public static class ExprSnapshotFunctions
         return checked(a + checked(b * c));
     }
 
-    public static bool Between(int x, int lo, int hi)
+    public static bool Between(long x, long lo, long hi)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "x", x);
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "lo", lo);
@@ -27,20 +27,20 @@ public static class ExprSnapshotFunctions
         return ((x >= lo) && (x <= hi));
     }
 
-    public static int Negate(int a)
+    public static long Negate(long a)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         return checked(-(a));
     }
 
-    public static int Max(int a, int b)
+    public static long Max(long a, long b)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
         return ((a > b) ? global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, a) : global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, b));
     }
 
-    public static global::Trulic.Runtime.TrulicList<int> Incr(this global::Trulic.Runtime.TrulicList<int> items)
+    public static global::Trulic.Runtime.TrulicList<long> Incr(this global::Trulic.Runtime.TrulicList<long> items)
     {
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);
         return global::Trulic.Runtime.TrulicList.From(global::Trulic.Runtime.TrulicSequence.Elements(items).Select(x => checked(x + 1)));

@@ -161,7 +161,7 @@ public sealed class BytesValueSemanticsE2ETests
               return d.length;
             }
 
-            pure Holds(d: Bytes, b: Byte): Boolean
+            pure Holds(d: Bytes, b: Integer): Boolean
               verify "answers by content" {
                 (Bytes.FromHex("00ff7f"), 255) == true
               }
@@ -169,7 +169,7 @@ public sealed class BytesValueSemanticsE2ETests
               return d.contains(b);
             }
 
-            pure At(d: Bytes, i: Integer): Option<Byte>
+            pure At(d: Bytes, i: Integer): Option<Integer>
               verify "reads the byte at an index" {
                 (Bytes.FromHex("00ff7f"), 1) == Some(255)
               }
@@ -185,8 +185,8 @@ public sealed class BytesValueSemanticsE2ETests
         Assert.Equal(TrulicBytes.FromHex("7fff00"), Call(functions, "Flip", value));
         Assert.Equal(TrulicBytes.FromHex("7fff00"), Call(functions, "FlipParenless", value));
         Assert.Equal(3L, Call(functions, "Size", value));
-        Assert.Equal(true, Call(functions, "Holds", value, (byte)0xFF));
-        Assert.Equal(Option.Some<byte>(0xFF), Call(functions, "At", value, 1L));
+        Assert.Equal(true, Call(functions, "Holds", value, 0xFFL));
+        Assert.Equal(Option.Some<long>(0xFF), Call(functions, "At", value, 1L));
     }
 
     /// <summary>An alias over <c>Bytes</c> that bounds its length: the check

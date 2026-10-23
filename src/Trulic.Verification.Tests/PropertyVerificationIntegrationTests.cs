@@ -556,7 +556,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedDefectReachable);
         Assert.Equal(
             "Forall claim 'never negative' on `Repro.Defect.Spike` is sampled, not proven: Z3 refused to prove it: "
-            + "arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the Int64 range over the "
+            + "arithmetic overflow is reachable — a `+`/`-`/`*` intermediate can exceed the Integer range over the "
             + "quantified domain; bound the input with a `where` clause on the claim or a `check` precondition so "
             + $"`Verified` can promise defect-freedom (ADR-0009); it held on {sampled.SampledCases} sampled case(s)",
             diag.Message);

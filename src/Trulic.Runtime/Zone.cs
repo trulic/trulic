@@ -160,23 +160,23 @@ public sealed class Zone : IEquatable<Zone>
     /// <para>
     /// The two ends of the timeline are why the arithmetic saturates rather
     /// than adding. A host <c>DateTimeOffset</c> reaches
-    /// <c>DateTime.MaxValue</c>, which brownfield code writes as a "no expiry"
+    /// <c>System.DateTime.MaxValue</c>, which brownfield code writes as a "no expiry"
     /// sentinel, and the label east of it does not exist — so an offset added
     /// there would throw through a rule that passed every gate. The label at
     /// the end of the representable range is the honest answer, and it keeps
     /// the totality three surfaces state.
     /// </para>
     /// </summary>
-    public DateTime Project(DateTimeOffset instant)
+    public System.DateTime Project(DateTimeOffset instant)
     {
         // The offset is bounded by ±14 hours for a fixed zone and by the
         // release for a named one, so the multiplication cannot overflow; only
         // the sum can leave the representable range.
         var shifted = instant.UtcDateTime.Ticks
             + (OffsetSecondsAt(instant) * TimeSpan.TicksPerSecond);
-        if (shifted < DateTime.MinValue.Ticks) shifted = DateTime.MinValue.Ticks;
-        else if (shifted > DateTime.MaxValue.Ticks) shifted = DateTime.MaxValue.Ticks;
-        return new DateTime(shifted, DateTimeKind.Unspecified);
+        if (shifted < System.DateTime.MinValue.Ticks) shifted = System.DateTime.MinValue.Ticks;
+        else if (shifted > System.DateTime.MaxValue.Ticks) shifted = System.DateTime.MaxValue.Ticks;
+        return new System.DateTime(shifted, DateTimeKind.Unspecified);
     }
 
     /// <summary>
@@ -194,7 +194,7 @@ public sealed class Zone : IEquatable<Zone>
     /// policies, and both are total.
     /// </para>
     /// </summary>
-    public Result<DateTimeOffset, DaylightSavingFault> At(DateTime local)
+    public Result<DateTimeOffset, DaylightSavingFault> At(System.DateTime local)
     {
         var candidates = CandidatesFor(local, out var validCount);
         if (validCount == 1)
@@ -215,14 +215,14 @@ public sealed class Zone : IEquatable<Zone>
     /// which is one policy rather than two.
     /// </para>
     /// </summary>
-    public DateTimeOffset AtEarlier(DateTime local) => CandidatesFor(local, out _).Earliest;
+    public DateTimeOffset AtEarlier(System.DateTime local) => CandidatesFor(local, out _).Earliest;
 
     /// <summary>
     /// The LATER instant <paramref name="local"/> could name here. Total, and
     /// the mirror of <see cref="AtEarlier"/>: in an overlap the second of the
     /// two, and in a gap the label shifted FORWARD past the jump.
     /// </summary>
-    public DateTimeOffset AtLater(DateTime local) => CandidatesFor(local, out _).Latest;
+    public DateTimeOffset AtLater(System.DateTime local) => CandidatesFor(local, out _).Latest;
 
     /// <summary>
     /// The instants <paramref name="local"/> could name, narrowed to the ones
@@ -243,7 +243,7 @@ public sealed class Zone : IEquatable<Zone>
     /// </para>
     /// </summary>
     private (DateTimeOffset Earliest, DateTimeOffset Latest) CandidatesFor(
-        DateTime local, out int validCount)
+        System.DateTime local, out int validCount)
     {
         var localTicks = local.Ticks - CivilEpoch.Utc.Ticks;
         var localSeconds = FloorSeconds(localTicks);
@@ -292,12 +292,12 @@ public sealed class Zone : IEquatable<Zone>
     private static DateTimeOffset Instant(long utcSeconds, long subSecondTicks)
     {
         var ticks = utcSeconds > (long.MaxValue - CivilEpoch.Utc.Ticks) / TimeSpan.TicksPerSecond
-            ? DateTime.MaxValue.Ticks
+            ? System.DateTime.MaxValue.Ticks
             : utcSeconds < long.MinValue / TimeSpan.TicksPerSecond
-                ? DateTime.MinValue.Ticks
+                ? System.DateTime.MinValue.Ticks
                 : (utcSeconds * TimeSpan.TicksPerSecond) + CivilEpoch.Utc.Ticks + subSecondTicks;
-        if (ticks < DateTime.MinValue.Ticks) ticks = DateTime.MinValue.Ticks;
-        else if (ticks > DateTime.MaxValue.Ticks) ticks = DateTime.MaxValue.Ticks;
+        if (ticks < System.DateTime.MinValue.Ticks) ticks = System.DateTime.MinValue.Ticks;
+        else if (ticks > System.DateTime.MaxValue.Ticks) ticks = System.DateTime.MaxValue.Ticks;
         return new DateTimeOffset(ticks, TimeSpan.Zero);
     }
 

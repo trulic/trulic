@@ -32,9 +32,9 @@ public class MutationCatalogReachTests
     private static readonly IReadOnlyDictionary<string, int> ExpectedSteps =
         new Dictionary<string, int>(StringComparer.Ordinal)
         {
-            [PolicyModule + ".SortFamily"] = 11,
+            [PolicyModule + ".SortFamily"] = 9, // #1246: two width arms left with the widths
             [PolicyModule + ".EqualityEncodingFor"] = 5,
-            [PolicyModule + ".UndeclaredEquality"] = 11,
+            [PolicyModule + ".UndeclaredEquality"] = 10, // #1246: one width arm left with the widths
             [PolicyModule + ".PrimitiveEquality"] = 5,
             [PolicyModule + ".RefusalOwnershipOf"] = 13,
         };

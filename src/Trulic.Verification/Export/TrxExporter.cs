@@ -54,7 +54,7 @@ public static class TrxExporter
         ArgumentNullException.ThrowIfNull(results);
 
         var runId = Guid.NewGuid();
-        var now = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        var now = System.DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
 
         var testDefinitions = new XElement(Ns + "TestDefinitions",
             results.Select((r, i) => new XElement(Ns + "UnitTest",

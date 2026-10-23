@@ -39,7 +39,7 @@ public class ExactIntegerDivisionTests : IDisposable
     /// nothing about division.
     /// </summary>
     private static readonly string[] NumericTypes =
-        ["Integer", "Int32", "Int64", "Decimal"];
+        ["Integer", "Decimal"];
 
     private static readonly string[] Modes =
         Enum.GetNames<TrulicRounding>();
@@ -63,7 +63,7 @@ public class ExactIntegerDivisionTests : IDisposable
     public void EveryCell_DischargesTheFloorOfAWholeDivision_OrRefusesForItsOwnReason(
         string type, string mode)
     {
-        var whole = type is "Integer" or "Int32" or "Int64";
+        var whole = type is "Integer";
         var result = Proof(type, mode);
 
         if (whole && mode == "Floor")

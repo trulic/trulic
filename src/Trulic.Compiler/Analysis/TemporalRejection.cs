@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Analysis;
 /// How a diagnostic NAMES a rejecting member of a time value, derived from
 /// <see cref="TemporalMembers"/> rather than written at each site.
 /// <para>
-/// The wording was #797's — "converts a `DateTime` upward" — and #798 put a
+/// The wording was #797's — "converts a `LocalDateTime` upward" — and #798 put a
 /// second member behind it. A calendar shift converts nothing and goes nowhere
 /// upward, so the sentence was false of the member an author was reading it
 /// about, and it printed the argument's type in lower case, a spelling the

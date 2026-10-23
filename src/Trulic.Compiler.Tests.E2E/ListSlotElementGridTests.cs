@@ -255,11 +255,11 @@ public sealed class ListSlotElementGridTests
     [Fact]
     public void TheGrid_CrossesEveryAxis()
     {
-        Assert.Equal(["Decimal", "Int32", "Int64", "Integer"], Numerics);
+        Assert.Equal(["Decimal", "Integer"], Numerics);
         Assert.Equal(5, Spellings.Count);
         Assert.Equal(14, Positions.Count);
         Assert.Equal(2 * (Numerics.Length + 4), Elements.Count);
-        Assert.Equal(5 * 14 * 16 * 2, Cells().Count);
+        Assert.Equal(5 * 14 * 12 * 2, Cells().Count);
     }
 
     internal static void ACell_PassesAndItsCounterpartFails(string spelling, string position, string element, string slot)
@@ -658,7 +658,7 @@ public sealed class ListSlotElementGridTests
             }
             """)]);
         Assert.Equal(
-            ["TRULIC2116: `Integer == Decimal` is not an equality this language defines. An `Integer` and a `Decimal` are different declared types, and this language compares only identical ones. The numeric widenings apply where a value fills a slot, not at an equality. Bring both sides to one type first — a `let` takes an annotation — then compare."],
+            ["TRULIC2116: `Integer == Decimal` is not an equality this language defines. An `Integer` and a `Decimal` are different declared types, and this language compares only identical ones. The numeric widening applies where a value fills a slot, not at an equality. Bring both sides to one type first — a `let` takes an annotation — then compare."],
             analysis.Diagnostics
                 .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
                 .Select(d => $"{d.Code}: {d.Message}")

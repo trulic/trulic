@@ -644,7 +644,7 @@ public class ProjectionRejectionTests
             module Test.P
 
             union Ev {
-              A(At: DateTime)
+              A(At: LocalDateTime)
               B(N: Integer)
             }
 
@@ -659,7 +659,7 @@ public class ProjectionRejectionTests
               when B(evt) { return state with { T: state.T + evt.N * 7 }; }
 
               verify "one row claims both" {
-                [ Ev.A { At: DateTime("2026-03-29T02:30") }, Ev.B { N: 2 } ] rejects DaylightSavingFault.SkippedByDaylightSaving
+                [ Ev.A { At: LocalDateTime("2026-03-29T02:30") }, Ev.B { N: 2 } ] rejects DaylightSavingFault.SkippedByDaylightSaving
               }
             }
             """);

@@ -123,15 +123,15 @@ public class ManifestImportClosureE2ETests
         // `Mic.Aaa` is never imported by `Mic.G3App`, but it declares a
         // same-named `Take` and sorts first in canonical module order — a
         // project-wide first-wins map hands the row `Take([1, 2])` the WRONG
-        // parameter type and emits `TrulicList.Of<decimal>` against the
-        // `List<Int32>` the call actually resolves to. Two same-named
+        // parameter type and emits `TrulicList.Of<long>` against the
+        // `List<Decimal>` the call actually resolves to. Two same-named
         // functions in modules that are never co-imported never collide, so
         // TRULIC2003 cannot save this.
         var other = TrulicParser.Parse("""
             module Mic.Aaa
 
-            pure Take(xs: List<Decimal>): Integer
-              verify "decimal take" {
+            pure Take(xs: List<Integer>): Integer
+              verify "integer take" {
                 ([1]) == 1
               }
             {
@@ -141,8 +141,8 @@ public class ManifestImportClosureE2ETests
         var lib = TrulicParser.Parse("""
             module Mic.G3Lib
 
-            pure Take(xs: List<Int32>): Integer
-              verify "int32 take" {
+            pure Take(xs: List<Decimal>): Integer
+              verify "decimal take" {
                 ([1]) == 1
               }
             {

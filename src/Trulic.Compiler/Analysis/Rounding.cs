@@ -13,7 +13,7 @@ public static class Rounding
 {
     /// <summary>The base types whose values are whole numbers.</summary>
     public static bool IsWholeNumberBase(string? baseType) =>
-        baseType is "Integer" or "Int32" or "Int64" or "Byte";
+        baseType is "Integer";
 
     /// <summary>The <c>by</c> increment's value, or null for the <c>to</c> form.</summary>
     public static decimal? IncrementOf(RoundedExpr rounded) =>

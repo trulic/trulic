@@ -6,7 +6,7 @@ rationale {
   become language operations because the emitter maps the built-in type name.
 
   This probe crosses a property that emits successfully on String, ambient
-  time on DateTime, and a call that emits successfully on Uuid. TRULIC2123
+  time on LocalDateTime, and a call that emits successfully on Uuid. TRULIC2123
   must stop all three before host compilation.
 }
 
@@ -16,10 +16,10 @@ pure EmptyText(): String
   return String.Empty;
 }
 
-pure CurrentLabel(): DateTime
-  verify "ambient time" { () == DateTime("2026-01-01T00:00:00") }
+pure CurrentLabel(): LocalDateTime
+  verify "ambient time" { () == LocalDateTime("2026-01-01T00:00:00") }
 {
-  return DateTime.Now;
+  return LocalDateTime.Now;
 }
 
 pure FreshId(): Uuid

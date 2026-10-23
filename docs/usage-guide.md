@@ -33,6 +33,7 @@ This guide walks through Trulic's features in the order you will typically use t
   - [17.3 Time proofs: a window can now be proved](#173-time-proofs-a-window-can-now-be-proved)
   - [17.4 Going up: a label plus a zone is not always an instant](#174-going-up-a-label-plus-a-zone-is-not-always-an-instant)
   - [17.5 Month arithmetic: the host stops choosing for you](#175-month-arithmetic-the-host-stops-choosing-for-you)
+  - [17.6 One whole number, one spelling per built-in](#176-one-whole-number-one-spelling-per-built-in)
 
 ---
 
@@ -852,7 +853,7 @@ A predicate that conflates "is it time?" with "do the side-effects" would be unt
 thing wherever it is added, and a `forall` claim over it is proven. "One month" is not
 that. It means something only against a calendar, and what it means depends on
 the day it is added to — so it is a `CalendarDuration`, it shifts a `Date` or a
-`DateTime` through `a.plus(span)` or `a.plusClamping(span)` rather than through
+`LocalDateTime` through `a.plus(span)` or `a.plusClamping(span)` rather than through
 `+`, and Z3 refuses a `forall` claim over any of those, so it is at best
 sampled. Keep the `verify` rows:
 they execute.
@@ -879,7 +880,7 @@ Each top-level type gets two accumulating parsers alongside its fail-fast `Valid
 - `Parse(input) → ParseResult<T>` — all errors at once.
 - `ParseDraft(input) → ParseResult<T>` — draft mode: present-field validation only.
 
-The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric coercion is forgiving but lossless: a `Decimal` field accepts any boxed integer or floating value in range; an `Integer` field accepts any value that is integral and within `Int32` range (e.g. `5` or `5.0`), and rejects a non-integral value (`5.5`) as `InvalidFormat` rather than truncating.
+The `input` is framework-agnostic untyped data — an `IReadOnlyDictionary<string, object?>` for a shape, `object?` for a scalar alias, `IReadOnlyList<object?>` for a list. JSON deserializers, form collections, and CSV rows all map onto it. Values may be boxed CLR primitives (as Newtonsoft, form, and CSV layers produce) or `System.Text.Json.JsonElement` (as `System.Text.Json` produces when deserializing to `object`) — the generated parser unwraps `JsonElement` scalars, objects, and arrays automatically. Numeric coercion is forgiving but lossless: a `Decimal` field accepts any boxed integer or floating value in range; an `Integer` field accepts any value that is integral and within the 64-bit range (e.g. `5` or `5.0`), and rejects a non-integral value (`5.5`) as `InvalidFormat` rather than truncating.
 
 #### The contract
 
@@ -1100,12 +1101,13 @@ names the release that carries it and the ADR that decided it.
 
 ADR-0029 replaced the time type set. `DateTime` named one exact point in time,
 and the name said it carried a date. Now `Instant` names the point, and
-`DateTime` names a `Date` and a `Time` with no zone.
+`LocalDateTime` names a `Date` and a `Time` with no zone. (That release spelled
+the zoneless type `DateTime` too; #1246 renamed it, §17.6.)
 
 | Before | After | Why |
 | :--- | :--- | :--- |
 | `At: DateTime` (a point in time) | `At: Instant` | The type kept its meaning and its `System.DateTimeOffset` host mapping. Only the name moved. |
-| *no such type* | `Label: DateTime` | A `Date` and a `Time` with no zone. It maps to `System.DateTime` with `Kind.Unspecified`. |
+| *no such type* | `Label: LocalDateTime` | A `Date` and a `Time` with no zone. It maps to `System.DateTime` with `Kind.Unspecified`. |
 | `When: ZonedDate` | *withdrawn* | No program could name it. `SymbolTable` never held it. |
 | `at + span` over `DateTime` | `at + span` over `Instant` | The arithmetic table moved with the name. `TRULIC2107` names `Instant` now. |
 | `pure Gap(): Duration { return "00:15:00"; }` | unchanged, and `d >= "00:15:00"` also works | A string literal now reads as the other operand's type in a comparison. |
@@ -1113,16 +1115,17 @@ and the name said it carried a date. Now `Instant` names the point, and
 
 **The compiler cannot find your leftovers. Read this first.**
 
-`DateTime` is still a built-in name. A field you leave unrenamed keeps
-compiling, and it now means a zoneless label with a different host type. So the
-rename is a MECHANICAL edit you do first, and the compiler checks what is left
-afterwards.
+In the ADR-0029 release `DateTime` stayed a built-in name, so a field left
+unrenamed kept compiling and meant a zoneless label with a different host type.
+Since #1246 it is a foreign spelling, and every leftover is `TRULIC2159`, which
+names `LocalDateTime` and `Instant`. The rename is still a MECHANICAL edit you
+do first, because only you know which of the two each one meant.
 
 Four codes catch most leftovers. `TRULIC2107` catches arithmetic over the
 renamed pair — including `DateTime + Duration`, which is what a migrant reaches
-for first. `TRULIC2109` catches a zoned literal in a `DateTime` position.
+for first. `TRULIC2109` catches a zoned literal in a `LocalDateTime` position.
 `TRULIC2114` catches a `Date` or `Time` literal whose text names no value.
-`TRULIC2115` catches a `DateTime` value in an `Instant` slot, and that is the
+`TRULIC2115` catches a `LocalDateTime` value in an `Instant` slot, and that is the
 one worth reading twice: before it existed the pair COMPILED, through a host
 conversion that reads `TimeZoneInfo.Local`, so a stray `DateTime` field feeding
 an `Instant` slot invented a zone and moved the value with no diagnostic on
@@ -1151,13 +1154,13 @@ count.
 4. Look at each host seam that feeds an `Instant`. Nothing changed there. The
    value must still carry its own offset, and `MissingTimeZone` still names the
    refusal.
-5. Now put `DateTime` back where a value is a LABEL rather than a point. An
+5. Now write `LocalDateTime` where a value is a LABEL rather than a point. An
    opening time on a contract, or a local timestamp a report prints. Remove the
-   `DateTime.SpecifyKind` call at that seam, because the boundary accepts the
-   host `Kind.Unspecified` value there.
-6. A `DateTime` literal must state no zone. A zone in one is `TRULIC2109`.
-7. Count again, with the same command. Every `DateTime` it still finds is one
-   you put back in step 5. Any other one is a leftover, and no code reports it.
+   `System.DateTime.SpecifyKind` call at that seam, because the boundary accepts
+   the host `Kind.Unspecified` value there.
+6. A `LocalDateTime` literal must state no zone. A zone in one is `TRULIC2109`.
+7. Count again, with the same command. It finds none: every `DateTime` left is
+   a leftover, and `TRULIC2159` reports it.
 
 **What did not change.** `Date`, `Time` and `Duration` keep their names, their
 host types and their rules. Every ADR-0022 ingress rule follows `Instant`.
@@ -1186,10 +1189,10 @@ pure InDeletionWindow(at: Instant, zone: Zone): Boolean {
 }
 ```
 
-`at.in(zone)` is total, and it gives a `DateTime` — a `Date` and a `Time` with
+`at.in(zone)` is total, and it gives a `LocalDateTime` — a `Date` and a `Time` with
 no zone. Every component then hangs off that label, so the zone appears one
 time for each rule rather than one time for each component. Writing `.in` on a
-`Date`, a `Time` or a `DateTime` is `TRULIC2111`: those types carry no zone
+`Date`, a `Time` or a `LocalDateTime` is `TRULIC2111`: those types carry no zone
 already.
 
 **Do this, in order.**
@@ -1233,7 +1236,7 @@ build failed.
 | a `proof` over `at.in(zone)` reported an encoder error | it refuses, in Trulic words | A zone carries a table of transition dates. |
 
 **Bound the input, or Z3 refuses.** `Verified` promises no defect is
-reachable (ADR-0009). An `Instant` holds far less than an `Int64`, and the host
+reachable (ADR-0009). An `Instant` holds far less than an `Integer`, and the host
 throws `ArgumentOutOfRangeException` on a shift past the end of it. `checked`
 does not catch that one. So Z3 refuses a claim over an unbounded shift rather than
 proving it, the hint names the `Instant` range, and the claim is at best sampled.
@@ -1250,7 +1253,7 @@ verify "a capped window never leaves the timeline" forall (at, a, b, cap)
 }
 ```
 
-`Instant - Instant` needs no bound. A `Duration` spans the whole `Int64` tick
+`Instant - Instant` needs no bound. A `Duration` spans the whole 64-bit tick
 range, so the difference of two instants cannot leave it.
 
 **Do this, in order.**
@@ -1280,7 +1283,7 @@ machines.
 
 | Before | After | Why |
 | :--- | :--- | :--- |
-| a host implicit `DateTime` → `DateTimeOffset` | `local.at(zone)` | The zone is stated, and the machine never supplies it. |
+| a host implicit `System.DateTime` → `DateTimeOffset` | `local.at(zone)` | The zone is stated, and the machine never supplies it. |
 | a host `TimeZoneInfo.ConvertTimeToUtc`, which throws on a gap | `rejects DaylightSavingFault` | The failure is a value the caller handles, not an exception. |
 | a host conversion that silently picks standard time in an overlap | `AmbiguousByDaylightSaving` | Neither of the two instants is an answer the caller stated. |
 | a host `TimeZoneInfo.IsInvalidTime` / `IsAmbiguousTime` guard | the rejection kinds | The guard was optional. The kinds are the contract. |
@@ -1288,14 +1291,14 @@ machines.
 **Declaring the channel means demonstrating it.**
 
 ```trulic ignore
-pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
   verify "a label the zone names one instant for" {
-    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-06-11T00:30:00Z")
-    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.SkippedByDaylightSaving
-    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
@@ -1335,14 +1338,14 @@ moment the calendar question gets answered for the first time.
 
 ```trulic ignore
 /// PROPAGATE. The caller states the same channel and the kinds travel up.
-pure BillingWindowStart(local: DateTime, zone: Zone): Instant
+pure BillingWindowStart(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
 {
   return StartOfBillingDay(local, zone);
 }
 
 /// CHOOSE. No channel, because the rule states which of the two it wants.
-pure BillingWindowStartOrEarlier(local: DateTime, zone: Zone): Instant
+pure BillingWindowStartOrEarlier(local: LocalDateTime, zone: Zone): Instant
 {
   return local.atEarlier(zone);
 }
@@ -1354,7 +1357,7 @@ binds the instant. The rule then declares no channel.
 
 ```trulic ignore
 /// HANDLE. Each kind has its own answer, and the instant reaches `start`.
-pure BillingWindowStartOr(local: DateTime, zone: Zone, fallback: Instant): Instant
+pure BillingWindowStartOr(local: LocalDateTime, zone: Zone, fallback: Instant): Instant
 {
   return match local.at(zone) {
     SkippedByDaylightSaving => fallback
@@ -1367,7 +1370,7 @@ pure BillingWindowStartOr(local: DateTime, zone: Zone, fallback: Instant): Insta
 `probes/860-match-handles-a-rejecting-call` holds the form over the conversion
 and over an ordinary rejecting call.
 
-**A `DateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
+**A `LocalDateTime` still does not fit an `Instant` slot** (`TRULIC2115`). That is
 deliberate and it does not change here: the conversion is a spelling an author
 writes, never one the compiler supplies.
 
@@ -1375,7 +1378,7 @@ writes, never one the compiler supplies.
 
 ADR-0029 added `CalendarDuration`. Before it, a rule that had to shift a date by
 months could not say so, so the host did it — and the host chose an answer for
-"31 January plus one month" without being asked. `DateTime.AddMonths` clamps.
+"31 January plus one month" without being asked. `System.DateTime.AddMonths` clamps.
 Nothing at the seam records that the choice was made, and nothing distinguishes
 a rule that wanted the clamp from one that would rather have refused.
 
@@ -1384,7 +1387,7 @@ a rule that wanted the clamp from one that would rather have refused.
 | `start.AddMonths(n)` in the host | `start.plusClamping(CalendarDuration.Months(n))` | The clamp is now the member's NAME, so the document says which answer the rule took. |
 | `start.AddMonths(n)` where a short month is a business error | `start.plus(CalendarDuration.Months(n))`, with `rejects CalendarShiftFault` | The refusal is a value the caller handles, and a `verify` row has to produce it. |
 | `start.AddYears(n)` | `start.plusClamping(CalendarDuration.Of(n, 0, 0))` | A year is twelve months, so one span spells both. |
-| `new DateTime(y, m, 1)` and `DateTime.DaysInMonth(y, m)` in the host | `d.startOfMonth`, `d.endOfMonth`, `d.daysInMonth` | These arrived at #795 and need no span. |
+| `new System.DateTime(y, m, 1)` and `System.DateTime.DaysInMonth(y, m)` in the host | `d.startOfMonth`, `d.endOfMonth`, `d.daysInMonth` | These arrived at #795 and need no span. |
 | a host month difference | `a.calendarDurationUntil(b)` | Whole months first, then the days left over, both counts one sign. |
 | `date + span` | `TRULIC2107` | An operator has room for one answer, and this question has two. |
 
@@ -1423,7 +1426,7 @@ refusal, and write which one down.
    answered for the first time.
 5. Replace a host month difference with `a.calendarDurationUntil(b)`. Over a
    `Date` it is the inverse of `plusClamping`, so a round trip through the two
-   lands back on `b`. Over a `DateTime` it lands on `b`'s DATE wearing the
+   lands back on `b`. Over a `LocalDateTime` it lands on `b`'s DATE wearing the
    receiver's clock — a span carries no time of day, so the clock is never
    restored by the round trip.
 6. Do NOT reach for `CalendarDuration.Days(n)` where you want a day count.
@@ -1450,6 +1453,36 @@ third member, and this is why it does not have to.
 carries no calendar. Project it down with `.in(zone)` first, shift the label,
 and convert back up with `.at(zone)` — which states the zone the calendar
 question needed all along.
+
+### 17.6 One whole number, one spelling per built-in
+
+[ADR-0038](adr/0038-one-spelling-per-built-in.md) (#1246) left one whole-number
+type, `Integer`, and gave each built-in exactly one spelling. `Int64`, `Int32`
+and `Byte` are gone, and `DateTime` is spelled `LocalDateTime`.
+
+| Before | After | Why |
+| :--- | :--- | :--- |
+| `Local: DateTime` | `Local: LocalDateTime` | The same zoneless label, the same host type (`System.DateTime`, `Kind.Unspecified`) and the same literal forms. Only the name moved, so a .NET reader does not take it for a point in time. |
+| `Count: Int32`, `Big: Int64` | `Count: Integer` | One whole number. Every `Integer` is a `long` in C#. |
+| `type Port: Int32` | `type Port: Integer check value >= 0 && value <= 65535 rejects …` | A range the rule cares about is a `check` clause, which the constructor runs and a proof reads. |
+| `b: Byte` | `b: Integer` | `Bytes.get` gives an `Option<Integer>` in 0..255, and `Bytes.contains` takes an `Integer`. A `Bytes` literal `[0x00, 0xff]` is unchanged; `[256]` is `TRULIC2142`. |
+
+**Do this, in order.**
+
+1. Run `trulic compile fix`. It renames every `DateTime` in a type position and
+   at a literal head to `LocalDateTime`, and declines in a system that declares
+   a `DateTime` of its own.
+2. Compile. Each width left is `TRULIC2159`, and its message says to write
+   `Integer` and bound it with a `check` clause. Write the bound only where the
+   domain has one: a wire format, a host column, a port number.
+3. Look at each host seam. A value that was an `int` or a `byte` is a `long`
+   now. Where a host API takes an `int`, cast in the adapter: the alias's
+   `check` has already bounded the value, so `repo.Find((int)id.Value)` cannot
+   overflow.
+
+**What did not change.** `Integer` keeps its 64-bit run-time range and its
+unbounded proof reading (ADR-0008). `Decimal`, `Instant`, `Date`, `Time`,
+`Duration` and the rest keep their names, their host types and their rules.
 
 ## Next Steps
 

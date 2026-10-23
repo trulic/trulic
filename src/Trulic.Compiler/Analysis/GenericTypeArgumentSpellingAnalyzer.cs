@@ -141,8 +141,7 @@ internal static class GenericTypeArgumentSpellingAnalyzer
         // `Box<Qty>` is no `Box<Integer>` in C# and the identities decide.
         if (value.Identity is BoundTypeIdentity.TypeParameter || slot.Identity is BoundTypeIdentity.TypeParameter)
             return false;
-        // Two built-ins agree only when they emit one C# type (`Integer` and
-        // `Int64` are both `long`); a generic type converts to no other
+        // Two built-ins agree only when they emit one C# type; a generic type converts to no other
         // instantiation of itself, so slot acceptance does not reach here.
         if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var valueName }
             && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var slotName })

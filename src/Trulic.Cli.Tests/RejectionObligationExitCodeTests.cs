@@ -36,10 +36,10 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     private const string Undemonstrated = """
         module Test.Billing
 
-        pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+        pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
           verify "a label a zone names one instant for" {
-            (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
+            (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
           }
         {
           return local.at(zone);
@@ -50,13 +50,13 @@ public sealed class RejectionObligationExitCodeTests : IDisposable
     private const string Demonstrated = """
         module Test.Billing
 
-        pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+        pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
           verify "a label a zone names one instant for" {
-            (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
-            (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == Instant("2026-06-11T00:30:00Z")
+            (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.SkippedByDaylightSaving
-            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {

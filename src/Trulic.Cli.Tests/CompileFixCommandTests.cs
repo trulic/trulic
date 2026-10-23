@@ -330,4 +330,214 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(source, CompileFixCommand.RemoveLine(source, 0));
         Assert.Equal(source, CompileFixCommand.RemoveLine(source, 99));
     }
+
+    // -------------------------------------------------------------------------
+    // The one foreign-spelling rename (#1246, ADR-0038): `DateTime` was a
+    // Trulic name and `LocalDateTime` means what it meant. The width
+    // spellings get no fix, because the bound is the author's to state.
+    // -------------------------------------------------------------------------
+
+    private const string Zoneless = """
+        module M
+
+        shape Booking {
+          Local: DateTime
+          Days: List<DateTime>
+        }
+
+        pure Start(): DateTime {
+          return DateTime("2026-01-01T09:30");
+        }
+        """;
+
+    [Fact]
+    public void Fix_RenamesDateTime_InTypePositionsAndAtTheLiteralHead()
+    {
+        var path = Write("a.trulic", Zoneless);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Local: LocalDateTime", written, StringComparison.Ordinal);
+        Assert.Contains("Days: List<LocalDateTime>", written, StringComparison.Ordinal);
+        Assert.Contains("pure Start(): LocalDateTime", written, StringComparison.Ordinal);
+        Assert.Contains("return LocalDateTime(\"2026-01-01T09:30\");", written, StringComparison.Ordinal);
+
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    [Fact]
+    public void Fix_LeavesTheWidthSpellingsForTheAuthor()
+    {
+        const string source = """
+            module M
+
+            pure Count(n: Int32): Integer {
+              return 1;
+            }
+            """;
+        var path = Write("a.trulic", source);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("n: Int32", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Fix_DeclinesTheRename_WhenTheSystemDeclaresTheName()
+    {
+        Write("a.trulic", """
+            module A
+
+            shape DateTime {
+              Ticks: Integer
+            }
+            """);
+        var path = Write("b.trulic", """
+            module B
+
+            import A
+
+            pure Read(d: DateTime): Integer {
+              return d.Ticks;
+            }
+            """);
+        RunFix();
+
+        Assert.Contains("d: DateTime", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    // A name the system owns is not the built-in's old spelling: the rename
+    // edits only the type references and literal heads analysis reports as
+    // TRULIC2159, and declines where a declaration or a binding owns the name.
+    // Each source below compiles as written, and the fix leaves it alone.
+
+    public static TheoryData<string, string> OwnedSpellings() => new()
+    {
+        {
+            "a match-arm binding",
+            """
+            module M
+
+            pure Or(o: Option<String>): String
+              verify "some" { (Some("x")) == "x" }
+              verify "none" { (None) == "" }
+            {
+              return match o {
+                Some(DateTime) => DateTime
+                None => ""
+              };
+            }
+            """
+        },
+        {
+            "a parameter",
+            """
+            module M
+
+            pure Echo(DateTime: String): String
+              verify "echo" { ("x") == "x" }
+            {
+              return DateTime;
+            }
+            """
+        },
+        {
+            "a lambda parameter",
+            """
+            module M
+
+            pure Echo(xs: List<String>): List<String>
+              verify "echo" { (["x"]) == ["x"] }
+            {
+              return xs.map(DateTime => DateTime);
+            }
+            """
+        },
+        {
+            "a union variant, bare and qualified",
+            """
+            module M
+
+            union ColumnType {
+              Text
+              DateTime
+              Number
+            }
+
+            pure Kind(c: ColumnType): String
+              verify "names" { (ColumnType.DateTime) == "dt" }
+              verify "others" { (ColumnType.Text) == "other" }
+            {
+              return match c {
+                DateTime => "dt"
+                _ => "other"
+              };
+            }
+            """
+        },
+        {
+            "an enum member",
+            """
+            module M
+
+            enum Precision {
+              Date
+              DateTime
+            }
+
+            pure Name(p: Precision): String
+              verify "names" { (Precision.DateTime) == "dt" }
+              verify "others" { (Precision.Date) == "d" }
+            {
+              return match p {
+                DateTime => "dt"
+                Date => "d"
+              };
+            }
+            """
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(OwnedSpellings))]
+    public void Fix_LeavesADateTimeTheSystemOwns(string owner, string source)
+    {
+        var path = Write("a.trulic", source);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.True(!written.Contains("LocalDateTime", StringComparison.Ordinal),
+            $"{owner}: the fix renamed a name the system owns:\n{written}");
+        Assert.Equal(Occurrences(source, "DateTime"), Occurrences(written, "DateTime"));
+    }
+
+    /// <summary>A binding that shares the old spelling does not stop the type
+    /// references beside it, which still name the built-in.</summary>
+    [Fact]
+    public void Fix_RenamesTheTypeReferences_BesideABindingOfTheSameName()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Echo(DateTime: String, at: DateTime): String
+              verify "echo" { ("x", DateTime("2026-01-01T09:30")) == "x" }
+            {
+              return DateTime;
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Echo(DateTime: String, at: LocalDateTime)", written, StringComparison.Ordinal);
+        Assert.Contains("(\"x\", LocalDateTime(\"2026-01-01T09:30\"))", written, StringComparison.Ordinal);
+        Assert.Contains("return DateTime;", written, StringComparison.Ordinal);
+    }
+
+    private static int Occurrences(string text, string word) =>
+        System.Text.RegularExpressions.Regex.Count(text, $@"(?<![\w]){word}(?!\w)");
 }

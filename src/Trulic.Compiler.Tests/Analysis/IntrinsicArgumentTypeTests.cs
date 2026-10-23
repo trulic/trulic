@@ -20,17 +20,17 @@ public sealed class IntrinsicArgumentTypeTests
         [.. Trulic.Compiler.CodeGen.CommonEmitter.StringLiteralScalarNames.Order(StringComparer.Ordinal)];
 
     /// <summary>The element and value types the axis crosses.</summary>
-    internal static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String", .. LiteralScalars];
+    internal static readonly string[] SlotTypes = ["Integer", "Decimal", "String", .. LiteralScalars];
 
     /// <summary>The key types the axis crosses. A literal scalar is a key
     /// over one value type, so the map axis does not square.</summary>
-    internal static readonly string[] KeyTypes = ["String", "Integer", "Int32"];
+    internal static readonly string[] KeyTypes = ["String", "Integer"];
 
     /// <summary>The declared types the probe gives each receiver kind. A kind
     /// with a policy row and no entry here fails <see cref="EveryRowKind_HasADeclaredType"/>.
     /// The element, key and value types are an axis, because an integer
     /// literal takes the type of its slot (§3), so a literal fits an
-    /// <c>Int32</c> or a <c>Decimal</c> slot and a variable does not.</summary>
+    /// <c>Integer</c> or a <c>Decimal</c> slot.</summary>
     internal static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
         ["String"] = ["String"],
@@ -41,7 +41,7 @@ public sealed class IntrinsicArgumentTypeTests
             .. LiteralScalars.Select(key => $"Map<{key}, Integer>"),
         ],
         ["Instant"] = ["Instant"],
-        ["DateTime"] = ["DateTime"],
+        ["LocalDateTime"] = ["LocalDateTime"],
         ["Time"] = ["Time"],
         ["Duration"] = ["Duration"],
     };
@@ -56,7 +56,7 @@ public sealed class IntrinsicArgumentTypeTests
         select (kind, member, arguments);
 
     /// <summary>The type arguments of a declared receiver type:
-    /// <c>Map&lt;Int32, String&gt;</c> gives <c>[Int32, String]</c>.</summary>
+    /// <c>Map&lt;Integer, String&gt;</c> gives <c>[Integer, String]</c>.</summary>
     private static string[] TypeArguments(string declared) =>
         declared.IndexOf('<') is var open and > 0
             ? declared[(open + 1)..^1].Split(", ")
@@ -83,11 +83,10 @@ public sealed class IntrinsicArgumentTypeTests
     {
         (_, "variable") when Variable(type) is { } variable => variable,
         _ when LiteralText(type) is { } text => $"\"{text}\"",
-        ("Integer", "literal") or ("Int32", "literal") or ("Decimal", "literal") => "1",
-        ("Integer", "negative") or ("Int32", "negative") => "-1",
+        ("Integer", "literal") or ("Decimal", "literal") => "1",
+        ("Integer", "negative") => "-1",
         ("Decimal", "negative") => "-2.5",
         ("Integer", _) => "i",
-        ("Int32", _) => "n",
         ("Decimal", _) => "d",
         ("String", "variable") => "s",
         ("String", _) => "\"a\"",
@@ -102,7 +101,7 @@ public sealed class IntrinsicArgumentTypeTests
         {
             "Uuid" => "11111111-1111-1111-1111-111111111111",
             "Instant" => "2026-01-01T00:00:00Z",
-            "DateTime" => "2026-01-01T09:30:00",
+            "LocalDateTime" => "2026-01-01T09:30:00",
             "Date" => "2026-01-20",
             "Time" => "09:30:00",
             "Duration" => "PT1H",
@@ -115,7 +114,7 @@ public sealed class IntrinsicArgumentTypeTests
     {
         "Uuid" => "u",
         "Instant" => "at",
-        "DateTime" => "dt",
+        "LocalDateTime" => "dt",
         "Date" => "day",
         "Time" => "tm",
         "Duration" => "dur",
@@ -126,16 +125,16 @@ public sealed class IntrinsicArgumentTypeTests
     internal static string MalformedText(string type) => type == "Duration" ? "P1M" : "x";
 
     /// <summary>The arguments that do not fit a slot of
-    /// <paramref name="type"/>, each with the type the message names. An
-    /// <c>Integer</c> variable and a fractional literal do not fit an
-    /// <c>Int32</c>. At a slot of a scalar that a string literal spells, a
+    /// <paramref name="type"/>, each with the type the message names. A
+    /// fractional literal and a <c>Decimal</c> variable do not fit an
+    /// <c>Integer</c>. At a slot of a scalar that a string literal spells, a
     /// malformed literal, a <c>String</c> value and a <c>+</c> of strings do
     /// not fit: only a bare literal spells the scalar (§3.12), also when the
     /// parts join to a legal text.</summary>
     internal static (string Text, string Type)[] NotFitting(string type) => type switch
     {
-        "Integer" or "Decimal" => [("\"a\"", "String")],
-        "Int32" => [("\"a\"", "String"), ("i", "Integer"), ("2.5", "Decimal")],
+        "Integer" => [("\"a\"", "String"), ("d", "Decimal"), ("2.5", "Decimal")],
+        "Decimal" => [("\"a\"", "String")],
         _ when LiteralText(type) is { } text =>
         [
             ("1", "Integer"), ($"\"{MalformedText(type)}\"", "String"), ("s", "String"),
@@ -166,8 +165,8 @@ public sealed class IntrinsicArgumentTypeTests
                 $"Literal \"x\" cannot be an `Instant` — {at}. An `Instant` is one exact instant and takes its "
                 + "offset from the value: it is outside the accepted ISO 8601 instant formats — write a date, "
                 + "a time, and a zone, as in '2026-01-01T00:00:00Z'.",
-            "DateTime" =>
-                $"Literal \"x\" cannot be a `DateTime` — {at}. A `DateTime` is a `Date` and a `Time` with no "
+            "LocalDateTime" =>
+                $"Literal \"x\" cannot be a `LocalDateTime` — {at}. A `LocalDateTime` is a `Date` and a `Time` with no "
                 + "zone: it is outside the accepted ISO 8601 zoneless formats — write a date and a time with no "
                 + "zone, as in '2026-01-01T09:30:00'.",
             _ => throw new ArgumentOutOfRangeException(nameof(type), type),
@@ -186,8 +185,8 @@ public sealed class IntrinsicArgumentTypeTests
     internal static string Program(string declared, string call) => $$"""
         module Probe.Arguments
 
-        pure F(r: {{declared}}, dur: Duration, i: Integer, n: Int32, d: Decimal, s: String,
-          u: Uuid, at: Instant, dt: DateTime, day: Date, tm: Time): Integer {
+        pure F(r: {{declared}}, dur: Duration, i: Integer, d: Decimal, s: String,
+          u: Uuid, at: Instant, dt: LocalDateTime, day: Date, tm: Time): Integer {
           let x = r.{{call}};
           return 0;
         }

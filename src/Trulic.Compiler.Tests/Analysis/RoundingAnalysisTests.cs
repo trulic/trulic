@@ -37,9 +37,7 @@ public class RoundingAnalysisTests
     [InlineData("n rounded HalfUp to 2", "n: Integer", "`rounded HalfUp to 2` over an `Integer` changes nothing: a whole number has no fraction to round")]
     [InlineData("n rounded HalfUp by 0.05", "n: Integer", "`rounded HalfUp by 0.05` over an `Integer` changes nothing: every whole number is already a multiple of 0.05")]
     [InlineData("n rounded HalfUp by 1", "n: Integer", "`rounded HalfUp by 1` over an `Integer` changes nothing: every whole number is already a multiple of 1")]
-    [InlineData("n rounded Ceiling by 0.5", "n: Int32", "`rounded Ceiling by 0.5` over an `Int32` changes nothing: every whole number is already a multiple of 0.5")]
     [InlineData("q rounded Floor to 0", "q: Quantity", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
-    [InlineData("b rounded HalfUp to 2", "b: Byte", "`rounded HalfUp to 2` over a `Byte` changes nothing: a whole number has no fraction to round")]
     [InlineData("(a + b) rounded Floor to 0", "a: Integer, b: Integer", "`rounded Floor to 0` over an `Integer` changes nothing: a whole number has no fraction to round")]
     // A rounded whole number is an `Integer`, whatever its operand's type.
     [InlineData("(n rounded HalfUp by 10) rounded HalfUp to 2", "n: Integer", "`rounded HalfUp to 2` over an `Integer` changes nothing: a whole number has no fraction to round")]
@@ -57,9 +55,7 @@ public class RoundingAnalysisTests
     [Theory]
     // A whole grid over a whole number stays whole, so it fills an Integer slot.
     [InlineData("n rounded HalfUp by 10", "n: Integer", "Integer")]
-    [InlineData("n rounded HalfUp by 10", "n: Int32", "Int32")]
     [InlineData("q rounded Floor by 5", "q: Quantity", "Integer")]
-    [InlineData("b rounded HalfUp by 10", "b: Byte", "Integer")]
     // A grid whose step does not divide 1 moves a whole number, to a Decimal.
     [InlineData("n rounded HalfUp by 0.3", "n: Integer", "Decimal")]
     // A rounded division is over the quotient, which is a Decimal.
@@ -73,16 +69,15 @@ public class RoundingAnalysisTests
     // A whole grid over a rounded whole number stays whole.
     [InlineData("(n rounded HalfUp by 10) rounded HalfUp by 100", "n: Integer", "Integer")]
     [InlineData("(d rounded HalfUp to 0) rounded HalfUp by 10", "d: Decimal", "Integer")]
-    [InlineData("n * k rounded HalfUp by 10", "n: Integer, k: Int32", "Int32")]
+    [InlineData("n * k rounded HalfUp by 10", "n: Integer, k: Quantity", "Integer")]
     // A rounded operand of a sum is what the emitter writes: a Decimal, or a
-    // whole number cast to the slot's width.
+    // whole number cast to a `long`.
     [InlineData("n + (d rounded HalfUp to 2)", "n: Integer, d: Decimal", "Decimal")]
     [InlineData("n + (d rounded HalfUp to 0)", "n: Integer, d: Decimal", "Integer")]
-    [InlineData("k + (d rounded HalfUp to 0)", "k: Int32, d: Decimal", "Int32")]
     // A Decimal value rounds to every target.
     [InlineData("d rounded HalfEven to 2", "d: Decimal", "Decimal")]
     [InlineData("d rounded Floor to 0", "d: Decimal", "Integer")]
-    [InlineData("d rounded Floor to 0", "d: Decimal", "Int32")]
+    [InlineData("d rounded Floor to 0", "d: Decimal", "Quantity")]
     [InlineData("d * 100.0 rounded HalfEven to 1", "d: Decimal", "Decimal")]
     [InlineData("(d + e) rounded HalfUp by 0.05", "d: Decimal, e: Decimal", "Decimal")]
     [InlineData("d + (e rounded HalfUp to 2)", "d: Decimal, e: Decimal", "Decimal")]
@@ -97,7 +92,7 @@ public class RoundingAnalysisTests
     [Theory]
     [InlineData("d rounded HalfUp to 2", "d: Decimal", "Integer", "`rounded HalfUp to 2` gives a `Decimal`. " + ToZero)]
     [InlineData("a / 4 rounded HalfUp to 2", "a: Decimal", "Integer", "`rounded HalfUp to 2` gives a `Decimal`. " + ToZero)]
-    [InlineData("n rounded HalfUp by 0.3", "n: Integer", "Int32", "`rounded HalfUp by 0.3` gives a `Decimal`. " + ToZero)]
+    [InlineData("n rounded HalfUp by 0.3", "n: Integer", "Integer", "`rounded HalfUp by 0.3` gives a `Decimal`. " + ToZero)]
     // A whole grid over a Decimal is a Decimal on that grid. `to 0` alone
     // would drop the grid the author asked for.
     [InlineData("d rounded HalfUp by 10", "d: Decimal", "Integer",
@@ -116,13 +111,11 @@ public class RoundingAnalysisTests
 
     /// <summary>
     /// A rounded operand types the sum around it (#749). A Decimal term makes
-    /// a Decimal sum, and a whole term beside an <c>Integer</c> makes an
-    /// <c>Integer</c> sum, which an <c>Int32</c> does not hold.
+    /// a Decimal sum, which an <c>Integer</c> slot does not hold.
     /// </summary>
     [Theory]
     [InlineData("n + (d rounded HalfUp to 2)", "Integer", "Decimal")]
     [InlineData("n * (d rounded HalfUp by 0.5)", "Integer", "Decimal")]
-    [InlineData("n + (d rounded HalfUp to 0)", "Int32", "Integer")]
     public void ARoundedOperand_TypesTheSumAroundIt(string body, string returnType, string declared)
     {
         var error = Assert.Single(Errors(body, "n: Integer, d: Decimal", returnType));
@@ -132,8 +125,8 @@ public class RoundingAnalysisTests
 
     /// <summary>
     /// An <c>if</c>, <c>match</c> or <c>table</c> is a whole number when
-    /// every result is, whatever their widths: the host joins an
-    /// <c>Int32</c> and an <c>Integer</c> result at a <c>long</c>. A name a
+    /// every result is, an alias over <c>Integer</c> among them: the host
+    /// joins the results at a <c>long</c>. A name a
     /// <c>match</c> arm binds is read in that arm. So a whole grid over one
     /// fills an integer slot, and a rounding that changes nothing over one is
     /// refused.
@@ -143,7 +136,7 @@ public class RoundingAnalysisTests
     [InlineData("match o { Some(j) => j, None => n }")]
     public void ABranchOfWholeNumbers_IsAWholeOperand(string branch)
     {
-        const string parameters = "n: Integer, k: Int32, o: Option<Int32>";
+        const string parameters = "n: Integer, k: Quantity, o: Option<Quantity>";
         Assert.Empty(Errors($"({branch}) rounded HalfUp by 10", parameters, "Integer"));
         var error = Assert.Single(Errors($"({branch}) rounded HalfUp to 2", parameters, "Decimal"));
         Assert.Equal(DiagnosticCodes.RoundedWholeNumberNoOp, error.Code);
@@ -176,17 +169,14 @@ public class RoundingAnalysisTests
     [InlineData("n + (x rounded HalfUp to 0)", "m", "n: Integer, x: Decimal", "Integer")]
     [InlineData("n / 2", "m == x", "n: Integer, x: Decimal", "Boolean")]
     [InlineData("x rounded HalfUp to 0", "m == n", "n: Integer, x: Decimal", "Boolean")]
-    [InlineData("b rounded HalfUp by 10", "m", "b: Byte", "Integer")]
     // The branches agree on an Integer.
     [InlineData("if (n > 0) { x rounded HalfUp to 0 } else { x rounded Floor to 0 }", "m", "n: Integer, x: Decimal", "Integer")]
     [InlineData("if (n > 0) { n } else { x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "n: Integer, x: Decimal", "Integer")]
-    // Results of other widths join as the host joins them: an Int32 beside an
-    // Integer at an Integer, and beside a Decimal at a Decimal.
-    [InlineData("if (n > 0) { k } else { x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "n: Integer, k: Int32, x: Decimal", "Integer")]
-    [InlineData("if (n > 0) { k } else { x rounded HalfUp to 2 }", "m", "n: Integer, k: Int32, x: Decimal", "Decimal")]
+    // A whole number beside a Decimal joins at a Decimal, as the host joins them.
+    [InlineData("if (n > 0) { n } else { x rounded HalfUp to 2 }", "m", "n: Integer, x: Decimal", "Decimal")]
     // A name a match arm binds is read in that arm, as its payload's type.
-    [InlineData("match o { Some(j) => j, None => x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "o: Option<Int32>, x: Decimal", "Integer")]
-    [InlineData("match o { Some(j) => j / 2, None => x }", "m", "o: Option<Int32>, x: Decimal", "Decimal")]
+    [InlineData("match o { Some(j) => j, None => x rounded HalfUp to 0 }", "m rounded HalfUp by 10", "o: Option<Integer>, x: Decimal", "Integer")]
+    [InlineData("match o { Some(j) => j / 2, None => x }", "m", "o: Option<Integer>, x: Decimal", "Decimal")]
     public void ALetOverARoundedOrDividedValue_HasTheHostsType(
         string value, string result, string parameters, string returnType)
     {
@@ -200,15 +190,10 @@ public class RoundingAnalysisTests
     /// <c>Integer</c> return.
     /// </summary>
     [Theory]
-    [InlineData("x rounded HalfUp to 0", "x: Decimal", "Int32", "Integer")]
-    [InlineData("n rounded HalfUp by 10", "n: Int32", "Int32", "Integer")]
     [InlineData("n / 2", "n: Integer", "Integer", "Decimal")]
     [InlineData("n + (x rounded HalfUp to 2)", "n: Integer, x: Decimal", "Integer", "Decimal")]
-    [InlineData("k + (x rounded HalfUp to 0)", "k: Int32, x: Decimal", "Int32", "Integer")]
-    [InlineData("if (k > 0) { x rounded HalfUp to 0 } else { x rounded Floor to 0 }", "k: Int32, x: Decimal", "Int32", "Integer")]
-    // An Int32 beside a whole rounded result joins at an Integer.
-    [InlineData("if (k > 0) { k } else { x rounded HalfUp to 0 }", "k: Int32, x: Decimal", "Int32", "Integer")]
-    public void ALetOverARoundedOrDividedValue_AtANarrowerSlot_IsRefused(
+    [InlineData("if (n > 0) { x rounded HalfUp to 2 } else { x rounded Floor to 0 }", "n: Integer, x: Decimal", "Integer", "Decimal")]
+    public void ALetOverARoundedOrDividedValue_AtAnIntegerSlot_IsRefused(
         string value, string parameters, string returnType, string declared)
     {
         var error = Assert.Single(LetErrors(value, "m", parameters, returnType));
@@ -223,9 +208,9 @@ public class RoundingAnalysisTests
         Assert.Empty(ErrorsIn("""
             module Test.Rounding
 
-            pure F(x: Decimal): Int32
+            pure F(x: Decimal): Integer
             {
-              let m: Int32 = x rounded HalfUp to 0;
+              let m: Integer = x rounded HalfUp to 0;
               return m;
             }
             """));
@@ -259,7 +244,7 @@ public class RoundingAnalysisTests
     /// </summary>
     [Theory]
     [InlineData("d == x rounded HalfUp to 0", "d: Decimal, x: Decimal")]
-    [InlineData("k == n / 2 rounded Floor to 0", "k: Int32, n: Integer")]
+    [InlineData("k == n / 2 rounded Floor to 0", "k: Integer, n: Integer")]
     [InlineData("n == n / 2", "n: Integer")]
     [InlineData("d != n rounded HalfUp by 10", "d: Decimal, n: Integer")]
     [InlineData("n + (d rounded HalfUp to 2) == n", "n: Integer, d: Decimal")]
@@ -296,9 +281,9 @@ public class RoundingAnalysisTests
     }
 
     [Theory]
-    [InlineData("[d rounded HalfUp to 0].sum(x => x)", "Int32", "Integer")]
     [InlineData("[1].fold(0, acc => z => acc + n / 4)", "Integer", "Decimal")]
-    public void AValueBuiltFromARoundedValueOrAQuotient_AtANarrowerSlot_IsRefused(
+    [InlineData("[d rounded HalfUp to 2].sum(x => x)", "Integer", "Decimal")]
+    public void AValueBuiltFromARoundedValueOrAQuotient_AtAnIntegerSlot_IsRefused(
         string body, string returnType, string declared)
     {
         var error = Assert.Single(Errors(body, "d: Decimal, n: Integer", returnType));
@@ -315,21 +300,6 @@ public class RoundingAnalysisTests
     {
         var error = Assert.Single(Errors(body, "d: Decimal, n: Integer", "Integer"));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, error.Code);
-    }
-
-    /// <summary>The emitter has no cast to a <c>Byte</c>, so a whole result
-    /// at a <c>Byte</c> slot is refused before the host sees it.</summary>
-    [Theory]
-    [InlineData("n rounded HalfUp by 10", "n: Integer", "`rounded HalfUp by 10`")]
-    [InlineData("d rounded HalfUp to 0", "d: Decimal", "`rounded HalfUp to 0`")]
-    [InlineData("n / 3 rounded Floor to 0", "n: Integer", "`rounded Floor to 0`")]
-    public void AWholeRoundedResult_AtAByteSlot_IsRefused(string body, string parameters, string suffix)
-    {
-        var error = Assert.Single(Errors(body, parameters, "Byte"));
-        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
-        Assert.Equal(
-            $"an `Integer` cannot fill the `Byte` slot required here: {suffix} gives an `Integer`, which a `Byte` does not hold.",
-            error.Message);
     }
 
     [Theory]

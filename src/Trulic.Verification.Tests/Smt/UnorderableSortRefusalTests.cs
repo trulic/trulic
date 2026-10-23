@@ -114,9 +114,9 @@ public class UnorderableSortRefusalTests : IDisposable
         new("String", "\"a\"", "", "String", Answer.RefusedByTheTier),
         new("Label", "\"a\"", "type Label: String", "String", Answer.RefusedByTheTier),
 
-        // #831 took `DateTime` off the Int sort. The one name the guard held
+        // #831 took `LocalDateTime` off the Int sort. The one name the guard held
         // before it was stated as a property; it keeps its answer.
-        new("DateTime", "\"2026-01-01T09:30\"", "", "DateTime", Answer.RefusedByTheTier),
+        new("LocalDateTime", "\"2026-01-01T09:30\"", "", "LocalDateTime", Answer.RefusedByTheTier),
 
         // Aggregate and container order is internal to maps and sort. Source
         // relational operators reject these before an obligation exists (#791).

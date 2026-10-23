@@ -49,11 +49,8 @@ public sealed class IntrinsicReceiverGridTests
             ["Instant"] = "Instant",
             ["Duration"] = "Duration",
             ["Date"] = "Date",
-            ["DateTime"] = "DateTime",
+            ["LocalDateTime"] = "LocalDateTime",
             ["Time"] = "Time",
-            ["Int32"] = "Int32",
-            ["Int64"] = "Int64",
-            ["Byte"] = "Byte",
             ["Locale"] = "Locale",
             ["Zone"] = "Zone",
             ["DayOfWeek"] = "DayOfWeek",
@@ -195,7 +192,7 @@ public sealed class IntrinsicReceiverGridTests
             [("Map", "length")] = ("Integer", "r.length"),
 
             [("Instant", "add")] = ("Instant", "r.add(dur)"),
-            [("DateTime", "add")] = ("DateTime", "r.add(dur)"),
+            [("LocalDateTime", "add")] = ("LocalDateTime", "r.add(dur)"),
             [("Time", "add")] = ("Time", "r.add(dur)"),
             [("Duration", "add")] = ("Duration", "r.add(dur)"),
         };
@@ -491,18 +488,15 @@ public sealed class IntrinsicReceiverGridTests
                 + "and 18 more (the reference lists them).",
             ["Date"] = "'Date' carries Day, DayOfWeek, DayOfYear, Month, Year, calendarDurationUntil "
                 + "and 6 more (the reference lists them).",
-            ["DateTime"] = "'DateTime' carries Date, Time, add, at, atEarlier, atLater "
+            ["LocalDateTime"] = "'LocalDateTime' carries Date, Time, add, at, atEarlier, atLater "
                 + "and 4 more (the reference lists them).",
             ["Instant"] = "'Instant' carries add, in.",
             ["Time"] = "'Time' carries Hour, Minute, Second, add.",
             ["Duration"] = "'Duration' carries add.",
             ["Boolean"] = null!,
-            ["Byte"] = null!,
             ["CalendarDuration"] = null!,
             ["DayOfWeek"] = null!,
             ["Decimal"] = null!,
-            ["Int32"] = null!,
-            ["Int64"] = null!,
             ["Integer"] = null!,
             ["Locale"] = null!,
             ["Option"] = null!,
@@ -754,11 +748,8 @@ public sealed class IntrinsicReceiverGridTests
             ["Instant"] = "\"2026-01-01T00:00:00Z\"",
             ["Duration"] = "\"PT1H\"",
             ["Date"] = "\"2026-01-01\"",
-            ["DateTime"] = "\"2026-01-01T00:00:00\"",
+            ["LocalDateTime"] = "\"2026-01-01T00:00:00\"",
             ["Time"] = "\"12:00:00\"",
-            ["Int32"] = "1",
-            ["Int64"] = "1",
-            ["Byte"] = "0x01",
             ["Locale"] = "Locale.Invariant",
             ["Zone"] = "Zone.Utc",
             ["DayOfWeek"] = "DayOfWeek.Monday",
@@ -865,7 +856,7 @@ public sealed class IntrinsicReceiverGridTests
     {
         var cells = PathSpellingCells().Count(cell => (string)cell[2] == "call-then-keys");
         Assert.Equal(PathKinds.Count() * IntrinsicMemberCalls.All.Count, cells);
-        Assert.Equal((21, CallThenKeysMembers, 21 * CallThenKeysMembers),
+        Assert.Equal((18, CallThenKeysMembers, 18 * CallThenKeysMembers),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count, cells));
     }
 
@@ -878,7 +869,7 @@ public sealed class IntrinsicReceiverGridTests
     [Fact]
     public void TheCallFormAxis_HasEveryCell() =>
         Assert.Equal(
-            (21, 9, 21 * 9 * 2),
+            (18, 9, 18 * 9 * 2),
             (PathKinds.Count(), IntrinsicMemberCalls.All.Count(IntrinsicMemberCalls.ZeroArgument),
                 CallFormCells().Count));
 
@@ -1439,7 +1430,7 @@ public sealed class IntrinsicReceiverGridTests
         { "Map", "get", "member" },
         { "Map", "set", "member" },
         { "Map", "set", "call-then-keys" },
-        { "DateTime", "add", "member" },
+        { "LocalDateTime", "add", "member" },
         { "Duration", "add", "member" },
         { "Instant", "add", "member" },
         { "Time", "add", "member" },
@@ -1845,7 +1836,7 @@ public sealed class IntrinsicReceiverGridTests
         { "type A: Bytes\ntype B: A", "B", "r.take(1)" },
         { "type A: Instant", "A", "r.in(Zone.Of(\"UTC\"))" },
         { "type A: Date", "A", "r.daysUntil(other)" },
-        { "type A: DateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))" },
+        { "type A: LocalDateTime", "A", "r.atEarlier(Zone.Of(\"UTC\"))" },
         { "type A: Time\ntype B: A", "B", "r.text" },
         { "type A: Duration", "A", "r.add(dur)" },
     };
@@ -1993,11 +1984,11 @@ public sealed class IntrinsicReceiverGridTests
     {
         var cells = AliasLoweringCells();
         Assert.Equal(4536, cells.Count);
-        Assert.Equal(240, AliasRefusalCells().Count);
+        Assert.Equal(204, AliasRefusalCells().Count);
         foreach (var route in new[] { "local", "imported" })
         {
             Assert.Equal(2268, cells.Count(cell => (string)cell[6] == route));
-            Assert.Equal(120, AliasRefusalCells().Count(cell => (string)cell[3] == route));
+            Assert.Equal(102, AliasRefusalCells().Count(cell => (string)cell[3] == route));
         }
         foreach (var context in new[] { "body", "result-field-predicate", "generic-result-field-predicate" })
             Assert.Equal(1512, cells.Count(cell => (string)cell[7] == context));

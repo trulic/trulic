@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Analysis;
 /// Refuses a <c>Decimal</c> division result flowing into an integer-typed
 /// position (#531). Trulic's <c>/</c> always yields a <c>Decimal</c> — it never
 /// silently truncates — so a division reaching an integer landing site (an
-/// <c>Integer</c>/<c>Int64</c>/<c>Int32</c> return, an integer-annotated
+/// <c>Integer</c> return, an integer-annotated
 /// <c>let</c>, an integer-typed construction field, or an integer parameter of a
 /// call) is a narrowing the author must make explicit. Left implicit it lowered
 /// to uncompilable C# (<c>decimal</c> assigned to a <c>long</c>); flagged here it
@@ -103,7 +103,7 @@ public static class NumericNarrowingAnalyzer
                 lookup[m.Name] = m;
 
         var unannotatedLets = UnannotatedLetValues(module);
-        var (scopes, types, boundTypes, binders, letValues, initializers) = BinderMaps(module, analysis);
+        var (scopes, types, boundTypes, binders, initializers) = BinderMaps(module, analysis);
         var ctx = new Context(
             symbols,
             analysis,
@@ -117,7 +117,6 @@ public static class NumericNarrowingAnalyzer
             Types = types,
             BoundTypes = boundTypes,
             Binders = binders,
-            LetValues = letValues,
             Initializers = initializers,
             InferredLetValues = unannotatedLets.Values,
             InferredLetLeaves = unannotatedLets.Leaves,
@@ -410,19 +409,9 @@ public static class NumericNarrowingAnalyzer
         { get; } = new(ByReference.Instance);
 
         /// <summary>
-        /// The binder's <c>let</c> defining equations at each node — name to
-        /// the initializer that defines it — read from the same
-        /// <see cref="Binding.BoundSites"/> walk that supplies
-        /// <see cref="Scopes"/>, so shadowing and self-rebinding are already
-        /// resolved.
-        /// </summary>
-        public Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> LetValues
-        { get; init; } = new(0, ByReference.Instance);
-
-        /// <summary>
         /// The initializer each binding in scope at a node captures
         /// (<see cref="Binding.BoundSite.BindingInitializers"/>), an untyped
-        /// one included, which <see cref="LetValues"/> leaves out.
+        /// one included, which the binder's <c>let</c> equations leave out.
         /// </summary>
         public Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Initializers
         { get; init; } = new(0, ByReference.Instance);
@@ -495,13 +484,6 @@ public static class NumericNarrowingAnalyzer
         public ISet<string>? BindersAt(AstNode node) =>
             Binders.TryGetValue(node, out var binders) ? binders : null;
 
-        /// <summary>The <c>let</c> equations in force at <paramref name="node"/>,
-        /// empty where the walk did not reach it.</summary>
-        public IReadOnlyDictionary<string, AstNode> LetsAt(AstNode node) =>
-            LetValues.TryGetValue(node, out var lets) ? lets : NoLets;
-
-        private static readonly Dictionary<string, AstNode> NoLets =
-            new(0, System.StringComparer.Ordinal);
         private static readonly Dictionary<string, TypeRef> NoTypes =
             new(0, System.StringComparer.Ordinal);
         private static readonly Dictionary<string, BoundType> NoBoundTypes =
@@ -529,7 +511,6 @@ public static class NumericNarrowingAnalyzer
                     Dictionary<AstNode, IReadOnlyDictionary<string, TypeRef>> Types,
                     Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>> BoundTypes,
                     Dictionary<AstNode, ISet<string>> Binders,
-                    Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Lets,
                     Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>> Initializers)
         BinderMaps(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -540,8 +521,6 @@ public static class NumericNarrowingAnalyzer
         var boundTypes = new Dictionary<AstNode, IReadOnlyDictionary<string, BoundType>>(
             ByReference.Instance);
         var binders = new Dictionary<AstNode, ISet<string>>(ByReference.Instance);
-        var lets = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
-            ByReference.Instance);
         var initializers = new Dictionary<AstNode, IReadOnlyDictionary<string, AstNode>>(
             ByReference.Instance);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
@@ -552,11 +531,10 @@ public static class NumericNarrowingAnalyzer
                 types[site.Node] = site.Types;
                 boundTypes[site.Node] = site.BoundTypes;
                 binders[site.Node] = site.Binders;
-                lets[site.Node] = site.Lets;
                 initializers[site.Node] = site.BindingInitializers;
             }
         }
-        return (scopes, types, boundTypes, binders, lets, initializers);
+        return (scopes, types, boundTypes, binders, initializers);
     }
 
     /// <summary>
@@ -753,8 +731,8 @@ public static class NumericNarrowingAnalyzer
                     CheckValue(seed, requiredType, ctx, source);
                     // The step's result is the next accumulator, so an item
                     // it adds takes the slot's element, as an item added at
-                    // the slot does: `acc.add(x)` over a `List<Integer>` at a
-                    // `List<Int32>` is refused, not the host's CS1503.
+                    // the slot does: `acc.add(x)` over a `List<Decimal>` at a
+                    // `List<Integer>` is refused, not the host's CS1503.
                     if (step is not null && ListElementTarget(requiredType, ctx) is { } stepElement)
                     {
                         foreach (var result in ResultFlow.Leaves(step))
@@ -778,13 +756,14 @@ public static class NumericNarrowingAnalyzer
                 return;
             case SomeExpr some when OptionPayloadOf(requiredType, ctx) is { } containerPayload
                                     && (ListElementTarget(containerPayload, ctx) is not null
-                                        || IsOptionSlot(containerPayload, ctx)):
-                // A `Some` at an `Option` of a list or of an `Option` lowers
-                // its payload at the payload type (EmitSomeAt), so the payload
-                // takes that type as a bare value does: a fold's seed, a
-                // callback's body, a list builder's elements and each result of
-                // a branching payload are judged there, and an inner `Some` a
-                // layer down.
+                                        || IsOptionSlot(containerPayload, ctx)
+                                        || IsBytesSlot(containerPayload, ctx)):
+                // A `Some` at an `Option` of a list, of an `Option` or of a
+                // `Bytes` lowers its payload at the payload type (EmitSomeAt),
+                // so the payload takes that type as a bare value does: a fold's
+                // seed, a callback's body, a list builder's elements, a byte
+                // string's elements (#1246) and each result of a branching
+                // payload are judged there, and an inner `Some` a layer down.
                 CheckValue(some.Value, containerPayload, ctx, source);
                 return;
             case var unwrapped:
@@ -797,7 +776,7 @@ public static class NumericNarrowingAnalyzer
     /// its slot.</summary>
     private static void CheckSlotValue(AstNode unwrapped, TypeRef requiredType, Context ctx, string? source)
     {
-        // A plain integer literal at an `Integer`, `Int64` or `Int32` slot is
+        // A plain integer literal at an `Integer` slot is
         // TRULIC2054's (IntegerRangeAnalyzer); every other whole-number
         // constant past its slot's range is TRULIC2142's.
         var literalRange = ctx.Analysis is { } analysis
@@ -807,6 +786,7 @@ public static class NumericNarrowingAnalyzer
         ctx.Diagnostics.AddRange(literalRange);
         if (literalRange.Count == 0)
             ReportIfConstantOutsideRange(unwrapped, requiredType, ctx, source);
+        ReportIfByteElementOutsideRange(unwrapped, requiredType, ctx, source);
         // A quotient is a `Decimal` to both rules (#749); the division
         // rule names its remedy, so the slot rule stays silent after it.
         if (!ReportIfNarrowing(unwrapped, requiredType, ctx, source))
@@ -853,6 +833,98 @@ public static class NumericNarrowingAnalyzer
         }
         if (WidthOf(requiredType, ctx) is { } width)
             ReportConstantOutsideRange(value, width, HoldsLead(requiredType.Name, width), value, requiredType.Format(), where, ctx);
+    }
+
+    /// <summary>
+    /// A list literal at a <c>Bytes</c> slot is a byte string, and each
+    /// element is one byte (#1246): an element is a whole-number constant, a
+    /// literal (decimal or hexadecimal) or constant arithmetic over literals,
+    /// and it is judged against 0..255, the range a byte holds, where the host
+    /// refused it as a constant <c>byte</c> cannot hold (CS0031). An element
+    /// that is no constant, a parameter, a <c>let</c>, a <c>String</c> or a
+    /// <c>Decimal</c>, is refused too, where the host refused the value it is
+    /// (CS0266, CS0029); the message names the constructors that build a
+    /// <c>Bytes</c> from a value. The slot is the built-in itself or an alias
+    /// over it.
+    /// </summary>
+    private static void ReportIfByteElementOutsideRange(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        if (Unwrap(value) is not ListExpr list || !IsBytesSlot(requiredType, ctx))
+            return;
+        var where = source is null ? "here" : $"here by {source}";
+        foreach (var element in list.Elements)
+        {
+            var spelled = CodeGen.TrulicExpressionFormatter.Format(element);
+            if (FoldByte(element) is not { } folded)
+            {
+                // An element that types as nothing is another rule's
+                // (an undefined name), so it is not reported twice.
+                if (TypesAsNothing(element, ctx))
+                    continue;
+                ctx.Diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+                    $"`{spelled}` cannot be an element of the `{requiredType.Format()}` slot required {where}: "
+                    + "an element of a `Bytes` literal is one byte, a constant from 0 to 255. Write a constant "
+                    + "in that range, or build the value with `Bytes.FromHex` or `Bytes.FromString`.",
+                    DiagnosticSeverity.Error,
+                    element.Location));
+                continue;
+            }
+            if (folded >= 0 && folded <= 255)
+                continue;
+            var shown = IsByteArithmetic(element) ? $" (its value is {folded})" : string.Empty;
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
+                $"`{spelled}`{shown} cannot be an element of the `{requiredType.Format()}` slot required {where}: "
+                + "an element of a `Bytes` literal is one byte, which holds 0 to 255. Write a value in that range.",
+                DiagnosticSeverity.Error,
+                element.Location));
+        }
+    }
+
+    /// <summary>The value of a <c>Bytes</c> literal element, folded exactly:
+    /// a <see cref="WholeNumberConstants"/> constant, where a hexadecimal
+    /// literal is one too, as the host reads <c>0xff</c> in
+    /// <c>new byte[] { 0xff }</c>; null for any other element.</summary>
+    private static System.Numerics.BigInteger? FoldByte(AstNode node) => node switch
+    {
+        ExprStatement statement => FoldByte(statement.Expression),
+        LiteralExpr { Kind: LiteralKind.HexByte, RawValue: var raw }
+            when raw.Length > 2
+                 && System.Numerics.BigInteger.TryParse(
+                     "0" + raw.Substring(2), System.Globalization.NumberStyles.AllowHexSpecifier,
+                     System.Globalization.CultureInfo.InvariantCulture, out var hex)
+            => hex,
+        UnaryExpr { Operator: "-", Operand: var negated } => -FoldByte(negated),
+        BinaryExpr { Operator: "+" or "-" or "*" } binary
+            when FoldByte(binary.Left) is { } left && FoldByte(binary.Right) is { } right
+            => binary.Operator switch
+            {
+                "+" => left + right,
+                "-" => left - right,
+                _ => left * right,
+            },
+        _ => WholeNumberConstants.Fold(node),
+    };
+
+    /// <summary>Whether a <c>Bytes</c> element is constant arithmetic, so the
+    /// message shows the value it folds to.</summary>
+    private static bool IsByteArithmetic(AstNode node) =>
+        FoldByte(node) is not null
+        && (node is ExprStatement statement ? statement.Expression : node)
+            is BinaryExpr or UnaryExpr { Operand: not LiteralExpr };
+
+    private static bool IsBytesSlot(TypeRef slot, Context ctx)
+    {
+        if (slot.TypeArgs.Count != 0)
+            return false;
+        if (!ctx.VisibleAliases.Shadows(slot.Name))
+            return string.Equals(slot.Name, "Bytes", System.StringComparison.Ordinal);
+        return ctx.Analysis is { } analysis
+               && analysis.BindType(slot) is { } bound
+               && analysis.ResolveBaseType(bound)?.Base is
+                   { Identity: BoundTypeIdentity.BuiltIn { Name: "Bytes" }, TypeArguments.Count: 0 };
     }
 
     /// <summary>The subject of "… holds lo to hi": the width itself, or the
@@ -943,9 +1015,8 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>A whole-number constant beside a whole-number operand that
-    /// is no constant (#1212). The host runs the operation at <c>long</c>,
-    /// widening an <c>Int32</c> or a <c>Byte</c>, so a constant past that width
-    /// has no host spelling (CS0220, CS1021, or an ambiguous <c>ulong</c>).
+    /// is no constant (#1212). The host runs the operation at <c>long</c>, so
+    /// a constant past that range has no host spelling (CS0220, CS1021, or an ambiguous <c>ulong</c>).
     /// Beside a <c>Decimal</c> the emitter folds it as a decimal
     /// (<c>ExpressionEmitter.EmitOperandBeside</c>).</summary>
     private static void ReportIfConstantOperandPastTheHost(BinaryExpr operation, Context ctx)
@@ -965,14 +1036,14 @@ public static class NumericNarrowingAnalyzer
                 Unwrap(other), ctx.ScopeAt(other), ctx.TypesAt(other), ctx.BoundTypesAt(other),
                 analysis, ctx.BindersAt(other)) is not { } otherType
             || analysis.ResolveBaseType(otherType)?.Base.Identity is not
-                BoundTypeIdentity.BuiltIn { Name: ("Byte" or "Int32" or "Int64" or "Integer") and var otherWidth })
+                BoundTypeIdentity.BuiltIn { Name: "Integer" and var otherWidth })
         {
             return;
         }
         var beside = $"by `{operation.Operator}` beside {ScalarSlotFit.ArticleFor(otherWidth)} `{otherWidth}` operand";
         ReportConstantOutsideRange(
             constant, "Integer", ScalarSlotFit.Describe("Integer"), constant, "Integer",
-            otherWidth is "Integer" or "Int64" ? beside : $"{beside}, which the host widens to an `Integer`",
+            beside,
             ctx,
             widen: "make the other operand");
     }
@@ -981,9 +1052,8 @@ public static class NumericNarrowingAnalyzer
         AstNode constant, string width, string holdsLead, AstNode at, string slotSpelling, string where, Context ctx,
         string widen = "widen the slot to")
     {
-        // `Byte` lowers to the host's own `Byte` and is not a scalar the ABI
-        // maps, so the range table, not `IsTheBuiltInItself`, says which
-        // names are bounded numbers.
+        // The range table, not `IsTheBuiltInItself`, says which names are
+        // bounded numbers.
         if (WholeNumberConstants.Fold(constant) is not { } value || HostRangeOf(width) is not var (lo, hi))
             return;
         if (value >= lo && value <= hi)
@@ -1030,8 +1100,6 @@ public static class NumericNarrowingAnalyzer
     private static (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? HostRangeOf(string width) =>
         CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(width) switch
         {
-            "Byte" or "byte" => (byte.MinValue, byte.MaxValue),
-            "int" => (int.MinValue, int.MaxValue),
             "long" => (long.MinValue, long.MaxValue),
             "decimal" => (new System.Numerics.BigInteger(decimal.MinValue), new System.Numerics.BigInteger(decimal.MaxValue)),
             _ => null,
@@ -1043,7 +1111,7 @@ public static class NumericNarrowingAnalyzer
         WidthsNarrowestFirst
             .FirstOrDefault(width => HostRangeOf(width) is var (lo, hi) && value >= lo && value <= hi);
 
-    private static readonly string[] WidthsNarrowestFirst = ["Int32", "Integer", "Decimal"];
+    private static readonly string[] WidthsNarrowestFirst = ["Integer", "Decimal"];
 
     /// <summary>Marks each list literal of a row's expected value as typed by
     /// the slot it fills, without judging the value against the slot.</summary>
@@ -1877,12 +1945,6 @@ public static class NumericNarrowingAnalyzer
     private static bool IsTheBuiltInItself(string typeName, Context ctx) =>
         IsTheBuiltInItself(typeName, ctx.VisibleAliases);
 
-    /// <summary>Whether the name is the built-in <c>Byte</c>, which the
-    /// scalar rule does not govern (it is outside the width ranks), and no
-    /// visible alias shadows it.</summary>
-    private static bool IsTheByte(string typeName, Context ctx) =>
-        typeName == "Byte" && !ctx.VisibleAliases.Shadows(typeName);
-
     /// <summary>
     /// The same question, for a consumer that holds the visible-alias set but
     /// not this analyzer's walk context — <see cref="RejectionRowAnalyzer"/>,
@@ -1947,7 +2009,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// Whether a CONSTANT expression reads as the slot's scalar rather than as
     /// its own type. `42` at a `Decimal` slot is a number, `-42` at an
-    /// `Int32` slot is that `Int32`, and `"2026-01-20"` at a `Date` slot is
+    /// `Integer` slot is that `Integer`, and `"2026-01-20"` at a `Date` slot is
     /// that day — so the slot rule must not read the type the binder gives any
     /// of them.
     /// <para>
@@ -1995,7 +2057,7 @@ public static class NumericNarrowingAnalyzer
                 string.Equals(slotBase, "String", System.StringComparison.Ordinal)
                 || (bare && StringLiteralScalars.Contains(slotBase)),
             // A WHOLE-number constant spells any numeric slot. A fractional one
-            // spells only a `Decimal`: `1.50` in an `Int32` slot is a value the
+            // spells only a `Decimal`: `1.50` in an `Integer` slot is a value the
             // slot cannot hold, which is this rule's question rather than a
             // target-typing.
             LiteralExpr { Kind: LiteralKind.Integer } => ScalarSlotFit.IsNumeric(slotBase),
@@ -2039,10 +2101,9 @@ public static class NumericNarrowingAnalyzer
     /// <see cref="ReportIfNarrowing"/>'s.
     /// </para>
     /// <para>
-    /// The value's type is the binder's, and a name an unannotated
-    /// <c>let</c> binds to a whole-number constant is an <c>Integer</c> whose
-    /// value is known, so it narrows at an <c>Int32</c> slot where the value
-    /// fits (#1211) — see <see cref="KnownConstantFitsInt32"/>.
+    /// The value's type is the binder's: a name an unannotated <c>let</c>
+    /// binds to a whole-number constant is an <c>Integer</c>, the only whole
+    /// number (ADR-0038).
     /// </para>
     /// </summary>
     private static void ReportIfSlotMismatch(
@@ -2081,7 +2142,7 @@ public static class NumericNarrowingAnalyzer
             ReportIfListElementMismatch(value, requiredType, ctx, source);
             return;
         }
-        if (!IsTheBuiltInItself(slotName, ctx) && !IsTheByte(slotName, ctx))
+        if (!IsTheBuiltInItself(slotName, ctx))
             return;
         if (TargetTypesToItsSlot(value, slotName))
             return;
@@ -2100,7 +2161,7 @@ public static class NumericNarrowingAnalyzer
         // neither, so the type is the one the emitter writes
         // (`ExpressionTypes.HostArithmeticType`): an `Integer` for a whole
         // rounded result, else a `Decimal`.
-        if (!IsTheByte(slotName, ctx) && !ScalarSlotFit.IsNumeric(slotName)
+        if (!ScalarSlotFit.IsNumeric(slotName)
             && !Binding.ResultFlow.Branches(Unwrap(value))
             && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
         {
@@ -2115,26 +2176,18 @@ public static class NumericNarrowingAnalyzer
         {
             // The rounding says what the value is (#749), read as the emitter
             // reads it (`Rounding.ResultIsWhole`), so an accepted value is the
-            // C# type the emitter writes. A whole result fits an Integer or
-            // Int32 slot through the emitter's checked cast. It has no cast to
-            // a `Byte`. A value rounded to places or to a fractional grid is a
-            // Decimal, and so is a whole grid over an operand nothing types.
+            // C# type the emitter writes. A whole result fits an Integer slot
+            // through the emitter's checked cast. A value rounded to places or
+            // to a fractional grid is a Decimal, and so is a whole grid over
+            // an operand nothing types.
             // An operand that is no number is TRULIC2117's or TRULIC2107's.
             if (Binding.ExpressionTypes.HostArithmeticType(rounded, baseOf) is null)
                 return;
             var whole = Rounding.ResultIsWhole(rounded, baseOf);
             var suffix = Rounding.Suffix(rounded);
             if (whole == true)
-            {
-                if (IsTheByte(slotName, ctx))
-                {
-                    ReportSlotMismatch(value, "Integer", slotName, source, ctx,
-                        $"`{suffix}` gives an `Integer`, which a `Byte` does not hold");
-                }
                 return;
-            }
-            if (IsTheByte(slotName, ctx)
-                || ScalarSlotFit.Governs("Decimal", slotName) && !ScalarSlotFit.Accepts("Decimal", slotName))
+            if (ScalarSlotFit.Governs("Decimal", slotName) && !ScalarSlotFit.Accepts("Decimal", slotName))
             {
                 var remedy = whole is null
                     ? $"`{suffix}` over a value this module cannot type gives a `Decimal`. "
@@ -2170,29 +2223,6 @@ public static class NumericNarrowingAnalyzer
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
-        // An unannotated `let` over a whole-number constant is an `Integer`,
-        // as the binder and the proof read it (#1211), and the emitter writes
-        // it as a `long`. Its value is known, so a name of it, or arithmetic
-        // over such names, narrows at an `Int32` slot where every value it can
-        // take fits, as the same constant AT the slot does, and the emitter
-        // narrows it there (`ExpressionEmitter.NarrowedKnownConstant`, which
-        // reads the same shape).
-        // `ScalarSlotFitTests.ALetBoundWholeNumber_TakesTheTypeTheEmitterGivesIt`
-        // holds the two answers together.
-        if (string.Equals(declared, "Integer", System.StringComparison.Ordinal)
-            && KnownConstantFitsInt32(value, ctx))
-            declared = "Int32";
-
-        // A number at a `Byte` slot narrows, which the host refuses as the
-        // rule does (a `Byte` is outside the width ranks: a constant takes
-        // it by its value, TRULIC2142).
-        if (IsTheByte(slotName, ctx) && ScalarSlotFit.IsNumeric(declared)
-            && WholeNumberConstants.Fold(Unwrap(value)) is null
-            && Unwrap(value) is not LiteralExpr)
-        {
-            ReportSlotMismatch(value, declared, slotName, source, ctx);
-            return;
-        }
         if (!ScalarSlotFit.Governs(declared, slotName))
             return;
         if (ScalarSlotFit.Accepts(declared, slotName))
@@ -2200,14 +2230,6 @@ public static class NumericNarrowingAnalyzer
 
         ReportSlotMismatch(value, declared, slotName, source, ctx);
     }
-
-    /// <summary>Two element bases a stored list cannot convert between, one a
-    /// <c>Byte</c> and the other a <c>Byte</c> or a number: the host lowers
-    /// each to its own element type, and a <c>Byte</c> is outside the width
-    /// ranks <see cref="ScalarSlotFit.Governs"/> reads.</summary>
-    private static bool ByteBesideANumber(string left, string right) =>
-        (left == "Byte" && (right == "Byte" || ScalarSlotFit.IsNumeric(right)))
-        || (right == "Byte" && ScalarSlotFit.IsNumeric(left));
 
     /// <summary>
     /// Conformance is declared, not inferred (§3.8.2, #698): a value of a
@@ -2491,9 +2513,10 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// A declared list at a <c>List</c> slot is judged at its element (#1035):
     /// the emitter converts no element of a value it did not build, so
-    /// <c>TrulicList&lt;long&gt;</c> at a <c>TrulicList&lt;int&gt;</c> slot
-    /// was the host's CS0029 in both directions, where a bare <c>Integer</c>
-    /// at an <c>Int32</c> slot was already <c>TRULIC2115</c>. A list the slot
+    /// <c>TrulicList&lt;long&gt;</c> at a <c>TrulicList&lt;decimal&gt;</c> slot
+    /// was the host's CS0029 in both directions, where a bare
+    /// <c>Decimal</c> at an <c>Integer</c> slot was already
+    /// <c>TRULIC2115</c>. A list the slot
     /// builds — a literal, a <c>List.Repeat</c>, a constant <c>map</c>
     /// callback, a targeted <c>fold</c> seed — never reaches here: those take
     /// the slot's element above. Both elements must positively be a governed
@@ -2533,9 +2556,9 @@ public static class NumericNarrowingAnalyzer
             return;
         }
         if (StoredListScalars(valueType, slotType, ctx) is not var (valueBase, slotBase)
-            || !(IsTheBuiltInItself(valueBase, ctx) || IsTheByte(valueBase, ctx))
-            || !(IsTheBuiltInItself(slotBase, ctx) || IsTheByte(slotBase, ctx))
-            || !(ScalarSlotFit.Governs(valueBase, slotBase) || ByteBesideANumber(valueBase, slotBase))
+            || !IsTheBuiltInItself(valueBase, ctx)
+            || !IsTheBuiltInItself(slotBase, ctx)
+            || !ScalarSlotFit.Governs(valueBase, slotBase)
             || string.Equals(valueBase, slotBase, System.StringComparison.Ordinal))
         {
             return;
@@ -2555,8 +2578,8 @@ public static class NumericNarrowingAnalyzer
     /// <summary>The built-in scalars at the bottom of a stored list and of a
     /// list slot, read through the same <c>List</c> and <c>Option</c> layers
     /// on both sides (#1218): a list converts none of its elements, so an
-    /// <c>Option&lt;Int32&gt;</c> element no more widens to an
-    /// <c>Option&lt;Integer&gt;</c> one than an <c>Int32</c> does. The alias
+    /// <c>Option&lt;Integer&gt;</c> element no more widens to an
+    /// <c>Option&lt;Decimal&gt;</c> one than an <c>Integer</c> does. The alias
     /// chain of each outer list is read; null for any other pair.</summary>
     private static (string Value, string Slot)? StoredListScalars(BoundType value, BoundType slot, Context ctx)
     {
@@ -2575,8 +2598,8 @@ public static class NumericNarrowingAnalyzer
             slotLayer = slotInner;
         }
         // An alias element is its base: the emitter converts a stored
-        // `List<Count>` over `Int32` to a `List<Int32>` and back, and no list
-        // of another width.
+        // `List<Count>` over `Integer` to a `List<Integer>` and back, and no
+        // list of another number.
         return ctx.Analysis!.ResolveBaseType(valueLayer)?.Base is
                    { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
                && ctx.Analysis!.ResolveBaseType(slotLayer)?.Base is
@@ -2588,7 +2611,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// The slot rule one <c>Option</c> layer down (#1147): a value of an
     /// <c>Option</c> of one built-in scalar at an <c>Option</c> slot of another
-    /// is judged by <see cref="ScalarSlotFit.PayloadAccepts"/>, layer by layer
+    /// is judged by <see cref="ScalarSlotFit.Accepts"/>, layer by layer
     /// through nested <c>Option</c> types. An alias on either side declines,
     /// as the scalar rule does.
     /// </summary>
@@ -2627,13 +2650,13 @@ public static class NumericNarrowingAnalyzer
         }
         // A stored list inside the layers converts none of its elements, as a
         // bare one does (ReportIfListElementMismatch): an
-        // `Option<List<Integer>>` at an `Option<List<Int32>>` was the host's
+        // `Option<List<Integer>>` at an `Option<List<Decimal>>` was the host's
         // CS0029 in both directions.
         if (StoredListScalars(valuePayload, slotPayload, ctx) is var (listValueBase, listSlotBase))
         {
-            if ((IsTheBuiltInItself(listValueBase, ctx) || IsTheByte(listValueBase, ctx))
-                && (IsTheBuiltInItself(listSlotBase, ctx) || IsTheByte(listSlotBase, ctx))
-                && (ScalarSlotFit.Governs(listValueBase, listSlotBase) || ByteBesideANumber(listValueBase, listSlotBase))
+            if (IsTheBuiltInItself(listValueBase, ctx)
+                && IsTheBuiltInItself(listSlotBase, ctx)
+                && ScalarSlotFit.Governs(listValueBase, listSlotBase)
                 && !string.Equals(listValueBase, listSlotBase, System.StringComparison.Ordinal))
             {
                 ctx.Diagnostics.Add(new Diagnostic(
@@ -2653,7 +2676,7 @@ public static class NumericNarrowingAnalyzer
             || slotPayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
             || !IsTheBuiltInItself(valueBase, ctx)
             || !IsTheBuiltInItself(slotBase, ctx)
-            || ScalarSlotFit.PayloadAccepts(valueBase, slotBase))
+            || ScalarSlotFit.Accepts(valueBase, slotBase))
         {
             return;
         }
@@ -2669,7 +2692,7 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// The constant inside <c>Some</c> layers that does not spell its payload
-    /// slot (#1147): <c>Some(1.5)</c> at an <c>Option&lt;Int32&gt;</c> slot.
+    /// slot (#1147): <c>Some(1.5)</c> at an <c>Option&lt;Integer&gt;</c> slot.
     /// A layer that holds a typed value, or a slot that is no built-in scalar,
     /// declines.
     /// </summary>
@@ -2737,8 +2760,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// The numeric type of <c>+ - *</c> or unary <c>-</c> where every operand
     /// is positively a number, or null. An integer literal takes the other
-    /// operand's type, as the host gives it, except that a constant spelled as a
-    /// <c>long</c> beside an <c>Int32</c> is an <c>Integer</c>; two literals are a constant, which
+    /// operand's type, as the host gives it; two literals are a constant, which
     /// target-types. The result is the wider operand. The declared reading
     /// answers the LEFT operand for two whole numbers, and the host widens.
     /// A <c>+</c> of string literals is a <c>String</c>: only a bare literal
@@ -2782,8 +2804,8 @@ public static class NumericNarrowingAnalyzer
                     if (left is null || right is null) return null;
                     if (left == "String" || right == "String")
                         return left == "String" && right == "String" && binary.Operator == "+" ? "String" : null;
-                    if (left == Literal) return Beside(binary.Left, right);
-                    if (right == Literal) return Beside(binary.Right, left);
+                    if (left == Literal) return right;
+                    if (right == Literal) return left;
                     return ScalarSlotFit.Accepts(left, right) ? right
                         : ScalarSlotFit.Accepts(right, left) ? left
                         : null;
@@ -2793,9 +2815,6 @@ public static class NumericNarrowingAnalyzer
                     var declared = Binding.ExpressionTypes.TypeNameOf(
                             operand, scopes.Scope, ctx.Analysis!)
                         ?? IntrinsicResultType(operand, scopes, ctx);
-                    // The host promotes a `byte` operand to an `int`.
-                    if (declared is not null && IsTheByte(declared, ctx))
-                        return "Int32";
                     if (declared is null || !ScalarSlotFit.IsNumeric(declared)
                         || !IsTheBuiltInItself(declared, ctx))
                         return null;
@@ -2803,11 +2822,6 @@ public static class NumericNarrowingAnalyzer
                 }
             }
         }
-
-        // A constant the emitter spells as a `long` makes the host's sum
-        // beside an `Int32` a `long`, as the binder types it.
-        string Beside(AstNode constant, string other) =>
-            other == "Int32" && WholeNumberConstants.SpelledAsLong(constant) ? "Integer" : other;
     }
 
     /// <summary>
@@ -2842,95 +2856,14 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// Whether <paramref name="value"/> is a name an unannotated <c>let</c>
-    /// binds, transitively, to whole-number constants, or <c>+ - *</c> or a
-    /// negation over such names and constants, and every value it can take
-    /// fits an <c>Int32</c>. A <c>let</c> whose results branch can take each
-    /// of them, so the rule reads the range they span. Each step must also
-    /// fit the <c>long</c> the host computes in,
-    /// so <c>(n + 1) - n</c> at the <c>Integer</c> maximum is not one.
-    /// Constants alone are judged at the slot by their value, so they are not
-    /// this rule's.
-    /// </summary>
-    private static bool KnownConstantFitsInt32(AstNode value, Context ctx)
-    {
-        if (WholeNumberConstants.Fold(value) is not null)
-            return false;
-        var lets = ctx.LetsAt(value);
-        // Each let's range is computed once, so a chain of lets that reuse
-        // one another stays linear.
-        var letRanges = new Dictionary<AstNode, (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)?>(
-            ByReference.Instance);
-        return RangeOf(value) is var (lo, hi) && lo >= int.MinValue && hi <= int.MaxValue;
-
-        // The least and the greatest value a node can take: a bound that
-        // holds every value, read in constant space however many branches
-        // the lets combine.
-        (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? RangeOf(AstNode node)
-        {
-            if (WholeNumberConstants.Fold(node) is { } folded)
-                return (folded, folded);
-            switch (Unwrap(node))
-            {
-                case IdentifierExpr id when lets.TryGetValue(id.Name, out var bound)
-                                            && ctx.InferredLetValues.Contains(bound):
-                {
-                    if (letRanges.TryGetValue(bound, out var known))
-                        return known;
-                    letRanges[bound] = null;
-                    (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? joined = null;
-                    foreach (var leaf in ResultFlow.Leaves(bound))
-                    {
-                        if (RangeOf(leaf) is not var (leafLo, leafHi))
-                        {
-                            joined = null;
-                            break;
-                        }
-                        joined = joined is var (lo, hi)
-                            ? (System.Numerics.BigInteger.Min(lo, leafLo), System.Numerics.BigInteger.Max(hi, leafHi))
-                            : (leafLo, leafHi);
-                    }
-                    letRanges[bound] = joined;
-                    return joined;
-                }
-                case UnaryExpr { Operator: "-" } negation:
-                    return RangeOf(negation.Operand) is var (operandLo, operandHi)
-                        ? FitsTheHost(-operandHi, -operandLo)
-                        : null;
-                case BinaryExpr { Operator: "+" or "-" or "*" } binary
-                    when RangeOf(binary.Left) is var (leftLo, leftHi)
-                         && RangeOf(binary.Right) is var (rightLo, rightHi):
-                {
-                    if (binary.Operator == "+")
-                        return FitsTheHost(leftLo + rightLo, leftHi + rightHi);
-                    if (binary.Operator == "-")
-                        return FitsTheHost(leftLo - rightHi, leftHi - rightLo);
-                    System.Numerics.BigInteger[] corners =
-                        [leftLo * rightLo, leftLo * rightHi, leftHi * rightLo, leftHi * rightHi];
-                    return FitsTheHost(corners.Min(), corners.Max());
-                }
-                default:
-                    return null;
-            }
-        }
-
-        // The host computes each step in a checked `long`, so a step past it
-        // throws before a later step brings the value back in range.
-        static (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? FitsTheHost(
-            System.Numerics.BigInteger lo, System.Numerics.BigInteger hi) =>
-            lo >= long.MinValue && hi <= long.MaxValue ? (lo, hi) : null;
-    }
-
-    /// <summary>
     /// The type the emitter's <c>var</c> gives an unannotated <c>let</c> over
     /// a branch of plain numbers the binder leaves untyped: the host joins
     /// the results as whole values (<see cref="BranchResultAgreement.JoinOf"/>),
-    /// at the widest, and a whole-number constant is the <c>int</c> or the
-    /// <c>long</c> the emitter spells (<see cref="WholeNumberConstants.SpelledAsLong"/>);
-    /// a branch of constants alone is the <c>long</c> the emitter writes
+    /// at the widest, and a whole-number constant is an <c>Integer</c>; a
+    /// branch of constants alone is the <c>long</c> the emitter writes
     /// (<see cref="WholeNumberConstants.AllResultsFold"/>). So
-    /// <c>let v = if (p) { -2147483648 } else { i32 }; return v;</c> at an
-    /// <c>Int32</c> is judged as the <c>Integer</c> the host gives it. Null
+    /// <c>let v = if (p) { 1 } else { d }; return v;</c> over a <c>Decimal</c>
+    /// <c>d</c> is judged as the <c>Decimal</c> the host gives it. Null
     /// for any other value, and where a result is not one of those numbers.
     /// </summary>
     private static string? HostJoinedLetType(AstNode value, Context ctx)
@@ -2949,7 +2882,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var leaf in ResultFlow.Leaves(bound))
         {
             var type = LeafType(leaf);
-            if (type is not ("Int32" or "Int64" or "Integer" or "Decimal"))
+            if (type is not ("Integer" or "Decimal"))
                 return null;
             if (widest is null || !ScalarSlotFit.Accepts(type, widest))
                 widest = type;
@@ -2959,7 +2892,7 @@ public static class NumericNarrowingAnalyzer
         string? LeafType(AstNode leaf)
         {
             if (WholeNumberConstants.Fold(leaf) is not null)
-                return WholeNumberConstants.SpelledAsLong(leaf) ? "Integer" : "Int32";
+                return "Integer";
             // A `/` or a rounded term is what the emitter writes in a `let`
             // (#749): a Decimal, or a whole rounded result as an Integer.
             if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
@@ -3087,7 +3020,7 @@ public static class NumericNarrowingAnalyzer
         {
             switch (name)
             {
-                case "Integer" or "Int64" or "Int32":
+                case "Integer":
                     return NumericClass.Integer;
                 case "Decimal":
                     return NumericClass.Decimal;
