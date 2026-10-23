@@ -31,13 +31,13 @@ public abstract record Grade : global::System.IComparable<Grade>
     int global::System.IComparable<Grade>.CompareTo(Grade? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Pass _ => 0,
             Variants.Fail _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Pass _ => 0,
             Variants.Fail _ => 1,
@@ -70,9 +70,9 @@ public abstract record Grade : global::System.IComparable<Grade>
 
     internal static global::Trulic.Runtime.ParseResult<Grade> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Pass, Fail" })); return global::Trulic.Runtime.ParseResult.Failure<Grade>(errors); }
         switch (__tag)
         {
@@ -127,13 +127,13 @@ public abstract record Phase : global::System.IComparable<Phase>
     int global::System.IComparable<Phase>.CompareTo(Phase? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Open _ => 0,
             Variants.Closed _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Open _ => 0,
             Variants.Closed _ => 1,
@@ -166,9 +166,9 @@ public abstract record Phase : global::System.IComparable<Phase>
 
     internal static global::Trulic.Runtime.ParseResult<Phase> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Phase>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Phase>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Open, Closed" })); return global::Trulic.Runtime.ParseResult.Failure<Phase>(errors); }
         switch (__tag)
         {
@@ -219,13 +219,13 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.G, other.G);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<Grade>(this.G, other.G);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.G));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<Grade>(this.G));
                 return hash;
             }
 
@@ -243,15 +243,15 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.G, other.G)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Weight, other.Weight);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<Grade>(this.G, other.G)
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Weight, other.Weight);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.G));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Weight));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<Grade>(this.G));
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Weight));
                 return hash;
             }
 
@@ -270,13 +270,13 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.G, other.G);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<Grade>(this.G, other.G);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.G));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<Grade>(this.G));
                 return hash;
             }
 
@@ -294,13 +294,13 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.G, other.G);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<Grade>(this.G, other.G);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.G));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<Grade>(this.G));
                 return hash;
             }
 
@@ -318,7 +318,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
     int global::System.IComparable<ReviewEvent>.CompareTo(ReviewEvent? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Scored _ => 0,
             Variants.Weighted _ => 1,
@@ -327,7 +327,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
             Variants.Closed _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Scored _ => 0,
             Variants.Weighted _ => 1,
@@ -349,30 +349,30 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 
         static int CompareVariant0(Variants.Scored left, Variants.Scored right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<Grade>(left.G, right.G);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
         static int CompareVariant1(Variants.Weighted left, Variants.Weighted right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<Grade>(left.G, right.G);
             if (comparison0 != 0) return comparison0;
-            var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Weight, right.Weight);
+            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(left.Weight, right.Weight);
             if (comparison1 != 0) return comparison1;
             return 0;
         }
 
         static int CompareVariant2(Variants.Tabled left, Variants.Tabled right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<Grade>(left.G, right.G);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
 
         static int CompareVariant3(Variants.Bound left, Variants.Bound right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.G, right.G);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<Grade>(left.G, right.G);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -394,73 +394,73 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 
     internal static global::Trulic.Runtime.ParseResult<ReviewEvent> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Scored, Weighted, Tabled, Bound, Closed" })); return global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors); }
         switch (__tag)
         {
             case "Scored":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Scored");
+                string __vp = __TrulicParseSupport.Combine(path, "Scored");
                 global::Test.ProjectionMatch.Grade G = default!;
-                var __present_G = map.TryGetValue("G", out var __raw_G);
+                bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Scored(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Weighted":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Weighted");
+                string __vp = __TrulicParseSupport.Combine(path, "Weighted");
                 global::Test.ProjectionMatch.Grade G = default!;
-                var __present_G = map.TryGetValue("G", out var __raw_G);
+                bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 long Weight = default!;
-                var __present_Weight = map.TryGetValue("Weight", out var __raw_Weight);
+                bool __present_Weight = map.TryGetValue("Weight", out object? __raw_Weight);
                 if (__raw_Weight is null) { if (!draft || __present_Weight) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Weight"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryLong(__raw_Weight, out var __v_1)) { Weight = __v_1; _ = true; }
+                    if (__TrulicParseSupport.TryLong(__raw_Weight, out long __v_1)) { Weight = __v_1; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Weight"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Weight)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Weighted(G, Weight)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Tabled":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Tabled");
+                string __vp = __TrulicParseSupport.Combine(path, "Tabled");
                 global::Test.ProjectionMatch.Grade G = default!;
-                var __present_G = map.TryGetValue("G", out var __raw_G);
+                bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Tabled(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
             case "Bound":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Bound");
+                string __vp = __TrulicParseSupport.Combine(path, "Bound");
                 global::Test.ProjectionMatch.Grade G = default!;
-                var __present_G = map.TryGetValue("G", out var __raw_G);
+                bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    var __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
-                    else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+                    else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ReviewEvent>(ReviewEvent.Bound(G)) : global::Trulic.Runtime.ParseResult.Failure<ReviewEvent>(errors);
             }
@@ -495,17 +495,17 @@ public sealed record Tally(
     {
         if (other is null) return false;
         if (object.ReferenceEquals(this, other)) return true;
-        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Passed, other.Passed)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Failed, other.Failed)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Stage, other.Stage);
+        return global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Passed, other.Passed)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Failed, other.Failed)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual<Phase>(this.Stage, other.Stage);
     }
 
     public override int GetHashCode()
     {
-        var hash = 17;
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Passed));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Failed));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Stage));
+        int hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Passed));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Failed));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<Phase>(this.Stage));
         return hash;
     }
 
@@ -521,11 +521,11 @@ public sealed record Tally(
     int global::System.IComparable<Tally>.CompareTo(Tally? other)
     {
         if (other is null) return 1;
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Passed, other.Passed);
+        int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(this.Passed, other.Passed);
         if (comparison0 != 0) return comparison0;
-        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Failed, other.Failed);
+        int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(this.Failed, other.Failed);
         if (comparison1 != 0) return comparison1;
-        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Stage, other.Stage);
+        int comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare<Phase>(this.Stage, other.Stage);
         if (comparison2 != 0) return comparison2;
         return 0;
     }
@@ -535,42 +535,42 @@ public sealed record Tally(
 
     internal static global::Trulic.Runtime.ParseResult<Tally> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
         if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Tally>(errors); }
         // Passed
         long Passed = default!;
-        var __present_Passed = map.TryGetValue("Passed", out var __raw_Passed);
-        var __has_Passed = __present_Passed && __raw_Passed is not null;
+        bool __present_Passed = map.TryGetValue("Passed", out object? __raw_Passed);
+        bool __has_Passed = __present_Passed && __raw_Passed is not null;
         if (!__has_Passed) { if (!draft || __present_Passed) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Passed"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryLong(__raw_Passed, out var __v_0)) { Passed = __v_0; _ = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Passed, out long __v_0)) { Passed = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Passed"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Passed)));
         }
         // Failed
         long Failed = default!;
-        var __present_Failed = map.TryGetValue("Failed", out var __raw_Failed);
-        var __has_Failed = __present_Failed && __raw_Failed is not null;
+        bool __present_Failed = map.TryGetValue("Failed", out object? __raw_Failed);
+        bool __has_Failed = __present_Failed && __raw_Failed is not null;
         if (!__has_Failed) { if (!draft || __present_Failed) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Failed"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryLong(__raw_Failed, out var __v_0)) { Failed = __v_0; _ = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Failed, out long __v_0)) { Failed = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Failed"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Failed)));
         }
         // Stage
         global::Test.ProjectionMatch.Phase Stage = default!;
-        var __present_Stage = map.TryGetValue("Stage", out var __raw_Stage);
-        var __has_Stage = __present_Stage && __raw_Stage is not null;
+        bool __present_Stage = map.TryGetValue("Stage", out object? __raw_Stage);
+        bool __has_Stage = __present_Stage && __raw_Stage is not null;
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
-            var __r_0 = global::Test.ProjectionMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+            global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Phase> __r_0 = global::Test.ProjectionMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
             if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
-            else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Tally>(new Tally(Passed, Failed, Stage)) : global::Trulic.Runtime.ParseResult.Failure<Tally>(errors);
     }
 }
 
@@ -619,8 +619,8 @@ public static class TallyProjection
             }
             case global::Test.ProjectionMatch.ReviewEvent.Variants.Tabled evt:
             {
-                var g = evt.G;
-                var phase = state.Stage;
+                Grade g = evt.G;
+                Phase phase = state.Stage;
                 return (g, phase) switch
         {
             (Grade.Variants.Pass, Phase.Variants.Open) => (state with { Passed = checked(state.Passed + 2) }),
@@ -630,7 +630,7 @@ public static class TallyProjection
             }
             case global::Test.ProjectionMatch.ReviewEvent.Variants.Bound evt:
             {
-                var g = evt.G;
+                Grade g = evt.G;
                 return g switch
         {
             Grade.Variants.Pass => (state with { Passed = checked(state.Passed + 5) }),
@@ -662,8 +662,8 @@ public static class TallyProjection
     public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ProjectionMatch.ReviewEvent> events)
     {
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
-        var __state = state;
-        foreach (var __event in events)
+        Tally __state = state;
+        foreach (global::Test.ProjectionMatch.ReviewEvent __event in events)
         {
             __state = Apply(__state, __event);
         }
@@ -704,8 +704,8 @@ internal static class __TrulicParseSupport
         if (raw is global::System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
         if (raw is global::System.Collections.Generic.IDictionary<string, object?> d)
         {
-            var copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (var kv in d) copy[kv.Key] = kv.Value;
+            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
+            foreach (global::System.Collections.Generic.KeyValuePair<string, object?> kv in d) copy[kv.Key] = kv.Value;
             map = copy; return true;
         }
         // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
@@ -713,7 +713,7 @@ internal static class __TrulicParseSupport
         // IReadOnlyDictionary<,> is covariant only over reference types.
         if (raw is global::System.Collections.IDictionary ng)
         {
-            var copy = new global::System.Collections.Generic.Dictionary<string, object?>();
+            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
             foreach (global::System.Collections.DictionaryEntry kv in ng)
                 if (kv.Key is string sk) copy[sk] = kv.Value;
             map = copy; return true;
@@ -721,8 +721,8 @@ internal static class __TrulicParseSupport
         // global::System.Text.Json object: project its properties into a boxed map.
         if (raw is global::System.Text.Json.JsonElement jo && jo.ValueKind == global::System.Text.Json.JsonValueKind.Object)
         {
-            var copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (var prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
+            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
+            foreach (global::System.Text.Json.JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
             map = copy; return true;
         }
         map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
@@ -743,8 +743,8 @@ internal static class __TrulicParseSupport
             case global::System.Text.Json.JsonValueKind.Null:
             case global::System.Text.Json.JsonValueKind.Undefined: return null;
             case global::System.Text.Json.JsonValueKind.Number:
-                if (je.TryGetInt64(out var __l)) return __l;
-                if (je.TryGetDecimal(out var __m)) return __m;
+                if (je.TryGetInt64(out long __l)) return __l;
+                if (je.TryGetDecimal(out decimal __m)) return __m;
                 return je.GetDouble();
             default: return je;
         }
@@ -757,8 +757,8 @@ internal static class __TrulicParseSupport
         if (raw is global::System.Text.Json.JsonElement je)
         {
             if (je.ValueKind != global::System.Text.Json.JsonValueKind.Array) { list = global::System.Array.Empty<object?>(); return false; }
-            var jl = new global::System.Collections.Generic.List<object?>();
-            foreach (var __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
+            global::System.Collections.Generic.List<object?> jl = new global::System.Collections.Generic.List<object?>();
+            foreach (global::System.Text.Json.JsonElement __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
             list = jl; return true;
         }
         // A string is IEnumerable<char>, a dictionary is IEnumerable of
@@ -766,8 +766,8 @@ internal static class __TrulicParseSupport
         if (raw is string || raw is global::System.Collections.IDictionary || raw is byte[]) { list = global::System.Array.Empty<object?>(); return false; }
         if (raw is global::System.Collections.IEnumerable e)
         {
-            var tmp = new global::System.Collections.Generic.List<object?>();
-            foreach (var x in e) tmp.Add(x);
+            global::System.Collections.Generic.List<object?> tmp = new global::System.Collections.Generic.List<object?>();
+            foreach (object? x in e) tmp.Add(x);
             list = tmp; return true;
         }
         list = global::System.Array.Empty<object?>(); return false;
@@ -779,7 +779,7 @@ internal static class __TrulicParseSupport
     // normalized and is InvalidFormat, never an unnormalized admit.
     internal static bool TryString(object? raw, out string value)
     {
-        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
+        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out string normalized)) { value = normalized; return true; }
         value = ""; return false;
     }
 
@@ -812,7 +812,7 @@ internal static class __TrulicParseSupport
             // InvalidFormat rather than truncating.
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && global::System.Math.Abs(db) <= 9007199254740991.0 && global::System.Math.Floor(db) == db: value = (long)db; return true;
         }
-        if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out long p)) { value = p; return true; }
         value = 0; return false;
     }
 
@@ -833,7 +833,7 @@ internal static class __TrulicParseSupport
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
             case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
         }
-        if (raw is string s && decimal.TryParse(s, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        if (raw is string s && decimal.TryParse(s, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out decimal p)) { value = p; return true; }
         value = 0m; return false;
     }
 
@@ -841,7 +841,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is bool b) { value = b; return true; }
-        if (raw is string s && bool.TryParse(s, out var p)) { value = p; return true; }
+        if (raw is string s && bool.TryParse(s, out bool p)) { value = p; return true; }
         value = false; return false;
     }
 
@@ -862,7 +862,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is global::System.Guid g) { value = g; return true; }
-        if (raw is string s && global::System.Guid.TryParse(s, out var p)) { value = p; return true; }
+        if (raw is string s && global::System.Guid.TryParse(s, out global::System.Guid p)) { value = p; return true; }
         value = default; return false;
     }
 
@@ -890,7 +890,7 @@ internal static class __TrulicParseSupport
             // text supplied its own offset; AssumeUniversal |
             // AdjustToUniversal then reads that offset from the text and
             // never from the machine.
-            if (global::System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+            if (global::System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out global::System.DateTimeOffset p)) { value = p; return true; }
             // The same shapes without a designator. A match here says the
             // zone is the one part the text is missing, which is the case
             // a host can act on.
@@ -907,7 +907,7 @@ internal static class __TrulicParseSupport
         raw = Unwrap(raw);
         if (raw is global::System.DateTime dt) { value = global::System.DateTime.SpecifyKind(dt, global::System.DateTimeKind.Unspecified); return true; }
         if (raw is string s
-            && global::System.DateTime.TryParseExact(s, ZonelessInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.None, out var p))
+            && global::System.DateTime.TryParseExact(s, ZonelessInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.None, out global::System.DateTime p))
         {
             value = global::System.DateTime.SpecifyKind(p, global::System.DateTimeKind.Unspecified); return true;
         }

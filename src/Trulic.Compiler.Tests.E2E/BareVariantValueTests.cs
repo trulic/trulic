@@ -23,8 +23,9 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   of a verify row (<see cref="Routes"/>);</item>
 ///   <item>the outcome: the slot's union declares the variant (the program
 ///   emits, compiles and runs with that value), the slot's union does not
-///   (TRULIC2099, as its qualified spelling), or no slot gives one union
-///   (TRULIC2133, <see cref="NoUnionRoutes"/>).</item>
+///   (TRULIC2099, as its qualified spelling), or no slot gives one union,
+///   and the one visible union that declares it is its union (#1241, D3,
+///   <see cref="NoUnionRoutes"/>); two such unions are TRULIC2133.</item>
 /// </list>
 /// Each refused cell pins the whole message and its position, and asserts that
 /// the host refuses the emitted program too, so neither rule turns away a
@@ -458,15 +459,12 @@ public sealed class BareVariantValueTests : IDisposable
     /// <summary>
     /// The refused cells whose emitted program the host compiles: #1116 refuses
     /// them by decision. A named-record spelling lowers through the emitter's
-    /// name-only factory lookup. So an un-annotated <c>let</c> or a callback body
-    /// built a value of whichever union the lookup found, and a foreign value on
-    /// the expected side of a verify row lowered to object equality and failed
-    /// the row at run time.
+    /// name-only factory lookup, so a foreign value on the expected side of a
+    /// verify row lowered to object equality and failed the row at run time.
     /// </summary>
     private static bool HostMayCompile(string route, string spelling) =>
         spelling == "named"
-        && route is "un-annotated let" or "untyped callback"
-            or "verify expectation ==" or "verify expectation is" or "verify expectation field";
+        && route is "verify expectation ==" or "verify expectation is" or "verify expectation field";
 
     private static string Fill(string template, string value, string expected) =>
         template.Replace("{V}", value, StringComparison.Ordinal).Replace("{E}", expected, StringComparison.Ordinal);
@@ -550,25 +548,31 @@ public sealed class BareVariantValueTests : IDisposable
             spelling.Name == "named" ? null : spelling.ForeignName);
     }
 
-    /// <summary>A bare variant that no slot resolves to one union is
-    /// TRULIC2133, naming the union that declares it.</summary>
+    /// <summary>A bare variant that no slot resolves takes the one visible
+    /// union that declares it (#1241, D3): an un-annotated <c>let</c> and an
+    /// untyped callback body build a <c>Holder</c>, and the host compiles
+    /// them. At a slot of another type, or beside a value of one, it is then
+    /// a <c>Holder</c> there, TRULIC2147, and the host refuses it
+    /// too.</summary>
     [Theory]
     [MemberData(nameof(NoUnionCells))]
-    public void ABareVariantNoSlotResolves_IsTRULIC2133(string routeName, string spellingName)
+    public void ABareVariantNoSlotResolves_TakesItsOneUnion(string routeName, string spellingName)
     {
         var template = NoUnionRoutes.Single(r => r.Name == routeName).Template;
         var spelling = Spellings.Single(s => s.Name == spellingName);
         var source = Header("Test.Bare.Loose") + Fill(template, spelling.Value, spelling.Expected);
-        var name = spelling.Value.Split('(', ' ')[0];
 
-        AssertRefusedAt(
-            source,
-            DiagnosticCodes.BareVariantValueWithoutUnion,
-            $"Variant '{name}' is written without its union, and its position does not give one union. "
-            + $"'Holder' declares it; write the union: 'Holder.{name}'.",
-            Position(source, spelling.Value),
-            HostMayCompile(routeName, spelling.Name),
-            spelling.Name == "named" ? null : name);
+        if (routeName is "un-annotated let" or "untyped callback")
+        {
+            Assert.Empty(Errors(source));
+            Assert.Empty(HostRefusals(TrulicParser.Parse(source)));
+            return;
+        }
+        var errors = Errors(source);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Contains("Holder", error.Message, StringComparison.Ordinal);
+        Assert.NotEmpty(HostRefusals(TrulicParser.Parse(source)));
     }
 
     [Fact]
@@ -641,12 +645,36 @@ public sealed class BareVariantValueTests : IDisposable
         AssertRuns(("M.trulic", source));
     }
 
-    /// <summary>Each bare operand of a comparison of two bare variants gives the
-    /// other no union, so each is refused.</summary>
+    /// <summary>Two bare operands of a comparison name the one visible union
+    /// that declares them (#1241, D3), and the program runs.</summary>
     [Fact]
-    public void TwoBareOperands_AreEachRefused()
+    public void TwoBareOperandsOfOneUnion_AreThatUnion()
     {
         var source = Header("Test.Bare.Both") + """
+            pure F(n: Integer): Boolean
+              verify "r" {
+                (0) == true
+              }
+            {
+              return Nothing == Nothing;
+            }
+            """;
+
+        Assert.Empty(Errors(source));
+        AssertRuns(("M.trulic", source));
+    }
+
+    /// <summary>Two bare operands that two visible unions each declare give
+    /// each other no union, so each is refused, naming both.</summary>
+    [Fact]
+    public void TwoBareOperandsOfTwoUnions_AreEachRefused()
+    {
+        var source = Header("Test.Bare.Both") + """
+            union Third {
+              Nothing
+              Some3
+            }
+
             pure F(n: Integer): Boolean
               verify "r" {
                 (0) == true
@@ -659,6 +687,7 @@ public sealed class BareVariantValueTests : IDisposable
         var errors = Errors(source);
         Assert.Equal(2, errors.Count);
         Assert.All(errors, e => Assert.Equal(DiagnosticCodes.BareVariantValueWithoutUnion, e.Code));
+        Assert.All(errors, e => Assert.Contains("'Holder' and 'Third' each declare it", e.Message, StringComparison.Ordinal));
         var line = Position(source, "Nothing == Nothing").Line;
         Assert.Equal([(line, 10), (line, 21)], errors.Select(e => (e.Location.Line, e.Location.Column)).ToArray());
     }

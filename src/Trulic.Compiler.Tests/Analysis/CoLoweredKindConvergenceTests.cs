@@ -365,6 +365,26 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Memo<IReadOnlyList<string>> Below = new();
 
     /// <summary>
+    /// The typed table (#1241) answers one question, the type of a node, for
+    /// EVERY kind, and the emitter reads each type it spells from it. Two
+    /// kinds that read their type there share the owner of types, not a case,
+    /// so a read of the table neither names a class nor is walked through:
+    /// the table's owners (<c>Typer</c>, <c>TypedModule</c>) and the emitter's
+    /// readers of it (<c>EmittedTypeOf</c>, <c>TypeArgumentOf</c>).
+    /// </summary>
+    private static readonly string[] TypedTableReaders =
+    [
+        "Typer", "TypedModule", "ExpressionEmitter.EmittedTypeOf", "ExpressionEmitter.TypeArgumentOf",
+    ];
+
+    private static bool ReadsTheTypedTable(MethodBase method)
+    {
+        var owner = Il.OutermostDeclaringType(method).Name;
+        return TypedTableReaders.Contains(owner, StringComparer.Ordinal)
+            || TypedTableReaders.Contains(owner + "." + method.Name, StringComparer.Ordinal);
+    }
+
+    /// <summary>
     /// The lowering helpers a case reaches through <paramref name="target"/>:
     /// the target itself when it is one, and — when it re-decides nothing — the
     /// helpers its own calls reach. A dispatch method stops the walk.
@@ -378,6 +398,7 @@ public partial class CoLoweredKindConvergenceTests
             // `Emit` on a child is descent, not two kinds sharing one case. It
             // neither names the class nor is walked through.
             if (TypeTests(target).Count > 0) return found;
+            if (ReadsTheTypedTable(target)) return found;
             if (HelperName(target) is { } name) found.Add(name);
             foreach (var token in Callees(target))
             {

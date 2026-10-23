@@ -541,6 +541,58 @@
       "Logic": "ab3a864942cf282b",
       "Rows": "4c920206bc4998cb"
     },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills": {
+      "Logic": "1618fee9df0501d5",
+      "Rows": "3cbd0440fecc7093"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf": {
+      "Logic": "023bce4708a8cd14",
+      "Rows": "35a62f1823f0b381"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome": {
+      "Logic": "c73412b24d981dd3",
+      "Rows": "35a62f1823f0b381"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin": {
+      "Logic": "ae50c2cbf2cad78e",
+      "Rows": "789341d77d9d3246",
+      "Accepted": [
+        {
+          "Op": "RelationalSwap",
+          "Edit": "< -> <=",
+          "Occurrence": 1,
+          "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf": {
+      "Logic": "26b2fdfa2e209db2",
+      "Rows": "2ee783ee9ad0b3d5"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation": {
+      "Logic": "0e0b093fe52760c8",
+      "Rows": "5f7a5a646bd1e82a"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep": {
+      "Logic": "13471e5cb659bedd",
+      "Rows": "1ab64a429918513a",
+      "Accepted": [
+        {
+          "Op": "RelationalSwap",
+          "Edit": "> -> >=",
+          "Occurrence": 1,
+          "Reason": "Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+        }
+      ]
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
+      "Logic": "d1bfbf0560094349",
+      "Rows": "fddde09e0e5c4bbb"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf": {
+      "Logic": "73b8c885993b82d4",
+      "Rows": "5f7a5a646bd1e82a"
+    },
     "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge": {
       "Logic": "6a33db0992e54cee",
       "Rows": "9ce3a01858e37d32"
@@ -607,15 +659,15 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract": {
       "Logic": "56a4be56339ab978",
-      "Rows": "7de6fa5f5739e169"
+      "Rows": "3cf9dffe17021cd2"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup": {
       "Logic": "b79bf0c7337a2dd9",
-      "Rows": "c05227b3bd430232"
+      "Rows": "48853be9ee39baa4"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf": {
-      "Logic": "fa3a8854a98f17b8",
-      "Rows": "c05227b3bd430232"
+      "Logic": "7732dd257980ef24",
+      "Rows": "48853be9ee39baa4"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup": {
       "Logic": "43cdd5a4c884508f",
@@ -677,10 +729,6 @@
       "Logic": "65586346303ceb8c",
       "Rows": "1725660033cedfc2"
     },
-    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts": {
-      "Logic": "c6e35198088f5fd5",
-      "Rows": "d3d26580a01fb3ab"
-    },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult": {
       "Logic": "6db66c9b73af1144",
       "Rows": "7e0ab3a56f757863"
@@ -699,7 +747,7 @@
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth": {
       "Logic": "b10c78bc9df90c19",
-      "Rows": "567ef0bb956f3603"
+      "Rows": "72000292aff5535f"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult": {
       "Logic": "ce95ca2a3580c81a",
@@ -725,13 +773,9 @@
       "Logic": "34ae6a346a383523",
       "Rows": "213ec8fc3877cc66"
     },
-    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Widens": {
-      "Logic": "94f7c7c87ef0d529",
-      "Rows": "6ada3ff934b02686"
-    },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf": {
       "Logic": "ac5c84f60e5c96ec",
-      "Rows": "c8653e10e7e18f24"
+      "Rows": "72000292aff5535f"
     },
     "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling": {
       "Logic": "e7d2dfc7408d9e4e",

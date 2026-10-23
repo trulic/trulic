@@ -4,9 +4,6 @@ using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Analysis;
 
-/// <summary>The union a bare variant VALUE takes from the slot it fills.</summary>
-internal sealed record BareVariantValue(string Variant, VariantDomain Union);
-
 /// <summary>
 /// A variant written without its union in a VALUE position (<c>Nothing</c>,
 /// <c>Holds(3)</c>, <c>Holds { Slot: 3 }</c>) takes its union from the slot it
@@ -26,16 +23,13 @@ internal sealed record BareVariantValue(string Variant, VariantDomain Union);
 /// a transition row's entry, or a type of the same name.
 /// </para>
 /// <para>
-/// <see cref="BareVariantValues"/> exposes the resolution, keyed by the
-/// location of the variant name, to <see cref="UfcsRewriter"/>, which writes
-/// the union in on the analysis and the code-gen path, and to the LSP symbol
-/// graph.
+/// Which union <see cref="UfcsRewriter"/> writes in is the typing pass's
+/// answer (<see cref="BareVariants"/>); this rule refuses the bare variants
+/// that answer leaves out.
 /// </para>
 /// </summary>
 public sealed partial class TypeChecker
 {
-    private readonly Dictionary<SourceLocation, BareVariantValue> _bareVariantValues = new();
-
     /// <summary>Name locations of the bare variants a slot judged: resolved, or
     /// refused with TRULIC2099. Keyed by location because
     /// <see cref="BoundSites"/> rebuilds a root that mentions <c>self</c>, so
@@ -56,67 +50,10 @@ public sealed partial class TypeChecker
     private List<VariantDomain>? _visibleDomains;
     private Dictionary<string, FunctionDecl>? _bareModuleFunctions;
 
-    private static readonly IReadOnlyDictionary<SourceLocation, BareVariantValue> NoBareVariantValues =
-        new Dictionary<SourceLocation, BareVariantValue>();
-
-    /// <summary>
-    /// The union each bare variant value of <paramref name="module"/> takes,
-    /// keyed by the location of the variant name. Runs the analysis rewrite and
-    /// the slot walk the type checker runs, so the code-gen rewrite and the LSP
-    /// read the answer the diagnostics were given. A module with no bare variant
-    /// in a value position returns at once.
-    /// </summary>
-    internal static IReadOnlyDictionary<SourceLocation, BareVariantValue> BareVariantValues(
-        ModuleDecl module,
-        IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
-    {
-        var lookup = moduleLookup
-            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
-        IReadOnlyList<ModuleDecl> scope = allModules
-            ?? lookup?.Values.ToList()
-            ?? (IReadOnlyList<ModuleDecl>)[module];
-        if (!scope.Any(m => ReferenceEquals(m, module)))
-            scope = [module, .. scope.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal))];
-
-        if (!HasBareVariantCandidate(module, scope, lookup))
-            return NoBareVariantValues;
-
-        var table = new SymbolTable(module.Name);
-        table.Register(module);
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
-                    || !lookup.TryGetValue(import.ModulePath, out var imported))
-                {
-                    continue;
-                }
-                var source = new SymbolTable(imported.Name);
-                source.Register(imported);
-                table.ImportFrom(source, import);
-            }
-        }
-
-        var rewritten = UfcsRewriter.RewriteModule(
-            module, table, allModules: scope, moduleLookup: lookup, calleeEmits: calleeEmits);
-        var checkScope = scope.Select(m => ReferenceEquals(m, module) ? rewritten : m).ToList();
-        var analysis = ModuleAnalysis.Build(rewritten, checkScope);
-        var checker = new TypeChecker(
-            table, checkScope, new Dictionary<string, SymbolTable> { [module.Name] = table }, analysis)
-        {
-            _activeAnalysis = analysis,
-        };
-        checker.CheckForeignVariantValues(rewritten);
-        return checker._bareVariantValues;
-    }
-
     /// <summary>Whether any evaluated position of <paramref name="module"/>
     /// spells a variant name a visible union declares — the cheap gate before
     /// the slot walk.</summary>
-    private static bool HasBareVariantCandidate(
+    internal static bool HasBareVariantCandidate(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl> scope,
         IReadOnlyDictionary<string, ModuleDecl>? lookup)
@@ -153,7 +90,7 @@ public sealed partial class TypeChecker
     /// the <c>forall</c> rows, which the solver and the sampler read through
     /// the same rewrite, in the claim's scope.
     /// </summary>
-    private static IEnumerable<ExpressionRoot> BareVariantRoots(ModuleDecl module) =>
+    internal static IEnumerable<ExpressionRoot> BareVariantRoots(ModuleDecl module) =>
         ExpressionRootEnumerator.EmittedRoots(module)
             .Concat(ExpressionRootEnumerator.ClaimRoots(module));
 
@@ -174,7 +111,7 @@ public sealed partial class TypeChecker
     };
 
     /// <summary>The location of the variant NAME a bare spelling writes — the
-    /// key every consumer of <see cref="BareVariantValues"/> reads.</summary>
+    /// key every consumer of <see cref="BareVariants"/> reads.</summary>
     internal static SourceLocation BareVariantNameLocation(AstNode value) =>
         value is CallExpr call ? call.Target.Location : value.Location;
 
@@ -183,10 +120,10 @@ public sealed partial class TypeChecker
     /// rejection form (<c>rejects InvalidQuantity</c>, <c>reject E</c>, a verify
     /// row's <c>rejects</c>), an emitted event, a transition target, which
     /// its emitter qualifies from the state field, and a transition row's entry
-    /// (<see cref="RowInputSlots.TransitionRowHead"/>). Their payload values are
+    /// (<see cref="VerifyAssertion.TransitionHead"/>). Their payload values are
     /// still values.
     /// </summary>
-    private static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
+    internal static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
     {
         var heads = new HashSet<SourceLocation>();
         void AddHead(AstNode? head)
@@ -231,7 +168,7 @@ public sealed partial class TypeChecker
                 continue;
             foreach (var block in transitions.VerifyBlocks)
                 foreach (var assertion in block.Assertions)
-                    AddHead(RowInputSlots.TransitionRowHead(assertion));
+                    AddHead(assertion.TransitionHead());
         }
 
         foreach (var assertion in AllAssertions(module))
@@ -333,7 +270,6 @@ public sealed partial class TypeChecker
 
         if (required.Variant(name) is { } variant)
         {
-            _bareVariantValues[key] = new BareVariantValue(name, required);
             CheckBarePayload(value, variant, required, scope, boundNames);
             return;
         }
@@ -412,6 +348,9 @@ public sealed partial class TypeChecker
                 if (owners is null)
                     continue;
                 _judgedBareVariants.Add(key);
+                // The one visible union that declares it is its union (#1241, D3).
+                if (owners.Count == 1)
+                    continue;
                 ReportBareVariantWithoutUnion(site.Node, name, owners);
             }
         }
@@ -461,7 +400,7 @@ public sealed partial class TypeChecker
     {
         if (!MayHoldBareVariant(operand))
             return;
-        var otherType = ExpressionTypes.ResolveDeclaredTypeRef(other, site.Scope, site.Types, analysis);
+        var otherType = ExpressionTypes.Read(other, site.Scope, site.Types, null, analysis)?.Type;
         if (otherType is null)
             return;
         WithBareOnly(() => CheckValueFlow(

@@ -501,38 +501,46 @@ public class ConjectureSamplerMatchTests : IDisposable
     }
 
     /// <summary>
-    /// The gate's PIPELINE half, driven on its own. A comparison arm whose
-    /// operand is a parameter passes analysis at every severity, and the host
-    /// refuses the non-constant pattern (CS9135, #880). So this fixture reaches
-    /// the second half, and only the second half can reject it.
+    /// The gate's PIPELINE half, driven on its own. A total arm after a pair
+    /// that already exhausts its variant passes analysis at every severity,
+    /// and the host refuses the unreachable arm (CS8510, #990). So this
+    /// fixture reaches the second half, and only the second half can reject
+    /// it. A comparison arm over a parameter served here until TRULIC2158
+    /// refused it (#880, #1241).
     /// </summary>
     [Fact]
     public void TheGate_RejectsAFixtureThatPassesAnalysisAndFailsToEmit()
     {
-        const string NonConstantComparisonArm = """
-            module Test.NonConstantComparisonArm
+        const string TotalArmAfterAnExhaustivePair = """
+            module Test.TotalArmAfterAnExhaustivePair
 
-            pure Sign(n: Integer, k: Integer): Integer
-              verify "above the bound" { (1, 0) == 1 }
-              verify "at the bound" { (0, 0) == 0 }
-              verify "the arm compares with the bound" forall (n, k) where n > -100 && n < 100 && k > -100 && k < 100 {
-                (n, k) == if (n > k) { 1 } else { 0 }
+            union Flag {
+              On(V: Boolean)
+              Off
+            }
+
+            pure Read(f: Flag): Integer
+              verify "each arm" {
+                (Flag.On(true)) == 1
+                (Flag.On(false)) == 2
+                (Flag.Off) == 0
               }
             {
-              return match n {
-                > k => 1
-                _ => 0
+              return match f {
+                On { V: true } => 1
+                On { V: false } => 2
+                On { V: v } => 3
+                Off => 0
               };
             }
             """;
 
         // The analysis half is silent on this one, which is what makes it a
         // drive of the pipeline half rather than a repeat of the case above.
-        // A bare identifier arm no longer serves: TRULIC2100 refuses it (#674).
-        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(NonConstantComparisonArm)]).Diagnostics);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(TotalArmAfterAnExhaustivePair)]).Diagnostics);
 
         var rejected = Assert.ThrowsAny<Xunit.Sdk.XunitException>(
-            () => Gate(NonConstantComparisonArm));
+            () => Gate(TotalArmAfterAnExhaustivePair));
         Assert.Contains("must EMIT and COMPILE", rejected.Message, StringComparison.Ordinal);
     }
 }

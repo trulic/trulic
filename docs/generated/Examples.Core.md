@@ -97,7 +97,7 @@ GiftWrap: false
 
 ```trulic
 CreatedAt: "2026-01-01T00:00:00Z"
-UpdatedAt: None
+UpdatedAt: None  // Option<Instant>
 ```
 
 ### `LineItem`
@@ -194,10 +194,10 @@ stateDiagram-v2
 **Verified transitions:**
 
 - **lifecycle transitions** _[verified]_
-  - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid }
-  - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment
-  - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped }
-  - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") }
+  - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
+  - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`
+  - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order`
+  - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order`
 
 ## Functions
 

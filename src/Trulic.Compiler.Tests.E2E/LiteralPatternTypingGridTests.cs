@@ -698,11 +698,10 @@ public class LiteralPatternTypingGridTests
     /// single-module, so none of them can ask whether the CONSUMING module
     /// resolves that name to the same declaration.
     /// <para>
-    /// The rule types a position only when it does. Where the consumer can name
-    /// the same declaration — locally, or through an import that selects it —
-    /// the ill-typed literal is refused. Where it cannot, the position declines
-    /// and the ill-typed literal goes unreported: that is <b>#680</b>, asserted
-    /// here as a decline rather than left looking like coverage.
+    /// The typing pass reads the position in the module that declares it
+    /// (#680, #1241), so the ill-typed literal is refused in every scope:
+    /// locally, through an import that selects the alias, through one that
+    /// leaves it out, and beside a consumer's own `Count` of another type.
     /// </para>
     /// <para>
     /// Every well-typed row is asserted SILENT, in all four scopes. That is the
@@ -776,10 +775,11 @@ public class LiteralPatternTypingGridTests
         var data = new TheoryData<string, string, string, bool>();
         foreach (var scope in new[] { "local", "imported-open", "imported-private", "shadowed" })
         {
-            // Only where the consumer resolves the SAME `Count` may the rule
-            // answer. `imported-private` cannot name it at all; `shadowed` names
-            // a different one, and answering there was a measured false fire.
-            var resolvable = scope is "local" or "imported-open";
+            // The field's `Count` is the library's in every scope, so the
+            // ill-typed literal is refused in each and the well-typed one in
+            // none; answering `1` by the consumer's own `Count` was a
+            // measured false fire.
+            const bool resolvable = true;
             foreach (var ownerShape in new[] { "named", "positional", "aggregate" })
             {
                 data.Add(scope, ownerShape, "true", resolvable);
@@ -894,12 +894,11 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
-    /// A QUALIFIED AGGREGATE head declines. `PatternOwnerPrefix` decomposes the
-    /// union shape `Prefix.Owner.Variant`, so it splits `Gamma.Other.S` — where
-    /// the whole prefix is the module — in the wrong place; only a bare head is
-    /// positively determined. Measured, the qualified spellings are CS8121 or
-    /// CS0246 about the head, and firing blamed a literal correctly typed for
-    /// the aggregate the author named. Tracked as part of #680.
+    /// A QUALIFIED AGGREGATE head names another module's `S`, which the
+    /// subject never is. Measured, the qualified spellings are CS8121 or
+    /// CS0246 about the head, so the head is the cause: it is TRULIC2147 at
+    /// the head (#680, #1241), and its literal, correctly typed for the
+    /// aggregate the author named, is not blamed.
     /// </summary>
     [Theory]
     [InlineData("S", "true", true)]
@@ -937,6 +936,9 @@ public class LiteralPatternTypingGridTests
             $"head `{head}`, literal `{literal}`: TRULIC2101 "
             + $"{(refused ? "fired" : "declined")}, expected "
             + (expectedFire ? "fired" : "declined"));
+        Assert.Equal(
+            head.Contains('.', StringComparison.Ordinal),
+            diagnostics.Any(d => d.Code == DiagnosticCodes.DeclaredTypeMismatch));
     }
 
     /// <summary>

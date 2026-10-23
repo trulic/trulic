@@ -34,6 +34,8 @@
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
+1123-a-lambda-parameter-named-like-a-capability
+1123-a-lambda-parameter-named-like-a-capability-in-a-guard
 1127-a-foreign-variant-in-a-verify-input
 1127-a-verify-input-of-the-union-at-an-option-of-its-alias
 1130-a-bare-enum-member-over-an-alias-of-the-enum
@@ -219,6 +221,7 @@
 728-length-on-filter-result
 729-option-match
 731-field-named-after-element-type
+733-a-module-qualified-call-spelled-like-a-local-variant
 739-built-in-name-instance-owner
 739-built-in-name-owner
 739-static-built-in-host-members
@@ -346,6 +349,7 @@
 887-division-in-a-check-clause
 888-a-table-row-result-at-a-return-slot
 951-deep-string-alias-check
+952-a-row-expectation-names-an-input
 956-equality-row-binding-scope
 961-alias-coercion-past-two-hops
 961-alias-intermediate-rebound-receiver

@@ -422,7 +422,7 @@ internal static class ExpressionRootEnumerator
     /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it. A
     /// binding that names no parameter and writes no type is BOUND but not
     /// typed — an empty string, which
-    /// <see cref="ExpressionTypes.ResolveDeclaredType"/> reads as "not a type
+    /// <see cref="ExpressionTypes.TypeNameOf"/> reads as "not a type
     /// name" rather than as a type.
     /// </para>
     /// </summary>
@@ -480,7 +480,7 @@ internal static class ExpressionRootEnumerator
     /// consumer asking which names the row REFERENCES takes the head's
     /// ARGUMENTS and leaves the head, which is the split
     /// <c>SiblingCallQualifier.RewriteTransitionRow</c> already makes and the
-    /// decline <see cref="RowInputSlots.TransitionRowHead"/> requires. The head
+    /// decline <see cref="VerifyAssertion.TransitionHead"/> requires. The head
     /// is withheld only from the value-reference form: the bound-names walk
     /// wants every node a row carries.
     /// </para>
@@ -495,7 +495,7 @@ internal static class ExpressionRootEnumerator
         foreach (var assertion in assertions)
         {
             var synthesizedHead = transitionRows && valueReferencesOnly
-                ? RowInputSlots.TransitionRowHead(assertion)
+                ? assertion.TransitionHead()
                 : null;
             foreach (var input in assertion.Inputs)
             {

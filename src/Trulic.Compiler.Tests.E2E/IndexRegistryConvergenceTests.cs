@@ -146,8 +146,15 @@ public class IndexRegistryConvergenceTests
             "the bare variant values of the module being rewritten, keyed by the location of the "
             + "variant name", "only the values a slot resolved to one union",
             "which union does this bare variant value name", true,
-            "TypeChecker.BareVariantValues builds it from the type checker's own slot walk; the "
+            "BareVariants.Resolve reads it from the typing pass over a first rewrite; the "
             + "rewrite only reads it, so the analysis and the code-gen path qualify the same names"),
+        ["_bareConstructions"] = new(
+            "the bare constructions of the module being rewritten, keyed by the location of the "
+            + "brace", "only the constructions a slot typed as a shape or an entity",
+            "which shape or entity does this `{ … }` build", true,
+            "BareConstructions.Resolve reads it from the typing pass over a first rewrite; the "
+            + "rewrite only reads it, so the analysis and the code-gen path write the same name "
+            + "(#1241, D14)"),
 
         ["_barePayloadVariants"] = new(
             "the match and table patterns of this module, keyed by the location of a bare payload name",

@@ -26,7 +26,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </list>
 /// <para>
 /// The numeric axis is <see cref="CommonEmitter.HostMappedScalarNames"/>
-/// filtered by <see cref="ScalarSlotFit.IsNumeric"/>, and the payload axis of
+/// filtered by <see cref="ConversionLattice.IsNumeric"/>, and the payload axis of
 /// the ordering is all of <see cref="CommonEmitter.HostMappedScalarNames"/>.
 /// The expected outcome of each pair and each payload is written here, and
 /// <see cref="TheWrittenTables_CoverTheDerivedAxes"/> crosses each written
@@ -45,7 +45,7 @@ public sealed class OptionTypingGridTests
     private static readonly string[] Numerics =
     [
         .. CommonEmitter.HostMappedScalarNames
-            .Where(ScalarSlotFit.IsNumeric)
+            .Where(ConversionLattice.IsNumeric)
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 
@@ -886,7 +886,7 @@ public sealed class OptionTypingGridTests
 
         var narrowings = (from value in Numerics
                           from slot in Numerics
-                          where !ScalarSlotFit.Accepts(value, slot)
+                          where !ConversionLattice.Accepts(value, slot)
                           select $"{value}|{slot}").Order(StringComparer.Ordinal).ToList();
         Assert.Equal(
             RefusedNarrowings.Order(StringComparer.Ordinal).ToList(),

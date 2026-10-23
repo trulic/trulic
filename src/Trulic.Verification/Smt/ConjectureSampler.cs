@@ -352,8 +352,10 @@ public sealed class ConjectureSampler
         var bindings = new List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)>();
         foreach (var b in DrawnBindings(conjecture, enclosingFunction))
         {
+            // A binding its uses type (#1241, D12) reads the typing pass.
             var typeRef = b.Type ?? enclosingFunction.Params
-                .FirstOrDefault(p => p.Name == b.Name)?.Type;
+                .FirstOrDefault(p => p.Name == b.Name)?.Type
+                ?? analysis.Typed.TypeOf(b)?.Type;
             if (typeRef is null)
             {
                 return new Result(Outcome.Refused,
@@ -364,7 +366,7 @@ public sealed class ConjectureSampler
             // sibling module (`type Rate: Decimal` in another module), collapses
             // to its primitive base — otherwise it is spuriously refused as a
             // type "for which no generator exists yet".
-            var baseName = analysis.ResolveBaseTypeName(typeRef.Name);
+            var baseName = analysis.BaseTypeName(typeRef);
             if (baseName == "String")
             {
                 return new Result(Outcome.Refused,
@@ -505,7 +507,7 @@ public sealed class ConjectureSampler
                     bool holds;
                     try
                     {
-                        holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
+                        holds = EvaluateAssertion(assertion, enclosingFunction, analysis.Typed, assignment, interpreter);
                     }
                     catch (SampleRejectedException)
                     {
@@ -606,12 +608,14 @@ public sealed class ConjectureSampler
     private static bool EvaluateAssertion(
         VerifyAssertion assertion,
         FunctionDecl fn,
+        TypedModule typed,
         Dictionary<string, object> binding,
         Interpreter interp)
     {
-        var slots = RowInputSlots.Of(assertion, fn).ToList();
+        // The slots the typing pass bound the row's inputs to.
+        var slots = typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null).ToList();
         if (slots.Count != assertion.Inputs.Count
-            || slots.Count(slot => slot.Kind == RowInputSlotKind.Parameter) != fn.Params.Count)
+            || slots.Count(slot => slot.Kind == RowSlotKind.Parameter) != fn.Params.Count)
         {
             throw new InterpreterUnknownException(
                 $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects "
@@ -630,7 +634,7 @@ public sealed class ConjectureSampler
             foreach (var slot in slots)
             {
                 var value = interp.Eval(slot.Input, binding);
-                if (slot.Kind == RowInputSlotKind.Capability)
+                if (slot.Kind == RowSlotKind.Capability)
                 {
                     var capability = Capabilities.Resolve(slot.Name);
                     if (!string.Equals(capability, "Collation", StringComparison.Ordinal)
@@ -1143,7 +1147,7 @@ public sealed class ConjectureSampler
 
         var location = function.Location;
         var bindings = function.Params
-            .Select(p => (p.Name, analysis.ResolveBaseTypeName(p.Type.Name), analysis.CollectInheritedChecks(p.Type.Name)))
+            .Select(p => (p.Name, analysis.BaseTypeName(p.Type), analysis.CollectInheritedChecks(p.Type.Name)))
             .ToList();
         var scope = new ForallBlock(
             "row",

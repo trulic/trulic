@@ -1130,29 +1130,22 @@ public class CheckHostScopeTests
         Assert.Equal([Trulic.Compiler.Diagnostics.DiagnosticCodes.GenericTypeArgumentsNotSpelled], outcome.DiagnosticCodes);
     }
 
-    [Fact]
-    public void GenericDeclarationConstructor_WithoutTypeArguments_IsRefused()
-    {
-        // The second spelling of the same value: a construction over a generic
-        // declaration without type arguments, here in a transition verify row.
-        var outcome = InvariantClassifier.ClassifySources(
-            [("Cell.trulic", GenericDoor("", "Door { Payload: 1, Status: DoorState.Open }"))]);
-
-        Assert.Equal("rejected", outcome.Status);
-        Assert.Equal([Trulic.Compiler.Diagnostics.DiagnosticCodes.GenericTypeArgumentsNotSpelled], outcome.DiagnosticCodes);
-    }
-
     /// <summary>The spelled example and the spelled construction compile, and
     /// the call to the generic entry method infers its type argument: both
-    /// rows run and pass.</summary>
+    /// rows run and pass. A construction that spells no type arguments takes
+    /// them from its fields (#1241, D2); it was TRULIC2145.</summary>
     [Theory]
     [InlineData("example")]
     [InlineData("construction")]
+    [InlineData("inferred construction")]
     public void GenericDeclarationValue_SpelledWithTypeArguments_CompilesAndRuns(string spelling)
     {
-        var source = spelling == "example"
-            ? GenericDoor(SpelledExample, "Door.Opened")
-            : GenericDoor("", "Door<Integer> { Payload: 1, Status: DoorState.Open }");
+        var source = spelling switch
+        {
+            "example" => GenericDoor(SpelledExample, "Door.Opened"),
+            "construction" => GenericDoor("", "Door<Integer> { Payload: 1, Status: DoorState.Open }"),
+            _ => GenericDoor("", "Door { Payload: 1, Status: DoorState.Open }"),
+        };
 
         var rows = ListSlotElementGridTests.RunRows([source], withActual: true);
 

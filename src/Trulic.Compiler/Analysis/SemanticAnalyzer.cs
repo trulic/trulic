@@ -1,6 +1,7 @@
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -16,7 +17,12 @@ public record AnalysisResult(
     SymbolTable SymbolTable,
     IReadOnlyList<Diagnostic> Diagnostics,
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
-    IReadOnlyList<ModuleDecl> Modules);
+    IReadOnlyList<ModuleDecl> Modules)
+{
+    /// <summary>The analysis of each rewritten module, the tree every
+    /// analyzer reads, with its typed table (<see cref="Binding.Typer"/>).</summary>
+    internal ModuleAnalysisSet? Analyses { get; init; }
+}
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
 public record ModuleDiagnostic(string? ModuleName, Diagnostic Diagnostic);
@@ -247,11 +253,18 @@ public sealed class SemanticAnalyzer
         // resolution runs the type checker's slot walk over a first rewrite, and
         // this rewrite writes each resolved union in, so the phases below read a
         // bare variant exactly as its qualified spelling.
+        // A `{ Field: … }` takes its shape from its slot the same way (#1241,
+        // D14).
         var rewrittenModules = modules
-            .Select(m => UfcsRewriter.RewriteModule(
-                m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
-                calleeEmits: calleeEmits,
-                bareVariantValues: TypeChecker.BareVariantValues(m, modules, moduleLookup, calleeEmits)))
+            .Select(m =>
+            {
+                var bareVariants = BareVariants.Resolve(m, modules, moduleLookup, calleeEmits);
+                return UfcsRewriter.RewriteModule(
+                    m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
+                    calleeEmits: calleeEmits,
+                    bareVariantValues: bareVariants,
+                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants));
+            })
             .ToList();
         // One full analysis owner for this run. Every post-rewrite phase reads
         // the same instance for a module. The original-root temporal pass uses
@@ -289,8 +302,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 
-        // Phase 3.1: a value of a generic shape or entity spells its type
-        // arguments where it is built (#700, TRULIC2145).
+        // Phase 3.1: an example of a generic shape or entity spells its type
+        // arguments (#700, TRULIC2145), and a construction names no alias
+        // (TRULIC2148).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 GenericTypeArgumentSpellingAnalyzer.Analyze(module, analyses.For(module)));
@@ -455,7 +469,9 @@ public sealed class SemanticAnalyzer
         // (#200, TRULIC3009).
         foreach (var module in rewrittenModules)
         {
-            AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(module));
+            var typed = analyses.For(module).Typed;
+            AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(
+                module, binding => typed.TypeOf(binding) is not null || typed.UsedAtTwoTypes(binding)));
         }
 
         // Phase 12b: verify-surface grammar (ADR-0012 / ADR-0013). Named-record
@@ -469,6 +485,14 @@ public sealed class SemanticAnalyzer
         foreach (var m in modules)
             if (!modulesByName.ContainsKey(m.Name))
                 modulesByName[m.Name] = m;
+        // The rewritten tree of an original module, whose analysis holds the
+        // typed table this phase reads by place.
+        ModuleDecl RewrittenOf(ModuleDecl original)
+        {
+            for (var i = 0; i < modules.Count; i++)
+                if (ReferenceEquals(modules[i], original)) return rewrittenModules[i];
+            return original;
+        }
         foreach (var module in modules)
         {
             // Imported modules make their ≥2-field variants visible; index them
@@ -481,7 +505,9 @@ public sealed class SemanticAnalyzer
                 .Where(m => m is not null)
                 .Select(m => m!)
                 .ToList();
-            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, imported));
+            var rewrittenAnalysis = analyses.For(RewrittenOf(module));
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(
+                module, imported, target => VariantConstructionAnalyzer.NamesAVariant(target, rewrittenAnalysis)));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.
@@ -659,7 +685,7 @@ public sealed class SemanticAnalyzer
                 TemporalArithmeticAnalyzer.Analyze(module, analyses.For(module)));
 
         // Phase 26: mismatched scalar equality (#789, TRULIC2116).
-        // See ScalarEqualityAnalyzer / ScalarSlotFit.EqualityAccepts.
+        // See ScalarEqualityAnalyzer / ConversionLattice.EqualityAccepts.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 ScalarEqualityAnalyzer.Analyze(module, analyses.For(module)));
@@ -687,6 +713,18 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name,
                 CallCapabilityAnalyzer.Analyze(module, analyses.For(module)));
 
+        // The typing pass builds each module's table once (#1241) and every
+        // phase reads it. Its errors stand at the holes, except in a root
+        // where another rule has already reported the cause.
+        foreach (var module in rewrittenModules)
+        {
+            var reported = moduleDiagnostics
+                .Where(d => d.ModuleName == module.Name && d.Diagnostic.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Diagnostic)
+                .ToList();
+            AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
+        }
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no
@@ -694,7 +732,7 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules);
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules) { Analyses = analyses };
     }
 
     /// <summary>

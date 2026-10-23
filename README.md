@@ -195,7 +195,7 @@ public static global::Trulic.Runtime.Result<Order, OrderError> Pay(Order self, M
     return self.Status switch
     {
         OrderStatus.Variants.Draft =>
-            !((global::Trulic.Runtime.TrulicEquality.AreEqual(amount, self.Total)))
+            !((global::Trulic.Runtime.TrulicEquality.AreEqual<Money>(amount, self.Total)))
                 ? global::Trulic.Runtime.Result.Error<Order, OrderError>(OrderError.InvalidPayment((global::Commerce.Orders.Money)(self.Total), amount))
                 :
             global::Trulic.Runtime.Result.Ok<Order, OrderError>(self with { Status = OrderStatus.Paid }),

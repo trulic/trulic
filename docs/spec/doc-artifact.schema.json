@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.24; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.25; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.24",
-      "description": "Artifact schema version. Pinned to `0.24` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.25",
+      "description": "Artifact schema version. Pinned to `0.25` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -319,7 +319,8 @@
       "additionalProperties": false,
       "properties": {
         "path": { "type": "string", "description": "Dot-separated field path." },
-        "value": { "type": "string", "description": "Rendered source-like expression." }
+        "value": { "type": "string", "description": "Rendered source-like expression." },
+        "valueType": { "type": "string", "minLength": 1, "description": "The type the typing pass gives the value, as a program writes it (#1241, D5). Present on an example's assignment when the analysis types it." }
       }
     },
     "verifyPatternItem": {
@@ -533,6 +534,11 @@
       "additionalProperties": false,
       "properties": {
         "inputs": { "type": "array", "items": { "type": "string" } },
+        "inputTypes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "The type the typing pass gives each input, as a program writes it, one for each entry of `inputs` (#1241, D5). Omitted when the analysis gives one input no type."
+        },
         "expected": {
           "type": "object",
           "required": ["kind"],
@@ -544,6 +550,7 @@
               "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
             },
             "value": { "type": "string", "description": "Rendered expression for `equality` and `rejects` kinds." },
+            "valueType": { "type": "string", "minLength": 1, "description": "The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none." },
             "comparisonOp": {
               "type": "string",
               "enum": ["!=", "<", "<=", ">", ">="],

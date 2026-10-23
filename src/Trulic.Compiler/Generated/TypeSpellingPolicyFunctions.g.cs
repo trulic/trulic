@@ -28,26 +28,26 @@ public static class TypeSpellingPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
         #line 45 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         return name switch
         {
-            "Int64" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 0, "write `Integer`; bound it with a `check` clause"),
-            "Int32" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 1, "write `Integer`; bound it with a `check` clause"),
-            "Byte" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 2, "write `Integer`; bound it with a `check` clause"),
-            "int" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 3, "write `Integer`; bound it with a `check` clause"),
-            "long" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 4, "write `Integer`; bound it with a `check` clause"),
-            "short" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 5, "write `Integer`; bound it with a `check` clause"),
-            "uint" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 6, "write `Integer`; bound it with a `check` clause"),
-            "ulong" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 7, "write `Integer`; bound it with a `check` clause"),
-            "DateTime" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 8, "it names no zone; write `LocalDateTime`, or `Instant` for a point in time"),
-            "Guid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 9, "write `Uuid`"),
-            "string" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 10, "write `String`"),
-            "bool" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 11, "write `Boolean`"),
-            "decimal" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 12, "write `Decimal`"),
-            "double" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 13, "Trulic has no floating point (ADR-0007); write `Decimal`"),
-            "float" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 14, "Trulic has no floating point (ADR-0007); write `Decimal`"),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(33, 15, ""),
+            "Int64" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 0) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "Int32" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 1) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "Byte" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 2) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "int" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 3) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "long" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 4) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "short" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 5) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "uint" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 6) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "ulong" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 7) ? "write `Integer`; bound it with a `check` clause" : default!),
+            "DateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 8) ? "it names no zone; write `LocalDateTime`, or `Instant` for a point in time" : default!),
+            "Guid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 9) ? "write `Uuid`" : default!),
+            "string" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 10) ? "write `String`" : default!),
+            "bool" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 11) ? "write `Boolean`" : default!),
+            "decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 12) ? "write `Decimal`" : default!),
+            "double" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 13) ? "Trulic has no floating point (ADR-0007); write `Decimal`" : default!),
+            "float" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 14) ? "Trulic has no floating point (ADR-0007); write `Decimal`" : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(42, 15) ? "" : default!),
         };
         #line default
     }
@@ -63,12 +63,12 @@ public static class TypeSpellingPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "name", name);
         #line 78 "src/Trulic.Compiler/Analysis/TypeSpellingPolicy.trulic"
         return name switch
         {
-            "DateTime" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(34, 0, "LocalDateTime"),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(34, 1, ""),
+            "DateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(43, 0) ? "LocalDateTime" : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(43, 1) ? "" : default!),
         };
         #line default
     }

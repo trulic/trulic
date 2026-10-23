@@ -81,8 +81,9 @@ public static class UnionEmitter
                 sb.AppendLine("        {");
                 CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
+                var members = variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList();
                 CommonEmitter.EmitValueEquality(
-                    sb, variant.Name, variantFields, derived: true, indent: "            ");
+                    sb, variant.Name, members, derived: true, indent: "            ");
                 CommonEmitter.EmitValueRendering(
                     sb, variantFields, derived: true, indent: "            ");
                 sb.AppendLine("        }");
@@ -136,12 +137,12 @@ public static class UnionEmitter
         sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)");
         sb.AppendLine("    {");
         sb.AppendLine("        if (other is null) return 1;");
-        sb.AppendLine("        var leftRank = this switch");
+        sb.AppendLine("        int leftRank = this switch");
         sb.AppendLine("        {");
         for (var i = 0; i < variants.Count; i++)
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
         sb.AppendLine($"            _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}()\n        }};");
-        sb.AppendLine("        var rightRank = other switch");
+        sb.AppendLine("        int rightRank = other switch");
         sb.AppendLine("        {");
         for (var i = 0; i < variants.Count; i++)
             sb.AppendLine($"            Variants.{variants[i].Name} _ => {i},");
@@ -166,7 +167,7 @@ public static class UnionEmitter
             {
                 var field = variant.Fields[i];
                 var local = $"comparison{i}";
-                sb.AppendLine($"            var {local} = {CommonEmitter.OrderingCall(null, $"left.{field.Name}", $"right.{field.Name}")};");
+                sb.AppendLine($"            int {local} = {CommonEmitter.OrderingCall(CommonEmitter.ResolveType(field.Type), $"left.{field.Name}", $"right.{field.Name}")};");
                 sb.AppendLine($"            if ({local} != 0) return {local};");
             }
             sb.AppendLine("            return 0;");

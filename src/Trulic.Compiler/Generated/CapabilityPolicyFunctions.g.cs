@@ -39,14 +39,14 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "spelling", spelling);
         #line 39 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return global::Trulic.Runtime.TrulicCase.ToLower((string)(spelling), global::Trulic.Runtime.Locale.Invariant) switch
         {
-            "moment" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "Moment"),
-            "causeid" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "CauseId"),
-            "collation" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "Collation"),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, ""),
+            "moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? "Moment" : default!),
+            "causeid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? "CauseId" : default!),
+            "collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 2) ? "Collation" : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 3) ? "" : default!),
         };
         #line default
     }
@@ -60,14 +60,14 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "spelling", spelling);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "spelling", spelling);
         #line 59 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
         return DeclaredCapability(spelling) switch
         {
-            "Moment" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, "Instant"),
-            "CauseId" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 1, "Uuid"),
-            "Collation" => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 2, "Collation"),
-            _ => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 3, ""),
+            "Moment" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 0) ? "Instant" : default!),
+            "CauseId" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 1) ? "Uuid" : default!),
+            "Collation" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 2) ? "Collation" : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(1, 3) ? "" : default!),
         };
         #line default
     }
@@ -79,9 +79,9 @@ public static class CapabilityPolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "typeName", typeName);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<string>(0, "typeName", typeName);
         #line 76 "src/Trulic.Compiler/Analysis/CapabilityPolicy.trulic"
-        return (global::Trulic.Runtime.TrulicEquality.AreEqual(typeName, "Collation"));
+        return (global::Trulic.Runtime.TrulicEquality.AreEqual<string>(typeName, "Collation"));
         #line default
     }
 

@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// application. Typing it makes the annotation follow the EMITTED return shape,
 /// and that shape is not always the declared one: an effective <c>rejects</c>
 /// emits <c>Result&lt;T, E&gt;</c> and an inferred <c>emit</c> emits
-/// <c>DomainOutcome&lt;T&gt;</c> (<c>FunctionEmitter.BuildReturnType</c>,
+/// <c>DomainOutcome&lt;T&gt;</c> (<c>FunctionEmitter.ReturnTypeOf</c>,
 /// <c>IntentInferrer.InferEmits</c>). A wrapper is not a Boolean, so a
 /// <c>true</c>/<c>false</c> pair does not close its switch and the
 /// <c>_ =&gt; throw</c> fallback must stay.
@@ -40,7 +40,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// <b>The axis is derived from the emitter.</b>
-/// <c>FunctionEmitter.BuildReturnType</c> applies its two wrappers
+/// <c>FunctionEmitter.ReturnTypeOf</c> applies its two wrappers
 /// independently, so it produces 2^2 shapes over one success type, and
 /// <see cref="EveryEmittedReturnShapeIsCovered"/> reads those wrapper names out
 /// of that method's IL. A third wrapper added there demands eight cells and
@@ -140,7 +140,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
 
                     """),
             ]),
-            // Both conditions at once. `BuildReturnType` applies them
+            // Both conditions at once. `ReturnTypeOf` applies them
             // independently, so the wrappers compose and the success type sits
             // two deep.
             ["emits-and-rejects"] = new("global::Trulic.Runtime.Result<global::Trulic.Runtime.DomainOutcome<bool>, Err>", 1, "invariant-violation CS0029",
@@ -267,7 +267,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
     /// <summary>
     /// The population, crossed against the emitter rather than recalled: the
     /// shapes are the cross product of the wrappers
-    /// <c>FunctionEmitter.BuildReturnType</c> applies, which this reads out of
+    /// <c>FunctionEmitter.ReturnTypeOf</c> applies, which this reads out of
     /// that method's IL. A third wrapper there demands eight cells and fails
     /// here until it gets them.
     /// </summary>
@@ -313,7 +313,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
     }
 
     /// <summary>
-    /// The generic wrapper names <c>FunctionEmitter.BuildReturnType</c> can
+    /// The generic wrapper names <c>FunctionEmitter.ReturnTypeOf</c> can
     /// apply, read out of its IL string literals. The unit suite takes the same
     /// reading in
     /// <c>CallResultShapeTests.TheWrappersAreExactlyTheOnesTheEmitterCanProduce</c>;
@@ -324,7 +324,7 @@ public class SubjectApplicationEmissionPhaseE2ETests
     {
         var buildReturnType = typeof(CodeGenPipeline).Assembly
             .GetType("Trulic.Compiler.CodeGen.FunctionEmitter")!
-            .GetMethod("BuildReturnType", BindingFlags.NonPublic | BindingFlags.Static)!;
+            .GetMethod("ReturnTypeOf", BindingFlags.NonPublic | BindingFlags.Static)!;
 
         var il = buildReturnType.GetMethodBody()?.GetILAsByteArray() ?? [];
         var module = buildReturnType.Module;

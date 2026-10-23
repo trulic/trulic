@@ -1,2 +1,2 @@
-status: invariant-violation CS0103
+status: rejected TRULIC2100
 issue: #1109

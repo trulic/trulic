@@ -1013,8 +1013,8 @@ public class DeclaredTypeSlotE2ETests
     /// literal, a <c>Some</c>, a <c>map</c> callback and a <c>match</c>), the
     /// variants of one union, <c>None</c> beside <c>Some</c>, an
     /// <c>Option</c> variable beside a <c>Some</c>, one instantiation, two
-    /// numbers, a shape beside a trait it declares, and a builder of
-    /// one type.</summary>
+    /// numbers, a shape beside a trait it declares, two shapes of one
+    /// trait, which join at it (#1241, D4), and a builder of one type.</summary>
     [Theory]
     [InlineData("let v = if (p) { b } else { b };\n  return v.Total - 6;")]
     [InlineData("let v = if (p) { ba } else { b };\n  return v.Total - 6;")]
@@ -1031,6 +1031,9 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { n } else { dec };\n  return 0;")]
     [InlineData("let v = if (p) { bill } else { t };\n  return 0;")]
     [InlineData("let v = if (p) { t } else { bill };\n  return 0;")]
+    [InlineData("let v = if (p) { bill } else { card };\n  return v.Total - v.Total;")]
+    [InlineData("let v = [if (p) { bill } else { card }].length();\n  return v - 1;")]
+    [InlineData("let v = match n {\n    0 => bill\n    1 => card\n    _ => card\n  };\n  return v.Total - v.Total;")]
     [InlineData("let v = List.Repeat(if (p) { b } else { b }, 1);\n  return v.length() - 1;")]
     [InlineData("let v = [b].add(if (p) { b } else { b });\n  return v.length() - 2;")]
     [InlineData("return if ((if (p) { b } else { ba }) == (if (q) { ba } else { b })) { 0 } else { 0 };")]
@@ -1063,8 +1066,8 @@ public class DeclaredTypeSlotE2ETests
     /// refused at the first result that disagrees, wherever it stands: an
     /// unannotated <c>let</c>, a list literal, a <c>Some</c> payload, a
     /// <c>List.Repeat</c> item, an added item, a <c>map</c> callback, a
-    /// receiver, a nested branch, two instantiations and two shapes of one
-    /// trait. The host found no type for the branch.</summary>
+    /// receiver, a nested branch and two instantiations. The host found no
+    /// type for the branch.</summary>
     [Theory]
     [InlineData("let v = if (p) { a } else { b };", "`if`", "A", "B", 33, 31)]
     [InlineData("let v = match n {\n    0 => a\n    _ => b\n  };", "`match`", "A", "B", 35, 10)]
@@ -1076,11 +1079,9 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { [a] } else { [b] };", "`if`", "List<A>", "List<B>", 33, 33)]
     [InlineData("let v = if (p) { Some(a) } else { Some(b) };", "`if`", "Option<A>", "Option<B>", 33, 37)]
     [InlineData("let v = if (p) { if (p) { a } else { a } } else { b };", "`if`", "A", "B", 33, 53)]
-    [InlineData("let v = if (p) { bill } else { card };", "`if`", "Bill", "Card", 33, 34)]
     [InlineData("let v = if (p) { i } else { s };", "`if`", "Box<Integer>", "Box<String>", 33, 31)]
     [InlineData("let v = (if (p) { [a] } else { [b] }).length();", "`if`", "List<A>", "List<B>", 33, 34)]
     [InlineData("let v = (if (p) { [a] } else { [b] }).length;", "`if`", "List<A>", "List<B>", 33, 34)]
-    [InlineData("let v = [if (p) { bill } else { card }].length();", "`if`", "Bill", "Card", 33, 35)]
     public void ABranchNoSlotTypesWhoseResultsDisagree_IsRefused(
         string body, string kind, string first, string other, int line, int column)
     {
@@ -1110,16 +1111,17 @@ public class DeclaredTypeSlotE2ETests
         Assert.Equal((line, column), (refusals[0].Location.Line, refusals[0].Location.Column));
     }
 
-    /// <summary>A result of an untyped operand is judged as the value it is
-    /// inside its containers, so a <c>Some(Some(b))</c> result meets a
-    /// <c>Some(a)</c> result one <c>Some</c> deeper.</summary>
+    /// <summary>A branch beside a <c>Some</c> of a branch is typed as a
+    /// whole (#1241: <c>None</c> takes the other result's type), so the
+    /// <c>Some(Some(b))</c> side meets the <c>Some(a)</c> side one
+    /// <c>Some</c> deeper and the equality is refused where it stands.</summary>
     [Fact]
     public void AResultOfAnUntypedOperandIsJudgedInsideItsContainers() =>
         AssertRefused($"{NoSlot}  return if ((if (p) {{ Some(Some(b)) }} else {{ None }}) == Some(if (q) {{ Some(a) }} else {{ None }})) {{ 0 }} else {{ 0 }};\n}}\n",
             DiagnosticCodes.DeclaredTypeMismatch,
             "`Option<Option<B>> == Option<Option<A>>` is not an equality this language defines: `B` and `A` are different declarations, "
             + "and a declared type converts to no other. Compare two values of one type.",
-            (33, 72));
+            (33, 15));
 
     /// <summary>An item added to a list that types is the list's element,
     /// so each result of a branching item is judged there (<c>TRULIC2132</c>)
@@ -1166,11 +1168,10 @@ public class DeclaredTypeSlotE2ETests
     public void ResultsThatJoinAtATraitOneOfThemIs_Run(string body) =>
         AssertRowsPass($"{NoSlot}  {body}\n}}\n");
 
-    /// <summary>Two shapes of a trait with no result of the trait, and a
-    /// list of a shape beside a list of its trait, have no common type: the
-    /// host converts no container to one of another element.</summary>
+    /// <summary>A list of a shape beside a list of its trait has no common
+    /// type: the host converts no container to one of another
+    /// element.</summary>
     [Theory]
-    [InlineData("let v = match n {\n    0 => bill\n    1 => card\n    _ => card\n  };", "`match`", "Bill", "Card", 35, 10)]
     [InlineData("let v = if (p) { [bill] } else { [t] };", "`if`", "List<Bill>", "List<Totalled>", 33, 36)]
     public void ResultsWithNoTraitResult_AreRefused(string body, string kind, string first, string other, int line, int column) =>
         AssertRefused($"{NoSlot}  {body}\n  return 0;\n}}\n", DiagnosticCodes.DeclaredTypeMismatch,

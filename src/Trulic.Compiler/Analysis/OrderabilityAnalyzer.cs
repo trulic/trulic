@@ -193,7 +193,7 @@ internal static class OrderabilityAnalyzer
         if (!ExpressionTypes.IsOrderingOperator(comparison.Operator)) return;
         if (Refusal(
                 comparison,
-                node => ExpressionTypes.ResolveBoundType(node, scope, types, null, analysis),
+                node => ExpressionTypes.Read(node, scope, types, null, analysis),
                 analysis) is { } refusal)
         {
             diagnostics.Add(refusal);
@@ -214,7 +214,7 @@ internal static class OrderabilityAnalyzer
                 ? Diagnostic(
                     DiagnosticCodes.NonScalarRelationalOperand,
                     $"`{comparison.Operator}` orders two `Option` values only when they hold one payload "
-                    + $"type that orders. {ScalarSlotFit.Capitalised(judgement.Left)} and "
+                    + $"type that orders. {TypeProse.Capitalised(judgement.Left)} and "
                     + $"{judgement.Right} do not: {reason}.",
                     comparison)
                 : null;
@@ -226,7 +226,7 @@ internal static class OrderabilityAnalyzer
         return Diagnostic(
             DiagnosticCodes.NonScalarRelationalOperand,
             $"`{comparison.Operator}` requires scalar operands. "
-            + $"{ScalarSlotFit.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
+            + $"{TypeProse.Capitalised(MapEntry.Spell(left))} and {MapEntry.Spell(right)} are not a scalar pair.",
             comparison);
     }
 
@@ -297,7 +297,7 @@ internal static class OrderabilityAnalyzer
             var comparison = (BinaryExpr)site.Node;
             if (Refusal(
                     comparison,
-                    node => ExpressionTypes.ResolveBoundType(
+                    node => ExpressionTypes.Read(
                         node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders),
                     analysis) is { } refusal)
             {

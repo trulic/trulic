@@ -26,7 +26,7 @@
 **Verified construction:**
 
 - **positive** _[verified]_
-  - `0` rejects InvalidQuantity
+  - `0` rejects InvalidQuantity — inferred: `InvalidQuantity: ValidationError`
   - `1` == 1
 
 ### `Sku`
@@ -40,7 +40,7 @@
 **Verified construction:**
 
 - **not empty** _[verified]_
-  - `""` rejects InvalidSku
+  - `""` rejects InvalidSku — inferred: `InvalidSku: ValidationError`
   - `"A"` == "A"
 
 ### `Email`
@@ -70,10 +70,10 @@
 **Verified construction:**
 
 - **both bounds belong to the range** _[verified]_
-  - `-0.1` rejects InvalidRate
+  - `-0.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError`
   - `0.0` == 0.0
   - `1.0` == 1.0
-  - `1.1` rejects InvalidRate
+  - `1.1` rejects InvalidRate — inferred: `InvalidRate: ValidationError`
 
 ## Errors
 

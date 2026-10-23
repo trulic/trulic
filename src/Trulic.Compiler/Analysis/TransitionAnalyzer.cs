@@ -896,7 +896,7 @@ public static class TransitionAnalyzer
                      root, analysis, candidate => candidate is WithExpr))
         {
             var update = (WithExpr)site.Node;
-            var baseType = ExpressionTypes.ResolveBoundType(
+            var baseType = ExpressionTypes.Read(
                 update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (baseType is null) continue;
             foreach (var assignment in update.Assignments)
@@ -2760,7 +2760,7 @@ public static class TransitionAnalyzer
         Binding.BoundSite site)
     {
         var node = Binding.ExpressionTypes.PeelValueAccess(subject, site.Scope, analysis);
-        var bound = Binding.ExpressionTypes.ResolveBoundType(
+        var bound = Binding.ExpressionTypes.Read(
             node, site.Scope, site.Types, site.BoundTypes, analysis);
         if (bound is not null)
             return DomainOfBoundType(bound, analysis, symbols);
@@ -3210,7 +3210,7 @@ public static class TransitionAnalyzer
     /// <summary>
     /// The subject's declared type as the BINDER reads it (#603) — the single
     /// owner of scope and expression typing, so this check inherits every
-    /// subject kind <see cref="Binding.ExpressionTypes.ResolveDeclaredType"/>
+    /// subject kind <see cref="Binding.ExpressionTypes.TypeNameOf"/>
     /// can answer for (parameter, field, call result, comparison, <c>let</c>
     /// binding, arm payload binding) instead of maintaining a second, narrower
     /// reader. Null when the subject does not type, and the caller then

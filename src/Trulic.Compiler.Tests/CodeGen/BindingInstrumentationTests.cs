@@ -21,10 +21,13 @@ public class BindingInstrumentationTests
         return FunctionEmitter.Emit(decl, inferredEmits: inferredEmits, sourceFile: sourceFile);
     }
 
+    private static string EmitTyped(string source) =>
+        string.Join("\n", CSharpEmitter.Emit(TrulicParser.Parse(source)).Select(output => output.SourceText));
+
     [Fact]
     public void VerifiedFunction_RecordsParametersThenLets_InOrder()
     {
-        var code = Emit("""
+        var code = EmitTyped("""
             module Test.F
             pure Add(a: Integer, b: Integer): Integer
               verify "smoke" {
@@ -37,9 +40,30 @@ public class BindingInstrumentationTests
             """);
 
         // Parameters get ids 0..n-1, then `let` bindings continue.
-        Assert.Contains("VerificationContext.RecordBinding(0, \"a\", a)", code);
-        Assert.Contains("VerificationContext.RecordBinding(1, \"b\", b)", code);
+        Assert.Contains("VerificationContext.RecordBinding<long>(0, \"a\", a)", code);
+        Assert.Contains("VerificationContext.RecordBinding<long>(1, \"b\", b)", code);
+        Assert.Contains("VerificationContext.RecordBinding<long>(2, \"sum\", sum)", code);
+    }
+
+    [Fact]
+    public void LetRecord_WithoutTheTypedTable_LeavesTheTypeToTheHost()
+    {
+        // A function emitted on its own has no typed table, so its `let` is
+        // `var`; the record then names no type argument rather than `<var>`.
+        var code = Emit("""
+            module Test.F
+            pure Add(a: Integer, b: Integer): Integer
+              verify "smoke" {
+                (1, 2) == 3
+              }
+            {
+              let sum = a + b;
+              return sum;
+            }
+            """);
+
         Assert.Contains("VerificationContext.RecordBinding(2, \"sum\", sum)", code);
+        Assert.DoesNotContain("<var>", code);
     }
 
     [Fact]
@@ -88,8 +112,8 @@ public class BindingInstrumentationTests
             }
             """);
 
-        Assert.Contains("VerificationContext.RecordBindingPii(0, \"email\", email)", code);
-        Assert.DoesNotContain("RecordBinding(0, \"email\"", code);
+        Assert.Contains("VerificationContext.RecordBindingPii<string>(0, \"email\", email)", code);
+        Assert.DoesNotContain("RecordBinding<string>(0, \"email\"", code);
     }
 
     [Fact]

@@ -1,0 +1,37 @@
+// A check-verdict flip from the baseline, one per line: "+" (a new diagnostic) or "-" (a gone one),
+// the program, a tab, the verdict line, then " # " and the reason.
+- probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2157 33:5 # the let over the rejecting call is read from the table (Integer), so the arm rule for a bare name over a subject with no variants answers; the hole stays quiet beside it
++ probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2100 33:5 # the same: TRULIC2100 names the cause the hole stood for
+- probe:763-a-subject-typed-by-an-imported-field	Error TRULIC2076 29:11 # the let over `h.S` is the library's `Sig`, read in its declaring module (#763, #856), so `Ready`'s `Amount` is a Decimal and `4 / 1` fills it; the emitter reads the same table and the host compiles
+- probe:784-empty-list-fold-seed	Error TRULIC2121 28:14 # D1: the `let seed = []` is typed by its use as the seed of a fold whose result the return types (#1241); the probe flips to clean
++ doc:docs/language-reference.md#Docs.LetTwoUses	Error TRULIC2157 9:14 # a new reference block (§3.15.3) that demonstrates two uses at two types
++ doc:docs/language-reference.md#Docs.OtherKind	Error TRULIC2147 14:10 # a new reference block (§3.15.5) that demonstrates a declared value at a built-in slot
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 15:23 # the row's input is a match whose results are numbers at the `Signal` parameter; a declared slot takes no built-in value (#1241), and the host refused it too
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 16:12 # the same row, its second result
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 21:23 # the same row in the spelled-out control
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 22:12 # the same row in the spelled-out control, its second result
+- probe:989-bare-head-at-a-foreign-slot	Error TRULIC2133 17:27 # D3: `Flat` takes its one visible union `Code` (#1241), which is no `Integer`
++ probe:989-bare-head-at-a-foreign-slot	Error TRULIC2147 17:27 # D3: a `Code` at the `Integer` field of a rejects payload
++ probe:989-payload-at-a-generic-slot	Error TRULIC2115 12:31 # a text at the `Option<String>` field of a rejects payload is refused as in a body (#1118, #1241); the probe flips from invariant-violation
++ doc:docs/language-reference.md#Docs.TwoTraits	Error TRULIC2147 27:58 # D4: the reference demonstrates two shared traits with nothing that picks one (#1241)
++ doc:docs/language-reference.md#Docs.MapKeys	Error TRULIC2157 9:13 # D11: the reference demonstrates map keys with no common type (#1241)
++ probe:952-a-row-expectation-names-an-input	Error TRULIC2002 9:18 # a new probe for #952: the expectation names an input, refused at the name (#1241, D15)
++ doc:docs/language-reference.md#Docs.BareLet	Error TRULIC2157 14:11 # D14: the reference demonstrates a bare construction no slot types (#1241)
++ probe:880-a-list-literal-sub-pattern	Error TRULIC2158 25:18 # a list literal is no pattern; the typing pass refuses it at the pattern (#880, #1241); the probe flips from invariant-violation CS0426
++ probe:680-a-literal-in-a-nested-option-payload	Error TRULIC2101 17:17 # the literal in a nested Some is checked against the field's payload type (#680, #1241); the probe flips from invariant-violation CS0029
++ probe:1118-a-non-constant-rejects-payload-value	Error TRULIC2115 19:14 # each result of a branching rejects payload value is checked against its field (#1118, #1241); the probe flips from invariant-violation CS0029
++ probe:990-alias-bound-payload-literal	Error TRULIC2101 26:13 # a literal at a payload field typed by an alias is checked against the alias's base (#644, #1241); the probe flips from invariant-violation CS0029
++ probe:990-alias-bound-payload-literal	Error TRULIC2101 27:13 # the same, its second arm
++ probe:842-call-in-a-decision-table-row-condition	Error TRULIC2158 26:6 # a call in a table row is no pattern; refused at the call (#842, #880, #1241); the probe flips from invariant-violation CS0246
++ probe:842-call-in-a-decision-table-row-condition	Error TRULIC2158 36:6 # the same, the undivided spelling
++ probe:680-pattern-head-not-the-subject	Error TRULIC2147 26:5 # a destructuring head of another shape than the subject's (#680, #1241); the probe flips from invariant-violation CS8121
++ probe:680-payload-alias-out-of-scope	Error TRULIC2101 23:12 # the field's alias is read in its declaring module, so the literal is checked against its base (#680, #1241); the probe flips from invariant-violation CS0029
++ probe:763-identical-aliases-in-two-scopes-decline	Error TRULIC2076 25:23 # the quotient is checked at the payload slot the Typer reads in the library's scope (#763, #1241); the probe flips from invariant-violation CS1503
++ probe:763-identical-field-aliases-in-two-scopes-decline	Error TRULIC2076 28:26 # the same, at a field (#763, #1241); the probe flips from invariant-violation CS1503
++ probe:763-identical-parameter-aliases-in-two-scopes-decline	Error TRULIC2076 28:15 # the same, at a parameter (#763, #1241); the probe flips from invariant-violation CS1503
++ probe:961-check-clause-argument-narrowing	Error TRULIC2076 22:19 # a byte string member's count is a typed slot in a check clause too (#961, #1241); the probe flips from invariant-violation CS1503
++ probe:989-payload-at-an-alias-over-a-scalar	Error TRULIC2115 14:22 # a text at an alias-over-Decimal payload field is refused (#989, #1241); the probe flips from invariant-violation CS0029
++ probe:794-time-literal-in-pattern-position	Error TRULIC2158 27:5 # a call of a built-in constructor is no constant pattern (#794, #1241); the probe flips from invariant-violation CS0246
++ probe:996-check-condition-is-never-boolean	Error TRULIC2115 13:9 # a check condition is a Boolean slot (#996, #1241); the probe flips from invariant-violation CS0023
++ probe:996-comparison-pattern-over-a-string-subject	Error TRULIC2101 13:5 # a comparison pattern orders numbers (#996, #1241); the probe flips from invariant-violation CS8781
++ probe:839-a-transition-row-head-that-names-no-entry	Error TRULIC2157 38:7 # a transition row head names an entry of its block (#743, #1241 D15); the probe flips from invariant-violation CS0117

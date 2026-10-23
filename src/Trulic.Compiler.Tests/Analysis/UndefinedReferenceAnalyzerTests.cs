@@ -1559,7 +1559,7 @@ public class UndefinedReferenceAnalyzerTests
         var site = Assert.Single(Trulic.Compiler.Analysis.Binding.BoundSites.Collect(
             rootedRoot, analysis, node => node is MemberAccessExpr { MemberName: "Year" }));
         var rootedAccess = Assert.IsType<MemberAccessExpr>(site.Node);
-        var receiver = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ResolveBoundType(
+        var receiver = Trulic.Compiler.Analysis.Binding.ExpressionTypes.Synthesize(
             rootedAccess.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)!;
         Assert.Equal("MarkedDay", receiver.Type.Name);
         Assert.Equal("Date", analysis.ResolveBaseType(receiver)!.Base.Type.Name);

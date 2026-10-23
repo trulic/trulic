@@ -1,0 +1,422 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>
+/// The implicit conversion the conversion lattice applies where a value fills
+/// a slot (docs/language-reference.md, "Type inference"). The emitter spells
+/// each one.
+/// </summary>
+internal abstract record Conversion
+{
+    private Conversion() { }
+
+    /// <summary>The value has the slot's type.</summary>
+    internal sealed record None : Conversion
+    {
+        public static readonly None Instance = new();
+    }
+
+    /// <summary>An <c>Integer</c> fills a <c>Decimal</c> slot.</summary>
+    internal sealed record Widen(string From, string To) : Conversion;
+
+    /// <summary>An alias fills a slot of a type along its chain:
+    /// <paramref name="Hops"/> <c>.Value</c> reads.</summary>
+    internal sealed record ToBase(int Hops) : Conversion;
+
+    /// <summary>A value of a type along an alias's chain fills a slot of the
+    /// alias, <paramref name="Hops"/> links up: the alias checks it.</summary>
+    internal sealed record ToAlias(int Hops) : Conversion;
+
+    /// <summary>A shape or an entity fills a slot of a trait it declares.</summary>
+    internal sealed record ToTrait(BoundType Trait) : Conversion;
+
+    /// <summary>Two steps of the lattice, taken in order: an alias read
+    /// through its chain and then widened (<c>Age</c> at <c>Decimal</c>), or a
+    /// number widened and then entering an alias (<c>Integer</c> at
+    /// <c>type Money: Decimal</c>).</summary>
+    internal sealed record Path(Conversion First, Conversion Then) : Conversion;
+}
+
+/// <summary>What a name resolves to (D15). Every reader takes this answer and
+/// looks no spelling up again.</summary>
+internal abstract record Symbol
+{
+    private Symbol() { }
+
+    internal sealed record Parameter(string Name) : Symbol;
+
+    internal sealed record Let(string Name, LetStatement Statement) : Symbol;
+
+    internal sealed record LambdaParam(string Name, LambdaExpr Lambda) : Symbol;
+
+    /// <summary>A name a match arm or a table row pattern binds, at
+    /// <paramref name="Binder"/>.</summary>
+    internal sealed record ArmBinder(string Name, AstNode Binder) : Symbol;
+
+    /// <summary>A name a <c>verify … forall</c> block binds.</summary>
+    internal sealed record ForallBinder(string Name, ForallBinding Binding) : Symbol;
+
+    /// <summary>A member of the value a predicate or a check reads its fields
+    /// from: an <c>is { … }</c> subject or a shape's own field.</summary>
+    internal sealed record Field(string Name) : Symbol;
+
+    internal sealed record Capability(string Name) : Symbol;
+
+    /// <summary>A declaration, by the module that declares it.</summary>
+    internal sealed record Declaration(string Module, string Name) : Symbol;
+
+    /// <summary>A variant of a union, an enum or an error.</summary>
+    internal sealed record Variant(BoundType Owner, string Name) : Symbol;
+
+    /// <summary>A named example of a shape or an entity.</summary>
+    internal sealed record Example(BoundType Owner, string Name) : Symbol;
+
+    /// <summary>A member read off a value: a field, an example's field, or
+    /// an intrinsic member. <paramref name="Owner"/> is the type it is read
+    /// from.</summary>
+    internal sealed record Member(BoundType? Owner, string Name) : Symbol;
+
+    /// <summary>A transition entry, named by a transition verify row's head.</summary>
+    internal sealed record Transition(BoundType? Owner, string Name) : Symbol;
+
+    /// <summary>A built-in type or a built-in value name: <c>Some</c>,
+    /// <c>List.Repeat</c>, a scalar constructor.</summary>
+    internal sealed record BuiltIn(string Name) : Symbol;
+}
+
+/// <summary>
+/// The typed table for one module: what every node's type is, which
+/// conversion the lattice applies where it fills a slot, and what every name
+/// resolves to. <see cref="Typer"/> builds it once for each module, and every
+/// reader takes this answer (#1241).
+/// </summary>
+internal sealed class TypedModule
+{
+    private readonly Dictionary<AstNode, BoundType?> _types = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, Conversion> _conversions = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, Symbol> _symbols = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType?> _typesAt = new();
+    private readonly Dictionary<SiteKey, Conversion> _conversionsAt = new();
+    private readonly Dictionary<AstNode, BoundType> _slots = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType> _slotsAt = new();
+    private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
+    private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
+    private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
+    private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
+    private readonly Dictionary<AstNode, BoundType> _receivers = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType> _receiversAt = new();
+    private readonly List<(Diagnostic Diagnostic, AstNode Root, IReadOnlyList<AstNode> Causes)> _holes = [];
+    private readonly Dictionary<AstNode, Hole> _holeNodes = new(ByReference.Instance);
+
+    internal TypedModule(ModuleDecl module) => Module = module;
+
+    internal ModuleDecl Module { get; }
+
+    /// <summary>The errors the typing pass reports, each at a node it could
+    /// not type or resolve, one for each cause.</summary>
+    internal IEnumerable<Diagnostic> Diagnostics => _holes.Select(hole => hole.Diagnostic);
+
+    /// <summary>The typing errors that no error of
+    /// <paramref name="errors"/> causes. A hole is another rule's cascade only
+    /// when that rule's error lies in what the hole reads: the statement that
+    /// holds it, or a binding its names read (<see cref="Hole.Causes"/>). An
+    /// independent hole in the same body still reports (Codex P3).</summary>
+    internal IEnumerable<Diagnostic> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors) =>
+        _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause))))
+            .Select(hole => hole.Diagnostic);
+
+    /// <summary>A node the typing pass could not type: whether its cause is
+    /// another hole it follows (a cascade, which reports nothing of its own),
+    /// and the nodes whose errors would cause it.</summary>
+    internal sealed record Hole(bool Cascade, IReadOnlyList<AstNode> Causes);
+
+    /// <summary>The hole at <paramref name="node"/>, or null where the pass
+    /// typed it.</summary>
+    internal Hole? HoleAt(AstNode node) => _holeNodes.TryGetValue(node, out var hole) ? hole : null;
+
+    internal void RecordHole(AstNode node, Hole hole) => _holeNodes[node] = hole;
+
+    private static bool Within(SourceLocation at, AstNode root)
+    {
+        var end = root.End ?? root.Location;
+        return Compare(at, root.Location) >= 0 && Compare(at, end) <= 0;
+    }
+
+    private static int Compare(SourceLocation a, SourceLocation b) =>
+        a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column);
+
+    /// <summary>
+    /// Whether the table holds an entry for <paramref name="node"/>, and the
+    /// type it records: null for <c>Error</c>.
+    /// </summary>
+    internal bool TryGetType(AstNode node, out BoundType? type)
+    {
+        if (_types.TryGetValue(node, out type)) return true;
+        return _typesAt.TryGetValue(SiteKey.Of(node), out type);
+    }
+
+    /// <summary>The type recorded for this very node, not one at its place.</summary>
+    internal BoundType? RecordedTypeOf(AstNode node) =>
+        _types.TryGetValue(node, out var type) ? type : null;
+
+    /// <summary>The type of <paramref name="node"/>, or null where the table
+    /// records <c>Error</c> or holds no entry. A reader that cannot use a
+    /// type stays quiet on null, because the node carries a diagnostic.</summary>
+    internal BoundType? TypeOf(AstNode node) =>
+        TryGetType(node, out var type) ? type : null;
+
+    /// <summary>The conversion at <paramref name="node"/>; <see cref="Conversion.None"/>
+    /// where it fills no slot or fills one as it is.</summary>
+    internal Conversion ConversionAt(AstNode node) =>
+        _conversions.TryGetValue(node, out var conversion)
+            ? conversion
+            : _conversionsAt.TryGetValue(SiteKey.Of(node), out conversion)
+                ? conversion
+                : Conversion.None.Instance;
+
+    /// <summary>The conversion recorded for this very node, not one at its
+    /// place; null where none is.</summary>
+    internal Conversion? RecordedConversionOf(AstNode node) =>
+        _conversions.TryGetValue(node, out var conversion) ? conversion : null;
+
+    /// <summary>The slot the typing pass checked <paramref name="node"/>
+    /// against, whose conversion <see cref="ConversionAt"/> records; null
+    /// where it checked the node at no slot.</summary>
+    internal BoundType? SlotAt(AstNode node) =>
+        _slots.TryGetValue(node, out var slot)
+            ? slot
+            : _slotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
+
+    /// <summary>The conversion the typing pass recorded where it checked
+    /// <paramref name="node"/>, of type <paramref name="source"/>, against
+    /// <paramref name="target"/>; null where it checked the node at no such
+    /// slot or typed it otherwise, so a reader asks the lattice for a
+    /// position the table does not hold.</summary>
+    internal Conversion? ConversionChecked(AstNode node, BoundType source, BoundType target) =>
+        SlotAt(node) is { } slot && ModuleAnalysis.SameType(slot, target)
+        && TypeOf(node) is { } type && ModuleAnalysis.SameType(type, source)
+            ? ConversionAt(node)
+            : null;
+
+    internal bool HasConversionEntry(AstNode node) =>
+        _conversions.ContainsKey(node) || _conversionsAt.ContainsKey(SiteKey.Of(node));
+
+    /// <summary>What <paramref name="name"/> resolves to, or null where it
+    /// names nothing.</summary>
+    internal Symbol? SymbolOf(AstNode name) =>
+        _symbols.TryGetValue(name, out var symbol)
+            ? symbol
+            : _symbolsAt.TryGetValue(SiteKey.Of(name), out symbol) ? symbol : null;
+
+    /// <summary>The type of the parameter of <paramref name="lambda"/>.</summary>
+    internal bool TryGetLambdaParameter(LambdaExpr lambda, out BoundType? type) =>
+        _lambdaParameters.TryGetValue((lambda, 0), out type)
+        || _lambdaParametersAt.TryGetValue(SiteKey.Of(lambda), out type);
+
+    internal void RecordType(AstNode node, BoundType? type)
+    {
+        _types[node] = type;
+        _typesAt[SiteKey.Of(node)] = type;
+    }
+
+    /// <summary>Records the type of a node the walk builds to ask a
+    /// question, by reference only, so it is never found by place.</summary>
+    internal void RecordTransient(AstNode node, BoundType type) => _types[node] = type;
+
+    private readonly HashSet<AstNode> _usedAtTwoTypes = new(ByReference.Instance);
+
+    /// <summary>A value whose uses give it two types, reported at the value
+    /// by the typing pass (#1241, D1).</summary>
+    internal void RecordUsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Add(value);
+
+    internal bool UsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Contains(value);
+
+    private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
+
+    /// <summary>An unannotated <c>let</c> whose value took its type from a
+    /// use in the body (#1241, D1, D4): the slot rules judge the value at it
+    /// as at an annotation.</summary>
+    internal void RecordPin(LetStatement let, BoundType type)
+    {
+        _pins[let] = type;
+        _pinnedValues.Add(let.Value);
+    }
+
+    private readonly HashSet<AstNode> _pinnedValues = new(ByReference.Instance);
+
+    /// <summary>Whether a value is that of a <c>let</c> a use typed.</summary>
+    internal bool IsPinnedValue(AstNode value) => _pinnedValues.Contains(value);
+
+    internal BoundType? PinOf(LetStatement let) => _pins.TryGetValue(let, out var type) ? type : null;
+
+    internal void ForgetTransient(AstNode node) => _types.Remove(node);
+
+    internal void RecordConversion(AstNode node, Conversion conversion, BoundType? slot = null)
+    {
+        _conversions[node] = conversion;
+        _conversionsAt[SiteKey.Of(node)] = conversion;
+        if (slot is null)
+        {
+            _slots.Remove(node);
+            _slotsAt.Remove(SiteKey.Of(node));
+            return;
+        }
+        _slots[node] = slot;
+        _slotsAt[SiteKey.Of(node)] = slot;
+    }
+
+    private readonly Dictionary<AstNode, IReadOnlyList<RowSlot>> _rows = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, IReadOnlyList<RowSlot>> _rowsAt = new();
+    private readonly Dictionary<AstNode, RowSlot> _rowArguments = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, RowSlot> _rowArgumentsAt = new();
+
+    /// <summary>
+    /// The slots the typing pass bound a verify-shaped row's inputs to
+    /// (#1241, AC4): a function row's positional inputs against the declared
+    /// parameters and then the capabilities, followed by its named capability
+    /// inputs; a transition row's head arguments from the receiver on; a type
+    /// alias row's one input. A slot nothing declares a type for is in the
+    /// list with a null type. Empty for a row the pass did not bind.
+    /// </summary>
+    internal IReadOnlyList<RowSlot> RowSlotsOf(VerifyAssertion assertion) =>
+        _rows.TryGetValue(assertion, out var slots)
+            ? slots
+            : _rowsAt.TryGetValue(SiteKey.Of(assertion), out slots) ? slots : [];
+
+    /// <summary>The slot a row argument binds into: the positional input, or
+    /// the named capability input whose value <see cref="RowSlot.Input"/>
+    /// is. Null for an argument that binds into no slot.</summary>
+    internal RowSlot? RowSlotOf(AstNode argument) =>
+        _rowArguments.TryGetValue(argument, out var slot)
+            ? slot
+            : _rowArgumentsAt.TryGetValue(SiteKey.Of(argument), out slot) ? slot : null;
+
+    internal void RecordRow(VerifyAssertion assertion, IReadOnlyList<(AstNode Argument, RowSlot Slot)> slots)
+    {
+        var list = new List<RowSlot>(slots.Count);
+        foreach (var (argument, slot) in slots)
+        {
+            list.Add(slot);
+            _rowArguments[argument] = slot;
+            _rowArgumentsAt[SiteKey.Of(argument)] = slot;
+        }
+        _rows[assertion] = list;
+        _rowsAt[SiteKey.Of(assertion)] = list;
+    }
+
+    private readonly Dictionary<AstNode, (BranchJoin Join, BranchDisagreement? Disagreement)> _joins = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, (BranchJoin Join, BranchDisagreement? Disagreement)> _joinsAt = new();
+
+    /// <summary>The join of the results of a branch no slot types, as the
+    /// typing pass judged it (<see cref="BranchJoin"/>); null for a branch a
+    /// slot types, or one the pass did not join.</summary>
+    internal BranchJoin? JoinAt(AstNode branch) => JoinEntry(branch)?.Join;
+
+    private (BranchJoin Join, BranchDisagreement? Disagreement)? JoinEntry(AstNode branch) =>
+        _joins.TryGetValue(branch, out var entry)
+            ? entry
+            : _joinsAt.TryGetValue(SiteKey.Of(branch), out entry) ? entry : null;
+
+    /// <summary>
+    /// Each outermost branch below <paramref name="value"/> (the value itself,
+    /// or one inside a <c>Some</c>, a list builder or a <c>map</c> callback,
+    /// <see cref="ResultFlow.OutermostBranches"/>) whose results have no
+    /// common type, with the first result that disagrees with an earlier one.
+    /// </summary>
+    internal IReadOnlyList<BranchDisagreement> DisagreementsBelow(AstNode value) =>
+        [.. ResultFlow.OutermostBranches(value)
+            .Select(branch => JoinEntry(branch)?.Disagreement)
+            .OfType<BranchDisagreement>()];
+
+    internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement)
+    {
+        _joins[branch] = (join, disagreement);
+        _joinsAt[SiteKey.Of(branch)] = (join, disagreement);
+    }
+
+    /// <summary>Forgets the join of a branch the pass walks again at a
+    /// slot.</summary>
+    internal void ForgetJoin(AstNode branch)
+    {
+        _joins.Remove(branch);
+        _joinsAt.Remove(SiteKey.Of(branch));
+    }
+
+    internal void RecordSymbol(AstNode node, Symbol symbol)
+    {
+        _symbols[node] = symbol;
+        _symbolsAt[SiteKey.Of(node)] = symbol;
+    }
+
+    /// <summary>The receiver an intrinsic member call reads: <c>List&lt;T&gt;</c>
+    /// for <c>xs.map(…)</c>. The emitter spells the element from it.</summary>
+    internal BoundType? ReceiverOf(AstNode call) =>
+        _receivers.TryGetValue(call, out var receiver)
+            ? receiver
+            : _receiversAt.TryGetValue(SiteKey.Of(call), out receiver) ? receiver : null;
+
+    internal void RecordReceiver(AstNode call, BoundType receiver)
+    {
+        _receivers[call] = receiver;
+        _receiversAt[SiteKey.Of(call)] = receiver;
+    }
+
+    /// <summary>The type of the first <paramref name="parts"/> segments of the
+    /// path that starts at <paramref name="at"/>: the receiver of a member
+    /// the path reaches on the way (<c>Box.Full.Items</c> in
+    /// <c>Box.Full.Items.head.Value</c>).</summary>
+    internal BoundType? PathPrefixTypeOf(SourceLocation at, int parts) =>
+        _pathPrefixes.TryGetValue((at, parts), out var type) ? type : null;
+
+    internal void RecordPathPrefix(SourceLocation at, int parts, BoundType type) =>
+        _pathPrefixes[(at, parts)] = type;
+
+    internal void RecordLambdaParameter(LambdaExpr lambda, BoundType? type)
+    {
+        _lambdaParameters[(lambda, 0)] = type;
+        _lambdaParametersAt[SiteKey.Of(lambda)] = type;
+    }
+
+    /// <summary>Reports a hole of <paramref name="root"/>; an error another
+    /// rule reports within one of <paramref name="causes"/> is its cause
+    /// (<see cref="DiagnosticsBeside"/>).</summary>
+    internal void ReportHole(Diagnostic diagnostic, AstNode root, IReadOnlyList<AstNode> causes) =>
+        _holes.Add((diagnostic, root, causes));
+
+    /// <summary>Drops the holes of one root before it is typed again.</summary>
+    internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));
+
+    /// <summary>A node's place in the source: a reader that holds a rewritten
+    /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the
+    /// entry through it.</summary>
+    private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End)
+    {
+        public static SiteKey Of(AstNode node) => new(node.GetType(), node.Location, node.End);
+    }
+
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(AstNode obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+
+    private sealed class LambdaKey : IEqualityComparer<(LambdaExpr Lambda, int Index)>
+    {
+        public static readonly LambdaKey Instance = new();
+
+        public bool Equals((LambdaExpr Lambda, int Index) x, (LambdaExpr Lambda, int Index) y) =>
+            ReferenceEquals(x.Lambda, y.Lambda) && x.Index == y.Index;
+
+        public int GetHashCode((LambdaExpr Lambda, int Index) obj) =>
+            RuntimeHelpers.GetHashCode(obj.Lambda) ^ obj.Index;
+    }
+}

@@ -142,8 +142,16 @@ public static class FunctionEmitter
         out string? emitsType)
     {
         emitsType = inferredEmits is not null && inferredEmits.TryGetValue(decl.Name, out var et) ? et : null;
+        return ReturnTypeOf(decl, emitsType is not null, context);
+    }
+
+    /// <summary>The C# type a call to <paramref name="decl"/> returns: the
+    /// success type, in <c>DomainOutcome&lt;T&gt;</c> when it
+    /// <paramref name="emits"/>, in <c>Result&lt;…, E&gt;</c> when it rejects.</summary>
+    internal static string ReturnTypeOf(FunctionDecl decl, bool emits, EmitContext? context)
+    {
         var t = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
-        if (emitsType is not null)
+        if (emits)
             t = $"{EmittedTypeNames.DomainOutcome}<{t}>";
         var rejectsType = ExternContracts.GetEffectiveRejects(decl);
         if (rejectsType is not null)
@@ -258,13 +266,14 @@ public static class FunctionEmitter
     /// for awareness; the value is still captured in clear (verify inputs are
     /// synthetic). Capability parameters (Moment/CauseId) are not recorded.
     /// </summary>
-    private static void EmitParameterBindings(StringBuilder sb, FunctionDecl decl, string indent)
+    private static void EmitParameterBindings(StringBuilder sb, FunctionDecl decl, string indent, EmitContext? context)
     {
         foreach (var p in decl.Params)
         {
             var csharpName = CommonEmitter.EscapeCSharpIdentifier(p.Name);
             var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
-            sb.Append(ExpressionEmitter.EmitBindingRecord(csharpName, p.Name, pii, indent));
+            sb.Append(ExpressionEmitter.EmitBindingRecord(
+                csharpName, CommonEmitter.ResolveType(p.Type, context), p.Name, pii, indent));
         }
     }
 
@@ -292,7 +301,7 @@ public static class FunctionEmitter
             sb.Append(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, indent));
         // #344: record the input parameters first (binding ids 0..n-1) so the
         // failure trace shows what the function was called with.
-        EmitParameterBindings(sb, decl, indent);
+        EmitParameterBindings(sb, decl, indent, context);
 
         // ADR-0011: capabilities are required host-supplied parameters — the
         // body references them directly. Codegen injects no default; the host
@@ -300,7 +309,7 @@ public static class FunctionEmitter
 
         if (emitsType is not null)
         {
-            sb.AppendLine($"{indent}var __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");
+            sb.AppendLine($"{indent}{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}> __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");
         }
 
         string? resultReturnType = null;
@@ -363,7 +372,7 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
-            sb.AppendLine($"{indent}var __result = __Inner();");
+            sb.AppendLine($"{indent}{innerReturnType} __result = __Inner();");
             if (decl.Rejects is not null)
             {
                 // Reject path drops intents entirely — atomic outbox commit

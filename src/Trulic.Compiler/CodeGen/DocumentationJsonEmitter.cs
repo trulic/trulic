@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.24";
+    internal const string ArtifactVersion = "0.25";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -26,7 +26,7 @@ public static class DocumentationJsonEmitter
     /// Emit JSON documentation for the given modules.
     /// </summary>
     /// <param name="modules">Modules to render.</param>
-    /// <param name="result">Analysis result. Accepted for API stability; the cross-module reference index is derived from the module ASTs directly because <c>SemanticAnalyzer.Analyze</c> returns only the first module's symbol table, which would make edge resolution order-dependent.</param>
+    /// <param name="result">Analysis result. Its typed table gives each verify-row and example value its inferred type (#1241, D5). The cross-module reference index is derived from the module ASTs directly because <c>SemanticAnalyzer.Analyze</c> returns only the first module's symbol table, which would make edge resolution order-dependent.</param>
     /// <param name="config">
     /// Project config supplying the <c>namespace_prefix</c> (#306) so the
     /// per-module <c>emitNamespace</c> field reflects the namespace generated
@@ -39,7 +39,7 @@ public static class DocumentationJsonEmitter
         IReadOnlyDictionary<string, string>? verificationStatus = null,
         IReadOnlyList<ModuleTrustEntry>? buildTrust = null)
     {
-        _ = result;
+        var inferred = DocInferredTypes.From(result);
 
         using var stream = new MemoryStream();
         using (var w = new Utf8JsonWriter(stream, WriterOptions))
@@ -71,7 +71,7 @@ public static class DocumentationJsonEmitter
 
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, externTaint, config, allFunctions, transitionUnions, redactingTagNames, verificationStatus, buildTrust);
+                WriteModule(w, module, modules, externTaint, config, allFunctions, transitionUnions, redactingTagNames, verificationStatus, buildTrust, inferred);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -204,8 +204,10 @@ public static class DocumentationJsonEmitter
         HashSet<(string Module, string Union)> transitionUnions,
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
-        IReadOnlyList<ModuleTrustEntry>? buildTrust)
+        IReadOnlyList<ModuleTrustEntry>? buildTrust,
+        DocInferredTypes inferred)
     {
+        string? typeOf(AstNode value) => inferred.TypeOf(module.Name, value);
         w.WriteStartObject();
         w.WriteString("name", module.Name);
         w.WriteBoolean("isExtern", module.IsExtern);
@@ -251,7 +253,7 @@ public static class DocumentationJsonEmitter
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         w.WriteStartArray("types");
         foreach (var t in types)
-            WriteTypeAlias(w, t, module.Name, verificationStatus);
+            WriteTypeAlias(w, t, module.Name, verificationStatus, typeOf);
         w.WriteEndArray();
 
         // Traits
@@ -285,14 +287,14 @@ public static class DocumentationJsonEmitter
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         w.WriteStartArray("shapes");
         foreach (var s in shapes)
-            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus);
+            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, typeOf);
         w.WriteEndArray();
 
         // Entities
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         w.WriteStartArray("entities");
         foreach (var e in entities)
-            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus);
+            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, typeOf);
         w.WriteEndArray();
 
         // Functions
@@ -301,14 +303,14 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("functions");
         foreach (var f in functions)
             WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus,
-                obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null);
+                obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null, typeOf);
         w.WriteEndArray();
 
         // Projections (read-side state computed from event streams)
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         w.WriteStartArray("projections");
         foreach (var p in projections)
-            WriteProjection(w, p, TargetOf(module.Name, p.Name), verificationStatus);
+            WriteProjection(w, p, TargetOf(module.Name, p.Name), verificationStatus, typeOf);
         w.WriteEndArray();
 
         // #1047: what the module's claims rest on, empty or not.
@@ -382,7 +384,7 @@ public static class DocumentationJsonEmitter
     /// </summary>
     private static void WriteTypeAlias(
         Utf8JsonWriter w, TypeAliasDecl t, string moduleName,
-        IReadOnlyDictionary<string, string>? verificationStatus)
+        IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", t.Name);
@@ -403,7 +405,7 @@ public static class DocumentationJsonEmitter
                 DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var assertion in v.Assertions)
-                WriteVerifyAssertion(w, assertion);
+                WriteVerifyAssertion(w, assertion, typeOf);
             w.WriteEndArray();
             w.WriteEndObject();
         }
@@ -444,7 +446,7 @@ public static class DocumentationJsonEmitter
     /// would require a full block-to-source formatter that is out of scope
     /// for this slice.
     /// </summary>
-    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", projection.Name);
@@ -500,7 +502,7 @@ public static class DocumentationJsonEmitter
             WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
-                WriteVerifyAssertion(w, a);
+                WriteVerifyAssertion(w, a, typeOf);
             w.WriteEndArray();
             if (v.Fulfills.Count > 0)
             {
@@ -525,7 +527,8 @@ public static class DocumentationJsonEmitter
     private static void WriteExample(
         Utf8JsonWriter w, ExampleBlock ex,
         IReadOnlyList<FieldDecl> fields,
-        IReadOnlyCollection<string> redactingTagNames)
+        IReadOnlyCollection<string> redactingTagNames,
+        Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", ex.Name);
@@ -545,7 +548,11 @@ public static class DocumentationJsonEmitter
                 if (IsRedactedAssignment(a, fields, redactingTagNames))
                     w.WriteBoolean("redacted", true);
                 else
+                {
                     w.WriteString("value", TrulicExpressionFormatter.Format(a.Value));
+                    if (typeOf(a.Value) is { } valueType)
+                        w.WriteString("valueType", valueType);
+                }
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -720,7 +727,7 @@ public static class DocumentationJsonEmitter
 
     private static void WriteShape(
         Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
@@ -759,12 +766,12 @@ public static class DocumentationJsonEmitter
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in shape.Examples)
-            WriteExample(w, ex, shape.Fields, redactingTagNames);
+            WriteExample(w, ex, shape.Fields, redactingTagNames, typeOf);
         w.WriteEndArray();
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus);
+            WriteTransitionGraph(w, shape.Transitions, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
         else
             w.WriteNull("transitionGraph");
 
@@ -773,7 +780,7 @@ public static class DocumentationJsonEmitter
 
     private static void WriteEntity(
         Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
@@ -816,12 +823,12 @@ public static class DocumentationJsonEmitter
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in entity.Examples)
-            WriteExample(w, ex, entity.Fields, redactingTagNames);
+            WriteExample(w, ex, entity.Fields, redactingTagNames, typeOf);
         w.WriteEndArray();
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus);
+            WriteTransitionGraph(w, entity.Transitions, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
         else
             w.WriteNull("transitionGraph");
 
@@ -885,7 +892,7 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
-    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject("transitionGraph");
 
@@ -968,7 +975,7 @@ public static class DocumentationJsonEmitter
                 WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
                 w.WriteStartArray("assertions");
                 foreach (var a in v.Assertions)
-                    WriteVerifyAssertion(w, a);
+                    WriteVerifyAssertion(w, a, typeOf);
                 w.WriteEndArray();
                 if (v.Fulfills.Count > 0)
                 {
@@ -990,7 +997,8 @@ public static class DocumentationJsonEmitter
         string moduleName,
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
-        FunctionObligations? obligations)
+        FunctionObligations? obligations,
+        Func<AstNode, string?> typeOf)
     {
         var targetFunction = moduleName.Length == 0 ? func.Name : moduleName + "." + func.Name;
         // #406 / ADR-0017: a verify literal supplied for a `@Secret` (blocks-bearing)
@@ -1113,7 +1121,7 @@ public static class DocumentationJsonEmitter
             WriteStatus(w, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
-                WriteVerifyAssertion(w, a, redactedInputIndexes);
+                WriteVerifyAssertion(w, a, typeOf, redactedInputIndexes);
             w.WriteEndArray();
             if (v.Fulfills.Count > 0)
             {
@@ -1135,7 +1143,7 @@ public static class DocumentationJsonEmitter
                 WriteForallBlock(w, p,
                     StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Forall, p.Location),
                     EvidenceFor(verificationStatus, targetFunction, DocVerificationStatus.Forall, p.Location),
-                    redactedInputIndexes);
+                    redactedInputIndexes, typeOf);
             w.WriteEndArray();
         }
 
@@ -1171,7 +1179,8 @@ public static class DocumentationJsonEmitter
         ForallBlock block,
         string? status,
         string? assumptionEvidence,
-        IReadOnlyCollection<int>? redactedInputIndexes)
+        IReadOnlyCollection<int>? redactedInputIndexes,
+        Func<AstNode, string?> typeOf)
     {
         var (name, bindings, whereClause, assertions, fulfills) =
             (block.Name, block.Bindings, block.Where, block.Assertions, block.Fulfills);
@@ -1205,7 +1214,7 @@ public static class DocumentationJsonEmitter
 
         w.WriteStartArray("assertions");
         foreach (var a in assertions)
-            WriteVerifyAssertion(w, a, redactedInputIndexes);
+            WriteVerifyAssertion(w, a, typeOf, redactedInputIndexes);
         w.WriteEndArray();
 
         if (fulfills.Count > 0)
@@ -1274,6 +1283,7 @@ public static class DocumentationJsonEmitter
     /// </summary>
     private static void WriteVerifyAssertion(
         Utf8JsonWriter w, VerifyAssertion assertion,
+        Func<AstNode, string?> typeOf,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
         w.WriteStartObject();
@@ -1291,6 +1301,17 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
 
+        // #1241 (D5): the type the typing pass gives each input, one for
+        // each, omitted when the table holds none for one.
+        var inputTypes = assertion.Inputs.Select(typeOf).ToList();
+        if (inputTypes.All(type => type is not null))
+        {
+            w.WriteStartArray("inputTypes");
+            foreach (var type in inputTypes)
+                w.WriteStringValue(type);
+            w.WriteEndArray();
+        }
+
         w.WriteStartObject("expected");
         var expected = assertion.Expected;
 
@@ -1301,6 +1322,8 @@ public static class DocumentationJsonEmitter
         {
             w.WriteString("kind", "equality");
             w.WriteString("value", TrulicExpressionFormatter.Format(expected.EqualityValue));
+            if (typeOf(expected.EqualityValue) is { } valueType)
+                w.WriteString("valueType", valueType);
             // Emit the operator only when it differs from the `==` default.
             if (!string.Equals(expected.ComparisonOp, "==", StringComparison.Ordinal))
                 w.WriteString("comparisonOp", expected.ComparisonOp);
@@ -1329,6 +1352,8 @@ public static class DocumentationJsonEmitter
         {
             w.WriteString("kind", "rejects");
             w.WriteString("value", TrulicExpressionFormatter.Format(expected.RejectsValue));
+            if (typeOf(expected.RejectsValue) is { } valueType)
+                w.WriteString("valueType", valueType);
         }
         else
         {

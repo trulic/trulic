@@ -304,6 +304,15 @@ public static class LogicHasher
                 sb.Append(node.GetType().Name).Append('{');
                 foreach (var prop in propertiesOf(node.GetType()))
                 {
+                    // A name with no type arguments written hashes as it did
+                    // before the spelling existed (#1241, D2).
+                    if (node is QualifiedIdentifierExpr { HeadTypeArguments.Count: 0 }
+                        && prop.Name == nameof(QualifiedIdentifierExpr.HeadTypeArguments))
+                        continue;
+                    // The rewrite writes a bare `{ … }`'s type in, so it
+                    // hashes as the construction that names it (#1241, D14).
+                    if (node is ConstructExpr && prop.Name == nameof(ConstructExpr.Bare))
+                        continue;
                     sb.Append(prop.Name).Append('=');
                     Normalize(prop.GetValue(node), sb, propertiesOf);
                 }

@@ -132,7 +132,7 @@ internal static class CheckSatisfiabilityGenerator
             var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
             // Walk the alias chain — `type Foo: Bar; type Bar: Integer` must
             // resolve to Int, not to an uninterpreted sort named `Bar`.
-            var baseTypeName = analysis.ResolveBaseTypeName(alias.BaseType.Name);
+            var baseTypeName = analysis.BaseTypeName(alias.BaseType);
             var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
             var valueConst = ctx.MkConst("value", sort);
             var env = new Dictionary<string, Expr> { ["value"] = valueConst };
@@ -190,7 +190,7 @@ internal static class CheckSatisfiabilityGenerator
                 // here too; otherwise `Quantity: PositiveInt` would feed an
                 // uninterpreted sort into the encoder and arithmetic checks
                 // against the field would refuse.
-                var baseTypeName = analysis.ResolveBaseTypeName(field.Type.Name);
+                var baseTypeName = analysis.BaseTypeName(field.Type);
                 var sort = SmtTypeMapping.SortFor(ctx, baseTypeName);
                 var fieldConst = ctx.MkConst(field.Name, sort);
                 env[field.Name] = fieldConst;
@@ -227,18 +227,18 @@ internal static class CheckSatisfiabilityGenerator
     // decided here without allocating a Z3 context.
     //
     // A null / empty name is a malformed TypeRef reaching the enumerator mid-edit.
-    // `ResolveBaseTypeName` would fault on a null dictionary key, and this runs
+    // `BaseTypeName` would fault on a null dictionary key, and this runs
     // UNGUARDED on the async discharge lane (DischargeRequestedModuleVcs →
     // CollectSubjects), so a throw would crash the cycle instead of degrading
     // gracefully. Treat it as the conservative uninterpreted → Background case so
     // the subject still enumerates. An unresolved-but-non-null name needs no
-    // special case: ResolveBaseTypeName returns it unchanged and the policy
+    // special case: BaseTypeName returns it unchanged and the policy
     // already classifies it uninterpreted.
     private static bool IsUninterpretedBaseSort(ModuleAnalysis analysis, string? typeName)
     {
         if (string.IsNullOrEmpty(typeName)) return true;
         return SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(
-            analysis.ResolveBaseTypeName(typeName)) switch
+            analysis.BaseTypeName(typeName)) switch
         {
             SmtEncodingPolicy.SmtSort.Variants.IntSort => false,
             SmtEncodingPolicy.SmtSort.Variants.BoolSort => false,

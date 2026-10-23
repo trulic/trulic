@@ -7,13 +7,12 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// A value of a generic shape or entity names its type arguments where it is
-/// built (#700, TRULIC2145): an <c>example</c> after its name
-/// (<c>example One: Box&lt;Integer&gt;</c>) and a construction after its type
-/// (<c>Box&lt;Integer&gt; { … }</c>). Nothing infers them, so the bare name
-/// reached the host as CS0305. An example's annotation must name its own
-/// declaration with that declaration's arity. A construction names the
-/// shape or entity it builds, never an alias over one (TRULIC2148).
+/// An <c>example</c> of a generic shape or entity names its type arguments
+/// after its name (#700, TRULIC2145): <c>example One: Box&lt;Integer&gt;</c>.
+/// An example's annotation must name its own declaration with that
+/// declaration's arity. A construction <c>Box { … }</c> infers its type
+/// arguments in the typing pass (#1241, D2). A construction names the shape
+/// or entity it builds, never an alias over one (TRULIC2148).
 /// </summary>
 internal static class GenericTypeArgumentSpellingAnalyzer
 {
@@ -75,19 +74,6 @@ internal static class GenericTypeArgumentSpellingAnalyzer
 
     private static void CheckConstructions(AstNode node, ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        if (node is ConstructExpr { Type.TypeArgs.Count: 0 } construct
-            && analysis.ConstructType(construct.Type) is { } bound
-            && analysis.DeclarationOf(bound) is { Arity: > 0 } owner
-            && Describe(owner.Declaration) is var (kind, declared))
-        {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
-                $"A construction of the generic {kind} `{declared}` does not spell its type arguments. "
-                + $"Write `{construct.Type.Name}<...> {{ ... }}`, with one type argument for each type parameter.",
-                DiagnosticSeverity.Error,
-                construct.Location));
-        }
-
         // A construction through an alias reached the host as the alias
         // wrapper called with its base's fields (#1205); the alias call
         // builds the base first.
@@ -150,13 +136,6 @@ internal static class GenericTypeArgumentSpellingAnalyzer
         }
         return true;
     }
-
-    private static (string Kind, string Declared)? Describe(AstNode declaration) => declaration switch
-    {
-        ShapeDecl shape => ("shape", Declared(shape.Name, shape.TypeParams)),
-        EntityDecl entity => ("entity", Declared(entity.Name, entity.TypeParams)),
-        _ => null,
-    };
 
     private static string Declared(string name, IReadOnlyList<string> typeParams) =>
         typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";

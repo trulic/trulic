@@ -20,6 +20,30 @@ public static class CommonEmitter
     [ThreadStatic]
     private static IReadOnlyDictionary<string, string>? _tagTypeNames;
 
+    [ThreadStatic]
+    private static (string Declaration, IReadOnlyDictionary<string, string> Names)? _emittedTypeParameters;
+
+    /// <summary>The emitted names of a generic declaration's type parameters
+    /// (<see cref="GenericParameterEmission"/>) while its members are written:
+    /// a type the table records reads them through this.</summary>
+    internal static IDisposable EmittingTypeParameters(string declaration, IReadOnlyDictionary<string, string> names)
+    {
+        var previous = _emittedTypeParameters;
+        _emittedTypeParameters = (declaration, names);
+        return new TypeParameterScope(previous);
+    }
+
+    private sealed class TypeParameterScope((string, IReadOnlyDictionary<string, string>)? previous) : IDisposable
+    {
+        public void Dispose() => _emittedTypeParameters = previous;
+    }
+
+    private static string EmittedTypeParameter(Analysis.BoundTypeIdentity.TypeParameter parameter) =>
+        _emittedTypeParameters is { } scope
+        && string.Equals(scope.Declaration, parameter.DeclarationName, StringComparison.Ordinal)
+            ? GenericParameterEmission.Emitted(scope.Names, parameter.Name)
+            : parameter.Name;
+
     internal static void SetTagTypeNames(IReadOnlyDictionary<string, string>? names) =>
         _tagTypeNames = names;
 
@@ -421,6 +445,17 @@ public static class CommonEmitter
     /// <summary>Emits a type head resolved in the current module scope.</summary>
     internal static string ResolveTypeName(string name) => ResolveType(TypeRef.Simple(name));
 
+    /// <summary>Spells a bound type the way <see cref="ResolveType(TypeRef, EmitContext?)"/>
+    /// spells the type it binds.</summary>
+    internal static string ResolveType(Analysis.BoundType bound) =>
+        RenderBoundType(bound, moduleName =>
+            _typeNamespaces is not null
+            && _typeNamespaces.TryGetValue(moduleName, out var resolved)
+                ? resolved
+                : null,
+            _qualifyCurrentModuleTypes,
+            qualifyUserHead: null);
+
     internal static TypeRef? ResolveMemberType(TypeRef ownerType, string memberName)
     {
         var owner = _typeAnalysis?.BindType(ownerType);
@@ -481,12 +516,12 @@ public static class CommonEmitter
             ? ResolveTypeName(name)
             : ResolveDeclaredTypeName(moduleName, name);
 
-    internal static string ResolveBoundType(
+    internal static string SpellBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace)
         => RenderBoundType(type, declaringNamespace, qualifyCurrentModule: true, qualifyUserHead: null);
 
-    internal static string ResolveBoundType(
+    internal static string SpellBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace,
         Func<string, string?>? substituteTypeParameter)
@@ -525,7 +560,7 @@ public static class CommonEmitter
             Analysis.BoundTypeIdentity.Declared declared =>
                 RenderDeclaredType(type, declared, arguments, declaringNamespace, qualifyCurrentModule, qualifyUserHead),
             Analysis.BoundTypeIdentity.TypeParameter parameter =>
-                (qualifyUserHead?.Invoke(parameter.Name) ?? parameter.Name) + arguments,
+                (qualifyUserHead?.Invoke(parameter.Name) ?? EmittedTypeParameter(parameter)) + arguments,
             _ => throw new InvalidOperationException("Unknown bound type identity."),
         };
     }
@@ -617,10 +652,10 @@ public static class CommonEmitter
     internal const string RuntimeOrdering = EmittedTypeNames.TrulicOrdering;
 
     /// <summary>
-    /// The ordering of two emitted values: <c>TrulicOrdering.Compare(a, b)</c>,
-    /// which a caller reads against zero. <paramref name="type"/> gives the
-    /// comparison an explicit type argument; null lets C# infer it from the
-    /// operands.
+    /// The ordering of two emitted values: <c>TrulicOrdering.Compare&lt;T&gt;(a, b)</c>,
+    /// which a caller reads against zero. <paramref name="type"/> is the
+    /// comparison's type argument, spelled; null is left only to readers
+    /// that write a template, not emitted code.
     /// <para>Every emitter writes an ordering through this method, so the
     /// emitted call has one spelling and one runtime target (#906).
     /// <c>OrderingSeamConvergenceTests</c> reads the emitters' own literals to
@@ -653,11 +688,13 @@ public static class CommonEmitter
     /// <c>GetHashCode</c>, so the rule holds by construction and no member's
     /// type is inspected to reach it.</para>
     /// </summary>
+    /// <param name="members">Each member's name and its C# type, which every
+    /// call spells.</param>
     /// <param name="derived">Whether the record has a base RECORD, whose
     /// <c>Equals</c> carries the equality-contract test that keeps two variants
     /// of one union distinct.</param>
     public static void EmitValueEquality(
-        StringBuilder sb, string fullName, IReadOnlyList<string> members, bool derived,
+        StringBuilder sb, string fullName, IReadOnlyList<(string Name, string Type)> members, bool derived,
         string indent = "    ")
     {
         if (sb is null) throw new ArgumentNullException(nameof(sb));
@@ -668,7 +705,7 @@ public static class CommonEmitter
         sb.AppendLine($"{indent}{{");
         sb.AppendLine($"{body}if (other is null) return false;");
         sb.AppendLine($"{body}if (object.ReferenceEquals(this, other)) return true;");
-        var conditions = members.Select(m => $"{RuntimeEquality}.AreEqual(this.{m}, other.{m})").ToList();
+        var conditions = members.Select(m => $"{RuntimeEquality}.AreEqual<{m.Type}>(this.{m.Name}, other.{m.Name})").ToList();
         if (derived) conditions.Insert(0, "base.Equals(other)");
         sb.AppendLine(conditions.Count > 0
             ? $"{body}return {string.Join($"\n{body}    && ", conditions)};"
@@ -678,9 +715,9 @@ public static class CommonEmitter
 
         sb.AppendLine($"{indent}public override int GetHashCode()");
         sb.AppendLine($"{indent}{{");
-        sb.AppendLine(derived ? $"{body}var hash = base.GetHashCode();" : $"{body}var hash = 17;");
+        sb.AppendLine(derived ? $"{body}int hash = base.GetHashCode();" : $"{body}int hash = 17;");
         foreach (var member in members)
-            sb.AppendLine($"{body}hash = unchecked((hash * 31) + {RuntimeEquality}.HashOf(this.{member}));");
+            sb.AppendLine($"{body}hash = unchecked((hash * 31) + {RuntimeEquality}.HashOf<{member.Type}>(this.{member.Name}));");
         sb.AppendLine($"{body}return hash;");
         sb.AppendLine($"{indent}}}");
         sb.AppendLine();
@@ -768,15 +805,19 @@ public static class CommonEmitter
         if (inner is null)
             return null;
 
-        return type.Name switch
-        {
-            "Option" => $"{expr}.Map(static {item} => {inner})",
-            "List" => $"{EmittedTypeNames.TrulicList}.Of<{ResolveType(element)}>("
-                      + $"{expr}.Select(static {item} => {inner}).ToArray())",
-            _ => $"{EmittedTypeNames.TrulicMap}.Of<{ResolveType(type.TypeArgs[0])}, {ResolveType(element)}>("
-                 + $"{expr}.Select(static __e{depth} => (__e{depth}.Key, "
-                 + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", depth + 1)})).ToArray())",
-        };
+        // Normalizing keeps every type, so each generic call spells the
+        // element it maps to itself (#1241).
+        var e = ResolveType(element);
+        if (type.Name == "Option")
+            return $"{expr}.Map<{e}>(static ({e} {item}) => {inner})";
+        if (type.Name == "List")
+            return $"{EmittedTypeNames.TrulicList}.Of<{e}>("
+                   + $"{expr}.Select<{e}, {e}>(static ({e} {item}) => {inner}).ToArray<{e}>())";
+        var k = ResolveType(type.TypeArgs[0]);
+        var entry = $"{EmittedFrameworkTypeNames.KeyValuePair}<{k}, {e}>";
+        return $"{EmittedTypeNames.TrulicMap}.Of<{k}, {e}>("
+               + $"{expr}.Select<{entry}, ({k}, {e})>(static ({entry} __e{depth}) => (__e{depth}.Key, "
+               + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", depth + 1)})).ToArray<({k}, {e})>())";
     }
 
     /// <summary>

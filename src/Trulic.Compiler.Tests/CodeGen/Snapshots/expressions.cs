@@ -13,37 +13,37 @@ public static class ExprSnapshotFunctions
 {
     public static long Calc(long a, long b, long c)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "c", c);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "c", c);
         return checked(a + checked(b * c));
     }
 
     public static bool Between(long x, long lo, long hi)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "x", x);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "lo", lo);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(2, "hi", hi);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "x", x);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "lo", lo);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(2, "hi", hi);
         return ((x >= lo) && (x <= hi));
     }
 
     public static long Negate(long a)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
         return checked(-(a));
     }
 
     public static long Max(long a, long b)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        return ((a > b) ? global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, a) : global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, b));
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "a", a);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "b", b);
+        return ((a > b) ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? a : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? b : default!));
     }
 
     public static global::Trulic.Runtime.TrulicList<long> Incr(this global::Trulic.Runtime.TrulicList<long> items)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "items", items);
-        return global::Trulic.Runtime.TrulicList.From(global::Trulic.Runtime.TrulicSequence.Elements(items).Select(x => checked(x + 1)));
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<global::Trulic.Runtime.TrulicList<long>>(0, "items", items);
+        return global::Trulic.Runtime.TrulicList.From<long>(global::Trulic.Runtime.TrulicSequence.Elements<long>(items).Select<long, long>((long x) => checked(x + 1)));
     }
 
 }

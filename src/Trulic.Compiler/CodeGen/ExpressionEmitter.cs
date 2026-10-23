@@ -251,24 +251,16 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Emits an expression-position outcome value with branch recording:
     /// switch-expression arm bodies, table row results, and if-expression
-    /// branches. A typeless body (<see cref="IsUntypedNoneFlow"/>) gives
-    /// <c>WithBranch&lt;T&gt;</c> nothing to infer <c>T</c> from — it lowers
-    /// through the bool-returning recorder with both conditional sides
-    /// target-typed instead, preserving exactly the typing the
-    /// uninstrumented expression had.
+    /// branches. The bool-returning recorder guards the value, so the
+    /// recording adds no type of its own: the outcome keeps exactly the type
+    /// the uninstrumented value had, and C# infers nothing (#1241).
     /// </summary>
     private static string EmitRecordedOutcome(
         int branchId, int outcomeId, AstNode body, Func<AstNode, string>? emitBody = null)
     {
         var emitted = (emitBody ?? Emit)(body);
         if (!_emitBranchTracking) return emitted;
-        // Belt and braces: the AST predicate catches composite typeless
-        // shapes (a branch each of whose results is None), the emitted-
-        // text check catches every lowering that produced the bare `default`
-        // literal regardless of which node kind spelled it.
-        return IsUntypedNoneFlow(body) || emitted == "default"
-            ? $"({EmittedTypeNames.VerificationContext}.RecordBranchTaken({branchId}, {outcomeId}) ? {emitted} : default)"
-            : $"{EmittedTypeNames.VerificationContext}.WithBranch({branchId}, {outcomeId}, {emitted})";
+        return $"({EmittedTypeNames.VerificationContext}.RecordBranchTaken({branchId}, {outcomeId}) ? {emitted} : default!)";
     }
 
     /// <summary>
@@ -762,12 +754,43 @@ public static partial class ExpressionEmitter
         if (_typeAnalysis?.BindType(type) is { } bound
             && _typeAnalysis.ResolveBaseType(bound) is { } resolved)
         {
-            return CommonEmitter.ResolveBoundType(resolved.Base, BoundTypeNamespace);
+            return CommonEmitter.SpellBoundType(resolved.Base, BoundTypeNamespace);
         }
         return CommonEmitter.ResolveType(type);
     }
 
-    internal static (string Raw, string AliasType)? EmitAliasExpectation(
+    /// <summary>The C# type of the value <paramref name="node"/> emits, read
+    /// from the typed table (#1241), else <see cref="UntypedFragment"/>: a
+    /// node the table records as <c>Error</c> (a refused program a test emits
+    /// to show the host refuses it too), a node a rewrite builds that the
+    /// table holds no entry for, and a fragment emitted with no table at all.
+    /// The no-inference gate refuses the spelling in every program of its
+    /// corpus.</summary>
+    internal static string EmittedTypeOf(AstNode node) =>
+        (_typeAnalysis?.Typed.TypeOf(node) ?? SourceTypeOf(node)) is { } bound
+            ? CommonEmitter.ResolveType(bound)
+            : UntypedFragment;
+
+    /// <summary>The one spelling of a type the emitter could not read: the
+    /// host infers it, which the no-inference gate refuses in any program
+    /// its corpus emits.</summary>
+    internal const string UntypedFragment = "var";
+
+    /// <summary>Whether <paramref name="value"/>, from the table, is lowered
+    /// at <paramref name="target"/>: its type fills the slot, or is the same
+    /// kind of built-in (a list literal at a list of another width). True
+    /// where either is unknown.</summary>
+    internal static bool FillsSlot(AstNode value, TypeRef target) =>
+        _typeAnalysis is not { } analysis
+        || analysis.Typed.TypeOf(value) is not { } type
+        || analysis.BindType(target) is not { } slot
+        || analysis.ValueFitsSlot(type, slot)
+        || (analysis.ResolveBaseType(type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var kind }
+            && analysis.ResolveBaseType(slot)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var slotKind }
+            && (string.Equals(kind, slotKind, StringComparison.Ordinal)
+                || Analysis.Binding.ConversionLattice.IsNumeric(kind) && Analysis.Binding.ConversionLattice.IsNumeric(slotKind)));
+
+    internal static (string Raw, string RawType, string AliasType)? EmitAliasExpectation(
         AstNode value, TypeRef targetType)
     {
         if (_typeAnalysis?.BindType(targetType) is not { } bound
@@ -779,11 +802,14 @@ public static partial class ExpressionEmitter
             IsListBuilder(value) && EmitListAtSlot(value, resolved.Base) is { } list
                 ? list
                 : EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone: true),
-            CommonEmitter.ResolveBoundType(bound, BoundTypeNamespace));
+            CommonEmitter.ResolveType(resolved.Base),
+            CommonEmitter.SpellBoundType(bound, BoundTypeNamespace));
     }
 
+    /// <summary>The staged inputs, each with the C# type it is declared
+    /// at, and the lift over them.</summary>
     internal sealed record StagedConstructExpectation(
-        IReadOnlyList<string> Inputs,
+        IReadOnlyList<(string Type, string Expression)> Inputs,
         string Lift);
 
     /// <summary>
@@ -795,16 +821,16 @@ public static partial class ExpressionEmitter
     internal static StagedConstructExpectation? StageConstructExpectation(
         ConstructExpr construct, TypeRef targetType, string inputPrefix)
     {
-        var inputs = new List<string>();
+        var inputs = new List<(string Type, string Expression)>();
         var hasAliasLanding = false;
         // The condition under which the branch now emitted is selected. An
         // authored value in a branch is evaluated only when its branch is.
         string? selected = null;
 
-        string Stage(string expression)
+        string Stage(string expression, string type)
         {
             var name = inputPrefix + inputs.Count;
-            inputs.Add(selected is null ? expression : $"({selected} ? {expression} : default)");
+            inputs.Add((type, selected is null ? expression : $"({selected} ? {expression} : default)"));
             return name;
         }
 
@@ -828,7 +854,7 @@ public static partial class ExpressionEmitter
             var buildsAList = target is not null && IsListBuilder(value);
             if (buildsAList && value is IfExpr conditional)
             {
-                var condition = Stage(Emit(conditional.Condition));
+                var condition = Stage(Emit(conditional.Condition), "bool");
                 var thenValue = Branch(condition, conditional.ThenBranch, target);
                 var elseValue = Branch($"!{condition}", conditional.ElseBranch, target);
                 return $"({condition} ? {thenValue} : {elseValue})";
@@ -837,7 +863,7 @@ public static partial class ExpressionEmitter
                 && match.Arms.All(arm => !BindsAName(arm.Pattern)
                     && Analysis.RejectionSites.ValueBinding(match.Handling, arm.Pattern) is null))
             {
-                var arm = Stage(EmitArmSelector(match));
+                var arm = Stage(EmitArmSelector(match), "int");
                 var arms = LiveArms(match)
                     .Select(live => (live.Index, Value: Branch($"{arm} == {live.Index}", live.Arm.Body, target)))
                     .ToList();
@@ -860,7 +886,7 @@ public static partial class ExpressionEmitter
                     && EmitListAtSlot(
                         value, bound,
                         node => Value(node, listElement.Type),
-                        node => Stage(Emit(node))) is { } liftedList)
+                        node => Stage(Emit(node), EmittedTypeOf(node))) is { } liftedList)
                 {
                     hasAliasLanding |= resolved.AliasHops > 0;
                     return liftedList;
@@ -875,7 +901,7 @@ public static partial class ExpressionEmitter
                 {
                     var element = optionType.TypeArguments[0];
                     var elementType = element.Type;
-                    var elementCs = CommonEmitter.ResolveBoundType(
+                    var elementCs = CommonEmitter.SpellBoundType(
                         element, BoundTypeNamespace);
                     var lifted = $"{EmittedTypeNames.Option}.Some<{elementCs}>("
                         + $"{Value(some.Value, elementType)})";
@@ -888,34 +914,35 @@ public static partial class ExpressionEmitter
                 }
 
                 if (value is CallExpr call
-                    && _variantCalls?.IsVariantConstruction(call.Target) == true)
+                    && IsVariantConstruction(call.Target))
                 {
                     var emittedTarget = EmitCallTarget(call.Target);
                     if (ResolveVariantFactory(emittedTarget) is { } factory
                         && factory.Fields.Count == call.Arguments.Count)
                     {
                         var arguments = string.Join(", ", call.Arguments.Select(
-                            (argument, index) => Value(argument, factory.Fields[index].Type)));
+                            (argument, index) => Value(
+                                argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))));
                         return $"{emittedTarget}({arguments})";
                     }
                 }
 
                 if (resolved.AliasHops == 0)
-                    return Stage(EmitCoerced(value, target, typeUntypedNone: true));
+                    return Stage(EmitCoerced(value, target, typeUntypedNone: true), CommonEmitter.ResolveType(target));
 
                 if (SourceTypeOf(value) is { } source)
                 {
                     if (Analysis.ModuleAnalysis.SameType(source, bound))
-                        return Stage(Emit(value));
-                    if (analysis.ConversionFrom(source, bound) is { } conversion
+                        return Stage(Emit(value), CommonEmitter.ResolveType(source));
+                    if (LandingAt(value, source, bound, analysis) is { } conversion
                         && conversion.TargetLandings.Count > 0)
                     {
-                        var staged = Stage(UnwrapAlias(
-                            Emit(value), conversion.SourceUnwrapHops));
+                        var (read, readAt) = ReadForLanding(value, conversion);
+                        var staged = Stage(read, CommonEmitter.ResolveType(readAt));
                         hasAliasLanding = true;
                         foreach (var landing in conversion.TargetLandings)
                         {
-                            staged = $"({CommonEmitter.ResolveBoundType(
+                            staged = $"({CommonEmitter.SpellBoundType(
                                 landing, BoundTypeNamespace)})({staged})";
                         }
                         return staged;
@@ -923,11 +950,12 @@ public static partial class ExpressionEmitter
                 }
 
                 var raw = Stage(EmitCoercedCore(
-                    value, resolved.Base.Type, typeUntypedNone: true));
+                    value, resolved.Base.Type, typeUntypedNone: true), CommonEmitter.ResolveType(resolved.Base));
                 hasAliasLanding = true;
                 return RewrapAlias(raw, resolved);
             }
-            return Stage(EmitCoerced(value, target, typeUntypedNone: true));
+            return Stage(EmitCoerced(value, target, typeUntypedNone: true),
+                target is null ? EmittedTypeOf(value) : CommonEmitter.ResolveType(target));
         }
 
         var lifted = EmitConstruct(construct, Value);
@@ -935,12 +963,12 @@ public static partial class ExpressionEmitter
             && _typeAnalysis.ResolveBaseType(outer) is { AliasHops: > 0 } outerResolution
             && SourceTypeOf(construct) is { } source
             && !Analysis.ModuleAnalysis.SameType(source, outer)
-            && _typeAnalysis.ConversionFrom(source, outer) is { TargetLandings.Count: > 0 } conversion)
+            && LandingAt(construct, source, outer, _typeAnalysis) is { TargetLandings.Count: > 0 } conversion)
         {
             hasAliasLanding = true;
             foreach (var landing in conversion.TargetLandings)
             {
-                lifted = $"({CommonEmitter.ResolveBoundType(
+                lifted = $"({CommonEmitter.SpellBoundType(
                     landing, BoundTypeNamespace)})({lifted})";
             }
         }
@@ -1215,7 +1243,7 @@ public static partial class ExpressionEmitter
         // removed. The owner separates the two by target SHAPE — qualified
         // `Signal.Read(…)` is the construction, bare `Read(…)` under a
         // same-named function is not.
-        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
+        if (IsVariantConstruction(target))
             return System.Array.Empty<string>();
 
         var available = _enclosingCapabilities;
@@ -1241,6 +1269,35 @@ public static partial class ExpressionEmitter
     /// </summary>
     [System.ThreadStatic]
     private static Analysis.VariantConstructionAnalyzer.VariantCallResolver? _variantCalls;
+
+    /// <summary>
+    /// The type of a declared payload field or construction field at the
+    /// instance the typed table gives <paramref name="typed"/> (#1241, D2): a
+    /// generic union's payload <c>xs: List&lt;T&gt;</c> of a
+    /// <c>Bag&lt;Integer&gt;</c> is a <c>List&lt;Integer&gt;</c>, and so is a
+    /// generic shape's field. The declared type where the table names no
+    /// instance, so no emitted value is ever spelled at an open type parameter.
+    /// </summary>
+    internal static TypeRef FieldTypeAt(AstNode typed, string field, TypeRef declared)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.Typed.TypeOf(typed) is not { TypeArguments.Count: > 0 } typedType
+            || analysis.ResolveBaseType(typedType)?.Base is not { TypeArguments.Count: > 0 } instance)
+            return declared;
+        if (analysis.GenericUnionOf(instance) is not null)
+            return analysis.BindType(declared) is { } bound ? analysis.Instantiated(bound, instance).Type : declared;
+        return analysis.DeclarationOf(instance)?.Declaration is ShapeDecl or EntityDecl
+               && analysis.MemberTypeOf(instance, field) is { } member
+            ? member.Type
+            : declared;
+    }
+
+    /// <summary>Whether a call target constructs a variant: what the typing
+    /// pass resolves the whole target to (#733, D15), or the owner's
+    /// resolver where the table records no symbol for it.</summary>
+    private static bool IsVariantConstruction(AstNode target) =>
+        (_typeAnalysis is { } analysis ? Analysis.VariantConstructionAnalyzer.NamesAVariant(target, analysis) : null)
+            ?? _variantCalls?.IsVariantConstruction(target) is true;
 
     /// <summary>
     /// Registers one module's variant scope — <paramref name="scope"/> is the
@@ -1610,12 +1667,14 @@ public static partial class ExpressionEmitter
     /// runs pay nothing. <paramref name="csharpName"/> is the emitted variable to
     /// read; <paramref name="sourceName"/> is the Trulic name shown in the trace.
     /// </summary>
-    public static string EmitBindingRecord(string csharpName, string sourceName, bool pii, string indent)
+    public static string EmitBindingRecord(string csharpName, string csharpType, string sourceName, bool pii, string indent)
     {
         if (!_emitBindingTracking) return string.Empty;
         var id = NextBindingId();
         var method = pii ? "RecordBindingPii" : "RecordBinding";
-        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}"
+        // A fragment with no typed table leaves the record's type to the host too.
+        var typeArgument = csharpType == UntypedFragment ? "" : $"<{csharpType}>";
+        return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}{typeArgument}"
             + $"({id}, \"{CommonEmitter.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
     }
 
@@ -1660,21 +1719,23 @@ public static partial class ExpressionEmitter
         {
             return container;
         }
+        // A list literal the slot types (a byte string at an alias over
+        // `Bytes`) is built at the chain's terminal type below.
         if (targetType is not null
+            && value is not ListExpr
             && _typeAnalysis is { } analysis
             && analysis.BindType(targetType) is { } target
             && SourceTypeOf(value) is { } source
-            && analysis.ConversionFrom(source, target) is { } conversion
+            && LandingAt(value, source, target, analysis) is { } conversion
             && (conversion.SourceResolution.AliasHops > 0
                 || conversion.TargetResolution.AliasHops > 0))
         {
             if (Analysis.ModuleAnalysis.SameType(source, target))
                 return Emit(value);
 
-            var converted = Emit(value);
-            converted = UnwrapAlias(converted, conversion.SourceUnwrapHops);
+            var converted = ReadForLanding(value, conversion).Value;
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
             return converted;
         }
 
@@ -1691,7 +1752,7 @@ public static partial class ExpressionEmitter
             var converted = EmitCoercedCore(value, targetResolution.Base.Type, typeUntypedNone);
             for (var i = targetResolution.AliasPath.Count - 2; i >= 0; i--)
             {
-                converted = $"({CommonEmitter.ResolveBoundType(
+                converted = $"({CommonEmitter.SpellBoundType(
                     targetResolution.AliasPath[i], BoundTypeNamespace)})({converted})";
             }
             return converted;
@@ -1782,17 +1843,20 @@ public static partial class ExpressionEmitter
         }
         if (EmitAliasedContainer(value, target) is { } container)
             return container;
-        if (_typeAnalysis is { } analysis
+        // A list literal the slot types is built at the chain's terminal
+        // type below, as at the written-type overload.
+        if (value is not ListExpr
+            && _typeAnalysis is { } analysis
             && SourceTypeOf(value) is { } source
-            && analysis.ConversionFrom(source, target) is { } conversion
+            && LandingAt(value, source, target, analysis) is { } conversion
             && (conversion.SourceResolution.AliasHops > 0
                 || conversion.TargetResolution.AliasHops > 0))
         {
             if (Analysis.ModuleAnalysis.SameType(source, target))
                 return Emit(value);
-            var converted = UnwrapAlias(Emit(value), conversion.SourceUnwrapHops);
+            var converted = ReadForLanding(value, conversion).Value;
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
             return converted;
         }
 
@@ -1801,7 +1865,7 @@ public static partial class ExpressionEmitter
         {
             var converted = EmitCoercedCore(value, resolved.Base.Type, typeUntypedNone);
             for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
-                converted = $"({CommonEmitter.ResolveBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
+                converted = $"({CommonEmitter.SpellBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
             return converted;
         }
         return EmitCoercedCore(value, target.Type, typeUntypedNone);
@@ -1813,7 +1877,7 @@ public static partial class ExpressionEmitter
     /// nested <c>Option</c>. The cast is <c>checked</c>, so a payload out of
     /// the slot's range throws the overflow a guarded operator throws, and
     /// <c>None</c> passes unchanged. Analysis admits the pair through
-    /// <see cref="Analysis.ScalarSlotFit.Accepts"/>. Null when the two
+    /// <see cref="Analysis.Binding.ConversionLattice.Accepts"/>. Null when the two
     /// types need no conversion.
     /// </summary>
     private static string? EmitOptionPayloadConversion(AstNode value, Analysis.BoundType target) =>
@@ -1832,7 +1896,11 @@ public static partial class ExpressionEmitter
         var name = $"__payload{depth}";
         var inner = NumericPayloadConversion(name, sourcePayload, targetPayload)
             ?? PayloadConversion(sourcePayload, targetPayload, depth + 1)?.Invoke(name);
-        return inner is null ? null : value => $"({value}).Map({name} => {inner})";
+        if (inner is null)
+            return null;
+        var from = CommonEmitter.ResolveType(sourcePayload);
+        var to = CommonEmitter.ResolveType(targetPayload);
+        return value => $"({value}).Map<{to}>(({from} {name}) => {inner})";
     }
 
     private static Analysis.BoundType? OptionPayloadOf(Analysis.BoundType type) =>
@@ -1849,8 +1917,8 @@ public static partial class ExpressionEmitter
     {
         if (source is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var from }, TypeArguments.Count: 0 }
             || target is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var to }, TypeArguments.Count: 0 }
-            || !Analysis.ScalarSlotFit.IsNumeric(from)
-            || !Analysis.ScalarSlotFit.IsNumeric(to))
+            || !Analysis.Binding.ConversionLattice.IsNumeric(from)
+            || !Analysis.Binding.ConversionLattice.IsNumeric(to))
         {
             return null;
         }
@@ -1936,7 +2004,7 @@ public static partial class ExpressionEmitter
             && analysis.BindType(targetType.TypeArgs[0]) is { } aliasElement
             && analysis.ResolveBaseType(aliasElement) is { AliasHops: > 0 })
         {
-            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(aliasElement, BoundTypeNamespace)}>"
+            return $"{EmittedTypeNames.Option}.Some<{CommonEmitter.SpellBoundType(aliasElement, BoundTypeNamespace)}>"
                 + $"({EmitCoerced(aliasSome.Value, aliasElement, typeUntypedNone)})";
         }
         // The one spelling of a `Bytes` literal: a list of byte values in a
@@ -1992,7 +2060,7 @@ public static partial class ExpressionEmitter
     private readonly record struct ListElement(Analysis.BoundType? Bound, TypeRef Type)
     {
         public string Render() => Bound is { } bound
-            ? CommonEmitter.ResolveBoundType(bound, BoundTypeNamespace)
+            ? CommonEmitter.SpellBoundType(bound, BoundTypeNamespace)
             : CommonEmitter.ResolveType(Type);
     }
 
@@ -2175,7 +2243,8 @@ public static partial class ExpressionEmitter
         QualifiedIdentifierExpr intrinsicQualified
             when IntrinsicOperationOf(intrinsicQualified) is { } operation
                  && IntrinsicReceiverOf(intrinsicQualified) is { } receiver
-            => EmitIntrinsicOperation(operation, receiver, []),
+            => EmitIntrinsicOperation(operation, intrinsicQualified, receiver, []),
+        QualifiedIdentifierExpr qid when GenericUnionSpelling(qid, qid) is { } instance => $"{instance}.{qid.Parts[^1]}",
         QualifiedIdentifierExpr qid => EmitQualifiedIdentifier(qid),
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
@@ -2201,7 +2270,7 @@ public static partial class ExpressionEmitter
         // those two reasons.
         MemberAccessExpr bytesMember when BytesShapeOf(bytesMember) is { } bytesShape
             => FormatTemporal(bytesShape, Emit(bytesMember.Object)),
-        MemberAccessExpr { MemberName: "length" } ma => $"{EmittedTypeNames.TrulicString}.Length({EmitResolvedReceiver(ma.Object)})",
+        MemberAccessExpr { MemberName: "length" } ma => EmitLength(EmitResolvedReceiver(ma.Object), SourceTypeOf(ma.Object)),
         // `.text` is the EXPLICIT invariant rendering (#724); `String + T`
         // emits no implicit `ToString()`. Like
         // `.length` it is a compiler-known projection, not a host member: a
@@ -2233,7 +2302,7 @@ public static partial class ExpressionEmitter
         ListExpr list => EmitList(list),
         RoundedExpr rounded => EmitRounded(rounded),
         FieldAssignment fa => EmitFieldAssignment(fa),
-        LambdaExpr lambda => $"{CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter)} => {Emit(lambda.Body)}",
+        LambdaExpr lambda => $"({LambdaParameter(lambda)}) => {Emit(lambda.Body)}",
         // The match-arm parser fallbacks (StatementParser.Statement.Try())
         // wrap any expression body in an ExprStatement before falling
         // through to the bare Expr branch — so `Draft => 0` arms arrive
@@ -2256,6 +2325,111 @@ public static partial class ExpressionEmitter
             + "it is not expression-emittable (see ExpressionEmitter.CanEmit / TRULIC2050)."),
     };
 
+    /// <summary>The length of a list, a map, a string or a byte string, with
+    /// the element types of a list or a map spelled.</summary>
+    private static string EmitLength(string receiver, Analysis.BoundType? receiverType)
+    {
+        var types = CollectionTypes.Of(receiverType);
+        var arguments = types.Key is not null ? $"<{types.Key}, {types.Value}>"
+            : types.Element is not null && !types.Text ? $"<{types.Element}>"
+            : "";
+        return $"{EmittedTypeNames.TrulicString}.Length{arguments}({receiver})";
+    }
+
+    /// <summary>
+    /// The C# types a collection lowering spells as type arguments (#1241):
+    /// a list's element, a map's key and value and the pair it walks as, or a
+    /// string, whose elements are one-code-point strings. All null where the
+    /// receiver's type is not known, and the host is then left to infer.
+    /// </summary>
+    private sealed record CollectionTypes(string? Element, string? Key, string? Value, bool Text)
+    {
+        public static readonly CollectionTypes None = new(null, null, null, false);
+
+        public static CollectionTypes Of(Analysis.BoundType? type)
+        {
+            if (type is null || _typeAnalysis?.ResolveBaseType(type)?.Base is not { } resolved)
+                return None;
+            return resolved switch
+            {
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] } =>
+                    new(CommonEmitter.ResolveType(element), null, null, false),
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var value] } =>
+                    new($"{EmittedFrameworkTypeNames.KeyValuePair}<{CommonEmitter.ResolveType(key)}, {CommonEmitter.ResolveType(value)}>",
+                        CommonEmitter.ResolveType(key), CommonEmitter.ResolveType(value), false),
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "String" } } => new("string", null, null, true),
+                _ => None,
+            };
+        }
+    }
+
+    /// <summary>The types one intrinsic call spells: its receiver's, the
+    /// element of what it gives back, and the key its callback computes.</summary>
+    private sealed record IntrinsicTypes(CollectionTypes Receiver, string? Result, string? ResultElement, string? Key)
+    {
+        public static readonly IntrinsicTypes None = new(CollectionTypes.None, null, null, null);
+
+        /// <summary>The element a host sequence call gives: none over a
+        /// string, whose host elements are <c>char</c>s.</summary>
+        public string? HostResultElement => Receiver.Text ? null : ResultElement ?? Receiver.Element;
+
+        /// <summary>The type arguments of <paramref name="hostMember"/>, or
+        /// empty where a type is unknown.</summary>
+        public string ArgumentsOf(string hostMember, int argumentCount)
+        {
+            var e = Receiver.Element;
+            string?[] arguments = hostMember switch
+            {
+                ".Select" => [e, ResultElement],
+                ".Where" or ".Any" or ".All" or ".TrulicSum" or ".TrulicCount" => [e],
+                ".TrulicSortBy" => argumentCount == 2 ? [e] : [e, Key],
+                ".TrulicMinBy" or ".TrulicMaxBy" => [e, Key],
+                ".TrulicKeys" or ".TrulicValues" => [Receiver.Key, Receiver.Value],
+                ".Aggregate" => argumentCount == 2 ? [e, Result] : [e],
+                _ => [],
+            };
+            return arguments.Length == 0 || arguments.Any(argument => argument is null)
+                ? ""
+                : $"<{string.Join(", ", arguments)}>";
+        }
+    }
+
+    /// <summary>The types of an intrinsic member call at <paramref name="site"/>,
+    /// over <paramref name="receiver"/>, from the typed table.</summary>
+    private static IntrinsicTypes IntrinsicTypesOf(
+        AstNode? site, Analysis.BoundType? receiver, IReadOnlyList<AstNode> arguments,
+        Analysis.BoundType? segmentResult = null, bool segment = false)
+    {
+        if (site is null) return IntrinsicTypes.None;
+        receiver ??= _typeAnalysis?.Typed.ReceiverOf(site)
+            ?? (site is MemberAccessExpr member ? _typeAnalysis?.Typed.TypeOf(member.Object) : null)
+            ?? (site is QualifiedIdentifierExpr { Parts.Count: > 1 } receiverPath
+                ? _typeAnalysis?.Typed.PathPrefixTypeOf(receiverPath.Location, receiverPath.Parts.Count - 1)
+                : null);
+        // A segment inside a path has the type of the path up to it, not of
+        // the whole path.
+        var result = segment
+            ? segmentResult
+            : (site is QualifiedIdentifierExpr path
+                  ? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, path.Parts.Count)
+                  : null)
+              ?? _typeAnalysis?.Typed.TypeOf(site);
+        var resultElement = result is not null
+            && _typeAnalysis?.ResolveBaseType(result)?.Base is
+                { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: "List" or "Option" }, TypeArguments: [var element] }
+            ? CommonEmitter.ResolveType(element)
+            : null;
+        var key = arguments.Count > 0 && arguments[^1] is LambdaExpr callback
+            && _typeAnalysis?.Typed.TypeOf(callback.Body is ExprStatement { Expression: var body } ? body : callback.Body) is { } keyType
+            ? CommonEmitter.ResolveType(keyType)
+            : null;
+        return new IntrinsicTypes(
+            CollectionTypes.Of(receiver),
+            result is null ? null : CommonEmitter.ResolveType(result),
+            resultElement,
+            key);
+    }
+
     private static string EmitResolvedReceiver(AstNode receiver)
     {
         var emitted = Emit(receiver);
@@ -2271,7 +2445,11 @@ public static partial class ExpressionEmitter
                      && _typeAnalysis?.ResolvedDeclarationOf(receiverType)?.Declaration is EnumDecl
             ? "OfEnum"
             : "Of";
-        return $"{EmittedTypeNames.TrulicText}.{method}({receiver})";
+        // The receiver arrives read through its aliases, so the type argument
+        // is the enum the aliases end at.
+        return method == "OfEnum"
+            ? $"{EmittedTypeNames.TrulicText}.OfEnum<{CommonEmitter.ResolveType(_typeAnalysis!.ResolveBaseType(receiverType!)?.Base ?? receiverType!)}>({receiver})"
+            : $"{EmittedTypeNames.TrulicText}.{method}({receiver})";
     }
 
     /// <summary>Emits a block of statements as C# code lines.</summary>
@@ -2393,12 +2571,14 @@ public static partial class ExpressionEmitter
                 // keyword) declares `@event` — matching how body references to
                 // it lower via EmitIdentifier — instead of uncompilable C#.
                 var letName = CommonEmitter.EscapeCSharpIdentifier(let.Name);
+                string letType;
                 if (StatementRulePropagates(let.Value, resultErrorType, rejectingFunctions))
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
-                    sb.AppendLine($"{indent}var {temp} = {Emit(let.Value)};");
+                    letType = EmittedTypeOf(let.Value);
+                    sb.AppendLine($"{indent}{EmittedTypeNames.Result}<{letType}, {resultErrorType}> {temp} = {Emit(let.Value)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
-                    sb.AppendLine($"{indent}var {letName} = {temp}.Value;");
+                    sb.AppendLine($"{indent}{letType} {letName} = {temp}.Value;");
                 }
                 else
                 {
@@ -2407,19 +2587,19 @@ public static partial class ExpressionEmitter
                     // spelling, as the proof reads it (#1211).
                     var constantLet = let.TypeAnnotation is null
                         && Analysis.Binding.WholeNumberConstants.AllResultsFold(let.Value);
-                    var letType = let.TypeAnnotation is not null
+                    letType = let.TypeAnnotation is not null
                         ? CommonEmitter.ResolveType(let.TypeAnnotation)
-                        : constantLet ? "long" : "var";
+                        : constantLet ? "long" : EmittedTypeOf(let.Value);
                     // An annotated let is a typed context: coerce the value like
                     // a return value (#502), so a whole rounded result takes the
                     // annotated width (#359). An unannotated one is the binder's
-                    // `Integer` (#749, `ExpressionTypes.HostArithmeticType`).
+                    // `Integer` (#749, the typed table).
                     sb.AppendLine($"{indent}{letType} {letName} = {EmitCoerced(let.Value, let.TypeAnnotation)};");
                 }
                 // #344: capture the binding's value for the failure trace.
                 // Cleartext: `let`-flow PII tainting is deferred (#344 follow-up),
                 // and verify inputs are synthetic anyway.
-                sb.Append(EmitBindingRecord(letName, let.Name, pii: false, indent));
+                sb.Append(EmitBindingRecord(letName, letType, let.Name, pii: false, indent));
                 break;
 
             case ReturnStatement ret:
@@ -2503,7 +2683,7 @@ public static partial class ExpressionEmitter
                 if (StatementRulePropagates(expr.Expression, resultErrorType, rejectingFunctions))
                 {
                     var temp = $"@__trulic_r{tempCounter++}";
-                    sb.AppendLine($"{indent}var {temp} = {Emit(expr.Expression)};");
+                    sb.AppendLine($"{indent}{EmittedTypeNames.Result}<{EmittedTypeOf(expr.Expression)}, {resultErrorType}> {temp} = {Emit(expr.Expression)};");
                     sb.AppendLine($"{indent}if ({temp}.IsError) return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({temp}.Error);");
                 }
                 else if (HoistedTextOf(expr.Expression) is not null)
@@ -2671,7 +2851,7 @@ public static partial class ExpressionEmitter
             return null;
         if (IsIntrinsicallyLowered(call))
             return null;
-        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
+        if (IsVariantConstruction(target))
             return null;
         if (_calleeParams is not null)
             return _calleeParams.ContainsKey(name) ? name : null;
@@ -2745,6 +2925,42 @@ public static partial class ExpressionEmitter
     /// </summary>
     private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid) =>
         EmitPath(qid, qid.Parts.Count);
+
+    /// <summary>
+    /// The host spelling of the generic union instance a match subject is,
+    /// when the pattern's owner (<c>Box.Full</c>, <c>Box.Variants.Full</c>)
+    /// names that union: a pattern over a <c>Box&lt;Integer&gt;</c> tests
+    /// <c>Box&lt;long&gt;.Variants.Full</c> (#1241, D2). Null otherwise.
+    /// </summary>
+    private static string? SubjectInstance(Analysis.BoundType? subject, IReadOnlyList<string> parts)
+    {
+        if (subject is null || _typeAnalysis is not { } analysis || parts.Count < 2
+            || analysis.ResolveBaseType(subject)?.Base is not { TypeArguments.Count: > 0 } instance
+            || analysis.GenericUnionOf(instance) is not { } generic)
+            return null;
+        var owner = parts.Count >= 3 && parts[^2] == "Variants" ? parts[^3] : parts[^2];
+        return string.Equals(owner, generic.Name, StringComparison.Ordinal)
+            ? CommonEmitter.SpellBoundType(instance, BoundTypeNamespace)
+            : null;
+    }
+
+    /// <summary>
+    /// The host spelling of the generic union instance a variant name
+    /// denotes, read from the typed table at <paramref name="typed"/> (the
+    /// value, the construction, or the pattern): <c>Box&lt;long&gt;</c> for
+    /// <c>Box.Full(1)</c> at a <c>Box&lt;Integer&gt;</c>. C# infers no type
+    /// argument of a generic type, so every variant of one is spelled with
+    /// its instance (#1241, D2). Null for a variant of any other union.
+    /// </summary>
+    private static string? GenericUnionSpelling(AstNode name, AstNode typed)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.Typed.SymbolOf(name) is not Analysis.Binding.Symbol.Variant
+            || analysis.Typed.TypeOf(typed) is not { TypeArguments.Count: > 0 } instance
+            || analysis.GenericUnionOf(instance) is null)
+            return null;
+        return CommonEmitter.SpellBoundType(analysis.ResolveBaseType(instance)?.Base ?? instance, BoundTypeNamespace);
+    }
 
     /// <summary>
     /// The first <paramref name="count"/> parts of a dotted name. A call over a
@@ -2828,10 +3044,18 @@ public static partial class ExpressionEmitter
             receiver = UnwrapMemberReceiver(path, index, receiver);
         return segment switch
         {
-            "length" => $"{EmittedTypeNames.TrulicString}.Length({receiver})",
+            "length" => EmitLength(receiver, SourceTypeOf(path, index)),
             "text" => EmitTextProjection(receiver, SourceTypeOf(path, index)),
             _ when Analysis.IntrinsicMemberCalls.ZeroArgument(segment)
-                => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default)
+                => TryEmitMemberIntrinsic($"{receiver}.{segment}", static () => "", [], default,
+                       IntrinsicTypesOf(
+                           path,
+                           SourceTypeOf(path, index) ?? _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index),
+                           [],
+                           index == path.Parts.Count - 1
+                               ? _typeAnalysis?.Typed.TypeOf(path)
+                               : _typeAnalysis?.Typed.PathPrefixTypeOf(path.Location, index + 1),
+                           segment: true))
                    ?? $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(segment)}",
             _ => DeclaredMember(UnwrapAliasOfADeclaration(SourceTypeOf(path, index), segment, receiver), segment),
         };
@@ -2920,7 +3144,14 @@ public static partial class ExpressionEmitter
         return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
     }
 
-    private static string EmitIdentifier(IdentifierExpr id) => EmitName(id.Name);
+    /// <summary>A name the typing pass binds to a value (a lambda parameter,
+    /// a <c>let</c>, an arm binding) is that value, even where it is spelled
+    /// like a capability the body declares (#1123, D15).</summary>
+    private static string EmitIdentifier(IdentifierExpr id) =>
+        _typeAnalysis?.Typed.SymbolOf(id) is Analysis.Binding.Symbol.LambdaParam
+            or Analysis.Binding.Symbol.Let or Analysis.Binding.Symbol.ArmBinder
+            ? CommonEmitter.EscapeCSharpIdentifier(id.Name)
+            : EmitName(id.Name);
 
     /// <summary>A name that denotes a value: standing alone, or as the head
     /// of a value-headed path.</summary>
@@ -2946,18 +3177,17 @@ public static partial class ExpressionEmitter
     private static string EmitBinary(BinaryExpr bin)
     {
         // C# has no `==` for an unconstrained type parameter (#738). The
-        // helper applies declared equality, and C# infers the operand type
-        // from the operands.
+        // helper applies declared equality at the type both operands meet at.
         if (bin.Operator is "==" or "!=")
         {
-            var same = $"{CommonEmitter.RuntimeEquality}.AreEqual("
+            var same = $"{CommonEmitter.RuntimeEquality}.AreEqual{EqualityTypeArgument(bin.Left, bin.Right)}("
                 + $"{EmitEqualityOperand(bin.Left, bin.Right)}, {EmitEqualityOperand(bin.Right, bin.Left)})";
             return bin.Operator == "==" ? $"({same})" : $"(!{same})";
         }
         if (EmitOptionOrdering(bin) is { } optionOrdering)
             return optionOrdering;
-        var left = EmitOperandBeside(bin.Left, bin.Right);
-        var right = EmitOperandBeside(bin.Right, bin.Left);
+        var left = ScalarOperand(bin, bin.Left, bin.Right, EmitOperandBeside(bin.Left, bin.Right));
+        var right = ScalarOperand(bin, bin.Right, bin.Left, EmitOperandBeside(bin.Right, bin.Left));
         var op = CommonEmitter.MapOperator(bin.Operator);
         // Trulic `/` is real division (Integer / Integer yields a Decimal);
         // cast the left operand so C# does not perform integer division.
@@ -2984,6 +3214,64 @@ public static partial class ExpressionEmitter
         return $"({left} {op} {right})";
     }
 
+    /// <summary>An operand of arithmetic or an ordering, read through each
+    /// alias it holds to the built-in scalar the operator takes (#1241): the
+    /// typed table records that read at the operand, and C# would otherwise
+    /// reach the scalar through the alias's implicit conversion. Two operands
+    /// of one alias keep the wrapper's own ordering operators.</summary>
+    private static string ScalarOperand(BinaryExpr bin, AstNode operand, AstNode other, string emitted)
+    {
+        if (_typeAnalysis is not { } analysis
+            || OperandType(operand) is not { } type
+            || analysis.ResolveBaseType(type) is not
+                { AliasHops: > 0, Base: { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar })
+            return emitted;
+        if (bin.Operator is "<" or "<=" or ">" or ">="
+            && OperandType(other) is { } otherType
+            && Analysis.ModuleAnalysis.SameType(type, otherType))
+            return emitted;
+        return LandingAt(operand, type, scalar, analysis) is { } read
+            ? UnwrapAlias(emitted, read.SourceUnwrapHops)
+            : emitted;
+    }
+
+    /// <summary>The type argument of an equality over two operands: the
+    /// type both meet at, from the typed table (#1241). Empty when the table
+    /// gives neither operand a type, which the no-inference gate reports.</summary>
+    private static string EqualityTypeArgument(AstNode left, AstNode right) =>
+        EqualityType(left, right) is { } type ? $"<{CommonEmitter.ResolveType(type)}>" : "";
+
+    private static Analysis.BoundType? EqualityType(AstNode left, AstNode right)
+    {
+        if (_typeAnalysis is not { } analysis)
+            return null;
+        var l = OperandType(left);
+        var r = OperandType(right);
+        if (l is null || r is null)
+            return l ?? r;
+        // A constant operand (`0`, `Some(0)`, `[]`) is emitted at the other
+        // operand's type, as at any slot.
+        if (IsConstantOperand(left) != IsConstantOperand(right))
+            return IsConstantOperand(left) ? r : l;
+        if (ComparisonJoin(l, r, analysis) is { } joined)
+            return joined;
+        return analysis.ResolveBaseType(l)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var ln } } lb
+            && analysis.ResolveBaseType(r)?.Base is { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var rn } } rb
+            && Analysis.Binding.ConversionLattice.NumericJoin(ln, rn) is { } numeric
+                ? numeric == ln ? lb : rb
+                : null;
+    }
+
+    private static Analysis.BoundType? OperandType(AstNode operand) =>
+        _typeAnalysis is not { } analysis
+            ? null
+            : UnwrappedAliasType(operand, analysis) ?? analysis.Typed.TypeOf(operand) ?? SourceTypeOf(operand);
+
+    private static bool IsConstantOperand(AstNode operand) =>
+        operand is NoneExpr
+        || Analysis.NumericNarrowingAnalyzer.IsConstant(operand)
+        || IsConstantEqualityBuilder(operand);
+
     /// <summary>
     /// An ordering over two <c>Option</c> values (#1148): both operands take
     /// the type <see cref="Analysis.OptionOrdering.SharedType"/> gives, and the
@@ -3008,7 +3296,7 @@ public static partial class ExpressionEmitter
                 OrderingOperandType(node) is { } type ? analysis.ResolveBaseType(type)?.AliasHops ?? 0 : 0),
         };
         var call = CommonEmitter.OrderingCall(
-            CommonEmitter.ResolveBoundType(option, BoundTypeNamespace), Operand(bin.Left), Operand(bin.Right));
+            CommonEmitter.SpellBoundType(option, BoundTypeNamespace), Operand(bin.Left), Operand(bin.Right));
         return $"({call} {bin.Operator} 0)";
     }
 
@@ -3022,7 +3310,7 @@ public static partial class ExpressionEmitter
               ?? (node is LiteralExpr literal ? LiteralType(literal, analysis) : null);
 
     private static Analysis.BoundType? LiteralType(LiteralExpr literal, Analysis.ModuleAnalysis analysis) =>
-        Analysis.Binding.ExpressionTypes.ResolveBoundType(
+        Analysis.Binding.ExpressionTypes.Read(
             literal,
             new Dictionary<string, string>(),
             new Dictionary<string, TypeRef>(),
@@ -3050,7 +3338,7 @@ public static partial class ExpressionEmitter
             }
 
             if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
-                && Analysis.ScalarSlotFit.IsNumeric(trulicType))
+                && Analysis.Binding.ConversionLattice.IsNumeric(trulicType))
             {
                 return EmitNumericLiteralForTarget(trulicType, literal);
             }
@@ -3060,7 +3348,7 @@ public static partial class ExpressionEmitter
         if (operand is UnaryExpr { Operator: "-", Operand: LiteralExpr negLit }
             && types.TryGetValue(negLit.Location, out var negType)
             && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
-            && Analysis.ScalarSlotFit.IsNumeric(negType))
+            && Analysis.Binding.ConversionLattice.IsNumeric(negType))
         {
             return negType != "Decimal" && LongMinimumOf(negLit) is { } minimum
                 ? minimum
@@ -3193,7 +3481,7 @@ public static partial class ExpressionEmitter
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
             || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
-            || !Analysis.BranchResultAgreement.StoredLands(source, target, analysis))
+            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
         {
             return null;
         }
@@ -3223,7 +3511,7 @@ public static partial class ExpressionEmitter
     /// <summary>A value read through its aliases to the first type it
     /// shares with the target's alias path, then landed back through the
     /// target's aliases above it; null where the paths do not meet. The
-    /// analysis's <c>AliasPathsMeet</c> is the other side.</summary>
+    /// lattice's <c>AliasPathsMeet</c> is the other side.</summary>
     private static string? ThroughAliases(
         string value, Analysis.ResolvedBoundType source, Analysis.ResolvedBoundType target)
     {
@@ -3235,7 +3523,7 @@ public static partial class ExpressionEmitter
                     continue;
                 var converted = UnwrapAlias(value, hops);
                 for (var i = landing - 1; i >= 0; i--)
-                    converted = $"({CommonEmitter.ResolveBoundType(target.AliasPath[i], BoundTypeNamespace)})({converted})";
+                    converted = $"({CommonEmitter.SpellBoundType(target.AliasPath[i], BoundTypeNamespace)})({converted})";
                 return converted;
             }
         }
@@ -3251,7 +3539,7 @@ public static partial class ExpressionEmitter
         && source is { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
         && target is { Identity: Analysis.BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
         && !SameHostType(source, target)
-            ? $"(({CommonEmitter.ResolveBoundType(target, BoundTypeNamespace)})({value}))"
+            ? $"(({CommonEmitter.SpellBoundType(target, BoundTypeNamespace)})({value}))"
             : value;
 
     /// <summary>A built-in type that holds others, as a list, an option or
@@ -3265,8 +3553,8 @@ public static partial class ExpressionEmitter
         source.Identity is Analysis.BoundTypeIdentity.BuiltIn
         && target.Identity is Analysis.BoundTypeIdentity.BuiltIn
         && string.Equals(
-            CommonEmitter.ResolveBoundType(source, BoundTypeNamespace),
-            CommonEmitter.ResolveBoundType(target, BoundTypeNamespace),
+            CommonEmitter.SpellBoundType(source, BoundTypeNamespace),
+            CommonEmitter.SpellBoundType(target, BoundTypeNamespace),
             StringComparison.Ordinal);
 
     private static string? EmitContainerAt(AstNode value, Analysis.BoundType target)
@@ -3296,22 +3584,22 @@ public static partial class ExpressionEmitter
             return aliased;
         }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
-            && analysis.ConversionFrom(source, target) is { } conversion)
+            && Analysis.Binding.ConversionLattice.Spelled(source, target, analysis) is { } conversion)
         {
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
             // A shape lands at a trait it declares as the trait's interface,
             // so a converted list or option holds the interface (#1220).
             if (depth > 0 && Analysis.TraitConformance.Declares(source, target, analysis))
-                return $"(({CommonEmitter.ResolveBoundType(target, BoundTypeNamespace)})({converted}))";
+                return $"(({CommonEmitter.SpellBoundType(target, BoundTypeNamespace)})({converted}))";
             return WidenedNumber(converted, sourceBase, targetBase, conversion.TargetLandings.Count);
         }
         // An alias over a number widens through its base, read through
         // every hop first (a `Count` at a `Decimal`).
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is { AliasHops: > 0 } && sourceBase is not null
-            && analysis.ConversionFrom(sourceBase, target) is { TargetLandings.Count: 0 })
+            && Analysis.Binding.ConversionLattice.Spelled(sourceBase, target, analysis) is { TargetLandings.Count: 0 })
         {
             return WidenedNumber(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, 0);
         }
@@ -3333,7 +3621,7 @@ public static partial class ExpressionEmitter
                 return null;
             }
             for (var i = targetResolution!.AliasHops - 1; i >= 0; i--)
-                inner = $"({CommonEmitter.ResolveBoundType(targetResolution.AliasPath[i], BoundTypeNamespace)})({inner})";
+                inner = $"({CommonEmitter.SpellBoundType(targetResolution.AliasPath[i], BoundTypeNamespace)})({inner})";
             return inner;
         }
         var item = $"__compare{depth}";
@@ -3341,13 +3629,15 @@ public static partial class ExpressionEmitter
             && targetBase.TypeArguments is [var targetElement]
             && ConvertContainerValue(item, sourceElement, targetElement, analysis, depth + 1) is { } element)
         {
-            return $"{EmittedTypeNames.TrulicList}.From(({value}).Select({item} => {element}))";
+            var from = CommonEmitter.ResolveType(sourceElement);
+            var to = CommonEmitter.ResolveType(targetElement);
+            return $"{EmittedTypeNames.TrulicList}.From<{to}>(({value}).Select<{from}, {to}>(({from} {item}) => {element}))";
         }
         if (sourceName == "Option" && sourceBase.TypeArguments is [var sourcePayload]
             && targetBase.TypeArguments is [var targetPayload]
             && ConvertContainerValue(item, sourcePayload, targetPayload, analysis, depth + 1) is { } payload)
         {
-            return $"({value}).Map({item} => {payload})";
+            return $"({value}).Map<{CommonEmitter.ResolveType(targetPayload)}>(({CommonEmitter.ResolveType(sourcePayload)} {item}) => {payload})";
         }
         if (sourceName == "Map"
             && sourceBase.TypeArguments is [var sourceKey, var sourceValue]
@@ -3355,10 +3645,12 @@ public static partial class ExpressionEmitter
             && ConvertContainerValue($"{item}.Key", sourceKey, targetKey, analysis, depth + 1) is { } key
             && ConvertContainerValue($"{item}.Value", sourceValue, targetValue, analysis, depth + 1) is { } mapped)
         {
+            var to = $"({CommonEmitter.ResolveType(targetKey)}, {CommonEmitter.ResolveType(targetValue)})";
+            var entry = $"{EmittedFrameworkTypeNames.KeyValuePair}<{CommonEmitter.ResolveType(sourceKey)}, {CommonEmitter.ResolveType(sourceValue)}>";
             return $"{EmittedTypeNames.TrulicMap}.Of<"
-                + $"{CommonEmitter.ResolveBoundType(targetKey, BoundTypeNamespace)}, "
-                + $"{CommonEmitter.ResolveBoundType(targetValue, BoundTypeNamespace)}>("
-                + $"({value}).Select({item} => ({key}, {mapped})).ToArray())";
+                + $"{CommonEmitter.SpellBoundType(targetKey, BoundTypeNamespace)}, "
+                + $"{CommonEmitter.SpellBoundType(targetValue, BoundTypeNamespace)}>("
+                + $"({value}).Select<{entry}, {to}>(({entry} {item}) => ({key}, {mapped})).ToArray<{to}>())";
         }
         return null;
     }
@@ -3413,17 +3705,28 @@ public static partial class ExpressionEmitter
         || IsListBuilder(node) && IsConstantBuilder(node);
 
     /// <summary>
-    /// A <c>Some(…)</c>. One the binder types takes that type, so its payload
-    /// lowers at the element type, as beside an equality (#1131).
+    /// A <c>Some(…)</c>, at the slot the typing pass checked it against, else
+    /// at the type the typed table gives it, so its payload lowers at the
+    /// element type, as beside an equality (#1131, review B1).
     /// </summary>
     private static string EmitSome(SomeExpr some) =>
-        _typeAnalysis is { } analysis
-        && _expressionTypes is { } expressionTypes
-        && expressionTypes.TryGetValue(
-            new Analysis.Binding.ExpressionTypes.ExpressionSite(some.Location, some.End), out var type)
-        && EmitSomeAt(some, type, analysis) is { } typed
-            ? typed
-            : $"{EmittedTypeNames.Option}.Some({Emit(some.Value)})";
+        _typeAnalysis is { } tableAnalysis
+        && (tableAnalysis.Typed.SlotAt(some) ?? tableAnalysis.Typed.TypeOf(some)) is { } tableType
+        && EmitSomeAt(some, tableType, tableAnalysis) is { } tabled
+            ? tabled
+            : _typeAnalysis is { } analysis
+              && _expressionTypes is { } expressionTypes
+              && expressionTypes.TryGetValue(
+                  new Analysis.Binding.ExpressionTypes.ExpressionSite(some.Location, some.End), out var type)
+              && EmitSomeAt(some, type, analysis) is { } typed
+                ? typed
+                : $"{EmittedTypeNames.Option}.Some{TypeArgumentOf(some.Value)}({Emit(some.Value)})";
+
+    /// <summary>The type argument <c>&lt;T&gt;</c> a generic call over
+    /// <paramref name="node"/> spells, from the typed table; empty where the
+    /// emitter reads none (<see cref="UntypedFragment"/>).</summary>
+    private static string TypeArgumentOf(AstNode node) =>
+        EmittedTypeOf(node) is var type && type != UntypedFragment ? $"<{type}>" : "";
 
     /// <summary>
     /// <c>Some(…)</c> at an <c>Option</c> type, which may be an alias over one:
@@ -3461,9 +3764,9 @@ public static partial class ExpressionEmitter
                 ? NumericPayloadConversion(Emit(some.Value), payloadType, element)!
                 : EmitCoerced(some.Value, element, typeUntypedNone: true);
         var converted =
-            $"{EmittedTypeNames.Option}.Some<{CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)}>({payload})";
+            $"{EmittedTypeNames.Option}.Some<{CommonEmitter.SpellBoundType(element, BoundTypeNamespace)}>({payload})";
         for (var i = resolved.AliasPath.Count - 2; i >= 0; i--)
-            converted = $"({CommonEmitter.ResolveBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
+            converted = $"({CommonEmitter.SpellBoundType(resolved.AliasPath[i], BoundTypeNamespace)})({converted})";
         return converted;
     }
 
@@ -3474,13 +3777,13 @@ public static partial class ExpressionEmitter
     /// takes its type from the other side.
     /// </summary>
     private static Analysis.BoundType? EqualityTarget(AstNode other, Analysis.ModuleAnalysis analysis) =>
-        SourceTypeOf(other)
-        ?? UnwrappedAliasType(other, analysis)
-        ?? (other is SomeExpr { Value: var payload }
-            && !Analysis.NumericNarrowingAnalyzer.IsConstant(payload)
-            && SourceTypeOf(payload) is { } payloadType
-                ? analysis.BuiltInType("Option", [payloadType], other.Location)
-                : null);
+        other is SomeExpr { Value: var constant } && Analysis.NumericNarrowingAnalyzer.IsConstant(constant)
+            ? null
+            : SourceTypeOf(other)
+              ?? UnwrappedAliasType(other, analysis)
+              ?? (other is SomeExpr { Value: var payload } && SourceTypeOf(payload) is { } payloadType
+                  ? analysis.BuiltInType("Option", [payloadType], other.Location)
+                  : null);
 
     /// <summary>
     /// The type of an alias operand after the <c>.Value</c> accesses that
@@ -4014,7 +4317,7 @@ public static partial class ExpressionEmitter
         if (IntrinsicOperationOf(call) is { } operation
             && IntrinsicReceiverOf(call.Target) is { } intrinsicReceiver)
         {
-            return EmitIntrinsicOperation(operation, intrinsicReceiver, call.Arguments, slots);
+            return EmitIntrinsicOperation(operation, call, intrinsicReceiver, call.Arguments, slots);
         }
 
         // `at.in(zone)` — the one projection that takes a zone (#795,
@@ -4055,11 +4358,14 @@ public static partial class ExpressionEmitter
                 new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
                 out var aliasCall))
         {
-            target = CommonEmitter.ResolveBoundType(aliasCall.AliasType, BoundTypeNamespace) + ".Create";
+            target = CommonEmitter.SpellBoundType(aliasCall.AliasType, BoundTypeNamespace) + ".Create";
             var aliasArgs = string.Join(", ", call.Arguments.Select(
                 argument => EmitCoerced(argument, aliasCall.ParameterType)));
             return $"{target}({aliasArgs})";
         }
+        if (call.Target is IdentifierExpr or QualifiedIdentifierExpr
+            && GenericUnionSpelling(call.Target, call) is { } instance)
+            target = $"{instance}.{memberName ?? ((IdentifierExpr)call.Target).Name}";
         // The member is the last segment of the emitted target, the text the
         // suffix rules below match on.
         // Emitted once, and only by the route that writes them: a `fold`
@@ -4072,9 +4378,10 @@ public static partial class ExpressionEmitter
             : string.Join(", ", call.Arguments.Select(Emit));
 
         if (TypedIntrinsicName(call.Target) is { } typed && !LoweredBeforeTheirSignature.Contains(typed))
-            return EmitDeclaredCall(call, target, Args());
+            return EmitDeclaredCall(call, target, Args);
 
-        if (TryEmitMemberIntrinsic(target, Args, call.Arguments, slots) is { } memberIntrinsic)
+        if (TryEmitMemberIntrinsic(target, Args, call.Arguments, slots,
+                IntrinsicTypesOf(call, null, call.Arguments)) is { } memberIntrinsic)
             return memberIntrinsic;
 
         // A `contextual` callee carries one required parameter per declared
@@ -4082,7 +4389,7 @@ public static partial class ExpressionEmitter
         // same name. The manifest emitter has threaded these since capabilities
         // existed; an ordinary body call did not, so the two call paths
         // disagreed about the same signature (#655).
-        return EmitDeclaredCall(call, target, Args());
+        return EmitDeclaredCall(call, target, Args);
     }
 
     /// <summary>
@@ -4101,13 +4408,16 @@ public static partial class ExpressionEmitter
         string target,
         Func<string> emitArgs,
         IReadOnlyList<AstNode> arguments,
-        IntrinsicCallSlots slots)
+        IntrinsicCallSlots slots,
+        IntrinsicTypes? types = null)
     {
+        types ??= IntrinsicTypes.None;
         foreach (var lowering in MemberLowerings)
         {
             if (!target.EndsWith(lowering.Suffix)) continue;
             var obj = CallbackReceiver(
-                lowering, target.Substring(0, target.Length - lowering.Suffix.Length));
+                lowering, target.Substring(0, target.Length - lowering.Suffix.Length), types.Receiver);
+            var typeArguments = lowering.HostMember is null ? "" : types.ArgumentsOf(lowering.HostMember, arguments.Count);
             // An `Aggregate` writes its arguments through EmitAggregateArgs
             // alone, so they are not emitted here.
             var args = lowering is { Route: MemberLoweringRoute.Scalar, HostMember: ".Aggregate" } ? "" : emitArgs();
@@ -4115,36 +4425,40 @@ public static partial class ExpressionEmitter
             {
                 case MemberLoweringRoute.Native:
                     return string.IsNullOrEmpty(args)
-                        ? $"{obj}{lowering.HostMember}()"
-                        : $"{obj}{lowering.HostMember}({args})";
+                        ? $"{obj}{lowering.HostMember}{typeArguments}()"
+                        : $"{obj}{lowering.HostMember}{typeArguments}({args})";
                 case MemberLoweringRoute.Materialized:
                 {
                     var call = string.IsNullOrEmpty(args)
-                        ? $"{obj}{lowering.HostMember}()"
-                        : $"{obj}{lowering.HostMember}({args})";
-                    return $"{EmittedTypeNames.TrulicList}.From({call})";
+                        ? $"{obj}{lowering.HostMember}{typeArguments}()"
+                        : $"{obj}{lowering.HostMember}{typeArguments}({args})";
+                    var materialized = types.ResultElement is { } produced ? $"<{produced}>" : "";
+                    return $"{EmittedTypeNames.TrulicList}.From{materialized}({call})";
                 }
                 case MemberLoweringRoute.Sequence:
+                {
+                    var sequence = types.Receiver is { Element: { } element, Text: false } ? $"<{element}>" : "";
                     return string.IsNullOrEmpty(args)
-                        ? $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}({obj})"
-                        : $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}({obj}, {args})";
+                        ? $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}{sequence}({obj})"
+                        : $"{EmittedTypeNames.TrulicSequence}.{lowering.HostMember}{sequence}({obj}, {args})";
+                }
                 case MemberLoweringRoute.Scalar:
                 {
                     var scalarArgs = lowering.HostMember == ".Aggregate"
                         ? EmitAggregateArgs(arguments, slots)
                         : args;
                     return string.IsNullOrEmpty(scalarArgs)
-                        ? $"{obj}{lowering.HostMember}()"
-                        : $"{obj}{lowering.HostMember}({scalarArgs})";
+                        ? $"{obj}{lowering.HostMember}{typeArguments}()"
+                        : $"{obj}{lowering.HostMember}{typeArguments}({scalarArgs})";
                 }
                 case MemberLoweringRoute.Option:
                 {
-                    return EmitOptionWrapped(obj, lowering.HostMember!.TrimStart('.'));
+                    return EmitOptionWrapped(obj, lowering.HostMember!.TrimStart('.'), types.HostResultElement);
                 }
                 case MemberLoweringRoute.Case:
                     return $"{EmittedTypeNames.TrulicCase}.{lowering.HostMember}((string)({obj}), {args})";
                 case MemberLoweringRoute.Split:
-                    return $"{EmittedTypeNames.TrulicList}.From(((string)({obj})).Split({args}))";
+                    return $"{EmittedTypeNames.TrulicList}.From<string>(((string)({obj})).Split({args}))";
                 case MemberLoweringRoute.Slice:
                     return $"{EmittedTypeNames.TrulicString}.Slice((string)({obj}), {args})";
                 case MemberLoweringRoute.StartsWith:
@@ -4152,7 +4466,9 @@ public static partial class ExpressionEmitter
                 case MemberLoweringRoute.EndsWith:
                     return $"{EmittedTypeNames.TrulicString}.EndsWith((string)({obj}), {args})";
                 case MemberLoweringRoute.Flatten:
-                    return $"{EmittedTypeNames.TrulicList}.Flatten({obj})";
+                    return types.ResultElement is { } flat
+                        ? $"{EmittedTypeNames.TrulicList}.Flatten<{flat}>({obj})"
+                        : $"{EmittedTypeNames.TrulicList}.Flatten({obj})";
                 default:
                     throw new InvalidOperationException("Unknown intrinsic member lowering route.");
             }
@@ -4168,10 +4484,12 @@ public static partial class ExpressionEmitter
     /// overload resolves by the receiver's C# type, so a receiver the binder
     /// did not type walks the same elements.
     /// </summary>
-    private static string CallbackReceiver(MemberLowering lowering, string receiver) =>
+    private static string CallbackReceiver(MemberLowering lowering, string receiver, CollectionTypes types) =>
         Analysis.IntrinsicCallSignatures.CollectionOperation(lowering.Suffix.Substring(1)) is
             { CallbackKind: not Analysis.CollectionCallbackKind.None }
-            ? $"{EmittedTypeNames.TrulicSequence}.Elements({receiver})"
+            ? types is { Element: { } element, Text: false }
+                ? $"{EmittedTypeNames.TrulicSequence}.Elements<{element}>({receiver})"
+                : $"{EmittedTypeNames.TrulicSequence}.Elements({receiver})"
             : receiver;
 
     private static AstNode? IntrinsicReceiverOf(AstNode target) => target switch
@@ -4186,6 +4504,7 @@ public static partial class ExpressionEmitter
 
     private static string EmitIntrinsicOperation(
         Analysis.IntrinsicOperations.Found operation,
+        AstNode site,
         AstNode receiver,
         IReadOnlyList<AstNode> arguments,
         IntrinsicCallSlots slots = default)
@@ -4194,12 +4513,13 @@ public static partial class ExpressionEmitter
             throw new InvalidOperationException(
                 $"Intrinsic '{operation.Name}' has no complete conversion plan.");
         var value = UnwrapAlias(EmitReceiver(receiver), operation.AliasHops);
+        var types = IntrinsicTypesOf(site, operation.Receiver?.Base ?? operation.CollectionReceiver?.Base, arguments);
         if (operation.Signature is null)
         {
             var target = value + "." + operation.Name;
             return TryEmitMemberIntrinsic(
                        target, () => EmitMemberArguments(receiver, operation.Name, arguments, slots), arguments,
-                       slots)
+                       slots, types)
                 ?? throw new InvalidOperationException("Unknown collection operation.");
         }
         var args = arguments.Select((argument, index) =>
@@ -4209,11 +4529,11 @@ public static partial class ExpressionEmitter
             "startsWith" => $"{EmittedTypeNames.TrulicString}.StartsWith({value}, {args[0]})",
             "endsWith" => $"{EmittedTypeNames.TrulicString}.EndsWith({value}, {args[0]})",
             "slice" => $"{EmittedTypeNames.TrulicString}.Slice({value}, {args[0]}, {args[1]})",
-            "head" or "firstOrNone" => EmitOptionWrapped(value, "First"),
-            "last" => EmitOptionWrapped(value, "Last"),
+            "head" or "firstOrNone" => EmitOptionWrapped(value, "First", types.HostResultElement),
+            "last" => EmitOptionWrapped(value, "Last", types.HostResultElement),
             "distinct" => $"{value}.Distinct()",
             "remove" => $"{value}.Remove({args[0]})",
-            "flatten" => EmitFlatten(value, operation.ElementAliasHops),
+            "flatten" => EmitFlatten(value, operation.ElementAliasHops, types.ResultElement),
             _ => throw new InvalidOperationException("Unknown intrinsic operation."),
         };
     }
@@ -4279,9 +4599,9 @@ public static partial class ExpressionEmitter
             // shapes of one trait, or `Integer` results at a `Decimal` element.
             if (Analysis.Binding.ResultFlow.Branches(body))
             {
-                landed = $"({CommonEmitter.ResolveBoundType(element, BoundTypeNamespace)})({landed})";
+                landed = $"({CommonEmitter.SpellBoundType(element, BoundTypeNamespace)})({landed})";
             }
-            return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => " + landed;
+            return $"({LambdaParameter(callback)}) => " + landed;
         }
         return null;
     }
@@ -4322,9 +4642,26 @@ public static partial class ExpressionEmitter
             return null;
         }
         var body = callback.Body is ExprStatement { Expression: var inner } ? inner : callback.Body;
-        var width = CommonEmitter.ResolveBoundType(element, BoundTypeNamespace);
-        return $"{CommonEmitter.EscapeCSharpIdentifier(callback.Parameter)} => ({width})({EmitCoerced(body, element)})";
+        var width = CommonEmitter.SpellBoundType(element, BoundTypeNamespace);
+        return $"({LambdaParameter(callback)}) => ({width})({EmitCoerced(body, element)})";
     }
+
+    /// <summary>A lambda's parameter declared at the type the typed table
+    /// records for it, <c>T name</c>, so C# checks it rather than infers it
+    /// (#1241). Bare where the table has none, which the no-inference gate
+    /// reports.</summary>
+    private static string LambdaParameter(LambdaExpr lambda, string? name = null)
+    {
+        var spelled = name ?? CommonEmitter.EscapeCSharpIdentifier(lambda.Parameter);
+        return LambdaParameterType(lambda) is { } type ? $"{type} {spelled}" : spelled;
+    }
+
+    private static string? LambdaParameterType(LambdaExpr lambda) =>
+        _typeAnalysis is { } analysis
+        && analysis.Typed.TryGetLambdaParameter(lambda, out var type)
+        && type is not null
+            ? CommonEmitter.ResolveType(type)
+            : null;
 
     /// <summary>
     /// The element the binder gives a constant callback no slot reaches
@@ -4429,7 +4766,7 @@ public static partial class ExpressionEmitter
             argument, conversion.SourceResolution.Base.Type, typeUntypedNone: false);
         value = UnwrapAlias(value, conversion.SourceUnwrapHops);
         foreach (var landing in conversion.TargetLandings)
-            value = $"({CommonEmitter.ResolveBoundType(landing, BoundTypeNamespace)})({value})";
+            value = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({value})";
         return value;
     }
 
@@ -4445,30 +4782,82 @@ public static partial class ExpressionEmitter
     /// <c>Last</c>, which is emitted as an extension method, cannot capture
     /// them (#1102).
     /// </summary>
-    private static string EmitOptionWrapped(string receiver, string method)
+    private static string EmitOptionWrapped(string receiver, string method, string? element)
     {
         var sequence = NextSeqTemp();
-        return $"({receiver} is var {sequence} && global::System.Linq.Enumerable.Any({sequence}) "
-            + $"? {EmittedTypeNames.Option}.Some(global::System.Linq.Enumerable.{method}({sequence})) : default)";
+        if (element is null)
+            return $"({receiver} is var {sequence} && global::System.Linq.Enumerable.Any({sequence}) "
+                + $"? {EmittedTypeNames.Option}.Some(global::System.Linq.Enumerable.{method}({sequence})) : default)";
+        return $"({receiver} is {EmittedFrameworkTypeNames.IEnumerable}<{element}> {sequence} && global::System.Linq.Enumerable.Any<{element}>({sequence}) "
+            + $"? {EmittedTypeNames.Option}.Some<{element}>(global::System.Linq.Enumerable.{method}<{element}>({sequence})) : default)";
     }
 
-    private static string EmitFlatten(string receiver, int elementAliasHops)
+    private static string EmitFlatten(string receiver, int elementAliasHops, string? element)
     {
-        if (elementAliasHops == 0) return $"{EmittedTypeNames.TrulicList}.Flatten({receiver})";
+        var flatten = element is null ? "Flatten" : $"Flatten<{element}>";
+        if (elementAliasHops == 0) return $"{EmittedTypeNames.TrulicList}.{flatten}({receiver})";
         var item = NextSeqTemp();
         var inners = $"{EmittedTypeNames.TrulicList}.From(({receiver}).Select({item} => {UnwrapAlias(item, elementAliasHops)}))";
-        return $"{EmittedTypeNames.TrulicList}.Flatten({inners})";
+        return $"{EmittedTypeNames.TrulicList}.{flatten}({inners})";
     }
 
     /// <summary>An alias value at a trait slot, unwrapped to the declared
-    /// type its aliases resolve to; null for any other value or slot.</summary>
+    /// type its aliases resolve to, as the conversion the table records there
+    /// reads it (<see cref="Analysis.Binding.Conversion.ToTrait"/>); null for
+    /// any other value or slot.</summary>
     private static string? AliasValueAtTrait(AstNode value, Analysis.BoundType slot) =>
         _typeAnalysis is { } analysis
         && Analysis.TraitConformance.TraitOf(slot, analysis) is not null
         && SourceTypeOf(value) is { } source
-        && analysis.ResolveBaseType(source) is { AliasHops: > 0 } resolved
-            ? UnwrapAlias(Emit(value), resolved.AliasHops)
+        && analysis.ResolveBaseType(source) is { AliasHops: > 0 }
+        && LandingAt(value, source, slot, analysis) is { SourceUnwrapHops: > 0 and var hops }
+            ? UnwrapAlias(Emit(value), hops)
             : null;
+
+    /// <summary>One conversion the emitter spelled where a value lands at a
+    /// slot: the value, the slot, the conversion, and whether the typed table
+    /// gave it (<see cref="LandingAt"/>).</summary>
+    internal sealed record SpelledConversion(
+        AstNode Node, Analysis.BoundType Source, Analysis.BoundType Target,
+        Analysis.Binding.Conversion? Conversion, bool FromTable, Analysis.ModuleAnalysis Analysis);
+
+    /// <summary>The conversions spelled while set, for a gate that compares
+    /// them with the typed table; null otherwise.</summary>
+    [System.ThreadStatic]
+    internal static List<SpelledConversion>? SpelledConversions;
+
+    /// <summary>
+    /// How <paramref name="value"/>, of type <paramref name="source"/>,
+    /// lands at <paramref name="target"/>: the conversion the typed table
+    /// records where the typing pass checked the value at that slot
+    /// (<see cref="Analysis.Binding.TypedModule.ConversionAt"/>, #1241 Design
+    /// 4 and 5), else the lattice's answer for the two types, spelled as alias
+    /// reads and links (<see cref="Analysis.Binding.ConversionLattice.Spelling"/>).
+    /// </summary>
+    private static Analysis.BoundTypeConversion? LandingAt(
+        AstNode value, Analysis.BoundType source, Analysis.BoundType target, Analysis.ModuleAnalysis analysis)
+    {
+        var node = value is ExprStatement { Expression: var inner } ? inner : value;
+        var recorded = analysis.Typed.ConversionChecked(node, source, target);
+        var conversion = recorded ?? Analysis.Binding.ConversionLattice.Between(source, target, analysis);
+        SpelledConversions?.Add(new SpelledConversion(node, source, target, conversion, recorded is not null, analysis));
+        return Analysis.Binding.ConversionLattice.Spelling(conversion, source, target, analysis);
+    }
+
+    /// <summary>A value read for the links of a landing: through each alias
+    /// the value holds that the conversion reads, and widened where the
+    /// conversion widens before it links into the slot's aliases (an
+    /// <c>Integer</c> constant at an alias over <c>Decimal</c> is spelled as
+    /// a <c>decimal</c>). Gives the spelling and the type it stands at.</summary>
+    private static (string Value, Analysis.BoundType At) ReadForLanding(
+        AstNode value, Analysis.BoundTypeConversion conversion)
+    {
+        var read = conversion.SourceResolution.AliasPath[conversion.SourceUnwrapHops];
+        var linkFrom = conversion.TargetResolution.AliasPath[conversion.TargetLandings.Count];
+        return conversion.SourceUnwrapHops == 0 && !Analysis.ModuleAnalysis.SameType(read, linkFrom)
+            ? (EmitCoercedCore(value, linkFrom.Type, typeUntypedNone: true), linkFrom)
+            : (UnwrapAlias(Emit(value), conversion.SourceUnwrapHops), read);
+    }
 
     private static string UnwrapAlias(string value, int hops)
     {
@@ -4476,8 +4865,13 @@ public static partial class ExpressionEmitter
         return value;
     }
 
-    private static string EmitDeclaredCall(CallExpr call, string target, string args)
+    /// <summary>A call to a named function or a variant factory. The written
+    /// arguments are emitted at the callee's slots where the callee is known;
+    /// <paramref name="plainArgs"/> emits them as they stand, and runs only
+    /// where nothing gives a slot, so no argument is emitted twice.</summary>
+    private static string EmitDeclaredCall(CallExpr call, string target, Func<string> plainArgs)
     {
+        string? args = null;
         var calleeName = call.Target switch
         {
             IdentifierExpr id => id.Name,
@@ -4493,13 +4887,12 @@ public static partial class ExpressionEmitter
         };
         if (calleeName is not null)
         {
-            if (_variantCalls is not null
-                && _variantCalls.IsVariantConstruction(call.Target)
+            if (IsVariantConstruction(call.Target)
                 && ResolveVariantFactory(target) is { } factory)
             {
                 args = string.Join(", ", call.Arguments.Select((argument, index) =>
                     index < factory.Fields.Count
-                        ? EmitCoerced(argument, factory.Fields[index].Type)
+                        ? EmitCoerced(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
                         : Emit(argument)));
             }
             // Coerce each written argument to the callee's DECLARED parameter
@@ -4517,7 +4910,7 @@ public static partial class ExpressionEmitter
             // over — the receiver IS params[0].
             if (_calleeParams is not null
                 && _calleeParams.TryGetValue(calleeName, out var declaredParams)
-                && !(_variantCalls is not null && _variantCalls.IsVariantConstruction(call.Target)))
+                && !IsVariantConstruction(call.Target))
             {
                 var offset = call.Target is MemberAccessExpr ? 1 : 0;
                 args = string.Join(", ", call.Arguments.Select((a, i) =>
@@ -4531,11 +4924,12 @@ public static partial class ExpressionEmitter
             {
                 var capArgs = string.Join(", ",
                     capabilities.Select(CommonEmitter.CapabilityReference));
+                args ??= plainArgs();
                 args = string.IsNullOrEmpty(args) ? capArgs : $"{args}, {capArgs}";
             }
         }
 
-        return $"{target}({args})";
+        return $"{target}({args ?? plainArgs()})";
     }
 
     /// <summary>
@@ -4571,7 +4965,7 @@ public static partial class ExpressionEmitter
             parts[i] = i == arguments.Count - 1 && arguments[i] is LambdaExpr lam
                 ? EmitUncurriedBinaryLambda(lam, noneSeedSlot)
                 : i == 0 && noneSeedSlot is not null
-                    ? TypedNone(arguments[0], CommonEmitter.ResolveBoundType(noneSeedSlot, BoundTypeNamespace))
+                    ? TypedNone(arguments[0], CommonEmitter.SpellBoundType(noneSeedSlot, BoundTypeNamespace))
                 : i == 0 && arguments.Count == 2 && slots.ResultSlot is { } resultSlot
                    && EmitSeedAtListSlot(arguments[0], resultSlot) is { } seed
                     ? seed
@@ -4629,7 +5023,10 @@ public static partial class ExpressionEmitter
         if (outerParam == innerParam)
             outerParam = "@__trulic_unused";
         var body = bodySlot is null ? Emit(inner.Body) : EmitCoerced(inner.Body, bodySlot);
-        return $"({outerParam}, {innerParam}) => {body}";
+        // C# takes the parameters of one lambda all typed or all bare.
+        return LambdaParameterType(lambda) is not null && LambdaParameterType(inner) is not null
+            ? $"({LambdaParameter(lambda, outerParam)}, {LambdaParameter(inner, innerParam)}) => {body}"
+            : $"({outerParam}, {innerParam}) => {body}";
     }
 
     /// <summary>
@@ -4669,7 +5066,7 @@ public static partial class ExpressionEmitter
     private static string EmitZeroArgumentIntrinsic(MemberAccessExpr ma)
     {
         if (IntrinsicOperationOf(ma) is { } operation)
-            return EmitIntrinsicOperation(operation, ma.Object, []);
+            return EmitIntrinsicOperation(operation, ma, ma.Object, []);
         // A member with a signature whose receiver the binder cannot type
         // keeps the suffix lowering it had before the signature existed
         // (#1102).
@@ -4677,7 +5074,7 @@ public static partial class ExpressionEmitter
         if (Analysis.IntrinsicCallSignatures.Named(ma.MemberName).Count > 0
             && !LoweredBeforeTheirSignature.Contains(ma.MemberName))
             return target;
-        return TryEmitMemberIntrinsic(target, static () => "", [], default) ?? target;
+        return TryEmitMemberIntrinsic(target, static () => "", [], default, IntrinsicTypesOf(ma, null, [])) ?? target;
     }
 
     /// <summary>
@@ -4868,7 +5265,7 @@ public static partial class ExpressionEmitter
                     var replaced = $"({elementRoot} with {{ {listInner} }})";
                     if (elementResolution is not null)
                         replaced = RewrapAlias(replaced, elementResolution);
-                    updated = $"{receiver}.UpdateItem({indexExpr}, {parameter} => {replaced})";
+                    updated = $"{receiver}.UpdateItem({indexExpr}, ({CommonEmitter.ResolveType(element)} {parameter}) => {replaced})";
                 }
                 return $"{collectionName} = {RewrapAlias(updated, resolution)}";
             }
@@ -4938,7 +5335,7 @@ public static partial class ExpressionEmitter
     private static string RewrapAlias(string value, Analysis.ResolvedBoundType resolution)
     {
         for (var i = resolution.AliasPath.Count - 2; i >= 0; i--)
-            value = $"({CommonEmitter.ResolveBoundType(resolution.AliasPath[i], BoundTypeNamespace)})({value})";
+            value = $"({CommonEmitter.SpellBoundType(resolution.AliasPath[i], BoundTypeNamespace)})({value})";
         return value;
     }
 
@@ -5027,7 +5424,7 @@ public static partial class ExpressionEmitter
             var hasGuard = arm.Guard is not null;
 
             // Only an UNGUARDED wildcard is the catch-all. A guarded
-            // wildcard (`_ when cond`) becomes `case var _ when cond:`, and
+            // wildcard (`_ when cond`) becomes `case object _ when cond:`, and
             // a guarded concrete pattern carries its guard through as a
             // C# pattern-match `when` clause — without this, guarded arms
             // would collapse to unconditional matches and arms sharing a
@@ -5040,11 +5437,12 @@ public static partial class ExpressionEmitter
             }
             else
             {
-                // A guarded wildcard in statement position must be `case var _`:
+                // A guarded wildcard in statement position must be `case object _`:
                 // C# reads a bare `_` in a switch *statement* label as a constant
                 // expression (CS0103), unlike a switch expression where the
-                // discard pattern is spelled `_`.
-                var pattern = isWildcard ? "var _" : EmitArmPattern(match, arm.Pattern);
+                // discard pattern is spelled `_`. A subject is never null, so the
+                // type pattern over `object` matches every value.
+                var pattern = isWildcard ? "object _" : EmitArmPattern(match, arm.Pattern);
                 var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
@@ -5179,25 +5577,17 @@ public static partial class ExpressionEmitter
         // (#1216).
         if (_typeAnalysis is not { } analysis || branching is not (IfExpr or MatchExpr or TableExpr))
             return null;
-        var join = Analysis.BranchResultAgreement.JoinOf(branching, BranchResultType, analysis);
-        return join is { Agrees: true, Unknown: false } ? join.Type : null;
+        // The table types the branch at its slot, or at the join of its
+        // results (#1241); a result of another type lands there.
+        if (SourceTypeOf(branching) is { } recorded
+            && Analysis.Binding.ResultFlow.Leaves(branching).Any(result =>
+                result is not (ReturnStatement or RejectStatement)
+                && (SourceTypeOf(result is ExprStatement { Expression: var inner } ? inner : result) is not { } own
+                    || !Analysis.ModuleAnalysis.SameType(own, recorded))))
+            return recorded;
+        // Else the join the typing pass judged the results at.
+        return analysis.Typed.JoinAt(branching) is { Agrees: true, Unknown: false } join ? join.Type : null;
     }
-
-    /// <summary>
-    /// A branch result's type for <see cref="UntargetedJoinOf"/>: its binder
-    /// type, or the built-in the host gives a result whose arithmetic holds a
-    /// <c>/</c> or a <c>rounded</c> term, which the binder does not type where
-    /// it stands (<see cref="Analysis.Binding.ExpressionTypes.HostArithmeticType"/>,
-    /// #749). Without it an alias beside a whole rounded result has no join,
-    /// and the host refuses <c>Count</c> beside <c>long</c> (CS0172).
-    /// </summary>
-    private static Analysis.BoundType? BranchResultType(AstNode result) =>
-        SourceTypeOf(result)
-        ?? (_typeAnalysis is { } analysis
-            && Analysis.Binding.ExpressionTypes.HoldsDivisionOrRounding(result)
-            && Analysis.Binding.ExpressionTypes.HostArithmeticType(result, EmittedBaseName) is { } builtIn
-                ? analysis.BuiltInType(builtIn, result.Location)
-                : null);
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>
     private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
@@ -5213,7 +5603,7 @@ public static partial class ExpressionEmitter
             && Analysis.Binding.ResultFlow.Branches(value)
             && Analysis.TraitConformance.TraitOf(slot, traitAnalysis) is not null)
         {
-            emitted = $"(({CommonEmitter.ResolveBoundType(slot, BoundTypeNamespace)})({emitted}))";
+            emitted = $"(({CommonEmitter.SpellBoundType(slot, BoundTypeNamespace)})({emitted}))";
         }
         return emitted;
     }
@@ -5229,12 +5619,22 @@ public static partial class ExpressionEmitter
     private static string? EmitBranchesAtSlot(AstNode value, Analysis.BoundType target)
     {
         if (!Analysis.Binding.ResultFlow.Branches(value)
-            || SourceTypeOf(value) is { } source && Analysis.ModuleAnalysis.SameType(source, target))
+            || SourceTypeOf(value) is { } source && Analysis.ModuleAnalysis.SameType(source, target)
+               && !BytesListResult(value, target))
         {
             return null;
         }
         return EmitResultsAtSlot(value, target);
     }
+
+    /// <summary>Whether a result of a branching value is a list literal at a
+    /// <c>Bytes</c> slot: the literal lowers to a list on its own, so each
+    /// result is spelled at the slot to become the byte string.</summary>
+    private static bool BytesListResult(AstNode value, Analysis.BoundType target) =>
+        _typeAnalysis?.ResolveBaseType(target)?.Base.Identity
+            is Analysis.BoundTypeIdentity.BuiltIn { Name: "Bytes" }
+        && Analysis.Binding.ResultFlow.Leaves(value).Any(leaf =>
+            (leaf is ExprStatement { Expression: var inner } ? inner : leaf) is ListExpr);
 
     /// <summary>The value's <c>if</c>, <c>match</c> or <c>table</c> lowering
     /// with every result coerced at <paramref name="slot"/> (EmitBranchValue).</summary>
@@ -5335,7 +5735,7 @@ public static partial class ExpressionEmitter
             || pattern is IdentifierExpr { Name: "_" })
             return EmitPatternOver(pattern, match.Subject);
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
-            return $"{{ IsError: false, Value: var {CommonEmitter.EscapeCSharpIdentifier(binding.Name)} }}";
+            return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
         if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
             return $"{{ IsError: true, Error: {EmitPattern(pattern)} }}";
         // An alias over a primitive emits as a record, and a constant or
@@ -5355,6 +5755,8 @@ public static partial class ExpressionEmitter
         // built-in union whose C# name differs from its Trulic name reached
         // Roslyn unqualified without this: `DayOfWeek` is ambiguous with
         // `System.DayOfWeek` in every emitted file (#795).
+        QualifiedIdentifierExpr qid when SubjectInstance(target, qid.Parts) is { } instance =>
+            $"{instance}.Variants.{qid.Parts[^1]}",
         QualifiedIdentifierExpr qid =>
             string.Join(
                 ".", qid.Parts.Skip(1).Prepend(MapVariantOwner(qid.Parts[0]))),
@@ -5375,7 +5777,7 @@ public static partial class ExpressionEmitter
         // Positional destructuring pattern `Variant(binding)` — lowered to the
         // SAME property pattern the named form emits (#586); see
         // EmitPositionalVariantPattern.
-        CallExpr call when EmitPositionalVariantPattern(call) is { } positional => positional,
+        CallExpr call when EmitPositionalVariantPattern(call, target) is { } positional => positional,
         CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
         // Named-record destructuring pattern `Variant { Field: binding }`
         // (ADR-0013): a C# property pattern binding each field to a `var`. The
@@ -5421,14 +5823,19 @@ public static partial class ExpressionEmitter
             ? payload
             : null;
 
+    /// <summary>A pattern binder declared at the type the typed table records
+    /// for it: <c>T name</c>, which C# checks rather than infers (#1241).</summary>
+    private static string BinderPattern(IdentifierExpr binder, string name) =>
+        $"{EmittedTypeOf(binder)} {name}";
+
     /// <summary>The payload position of a <c>Some</c> pattern: a binding
-    /// becomes <c>var name</c>, a discard stays one, and anything else is an
+    /// becomes <c>T name</c>, a discard stays one, and anything else is an
     /// ordinary nested pattern (a literal, a range).</summary>
     private static string OptionPayloadPattern(
         AstNode payload, Analysis.BoundType? target) => payload switch
     {
         IdentifierExpr { Name: "_" } => "_",
-        IdentifierExpr id => $"var {CommonEmitter.EscapeCSharpIdentifier(id.Name)}",
+        IdentifierExpr id => BinderPattern(id, CommonEmitter.EscapeCSharpIdentifier(id.Name)),
         _ => EmitPattern(payload, target),
     };
 
@@ -5456,7 +5863,7 @@ public static partial class ExpressionEmitter
     /// reaches the fallback.
     /// </para>
     /// </summary>
-    private static string? EmitPositionalVariantPattern(CallExpr call)
+    private static string? EmitPositionalVariantPattern(CallExpr call, Analysis.BoundType? subject = null)
     {
         if (PatternTargetVariantName(call.Target) is not { } simpleName) return null;
         // Prefer the OWNER the pattern names. UfcsRewriter.QualifyVariantPattern
@@ -5480,15 +5887,18 @@ public static partial class ExpressionEmitter
         if (variant is not { } resolved) return null;
         if (resolved.Fields.Count != call.Arguments.Count) return null;
 
-        var emittedOwner = owner?.StartsWith("global::", StringComparison.Ordinal) == true
-            ? owner
-            : MapVariantOwner(resolved.OwnerName);
+        var emittedOwner = (call.Target is QualifiedIdentifierExpr { Parts: var targetParts }
+                ? SubjectInstance(subject, targetParts)
+                : SubjectInstance(subject, [resolved.OwnerName, resolved.VariantName]))
+            ?? (owner?.StartsWith("global::", StringComparison.Ordinal) == true
+                ? owner
+                : MapVariantOwner(resolved.OwnerName));
         var typeName = $"{emittedOwner}.Variants.{resolved.VariantName}";
         return resolved.Fields.Count == 0
             ? typeName
             : EmitPropertyPattern(
                 typeName,
-                resolved.Fields.Select((f, i) => (f.Name, (TypeRef?)f.Type, call.Arguments[i])));
+                resolved.Fields.Select((f, i) => (f.Name, (TypeRef?)FieldTypeAt(call, f.Name, f.Type), call.Arguments[i])));
     }
 
     /// <summary>
@@ -5509,10 +5919,19 @@ public static partial class ExpressionEmitter
         var variant = ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
             ? ResolveVariantFactory(ctor.Type.Name)
             : null;
+        // A pattern over a generic union's instance binds each field at the
+        // instance's payload type (#1241, D2).
+        var unionInstance = variant is not null
+            && _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } instance
+            && _typeAnalysis.GenericUnionOf(instance) is not null
+                ? _typeAnalysis.ResolveBaseType(instance)?.Base ?? instance
+                : null;
         var typeName = variant is { } resolvedVariant
-            ? ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
-                ? ctor.Type.Name
-                : $"{MapVariantOwner(resolvedVariant.OwnerName)}.Variants.{resolvedVariant.VariantName}"
+            ? unionInstance is not null
+                ? $"{CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace)}.Variants.{resolvedVariant.VariantName}"
+                : ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
+                    ? ctor.Type.Name
+                    : $"{MapVariantOwner(resolvedVariant.OwnerName)}.Variants.{resolvedVariant.VariantName}"
             : CommonEmitter.ResolveType(ctor.Type);
         var declaredFields = variant?.Fields
             ?? (_constructFieldTypes is not null
@@ -5525,6 +5944,8 @@ public static partial class ExpressionEmitter
             {
                 var name = a.Path[a.Path.Count - 1];
                 var fieldType = declaredFields.FirstOrDefault(f => f.Name == name)?.Type;
+                if (fieldType is not null)
+                    fieldType = FieldTypeAt(ctor, name, fieldType);
                 return (name, fieldType, a.Value);
             }));
     }
@@ -5544,7 +5965,7 @@ public static partial class ExpressionEmitter
             var pattern = f.Pattern switch
             {
                 IdentifierExpr { Name: "_" } => "_",
-                IdentifierExpr id => $"var {Emit(id)}",
+                IdentifierExpr id => BinderPattern(id, Emit(id)),
                 _ => EmitPattern(
                     f.Pattern,
                     f.Type is null ? null : _typeAnalysis?.BindType(f.Type)),
@@ -5641,6 +6062,13 @@ public static partial class ExpressionEmitter
             foreach (var a in ctor.Assignments)
                 if (a.Path.Count == 1)
                     byName[a.Path[0]] = a.Value;
+            // A variant of a generic union builds the instance the typing
+            // pass inferred, and each field fills that instance's payload
+            // (#1241, D2).
+            var unionInstance = _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } typedInstance
+                && _typeAnalysis.GenericUnionOf(typedInstance) is not null
+                    ? _typeAnalysis.ResolveBaseType(typedInstance)?.Base ?? typedInstance
+                    : null;
             // Reorder into declaration order with one lookup per field; every
             // declared field must be present for the factory form to apply.
             var ordered = new List<string>(vf.Fields.Count);
@@ -5648,15 +6076,27 @@ public static partial class ExpressionEmitter
             foreach (var f in vf.Fields)
             {
                 if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
-                ordered.Add(emitValue(value, f.Type));
+                ordered.Add(emitValue(value, FieldTypeAt(ctor, f.Name, f.Type)));
             }
             if (allFound)
-                return $"{MapVariantOwner(vf.OwnerName)}.{vf.VariantName}"
-                    + $"({string.Join(", ", ordered)})";
+                return (unionInstance is null
+                        ? MapVariantOwner(vf.OwnerName)
+                        : CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace))
+                    + $".{vf.VariantName}({string.Join(", ", ordered)})";
         }
 
-        var typeName = resolvedConstruct is not null && ctor.Type.Name.Contains('.')
-            ? CommonEmitter.ResolveBoundType(resolvedConstruct, BoundTypeNamespace)
+        // A generic construction that spells no type arguments builds the
+        // instance the typing pass inferred (#1241, D2).
+        var inferred = ctor.Type.TypeArgs.Count == 0
+            && resolvedConstruct is not null
+            && _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } instance
+            && instance.Identity == resolvedConstruct.Identity
+                ? instance
+                : null;
+        var typeName = inferred is not null
+            ? CommonEmitter.SpellBoundType(inferred, BoundTypeNamespace)
+            : resolvedConstruct is not null && ctor.Type.Name.Contains('.')
+            ? CommonEmitter.SpellBoundType(resolvedConstruct, BoundTypeNamespace)
             : CommonEmitter.ResolveType(ctor.Type);
 
         // Map literal: `Map<K, V> { "a": 1 }` (#729). Built by inserting into
@@ -5667,17 +6107,17 @@ public static partial class ExpressionEmitter
         // the written order does not reach the value.
         if (ctor.Assignments.Count > 0 && ctor.Assignments[0].IsMapEntry)
         {
-            var keyType = ctor.Type.TypeArgs.Count == 2
-                ? CommonEmitter.MapType(ctor.Type.TypeArgs[0].Name)
-                : null;
-            var valueType = ctor.Type.TypeArgs.Count == 2
-                ? CommonEmitter.MapType(ctor.Type.TypeArgs[1].Name)
-                : null;
+            // The written arguments, or the ones the typing pass inferred.
+            IReadOnlyList<TypeRef>? arguments = ctor.Type.TypeArgs.Count == 2
+                ? ctor.Type.TypeArgs
+                : inferred is { TypeArguments: [var inferredKey, var inferredValue] }
+                    ? [inferredKey.Type, inferredValue.Type]
+                    : null;
             var built = new StringBuilder($"new {typeName}()");
             foreach (var entry in ctor.Assignments)
             {
-                var key = keyType is null ? Emit(entry.Key!) : emitValue(entry.Key!, ctor.Type.TypeArgs[0]);
-                var value = valueType is null ? Emit(entry.Value) : emitValue(entry.Value, ctor.Type.TypeArgs[1]);
+                var key = arguments is null ? Emit(entry.Key!) : emitValue(entry.Key!, arguments[0]);
+                var value = arguments is null ? Emit(entry.Value) : emitValue(entry.Value, arguments[1]);
                 built.Append($".Set({key}, {value})");
             }
             return built.ToString();
@@ -5695,6 +6135,8 @@ public static partial class ExpressionEmitter
                     ?? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
                     ?? LookupFieldType(ctor.Type.Name, a.Path[0])
                 : null;
+            if (fieldType is not null)
+                fieldType = FieldTypeAt(ctor, a.Path[0], fieldType);
             return $"{path}: {emitValue(a.Value, fieldType)}";
         });
         return $"new {typeName}({string.Join(", ", assignments)})";
@@ -5729,7 +6171,9 @@ public static partial class ExpressionEmitter
         var elements = string.Join(", ", list.Elements.Select(Emit));
         if (list.Elements.Count > 0 && list.Elements.All(IsIntegerLiteralShaped))
             return $"{EmittedTypeNames.TrulicList}.Of<long>({elements})";
-        return $"{EmittedTypeNames.TrulicList}.Of({elements})";
+        return ListElementOf(_typeAnalysis?.Typed.TypeOf(list)) is { } element
+            ? $"{EmittedTypeNames.TrulicList}.Of<{CommonEmitter.ResolveType(element)}>({elements})"
+            : $"{EmittedTypeNames.TrulicList}.Of({elements})";
     }
 
     // An integer literal, seen through numeric negation — the same shapes
@@ -5777,8 +6221,7 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A value's built-in base name, read from the binder's emission types.
-    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>,
-    /// and a branch result that holds one (<see cref="BranchResultType"/>).
+    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>.
     /// </summary>
     private static string? EmittedBaseName(AstNode node) =>
         _expressionTypes is { } types

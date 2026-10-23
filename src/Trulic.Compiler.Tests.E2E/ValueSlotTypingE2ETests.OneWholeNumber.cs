@@ -150,7 +150,8 @@ public partial class ValueSlotTypingE2ETests
         type.Parent is VariableDeclarationSyntax { Parent: ForStatementSyntax };
 
     /// <summary><c>int GetHashCode()</c>, <c>int CompareTo(T)</c> and the
-    /// comparers a union's <c>CompareTo</c> calls (<c>CompareVariant0</c>):
+    /// comparers a union's <c>CompareTo</c> calls (<c>CompareVariant0</c>),
+    /// and the locals that build their result:
     /// the sign of an ordering, whose type the host's <c>object</c> and
     /// <c>IComparable</c> fix. No <c>Integer</c> value flows through it.</summary>
     private static bool IsHostInterfaceReturn(PredefinedTypeSyntax type)
@@ -159,6 +160,11 @@ public partial class ValueSlotTypingE2ETests
         {
             MethodDeclarationSyntax method when method.ReturnType == type => method.Identifier.Text,
             LocalFunctionStatementSyntax local when local.ReturnType == type => local.Identifier.Text,
+            // The partial sign such a method builds (`int hash`, `int
+            // comparison0`, `int leftRank`), spelled rather than inferred
+            // under #1241's no-inference gate.
+            VariableDeclarationSyntax { Parent: LocalDeclarationStatementSyntax } =>
+                type.Ancestors().OfType<MethodDeclarationSyntax>().FirstOrDefault()?.Identifier.Text,
             _ => null,
         };
         return name is not null

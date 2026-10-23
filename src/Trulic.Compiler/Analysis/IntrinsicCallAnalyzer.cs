@@ -285,7 +285,7 @@ public static class IntrinsicCallAnalyzer
         if (site.Node is not CallExpr call) return null;
         var member = ExpressionTypes.ResolveMemberPath(call.Target, site.Scope, site.Types, analysis);
         if (member is null || !IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
-        var receiver = ExpressionTypes.ResolveBoundType(
+        var receiver = ExpressionTypes.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (receiver is null
             || analysis.ResolveBaseType(receiver)?.Base is not { Identity: BoundTypeIdentity.BuiltIn kind } baseType
@@ -367,7 +367,7 @@ public static class IntrinsicCallAnalyzer
             var end = call.End;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicCallTypeMismatch,
-                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {expected.Count} "
+                $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {expected.Count} "
                     + $"{Arguments(expected.Count)}, and this call passes {call.Arguments.Count}.",
                 DiagnosticSeverity.Error,
                 call.Location)
@@ -385,16 +385,20 @@ public static class IntrinsicCallAnalyzer
             : ((BoundType?)null, (BoundType?)null);
         for (var i = 0; i < expected.Count; i++)
         {
+            // The slot owner judges an item a fold's step adds at its slot.
+            if (analysis.IsFoldStepItem(call.Arguments[i])) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
-            var argument = ExpressionTypes.ResolveBoundType(
+            var argument = ExpressionTypes.Read(
                 call.Arguments[i], site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-            if (slot is not null && argument is null && ResultFlow.Branches(call.Arguments[i]))
+            if (slot is not null && (argument is null || analysis.ValueFitsSlot(argument, slot))
+                && ResultFlow.Branches(call.Arguments[i]))
             {
-                // A branch that types as nothing as a whole is each of its
-                // results at the slot, read in its own scope (#1216): the
-                // host lands the branch at the parameter, so a result that
-                // does not fit it is refused where it stands.
+                // A branch is each of its results at the slot, read in its
+                // own scope (#1216): the host lands the branch at the
+                // parameter, so a result that does not fit it is refused
+                // where it stands. The table types a branch at its slot
+                // (#1241), so the results are judged even when it does.
                 foreach (var result in ResultSites.At(
                              call.Arguments[i], slot, site.Scope, site.Types, site.BoundTypes, analysis))
                 {
@@ -413,7 +417,7 @@ public static class IntrinsicCallAnalyzer
                     }
                     var judged = ReferenceEquals(resultSlot, result.Slot)
                         ? result.Type
-                        : ExpressionTypes.ResolveBoundType(resultNode, result.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                        : ExpressionTypes.Read(resultNode, result.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
                     if (judged is not { } resultType
                         || analysis.ValueFitsSlot(resultType, resultSlot)
                         || IntrinsicCallSignatures.ConstantSpellsSlot(resultNode, resultSlot, analysis))
@@ -423,7 +427,7 @@ public static class IntrinsicCallAnalyzer
                     var resultEnd = resultNode.End;
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
-                        $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes "
+                        $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes "
                             + (expected[i].Kind == IntrinsicArgumentKind.Element
                                 ? $"an element of type `{result.Slot.Type.Format()}`"
                                 : $"a `{result.Slot.Type.Format()}` argument")
@@ -451,7 +455,7 @@ public static class IntrinsicCallAnalyzer
                 IntrinsicArgumentKind.Element => MapEntry.Describe(slot) is { } entry
                     ? entry + position
                     : $"an element of type `{slot.Type.Format()}`{position}",
-                _ => $"{ScalarSlotFit.Describe(slot.Type.Name)} argument{position}",
+                _ => $"{TypeProse.Describe(slot.Type.Name)} argument{position}",
             };
             var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
                 ? ExpressionTypes.DescribeInput(call.Arguments[i])
@@ -464,7 +468,7 @@ public static class IntrinsicCallAnalyzer
             // reason and its type is not.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
-                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}"
+                $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {requirement}"
                     + (refusal is null
                         ? $", and `{written}` {MapEntry.TypeClause(argument)}."
                         : ". " + refusal.Message),

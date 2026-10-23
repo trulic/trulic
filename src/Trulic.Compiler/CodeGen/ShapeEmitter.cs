@@ -22,6 +22,7 @@ public static class ShapeEmitter
         var sb = new StringBuilder();
         var name = decl.Name;
         genericParameterNames ??= GenericParameterEmission.For(decl, parserRegistry is not null);
+        using var typeParameters = CommonEmitter.EmittingTypeParameters(decl.Name, genericParameterNames);
         var typeParamStr = GenericParameterEmission.TypeParameterList(decl.TypeParams, genericParameterNames);
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
@@ -50,9 +51,12 @@ public static class ShapeEmitter
         CommonEmitter.EmitInstantNormalization(sb, decl.Fields);
 
         var fieldNames = decl.Fields.Select(f => f.Name).ToList();
-        CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", fieldNames, derived: false);
+        var members = decl.Fields
+            .Select(f => (Name: f.Name, Type: CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)))
+            .ToList();
+        CommonEmitter.EmitValueEquality(sb, $"{name}{typeParamStr}", members, derived: false);
         CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false);
-        EmitComparison(sb, name + typeParamStr, decl.Fields);
+        EmitComparison(sb, name + typeParamStr, members);
 
         // Explicit interface implementations for aliased trait fields
         EmitAliasedTraitFields(sb, decl, traits, context, SubstituteTypeParameter);
@@ -128,7 +132,7 @@ public static class ShapeEmitter
             : type with { TypeArgs = type.TypeArgs.Select(a => Substitute(a, arguments)).ToList() };
 
     private static void EmitComparison(
-        StringBuilder sb, string typeName, IReadOnlyList<FieldDecl> fields)
+        StringBuilder sb, string typeName, List<(string Name, string Type)> fields)
     {
         sb.AppendLine();
         sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{typeName}>.CompareTo({typeName}? other)");
@@ -139,8 +143,8 @@ public static class ShapeEmitter
             var field = fields[i];
             var local = $"comparison{i}";
             sb.AppendLine(
-                $"        var {local} = "
-                + $"{CommonEmitter.OrderingCall(null, $"this.{field.Name}", $"other.{field.Name}")};");
+                $"        int {local} = "
+                + $"{CommonEmitter.OrderingCall(field.Type, $"this.{field.Name}", $"other.{field.Name}")};");
             sb.AppendLine($"        if ({local} != 0) return {local};");
         }
         sb.AppendLine("        return 0;");
@@ -184,7 +188,7 @@ public static class ShapeEmitter
     {
         sb.AppendLine($"    public {EmittedFrameworkTypeNames.IReadOnlyList}<string> Validate()");
         sb.AppendLine("    {");
-        sb.AppendLine($"        var errors = new {EmittedFrameworkTypeNames.List}<string>();");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<string> errors = new {EmittedFrameworkTypeNames.List}<string>();");
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);

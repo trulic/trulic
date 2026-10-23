@@ -151,7 +151,7 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// The alias spelling of the same route. `ResolveBaseTypeName` collapses
+    /// The alias spelling of the same route. `BaseTypeName` collapses
     /// the alias, so the refusal reads the host range and not the written name.
     /// </summary>
     [Fact]
@@ -631,7 +631,7 @@ public class ProofRowTypeTests : IDisposable
     [InlineData("if (c) { q } else { w }")]
     public void AnIfWhoseBranchesCarryTwoDifferentNames_IsRefused(string shifted)
     {
-        var run = Run($$"""
+        var source = $$"""
             module Test.BranchMerge
 
             pure Echo(k: Integer): Integer
@@ -644,11 +644,16 @@ public class ProofRowTypeTests : IDisposable
             {
               return k;
             }
-            """);
+            """;
 
-        var result = Single(run, "a_bounded_window_shifts_the_instant_forward");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("carries both", result.Message!, StringComparison.Ordinal);
+        // Branches with no common type leave the `if` untyped, so the typing
+        // pass refuses the claim at analysis (#1241). The encoder's merge is
+        // still the answer on the route with no analyzer in it.
+        var result = RefusedBelowAnalysis(
+            source, "a bounded window shifts the instant forward",
+            DiagnosticCodes.TypeNotInferred);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
+        Assert.Contains("carries both", result.Detail!, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1048,14 +1053,16 @@ public class ProofRowTypeTests : IDisposable
     /// ANALYZER declines to judge: TRULIC2107 refuses a division over any
     /// temporal operand (#793) and TRULIC2117 over any other governed scalar
     /// (#882), so a `Uuid` no longer reaches this tier. A SHAPE is not
-    /// governed — no ABI row maps it — so the analyzer says nothing and the
-    /// encoder's own guard is what answers.
+    /// governed — no ABI row maps it. The typing pass now refuses the
+    /// division at analysis, since it has no type (#1241), so the case takes
+    /// the route with no analyzer in it, where the encoder's own guard is
+    /// what answers.
     /// </para>
     /// </summary>
     [Fact]
     public void ADivisionOverANonDecimalBase_RefusesWithoutNamingDecimal()
     {
-        var run = Run("""
+        var source = """
             module Test.ShapeDivision
 
             shape Box {
@@ -1072,12 +1079,13 @@ public class ProofRowTypeTests : IDisposable
             {
               return k;
             }
-            """);
+            """;
 
-        var result = Single(run, "a_halved_box_is_bounded");
-        Assert.Equal(VerificationState.Refused, result.State);
-        Assert.Contains("not whole-number division", result.Message!, StringComparison.Ordinal);
-        Assert.DoesNotContain("Decimal", result.Message!, StringComparison.Ordinal);
+        var result = RefusedBelowAnalysis(
+            source, "a halved box is bounded", DiagnosticCodes.TypeNotInferred);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, result.Outcome);
+        Assert.Contains("not whole-number division", result.Detail!, StringComparison.Ordinal);
+        Assert.DoesNotContain("Decimal", result.Detail!, StringComparison.Ordinal);
     }
 
     private readonly List<string> _dirs = new();

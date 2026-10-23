@@ -208,6 +208,10 @@ public sealed class EntryFieldRuleGridTests
         // name is the flat-scope fallback. ForeignVariantPatternAnalyzer's
         // template crosses a match subject.
         ["TransitionAnalyzer"] = "reads the bound type before the name",
+        // The typing pass reads the declared name of a member only where the
+        // bound type and the table's own member read both give none, and a
+        // map entry's fields have a bound type (#1241).
+        ["Typer"] = "reads the bound type before the name",
     };
 
     /// <summary>
@@ -299,7 +303,7 @@ public sealed class EntryFieldRuleGridTests
         // of either the base or the declared name is in the population.
         var call = new Regex(
             @"\b(ExpressionTypes\.)?(BaseTypeOf|BaseOrAggregateName|OperandBaseTypes|ArithmeticOperands?|TargetTypedLiteralOperand"
-            + @"|ResolveDeclaredType|TypeNameOf)\(",
+            + @"|DeclaredName|TypeNameOf)\(",
             RegexOptions.CultureInvariant);
         var readers = new[] { "Trulic.Compiler", "Trulic.Verification", "Trulic.Lsp", "Trulic.Cli" }
             .SelectMany(project => Directory.EnumerateFiles(
@@ -531,10 +535,10 @@ public sealed class EntryFieldRuleGridTests
             "TRULIC2117: `+` over an entry of a `Map<String, Boolean>` and an `Integer` is not an operation "
             + "this language defines. `+` takes scalar operands, and an entry of a `Map<String, Boolean>` is "
             + "not one.",
+        // The refused operation has no type (#1241), so the comparison it
+        // feeds is not refused a second time.
         ["scaling"] =
-            "TRULIC2116: `Integer == Duration` is not an equality this language defines. An `Integer` and a "
-            + "`Duration` denote different things, and this language defines no conversion between them. | "
-            + "TRULIC2117: `*` over an entry of a `Map<String, Duration>` and an `Integer` is not an "
+            "TRULIC2117: `*` over an entry of a `Map<String, Duration>` and an `Integer` is not an "
             + "operation this language defines. `*` takes scalar operands, and an entry of a `Map<String, "
             + "Duration>` is not one.",
         ["string-order"] =
@@ -543,10 +547,7 @@ public sealed class EntryFieldRuleGridTests
         ["temporal-clean"] =
             "TRULIC2107: `+` over an entry of a `Map<String, Instant>` and a `Duration` is not an operation "
             + "this language defines. The defined operations are `Instant + Duration`, `Instant - Duration`, "
-            + "`Duration + Duration`, `Duration - Duration`, `Instant - Instant` and `Duration * Integer`. | "
-            + "TRULIC2107: `>` over a `Duration` and an entry of a `Map<String, Instant>` is not an operation "
-            + "this language defines. A `Duration` and an entry of a `Map<String, Instant>` are not on one "
-            + "scale. Compare two `Duration` values.",
+            + "`Duration + Duration`, `Duration - Duration`, `Instant - Instant` and `Duration * Integer`.",
         ["temporal-negate"] =
             "TRULIC2117: `-` over an entry of a `Map<String, Duration>` is not an operation this language "
             + "defines. `-` takes a scalar operand, and an entry of a `Map<String, Duration>` is not one.",

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -110,6 +111,99 @@ internal sealed class ModuleAnalysis
     private readonly ModuleDecl _module;
 
     internal ModuleDecl Module => _module;
+
+    private Binding.TypedModule? _typed;
+
+    /// <summary>Serialises the typing pass, so two threads that read
+    /// <see cref="Typed"/> first type the module once (review N6).</summary>
+    private readonly object _typingGate = new();
+
+    /// <summary>The thread building a table, or 0.</summary>
+    private int _typingThread;
+
+    /// <summary>The typed table for this module (<see cref="Binding.Typer"/>),
+    /// built on first use and then shared by every reader. A second thread
+    /// that reads it while the pass builds it waits for that table.</summary>
+    internal Binding.TypedModule Typed
+    {
+        get
+        {
+            if (System.Threading.Volatile.Read(ref _typed) is { } built) return built;
+            if (IsTyping)
+                throw new InvalidOperationException("The typed table is read while the typing pass builds it.");
+            lock (_typingGate)
+            {
+                if (_typed is not null) return _typed;
+                _typingThread = Environment.CurrentManagedThreadId;
+                try
+                {
+                    var typed = Binding.Typer.Type(_module, this);
+                    System.Threading.Volatile.Write(ref _typed, typed);
+                    return typed;
+                }
+                finally
+                {
+                    _typingThread = 0;
+                }
+            }
+        }
+    }
+
+    /// <summary>The typed table as it would be if <paramref name="let"/>
+    /// wrote no type. The editor greys an annotation this table types the
+    /// same, with no new hole (#1241, D10).</summary>
+    internal Binding.TypedModule TypedWithout(LetStatement let)
+    {
+        _ = Typed;
+        lock (_typingGate)
+        {
+            _typingThread = Environment.CurrentManagedThreadId;
+            try
+            {
+                return Binding.Typer.Type(_module, this, let);
+            }
+            finally
+            {
+                _typingThread = 0;
+            }
+        }
+    }
+
+    /// <summary>Whether this thread is building this module's table: a
+    /// rule the pass calls answers from its own walk, not from
+    /// <see cref="Typed"/>.</summary>
+    internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;
+
+    private IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+
+    /// <summary>The handling forms of this module, by the location of their
+    /// <c>match</c>, for a module the rewrite has not marked
+    /// (<see cref="RejectionSites.HandlingOf"/>): the emitter types its
+    /// source module, and the rewrite it lowers knows each form. Set before
+    /// <see cref="Typed"/> is first read.</summary>
+    internal IReadOnlyDictionary<SourceLocation, RejectionHandling>? HandlingForms
+    {
+        get => _handlingForms;
+        set
+        {
+            if (_typed is not null)
+                throw new InvalidOperationException("The handling forms must be known before the module is typed.");
+            _handlingForms = value;
+        }
+    }
+
+    /// <summary>The modules this module's names can reach, itself included.</summary>
+    internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
+
+    internal ModuleDecl? ModuleNamed(string name) =>
+        _moduleLookup.TryGetValue(name, out var module) ? module : null;
+
+    /// <summary>A type written in <paramref name="moduleName"/>, bound in
+    /// that module's scope rather than this one's.</summary>
+    internal BoundType? BindTypeIn(TypeRef type, string? moduleName) =>
+        moduleName is not null && _moduleLookup.TryGetValue(moduleName, out var scope)
+            ? BindType(type, scope)
+            : BindType(type);
     private readonly IReadOnlyDictionary<string, ModuleDecl> _moduleLookup;
     private ImportBindings? _importBindings;
     private readonly IReadOnlyDictionary<TypeRef, ModuleDecl> _typeScopes;
@@ -134,7 +228,7 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyDictionary<string, string> _fieldAliasBase;
 
     // Alias declarations across every module in scope (name → decl). Backs the
-    // cross-module fallback in ResolveBaseTypeName / CollectInheritedChecks so a
+    // cross-module fallback in CollectInheritedChecks so a
     // module VC over a field whose type is an *imported* alias resolves to the
     // base sort and inherited checks. AliasesByName (module-scoped) is consulted
     // first, so a local alias always wins a name clash and the forall
@@ -826,7 +920,7 @@ internal sealed class ModuleAnalysis
                 // First-wins on a name clash within the closure: `visibleModules`
                 // leads with the current module, so a LOCAL alias wins over a
                 // same-named imported one — matching `LookupAlias` /
-                // `ResolveBaseTypeName` (which resolve against the current module's
+                // `BaseTypeName` (which resolve against the current module's
                 // `aliases` first) and the compiler's name resolution.
                 if (fieldAliasBase.TryGetValue(alias.Name, out var seenBase))
                 {
@@ -1647,8 +1741,8 @@ internal sealed class ModuleAnalysis
             return false;
         var valueBase = ResolveBaseTypeRefFrom(value, valueScope)?.Base.Name ?? value.Name;
         var slotBase = ResolveBaseTypeRefFrom(slot, slotScope)?.Base.Name ?? slot.Name;
-        return ScalarSlotFit.Governs(valueBase, slotBase)
-            ? ScalarSlotFit.Accepts(valueBase, slotBase)
+        return ConversionLattice.Governs(valueBase, slotBase)
+            ? ConversionLattice.Accepts(valueBase, slotBase)
             : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
     }
 
@@ -1721,6 +1815,78 @@ internal sealed class ModuleAnalysis
     /// the fold accumulates at its seed's own type.</summary>
     internal BoundType? FoldSlotOf(AstNode fold) => _foldSlots.TryGetValue(fold, out var slot) ? slot : null;
 
+    private readonly HashSet<AstNode> _foldStepItems = new(RejectionSites.ReferenceComparer<AstNode>.Instance);
+
+    /// <summary>
+    /// Records an item a fold's step adds to its accumulator where the slot
+    /// owner judges it at the slot's element (<c>NumericNarrowingAnalyzer</c>),
+    /// so the call owner does not judge it again (#1241).
+    /// </summary>
+    internal void PublishFoldStepItem(AstNode item) => _foldStepItems.Add(item);
+
+    /// <summary>Whether <see cref="PublishFoldStepItem"/> recorded
+    /// <paramref name="item"/>.</summary>
+    internal bool IsFoldStepItem(AstNode item) => _foldStepItems.Contains(item);
+
+    /// <summary>
+    /// The type parameters of the generic union that <paramref name="union"/>
+    /// names, with the union's own name and module; null for any other type
+    /// (#1241, D2).
+    /// </summary>
+    internal (string Module, string Name, IReadOnlyList<string> Parameters)? GenericUnionOf(BoundType union) =>
+        ResolveBaseType(union)?.Base is { } resolved
+        && DeclarationOf(resolved) is { Declaration: UnionDecl { TypeParams.Count: > 0 } declaration, Module: var module }
+            ? (module.Name, declaration.Name, declaration.TypeParams)
+            : null;
+
+    /// <summary>
+    /// <paramref name="type"/>, read inside the generic declaration that
+    /// <paramref name="instance"/> instantiates, with each of its type
+    /// parameters replaced by the instance's type argument: a payload field
+    /// <c>V: T</c> of <c>Box&lt;Integer&gt;</c> is an <c>Integer</c>. The type
+    /// itself where the instance names no generic union or spells no type
+    /// arguments (#1241, D2).
+    /// </summary>
+    internal BoundType Instantiated(BoundType type, BoundType instance)
+    {
+        if (GenericUnionOf(instance) is not { } generic
+            || ResolveBaseType(instance)?.Base is not { } resolved
+            || resolved.TypeArguments.Count != generic.Parameters.Count)
+            return type;
+        var (module, name, parameters) = generic;
+        var substitutions = parameters
+            .Select((parameter, index) => (parameter, argument: resolved.TypeArguments[index]))
+            .ToDictionary(pair => pair.parameter, pair => pair.argument, StringComparer.Ordinal);
+        return SubstituteTypeParameters(type, module, name, substitutions);
+    }
+
+    /// <summary>
+    /// Binds each type parameter of the declaration <paramref name="module"/>.
+    /// <paramref name="declaration"/> that <paramref name="pattern"/> mentions
+    /// to the matching part of <paramref name="actual"/>: a payload field
+    /// <c>Items: List&lt;T&gt;</c> given a <c>List&lt;Integer&gt;</c> binds
+    /// <c>T</c> to <c>Integer</c>. The first binding of a parameter stands; the
+    /// slot rules judge the payload against it (#1241, D2).
+    /// </summary>
+    internal static void BindTypeParameters(
+        BoundType pattern, BoundType actual, string module, string declaration, Dictionary<string, BoundType> bindings)
+    {
+        if (pattern.Identity is BoundTypeIdentity.TypeParameter parameter
+            && string.Equals(parameter.ModuleName, module, StringComparison.Ordinal)
+            && string.Equals(parameter.DeclarationName, declaration, StringComparison.Ordinal))
+        {
+            if (!bindings.ContainsKey(parameter.Name))
+                bindings[parameter.Name] = actual;
+            return;
+        }
+        if (pattern.TypeArguments.Count == 0
+            || pattern.TypeArguments.Count != actual.TypeArguments.Count
+            || pattern.Identity != actual.Identity)
+            return;
+        for (var i = 0; i < pattern.TypeArguments.Count; i++)
+            BindTypeParameters(pattern.TypeArguments[i], actual.TypeArguments[i], module, declaration, bindings);
+    }
+
     public BoundTypeDeclaration? DeclarationOf(BoundType type)
     {
         if (type.Identity is not BoundTypeIdentity.Declared declared
@@ -1742,6 +1908,39 @@ internal sealed class ModuleAnalysis
             ErrorDecl => new BoundTypeDeclaration(module, declaration, 0),
             _ => null,
         };
+    }
+
+    /// <summary>The shapes and entities visible here that declare each of
+    /// <paramref name="fields"/>, as this module spells them: what a
+    /// <c>{ … }</c> no slot types could have meant (#1241, D14).</summary>
+    internal List<string> ShapesDeclaring(IReadOnlyCollection<string> fields)
+    {
+        var found = new List<string>();
+        void Add(ModuleDecl owner, string? qualifier, IReadOnlyList<string> listed)
+        {
+            foreach (var declaration in owner.Declarations)
+            {
+                var (name, declared) = declaration switch
+                {
+                    ShapeDecl shape => (shape.Name, shape.Fields),
+                    EntityDecl entity => (entity.Name, entity.Fields),
+                    _ => (null, null),
+                };
+                if (name is null || declared is null
+                    || listed.Count > 0 && !listed.Contains(name)
+                    || !fields.All(field => declared.Any(candidate => candidate.Name == field)))
+                {
+                    continue;
+                }
+                var spelled = qualifier is null ? name : $"{qualifier}.{name}";
+                if (!found.Contains(spelled)) found.Add(spelled);
+            }
+        }
+        Add(_module, null, []);
+        foreach (var import in _module.Imports)
+            if (_moduleLookup.TryGetValue(import.ModulePath, out var imported) && !ReferenceEquals(imported, _module))
+                Add(imported, import.Alias, import.TypeList);
+        return found;
     }
 
     public BoundTypeDeclaration? ResolvedDeclarationOf(BoundType type) =>
@@ -2018,65 +2217,13 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    public bool ValueFitsSlot(BoundType value, BoundType slot)
-    {
-        if (SameIdentity(value, slot)) return true;
-        // A shape or an entity that declares a trait is a value of it (#1200).
-        if (TraitConformance.TraitOf(slot, this) is { } trait
-            && ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
-            && TraitConformance.UndeclaredBy(value, trait, this) is null)
-        {
-            return true;
-        }
-        if (value.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0) return false;
-        var valueResolution = ResolveBaseType(value);
-        var slotResolution = ResolveBaseType(slot);
-        if (valueResolution is null || slotResolution is null) return false;
-        if (valueResolution.AliasPath.Any(candidate => SameIdentity(candidate, slot))
-            || slotResolution.AliasPath.Any(candidate => SameIdentity(candidate, value)))
-        {
-            return true;
-        }
-        if (value.Identity is BoundTypeIdentity.Declared
-            || slot.Identity is BoundTypeIdentity.Declared)
-        {
-            return false;
-        }
-        var valueBase = valueResolution.Base.Type.Name;
-        var slotBase = slotResolution.Base.Type.Name;
-        return ScalarSlotFit.Governs(valueBase, slotBase)
-            ? ScalarSlotFit.Accepts(valueBase, slotBase)
-            : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
-    }
+    /// <summary>Whether a value of <paramref name="value"/> fills a slot of
+    /// <paramref name="slot"/>: the conversion lattice has a step between
+    /// them (<see cref="ConversionLattice.Between"/>).</summary>
+    public bool ValueFitsSlot(BoundType value, BoundType slot) =>
+        ConversionLattice.Between(value, slot, this) is not null;
 
     public static bool SameType(BoundType left, BoundType right) => SameIdentity(left, right);
-
-    public BoundTypeConversion? ConversionFrom(BoundType source, BoundType target)
-    {
-        if (!ValueFitsSlot(source, target)) return null;
-        var sourceResolution = ResolveBaseType(source);
-        var targetResolution = ResolveBaseType(target);
-        if (sourceResolution is null || targetResolution is null) return null;
-        for (var sourceIndex = 0; sourceIndex < sourceResolution.AliasPath.Count; sourceIndex++)
-        {
-            for (var targetIndex = 0; targetIndex < targetResolution.AliasPath.Count; targetIndex++)
-            {
-                if (!SameIdentity(
-                        sourceResolution.AliasPath[sourceIndex],
-                        targetResolution.AliasPath[targetIndex]))
-                    continue;
-                var landings = new List<BoundType>(targetIndex);
-                for (var i = targetIndex - 1; i >= 0; i--)
-                    landings.Add(targetResolution.AliasPath[i]);
-                return new BoundTypeConversion(
-                    source, target, sourceResolution, targetResolution,
-                    sourceIndex, landings);
-            }
-        }
-        return new BoundTypeConversion(
-            source, target, sourceResolution, targetResolution,
-            sourceResolution.AliasHops, Array.Empty<BoundType>());
-    }
 
     public bool HasDeclaredEquality(BoundType type)
     {
@@ -2264,9 +2411,9 @@ internal sealed class ModuleAnalysis
     /// Every reading of an example path asks here, so none reduces the root
     /// to its bare declaration and answers a type parameter.
     /// </summary>
-    public BoundType? ExamplePathType(IReadOnlyList<string> parts)
+    public BoundType? ExamplePathType(IReadOnlyList<string> parts, bool unselected = false)
     {
-        if (ExampleRoot(parts) is not { } root || BindType(root.Type) is not { } current)
+        if (ExampleRootReadings(parts, unselected) is not [var root] || ExampleRootType(root) is not { } current)
             return null;
         for (var i = root.Length; i < parts.Count && current is not null; i++)
             current = MemberTypeOf(current, parts[i]);
@@ -2280,7 +2427,13 @@ internal sealed class ModuleAnalysis
     /// <c>import Probe.Lib as Wrap</c>. More than one reading is
     /// <c>TRULIC2130</c>.
     /// </summary>
-    public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts)
+    /// <para>
+    /// With <paramref name="unselected"/>, a qualified reading also reaches a
+    /// type the import does not select by name (<c>L.Item.Ex</c> under
+    /// <c>import Lib.Items as L { LibTotal }</c>), as the typing pass reads it
+    /// (#1210); the lowering keeps the qualifier for such a path.
+    /// </para>
+    public IReadOnlyList<ExampleRootReading> ExampleRootReadings(IReadOnlyList<string> parts, bool unselected = false)
     {
         var readings = new List<ExampleRootReading>();
         if (parts.Count >= 2 && ExampleTypeRef(parts[0], parts[1]) is { } bare)
@@ -2290,13 +2443,22 @@ internal sealed class ModuleAnalysis
             var prefix = string.Join(".", parts.Take(length));
             _importBindings ??= ImportBindings.For(_module, _moduleLookup);
             if (_importBindings.Bind(prefix, parts[length]) is { } declaring
-                && ExampleTypeRef(parts[length], parts[length + 1]) is { } qualified)
+                && (ExampleTypeRef(parts[length], parts[length + 1])
+                    ?? (unselected ? DeclaredExampleTypeRef(declaring, parts[length], parts[length + 1]) : null)) is { } qualified)
             {
                 readings.Add(new(qualified, length + 2, prefix, declaring));
             }
         }
         return readings;
     }
+
+    /// <summary>The bound type of an example root: a qualified reading binds
+    /// its type in the declaring module, since the import need not select
+    /// the type by name (#1210).</summary>
+    public BoundType? ExampleRootType(ExampleRootReading reading) =>
+        reading.DeclaringModule is { } declaring && _moduleLookup.TryGetValue(declaring, out var scope)
+            ? BindType(reading.Type, scope)
+            : BindType(reading.Type);
 
     /// <summary>Whether the root of <paramref name="parts"/> names an example
     /// in two ways. <c>TRULIC2130</c> refuses such a path, and no other rule
@@ -2316,6 +2478,42 @@ internal sealed class ModuleAnalysis
         && !_module.Imports.Any(import => import.ModulePath == declaringModule
             && (import.ModulePath == spelling
                 || import.ModulePath.EndsWith("." + spelling, StringComparison.Ordinal)));
+
+    /// <summary>The bound type of <c>Type.Example</c> where this module's
+    /// table does not hold <paramref name="typeName"/> but exactly one module
+    /// declares it with that example: a type a visible alias reaches through
+    /// a type argument (<c>type Mid: List&lt;Foo&gt;</c>), which the emitted
+    /// namespace-wide <c>using</c> resolves.</summary>
+    public BoundType? ReachedExampleType(string typeName, string exampleName)
+    {
+        var declaring = _moduleLookup.Keys
+            .Where(name => DeclaredExampleTypeRef(name, typeName, exampleName) is not null)
+            .ToList();
+        return declaring is [var only] && _moduleLookup.TryGetValue(only, out var scope)
+            ? BindType(DeclaredExampleTypeRef(only, typeName, exampleName)!, scope)
+            : null;
+    }
+
+    /// <summary>The type of example <paramref name="exampleName"/> of the
+    /// aggregate <paramref name="typeName"/> declared in
+    /// <paramref name="moduleName"/>: a qualified path reaches a type the
+    /// import does not select by name (#1210).</summary>
+    private TypeRef? DeclaredExampleTypeRef(string moduleName, string typeName, string exampleName)
+    {
+        if (!_moduleLookup.TryGetValue(moduleName, out var declaring)) return null;
+        foreach (var declaration in declaring.Declarations)
+        {
+            var examples = declaration switch
+            {
+                ShapeDecl shape when shape.Name == typeName => shape.Examples,
+                EntityDecl entity when entity.Name == typeName => entity.Examples,
+                _ => null,
+            };
+            if (examples?.FirstOrDefault(e => e.Name == exampleName) is { } example)
+                return example.Type ?? TypeRef.Simple(typeName, declaration.Location);
+        }
+        return null;
+    }
 
     public TypeRef? ExampleTypeRef(string typeName, string exampleName) =>
         _exampleTypes.TryGetValue($"{typeName}.{exampleName}", out var type)
@@ -2436,7 +2634,7 @@ internal sealed class ModuleAnalysis
 
     /// <summary>Whether the alias chain from <paramref name="aliasName"/>,
     /// read by name in this module, is the chain the author declared. The
-    /// name-keyed lookups (<see cref="ResolveBaseTypeName"/>,
+    /// name-keyed lookups (<see cref="BaseTypeName(TypeRef, int)"/>,
     /// <see cref="CollectInheritedChecks"/>, <see cref="EffectiveVariantsOf"/>)
     /// read each hop by its bare name, while each hop's base binds in the
     /// module that declared that hop. Where a hop's name binds another
@@ -2487,24 +2685,35 @@ internal sealed class ModuleAnalysis
         _ownerPositionalFieldTypes.ContainsKey((unionName, variantName));
 
     /// <summary>
-    /// Walk the alias chain to the underlying primitive (Integer, Decimal,
-    /// Boolean, String, …) so type-mapping and sort-gate decisions don't
-    /// silently degrade refined-type aliases to uninterpreted sorts.
-    /// TRULIC2127 refuses a cyclic alias, but analysis still runs on the
-    /// refused module, so <paramref name="maxDepth"/> ends the walk on
-    /// <c>type A: B; type B: A</c>. It returns the name it stopped on.
+    /// The name an alias chain ends on: the underlying primitive (Integer,
+    /// Decimal, Boolean, String, …) for a refined alias, so type-mapping and
+    /// sort-gate decisions don't degrade it to an uninterpreted sort. Each link
+    /// is read in the module that declares it, not in this one (#856): an
+    /// imported alias's base is the type its own module names. TRULIC2127
+    /// refuses a cyclic alias, but analysis still runs on the refused module,
+    /// so <paramref name="maxDepth"/> ends the walk on <c>type A: B; type B: A</c>.
+    /// It returns the name it stopped on.
     /// </summary>
-    public string ResolveBaseTypeName(string typeName, int maxDepth = 32)
+    public string BaseTypeName(TypeRef type, int maxDepth = 32)
     {
-        var current = typeName;
-        for (int i = 0; i < maxDepth; i++)
+        var current = type;
+        var scope = ScopeOf(type);
+        for (var i = 0; i < maxDepth; i++)
         {
-            var alias = LookupAlias(current);
-            if (alias is null) return current;
-            current = alias.BaseType.Name;
+            var declaring = VariantDomains.TypeDeclaringModule(scope, current.Name, _moduleLookup);
+            var alias = declaring?.Declarations.OfType<TypeAliasDecl>()
+                .FirstOrDefault(candidate => string.Equals(candidate.Name, current.Name, StringComparison.Ordinal));
+            if (alias is null) return current.Name;
+            current = alias.BaseType;
+            scope = declaring!;
         }
-        return current;
+        return current.Name;
     }
+
+    /// <summary>The base of a type name as this module spells it
+    /// (<see cref="BaseTypeName(TypeRef, int)"/>).</summary>
+    public string BaseTypeName(string typeName, int maxDepth = 32) =>
+        BaseTypeName(TypeRef.Simple(typeName), maxDepth);
 
     public TypeRef? ResolveBaseTypeRef(TypeRef type, int maxDepth = 32)
         => ResolveBaseTypeRefWithDepth(type, maxDepth)?.Base;
@@ -2699,6 +2908,20 @@ internal sealed class ModuleAnalysis
             foreach (var field in fields)
                 Add(field.Type, scope, declarationName, parameters);
         }
+        // A transition entry's parameters are locals of the declaring type,
+        // so they name its type parameters (#1241).
+        void AddEntryParameters(
+            TransitionsBlock? transitions,
+            ModuleDecl scope,
+            string declarationName,
+            IReadOnlyCollection<string> parameters)
+        {
+            if (transitions is null || parameters.Count == 0)
+                return;
+            foreach (var entry in transitions.Entries)
+                foreach (var parameter in entry.Params)
+                    Add(parameter.Type, scope, declarationName, parameters);
+        }
         // An example's type is a static member outside the generic record,
         // so its arguments name no type parameter.
         void AddExampleTypes(IEnumerable<ExampleBlock> examples, ModuleDecl scope, string declarationName)
@@ -2721,6 +2944,7 @@ internal sealed class ModuleAnalysis
                         break;
                     case ShapeDecl shape:
                         AddFields(shape.Fields, scope, shape.Name, shape.TypeParams);
+                        AddEntryParameters(shape.Transitions, scope, shape.Name, shape.TypeParams);
                         AddExampleTypes(shape.Examples, scope, shape.Name);
                         // A conformance entry names a trait in the module
                         // that writes it (TraitConformance, #698).
@@ -2729,6 +2953,7 @@ internal sealed class ModuleAnalysis
                         break;
                     case EntityDecl entity:
                         AddFields(entity.Fields, scope, entity.Name, entity.TypeParams);
+                        AddEntryParameters(entity.Transitions, scope, entity.Name, entity.TypeParams);
                         AddExampleTypes(entity.Examples, scope, entity.Name);
                         foreach (var trait in entity.TraitImpls)
                             Add(trait, scope, entity.Name, entity.TypeParams);
@@ -2770,7 +2995,7 @@ internal sealed class ModuleAnalysis
 
     /// <summary>Whether <paramref name="typeName"/> names a declared
     /// constrained alias — locally or through the import closure — resolved
-    /// exactly as <see cref="ResolveBaseTypeName"/> resolves a chain hop. A
+    /// exactly as <see cref="BaseTypeName(TypeRef, int)"/> resolves a chain hop. A
     /// name two visible modules declare with DIFFERING bases is
     /// ambiguity-poisoned and refuses (<c>false</c>): the bare name cannot pin
     /// a single declaration, matching the member-typing seams (:476).</summary>
@@ -2788,7 +3013,7 @@ internal sealed class ModuleAnalysis
     /// a hop, or the matched candidate — refuses the whole walk (<c>false</c>):
     /// first-wins resolution could otherwise thread a chain through the WRONG
     /// module's same-named alias. Bounded like
-    /// <see cref="ResolveBaseTypeName"/>.
+    /// <see cref="BaseTypeName(TypeRef, int)"/>.
     /// </summary>
     public bool AliasChainContains(string typeName, string candidate, int maxDepth = 32)
     {

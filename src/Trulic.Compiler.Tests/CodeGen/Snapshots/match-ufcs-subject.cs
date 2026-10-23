@@ -38,9 +38,9 @@ public readonly record struct Flag : global::System.IComparable<Flag>
     public static implicit operator bool(Flag self) => self.Value;
     public static implicit operator Flag(bool value) => Create(value);
 
-    public bool Equals(Flag other) => global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+    public bool Equals(Flag other) => global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.Value, other.Value);
 
-    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf(this.Value);
+    public override int GetHashCode() => global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.Value);
 
     public int CompareTo(Flag other) => 
         global::Trulic.Runtime.TrulicOrdering.Compare<bool>(Value, other.Value);
@@ -57,10 +57,10 @@ public readonly record struct Flag : global::System.IComparable<Flag>
 
     internal static global::Trulic.Runtime.ParseResult<Flag> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<Flag>(errors); }
-        if (!__TrulicParseSupport.TryBool(input, out var value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Flag>(errors); }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new Flag(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Flag>(errors);
+        if (!__TrulicParseSupport.TryBool(input, out bool value)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Flag>(errors); }
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Flag>(new Flag(value, __checked: true)) : global::Trulic.Runtime.ParseResult.Failure<Flag>(errors);
     }
 }
 
@@ -79,13 +79,13 @@ public static class MatchUfcsSubjectFunctions
 {
     public static bool Positive(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
         return (n > 0);
     }
 
     public static Flag Flagged(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
         return (global::Test.MatchUfcsSubject.Flag)((n > 0));
     }
 
@@ -95,11 +95,11 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long Direct(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
         return Positive(n) switch
         {
-            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            false => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
+            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
+            false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
     }
 
@@ -112,11 +112,11 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long Ufcs(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
         return Positive(n) switch
         {
-            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            false => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
+            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
+            false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
     }
 
@@ -127,21 +127,21 @@ public static class MatchUfcsSubjectFunctions
     /// </summary>
     public static long DirectAlias(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
         return Flagged(n).Value switch
         {
-            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            false => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
+            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
+            false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
     }
 
     public static long UfcsAlias(long n)
     {
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "n", n);
         return Flagged(n).Value switch
         {
-            true => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
-            false => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 2),
+            true => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!),
+            false => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 2 : default!),
         };
     }
 
@@ -178,8 +178,8 @@ internal static class __TrulicParseSupport
         if (raw is global::System.Collections.Generic.IReadOnlyDictionary<string, object?> ro) { map = ro; return true; }
         if (raw is global::System.Collections.Generic.IDictionary<string, object?> d)
         {
-            var copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (var kv in d) copy[kv.Key] = kv.Value;
+            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
+            foreach (global::System.Collections.Generic.KeyValuePair<string, object?> kv in d) copy[kv.Key] = kv.Value;
             map = copy; return true;
         }
         // Value-type dictionaries (e.g. Dictionary<string, int>, Hashtable,
@@ -187,7 +187,7 @@ internal static class __TrulicParseSupport
         // IReadOnlyDictionary<,> is covariant only over reference types.
         if (raw is global::System.Collections.IDictionary ng)
         {
-            var copy = new global::System.Collections.Generic.Dictionary<string, object?>();
+            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
             foreach (global::System.Collections.DictionaryEntry kv in ng)
                 if (kv.Key is string sk) copy[sk] = kv.Value;
             map = copy; return true;
@@ -195,8 +195,8 @@ internal static class __TrulicParseSupport
         // global::System.Text.Json object: project its properties into a boxed map.
         if (raw is global::System.Text.Json.JsonElement jo && jo.ValueKind == global::System.Text.Json.JsonValueKind.Object)
         {
-            var copy = new global::System.Collections.Generic.Dictionary<string, object?>();
-            foreach (var prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
+            global::System.Collections.Generic.Dictionary<string, object?> copy = new global::System.Collections.Generic.Dictionary<string, object?>();
+            foreach (global::System.Text.Json.JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
             map = copy; return true;
         }
         map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty; return false;
@@ -217,8 +217,8 @@ internal static class __TrulicParseSupport
             case global::System.Text.Json.JsonValueKind.Null:
             case global::System.Text.Json.JsonValueKind.Undefined: return null;
             case global::System.Text.Json.JsonValueKind.Number:
-                if (je.TryGetInt64(out var __l)) return __l;
-                if (je.TryGetDecimal(out var __m)) return __m;
+                if (je.TryGetInt64(out long __l)) return __l;
+                if (je.TryGetDecimal(out decimal __m)) return __m;
                 return je.GetDouble();
             default: return je;
         }
@@ -231,8 +231,8 @@ internal static class __TrulicParseSupport
         if (raw is global::System.Text.Json.JsonElement je)
         {
             if (je.ValueKind != global::System.Text.Json.JsonValueKind.Array) { list = global::System.Array.Empty<object?>(); return false; }
-            var jl = new global::System.Collections.Generic.List<object?>();
-            foreach (var __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
+            global::System.Collections.Generic.List<object?> jl = new global::System.Collections.Generic.List<object?>();
+            foreach (global::System.Text.Json.JsonElement __el in je.EnumerateArray()) jl.Add(Unwrap(__el));
             list = jl; return true;
         }
         // A string is IEnumerable<char>, a dictionary is IEnumerable of
@@ -240,8 +240,8 @@ internal static class __TrulicParseSupport
         if (raw is string || raw is global::System.Collections.IDictionary || raw is byte[]) { list = global::System.Array.Empty<object?>(); return false; }
         if (raw is global::System.Collections.IEnumerable e)
         {
-            var tmp = new global::System.Collections.Generic.List<object?>();
-            foreach (var x in e) tmp.Add(x);
+            global::System.Collections.Generic.List<object?> tmp = new global::System.Collections.Generic.List<object?>();
+            foreach (object? x in e) tmp.Add(x);
             list = tmp; return true;
         }
         list = global::System.Array.Empty<object?>(); return false;
@@ -253,7 +253,7 @@ internal static class __TrulicParseSupport
     // normalized and is InvalidFormat, never an unnormalized admit.
     internal static bool TryString(object? raw, out string value)
     {
-        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
+        if (Unwrap(raw) is string s && global::Trulic.Runtime.TrulicString.TryNfc(s, out string normalized)) { value = normalized; return true; }
         value = ""; return false;
     }
 
@@ -286,7 +286,7 @@ internal static class __TrulicParseSupport
             // InvalidFormat rather than truncating.
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && global::System.Math.Abs(db) <= 9007199254740991.0 && global::System.Math.Floor(db) == db: value = (long)db; return true;
         }
-        if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        if (raw is string s && long.TryParse(s, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out long p)) { value = p; return true; }
         value = 0; return false;
     }
 
@@ -307,7 +307,7 @@ internal static class __TrulicParseSupport
             case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db > (double)decimal.MinValue && db < (double)decimal.MaxValue: value = (decimal)db; return true;
             case float f when !float.IsNaN(f) && !float.IsInfinity(f) && f > (float)decimal.MinValue && f < (float)decimal.MaxValue: value = (decimal)f; return true;
         }
-        if (raw is string s && decimal.TryParse(s, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out var p)) { value = p; return true; }
+        if (raw is string s && decimal.TryParse(s, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out decimal p)) { value = p; return true; }
         value = 0m; return false;
     }
 
@@ -315,7 +315,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is bool b) { value = b; return true; }
-        if (raw is string s && bool.TryParse(s, out var p)) { value = p; return true; }
+        if (raw is string s && bool.TryParse(s, out bool p)) { value = p; return true; }
         value = false; return false;
     }
 
@@ -336,7 +336,7 @@ internal static class __TrulicParseSupport
     {
         raw = Unwrap(raw);
         if (raw is global::System.Guid g) { value = g; return true; }
-        if (raw is string s && global::System.Guid.TryParse(s, out var p)) { value = p; return true; }
+        if (raw is string s && global::System.Guid.TryParse(s, out global::System.Guid p)) { value = p; return true; }
         value = default; return false;
     }
 
@@ -364,7 +364,7 @@ internal static class __TrulicParseSupport
             // text supplied its own offset; AssumeUniversal |
             // AdjustToUniversal then reads that offset from the text and
             // never from the machine.
-            if (global::System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out var p)) { value = p; return true; }
+            if (global::System.DateTimeOffset.TryParseExact(s, ZonedInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, InstantStyles, out global::System.DateTimeOffset p)) { value = p; return true; }
             // The same shapes without a designator. A match here says the
             // zone is the one part the text is missing, which is the case
             // a host can act on.
@@ -381,7 +381,7 @@ internal static class __TrulicParseSupport
         raw = Unwrap(raw);
         if (raw is global::System.DateTime dt) { value = global::System.DateTime.SpecifyKind(dt, global::System.DateTimeKind.Unspecified); return true; }
         if (raw is string s
-            && global::System.DateTime.TryParseExact(s, ZonelessInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.None, out var p))
+            && global::System.DateTime.TryParseExact(s, ZonelessInstantFormats, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.None, out global::System.DateTime p))
         {
             value = global::System.DateTime.SpecifyKind(p, global::System.DateTimeKind.Unspecified); return true;
         }

@@ -1,0 +1,3255 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>
+/// The typing pass (#1241): it walks every expression root of a module once,
+/// synthesizes a type for each value bottom-up and checks it against the slot
+/// it fills top-down, and records in a <see cref="TypedModule"/> each node's
+/// type, the conversion the lattice applies where the node fills a slot
+/// (<see cref="ConversionLattice"/>), and what each name resolves to. The rules
+/// are stated in the language reference, "Type inference".
+/// </summary>
+internal sealed partial class Typer
+{
+    private readonly ModuleDecl _module;
+    private readonly ModuleAnalysis _analysis;
+    private readonly TypedModule _typed;
+    private readonly Dictionary<AstNode, FunctionDecl> _bodies = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, BoundType?> _assignmentOwners = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _opaqueRejections = new(ByReference.Instance);
+
+    /// <summary>The rejection targets rows and checks name. Whether one names
+    /// an error kind is the rejection rules' to judge (TRULIC2001, 2103,
+    /// 2104), so a target that names nothing raises no hole of its own.</summary>
+    private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
+    private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
+
+    private bool? _unmarked;
+
+    /// <summary>Whether this tree carries no handling form (§4.2): the
+    /// source as written, before the rewrite marks each one.</summary>
+    private bool Unmarked => _unmarked ??= _analysis.HandlingForms is null
+        && !ExpressionRootEnumerator.Enumerate(_module).Any(root => Marked(root.Node));
+
+    private static bool Marked(AstNode node) =>
+        node is MatchExpr { Handling: not null } || AstWalk.Children(node).Any(Marked);
+    private readonly Dictionary<AstNode, Dictionary<string, BoundType?>> _rootNames = new(ByReference.Instance);
+
+    /// <summary>The roots of each <c>forall</c> block with a binding that
+    /// states no type and names no parameter, the types each use of such a
+    /// binding gives, and the type it is fixed at (#1241, D12).</summary>
+    private readonly Dictionary<AstNode, (FunctionDecl Function, ForallBlock Block)> _forallRoots = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, List<(AstNode Site, BoundType Type)>> _bindingUses = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, BoundType> _bindingTypes = new(ByReference.Instance);
+    private bool _bindingsPinned;
+
+    /// <summary>The projections no shape of their name gives a state type,
+    /// and the first root that reads a member of that state: the missing
+    /// shape is the one cause, reported once at the projection.</summary>
+    private readonly Dictionary<string, ProjectionDecl> _shapelessStates = new(StringComparer.Ordinal);
+    private readonly List<(ProjectionDecl Projection, AstNode Root)> _shapelessReads = [];
+    private AstNode? _root;
+
+    /// <summary>A projection handler's event binding: a value of the event
+    /// union known to be the handled variant, so its members are that
+    /// variant's payload fields.</summary>
+    private readonly Dictionary<AstNode, (string Name, BoundType Union, string Variant)> _eventBindings = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, BoundType?> _returnSlots = new(ByReference.Instance);
+    private VariantDomains.InjectionScope? _injectionScope;
+
+    /// <summary>The head a transition verify row synthesizes: the entry it
+    /// runs, the shape or entity it runs on, and the slot of each argument.</summary>
+    private sealed record TransitionHead(
+        BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots, IReadOnlyList<string> Entries);
+
+    private Typer(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        _module = module;
+        _analysis = analysis;
+        _typed = new TypedModule(module);
+        foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            if (function.Body is not null)
+                _bodies[function.Body] = function;
+        foreach (var visible in analysis.VisibleModules)
+            foreach (var declaration in visible.Declarations)
+                _declaringModules[declaration] = visible.Name;
+        CollectRootSlots();
+        CollectOpenForallBindings();
+    }
+
+    /// <summary>The roots of every <c>forall</c> block that binds a name
+    /// with no type of its own: its <c>where</c> clause and each row.</summary>
+    private void CollectOpenForallBindings()
+    {
+        foreach (var function in _module.Declarations.OfType<FunctionDecl>())
+            foreach (var block in function.ForallBlocks)
+            {
+                if (!block.Bindings.Any(binding => OpenBinding(function, binding))) continue;
+                if (block.Where is not null) _forallRoots[block.Where] = (function, block);
+                foreach (var assertion in block.Assertions)
+                {
+                    foreach (var input in assertion.Inputs) _forallRoots[input] = (function, block);
+                    var expected = assertion.Expected;
+                    if (expected.EqualityValue is not null) _forallRoots[expected.EqualityValue] = (function, block);
+                    if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
+                    foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
+                    foreach (var item in expected.PatternItems ?? [])
+                    {
+                        if (item.Field is not null) _forallRoots[item.Field] = (function, block);
+                        if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
+                    }
+                }
+            }
+    }
+
+    /// <summary>A use of a <c>forall</c> binding that no use typed: the
+    /// binding is the hole, reported once there (D12).</summary>
+    private bool UntypedBindingUse(AstNode node) =>
+        node is IdentifierExpr id && _typed.SymbolOf(id) is Symbol.Parameter
+        && _root is not null && _forallRoots.TryGetValue(_root, out var forall)
+        && forall.Block.Bindings.Any(binding => string.Equals(binding.Name, id.Name, StringComparison.Ordinal)
+            && OpenBinding(forall.Function, binding) && !_bindingTypes.ContainsKey(binding));
+
+    /// <summary>A <c>forall</c> binding that states no type and names no
+    /// parameter, so its uses type it.</summary>
+    internal static bool OpenBinding(FunctionDecl function, ForallBinding binding) =>
+        binding.Type is null
+        && !function.Params.Any(parameter => string.Equals(parameter.Name, binding.Name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Fixes each open <c>forall</c> binding at the one type its uses give
+    /// across every row and the <c>where</c> clause of its block (#1241,
+    /// D12), as a hole is fixed across one body. Uses that give two types
+    /// are one hole at the binding that names both sites. Answers whether a
+    /// binding was fixed, so the block's roots are typed again with it.
+    /// </summary>
+    private bool PinForallBindings()
+    {
+        _bindingsPinned = true;
+        foreach (var pair in _bindingUses)
+        {
+            var binding = (ForallBinding)pair.Key;
+            var uses = pair.Value;
+            var distinct = new List<(AstNode Site, BoundType Type)>();
+            foreach (var use in uses)
+                if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
+                    distinct.Add(use);
+            if (distinct.Count == 1)
+            {
+                _bindingTypes[binding] = distinct[0].Type;
+                continue;
+            }
+            _typed.RecordUsedAtTwoTypes(binding);
+            _typed.ReportHole(TypeNotInferred(binding,
+                $"`{binding.Name}` is used as " + string.Join(" and as ", distinct.Take(2).Select(use =>
+                    $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
+                + $", which are not one type. State it: `forall ({binding.Name}: …)`"), binding, [binding]);
+        }
+        if (_bindingTypes.Count == 0) return false;
+        foreach (var pair in _forallRoots)
+            foreach (var binding in pair.Value.Block.Bindings)
+                if (_bindingTypes.TryGetValue(binding, out var type))
+                {
+                    if (!_rootNames.TryGetValue(pair.Key, out var names))
+                        _rootNames[pair.Key] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+                    names[binding.Name] = type;
+                }
+        return true;
+    }
+
+    /// <summary>The slot each root of a declaration fills: a verify row's
+    /// inputs and expectation, an example's and a default's field, a check's
+    /// condition.</summary>
+    private void CollectRootSlots()
+    {
+        foreach (var declaration in _module.Declarations)
+        {
+            switch (declaration)
+            {
+                case FunctionDecl function:
+                {
+                    var result = _analysis.BindType(function.ReturnType);
+                    var rejects = function.Rejects is null ? null : _analysis.BindType(function.Rejects);
+                    foreach (var block in function.VerifyBlocks)
+                        FunctionRows(block.Assertions, function, result, rejects);
+                    foreach (var block in function.ForallBlocks)
+                    {
+                        FunctionRows(block.Assertions, function, result, rejects);
+                        if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
+                    }
+                    Checks(function.Checks, rejects);
+                    break;
+                }
+                case TypeAliasDecl alias:
+                {
+                    var baseType = _analysis.BindType(alias.BaseType);
+                    var rejects = alias.RejectsType is null ? null : _analysis.BindType(alias.RejectsType);
+                    Checks(alias.Checks, rejects);
+                    foreach (var block in alias.VerifyBlocks)
+                        foreach (var assertion in block.Assertions)
+                        {
+                            foreach (var slot in Row(assertion, AliasRowSlots(assertion, alias)))
+                                RowSlot(slot.Input, slot.Type);
+                            Expectation(assertion.Expected, baseType, rejects);
+                        }
+                    break;
+                }
+                case ShapeDecl shape:
+                    Aggregate(shape.Name, shape.Fields, shape.Checks, shape.Examples, shape.Transitions);
+                    break;
+                case ProjectionDecl projection:
+                {
+                    var state = ProjectionType(projection);
+                    if (_analysis.BindType(TypeRef.Simple(projection.Name, projection.Location)) is null)
+                        _shapelessStates[projection.Name] = projection;
+                    if (projection.InitBlock.TrailingExpr is ConstructExpr init)
+                        Slot(init, state);
+                    var events = _analysis.BindType(projection.EventUnion);
+                    foreach (var handler in projection.Handlers)
+                    {
+                        _returnSlots[handler.Body] = state;
+                        _rootNames[handler.Body] = new Dictionary<string, BoundType?>(StringComparer.Ordinal)
+                        {
+                            ["state"] = state,
+                            [handler.BindingName] = events,
+                        };
+                        if (events is not null)
+                            _eventBindings[handler.Body] = (handler.BindingName, events, handler.EventVariantName);
+                    }
+                    // A row's `rejects` names a kind of the projection's
+                    // channel, written bare or with its payload.
+                    foreach (var block in projection.VerifyBlocks)
+                        foreach (var assertion in block.Assertions)
+                            if (assertion.Expected.RejectsValue is { } rejected)
+                                Target(rejected);
+                    break;
+                }
+                case EntityDecl entity:
+                    Aggregate(entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
+                    break;
+            }
+        }
+    }
+
+    private void FunctionRows(
+        IReadOnlyList<VerifyAssertion> assertions, FunctionDecl function, BoundType? result, BoundType? rejects)
+    {
+        foreach (var assertion in assertions)
+        {
+            foreach (var input in assertion.Inputs)
+                _rowOwners[input] = function;
+            foreach (var slot in Row(assertion, FunctionRowSlots(assertion, function)))
+                RowSlot(slot.Input, slot.Type);
+            Expectation(assertion.Expected, result, rejects, function);
+        }
+    }
+
+    private void Expectation(
+        VerifyExpectation expected, BoundType? result, BoundType? rejects, FunctionDecl? owner = null, bool transitionRow = false)
+    {
+        void Own(AstNode node)
+        {
+            if (owner is not null) _rowOwners[node] = owner;
+        }
+        if (expected.EqualityValue is not null)
+        {
+            RowSlot(expected.EqualityValue, result);
+            Own(expected.EqualityValue);
+        }
+        if (expected.RejectsValue is not null)
+        {
+            Target(expected.RejectsValue);
+            if (rejects is not null || !transitionRow) Rejection(expected.RejectsValue, rejects);
+            Own(expected.RejectsValue);
+        }
+        if (expected.EmitsValues is not null)
+            foreach (var emitted in expected.EmitsValues) Own(emitted);
+        if (expected.PatternItems is null) return;
+        foreach (var item in expected.PatternItems)
+        {
+            if (item.Field is not null)
+            {
+                _assignmentOwners[item.Field] = result;
+                _variantTests.Add(item.Field.Value);
+                Own(item.Field);
+            }
+            if (item.Predicate is not null)
+            {
+                Slot(item.Predicate, Boolean(item.Predicate));
+                Own(item.Predicate);
+            }
+        }
+    }
+
+    private void Checks(IReadOnlyList<CheckClause> checks, BoundType? rejects)
+    {
+        foreach (var check in checks)
+        {
+            Slot(check.Condition, Boolean(check.Condition));
+            Rejection(check.RejectsExpr, rejects);
+        }
+    }
+
+    /// <summary>A rejection a position names. With no declared channel it is
+    /// an opaque rejection identity, a <c>ValidationError</c> of that kind
+    /// (language reference, §3.5).</summary>
+    private void Rejection(AstNode form, BoundType? channel)
+    {
+        Target(form);
+        if (channel is not null) Slot(form, channel);
+        else _opaqueRejections.Add(form);
+    }
+
+    private void Target(AstNode form)
+    {
+        _rejectionTargets.Add(form);
+        switch (form)
+        {
+            case CallExpr call:
+                _rejectionTargets.Add(call.Target);
+                break;
+            case ConstructExpr construct:
+                _rejectionTargets.Add(construct.Type);
+                break;
+        }
+    }
+
+    private void Aggregate(
+        string name, IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
+        IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions)
+    {
+        var owner = _analysis.BindType(TypeRef.Simple(name));
+        foreach (var field in fields)
+            if (field.Default is not null)
+                Slot(field.Default, _analysis.BindType(field.Type));
+        Checks(checks, null);
+        foreach (var example in examples)
+        {
+            var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;
+            foreach (var assignment in example.Assignments)
+                if (assignment.Path.Count > 0 && exampleType is not null)
+                    Slot(assignment.Value, _analysis.MemberTypeOf(exampleType, assignment.Path[0]));
+        }
+        foreach (var check in checks)
+            Self(check.Condition, owner);
+        if (transitions is null) return;
+        var state = owner is null ? null : _analysis.MemberTypeOf(owner, transitions.TargetField);
+        foreach (var entry in transitions.Entries)
+            foreach (var arrow in entry.Arrows)
+            {
+                Slot(arrow.TargetVariant, state);
+                Self(arrow.TargetVariant, owner);
+                foreach (var check in arrow.Checks)
+                {
+                    Slot(check.Condition, Boolean(check.Condition));
+                    Self(check.Condition, owner);
+                    Self(check.RejectsExpr, owner);
+                    Target(check.RejectsExpr);
+                }
+                foreach (var update in arrow.WithUpdates)
+                {
+                    Self(update.Value, owner);
+                    if (update.Path.Count > 0 && owner is not null)
+                        Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
+                }
+            }
+        foreach (var block in transitions.VerifyBlocks)
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.TransitionHead() is { Target: IdentifierExpr target } head)
+                {
+                    var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+                    foreach (var slot in Row(assertion, TransitionRowSlots(head, name, transitions)))
+                        slots[slot.Input] = slot.Type;
+                    _transitionHeads[head] = new TransitionHead(
+                        owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)]);
+                }
+                Expectation(assertion.Expected, owner, null, transitionRow: true);
+            }
+    }
+
+    /// <summary>A root that reads <c>self</c>, the shape or entity it
+    /// belongs to.</summary>
+    private void Self(AstNode root, BoundType? owner)
+    {
+        if (!_rootNames.TryGetValue(root, out var names))
+            _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+        names["self"] = owner;
+    }
+
+    /// <summary>A projection's state type: the projection itself, which its
+    /// emitter declares under its own name.</summary>
+    private BoundType ProjectionType(ProjectionDecl projection) =>
+        _analysis.BindType(TypeRef.Simple(projection.Name, projection.Location))
+        ?? new BoundType(
+            TypeRef.Simple(projection.Name, projection.Location),
+            new BoundTypeIdentity.Declared(_module.Name, projection.Name),
+            Array.Empty<BoundType>());
+
+    private void Slot(AstNode node, BoundType? slot)
+    {
+        if (slot is not null) _rootSlots[node] = slot;
+    }
+
+    /// <summary>A row's input or expected value: the row rules own whether
+    /// it fits (TRULIC2115, TRULIC2116), so the slot backstop does not
+    /// report it a second time; nor an operand of an operator.</summary>
+    private void RowSlot(AstNode node, BoundType? slot)
+    {
+        Slot(node, slot);
+        _rowSlots.Add(node);
+    }
+
+    private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
+
+    private LetStatement? _unannotated;
+
+    private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+    /// <summary>The typed table of <paramref name="module"/>, read as if
+    /// <paramref name="unannotated"/> wrote no type: the editor greys an
+    /// annotation whose table types the <c>let</c> the same (#1241, D10).</summary>
+    public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
+    {
+        var typer = new Typer(module, analysis) { _unannotated = unannotated };
+        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        foreach (var root in roots)
+            typer.TypeRoot(root);
+        if (typer.PinForallBindings())
+            foreach (var root in roots.Where(root => typer._forallRoots.ContainsKey(root.Node)))
+            {
+                typer._typed.RetractHoles(root.Node);
+                typer.TypeRoot(root);
+            }
+        typer.TypeForallBindings();
+        foreach (var (projection, root) in typer._shapelessReads)
+            typer._typed.ReportHole(TypeNotInferred(projection,
+                $"the state of `{projection.Name}` has no type: declare `shape {projection.Name}` with its fields"), root, [root]);
+        return typer._typed;
+    }
+
+    private VariantDomains.InjectionScope InjectionScope =>
+        _injectionScope ??= _analysis.VariantInjectionScope();
+
+    private void TypeRoot(ExpressionRoot root)
+    {
+        var sites = new SiteIndex(BoundSites.Collect(root, _analysis, static _ => true));
+        var env = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
+        var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis);
+        foreach (var name in root.Scope.Keys)
+        {
+            env = env.SetItem(name, subjectFields.ContainsKey(name)
+                ? new Symbol.Field(name)
+                : Capabilities.Resolve(name) is not null && root.Types?.ContainsKey(name) != true
+                    ? new Symbol.Capability(name)
+                    : new Symbol.Parameter(name));
+        }
+        foreach (var field in subjectFields.Keys)
+            if (!env.ContainsKey(field))
+                env = env.SetItem(field, new Symbol.Field(field));
+        var returnSlot = _bodies.TryGetValue(root.Node, out var function)
+            ? _analysis.BindType(function.ReturnType)
+            : _returnSlots.TryGetValue(root.Node, out var handlerResult) ? handlerResult : null;
+        var rowOwner = _rowOwners.TryGetValue(root.Node, out var owner) ? owner : null;
+        var names = _rootNames.TryGetValue(root.Node, out var declared) ? declared : null;
+        if (names is not null)
+            foreach (var name in names.Keys)
+                if (!env.ContainsKey(name))
+                    env = env.SetItem(name, new Symbol.Parameter(name));
+        _root = root.Node;
+        // A `let` whose value only a later use can type (`let tags = [];`
+        // then `tags.add(name)`) is typed again with that use's type as its
+        // slot, so the whole body is one unit (#1241, D1). The rounds run
+        // until no use pins a new `let`, so a chain of such lets of any
+        // length is reached; each round that goes on pins one more, so there
+        // are at most as many rounds as the root has lets.
+        var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
+        var lets = LetsWithin(root.Node);
+        Walker walker;
+        for (var round = 0; ; round++)
+        {
+            walker = new Walker(this, sites, returnSlot, rowOwner, names,
+                _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
+            using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
+                walker.Root(root.Node, env);
+            if (!walker.PinUnfinishedLets(root.Node, pins) || round > lets) break;
+        }
+        var parents = ParentsWithin(root.Node);
+        foreach (var (node, message, code) in walker.Causes())
+            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node,
+                CausesOf(node, root.Node, parents));
+        foreach (var (node, cascade) in walker.Holes())
+            _typed.RecordHole(node, new TypedModule.Hole(cascade, CausesOf(node, root.Node, parents)));
+        if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
+        {
+            var open = forall.Block.Bindings.Where(binding => OpenBinding(forall.Function, binding)).ToList();
+            var openNames = new HashSet<string>(open.Select(binding => binding.Name), StringComparer.Ordinal);
+            foreach (var (name, site, type) in walker.ParameterUses(root.Node, openNames))
+            {
+                var binding = open.Last(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
+                if (!_bindingUses.TryGetValue(binding, out var uses)) _bindingUses[binding] = uses = [];
+                uses.Add((site, type));
+            }
+        }
+    }
+
+    /// <summary>Each node of a root, by reference, mapped to the node that
+    /// holds it.</summary>
+    private static Dictionary<AstNode, AstNode> ParentsWithin(AstNode root)
+    {
+        var parents = new Dictionary<AstNode, AstNode>(ByReference.Instance);
+        var pending = new Stack<AstNode>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            foreach (var child in AstWalk.Children(node))
+            {
+                if (parents.ContainsKey(child)) continue;
+                parents[child] = node;
+                pending.Push(child);
+            }
+        }
+        return parents;
+    }
+
+    /// <summary>
+    /// What a hole at <paramref name="node"/> reads, where another rule's
+    /// error is its cause (Codex P3): the innermost statement that holds it
+    /// (the root itself for an expression root), and the binding of each
+    /// local its names read. An error elsewhere in the body is independent of
+    /// it.
+    /// </summary>
+    private List<AstNode> CausesOf(AstNode node, AstNode root, Dictionary<AstNode, AstNode> parents)
+    {
+        AstNode? statement = null;
+        for (var at = node; statement is null; )
+        {
+            if (at is LetStatement or ReturnStatement or RejectStatement or EmitStatement or IfStatement or ExprStatement)
+                statement = at;
+            else if (parents.TryGetValue(at, out var parent))
+                at = parent;
+            else
+                break;
+        }
+        // A node the walk reached in a rebuilt tree is judged by its root.
+        var causes = new List<AstNode> { statement ?? root };
+        var pending = new Stack<AstNode>();
+        pending.Push(node);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            switch (_typed.SymbolOf(current))
+            {
+                case Symbol.Let let:
+                    causes.Add(let.Statement);
+                    break;
+                case Symbol.ArmBinder binder:
+                    causes.Add(binder.Binder);
+                    break;
+                case Symbol.ForallBinder binding:
+                    causes.Add(binding.Binding);
+                    break;
+            }
+            foreach (var child in AstWalk.Children(current))
+                pending.Push(child);
+        }
+        return causes;
+    }
+
+    /// <summary>The number of <c>let</c> statements in a root.</summary>
+    private static int LetsWithin(AstNode node) =>
+        (node is LetStatement ? 1 : 0) + AstWalk.Children(node).Sum(LetsWithin);
+
+    private static Diagnostic TypeNotInferred(AstNode node, string message) =>
+        new Diagnostic(DiagnosticCodes.TypeNotInferred, message, DiagnosticSeverity.Error, node.Location);
+
+    private void TypeForallBindings()
+    {
+        foreach (var function in _module.Declarations.OfType<FunctionDecl>())
+            foreach (var block in function.ForallBlocks)
+                foreach (var binding in block.Bindings)
+                {
+                    var declared = binding.Type
+                        ?? function.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type;
+                    // A binding with no type of its own takes the one its
+                    // uses give (D12); nothing pinning it is TRULIC3009.
+                    var bound = declared is null
+                        ? _bindingTypes.TryGetValue(binding, out var inferred) ? inferred : null
+                        : _analysis.BindType(declared);
+                    _typed.RecordType(binding, bound);
+                    if (bound is null && declared is not null)
+                        _typed.ReportHole(TypeNotInferred(binding, $"the type of `{binding.Name}` cannot be inferred here"), binding, [binding]);
+                    if (binding.Type is not null)
+                        _typed.RecordType(binding.Type, _analysis.BindType(binding.Type));
+                }
+    }
+
+    /// <summary>The bound sites of one root, by node and by place: a tree the
+    /// <c>self</c> normalization rebuilt reaches its site by place.</summary>
+    private sealed class SiteIndex
+    {
+        private readonly Dictionary<AstNode, BoundSite> _byNode = new(ByReference.Instance);
+        private readonly Dictionary<(Type, SourceLocation, SourceLocation?), BoundSite> _byPlace = new();
+
+        public SiteIndex(IReadOnlyList<BoundSite> sites)
+        {
+            foreach (var site in sites)
+            {
+                if (!_byNode.ContainsKey(site.Node)) _byNode[site.Node] = site;
+                var place = (site.Node.GetType(), site.Node.Location, site.Node.End);
+                if (!_byPlace.ContainsKey(place)) _byPlace[place] = site;
+            }
+        }
+
+        public BoundSite? Find(AstNode node) =>
+            _byNode.TryGetValue(node, out var site)
+                ? site
+                : _byPlace.TryGetValue((node.GetType(), node.Location, node.End), out site) ? site : null;
+    }
+
+    private sealed class Walker(
+        Typer typer, SiteIndex sites, BoundType? returnSlot, FunctionDecl? rowOwner,
+        Dictionary<string, BoundType?>? rootNames,
+        (string Name, BoundType Union, string Variant)? eventBinding,
+        IReadOnlyDictionary<LetStatement, BoundType> pins)
+    {
+        /// <summary>The slot each value was checked against.</summary>
+        private readonly Dictionary<AstNode, BoundType> _expectedAt = new(ByReference.Instance);
+
+        /// <summary>Lets that state no type and whose value has none of its own.</summary>
+        private readonly List<LetStatement> _unfinishedLets = [];
+
+        /// <summary>
+        /// Pins each unfinished <c>let</c> at the one type its uses give: a
+        /// slot a use fills, an item a use adds (<c>tags.add(name)</c>), or
+        /// the other operand of an equality. Uses that give two types are one
+        /// hole at the value that names both sites. Answers whether a new
+        /// pin was found, so the root is typed again.
+        /// </summary>
+        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins)
+        {
+            if (_unfinishedLets.Count == 0) return false;
+            var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
+            {
+                if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
+                    && _unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
+                    && UseType(node, parent, grandparent) is { } type)
+                {
+                    if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
+                    list.Add((node, type));
+                }
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
+            }
+            Visit(root, null, null);
+            var found = false;
+            foreach (var let in _unfinishedLets)
+            {
+                if (!uses.TryGetValue(let, out var list)) continue;
+                var distinct = new List<(AstNode Site, BoundType Type)>();
+                foreach (var use in list)
+                    if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
+                        distinct.Add(use);
+                if (distinct.Count == 1)
+                {
+                    // Only a new pin is progress, so the rounds reach a fixed
+                    // point.
+                    if (!pins.TryGetValue(let, out var pinned) || !ModuleAnalysis.SameType(pinned, distinct[0].Type))
+                        found = true;
+                    pins[let] = distinct[0].Type;
+                    continue;
+                }
+                // The value of each `let` the chain reads back to is used at
+                // the two types too (`let a = []; let b = a;` then two uses
+                // of `b`): the one hole is at the chain's first value, which
+                // is where a type is missing, and no rule reports the others.
+                var origin = let;
+                for (var link = let; link is not null; link = ChainedLet(link))
+                {
+                    _typed.RecordUsedAtTwoTypes(link.Value);
+                    origin = link;
+                }
+                var at = _holes.FindIndex(hole => ReferenceEquals(hole.Node, origin.Value));
+                if (at >= 0) Retract(at, at + 1);
+                Hole(origin.Value, $"`{TrulicExpressionFormatter.Format(origin.Value)}` is used as "
+                    + string.Join(" and as ", distinct.Take(2).Select(use =>
+                        $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
+                    + $", which are not one type. State it: `let {origin.Name}: … = …`");
+            }
+            return found;
+        }
+
+        /// <summary>The unfinished <c>let</c> whose name is the whole value of
+        /// <paramref name="let"/>, or null.</summary>
+        private LetStatement? ChainedLet(LetStatement let) =>
+            let.Value is IdentifierExpr && _typed.SymbolOf(let.Value) is Symbol.Let { Statement: var source }
+            && !ReferenceEquals(source, let)
+            && _unfinishedLets.Any(candidate => ReferenceEquals(candidate, source))
+                ? source
+                : null;
+
+        /// <summary>The types the uses of <paramref name="names"/> give in
+        /// this root, read as a <c>let</c>'s uses are (#1241, D12).</summary>
+        public List<(string Name, AstNode Site, BoundType Type)> ParameterUses(AstNode root, HashSet<string> names)
+        {
+            var found = new List<(string, AstNode, BoundType)>();
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
+            {
+                if (node is IdentifierExpr id && names.Contains(id.Name) && _typed.SymbolOf(node) is Symbol.Parameter
+                    && UseType(node, parent, grandparent) is { } type)
+                    found.Add((id.Name, node, type));
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
+            }
+            Visit(root, null, null);
+            return found;
+        }
+
+        /// <summary>The type a use of a name states for it, or null.</summary>
+        private BoundType? UseType(AstNode use, AstNode? parent, AstNode? grandparent)
+        {
+            if (_expectedAt.TryGetValue(use, out var slot) && !Unfinished(slot)) return slot;
+            if (parent is MemberAccessExpr { MemberName: "add" } member && ReferenceEquals(member.Object, use)
+                && grandparent is CallExpr { Arguments: [var item] } call && ReferenceEquals(call.Target, member)
+                && _typed.TypeOf(item) is { } element && !Unfinished(element))
+                return _analysis.BuiltInType("List", [element], use.Location);
+            if (parent is MemberAccessExpr { MemberName: "set" } setter && ReferenceEquals(setter.Object, use)
+                && grandparent is CallExpr { Arguments: [var key, var value] } setCall && ReferenceEquals(setCall.Target, setter)
+                && _typed.TypeOf(key) is { } keyType && !Unfinished(keyType)
+                && _typed.TypeOf(value) is { } valueType && !Unfinished(valueType))
+                return _analysis.BuiltInType("Map", [keyType, valueType], use.Location);
+            if (parent is BinaryExpr { Operator: "==" or "!=" } equality
+                && _typed.TypeOf(ReferenceEquals(equality.Left, use) ? equality.Right : equality.Left) is { } other
+                && !Unfinished(other))
+                return other;
+            return null;
+        }
+
+        private readonly ModuleAnalysis _analysis = typer._analysis;
+        private readonly TypedModule _typed = typer._typed;
+        private BoundSite? _current;
+        private readonly Dictionary<LambdaExpr, BoundType?> _lambdaHints = new(LambdaByReference.Instance);
+        private readonly Dictionary<AstNode, BoundType> _foldAccumulators = new(ByReference.Instance);
+
+        /// <summary>A <c>map</c> at a list slot: its callback's results are
+        /// checked against the slot's element, so the call is that list.</summary>
+        private readonly Dictionary<AstNode, BoundType> _mappedLists = new(ByReference.Instance);
+
+        private readonly HashSet<AstNode> _callTargets = new(ByReference.Instance);
+
+        /// <summary>A seed lowered at the fold's slot: an integer literal, or
+        /// a seed the list owner gives the slot
+        /// (<see cref="NumericNarrowingAnalyzer.SeedTakesTheSlot"/>).</summary>
+        private static bool SlotBuiltSeed(AstNode seed) =>
+            ExpressionTypes.IsIntegerLiteralSeed(seed) || NumericNarrowingAnalyzer.SeedTakesTheSlot(seed);
+
+        /// <summary>
+        /// The type a <c>fold</c> accumulates at (#1083): the slot it fills,
+        /// as the seed is lowered at it (<c>items.fold(0, …)</c> returned at
+        /// <c>Decimal</c> accumulates at <c>Decimal</c>); with no slot, the seed's
+        /// own type, and for an integer-literal seed an <c>Integer</c>, or a
+        /// <c>Decimal</c> where the step over an <c>Integer</c> gives one. The
+        /// fold's value is its accumulator.
+        /// </summary>
+        private BoundType? FoldAccumulator(CallExpr fold, AstNode seed, BoundType? expected, BoundType? receiver)
+        {
+            if (_analysis.FoldSlotOf(fold) is { } slot) return slot;
+            // A seed the slot builds (a literal, a list literal, a List.Repeat)
+            // is lowered at the slot; an alias slot takes the fold's result
+            // through its conversion, so the fold accumulates at its base.
+            if (expected is not null && SlotBuiltSeed(seed))
+                return _analysis.ResolveBaseType(expected) is { AliasHops: > 0, Base: var unaliased } ? unaliased : expected;
+            if (!ExpressionTypes.IsIntegerLiteralSeed(seed)) return _typed.TypeOf(seed);
+            var integer = _analysis.BuiltInType("Integer", seed.Location);
+            return _current is { } site
+                   && IntrinsicCallSignatures.CollectionOperation("fold") is { } contract
+                   && receiver is not null
+                   && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis)?.Element is { } element
+                   && ExpressionTypes.FoldCallbackResult(
+                       fold.Arguments, contract, integer, element, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                       is { Identity: BoundTypeIdentity.BuiltIn { Name: "Decimal" } } wider
+                ? wider
+                : integer;
+        }
+        private readonly Dictionary<LambdaExpr, BoundType> _lambdaResults = new(LambdaByReference.Instance);
+
+        /// <summary>A variant of a generic union whose type arguments nothing
+        /// pins, with the message of its hole.</summary>
+        private readonly Dictionary<AstNode, string> _unpinnedVariants = new(ByReference.Instance);
+
+        /// <summary>Color Color calls with two readings (TRULIC2130).</summary>
+        private readonly HashSet<AstNode> _twoReadings = new(ByReference.Instance);
+        private readonly List<(AstNode Node, string? Message, string Code)> _holes = [];
+        private readonly HashSet<AstNode> _holeNodes = new(ByReference.Instance);
+
+        /// <summary>Marks a node the walk could not type or resolve. A null
+        /// message marks a cascade: the hole follows from another one and
+        /// adds no diagnostic.</summary>
+        private bool ForeignBareVariant(AstNode node, BoundType? expected) =>
+            expected is not null
+            && (node switch
+            {
+                IdentifierExpr id => typer._typed.SymbolOf(id) as Symbol.Variant,
+                CallExpr { Target: IdentifierExpr target } => typer._typed.SymbolOf(target) as Symbol.Variant,
+                ConstructExpr { Type.Name: var name } construct when !name.Contains('.')
+                    && _analysis.ConstructType(construct.Type) is null => typer.VariantOf(name, null) as Symbol.Variant,
+                _ => null,
+            }) is { } variant
+            && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain
+            && !domain.Declares(variant.Name);
+
+        private bool CarriesAPayload(Symbol.Variant variant) =>
+            _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { Count: > 0 };
+
+        private void Hole(AstNode node, string? message, string code = DiagnosticCodes.TypeNotInferred)
+        {
+            if (_holeNodes.Add(node)) _holes.Add((node, message, code));
+        }
+
+        /// <summary>Takes back the holes raised from <paramref name="start"/>
+        /// up to <paramref name="end"/>: a result walked again at the join of
+        /// its branch's results.</summary>
+        private void Retract(int start, int end)
+        {
+            for (var i = end - 1; i >= start; i--)
+            {
+                _holeNodes.Remove(_holes[i].Node);
+                _holes.RemoveAt(i);
+            }
+        }
+
+        /// <summary>Nodes left untyped under a cause reported above them,
+        /// such as the binders of a field a subject does not declare.</summary>
+        private readonly HashSet<AstNode> _followers = new(ByReference.Instance);
+
+        /// <summary>The values that fill a payload field of a generic union's
+        /// variant: no rule but <see cref="PayloadSlotMisfit"/> reads the
+        /// instance's field.</summary>
+        private readonly Dictionary<AstNode, string> _payloadSlots = new(ByReference.Instance);
+
+        /// <summary>Whether a name's type is missing because its binding's is:
+        /// the binding is the cause.</summary>
+        private bool Follows(AstNode node) => _typed.SymbolOf(node) switch
+        {
+            Symbol.Let let => _holeNodes.Contains(let.Statement.Value) || _holeNodes.Contains(let.Statement),
+            Symbol.ArmBinder binder => _holeNodes.Contains(binder.Binder) || _followers.Contains(binder.Binder),
+            Symbol.LambdaParam parameter => _holeNodes.Contains(parameter.Lambda),
+            // A parameter whose declared type names nothing: the undefined
+            // type is the cause, and its own rule reports it.
+            Symbol.Parameter { Name: var name } => _current is { } site
+                && site.Types.TryGetValue(name, out var declared) && _analysis.BindType(declared) is null,
+            _ => false,
+        };
+
+        /// <summary>Whether a bare name stands for a type where a value goes.</summary>
+        private bool NamesAType(AstNode node) =>
+            node is IdentifierExpr { Name: var name }
+            && _typed.SymbolOf(node) switch
+            {
+                Symbol.BuiltIn => true,
+                Symbol.Declaration declaration => typer.FunctionNamed(declaration.Module, declaration.Name) is null,
+                _ => false,
+            }
+            && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
+
+        /// <summary>Whether <paramref name="node"/> reads a member of a
+        /// projection state no shape declares; the first read records it.</summary>
+        private bool ReadsShapelessState(AstNode node)
+        {
+            if (node is not MemberAccessExpr access
+                || _typed.TypeOf(access.Object)?.Identity is not BoundTypeIdentity.Declared { ModuleName: var owner, Name: var name }
+                || owner != typer._module.Name
+                || !typer._shapelessStates.TryGetValue(name, out var projection))
+                return false;
+            if (!typer._shapelessReads.Any(read => ReferenceEquals(read.Projection, projection)))
+                typer._shapelessReads.Add((projection, typer._root!));
+            return true;
+        }
+
+        /// <summary>Every node the walk could not type, and whether it is a
+        /// cascade: one that reports nothing of its own, or one with a hole
+        /// beneath it that is the cause.</summary>
+        public IEnumerable<(AstNode Node, bool Cascade)> Holes() =>
+            _holes.Select(hole => (hole.Node, hole.Message is null || AstWalk.Children(hole.Node).Any(HoleBeneath)));
+
+        /// <summary>One diagnostic for each cause: a hole with another hole
+        /// inside it follows from that one.</summary>
+        public IEnumerable<(AstNode Node, string Message, string Code)> Causes()
+        {
+            foreach (var (node, message, code) in _holes)
+            {
+                if (message is null || AstWalk.Children(node).Any(HoleBeneath)) continue;
+                yield return (node, message, code);
+            }
+        }
+
+        private bool HoleBeneath(AstNode node) =>
+            _holeNodes.Contains(node) || AstWalk.Children(node).Any(HoleBeneath);
+
+        public void Root(AstNode node, ImmutableDictionary<string, Symbol> env)
+        {
+            switch (node)
+            {
+                // A body's trailing expression is its implicit return, so it
+                // fills the return slot as a `return` does.
+                case Block:
+                    Statement(node, ref env, returnSlot);
+                    return;
+                case LetStatement or ReturnStatement or RejectStatement or EmitStatement
+                    or IfStatement or ExprStatement:
+                    Statement(node, ref env, null);
+                    return;
+                case FieldAssignment field when typer._assignmentOwners.TryGetValue(field, out var owner):
+                    Assignment(field, env, owner);
+                    return;
+                case FieldAssignment or IndexedFieldAssignment:
+                    foreach (var child in AstWalk.Children(node))
+                        Value(child, env, null);
+                    return;
+                default:
+                    Value(node, env, null);
+                    return;
+            }
+        }
+
+        private void Statement(AstNode node, ref ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            switch (node)
+            {
+                case Block block:
+                {
+                    var inner = env;
+                    foreach (var statement in block.Statements)
+                        Statement(statement, ref inner, null);
+                    if (block.TrailingExpr is not null)
+                        Value(block.TrailingExpr, inner, expected);
+                    return;
+                }
+                case LetStatement let:
+                {
+                    var written = ReferenceEquals(let, typer._unannotated) ? null : let.TypeAnnotation;
+                    var annotation = written is null ? null : _analysis.BindType(written);
+                    if (written is not null)
+                    {
+                        _typed.RecordType(written, annotation);
+                        if (annotation is null)
+                            Hole(written, $"the type `{written.Name}` names nothing here");
+                    }
+                    var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
+                    if (pin is not null) _typed.RecordPin(let, pin);
+                    var value = Value(let.Value, env, annotation ?? pin);
+                    _typed.RecordType(let, annotation ?? value ?? pin);
+                    if (annotation is null && pin is null && (value is null || Unfinished(value))
+                        && let.Value is not ConstructExpr { Bare: true })
+                        _unfinishedLets.Add(let);
+                    env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
+                    return;
+                }
+                case ReturnStatement ret:
+                    Value(ret.Value, env, returnSlot);
+                    return;
+                case RejectStatement reject:
+                    Value(reject.Error, env, null);
+                    return;
+                case EmitStatement emit:
+                    Value(emit.Event, env, null);
+                    return;
+                case ExprStatement statement:
+                    Value(statement.Expression, env, expected);
+                    return;
+                case IfStatement conditional:
+                {
+                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    var then = env;
+                    Statement(conditional.ThenBlock, ref then, null);
+                    if (conditional.ElseBlock is not null)
+                    {
+                        var otherwise = env;
+                        Statement(conditional.ElseBlock, ref otherwise, null);
+                    }
+                    return;
+                }
+                default:
+                    Value(node, env, expected);
+                    return;
+            }
+        }
+
+        private BoundType? Value(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (node is Block or LetStatement or ReturnStatement or RejectStatement or EmitStatement
+                or IfStatement or ExprStatement)
+            {
+                var inner = env;
+                Statement(node, ref inner, expected);
+                return node is Block { TrailingExpr: { } trailing } ? _typed.TypeOf(trailing) : null;
+            }
+
+            if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
+                expected = rootSlot;
+            // A branch walked again at a slot no longer joins its results.
+            if (node is IfExpr or MatchExpr or TableExpr)
+                _typed.ForgetJoin(node);
+            // The row rules judge a constant container whole: its payload
+            // and its elements are theirs too.
+            if (typer._rowSlots.Contains(node))
+                foreach (var part in node switch
+                         {
+                             SomeExpr some => [some.Value],
+                             ListExpr list => list.Elements,
+                             _ => (IEnumerable<AstNode>)[],
+                         })
+                    typer._rowSlots.Add(part);
+            if (typer._opaqueRejections.Contains(node))
+            {
+                OpaqueRejection(node, env);
+                return _typed.TypeOf(node);
+            }
+            var outer = _current;
+            _current = sites.Find(node) ?? _current;
+            if (expected is not null) _expectedAt[node] = expected;
+            try
+            {
+                var named = true;
+                if (node is IdentifierExpr or QualifiedIdentifierExpr)
+                {
+                    if (typer.Resolve(node, env, _current, expected) is { } symbol)
+                    {
+                        _typed.RecordSymbol(node, symbol);
+                        if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                            PathPrefixes(path, env);
+                    }
+                    else
+                        named = false;
+                }
+                BoundType? type;
+                if (node is ConstructExpr { Bare: true, Type.Name.Length: 0 } bare)
+                    type = BareConstruct(bare, env, expected);
+                else if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+                {
+                    // The slot's instance, when the slot is one of this
+                    // declaration; else the one the fields pin.
+                    if (expected is not null && SameDeclaration(generic.Owner, expected)
+                        && expected.TypeArguments.Count == generic.Parameters.Count)
+                    {
+                        type = _analysis.Relocate(expected, open.Location);
+                        Children(node, env, type, expected);
+                    }
+                    else
+                        type = InstantiatedConstruct(open, generic, env, expected);
+                }
+                else if (node is ConstructExpr brace && GenericBraceVariant(brace, expected) is { } braceVariant)
+                    type = InstantiatedBraceVariant(brace, braceVariant, env, expected);
+                else if (node is ConstructExpr map && OpenMap(map))
+                    type = InferredMap(map, env, expected);
+                else
+                {
+                    type = node is ConstructExpr ? Synthesize(node, expected) : null;
+                    Children(node, env, type, expected);
+                    type ??= Synthesize(node, expected);
+                    if (node is CallExpr call && type is not null && GenericVariant(call) is { Owner.TypeArguments.Count: 0 } inferred)
+                        RecheckPayload(call, inferred, type);
+                }
+                // A bare variant at a slot whose union does not declare it is
+                // TRULIC2099's refusal; it is Error here, so no rule refuses
+                // it a second time.
+                var foreign = type is not null && ForeignBareVariant(node, expected);
+                if (foreign) type = null;
+                _typed.RecordType(node, type);
+                if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
+                    && !typer._rejectionTargets.Contains(node) && !typer._variantTests.Contains(node) && CarriesAPayload(variant))
+                    Hole(node, $"`{TrulicExpressionFormatter.Format(node)}` carries a payload, so it is no value on its own: "
+                        + $"write `{TrulicExpressionFormatter.Format(node)}(…)`");
+                if (!named)
+                    Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node)
+                        ? null
+                        : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
+                else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
+                    Hole(node, typer._rejectionTargets.Contains(node) ? null : unpinned);
+                else if (type is not null && expected is not null
+                         && (ScalarSlotMisfit(type, expected, node) ?? PayloadSlotMisfit(type, expected, node)) is { } misfit)
+                    Hole(node, misfit.Message, misfit.Code);
+                else if (type is null)
+                    Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
+                        || ReadsShapelessState(node) || typer.UntypedBindingUse(node) ? null
+                        : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
+                        : node is IfExpr ? "the branches of this `if` share no type"
+                        : node is MatchExpr ? "the arms of this `match` share no type"
+                        : node is TableExpr ? "the rows of this `table` share no type"
+                        : $"the type of `{TrulicExpressionFormatter.Format(node)}` cannot be inferred here");
+                if (expected is not null && type is not null
+                    && ConversionLattice.Between(type, expected, _analysis) is { } conversion)
+                    _typed.RecordConversion(node, conversion, expected);
+                else
+                    _typed.RecordConversion(node, Conversion.None.Instance);
+                if (node is BinaryExpr binary)
+                    OperandReads(binary);
+                return type;
+            }
+            finally
+            {
+                _current = outer;
+            }
+        }
+
+        /// <summary>An operand of arithmetic or an ordering reads through each
+        /// alias it holds to the built-in scalar the operator takes (#1241,
+        /// review B1). The table records that read as the operand's
+        /// conversion at the scalar, so the emitter spells it from the table.
+        /// Two operands of one alias that are ordered keep the alias's own
+        /// ordering, so neither reads through; an operand checked at a slot
+        /// keeps that slot's conversion.</summary>
+        private void OperandReads(BinaryExpr binary)
+        {
+            if (binary.Operator is "==" or "!=" or "&&" or "||" or "and" or "or") return;
+            var ordering = binary.Operator is "<" or "<=" or ">" or ">=";
+            foreach (var (operand, other) in new[] { (binary.Left, binary.Right), (binary.Right, binary.Left) })
+            {
+                if (_typed.TypeOf(operand) is not { } type
+                    || _typed.SlotAt(operand) is not null
+                    || _analysis.ResolveBaseType(type) is not
+                        { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar })
+                    continue;
+                if (ordering && _typed.TypeOf(other) is { } otherType && ModuleAnalysis.SameType(type, otherType))
+                    continue;
+                if (ConversionLattice.Between(type, scalar, _analysis) is { } read)
+                    _typed.RecordConversion(operand, read, scalar);
+            }
+        }
+
+        /// <summary>A construction of a generic shape or entity that spells
+        /// no type arguments: its declaration and type parameters. Null for
+        /// any other node.</summary>
+        private (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner)? OpenGeneric(
+            ConstructExpr construct)
+        {
+            if (construct.Type.TypeArgs.Count > 0
+                || construct.Assignments.Count > 0 && construct.Assignments[0].IsMapEntry
+                || _analysis.ConstructType(construct.Type) is not { } owner
+                || _analysis.DeclarationOf(owner) is not { Arity: > 0 } declaration)
+            {
+                return null;
+            }
+            return declaration.Declaration switch
+            {
+                ShapeDecl shape => (declaration.Module.Name, shape.Name, shape.TypeParams, owner),
+                EntityDecl entity => (declaration.Module.Name, entity.Name, entity.TypeParams, owner),
+                _ => null,
+            };
+        }
+
+        /// <summary>
+        /// <c>{ Field: … }</c> (#1241, D14): the shape or entity its slot
+        /// states. A union slot names no case, and no slot names no type, so
+        /// each is a hole at the brace that names the spelling to write. A
+        /// later use does not type it.
+        /// </summary>
+        private BoundType? BareConstruct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: ShapeDecl or EntityDecl })
+            {
+                var built = _analysis.Relocate(expected, construct.Location);
+                Children(construct, env, built, expected);
+                return built;
+            }
+            Children(construct, env, null, expected);
+            var written = construct.Assignments.Where(assignment => assignment.Path.Count > 0)
+                .Select(assignment => assignment.Path[0]).Distinct(StringComparer.Ordinal).ToList();
+            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: UnionDecl union }
+                && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain)
+            {
+                var cases = domain.EffectiveVariants
+                    .Where(variant => written.All(field => variant.Fields.Any(declared => declared.Name == field)))
+                    .Select(variant => variant.Name).ToList();
+                _unpinnedVariants[construct] =
+                    $"`{{ … }}` at a slot of the union `{union.Name}` must name its case: write "
+                    + (cases.Count == 1 ? $"`{cases[0]} {{ … }}`" : "the case before the brace, `Case { … }`");
+                return null;
+            }
+            var shapes = _analysis.ShapesDeclaring(written);
+            _unpinnedVariants[construct] =
+                (expected is null
+                    ? "nothing here states the type that `{ … }` builds"
+                    : $"`{{ … }}` builds a shape or an entity, and this slot is `{expected.Type.Format()}`")
+                + ": write "
+                + (shapes.Count == 1 ? $"`{shapes[0]} {{ … }}`" : "the type before the brace, `Name { … }`");
+            return null;
+        }
+
+        /// <summary>
+        /// The instance of a generic shape or entity a construction builds
+        /// (#1241, D2): the one its fields' values pin. The fields are walked
+        /// first against no slot; once every type parameter is pinned they are
+        /// walked again against the instance's fields, so a <c>None</c> or a
+        /// <c>[]</c> beside them takes its type there. A type parameter
+        /// nothing pins is a hole at the construction that names it and the
+        /// spelling to write, and what its fields could not type follows from
+        /// it. A later use of a <c>let</c> over the construction pins it as a
+        /// slot does.
+        /// </summary>
+        private BoundType? InstantiatedConstruct(
+            ConstructExpr construct,
+            (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner) generic,
+            ImmutableDictionary<string, Symbol> env,
+            BoundType? expected)
+        {
+            var start = _holes.Count;
+            Children(construct, env, null, expected);
+            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var fields = _analysis.ConstructFields(construct.Type);
+            foreach (var assignment in construct.Assignments)
+            {
+                if (assignment.Path.Count == 1
+                    && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                    && _analysis.BindType(field.Type) is { } fieldType
+                    && _typed.TypeOf(assignment.Value) is { } value)
+                {
+                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings);
+                }
+            }
+            // A field walked against its declared type types a hole as the
+            // parameter itself (`None` at `Option<T>`), which pins nothing.
+            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+                bindings.Remove(parameter);
+            for (var i = start; i < _holes.Count; i++)
+                _followers.Add(_holes[i].Node);
+            Retract(start, _holes.Count);
+            if (generic.Parameters.All(bindings.ContainsKey))
+            {
+                var instance = _analysis.Relocate(
+                    generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter])] },
+                    construct.Location);
+                Children(construct, env, instance, expected);
+                return instance;
+            }
+            var missing = generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+            _unpinnedVariants[construct] =
+                $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
+                + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
+                + $"Write `{construct.Type.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
+                + "or use the value where a slot states its type";
+            return null;
+        }
+
+        /// <summary><c>Map { … }</c>: a map literal that spells no type
+        /// arguments (#1241, D11).</summary>
+        private static bool OpenMap(ConstructExpr construct) =>
+            construct.Type is { Name: "Map", TypeArgs.Count: 0 }
+            && construct.Assignments.All(assignment => assignment.IsMapEntry);
+
+        /// <summary>
+        /// The instance a map literal that spells no type arguments builds:
+        /// the slot's map, or else the join of its keys and of its values.
+        /// An empty map that no slot types waits for a use of its <c>let</c>
+        /// (<see cref="UseType"/>); keys or values with no common type are
+        /// one hole at the literal.
+        /// </summary>
+        private BoundType? InferredMap(ConstructExpr map, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (expected is not null
+                && _analysis.ResolveBaseType(expected)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 } slot)
+            {
+                var pinned = _analysis.Relocate(slot, map.Location);
+                Children(map, env, pinned, expected);
+                return pinned;
+            }
+            Children(map, env, null, expected);
+            const string Remedy = "or use the map where a slot states its type";
+            if (map.Assignments.Count == 0)
+            {
+                _unpinnedVariants[map] =
+                    "cannot infer the key and value types of `Map { }`: nothing here pins them. "
+                    + "Write `Map<…, …> { }`, " + Remedy;
+                return null;
+            }
+            var keys = map.Assignments.Select(assignment => (AstNode)assignment.Key!).ToList();
+            var values = map.Assignments.Select(assignment => assignment.Value).ToList();
+            // A key or a value with no type is its own hole.
+            if (keys.Concat(values).Any(part => _typed.TypeOf(part) is null))
+                return null;
+            var key = Results(keys, map);
+            var value = Results(values, map);
+            if (key is null || value is null)
+            {
+                var (what, parts) = key is null ? ("keys", keys) : ("values", values);
+                var distinct = new List<BoundType>();
+                foreach (var part in parts)
+                    if (_typed.TypeOf(part) is { } partType && !distinct.Any(seen => ModuleAnalysis.SameType(seen, partType)))
+                        distinct.Add(partType);
+                _unpinnedVariants[map] =
+                    $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Type.Format()}`"))}, "
+                    + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
+                return null;
+            }
+            var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
+            Children(map, env, instance, expected);
+            return instance;
+        }
+
+        private static bool MentionsAParameter(BoundType type) =>
+            type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);
+
+        /// <summary>
+        /// The variant of a generic union a brace construction names
+        /// (<c>Full { V: 2 }</c>, <c>Pair.Both { X: 1, Y: "x" }</c>); null for
+        /// any other construction. A bare name a shape or an entity declares
+        /// builds that declaration.
+        /// </summary>
+        private Symbol.Variant? GenericBraceVariant(ConstructExpr construct, BoundType? expected)
+        {
+            if (construct.Type.TypeArgs.Count > 0
+                || construct.Assignments.Any(assignment => assignment.IsMapEntry)
+                || _analysis.ConstructType(construct.Type) is not null)
+                return null;
+            var variant = construct.Type.Name.Contains('.')
+                ? ConstructedVariant(construct, expected) is { } owner
+                    ? new Symbol.Variant(owner, construct.Type.Name.Split('.')[^1])
+                    : null
+                : typer.VariantOf(construct.Type.Name, expected) as Symbol.Variant;
+            return variant is not null && _analysis.GenericUnionOf(variant.Owner) is not null ? variant : null;
+        }
+
+        /// <summary>
+        /// The instance of a generic union a brace construction of one of its
+        /// variants builds (#1241, D2), as for the call form
+        /// (<see cref="InstantiatedVariant"/>): the one its slot names, else
+        /// the one its fields' values pin, read by field name. Once the
+        /// instance is known its fields are walked against the instance's
+        /// payload, so a value of another type is that slot's refusal.
+        /// </summary>
+        private BoundType? InstantiatedBraceVariant(
+            ConstructExpr construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var (module, union, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
+            var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
+            var payload = _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name);
+            BoundType? instance = owner.TypeArguments.Count == parameters.Count ? owner
+                : expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slot
+                  && slot.Identity == owner.Identity && slot.TypeArguments.Count == parameters.Count
+                    ? slot
+                    : null;
+            if (instance is null)
+            {
+                var start = _holes.Count;
+                BraceVariantFields(construct, env, payload, null);
+                var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+                foreach (var assignment in construct.Assignments)
+                    if (assignment.Path.Count == 1
+                        && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } fieldType
+                        && _typed.TypeOf(assignment.Value) is { } value)
+                        ModuleAnalysis.BindTypeParameters(fieldType, value, module, union, bindings);
+                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+                    bindings.Remove(parameter);
+                for (var i = start; i < _holes.Count; i++)
+                    _followers.Add(_holes[i].Node);
+                Retract(start, _holes.Count);
+                if (!parameters.All(bindings.ContainsKey))
+                {
+                    var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+                    _unpinnedVariants[construct] =
+                        $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{union}` "
+                        + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
+                        + "Use the value where a slot states its type, "
+                        + $"such as a `let` written `: {union}<{string.Join(", ", parameters.Select(_ => "…"))}>`";
+                    _typed.RecordType(construct.Type, null);
+                    return null;
+                }
+                instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] };
+            }
+            instance = _analysis.Relocate(instance, construct.Location);
+            BraceVariantFields(construct, env, payload, instance);
+            return instance;
+        }
+
+        /// <summary>The field values of a brace construction of a generic
+        /// union's variant, each at its payload field of
+        /// <paramref name="instance"/>, or at no slot while none is known.</summary>
+        private void BraceVariantFields(
+            ConstructExpr construct, ImmutableDictionary<string, Symbol> env, IReadOnlyList<FieldDecl>? payload, BoundType? instance)
+        {
+            _typed.RecordType(construct.Type, instance);
+            foreach (var assignment in construct.Assignments)
+            {
+                var field = assignment.Path.Count == 1
+                    ? payload?.FirstOrDefault(declared => declared.Name == assignment.Path[0])
+                    : null;
+                var slot = instance is null || field is null || _analysis.BindType(field.Type) is not { } declared
+                    ? null
+                    : _analysis.Instantiated(declared, instance);
+                if (slot is not null && MentionsTypeParameter(slot)) slot = null;
+                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{instance!.Type.Name}.{construct.Type.Name.Split('.')[^1]}'";
+                Value(assignment.Value, env, slot);
+            }
+        }
+
+        /// <summary>
+        /// The arguments of a call-form variant of a generic union whose
+        /// instance its arguments pinned, judged again at that instance's
+        /// fields (Codex P1): a type parameter is pinned by its first use,
+        /// so a later argument that gives it another type is refused at that
+        /// argument, as the brace form and a construction refuse it.
+        /// </summary>
+        private void RecheckPayload(CallExpr call, Symbol.Variant variant, BoundType instance)
+        {
+            if (instance.TypeArguments.Count == 0
+                || _analysis.VariantDomainOf(instance, typer.InjectionScope)?.PayloadOf(variant.Name) is not { } payload)
+                return;
+            for (var i = 0; i < call.Arguments.Count && i < payload.Count; i++)
+            {
+                var argument = call.Arguments[i];
+                if (_analysis.BindType(payload[i].Type) is not { } declared
+                    || _analysis.Instantiated(declared, instance) is not { } slot
+                    || MentionsTypeParameter(slot)
+                    || _typed.TypeOf(argument) is not { } given
+                    || ConversionLattice.Between(given, slot, _analysis) is not null)
+                    continue;
+                _payloadSlots[argument] = $"payload field '{payload[i].Name}' of variant "
+                    + $"'{instance.Type.Name}.{variant.Name}' at `{instance.Type.Format()}`, the instance its arguments pin";
+                if (PayloadSlotMisfit(given, slot, argument) is { } misfit)
+                    Hole(argument, misfit.Message, misfit.Code);
+            }
+        }
+
+        /// <summary>The variant of a generic union that a value or a
+        /// construction names; null for any other node.</summary>
+        private Symbol.Variant? GenericVariant(AstNode node) =>
+            (node switch
+            {
+                IdentifierExpr or QualifiedIdentifierExpr => _typed.SymbolOf(node),
+                CallExpr { Target: (IdentifierExpr or QualifiedIdentifierExpr) and var target } => _typed.SymbolOf(target),
+                _ => null,
+            }) is Symbol.Variant variant && _analysis.GenericUnionOf(variant.Owner) is not null
+                ? variant
+                : null;
+
+        /// <summary>
+        /// The instance of a generic union a variant builds (#1241, D2): the
+        /// one its spelling or its slot names, else the one its payload pins.
+        /// A type argument nothing pins is a hole at the variant that names
+        /// the parameter and the spelling to write.
+        /// </summary>
+        private BoundType? InstantiatedVariant(AstNode node, Symbol.Variant variant, BoundType? expected)
+        {
+            var (module, union, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
+            var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
+            if (owner.TypeArguments.Count == parameters.Count)
+                return _analysis.Relocate(owner, node.Location);
+            if (expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slot
+                && slot.Identity == owner.Identity && slot.TypeArguments.Count == parameters.Count)
+                return _analysis.Relocate(slot, node.Location);
+            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            if (node is CallExpr call
+                && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name) is { } fields)
+            {
+                for (var i = 0; i < call.Arguments.Count && i < fields.Count; i++)
+                    if (_analysis.BindType(fields[i].Type) is { } field && _typed.TypeOf(call.Arguments[i]) is { } argument)
+                        ModuleAnalysis.BindTypeParameters(field, argument, module, union, bindings);
+            }
+            if (parameters.All(bindings.ContainsKey))
+                return _analysis.Relocate(
+                    owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] }, node.Location);
+            var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+            var written = TrulicExpressionFormatter.Format(node is CallExpr { Target: var target } ? target : node);
+            _unpinnedVariants[node] =
+                $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{union}` for `{written}`: "
+                + $"nothing here pins it. Write `{union}<{string.Join(", ", parameters.Select(_ => "…"))}>.{variant.Name}`, "
+                + "or use the value where a slot states its type";
+            return null;
+        }
+
+        private BoundType? Synthesize(AstNode node, BoundType? expected)
+        {
+            if (node is CallExpr head && typer._transitionHeads.TryGetValue(head, out var transition))
+                // A generic host is the instantiation its subject spells.
+                return head.Arguments.Count > 0 && _typed.TypeOf(head.Arguments[0]) is { TypeArguments.Count: > 0 } instance
+                       && transition.Owner is { } host && SameDeclaration(instance, host)
+                    ? _analysis.Relocate(instance, head.Location)
+                    : transition.Owner;
+            if (node is CallExpr fold && _foldAccumulators.TryGetValue(fold, out var accumulator))
+                return accumulator;
+            // A `map` at a list slot is a list of the slot's element when its
+            // callback's result fills that element, and of the result's own
+            // type otherwise, which the slot's rule then refuses.
+            if (node is CallExpr map && _mappedLists.TryGetValue(map, out var mapped))
+                return map.Arguments.OfType<LambdaExpr>().FirstOrDefault() is { } mapper
+                       && _typed.TypeOf(mapper.Body) is { } produced
+                       && mapped.TypeArguments is [var element]
+                       && !_analysis.ValueFitsSlot(produced, element)
+                       && !LiteralShaped(mapper.Body)
+                    ? _analysis.BuiltInType("List", [produced], map.Location)
+                    : mapped;
+            if (node is CallExpr { Target: ItExpr } or ItExpr && Subject(node) is { } subject)
+                return _analysis.BindType(subject.ReturnType);
+            if (node is LambdaExpr lambda)
+                return _typed.TryGetLambdaParameter(lambda, out var parameter) && parameter is not null
+                       && _typed.TypeOf(lambda.Body) is { } body
+                    ? _analysis.BuiltInType("Func", [parameter, body], lambda.Location)
+                    : null;
+            if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.LambdaParam { Lambda: var lambdaOf }
+                && _typed.TryGetLambdaParameter(lambdaOf, out var parameterType) && parameterType is not null)
+                return parameterType;
+            if (node is LiteralExpr { Kind: LiteralKind.String } text && expected is not null
+                && _analysis.ResolveBaseType(expected) is { AliasHops: 0, Base.Identity: BoundTypeIdentity.BuiltIn { Name: var scalar } }
+                && ExpressionTypes.LiteralSpellsBase(text, scalar)
+                // A text that names no value of the scalar stays a String, and
+                // the slot's rule refuses it with the text's reason.
+                && ScalarLiteralTextRules.Check(scalar, text.RawValue, "", text.Location) is null)
+                return expected;
+            // A list literal at a `Bytes` slot is the byte string it builds.
+            if (node is ListExpr && expected is not null && IsBuiltIn(expected, "Bytes"))
+                return expected;
+            if (GenericVariant(node) is { } generic)
+                return InstantiatedVariant(node, generic, expected);
+            // A Color Color call that a function answers too is TRULIC2130's
+            // refusal; it has no one type, so no slot rule judges it again.
+            if (node is CallExpr { Target: QualifiedIdentifierExpr { Parts.Count: 2 } colorColor }
+                && _current is { } callSite && callSite.Types.TryGetValue(colorColor.Parts[0], out var headType)
+                && ColorColorCalls.TwoReadings(colorColor, headType, _analysis) != ColorColorCalls.StaticMember.None)
+            {
+                _twoReadings.Add(node);
+                return null;
+            }
+            if (InstantiatedBinding(node) is { } instantiated)
+                return instantiated;
+            if (_current is { } site
+                && ExpressionTypes.Synthesize(
+                    node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders) is { } bound)
+                return bound;
+            if (_current is null
+                && ExpressionTypes.Synthesize(
+                    node, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis) is { } rootless)
+                return rootless;
+            return node switch
+            {
+                NoneExpr when expected is not null && IsBuiltIn(expected, "Option") => expected,
+                ListExpr { Elements.Count: 0 } when expected is not null && IsBuiltIn(expected, "List") => expected,
+                SomeExpr some when _typed.TypeOf(some.Value) is { } payload =>
+                    _analysis.BuiltInType("Option", [payload], some.Location),
+                SomeExpr when expected is not null && IsBuiltIn(expected, "Option") => expected,
+                ListExpr list when ElementJoin(list) is { } element =>
+                    _analysis.BuiltInType("List", [element], list.Location),
+                ListExpr when expected is not null && IsBuiltIn(expected, "List") => expected,
+                ConstructExpr construct when expected is not null
+                    && SameDeclaration(_analysis.ConstructType(construct.Type), expected) => expected,
+                ConstructExpr { Type.Name: "_Init" } when expected is not null => expected,
+                ConstructExpr construct => _analysis.ConstructType(construct.Type) ?? ConstructedVariant(construct, expected),
+                IdentifierExpr id when rootNames is not null && rootNames.TryGetValue(id.Name, out var named)
+                    && _typed.SymbolOf(id) is Symbol.Parameter => named,
+                QualifiedIdentifierExpr or CallExpr { Target: QualifiedIdentifierExpr }
+                    when _typed.SymbolOf(node is CallExpr { Target: var target } ? target : node) is Symbol.BuiltIn { Name: var builtIn }
+                    && builtIn.Contains('.') =>
+                    ExpressionTypes.Synthesize(
+                        node, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis),
+                IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is { } symbol => SymbolType(symbol, node),
+                CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call
+                    when _typed.SymbolOf(call.Target) is Symbol.Variant variant => _analysis.Relocate(variant.Owner, call.Location),
+                CallExpr { Target: QualifiedIdentifierExpr { Parts: var path } } call
+                    when _typed.SymbolOf(call.Target) is Symbol.Member { Owner: { } receiver } => MemberCall(call, receiver, path[^1]),
+                CallExpr { Target: MemberAccessExpr member } call when ReceiverCallResult(call, member) is { } result => result,
+                CallExpr call when CalledFunction(call) is { } callee =>
+                    _analysis.BindType(ExternContracts.GetEffectiveRejects(callee) is not null
+                        ? ExternContracts.GetSuccessType(callee)
+                        : callee.ReturnType),
+                MatchExpr or IfExpr when Statements(node) => _analysis.BuiltInType("Unit", node.Location),
+                FieldAssignment { Path.Count: 1 } named => _typed.TypeOf(named.Value),
+                MemberAccessExpr { Object: IdentifierExpr binding } access when eventBinding is { } handled
+                    && string.Equals(binding.Name, handled.Name, StringComparison.Ordinal)
+                    && _typed.SymbolOf(binding) is Symbol.Parameter =>
+                    EventPayloadField(handled.Union, handled.Variant, access.MemberName),
+                MemberAccessExpr access when _typed.TypeOf(access.Object) is { } objectType
+                    && (_analysis.MemberTypeOf(objectType, access.MemberName) ?? AliasValue(objectType, access.MemberName)) is { } read =>
+                    read,
+                MemberAccessExpr or QualifiedIdentifierExpr when _current is { } declaredSite
+                    && ExpressionTypes.TypeNameOf(node, declaredSite.Scope, _analysis) is { } declared
+                    && _analysis.BindType(TypeRef.Simple(declared, node.Location)) is { } named
+                    && !ExpressionTypes.OpenContainer(named) => named,
+                MatchExpr or TableExpr or IfExpr when expected is not null => expected,
+                MatchExpr or TableExpr or IfExpr => ResultJoin(node),
+                _ => null,
+            };
+        }
+
+        /// <summary>A user function called on its first argument
+        /// (<c>x.F(…)</c>) whose receiver fills the first parameter by the
+        /// lattice: a trait view or an alias's base, as well as the type
+        /// itself.</summary>
+        private BoundType? ReceiverCallResult(CallExpr call, MemberAccessExpr member)
+        {
+            if (_analysis.ReceiverCallParameterSlots(member) is not { } slots
+                || slots.Count != call.Arguments.Count + 1
+                || slots[0] is not { } receiverSlot
+                || _typed.TypeOf(member.Object) is not { } receiver
+                || _analysis.BindType(receiverSlot.Type) is not { } declared
+                || ConversionLattice.Between(receiver, declared, _analysis) is null
+                || _analysis.CallReturnTypeRef(new IdentifierExpr(member.MemberName, member.Location)) is not { } result)
+                return null;
+            return _analysis.BindType(result);
+        }
+
+        /// <summary>A member read on a path's value whose owner the table
+        /// knows: an intrinsic member such as <c>length</c>.</summary>
+        private BoundType? MemberRead(BoundType owner, string member, AstNode node)
+        {
+            var receiver = new IdentifierExpr("__receiver", node.Location);
+            _typed.RecordTransient(receiver, owner);
+            try
+            {
+                return ExpressionTypes.Synthesize(
+                    new MemberAccessExpr(receiver, member, node.Location),
+                    _current?.Scope ?? new Dictionary<string, string>(),
+                    _current?.Types ?? new Dictionary<string, TypeRef>(),
+                    _current?.BoundTypes, _analysis, _current?.Binders);
+            }
+            finally
+            {
+                _typed.ForgetTransient(receiver);
+            }
+        }
+
+        /// <summary>A call of <paramref name="member"/> on a path's value,
+        /// read as the member call it is with the receiver's recorded
+        /// type.</summary>
+        private BoundType? MemberCall(CallExpr call, BoundType receiverType, string member)
+        {
+            var receiver = new IdentifierExpr("__receiver", call.Location);
+            _typed.RecordTransient(receiver, receiverType);
+            try
+            {
+                var reading = new CallExpr(new MemberAccessExpr(receiver, member, call.Location), call.Arguments, call.Location);
+                return (_current is { } site
+                    ? ExpressionTypes.Synthesize(reading, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                    : null) ?? RejectingReceiverCall(call, receiverType, member);
+            }
+            finally
+            {
+                _typed.ForgetTransient(receiver);
+            }
+        }
+
+        /// <summary>A function that rejects, called on its first argument
+        /// (<c>n.Risky()</c>): its success type, as a direct call's.</summary>
+        private BoundType? RejectingReceiverCall(CallExpr call, BoundType receiverType, string member)
+        {
+            if (typer.FunctionSymbol(member) is not { } declaration
+                || typer.FunctionNamed(declaration.Module, member) is not { } callee
+                || !ExternContracts.ReturnsResult(callee)
+                || callee.Params.Count != call.Arguments.Count + 1
+                || _analysis.BindType(callee.Params[0].Type) is not { } slot
+                || ConversionLattice.Between(receiverType, slot, _analysis) is null)
+                return null;
+            return _analysis.BindType(ExternContracts.GetSuccessType(callee)) is { } success
+                ? _analysis.Relocate(success, call.Location)
+                : null;
+        }
+
+        /// <summary>The type the results of a branch no slot types meet at
+        /// (<see cref="Join"/>, recorded with the first result that disagrees
+        /// where there is none), else their common type
+        /// (<see cref="ExpressionTypes.CommonType"/>) or the widest number
+        /// among numeric results.</summary>
+        private BoundType? ResultJoin(AstNode branch)
+        {
+            var join = Join(branch, _typed.TypeOf, _analysis);
+            _typed.RecordJoin(branch, join, Disagreement(branch, join, _typed.TypeOf, _analysis));
+            return join is { Agrees: true, Unknown: false, Type: { } landing }
+                ? _analysis.Relocate(landing, branch.Location)
+                : HostJoin(branch);
+        }
+
+        /// <summary>The join of results that need no landing slot: the type
+        /// the host gives them as they stand.</summary>
+        private BoundType? HostJoin(AstNode branch) => Results(branch switch
+        {
+            IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
+            MatchExpr match => match.Arms.Select(arm => arm.Body),
+            TableExpr table => table.Rows.Select(row => row.Result),
+            _ => [],
+        }, branch);
+
+        private BoundType? Results(IEnumerable<AstNode> results, AstNode branch)
+        {
+            var types = new List<BoundType>();
+            foreach (var result in results.SelectMany(ResultFlow.Leaves))
+            {
+                if (result is ReturnStatement or RejectStatement) continue;
+                if (_typed.TypeOf(result) is not { } type)
+                    return null;
+                types.Add(type);
+            }
+            if (ExpressionTypes.CommonType(types, _analysis) is { } common) return common;
+            BoundType? join = null;
+            foreach (var type in types)
+            {
+                join = join is null ? NumericJoin(type, type, branch.Location) : NumericJoin(join, type, branch.Location);
+                if (join is null) return null;
+            }
+            return join;
+        }
+
+        /// <summary>Two numbers join at the higher rank, through options
+        /// layer by layer (<c>Option&lt;Integer&gt;</c> and
+        /// <c>Option&lt;Decimal&gt;</c> at <c>Option&lt;Decimal&gt;</c>). A
+        /// list converts none of its elements, so two lists join only when
+        /// their elements are one type.</summary>
+        private BoundType? NumericJoin(BoundType left, BoundType right, SourceLocation at)
+        {
+            if (_analysis.ResolveBaseType(left)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var leftName } } leftBase
+                || _analysis.ResolveBaseType(right)?.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var rightName } } rightBase)
+                return null;
+            if (leftBase.TypeArguments.Count == 0 && rightBase.TypeArguments.Count == 0)
+                return ConversionLattice.NumericJoin(leftName, rightName) is { } scalar ? _analysis.BuiltInType(scalar, at) : null;
+            if (!string.Equals(leftName, rightName, StringComparison.Ordinal)
+                || !string.Equals(leftName, "Option", StringComparison.Ordinal)
+                || leftBase.TypeArguments.Count != rightBase.TypeArguments.Count)
+                return null;
+            var arguments = new List<BoundType>();
+            for (var i = 0; i < leftBase.TypeArguments.Count; i++)
+            {
+                var a = leftBase.TypeArguments[i];
+                var b = rightBase.TypeArguments[i];
+                if (ModuleAnalysis.SameType(a, b)) { arguments.Add(a); continue; }
+                if (NumericJoin(a, b, at) is not { } argument) return null;
+                arguments.Add(argument);
+            }
+            return _analysis.BuiltInType(leftName, arguments, at);
+        }
+
+        /// <summary><c>x.Value</c> on an alias reads its base, one hop.</summary>
+        private BoundType? AliasValue(BoundType owner, string member) =>
+            member == "Value" && _analysis.ResolveBaseType(owner) is { AliasHops: >= 1, AliasPath: var path } ? path[1] : null;
+
+        private BoundType? EventPayloadField(BoundType union, string variant, string member)
+        {
+            var field = _analysis.VariantDomainOf(union, typer.InjectionScope)?.PayloadOf(variant)?
+                .FirstOrDefault(f => string.Equals(f.Name, member, StringComparison.Ordinal));
+            return field is null ? null : _analysis.BindType(field.Type);
+        }
+
+        /// <summary>The union a payload construction of a variant builds:
+        /// <c>E.Kind { … }</c>, or a bare <c>Kind { … }</c> the slot's union or
+        /// the one visible union declares.</summary>
+        private BoundType? ConstructedVariant(ConstructExpr construct, BoundType? expected)
+        {
+            if (construct.Type.Name.Contains('.'))
+                return ExpressionTypes.VariantReferenceOf(
+                    construct, _current?.Scope ?? new Dictionary<string, string>(), _analysis);
+            return typer.VariantOf(construct.Type.Name, expected) is Symbol.Variant variant ? variant.Owner : null;
+        }
+
+        /// <summary>An opaque rejection identity: its kind name resolves to a
+        /// kind of <c>ValidationError</c>, and its payload is typed as written.</summary>
+        private void OpaqueRejection(AstNode form, ImmutableDictionary<string, Symbol> env)
+        {
+            var validation = _analysis.BuiltInType("ValidationError", form.Location);
+            var head = form switch
+            {
+                CallExpr call => call.Target,
+                ConstructExpr construct => construct.Type,
+                _ => form,
+            };
+            if (head is IdentifierExpr or QualifiedIdentifierExpr)
+            {
+                var kind = head is IdentifierExpr id ? id.Name : ((QualifiedIdentifierExpr)head).Parts[^1];
+                _typed.RecordSymbol(head, new Symbol.Variant(validation, kind));
+            }
+            switch (form)
+            {
+                case CallExpr call:
+                    foreach (var argument in call.Arguments) Value(argument, env, null);
+                    break;
+                case ConstructExpr construct:
+                    _typed.RecordType(construct.Type, validation);
+                    foreach (var assignment in construct.Assignments) Value(assignment.Value, env, null);
+                    break;
+            }
+            _typed.RecordType(form, validation);
+            _typed.RecordConversion(form, Conversion.None.Instance);
+        }
+
+        /// <summary>The function a verify row's <c>it</c> applies.</summary>
+        private FunctionDecl? Subject(AstNode node) => rowOwner;
+
+        /// <summary>Whether every branch of a <c>match</c> or an <c>if</c>
+        /// is a block that gives no value: the statement form.</summary>
+        private static bool Statements(AstNode node)
+        {
+            IEnumerable<AstNode> branches = node switch
+            {
+                MatchExpr match => match.Arms.Select(arm => arm.Body),
+                IfExpr conditional => [conditional.ThenBranch, conditional.ElseBranch],
+                _ => [],
+            };
+            return branches.All(StatementBranch);
+        }
+
+        /// <summary>A branch that gives no value: a block with no trailing
+        /// value, or whose trailing value is itself a statement-form branch,
+        /// or a statement.</summary>
+        private static bool StatementBranch(AstNode branch) =>
+            (branch is ExprStatement { Expression: var inner } ? inner : branch) switch
+            {
+                Block { TrailingExpr: null } => true,
+                Block { TrailingExpr: MatchExpr or IfExpr } block => Statements(block.TrailingExpr!),
+                ReturnStatement or RejectStatement or EmitStatement or LetStatement or IfStatement => true,
+                _ => false,
+            };
+
+        /// <summary>The function a call names, wherever it is declared.</summary>
+        private FunctionDecl? CalledFunction(CallExpr call) =>
+            _typed.SymbolOf(call.Target) is Symbol.Declaration declaration
+                ? typer.FunctionNamed(declaration.Module, declaration.Name)
+                : null;
+
+        /// <summary>Records the type of each value-headed prefix of a path:
+        /// the rewrite before emission splits <c>Box.Full.Items.head.Value</c>
+        /// at the intrinsic, and the emitter spells the receiver it reads.</summary>
+        private void PathPrefixes(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env)
+        {
+            for (var count = path.Parts.Count - 1; count >= 2; count--)
+            {
+                var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
+                if (typer.ResolvePath(prefix.Parts, env, _current) is Symbol.Member member
+                    && SymbolType(member, prefix) is { } type)
+                    _typed.RecordPathPrefix(path.Location, count, type);
+            }
+        }
+
+        private BoundType? SymbolType(Symbol symbol, AstNode node) => symbol switch
+        {
+            Symbol.ArmBinder binder => _typed.TypeOf(binder.Binder),
+            Symbol.Variant variant => _analysis.Relocate(variant.Owner, node.Location),
+            Symbol.Let let => _typed.TypeOf(let.Statement),
+            Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
+            Symbol.Example example => _analysis.Relocate(example.Owner, node.Location),
+            Symbol.Member { Owner: { } owner, Name: var member } =>
+                _analysis.MemberTypeOf(owner, member) ?? MemberRead(owner, member, node) ?? AliasValue(owner, member),
+            Symbol.Capability capability when Capabilities.DeclaredType(capability.Name) is { } slot =>
+                _analysis.BindType(slot),
+            _ => null,
+        };
+
+        /// <summary>A bare variant (<c>Gone</c>, <c>Kept(1)</c>,
+        /// <c>Kept { Count: 1 }</c>) whose union its slot names, or a
+        /// <c>fold</c> whose seed is one or is a hole.</summary>
+        private bool TakesItsSlot(AstNode node, ImmutableDictionary<string, Symbol> env) => node switch
+        {
+            IdentifierExpr id => BareVariantName(id.Name, env),
+            CallExpr { Target: IdentifierExpr target } => BareVariantName(target.Name, env) && typer.FunctionSymbol(target.Name) is null,
+            ConstructExpr { Type.Name: var name } construct => !name.Contains('.')
+                && _analysis.ConstructType(construct.Type) is null && BareVariantName(name, env),
+            CallExpr { Arguments: [var seed, LambdaExpr] } call when CalledMember(call.Target) == "fold" =>
+                HoleShaped(seed) || TakesItsSlot(seed, env),
+            QualifiedIdentifierExpr path => UnspelledGenericVariant(path, env),
+            CallExpr { Target: QualifiedIdentifierExpr path } => UnspelledGenericVariant(path, env),
+            _ => false,
+        };
+
+        /// <summary>
+        /// A local whose binding the table types at a generic union's
+        /// instance, where the binder scope reads the declaration's own
+        /// spelling: <c>v</c> of <c>Box.Full(v)</c> over a
+        /// <c>Box&lt;Integer&gt;</c> is an <c>Integer</c>, not <c>T</c>, and
+        /// <c>let b = Box.Full(n)</c> is a <c>Box&lt;Integer&gt;</c> (#1241, D2).
+        /// </summary>
+        private BoundType? InstantiatedBinding(AstNode node)
+        {
+            if (node is not IdentifierExpr
+                || _typed.SymbolOf(node) is not { } local || local is not (Symbol.Let or Symbol.ArmBinder)
+                || typer.BindingType(local) is not { } recorded
+                || Unfinished(recorded))
+                return null;
+            var scoped = _current is { } site
+                ? ExpressionTypes.Synthesize(node, site.Scope, site.Types, site.BoundTypes, _analysis, site.Binders)
+                : null;
+            return scoped is not null && Unfinished(scoped) && !ModuleAnalysis.SameType(scoped, recorded)
+                ? _analysis.Relocate(recorded, node.Location)
+                : null;
+        }
+
+        /// <summary>A type that still spells a type parameter, or a generic
+        /// union, shape, entity or built-in container without its type
+        /// arguments.</summary>
+        private bool Unfinished(BoundType type) =>
+            MentionsTypeParameter(type)
+            || ExpressionTypes.OpenContainer(type)
+            || type.TypeArguments.Count == 0
+               && (_analysis.GenericUnionOf(type) is not null
+                   || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
+                      && _analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: ShapeDecl or EntityDecl });
+
+        private static bool MentionsTypeParameter(BoundType type) =>
+            type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
+
+        /// <summary><c>Box.Empty</c> for a generic union <c>Box</c>: a
+        /// variant whose type arguments are not written, so its slot pins
+        /// them (#1241, D2).</summary>
+        private bool UnspelledGenericVariant(QualifiedIdentifierExpr path, ImmutableDictionary<string, Symbol> env) =>
+            path is { Parts.Count: 2, HeadTypeArguments.Count: 0 } && !ValueHead(path.Parts, env, _current)
+            && _analysis.ConstructType(TypeRef.Simple(path.Parts[0], path.Location)) is { } owner
+            && _analysis.GenericUnionOf(owner) is not null
+            && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.Declares(path.Parts[1]) == true;
+
+        private bool BareVariantName(string name, ImmutableDictionary<string, Symbol> env) =>
+            !env.ContainsKey(name) && _current?.Binders.Contains(name) != true && typer.VisibleVariantOwners(name).Count > 0;
+
+        private static string? CalledMember(AstNode target) => target switch
+        {
+            MemberAccessExpr member => member.MemberName,
+            QualifiedIdentifierExpr { Parts.Count: > 1 } path => path.Parts[^1],
+            _ => null,
+        };
+
+        /// <summary>A literal, a negated one, or an option of one: a value
+        /// whose spelling its slot reads.</summary>
+        private static bool LiteralShaped(AstNode node) => node switch
+        {
+            LiteralExpr => true,
+            UnaryExpr { Operator: "-", Operand: LiteralExpr } => true,
+            SomeExpr some => LiteralShaped(some.Value),
+            // A list of constants: `[Some(4), None]` beside a declared list.
+            ListExpr list => list.Elements.Count > 0 && list.Elements.All(item => LiteralShaped(item) || HoleShaped(item)),
+            _ => false,
+        };
+
+        /// <summary>A value whose type only a slot can give: <c>None</c>,
+        /// <c>[]</c>, and a <c>Some</c>, list or branch built of them.</summary>
+        private static bool HoleShaped(AstNode node) => node switch
+        {
+            NoneExpr => true,
+            ListExpr list => list.Elements.All(HoleShaped),
+            SomeExpr some => HoleShaped(some.Value),
+            IfExpr conditional => HoleShaped(conditional.ThenBranch) && HoleShaped(conditional.ElseBranch),
+            MatchExpr match => match.Arms.All(arm => HoleShaped(arm.Body)),
+            CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
+                HoleShaped(repeated),
+            Block { TrailingExpr: { } trailing } => HoleShaped(trailing),
+            ExprStatement statement => HoleShaped(statement.Expression),
+            _ => false,
+        };
+
+        private BoundType? ElementJoin(ListExpr list) => Results(list.Elements, list);
+
+        private void Children(AstNode node, ImmutableDictionary<string, Symbol> env, BoundType? type, BoundType? expected)
+        {
+            switch (node)
+            {
+                case IdentifierExpr or QualifiedIdentifierExpr or LiteralExpr or NoneExpr or ItExpr:
+                    return;
+                case CallExpr call:
+                {
+                    _callTargets.Add(call.Target);
+                    if (typer._transitionHeads.TryGetValue(call, out var transition) && call.Target is IdentifierExpr entry)
+                    {
+                        // A row's head names an entry of its block (#743, D15).
+                        if (transition.Entries.Contains(transition.Entry, StringComparer.Ordinal))
+                            _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                        else
+                            Hole(entry, $"`{transition.Entry}` names no transition of "
+                                + $"`{transition.Owner?.Type.Format() ?? "its block"}`; the block declares "
+                                + (transition.Entries.Count == 0
+                                    ? "none"
+                                    : string.Join(", ", transition.Entries.Select(name => $"`{name}`"))));
+                    }
+                    else
+                        Callee(call.Target, env, expected);
+                    var slots = CallSlots(call, expected);
+                    var intrinsic = IntrinsicMember(call.Target);
+                    if (intrinsic is { Receiver: { } receiver })
+                        _typed.RecordReceiver(call, receiver);
+                    var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
+                    for (var i = 0; i < call.Arguments.Count; i++)
+                    {
+                        if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpr step
+                            && FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
+                        {
+                            _lambdaHints[step] = accumulator;
+                            _foldAccumulators[call] = accumulator;
+                        }
+                        // A `map` callback's result is an element of the slot.
+                        if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
+                            && IntrinsicCallSignatures.CollectionOperation(mapped) is { ResultKind: CollectionResultKind.LambdaList }
+                            && Argument(expected, "List", 0, 1) is { } produced)
+                        {
+                            _lambdaResults[mapper] = produced;
+                            _mappedLists[call] = _analysis.BuiltInType("List", [produced], call.Location);
+                        }
+                        // An element callback's parameter is an element of
+                        // the receiver the table types.
+                        if (intrinsic is { Name: var walked, Receiver: { } walkedReceiver }
+                            && call.Arguments[i] is LambdaExpr walker && !_lambdaHints.ContainsKey(walker)
+                            && IntrinsicCallSignatures.CollectionOperation(walked) is
+                                { CallbackKind: CollectionCallbackKind.Element, CallbackArgumentIndex: var callbackAt } walkContract
+                            && callbackAt == i
+                            && IntrinsicCallSignatures.ResolveCollectionReceiver(walkContract, walkedReceiver, _analysis)?.Element is { } walkedElement)
+                            _lambdaHints[walker] = walkedElement;
+                        // `reduce`'s accumulator is an element of the receiver.
+                        if (intrinsic is { Name: "reduce" } reduce
+                            && call.Arguments is [LambdaExpr combine]
+                            && ReducedElement(reduce.Receiver, combine) is { } element)
+                            _lambdaHints[combine] = element;
+                        var slot = slots is not null && i < slots.Count ? slots[i] : null;
+                        if (i == seedIndex && slot is null)
+                            slot = expected ?? _analysis.FoldSlotOf(call);
+                        Value(call.Arguments[i], env, slot);
+                    }
+                    return;
+                }
+                case MemberAccessExpr member:
+                    Value(member.Object, env, null);
+                    return;
+                case FieldAssignment { Path: [var name] } named:
+                    Value(named.Value, env,
+                        expected ?? (Capabilities.DeclaredType(name) is { } capability ? _analysis.BindType(capability) : null));
+                    return;
+                case BinaryExpr binary:
+                {
+                    // The operator rules own their operands' fit (TRULIC2116,
+                    // TRULIC2117): an operand typed by the other is no slot.
+                    typer._rowSlots.Add(binary.Left);
+                    typer._rowSlots.Add(binary.Right);
+                    if (binary.Operator is "&&" or "||" or "and" or "or")
+                    {
+                        Value(binary.Left, env, Boolean(binary.Left));
+                        Value(binary.Right, env, Boolean(binary.Right));
+                        return;
+                    }
+                    // Two lists of constants compare at their joined type
+                    // (§3.7.5), so `[] == [None]` is a List<Option<Integer>>.
+                    if (binary.Operator is "==" or "!=" && (HoleShaped(binary.Left) || HoleShaped(binary.Right))
+                        && ConstantListJoin.Join(binary.Left, binary.Right, ConstantType, _analysis) is { } joined)
+                    {
+                        Value(binary.Left, env, joined);
+                        Value(binary.Right, env, joined);
+                        return;
+                    }
+                    // An operand whose type is a hole (`None`, `[]`) takes
+                    // the other operand's type, as at any slot; so does a bare
+                    // variant compared with a value, and a fold over either,
+                    // and a literal (`Some("2026-01-01")` beside an
+                    // `Option<Date>`) compared or ordered with a value.
+                    var equality = binary.Operator is "==" or "!=";
+                    var comparison = equality || binary.Operator is "<" or "<=" or ">" or ">=";
+                    bool Takes(AstNode operand) => HoleShaped(operand)
+                        || equality && TakesItsSlot(operand, env)
+                        || comparison && LiteralShaped(operand);
+                    // A hole takes before a literal: `None < Some(2)`.
+                    if (Takes(binary.Left)
+                        && (!Takes(binary.Right) || HoleShaped(binary.Left) && !HoleShaped(binary.Right)))
+                    {
+                        var right = Value(binary.Right, env, null);
+                        Value(binary.Left, env, right);
+                        return;
+                    }
+                    // Two constants each keep their own type: `[[1]] == [[1.5]]`
+                    // is refused by the equality rule, not retyped.
+                    var left = Value(binary.Left, env, null);
+                    Value(binary.Right, env,
+                        Takes(binary.Right) && (!Takes(binary.Left) || HoleShaped(binary.Right)) ? left : null);
+                    return;
+                }
+                case UnaryExpr unary:
+                    Value(unary.Operand, env, unary.Operator is "not" or "!" ? Boolean(unary.Operand) : null);
+                    return;
+                case IfExpr conditional:
+                {
+                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    var mark = _holes.Count;
+                    BoundType? then, otherwise;
+                    int middle;
+                    var elseFirst = expected is null && HoleShaped(conditional.ThenBranch) && !HoleShaped(conditional.ElseBranch);
+                    if (elseFirst)
+                    {
+                        otherwise = Value(conditional.ElseBranch, env, null);
+                        middle = _holes.Count;
+                        then = Value(conditional.ThenBranch, env, otherwise);
+                    }
+                    else
+                    {
+                        then = Value(conditional.ThenBranch, env, expected);
+                        middle = _holes.Count;
+                        otherwise = Value(conditional.ElseBranch, env,
+                            expected ?? (HoleShaped(conditional.ElseBranch) ? then : null));
+                    }
+                    if (then is null || otherwise is null)
+                        RetryAtJoin([(conditional.ThenBranch, env, mark, _holes.Count), (conditional.ElseBranch, env, mark, mark)],
+                            [conditional.ThenBranch, conditional.ElseBranch], conditional, expected);
+                    else
+                        MapsAtJoin(elseFirst
+                                ? [(conditional.ElseBranch, env, mark, middle), (conditional.ThenBranch, env, middle, _holes.Count)]
+                                : [(conditional.ThenBranch, env, mark, middle), (conditional.ElseBranch, env, middle, _holes.Count)],
+                            conditional, expected);
+                    return;
+                }
+                case IndexExpr index:
+                    Value(index.Collection, env, null);
+                    Value(index.Index, env, null);
+                    return;
+                case ListExpr list:
+                {
+                    var element = Argument(expected, "List", 0, 1)
+                        ?? (expected is not null && IsBuiltIn(expected, "Bytes") ? _analysis.BuiltInType("Integer", list.Location) : null);
+                    foreach (var item in list.Elements.Where(item => element is not null || !HoleShaped(item)))
+                        Value(item, env, element);
+                    if (element is not null) return;
+                    var known = Results(list.Elements.Where(item => !HoleShaped(item)), list);
+                    foreach (var item in list.Elements.Where(HoleShaped))
+                        Value(item, env, known);
+                    return;
+                }
+                case SomeExpr some:
+                    Value(some.Value, env,
+                        Argument(expected, "Option", 0, 1));
+                    return;
+                case RoundedExpr rounded:
+                    Value(rounded.Operand, env, null);
+                    if (rounded.Increment is not null) Value(rounded.Increment, env, null);
+                    return;
+                case WithExpr with:
+                {
+                    var baseType = Value(with.Base, env, expected);
+                    foreach (var assignment in with.Assignments)
+                        Assignment(assignment, env, baseType);
+                    return;
+                }
+                case ConstructExpr construct:
+                    Construct(construct, env, type);
+                    return;
+                case LambdaExpr lambda:
+                    Lambda(lambda, env);
+                    return;
+                case MatchExpr match:
+                    Match(match, env, expected);
+                    return;
+                case TableExpr table:
+                    Table(table, env, expected);
+                    return;
+                default:
+                    foreach (var child in AstWalk.Children(node))
+                        Value(child, env, null);
+                    return;
+            }
+        }
+
+        private void Callee(AstNode target, ImmutableDictionary<string, Symbol> env, BoundType? expected = null)
+        {
+            switch (target)
+            {
+                case ItExpr when rowOwner is not null:
+                    _typed.RecordSymbol(target, new Symbol.Declaration(typer._module.Name, rowOwner.Name));
+                    return;
+                case IdentifierExpr or QualifiedIdentifierExpr:
+                {
+                    var outer = _current;
+                    _current = sites.Find(target) ?? _current;
+                    if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
+                        _typed.RecordSymbol(target, symbol);
+                    else
+                        Hole(target, typer._rejectionTargets.Contains(target)
+                            ? null
+                            : $"`{TrulicExpressionFormatter.Format(target)}` names nothing callable here");
+                    _current = outer;
+                    return;
+                }
+                case MemberAccessExpr member:
+                    // A member that returns its receiver's own type gives
+                    // the receiver the call's slot where the emitter writes
+                    // it there: a map, or a list builder an `add` extends
+                    // (ListBuilders), not a stored or computed list.
+                    Value(member.Object, env,
+                        expected is not null
+                        && (IsBuiltIn(expected, "Map")
+                            || IsBuiltIn(expected, "List") && member.MemberName == "add"
+                               && ListBuilders.Leaves(member.Object).Any())
+                        && IntrinsicCallSignatures.CollectionOperation(member.MemberName) is
+                            { ResultKind: CollectionResultKind.Receiver }
+                            ? expected
+                            : null);
+                    return;
+                default:
+                    Value(target, env, null);
+                    return;
+            }
+        }
+
+        private List<BoundType?>? CallSlots(CallExpr call, BoundType? expected)
+        {
+            if (typer._transitionHeads.TryGetValue(call, out var transition))
+                return call.Arguments.Select(a => transition.Slots.TryGetValue(a, out var slot) ? slot : null).ToList();
+            if (call.Target is ItExpr && rowOwner is not null)
+                return rowOwner.Params.Select(p => _analysis.BindType(p.Type)).ToList();
+            if (call.Target is QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
+                return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
+            if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
+                return intrinsic;
+            // A variant's payload fields are the slots of its construction.
+            if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var owner, Name: var variant }
+                && (owner.TypeArguments.Count == 0 || _analysis.GenericUnionOf(owner) is not null)
+                && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant) is { } payload)
+            {
+                // A generic union's payload is read at its instance; a field
+                // whose type parameter nothing pins yet is no slot.
+                var slots = payload.Select(field => _analysis.BindType(field.Type) is { } bound
+                        && _analysis.Instantiated(bound, owner) is var instantiated
+                        && !MentionsTypeParameter(instantiated)
+                    ? instantiated
+                    : null).ToList();
+                if (owner.TypeArguments.Count > 0)
+                    for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
+                        if (slots[i] is not null)
+                            _payloadSlots[call.Arguments[i]] = $"payload field '{payload[i].Name}' of variant '{owner.Type.Name}.{variant}'";
+                return slots;
+            }
+            // A function's parameters, read in the module that declares it:
+            // the name resolved to it, whatever local union shares the
+            // spelling.
+            if (_typed.SymbolOf(call.Target) is Symbol.Declaration declaration
+                && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee)
+                return callee.Params.Select(p => _analysis.BindTypeIn(p.Type, declaration.Module)).ToList();
+            var parameters = call.Target switch
+            {
+                MemberAccessExpr access => _analysis.ReceiverCallParameterSlots(access) is { Count: > 0 } withReceiver
+                    ? withReceiver.Skip(1).ToList()
+                    : null,
+                _ => _analysis.CallParameterSlots(call.Target, _current?.Binders),
+            };
+            return parameters?.Select(p => p is null ? null : _analysis.BindType(p.Type)).ToList();
+        }
+
+        private void Assignment(AstNode assignment, ImmutableDictionary<string, Symbol> env, BoundType? owner)
+        {
+            switch (assignment)
+            {
+                case FieldAssignment field:
+                {
+                    if (field.Key is not null) Value(field.Key, env, null);
+                    var slot = owner;
+                    foreach (var segment in field.Path)
+                        slot = slot is null ? null : _analysis.MemberTypeOf(slot, segment);
+                    Value(field.Value, env, field.Path.Count == 0 ? null : slot);
+                    return;
+                }
+                case IndexedFieldAssignment indexed:
+                    foreach (var segment in indexed.Segments)
+                        if (segment.Index is not null) Value(segment.Index, env, null);
+                    Value(indexed.Value, env, null);
+                    return;
+                default:
+                    Value(assignment, env, null);
+                    return;
+            }
+        }
+
+        private void Construct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? type)
+        {
+            _typed.RecordType(construct.Type, type ?? _analysis.ConstructType(construct.Type));
+            var fields = _analysis.ConstructFields(construct.Type);
+            BoundType? key = null, entry = null;
+            if (Argument(type, "Map", 0, 2) is { } mapKey)
+            {
+                key = mapKey;
+                entry = Argument(type, "Map", 1, 2);
+            }
+            foreach (var assignment in construct.Assignments)
+            {
+                if (assignment.Key is not null)
+                {
+                    Value(assignment.Key, env, key);
+                    Value(assignment.Value, env, entry);
+                    continue;
+                }
+                var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
+                var slot = name is null || type is null ? null : _analysis.MemberTypeOf(type, name);
+                if (slot is null && name is not null && fields?.FirstOrDefault(f => f.Name == name) is { } declared)
+                    slot = _analysis.BindType(declared.Type);
+                Value(assignment.Value, env, slot);
+            }
+        }
+
+        /// <summary>The member a call names on a receiver, spelled
+        /// <c>x.fold</c> or, over a path, <c>Holder.Sample.Value.fold</c>.</summary>
+        private (string Name, BoundType? Receiver)? IntrinsicMember(AstNode target) => target switch
+        {
+            MemberAccessExpr member => (member.MemberName, _typed.TypeOf(member.Object)),
+            QualifiedIdentifierExpr { Parts.Count: > 1 } path when _typed.SymbolOf(path) is Symbol.Member { Owner: var owner } =>
+                (path.Parts[^1], owner),
+            QualifiedIdentifierExpr { Parts.Count: > 2 } path when _typed.SymbolOf(path) is Symbol.BuiltIn =>
+                (path.Parts[^1], ExpressionTypes.Synthesize(
+                    new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
+                    new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis)),
+            _ => null,
+        };
+
+        /// <summary>The argument slots of an intrinsic on a byte string, a list
+        /// or a map: a count, or the element, key or value type of the
+        /// receiver.</summary>
+        private List<BoundType?>? IntrinsicSlots(string member, BoundType? receiver, CallExpr call)
+        {
+            // A byte string's members count bytes (§10.1).
+            if (receiver is not null
+                && _analysis.ResolveBaseType(receiver)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Bytes" } }
+                && BytesMembers.Of(member) is { Parameter: { } counted, Arity: var arity } && arity == call.Arguments.Count)
+                return [_analysis.BuiltInType(counted, call.Location)];
+            if (receiver is null
+                || _analysis.ResolveBaseType(receiver)?.Base is not
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } kind, TypeArguments: var arguments }
+                || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member) is not { Count: > 0 } slots)
+                return null;
+            var element = kind.Name == "List" && arguments.Count == 1 ? arguments[0] : null;
+            var key = kind.Name == "Map" && arguments.Count == 2 ? arguments[0] : null;
+            var value = kind.Name == "Map" && arguments.Count == 2 ? arguments[1] : null;
+            return slots
+                .Select(slot => IntrinsicCallSignatures.ArgumentSlot(slot, element, key, value, _analysis, call.Location))
+                .ToList();
+        }
+
+        private BoundType? ReducedElement(BoundType? receiver, LambdaExpr combine)
+        {
+            if (receiver is not null
+                && _analysis.ResolveBaseType(receiver)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] })
+                return element;
+            return combine.Body is LambdaExpr next ? LambdaSiteType(next) : null;
+        }
+
+        private BoundType? LambdaSiteType(LambdaExpr lambda)
+        {
+            if (sites.Find(lambda.Body) is not { } site) return null;
+            if (site.BoundTypes.TryGetValue(lambda.Parameter, out var bound)) return bound;
+            return site.Types.TryGetValue(lambda.Parameter, out var declared) ? _analysis.BindType(declared) : null;
+        }
+
+        private void Lambda(LambdaExpr lambda, ImmutableDictionary<string, Symbol> env)
+        {
+            var parameter = _lambdaHints.TryGetValue(lambda, out var hint) && hint is not null ? hint : LambdaSiteType(lambda);
+            _typed.RecordLambdaParameter(lambda, parameter);
+            if (parameter is null)
+                Hole(lambda, $"the type of the lambda parameter `{lambda.Parameter}` cannot be inferred here");
+            Value(lambda.Body, env.SetItem(lambda.Parameter, new Symbol.LambdaParam(lambda.Parameter, lambda)),
+                _lambdaResults.TryGetValue(lambda, out var result) ? result : null);
+        }
+
+        private void Match(MatchExpr match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var subject = Value(match.Subject, env, null);
+            // Over a call that can reject (§4.2), an arm names a kind of the
+            // callee's error union or matches the success value.
+            var form = RejectionSites.HandlingOf(match, _analysis.HandlingForms);
+            var errors = form is not null
+                ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule)
+                : null;
+            // At the handling form the call is not unwrapped: the subject is
+            // its Result, whose arms are the success value and each kind. A
+            // tree the rewrite has not marked reads a match over a call that
+            // returns a Result as that Result.
+            if (form is not null && subject is not null && errors is not null)
+                _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, errors], match.Subject.Location));
+            else if (form is null && typer.Unmarked && subject is not null
+                     && match.Subject is CallExpr subjectCall
+                     && _typed.SymbolOf(subjectCall.Target) is Symbol.Declaration declaration
+                     && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee
+                     && ExternContracts.ReturnsResult(callee)
+                     && ExternContracts.GetEffectiveRejects(callee) is { } rejected
+                     && _analysis.BindTypeIn(rejected, declaration.Module) is { } calleeErrors)
+                _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, calleeErrors], match.Subject.Location));
+            var holeSlot = expected;
+            var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
+            var typedBodies = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
+            var live = new HashSet<AstNode>(
+                MatchArmSubsumption.LiveArms(match, subject is not null && IsBuiltIn(subject, "Boolean")).Select(entry => (AstNode)entry.Arm),
+                ByReference.Instance);
+            foreach (var arm in match.Arms.OrderBy(arm => HoleShaped(arm.Body)))
+            {
+                _deadArm = !live.Contains(arm);
+                if (expected is null && HoleShaped(arm.Body))
+                    holeSlot ??= Results(match.Arms.Select(a => a.Body).Where(body => !HoleShaped(body)), match);
+                var binders = new HashSet<AstNode>(
+                    ExpressionTypes.ArmBindingIdentifiers(arm.Pattern, form), ByReference.Instance);
+                var armEnv = env;
+                foreach (var binder in binders.OfType<IdentifierExpr>())
+                    armEnv = armEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
+                var bodySite = sites.Find(arm.Body) ?? (arm.Guard is null ? null : sites.Find(arm.Guard));
+                _patternEnv = env;
+                var armSubject = form is not null && errors is not null
+                    && arm.Pattern is not IdentifierExpr { Name: "_" }
+                    && !RejectionSites.IsValueArm(form, arm.Pattern)
+                        ? errors
+                        : subject;
+                Pattern(arm.Pattern, armSubject, binders, bodySite);
+                if (arm.Guard is not null) Value(arm.Guard, armEnv, Boolean(arm.Guard));
+                var start = _holes.Count;
+                if (Value(arm.Body, armEnv, HoleShaped(arm.Body) ? holeSlot : expected) is null)
+                    untyped.Add((arm.Body, armEnv, start, _holes.Count));
+                else
+                    typedBodies.Add((arm.Body, armEnv, start, _holes.Count));
+            }
+            _deadArm = false;
+            RetryAtJoin(untyped, match.Arms.Select(arm => arm.Body), match, expected);
+            if (untyped.Count == 0)
+                MapsAtJoin(typedBodies, match, expected);
+        }
+
+        /// <summary>
+        /// Walks again, at the join of a branch no slot types, each result
+        /// that holds a map literal of another type (review B2): a map
+        /// literal's own type is the join of its entries, so
+        /// <c>Map { "a": 1 }</c> beside <c>Map { "a": 1.5 }</c> is typed again
+        /// as the <c>Map&lt;String, Decimal&gt;</c> they join at, as a list
+        /// literal lands its items there. The results come in the order they
+        /// were walked, each with the holes it raised.
+        /// </summary>
+        private void MapsAtJoin(
+            List<(AstNode Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> results,
+            AstNode branch, BoundType? expected)
+        {
+            if (expected is not null || !results.Any(result => HoldsOpenMap(result.Result))
+                || ResultJoin(branch) is not { } joined)
+                return;
+            var again = results
+                .Where(result => HoldsOpenMap(result.Result)
+                    && _typed.TypeOf(result.Result) is { } own && !ModuleAnalysis.SameType(own, joined))
+                .ToList();
+            foreach (var (_, _, start, end) in again.OrderByDescending(result => result.Start))
+                Retract(start, end);
+            foreach (var (result, resultEnv, _, _) in again)
+                Value(result, resultEnv, joined);
+        }
+
+        private static bool HoldsOpenMap(AstNode result) =>
+            ResultFlow.Leaves(result).Any(leaf =>
+                (leaf is ExprStatement { Expression: var inner } ? inner : leaf) is ConstructExpr construct && OpenMap(construct));
+
+        /// <summary>
+        /// Walks again, at the join of all results, each result that took no
+        /// type alone: a nested branch whose own results join only beside
+        /// the others (<c>if (p) { t } else { if (q) { card } else { bill } }</c>).
+        /// </summary>
+        private void RetryAtJoin(
+            List<(AstNode Result, ImmutableDictionary<string, Symbol> Env, int Start, int End)> untyped,
+            IEnumerable<AstNode> results, AstNode branch, BoundType? expected)
+        {
+            if (expected is not null || untyped.Count == 0 || Results(results, branch) is not { } joined)
+                return;
+            for (var i = untyped.Count - 1; i >= 0; i--)
+                Retract(untyped[i].Start, untyped[i].End);
+            foreach (var (result, resultEnv, _, _) in untyped)
+                Value(result, resultEnv, joined);
+        }
+
+        private void Table(TableExpr table, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var columns = table.InputVars.Select(input => Value(input, env, null)).ToList();
+            var holeSlot = expected;
+            var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
+            var typedResults = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
+            foreach (var row in table.Rows.OrderBy(row => HoleShaped(row.Result)))
+            {
+                if (expected is null && HoleShaped(row.Result))
+                    holeSlot ??= Results(table.Rows.Select(r => r.Result).Where(result => !HoleShaped(result)), table);
+                var binders = new HashSet<AstNode>(ByReference.Instance);
+                foreach (var pattern in row.Patterns)
+                    foreach (var binder in ExpressionTypes.ArmBindingIdentifiers(pattern))
+                        binders.Add(binder);
+                var rowEnv = env;
+                foreach (var binder in binders.OfType<IdentifierExpr>())
+                    rowEnv = rowEnv.SetItem(binder.Name, new Symbol.ArmBinder(binder.Name, binder));
+                var resultSite = sites.Find(row.Result);
+                for (var i = 0; i < row.Patterns.Count; i++)
+                {
+                    _patternEnv = env;
+                    Pattern(row.Patterns[i], i < columns.Count ? columns[i] : null, binders, resultSite);
+                }
+                var start = _holes.Count;
+                if (Value(row.Result, rowEnv, HoleShaped(row.Result) ? holeSlot : expected) is null)
+                    untyped.Add((row.Result, rowEnv, start, _holes.Count));
+                else
+                    typedResults.Add((row.Result, rowEnv, start, _holes.Count));
+            }
+            RetryAtJoin(untyped, table.Rows.Select(row => row.Result), table, expected);
+            if (untyped.Count == 0)
+                MapsAtJoin(typedResults, table, expected);
+        }
+
+        private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;
+
+        /// <summary>Whether the arm being typed is one the emitter drops
+        /// (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, bool)"/>): a
+        /// pattern there that cannot match has no host error to replace.</summary>
+        private bool _deadArm;
+
+        private void Pattern(AstNode pattern, BoundType? subject, ISet<AstNode> binders, BoundSite? bodySite)
+        {
+            switch (pattern)
+            {
+                case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
+                    Operand(leading.Operand, subject);
+                    _typed.RecordType(comparison, subject);
+                    if (!_deadArm && subject is not null
+                        && _analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" or "Boolean" } })
+                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject.Type.Format()}`: "
+                            + $"compare in a guard instead, `_ when … {comparison.Operator} …`",
+                            DiagnosticCodes.LiteralPatternTypeMismatch);
+                    return;
+                case BinaryExpr or UnaryExpr:
+                    Operand(pattern, subject);
+                    return;
+                case IdentifierExpr { Name: "_" }:
+                    return;
+                case IdentifierExpr binder when binders.Contains(binder):
+                    _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
+                    var binderType = BinderType(binder.Name, bodySite) ?? subject;
+                    _typed.RecordType(binder, binderType);
+                    if (binderType is null)
+                        Hole(binder, $"the type of `{binder.Name}` cannot be inferred here");
+                    return;
+                case IdentifierExpr or QualifiedIdentifierExpr:
+                    if (typer.ResolvePattern(pattern, subject) is { } symbol)
+                    {
+                        _typed.RecordSymbol(pattern, symbol);
+                        _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
+                    }
+                    else
+                        Hole(pattern, $"`{TrulicExpressionFormatter.Format(pattern)}` names nothing here");
+                    return;
+                case LiteralExpr literal:
+                {
+                    var literalType = LiteralType(literal, subject);
+                    _typed.RecordType(literal, literalType);
+                    if (literalType is null)
+                        Hole(literal, $"the type of `{TrulicExpressionFormatter.Format(literal)}` cannot be inferred here");
+                    else if (!_deadArm && ScalarMisfit(literalType, subject, literal))
+                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
+                            + $"and the position it matches is `{subject!.Type.Format()}`, so it can never match",
+                            DiagnosticCodes.LiteralPatternTypeMismatch);
+                    return;
+                }
+                case ListExpr:
+                    Operand(pattern, subject);
+                    return;
+                case CallExpr { Target: IdentifierExpr callee } called
+                    when _analysis.FunctionsByName.ContainsKey(callee.Name)
+                         && typer.ResolvePattern(callee, subject) is Symbol.Declaration
+                         || typer.ResolvePattern(callee, subject) is Symbol.BuiltIn { Name: not "Some" } builtIn
+                         && SymbolTable.IsBuiltInTypeName(builtIn.Name, includeErrorTypes: false):
+                {
+                    // The call is the one cause: what its arguments cannot
+                    // fit follows from it.
+                    var start = _holes.Count;
+                    Value(called, _patternEnv, subject);
+                    for (var i = start; i < _holes.Count; i++)
+                        _followers.Add(_holes[i].Node);
+                    Retract(start, _holes.Count);
+                    Hole(called, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(called)}` is not one",
+                        DiagnosticCodes.PatternOperandNotConstant);
+                    return;
+                }
+                case NoneExpr:
+                    _typed.RecordType(pattern, subject);
+                    return;
+                case CallExpr call:
+                {
+                    var head = typer.ResolvePattern(call.Target, subject);
+                    if (head is not null) _typed.RecordSymbol(call.Target, head);
+                    else Hole(call.Target, typer.UnboundHeadArgument(call.Target) ? null
+                        : $"`{TrulicExpressionFormatter.Format(call.Target)}` names nothing here");
+                    var payload = PayloadTypes(call, head, subject);
+                    for (var i = 0; i < call.Arguments.Count; i++)
+                    {
+                        var field = payload is not null && i < payload.Count ? payload[i] : null;
+                        // The variant the head names declares its payload, so
+                        // a binder in it reads that field's type.
+                        if (field is not null && call.Arguments[i] is IdentifierExpr binder && binders.Contains(binder))
+                        {
+                            _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
+                            _typed.RecordType(binder, field);
+                        }
+                        else Pattern(call.Arguments[i], field, binders, bodySite);
+                    }
+                    _typed.RecordType(call, subject);
+                    return;
+                }
+                case SomeExpr some:
+                    Pattern(some.Value, OptionPayload(subject), binders, bodySite);
+                    _typed.RecordType(some, subject);
+                    return;
+                case ConstructExpr construct:
+                {
+                    // A variant of the subject's union is that variant,
+                    // whatever shape shares its name.
+                    var asVariant = typer.ResolvePattern(
+                        construct.Type.Name.Contains('.')
+                            ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                            : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
+                        subject) as Symbol.Variant;
+                    var variantHead = _analysis.ConstructType(construct.Type) is null
+                        || asVariant is not null && subject is not null
+                           && _analysis.VariantDomainOf(subject, typer.InjectionScope)?.Declares(asVariant.Name) == true
+                           && ModuleAnalysis.SameType(asVariant.Owner, _analysis.ResolveBaseType(subject)?.Base ?? subject)
+                        ? asVariant
+                        : null;
+                    var owner = variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
+                    var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
+                    var fieldsStart = _holes.Count;
+                    var fields = variantHead is not null
+                        ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
+                        : _analysis.ConstructFields(construct.Type);
+                    foreach (var assignment in construct.Assignments)
+                    {
+                        var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
+                        var slot = name is null ? null
+                            : fields?.FirstOrDefault(f => f.Name == name) is { } field
+                                // A generic union's payload is read at the
+                                // instance the arm matches.
+                                ? _analysis.BindType(field.Type) is { } fieldType && owner is not null
+                                    ? _analysis.Instantiated(fieldType, owner)
+                                    : _analysis.BindType(field.Type)
+                            : owner is null ? null : _analysis.MemberTypeOf(owner, name);
+                        // A destructure reads the subject's own declared
+                        // fields. A built-in scalar declares none, and its host
+                        // member would answer otherwise than Trulic does
+                        // (`Length` counts UTF-16 units, `.length` code points).
+                        var undeclared = slot is null && name is not null && owner is not null;
+                        var start = _holes.Count;
+                        // A binder reads the payload field of the instance the
+                        // arm matches, as in the call form.
+                        if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
+                            && assignment.Value is IdentifierExpr binder && binders.Contains(binder))
+                        {
+                            _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
+                            _typed.RecordType(binder, slot);
+                        }
+                        else
+                            Pattern(assignment.Value, slot, binders, bodySite);
+                        if (undeclared)
+                        {
+                            // The field is the one cause: what its value
+                            // pattern cannot type follows from it.
+                            for (var i = start; i < _holes.Count; i++)
+                                _followers.Add(_holes[i].Node);
+                            Retract(start, _holes.Count);
+                            Hole(assignment, owner!.Identity is BoundTypeIdentity.BuiltIn
+                                ? $"`{owner.Type.Name}` declares no field `{name}` to match; read the subject in a guard instead: `_ when … => …`"
+                                : $"`{owner.Type.Name}` declares no field `{name}` to match",
+                                DiagnosticCodes.UndeclaredMember);
+                        }
+                    }
+                    if (headMisfit)
+                    {
+                        // The head is the one cause: its fields are not the
+                        // subject's, so what they cannot type follows from it.
+                        for (var i = fieldsStart; i < _holes.Count; i++)
+                            _followers.Add(_holes[i].Node);
+                        Retract(fieldsStart, _holes.Count);
+                        Hole(construct.Type, $"the arm head `{construct.Type.Name}` is not the subject's type "
+                            + $"`{subject!.Type.Format()}`, so it can never match",
+                            DiagnosticCodes.DeclaredTypeMismatch);
+                    }
+                    _typed.RecordType(construct.Type, owner);
+                    _typed.RecordType(construct, owner);
+                    return;
+                }
+                default:
+                    foreach (var child in AstWalk.Children(pattern))
+                        Pattern(child, subject, binders, bodySite);
+                    _typed.RecordType(pattern, subject);
+                    return;
+            }
+        }
+
+        /// <summary>
+        /// A value whose built-in base does not convert to its slot's
+        /// built-in base (guarantee 1): a quotient at a whole number, a text
+        /// at a number, a number as a condition. The host refuses each; a rule
+        /// that reports it first in the root stays its owner
+        /// (<see cref="TypedModule.DiagnosticsBeside"/>).
+        /// </summary>
+        private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (typer._rowSlots.Contains(node) || type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
+                || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
+                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
+                || !IsScalar(value.Name) || !IsScalar(held.Name))
+                return null;
+            var spelled = TrulicExpressionFormatter.Format(node);
+            if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)
+            {
+                // Two aliases convert only along one chain: a `Count` is no
+                // `Money`, though an `Integer` widens to a `Decimal`.
+                return _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl }
+                    && _analysis.DeclarationOf(slot) is { Declaration: TypeAliasDecl }
+                    && ConversionLattice.Between(type, slot, _analysis) is null
+                    ? (DiagnosticCodes.DeclaredTypeMismatch,
+                        $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`: "
+                        + "an alias converts to its base, never to another alias")
+                    : null;
+            }
+            return value.Name == "Decimal" && held.Name == "Integer"
+                ? (DiagnosticCodes.DivisionResultRequiresExplicitRounding,
+                    $"`{spelled}` is `Decimal`, and this slot is `{slot.Type.Format()}`, a whole number; "
+                    + "`/` never truncates, so round it: `… rounded Floor to 0`")
+                : (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to");
+        }
+
+        /// <summary>
+        /// A value at a payload field of a generic union's instance that the
+        /// field's type refuses (#1241, D2): a declared value at a built-in
+        /// field, or the reverse, or another declaration. The variant of a
+        /// union that is not generic reaches the same refusal by its declared
+        /// field (TRULIC2147, TRULIC2146, or TRULIC2115 for a value that is
+        /// no option).
+        /// </summary>
+        private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (!_payloadSlots.TryGetValue(node, out var source) || ConversionLattice.Between(type, slot, _analysis) is not null)
+                return null;
+            var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
+            if (ConversionLattice.KindClash(type, slot, _analysis) is { } clash)
+                return clash == ConversionLattice.Clash.NotAnOption
+                    ? (_analysis.ResolveBaseType(type)?.Base is { } valueBase && ConversionLattice.IsDeclaredKind(valueBase, _analysis)
+                            ? DiagnosticCodes.DeclaredTypeMismatch
+                            : DiagnosticCodes.ScalarSlotTypeMismatch,
+                        lead + $"`{type.Type.Format()}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.")
+                    : (DiagnosticCodes.DeclaredTypeMismatch,
+                        lead + "one is a declared type and the other is built in, and neither converts to the other. "
+                        + $"Pass a value of type `{slot.Type.Format()}`.");
+            if (ConversionLattice.Judge(type, slot, _analysis) is { } mismatch)
+                return (mismatch.Kind == ConversionLattice.Misfit.TypeArguments
+                        ? DiagnosticCodes.GenericTypeArgumentMismatch
+                        : DiagnosticCodes.DeclaredTypeMismatch,
+                    lead + TypeProse.Reason(mismatch, "its") + $". Pass a value of type `{slot.Type.Format()}`.");
+            // One built-in container on both sides, of other type arguments:
+            // a `Map<Integer, String>` is no `Map<Integer, Integer>`.
+            if (_analysis.ResolveBaseType(type)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" }, TypeArguments.Count: > 0 } valueContainer
+                && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
+                && valueContainer.Identity == slotContainer.Identity)
+                return (DiagnosticCodes.GenericTypeArgumentMismatch,
+                    lead + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
+                    + $"Pass a value of type `{slot.Type.Format()}`.");
+            return null;
+        }
+
+        private static bool IsScalar(string name) =>
+            name is "Integer" or "Decimal" or "String" or "Boolean";
+
+        /// <summary>A literal of one built-in scalar at a position of another
+        /// that it neither spells nor widens to (#680): a pattern that can
+        /// never match.</summary>
+        private bool ScalarMisfit(BoundType literal, BoundType? subject, AstNode node) =>
+            subject is not null && !ReferenceEquals(literal, subject)
+            && _analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+            && literal.Identity is BoundTypeIdentity.BuiltIn
+            && ConversionLattice.Between(literal, subject, _analysis) is null;
+
+        /// <summary>A destructuring head that names a shape or entity the
+        /// subject, another shape or entity, can never be (#680).</summary>
+        private bool HeadMisfit(BoundType? head, BoundType? subject) =>
+            head is not null && subject is not null
+            && _analysis.DeclarationOf(head) is { Declaration: ShapeDecl or EntityDecl }
+            && _analysis.ResolveBaseType(subject)?.Base is { } resolved
+            && _analysis.DeclarationOf(resolved) is { Declaration: ShapeDecl or EntityDecl }
+            && head.Identity != resolved.Identity;
+
+        /// <summary>A value a pattern compares the subject with. It is typed
+        /// as a value, and it must be a constant: the host matches a constant
+        /// only (#880).</summary>
+        private void Operand(AstNode operand, BoundType? subject)
+        {
+            Value(operand, _patternEnv, subject);
+            if (NotConstant(operand) is { } part)
+                Hole(part, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(part)}` is not one",
+                    DiagnosticCodes.PatternOperandNotConstant);
+        }
+
+        private AstNode? NotConstant(AstNode node) => node switch
+        {
+            LiteralExpr => null,
+            UnaryExpr unary => NotConstant(unary.Operand),
+            BinaryExpr binary => NotConstant(binary.Left) ?? NotConstant(binary.Right),
+            IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is Symbol.Variant => null,
+            _ => node,
+        };
+
+        private BoundType? BinderType(string name, BoundSite? site)
+        {
+            if (site is not { } bound) return null;
+            if (bound.BoundTypes.TryGetValue(name, out var type)) return type;
+            return bound.Types.TryGetValue(name, out var declared) ? _analysis.BindType(declared) : null;
+        }
+
+        private List<BoundType?>? PayloadTypes(CallExpr call, Symbol? head, BoundType? subject)
+        {
+            if (head is Symbol.BuiltIn { Name: "Some" })
+                return [OptionPayload(subject)];
+            if (head is not Symbol.Variant variant) return null;
+            var domain = _analysis.VariantDomainOf(variant.Owner, typer.InjectionScope);
+            var fields = domain?.PayloadOf(variant.Name);
+            return fields?.Select(f => _analysis.BindType(f.Type) is { } field
+                ? _analysis.Instantiated(field, variant.Owner)
+                : null).ToList();
+        }
+
+        private BoundType? OptionPayload(BoundType? subject) =>
+            subject is not null && _analysis.ResolveBaseType(subject)?.Base is
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments.Count: 1 } option
+                ? option.TypeArguments[0]
+                : null;
+
+        private BoundType? LiteralType(LiteralExpr literal, BoundType? subject)
+        {
+            if (subject is not null
+                && _analysis.ResolveBaseType(subject)?.Base.Type.Name is { } baseName
+                && ExpressionTypes.LiteralSpellsBase(literal, baseName))
+                return subject;
+            return ExpressionTypes.Synthesize(
+                literal, new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis);
+        }
+
+        private BoundType? ConstantType(AstNode node) =>
+            node is LiteralExpr { Kind: not LiteralKind.None } literal ? LiteralType(literal, null) : null;
+
+        private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+        /// <summary>Type argument <paramref name="index"/> of a built-in
+        /// container <paramref name="slot"/> is, through any alias over it.</summary>
+        private BoundType? Argument(BoundType? slot, string container, int index, int arity) =>
+            slot is not null && _analysis.ResolveBaseType(slot)?.Base is
+                { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments: var arguments }
+            && string.Equals(name, container, StringComparison.Ordinal) && arguments.Count == arity
+                ? arguments[index]
+                : null;
+
+        private bool IsBuiltIn(BoundType type, string name) =>
+            _analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
+            && string.Equals(builtIn.Name, name, StringComparison.Ordinal);
+
+        private static bool SameDeclaration(BoundType? constructed, BoundType expected) =>
+            constructed is not null
+            && constructed.Identity == expected.Identity;
+    }
+
+    private Symbol? Resolve(
+        AstNode name, ImmutableDictionary<string, Symbol> env, BoundSite? site, BoundType? expected)
+    {
+        switch (name)
+        {
+            case IdentifierExpr id:
+                if (env.TryGetValue(id.Name, out var bound)) return bound;
+                if (site is { } here && here.Binders.Contains(id.Name)) return new Symbol.Parameter(id.Name);
+                if (VariantOf(id.Name, expected) is { } variant) return variant;
+                return DeclarationNamed(id.Name);
+            case QualifiedIdentifierExpr path:
+                return Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+                    ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
+                    ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site));
+            default:
+                return null;
+        }
+    }
+
+    private Symbol? ResolveCallee(
+        AstNode target, ImmutableDictionary<string, Symbol> env, BoundSite? site, BoundType? expected) =>
+        target switch
+        {
+            IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
+            IdentifierExpr id when env.TryGetValue(id.Name, out var bound) => bound,
+            // A function of the name is the function (probe 763): the call
+            // is no construction, whatever the slot.
+            IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
+                && VariantOf(id.Name, expected) is Symbol.Variant slotted => slotted,
+            IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
+            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
+                ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)
+                ?? ColorColorStatic(path.Parts, site) ?? ResolvePath(path.Parts, env, site)),
+            _ => null,
+        };
+
+    /// <summary>
+    /// A name read with the type arguments its head spells:
+    /// <c>Box&lt;Integer&gt;.Empty</c> is the variant of
+    /// <c>Box&lt;Integer&gt;</c> (#1241, D2). Type arguments on any other
+    /// name, or of another count than the union declares, name nothing.
+    /// </summary>
+    private Symbol? Spelled(QualifiedIdentifierExpr path, Symbol? symbol)
+    {
+        if (path.HeadTypeArguments.Count == 0) return symbol;
+        if (symbol is not Symbol.Variant variant
+            || _analysis.GenericUnionOf(variant.Owner) is not { } generic
+            || generic.Parameters.Count != path.HeadTypeArguments.Count
+            || _analysis.BindType(new TypeRef(
+                    string.Join(".", path.Parts.Take(path.Parts.Count - 1)), path.HeadTypeArguments, path.Location))
+                is not { } spelled
+            || _analysis.ResolveBaseType(spelled)?.Base is not { } instance
+            || instance.Identity != (_analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner).Identity)
+            return null;
+        return new Symbol.Variant(instance, variant.Name);
+    }
+
+    /// <summary>Whether a written type argument of a dotted name binds no
+    /// type (<c>Box&lt;Nope&gt;.Empty</c>): the type check reports the type,
+    /// so the name is a cascade here.</summary>
+    private bool UnboundHeadArgument(AstNode node) =>
+        node is QualifiedIdentifierExpr path && path.HeadTypeArguments.Any(argument => _analysis.BindType(argument) is null);
+
+    /// <summary>Whether a path's head names a value in scope, which shadows
+    /// a declaration of the same name: <c>Tier.Gold</c> on an Integer
+    /// parameter <c>Tier</c> reads the parameter, never the slot's union.</summary>
+    private static bool ValueHead(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site) =>
+        env.ContainsKey(parts[0]) || site is { } here && (here.Types.ContainsKey(parts[0]) || here.Binders.Contains(parts[0]));
+
+    private Symbol? ResolvePattern(AstNode pattern, BoundType? subject) =>
+        pattern switch
+        {
+            IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
+            IdentifierExpr id => VariantOf(id.Name, subject) ?? DeclarationNamed(id.Name),
+            QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, subject)
+                ?? SlotVariant(path.Parts, subject) ?? ResolvePath(path.Parts, ImmutableDictionary<string, Symbol>.Empty, null)),
+            _ => null,
+        };
+
+    /// <summary>The owner-qualified spelling <c>Owner.Variants.Variant</c>
+    /// the name rewrite writes: the variant of <c>Owner</c>.</summary>
+    private Symbol.Variant? OwnerQualifiedVariant(IReadOnlyList<string> parts, BoundType? slot)
+    {
+        if (parts.Count < 3 || !string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+            return null;
+        IReadOnlyList<string> spelled = [.. parts.Take(parts.Count - 2), parts[^1]];
+        return SlotVariant(spelled, slot)
+            ?? ResolvePath(spelled, ImmutableDictionary<string, Symbol>.Empty, null) as Symbol.Variant;
+    }
+
+    /// <summary><c>Owner.Variant</c> where the slot's type is the owner, or
+    /// an alias along its chain names it: the slot's union, read in the
+    /// module that declares it, whatever this module imports.</summary>
+    private Symbol.Variant? SlotVariant(IReadOnlyList<string> parts, BoundType? slot)
+    {
+        if (parts.Count != 2 || slot is null
+            || _analysis.ResolveBaseType(slot) is not { } resolved
+            || !resolved.AliasPath.Append(resolved.Base).Any(step => string.Equals(step.Type.Name, parts[0], StringComparison.Ordinal))
+            || _analysis.VariantDomainOf(slot, InjectionScope) is not { } domain
+            || !domain.Declares(parts[1]))
+            return null;
+        return new Symbol.Variant(resolved.Base, parts[1]);
+    }
+
+    /// <summary>The variant of the union a value's type names or wraps, at
+    /// any depth: <c>Status.Ready</c> on a parameter <c>Status</c> of type
+    /// <c>Option&lt;Status&gt;</c> is a variant of <c>Status</c>, not of the
+    /// option.</summary>
+    private Symbol.Variant? WrappedVariant(IReadOnlyList<string> parts, BoundType type, int depth)
+    {
+        if (depth > 8)
+            return null;
+        if (SlotVariant(parts, type) is { } variant)
+            return variant;
+        foreach (var argument in (_analysis.ResolveBaseType(type)?.Base ?? type).TypeArguments)
+            if (WrappedVariant(parts, argument, depth + 1) is { } inner)
+                return inner;
+        return null;
+    }
+
+    /// <summary>The static reading of <c>Head.Member</c> on a value whose
+    /// name spells its type (Color Color): a variant of the type's union, or
+    /// a built-in value or constructor of the type.</summary>
+    private Symbol? ColorColorStatic(IReadOnlyList<string> parts, BoundSite? site)
+    {
+        if (parts.Count != 2 || site is not { } here
+            || !here.Types.TryGetValue(parts[0], out var headType))
+            return null;
+        switch (ColorColorCalls.StaticReading(parts[0], parts[1], headType, _analysis))
+        {
+            case ColorColorCalls.StaticMember.Variant when _analysis.BindType(headType) is { } owner:
+                return WrappedVariant(parts, owner, 0) ?? new Symbol.Variant(_analysis.ResolveBaseType(owner)?.Base ?? owner, parts[1]);
+            case ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Constructor:
+                return new Symbol.BuiltIn(parts[0] + "." + parts[1]);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The type a local binding holds, as the table records it.</summary>
+    private BoundType? BindingType(Symbol symbol) => symbol switch
+    {
+        Symbol.ArmBinder binder => _typed.TypeOf(binder.Binder),
+        Symbol.Let let => _typed.TypeOf(let.Statement),
+        Symbol.LambdaParam parameter => _typed.TryGetLambdaParameter(parameter.Lambda, out var type) ? type : null,
+        _ => null,
+    };
+
+    private Symbol? ResolvePath(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site)
+    {
+        if (parts.Count == 0) return null;
+        var head = parts[0];
+        if (parts.Count >= 3 && ColorColorStatic([parts[0], parts[1]], site) is Symbol.BuiltIn
+            && ExpressionTypes.Synthesize(
+                new QualifiedIdentifierExpr([parts[0], parts[1]], new SourceLocation(0, 0)),
+                new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis) is { } staticValue)
+        {
+            var reached = staticValue;
+            for (var i = 2; i < parts.Count - 1 && reached is not null; i++)
+                reached = _analysis.MemberTypeOf(reached, parts[i]);
+            reached ??= ExpressionTypes.Synthesize(
+                new QualifiedIdentifierExpr([.. parts.Take(parts.Count - 1)], new SourceLocation(0, 0)),
+                new Dictionary<string, string>(), new Dictionary<string, TypeRef>(), null, _analysis);
+            return new Symbol.Member(reached, parts[^1]);
+        }
+        if (env.ContainsKey(head) || site is { } here && here.Binders.Contains(head))
+        {
+            var owner = site is { } at
+                ? ExpressionTypes.Synthesize(
+                    parts.Count == 2
+                        ? new IdentifierExpr(head, new SourceLocation(0, 0))
+                        : new QualifiedIdentifierExpr([.. parts.Take(parts.Count - 1)], new SourceLocation(0, 0)),
+                    at.Scope, at.Types, at.BoundTypes, _analysis, at.Binders)
+                : null;
+            // A value whose name spells a built-in type (`Bytes: Integer`)
+            // is still the value: its declared type is the owner.
+            var headType = env.TryGetValue(head, out var headSymbol) ? BindingType(headSymbol)
+                : site is { } declaredAt && declaredAt.Types.TryGetValue(head, out var declaredHead) ? _analysis.BindType(declaredHead)
+                : null;
+            if (owner is null && headType is not null)
+            {
+                owner = headType;
+                for (var i = 1; i < parts.Count - 1 && owner is not null; i++)
+                    owner = _analysis.MemberTypeOf(owner, parts[i]);
+            }
+            return new Symbol.Member(owner, parts[^1]);
+        }
+        var prefix = string.Join(".", parts.Take(parts.Count - 1));
+        var last = parts[^1];
+        if (_analysis.ExampleRootReadings(parts, unselected: true) is [var example]
+            && _analysis.ExampleRootType(example) is { } exampleType)
+        {
+            return example.Length == parts.Count
+                ? new Symbol.Example(exampleType, last)
+                : new Symbol.Member(_analysis.ExamplePathType([.. parts.Take(parts.Count - 1)], unselected: true), last);
+        }
+        if (parts.Count >= 2 && _analysis.ExampleRootReadings(parts, unselected: true).Count == 0
+            && _analysis.ConstructType(TypeRef.Simple(head)) is null
+            && _analysis.ReachedExampleType(head, parts[1]) is { } rooted)
+        {
+            if (parts.Count == 2) return new Symbol.Example(rooted, last);
+            BoundType? read = rooted;
+            for (var i = 2; i < parts.Count - 1 && read is not null; i++)
+                read = _analysis.MemberTypeOf(read, parts[i]);
+            return new Symbol.Member(read, last);
+        }
+        // An import qualifier that exports the function names the function,
+        // whatever local union shares its name: that is what the emitter
+        // lowers (#839).
+        if (QualifiedFunctions.TryGetValue(string.Join(".", parts), out var qualifiedFunction))
+            return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
+        if (_analysis.ConstructType(TypeRef.Simple(prefix)) is { } ownerType
+            && _analysis.VariantDomainOf(ownerType, InjectionScope) is { } domain
+            && domain.Declares(last))
+            return new Symbol.Variant(ownerType, last);
+        if (_analysis.CallReturnTypeRef(new QualifiedIdentifierExpr(parts, new SourceLocation(0, 0))) is not null
+            || _analysis.DeclaredCallParameters(new QualifiedIdentifierExpr(parts, new SourceLocation(0, 0))) is not null)
+            return new Symbol.Declaration(prefix, last);
+        if (_analysis.ConstructType(TypeRef.Simple(string.Join(".", parts))) is { } qualifiedType)
+            return TypeSymbol(qualifiedType, last);
+        if (SymbolTable.IsBuiltInTypeName(head, includeErrorTypes: true))
+            return new Symbol.BuiltIn(string.Join(".", parts));
+        if (Capabilities.Resolve(string.Join(".", parts)) is { } capability)
+            return new Symbol.Capability(capability);
+        if (parts.Count >= 2 && ResolvePath([.. parts.Take(parts.Count - 1)], env, site) is not null)
+            return new Symbol.Member(null, last);
+        return null;
+    }
+
+    private Dictionary<string, List<(string Module, FunctionDecl Function)>>? _functions;
+
+    private Dictionary<string, List<(string Module, FunctionDecl Function)>> Functions
+    {
+        get
+        {
+            if (_functions is not null) return _functions;
+            _functions = new Dictionary<string, List<(string, FunctionDecl)>>(StringComparer.Ordinal);
+            foreach (var visible in _analysis.VisibleModules)
+                foreach (var function in visible.Declarations.OfType<FunctionDecl>())
+                {
+                    if (!_functions.TryGetValue(function.Name, out var list))
+                        _functions[function.Name] = list = [];
+                    list.Add((visible.Name, function));
+                }
+            return _functions;
+        }
+    }
+
+    /// <summary>The function a bare call names: this module's own, else the
+    /// one visible module's that declares it.</summary>
+    private Symbol.Declaration? FunctionSymbol(string name)
+    {
+        if (!Functions.TryGetValue(name, out var candidates)) return null;
+        var own = candidates.FirstOrDefault(c => string.Equals(c.Module, _module.Name, StringComparison.Ordinal));
+        if (own.Function is not null) return new Symbol.Declaration(own.Module, name);
+        var imported = candidates.Where(c => _module.Imports.Any(import =>
+            string.Equals(import.ModulePath, c.Module, StringComparison.Ordinal)
+            && (import.TypeList.Count == 0 || import.TypeList.Contains(name)))).ToList();
+        // A function no import reaches names nothing here: an import can make
+        // code an error, never give it a meaning its absence does not (D15).
+        return imported.Count == 1 ? new Symbol.Declaration(imported[0].Module, name) : null;
+    }
+
+    private Dictionary<string, string?>? _qualifiedFunctions;
+
+    /// <summary>The module each qualified function spelling reaches: every
+    /// qualifier of each import (<see cref="ImportBindings.QualifiersOf"/>)
+    /// before each function the import admits. A spelling two modules claim
+    /// maps to null.</summary>
+    private Dictionary<string, string?> QualifiedFunctions
+    {
+        get
+        {
+            if (_qualifiedFunctions is not null) return _qualifiedFunctions;
+            var index = new Dictionary<string, string?>(StringComparer.Ordinal);
+            void Offer(string key, string module)
+            {
+                if (index.TryGetValue(key, out var seen))
+                {
+                    if (!string.Equals(seen, module, StringComparison.Ordinal)) index[key] = null;
+                    return;
+                }
+                index[key] = module;
+            }
+            foreach (var function in _module.Declarations.OfType<FunctionDecl>())
+                Offer(_module.Name + "." + function.Name, _module.Name);
+            foreach (var import in _module.Imports)
+            {
+                if (_analysis.ModuleNamed(import.ModulePath) is not { } source || ReferenceEquals(source, _module))
+                    continue;
+                var types = new HashSet<string>(
+                    source.Declarations.Select(VariantDomains.DeclaredTypeName).OfType<string>(), StringComparer.Ordinal);
+                foreach (var function in source.Declarations.OfType<FunctionDecl>())
+                {
+                    // A selective name binds the type where the module
+                    // declares one by that name, and not the function.
+                    if (import.TypeList.Count > 0
+                        && (!import.TypeList.Contains(function.Name) || types.Contains(function.Name)))
+                        continue;
+                    foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                        Offer(qualifier + "." + function.Name, source.Name);
+                }
+            }
+            return _qualifiedFunctions = index;
+        }
+    }
+
+    /// <summary>The function <paramref name="name"/> that
+    /// <paramref name="module"/> declares, or null.</summary>
+    internal FunctionDecl? FunctionNamed(string module, string name) =>
+        Functions.TryGetValue(name, out var candidates)
+            ? candidates.FirstOrDefault(c => string.Equals(c.Module, module, StringComparison.Ordinal)).Function
+            : null;
+
+    private Symbol? DeclarationNamed(string name)
+    {
+        if (_analysis.FunctionsByName.TryGetValue(name, out var function))
+            return new Symbol.Declaration(
+                _declaringModules.TryGetValue(function, out var module) ? module : _module.Name, name);
+        if (_analysis.BindType(TypeRef.Simple(name)) is { } type)
+            return TypeSymbol(type, name);
+        if (Capabilities.Resolve(name) is { } capability)
+            return new Symbol.Capability(capability);
+        if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+            return new Symbol.BuiltIn(name);
+        return null;
+    }
+
+    private static Symbol TypeSymbol(BoundType type, string name) => type.Identity switch
+    {
+        BoundTypeIdentity.Declared declared => new Symbol.Declaration(declared.ModuleName, declared.Name),
+        _ => new Symbol.BuiltIn(name),
+    };
+
+    /// <summary>The variant a bare name denotes: the one the slot's union
+    /// declares, else the one visible union that declares it.</summary>
+    private Symbol? VariantOf(string name, BoundType? slot)
+    {
+        if (slot is not null
+            && _analysis.VariantDomainOf(slot, InjectionScope) is { } domain
+            && domain.Declares(name))
+            return new Symbol.Variant(_analysis.ResolveBaseType(slot)?.Base ?? slot, name);
+        Symbol? found = null;
+        foreach (var candidate in VisibleVariantOwners(name))
+        {
+            if (found is not null) return null;
+            found = new Symbol.Variant(candidate, name);
+        }
+        return found;
+    }
+
+    private Dictionary<string, List<BoundType>>? _variantOwners;
+
+    private List<BoundType> VisibleVariantOwners(string variant)
+    {
+        if (_variantOwners is null)
+        {
+            _variantOwners = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+            var seen = new HashSet<BoundTypeIdentity>();
+            foreach (var visible in _analysis.VisibleModules)
+                foreach (var declaration in visible.Declarations)
+                {
+                    var owner = declaration switch
+                    {
+                        UnionDecl union => union.Name,
+                        EnumDecl e => e.Name,
+                        ErrorDecl error => error.Name,
+                        _ => null,
+                    };
+                    if (owner is null || _analysis.BindType(TypeRef.Simple(owner)) is not { } type
+                        || !seen.Add(type.Identity)
+                        || _analysis.VariantDomainOf(type, InjectionScope) is not { } domain)
+                        continue;
+                    foreach (var name in domain.EffectiveVariants.Select(v => v.Name))
+                    {
+                        if (!_variantOwners.TryGetValue(name, out var owners))
+                            _variantOwners[name] = owners = [];
+                        owners.Add(type);
+                    }
+                }
+        }
+        return _variantOwners.TryGetValue(variant, out var list) ? list : BuiltInVariantOwners(variant);
+    }
+
+    /// <summary>The built-in error unions that declare a kind, where no
+    /// declared union does: <c>InvalidState</c> of a transition row.</summary>
+    private List<BoundType> BuiltInVariantOwners(string variant) =>
+        VariantDomains.BuiltInErrorDomains
+            .Append(VariantDomains.InvalidStateErrorDomain())
+            .Where(domain => domain.Declares(variant))
+            .Select(domain => _analysis.BuiltInType(domain.Name, _module.Location))
+            .ToList();
+
+    private sealed class LambdaByReference : IEqualityComparer<LambdaExpr>
+    {
+        public static readonly LambdaByReference Instance = new();
+
+        public bool Equals(LambdaExpr? x, LambdaExpr? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(LambdaExpr obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+
+    private sealed class ByReference : IEqualityComparer<AstNode>
+    {
+        public static readonly ByReference Instance = new();
+
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(AstNode obj) => RuntimeHelpers.GetHashCode(obj);
+    }
+}

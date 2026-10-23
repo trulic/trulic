@@ -345,7 +345,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("(global::Trulic.Runtime.TrulicEquality.AreEqual(a, b))", code);
+        Assert.Contains("(global::Trulic.Runtime.TrulicEquality.AreEqual<long>(a, b))", code);
         Assert.DoesNotContain("(a == b)", code);
     }
 
@@ -364,7 +364,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("(!global::Trulic.Runtime.TrulicEquality.AreEqual(a, b))", code);
+        Assert.Contains("(!global::Trulic.Runtime.TrulicEquality.AreEqual<long>(a, b))", code);
         Assert.DoesNotContain("(a != b)", code);
     }
 
@@ -440,7 +440,7 @@ public class ExpressionEmitterTests
         // intrinsic; the un-mapped verbatim `.length` would not compile against
         // List<T>. (The rendered doc comment still shows the Trulic surface
         // `Items.length`, so assert on the lowered condition, not the whole file.)
-        Assert.Contains("TrulicString.Length(Items) <= Capacity", code);
+        Assert.Contains("TrulicString.Length<T>(Items) <= Capacity", code);
     }
 
     [Fact]
@@ -597,14 +597,14 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void LetBinding_EmitsVarDeclaration()
+    public void LetBinding_EmitsATypedDeclaration()
     {
         var code = EmitFunction("""
             let y = x + 1;
                   return y;
             """);
 
-        Assert.Contains("var y =", code);
+        Assert.Contains("long y =", code);
     }
 
     [Fact]
@@ -659,8 +659,8 @@ public class ExpressionEmitterTests
     /// called statically, so a user <c>First</c> or <c>Any</c> cannot capture
     /// the call (#1102).</summary>
     private const string OptionWrappedFirst =
-        "return (items is var __seq0 && global::System.Linq.Enumerable.Any(__seq0) "
-        + "? global::Trulic.Runtime.Option.Some(global::System.Linq.Enumerable.First(__seq0)) : default);";
+        "return (items is global::System.Collections.Generic.IEnumerable<long> __seq0 && global::System.Linq.Enumerable.Any<long>(__seq0) "
+        + "? global::Trulic.Runtime.Option.Some<long>(global::System.Linq.Enumerable.First<long>(__seq0)) : default);";
 
     [Fact]
     public void Head_EmitsOptionWrappedFirst_EvaluatesReceiverOnce()
@@ -715,7 +715,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Any()", code);
+        Assert.Contains(".Any<long>()", code);
     }
 
     [Fact]
@@ -747,9 +747,8 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Select(", code);
-        Assert.DoesNotContain(".Select()", code);
-        Assert.Contains("TrulicList.From(", code);
+        Assert.Contains(".Select<long, long>((long x) => checked(x + 1))", code);
+        Assert.Contains("TrulicList.From<long>(", code);
         Assert.DoesNotContain("ImmutableList", code);
     }
 
@@ -766,9 +765,8 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Where(", code);
-        Assert.DoesNotContain(".Where()", code);
-        Assert.Contains("TrulicList.From(", code);
+        Assert.Contains(".Where<long>((long x) => (x > 0))", code);
+        Assert.Contains("TrulicList.From<long>(", code);
         Assert.DoesNotContain("ImmutableList", code);
     }
 
@@ -787,7 +785,7 @@ public class ExpressionEmitterTests
 
         // The return position targets the integer-literal seed at the declared
         // Integer width (see the fold-seed-width section below).
-        Assert.Contains(".Aggregate((long)(100), (acc, x) => checked(acc + x))", code);
+        Assert.Contains(".Aggregate<long, long>((long)(100), (long acc, long x) => checked(acc + x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -808,7 +806,7 @@ public class ExpressionEmitterTests
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
         Assert.DoesNotContain("(x, x)", code);
-        Assert.Contains(".Aggregate((long)(0), (@__trulic_unused, x) => checked(x * 2))", code);
+        Assert.Contains(".Aggregate<long, long>((long)(0), (long @__trulic_unused, long x) => checked(x * 2))", code);
     }
 
     [Fact]
@@ -824,7 +822,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate((acc, x) => checked(acc + x))", code);
+        Assert.Contains(".Aggregate<long>((long acc, long x) => checked(acc + x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -844,7 +842,7 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("@params =>", code);
+        Assert.Contains("(long @params) =>", code);
         Assert.Contains("(@params + 1)", code);
     }
 
@@ -912,9 +910,10 @@ public class ExpressionEmitterTests
 
         Assert.Contains("switch (x)", code);
         Assert.Contains("case 0 when (y > 0):", code);
-        // A guarded wildcard is `case var _ when …`: a bare `_` in a switch
-        // *statement* label is read as a constant expression by C# (CS0103).
-        Assert.Contains("case var _ when (y < 0):", code);
+        // A guarded wildcard is `case object _ when …`: a bare `_` in a switch
+        // *statement* label is read as a constant expression by C# (CS0103),
+        // and `var _` would leave the type to C# (#1241).
+        Assert.Contains("case object _ when (y < 0):", code);
         // Only the unguarded wildcard becomes the catch-all `default:`.
         Assert.Contains("default:", code);
     }
@@ -1084,9 +1083,9 @@ public class ExpressionEmitterTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    [InlineData("Integer", "(long)(0)")]
-    [InlineData("Decimal", "(decimal)(0)")]
-    public void FoldIntegerLiteralSeed_TargetedReturn_PinsDeclaredScalarWidth(string declared, string seed)
+    [InlineData("Integer", "(long)(0)", "long")]
+    [InlineData("Decimal", "(decimal)(0)", "decimal")]
+    public void FoldIntegerLiteralSeed_TargetedReturn_PinsDeclaredScalarWidth(string declared, string seed, string host)
     {
         var source = $$"""
             module Test.Expr
@@ -1098,7 +1097,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains($".Aggregate({seed}, (acc, x) => checked(acc + x))", code);
+        // The accumulator is the slot the constant seed takes, spelled on
+        // the call and on the step's parameters (#1241).
+        Assert.Contains($".Aggregate<{host}, {host}>({seed}, ({host} acc, {host} x) => checked(acc + x))", code);
     }
 
     [Fact]
@@ -1114,12 +1115,12 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate((long)(checked(-(5))), (acc, x) => checked(acc + x))", code);
+        Assert.Contains(".Aggregate<long, long>((long)(checked(-(5))), (long acc, long x) => checked(acc + x))", code);
     }
 
     [Theory]
-    [InlineData("items.fold(seed, acc => x => acc + x)", "Integer", ".Aggregate(seed, (acc, x) => checked(acc + x))")]
-    [InlineData("items.fold(0.5, acc => x => acc + x)", "Decimal", ".Aggregate(0.5m, (acc, x) => checked(acc + x))")]
+    [InlineData("items.fold(seed, acc => x => acc + x)", "Integer", ".Aggregate<long, long>(seed, (long acc, long x) => checked(acc + x))")]
+    [InlineData("items.fold(0.5, acc => x => acc + x)", "Decimal", ".Aggregate<decimal, decimal>(0.5m, (decimal acc, decimal x) => checked(acc + x))")]
     public void FoldNonPinnableSeed_TargetedReturn_KeepsTodaysEmit(string call, string declared, string expected)
     {
         var source = $$"""

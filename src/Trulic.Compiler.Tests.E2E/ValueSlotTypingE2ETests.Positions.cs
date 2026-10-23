@@ -88,6 +88,7 @@ public partial class ValueSlotTypingE2ETests
         ["ProjectionDecl.InitBlock"] = Statements,
         ["ProjectionDecl.Rejects"] = TypeSpelling,
         ["ProjectionDecl.VerifyBlocks"] = Rows,
+        ["QualifiedIdentifierExpr.HeadTypeArguments"] = TypeSpelling,
         ["RejectStatement.Error"] = "a rejected error: its payload positions are CallExpr.Arguments, and the owner does not compare the error against the declared `rejects` type",
         ["RoundedExpr.Increment"] = Operand,
         ["RoundedExpr.Operand"] = Operand,
@@ -184,7 +185,7 @@ public partial class ValueSlotTypingE2ETests
     /// getter it was read through to the first argument of the owner's slot
     /// entry: <c>NumericNarrowingAnalyzer.CheckValue</c> from <c>Analyze</c>, with
     /// the result-flow walk (<c>Binding/ResultFlow</c>) and the row pairing
-    /// (<c>Binding/RowInputSlots</c>) it delegates to; and
+    /// (the typing pass's row slots, <c>Typer.Rows</c>) it reads; and
     /// <c>ExpressionEmitter.EmitCoerced</c> / <c>EmitCoercedCore</c> from
     /// <c>CodeGenPipeline.EmitProject</c>. The walk over-approximates: a position
     /// that reaches the slot entry on any path counts as typed there.
@@ -342,13 +343,21 @@ public partial class ValueSlotTypingE2ETests
     {
         var owner = CompilerType("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer");
         var entries = owner.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
-            .Where(m => m.Name == "Analyze").ToList();
+            .Where(m => m.Name == "Analyze").ToList<MethodBase>();
         Assert.NotEmpty(entries);
+        // A row's inputs reach the rule through the slots the typing pass
+        // binds them to (TypedModule.RowSlotsOf): each input enters a RowSlot
+        // there, and the rule reads it back off the slot.
+        var typer = CompilerType("Trulic.Compiler.Analysis.Binding.Typer");
+        var rowSlots = typer.GetMethods(BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(m => m.Name is "FunctionRowSlots" or "AliasRowSlots" or "TransitionRowSlots").ToList();
+        Assert.Equal(3, rowSlots.Count);
+        entries.AddRange(rowSlots);
         var owners = new List<Type>
         {
             owner,
-            CompilerType("Trulic.Compiler.Analysis.Binding.RowInputSlots"),
-            CompilerType("Trulic.Compiler.Analysis.Binding.RowInputSlot"),
+            typer,
+            CompilerType("Trulic.Compiler.Analysis.Binding.RowSlot"),
         };
         if (includeResultFlow) owners.Add(CompilerType("Trulic.Compiler.Analysis.Binding.ResultFlow"));
         Assert.Contains(owner.GetMethods(BindingFlags.NonPublic | BindingFlags.Static), m => m.Name == "CheckValue");
@@ -367,8 +376,7 @@ public partial class ValueSlotTypingE2ETests
         var owners = Compiler.GetTypes()
             .Where(t => t.Namespace == "Trulic.Compiler.CodeGen" && !t.IsNested)
             .Append(CompilerType("Trulic.Compiler.Analysis.Binding.ResultFlow"))
-            .Append(CompilerType("Trulic.Compiler.Analysis.Binding.RowInputSlots"))
-            .Append(CompilerType("Trulic.Compiler.Analysis.Binding.RowInputSlot"))
+            .Append(CompilerType("Trulic.Compiler.Analysis.Binding.Typer"))
             .ToList();
         const BindingFlags Statics = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
         Assert.Contains(emitter.GetMethods(Statics), m => m.Name == "EmitCoerced");

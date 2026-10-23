@@ -303,7 +303,7 @@ public sealed class IntrinsicReceiverGridTests
         var types = function.Params.ToDictionary(p => p.Name, p => p.Type);
         var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
         var bound = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-        var result = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ResolveBoundType(
+        var result = Trulic.Compiler.Analysis.Binding.ExpressionTypes.Synthesize(
             returned.Value, scope, types, bound, analysis);
         return result;
     }
@@ -971,7 +971,7 @@ public sealed class IntrinsicReceiverGridTests
     [Fact]
     public void TheKeyedResultAxis_HasEveryRow() =>
         Assert.Equal(
-            "List.contains List.get Map.containsKey Map.get String.contains String.toLower String.toUpper",
+            "Duration.add Instant.add List.contains List.get LocalDateTime.add Map.containsKey Map.get String.contains String.toLower String.toUpper Time.add",
             string.Join(" ", KeyedResultCells().Where(cell => (string)cell[2] == "value")
                 .Select(cell => $"{cell[0]}.{cell[1]}")));
 
@@ -1810,10 +1810,15 @@ public sealed class IntrinsicReceiverGridTests
         var declared = kind == "List" && applied.StartsWith("flatten", StringComparison.Ordinal)
             ? "List<List<Integer>>"
             : Declared[kind];
+        // A rejecting time member propagates through a function that declares
+        // its channel, so its value is the member's success (#1241).
+        var rejects = TemporalMembers.Of(kind, applied.Split('(')[0])?.Rejects is { } channel
+            ? $"\n  rejects {channel}"
+            : "";
         return TrulicParser.Parse($$"""
             module Probe.RefusedCompiles
 
-            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer {
+            pure F(r: {{declared}}, other: {{declared}}, dur: Duration): Integer{{rejects}} {
               let x = r.{{applied}};
               return 0;
             }

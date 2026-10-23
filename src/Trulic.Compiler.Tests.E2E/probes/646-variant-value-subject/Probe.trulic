@@ -5,7 +5,7 @@
 // A `match` whose subject is a variant VALUE never types its subject, so its
 // arms are never qualified and the emitted C# names nothing (CS0103). Both
 // typing paths start from a binding in scope:
-// `ExpressionTypes.ResolveDeclaredType` types a QualifiedIdentifierExpr via
+// `ExpressionTypes.TypeNameOf` types a QualifiedIdentifierExpr via
 // `scope.TryGetValue(q.Parts[0], …)`, and `Status` is a TYPE name, not a value.
 //
 // This probe puts the same match in a plain FUNCTION BODY — a fully-rooted,

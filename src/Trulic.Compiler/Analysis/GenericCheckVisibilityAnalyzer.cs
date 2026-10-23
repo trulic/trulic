@@ -108,7 +108,7 @@ public static class GenericCheckVisibilityAnalyzer
                 var binary = (BinaryExpr)site.Node;
                 foreach (var operand in new[] { binary.Left, binary.Right })
                 {
-                    if (ExpressionTypes.ResolveBoundType(
+                    if (ExpressionTypes.Read(
                             operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
                         is { Identity: BoundTypeIdentity.TypeParameter parameter }
                         && parameter.DeclarationName == name)

@@ -585,6 +585,12 @@ internal static class GateProvenanceAudit
             ["CapitalisedComponentPathTests"] = new(
                 NoClaim, "",
                 "one lowering pinned on one path spelling"),
+            ["CheckVerdictConvergenceTests"] = new(
+                Derived, "TheVerdict_IsTheBaselines_ButTheListedFlips",
+                "the programs are the typing corpus the totality gate reads from disk; the "
+                + "baseline was written once, before the readers moved onto the typed table, "
+                + "and every change from it is a listed flip with its reason",
+                Owner.Filling("examples/, stdlib/, src/, samples/bad/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["CheckHostScopeTests"] = new(
                 Closed, "EveryBoundDeclarationKind_HasARejectionCell",
                 "the grid runs over a spelling table the class keeps, and this test compares its "
@@ -688,7 +694,7 @@ internal static class GateProvenanceAudit
             ["ListSlotElementGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the numeric element types come from HostMappedScalarNames filtered by "
-                + "ScalarSlotFit.IsNumeric; the spelling, position, slot and other element axes are "
+                + "ConversionLattice.IsNumeric; the spelling, position, slot and other element axes are "
                 + "hand-kept, and the class states that a member the language adds is not crossed "
                 + "until an axis names it"),
             ["AliasEqualityGridTests"] = new(
@@ -697,7 +703,7 @@ internal static class GateProvenanceAudit
                 + "that its closure test pins the size of each axis"),
             ["OptionTypingGridTests"] = new(
                 StatedUnowned, "TheWrittenTables_CoverTheDerivedAxes",
-                "the numeric pairs come from HostMappedScalarNames filtered by ScalarSlotFit.IsNumeric and "
+                "the numeric pairs come from HostMappedScalarNames filtered by ConversionLattice.IsNumeric and "
                 + "the ordering payloads from HostMappedScalarNames, each crossed with a written table; the "
                 + "positions, pattern forms and operand spellings are hand-kept, and the class states that a "
                 + "member the language adds is not crossed until an axis names it"),
@@ -838,6 +844,12 @@ internal static class GateProvenanceAudit
             ["EmittedCodeExecutionTests"] = new(
                 NoClaim, "",
                 "full-pipeline execution pins, one generated function per test"),
+            ["EmittedCodeInferenceGateTests"] = new(
+                Derived, "EmittedProgram_LeavesNoTypeToTheHost",
+                "the population is examples/, stdlib/, every dogfooded .trulic module, every "
+                + "codegen snapshot, every clean probe and every emit-flagged documentation "
+                + "block, read from disk; the walk is Roslyn's, so the emitter cannot narrow it",
+                Owner.Filling("examples/, stdlib/, src/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["EmitterCoercionTableTests"] = new(
                 Closed, "CoercionTable_HasExactlyTheEnumeratedTargetShapes",
                 "the table is hand-written and its target shapes are compared against the "
@@ -930,6 +942,66 @@ internal static class GateProvenanceAudit
                 + "a verify row and an example value, a wrong annotation refused, a spelled "
                 + "example's fields and its instantiation at a slot judged, and spelled shape, "
                 + "entity and cross-module examples asserted quiet and running"),
+            ["GenericUnionVariantInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D2: a generic union's variant at a return, on a verify "
+                + "row's expected side, as a row input, with its arguments written and with only "
+                + "a payload, asserted running, and an unpinned variant and a wrong arity refused"),
+            ["GenericConstructionInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D2: a generic shape's construction typed by the return, by "
+                + "its fields and by a later use, asserted running, and an unpinned construction "
+                + "refused with the spelling to write"),
+            ["WholeBodyLetInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D1: an empty list typed by an `add`, `None`, a chained `let` "
+                + "and a generic variant typed by a later use, and a `let` over a whole-number "
+                + "constant typed `Integer`, asserted running, and two uses at two types and an "
+                + "unpinned hole refused"),
+            ["BareVariantOneUnionE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D3: a bare variant with no slot taking its one visible union, "
+                + "asserted running, two visible unions refused naming both, and the variant at an "
+                + "`Integer` slot refused"),
+            ["DeclaredBesideBuiltInSlotE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241: a declared value at a built-in slot and back, a value that "
+                + "is not an option at an `Option` slot and `==` between a declared and a built-in "
+                + "value refused, and the spellings the slot states asserted running"),
+            ["BareConstructionE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D14: a `{ … }` built at a verify row, a return, an argument, a "
+                + "field, an annotated `let`, a `Some` and a `match` arm, and at an imported slot, "
+                + "asserted running, and one no slot types and one at a union slot refused at the brace"),
+            ["PatternFitE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #680, #842 and #880 under #1241: patterns that fit their position "
+                + "asserted running, and a literal of another scalar, a list literal, a head of another "
+                + "shape and a call in a table row each refused at the pattern"),
+            ["ValueSlotFitE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #763, #961, #989 and #996 under #1241: values that convert to their "
+                + "slot asserted running, and a quotient at an imported alias payload, an alias at "
+                + "another alias, a number as a check condition and a text at an alias payload refused"),
+            ["MapLiteralInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D11: a map literal typed by the return, by its entries, by a "
+                + "later `set` and by a verify row's parameter, asserted running, and keys of two "
+                + "types and an unpinned empty map refused with the spelling to write"),
+            ["ForallBindingInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D12: a `forall` binding typed by a row input, asserted "
+                + "typed with no error, two rows that give two types refused naming both sites, "
+                + "and a binding nothing pins refused naming the annotation"),
+            ["StringLiteralNotRetypedE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D13: a string literal where the position states `Date`, "
+                + "asserted running, and a `let` over a literal used as a date refused"),
+            ["BranchTraitJoinE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D4: two shapes of one trait joined at the trait and a later "
+                + "use picking one of two traits, asserted running, and two shared traits with no "
+                + "use refused naming both"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "
@@ -1072,6 +1144,12 @@ internal static class GateProvenanceAudit
                 "the spelling, depth, site, head and collision axes are hand-kept, and the class "
                 + "states that a new pattern spelling, site or field-type route needs a value or "
                 + "a named cell"),
+            ["OneTypeOwnerGateTests"] = new(
+                Derived, "NoShippedCode_NamesARemovedTypeApi",
+                "the population is every C# file of the shipped projects under src/, read from "
+                + "disk, and a test asserts the typing pass is in it; the removed names are the "
+                + "issue's list, and a new type API has no list to join",
+                Owner.Filling("the shipped project directories under src/")),
             ["OperandTypeGridTests"] = new(
                 Closed, "EverySiteTheSlotOwnerWalks_IsCoveredByAPosition",
                 "the grid runs over position and feed tables the class keeps, and this test "
@@ -1214,7 +1292,7 @@ internal static class GateProvenanceAudit
                 + "so the row reports Unverified rather than a pass"),
             ["RoundedResultSlotGridTests"] = new(
                 StatedUnowned, "ARoundedOrDividedValue_FitsASlotExactlyWhereTheHostAccepts",
-                "the slot axis is ScalarSlotFit.GovernedNames, but the value and position axes "
+                "the slot axis is ConversionLattice.ScalarNames, but the value and position axes "
                 + "are hand-kept: the value kinds are read off the rounding and division rules, "
                 + "and nothing enumerates them. The class says so beside the axes, and says what "
                 + "a missing kind costs: a value form the slot rules type differently is never "
@@ -1269,15 +1347,15 @@ internal static class GateProvenanceAudit
                 + "TemporalArithmeticGridTests, whose axis this one copies"),
             ["ScalarEqualityAnalyzerTests"] = new(
                 Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
-                "the pair axis is every pair of ScalarSlotFit.GovernedNames, crossed against the "
+                "the pair axis is every pair of ConversionLattice.ScalarNames, crossed against the "
                 + "owner's own answer. The refusal and silence cases beside it are InlineData "
                 + "rows and make no claim of their own",
-                Owner.Resolving("Trulic.Compiler.Analysis.ScalarSlotFit", "GovernedNames")),
+                Owner.Resolving("Trulic.Compiler.Analysis.Binding.ConversionLattice", "ScalarNames")),
             ["ScalarSlotFitTests"] = new(
                 Closed, "TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts",
-                "the written pair table is compared against ScalarSlotFit.AcceptedPairs, and the "
+                "the written pair table is compared against ConversionLattice.AcceptedPairs, and the "
                 + "numeric names against the slots a whole-number constant target-types to",
-                Owner.Resolving("Trulic.Compiler.Analysis.ScalarSlotFit", "AcceptedPairs")),
+                Owner.Resolving("Trulic.Compiler.Analysis.Binding.ConversionLattice", "AcceptedPairs")),
             ["ShadowedAliasTerminalE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, with the hazard executed on the fixture that emits"),
@@ -1405,6 +1483,13 @@ internal static class GateProvenanceAudit
                 StatedUnowned, "Cube_HasEveryCell",
                 "the depth, import, receiver, and spelling axes are hand-kept. Cells states "
                 + "that unlisted receiver forms and deeper aliases are not checked"),
+            ["TypedTableTotalityTests"] = new(
+                Derived, "EveryNode_HasAnEntry_OrAnErrorAtIt",
+                "the population is examples/, stdlib/, every dogfooded .trulic module, every "
+                + "codegen snapshot, every probe, samples/bad/ and every documentation block, "
+                + "read from disk; the nodes come from an AST walk over the expression roots, "
+                + "not from the typing pass",
+                Owner.Filling("examples/, stdlib/, src/, samples/bad/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["UfcsEmitTargetE2ETests"] = new(
                 NoClaim, "",
                 "four emit sites, each pinned by emitted text and by execution"),

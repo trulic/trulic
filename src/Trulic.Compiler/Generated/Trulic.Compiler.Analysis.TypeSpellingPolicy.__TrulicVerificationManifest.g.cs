@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Int64");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Int64");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Int32");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Int32");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Byte");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Byte");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("int");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("int");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("long");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("long");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("short");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("short");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("uint");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("uint");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "whole-number spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("ulong");
-                    var __actual = __result;
-                    var __expected = "write `Integer`; bound it with a `check` clause";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("ulong");
+                    string __actual = __result;
+                    string __expected = "write `Integer`; bound it with a `check` clause";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("DateTime");
-                    var __actual = __result;
-                    var __expected = "it names no zone; write `LocalDateTime`, or `Instant` for a point in time";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("DateTime");
+                    string __actual = __result;
+                    string __expected = "it names no zone; write `LocalDateTime`, or `Instant` for a point in time";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Guid");
-                    var __actual = __result;
-                    var __expected = "write `Uuid`";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Guid");
+                    string __actual = __result;
+                    string __expected = "write `Uuid`";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("string");
-                    var __actual = __result;
-                    var __expected = "write `String`";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("string");
+                    string __actual = __result;
+                    string __expected = "write `String`";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("bool");
-                    var __actual = __result;
-                    var __expected = "write `Boolean`";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("bool");
+                    string __actual = __result;
+                    string __expected = "write `Boolean`";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("decimal");
-                    var __actual = __result;
-                    var __expected = "write `Decimal`";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("decimal");
+                    string __actual = __result;
+                    string __expected = "write `Decimal`";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("double");
-                    var __actual = __result;
-                    var __expected = "Trulic has no floating point (ADR-0007); write `Decimal`";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("double");
+                    string __actual = __result;
+                    string __expected = "Trulic has no floating point (ADR-0007); write `Decimal`";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the other spellings",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("float");
-                    var __actual = __result;
-                    var __expected = "Trulic has no floating point (ADR-0007); write `Decimal`";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("float");
+                    string __actual = __result;
+                    string __expected = "Trulic has no floating point (ADR-0007); write `Decimal`";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -472,14 +472,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "names that are no foreign spelling",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Integer");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Integer");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -502,14 +502,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "names that are no foreign spelling",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("LocalDateTime");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("LocalDateTime");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -532,14 +532,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "names that are no foreign spelling",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Uuid");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Uuid");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -562,14 +562,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "names that are no foreign spelling",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Bytes");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Bytes");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -592,14 +592,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "names that are no foreign spelling",
             LogicHash: 6229280283955940068UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Invoice");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.ForeignSpellingAdvice("Invoice");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -622,14 +622,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the one rename",
             LogicHash: 16704660014745099854UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("DateTime");
-                    var __actual = __result;
-                    var __expected = "LocalDateTime";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("DateTime");
+                    string __actual = __result;
+                    string __expected = "LocalDateTime";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -652,14 +652,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the one rename",
             LogicHash: 16704660014745099854UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("Int32");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("Int32");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -682,14 +682,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the one rename",
             LogicHash: 16704660014745099854UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("Guid");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("Guid");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else
@@ -712,14 +712,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "the one rename",
             LogicHash: 16704660014745099854UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("LocalDateTime");
-                    var __actual = __result;
-                    var __expected = "";
+                    string __result = global::Trulic.Compiler.Analysis.TypeSpellingPolicy.TypeSpellingPolicyFunctions.FixedSpelling("LocalDateTime");
+                    string __actual = __result;
+                    string __expected = "";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
                         ctx.Pass();
                     else

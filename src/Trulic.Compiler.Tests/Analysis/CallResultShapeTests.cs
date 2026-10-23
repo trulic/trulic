@@ -365,7 +365,7 @@ public class CallResultShapeTests
 
     // ---- the wrapper-shape sweep ---------------------------------------------
 
-    /// <param name="Emitted">The C# shape `FunctionEmitter.BuildReturnType` gives the call.</param>
+    /// <param name="Emitted">The C# shape `FunctionEmitter.ReturnTypeOf` gives the call.</param>
     /// <param name="Annotates">
     /// Whether `SubjectIsBoolean` may be set: the unwrapped shape, and the
     /// `DomainOutcome&lt;T&gt;` shape the call-site hoist reads through
@@ -385,7 +385,7 @@ public class CallResultShapeTests
         """;
 
     /// <summary>
-    /// Every wrapper `FunctionEmitter.BuildReturnType` can produce, crossed
+    /// Every wrapper `FunctionEmitter.ReturnTypeOf` can produce, crossed
     /// against what `CallResultType` reports.
     /// <para>
     /// A "decline" on a `Result` wrapper implemented as RETURNING THE
@@ -686,18 +686,18 @@ public class CallResultShapeTests
 
     /// <summary>
     /// The sweep's axis, derived from the emitter rather than recalled: the
-    /// wrappers are exactly the generic names `BuildReturnType` can wrap a
+    /// wrappers are exactly the generic names `ReturnTypeOf` can wrap a
     /// success type in. A third one added there fails here until the sweep
     /// covers it.
     /// </summary>
     [Fact]
     public void TheWrappersAreExactlyTheOnesTheEmitterCanProduce()
     {
-        var buildReturnType = typeof(Trulic.Compiler.CodeGen.CSharpEmitter).Assembly
+        var returnTypeOf = typeof(Trulic.Compiler.CodeGen.CSharpEmitter).Assembly
             .GetType("Trulic.Compiler.CodeGen.FunctionEmitter")!
-            .GetMethod("BuildReturnType", BindingFlags.NonPublic | BindingFlags.Static)!;
+            .GetMethod("ReturnTypeOf", BindingFlags.NonPublic | BindingFlags.Static)!;
 
-        var wrappers = StringLiterals(buildReturnType)
+        var wrappers = StringLiterals(returnTypeOf)
             .Where(literal => literal.EndsWith('<'))
             .Select(literal => literal.TrimStart('{', '0', '}'))
             .Distinct(StringComparer.Ordinal)

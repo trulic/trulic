@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -58,7 +59,7 @@ internal static class OperandTypeGrid
 
     /// <summary>
     /// What a declared scalar slot accepts (§3.1, #835), WRITTEN DOWN rather
-    /// than computed from <c>ScalarSlotFit</c>. Every slot cell's expected side
+    /// than computed from <c>ConversionLattice</c>. Every slot cell's expected side
     /// comes from here and its actual side from the pipeline, so a mutation of
     /// the production predicate moves one side only.
     /// <para>
@@ -85,7 +86,7 @@ internal static class OperandTypeGrid
 
     /// <summary>
     /// What <c>==</c> / <c>!=</c> accepts (#789, TRULIC2116), WRITTEN DOWN
-    /// rather than computed from <c>ScalarSlotFit</c>. §3.1's numeric widenings
+    /// rather than computed from <c>ConversionLattice</c>. §3.1's numeric widenings
     /// are a SLOT rule, so this is identity and not
     /// <see cref="SlotAcceptsByTheLanguage"/> narrowed — the two tables differ
     /// by the seven widening rows, and writing this one out is what lets a cell
@@ -113,7 +114,7 @@ internal static class OperandTypeGrid
 
     /// <summary>
     /// The names a zero guard is WRITABLE over — the numeric scalars, written
-    /// down here rather than read back from <c>ScalarSlotFit.IsNumeric</c>.
+    /// down here rather than read back from <c>ConversionLattice.IsNumeric</c>.
     /// Every other governed name is a divisor <c>DivisionGuardAnalyzer</c>
     /// declines (#789), because `b != 0` over one is itself TRULIC2116.
     /// <para>
@@ -178,7 +179,7 @@ internal static class OperandTypeGrid
 
     /// <summary>
     /// How the value REACHES the position. The axis is closed against
-    /// <c>ExpressionTypes.ResolveDeclaredType</c> — the one owner of "what type
+    /// <c>ExpressionTypes.TypeNameOf</c> — the one owner of "what type
     /// is this expression" — by
     /// <c>OperandTypeGridTests.EveryExpressionKindTheTypeOwnerResolves_IsCoveredByAFeed</c>,
     /// which reads the node kinds it dispatches on out of its IL.
@@ -412,7 +413,7 @@ internal static class OperandTypeGrid
             "call" => (Source(left), "", "Source()", []),
 
             // A qualified call resolves through a different branch of
-            // `ExpressionTypes.ResolveDeclaredType` than a bare one — the
+            // `ExpressionTypes.TypeNameOf` than a bare one — the
             // callee's return type is read from the IMPORT index (#603).
             "qualified-call" => (
                 $"import {LibModule} as Lib\n\n",

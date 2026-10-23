@@ -24,13 +24,13 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Value, other.Value);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Value, other.Value);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Value));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<global::Trulic.Runtime.TrulicList<ArgumentContract>>(this.Value));
                 return hash;
             }
 
@@ -48,13 +48,13 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
     int global::System.IComparable<ArgumentLookup>.CompareTo(ArgumentLookup? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Found _ => 0,
             Variants.Unknown _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Found _ => 0,
             Variants.Unknown _ => 1,
@@ -70,7 +70,7 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
 
         static int CompareVariant0(Variants.Found left, Variants.Found right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.Value, right.Value);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<global::Trulic.Runtime.TrulicList<ArgumentContract>>(left.Value, right.Value);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -89,40 +89,40 @@ public abstract record ArgumentLookup : global::System.IComparable<ArgumentLooku
 
     internal static global::Trulic.Runtime.ParseResult<ArgumentLookup> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Found, Unknown" })); return global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors); }
         switch (__tag)
         {
             case "Found":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Found");
+                string __vp = __TrulicParseSupport.Combine(path, "Found");
                 global::Trulic.Runtime.TrulicList<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> Value = default!;
-                var __present_Value = map.TryGetValue("Value", out var __raw_Value);
+                bool __present_Value = map.TryGetValue("Value", out object? __raw_Value);
                 if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
-                    if (!__TrulicParseSupport.AsList(__raw_Value, out var __list_1)) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "InvalidFormat"));
+                    if (!__TrulicParseSupport.AsList(__raw_Value, out global::System.Collections.Generic.IReadOnlyList<object?> __list_1)) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "InvalidFormat"));
                     else
                     {
-                        var __acc_1 = new global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>();
+                        global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __acc_1 = new global::System.Collections.Generic.List<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>();
                         bool __listOk_1 = true;
                         for (int __i_1 = 0; __i_1 < __list_1.Count; __i_1++)
                         {
-                            var __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(__vp, "Value"), __i_1);
+                            string __elemPath_1 = __TrulicParseSupport.Index(__TrulicParseSupport.Combine(__vp, "Value"), __i_1);
                             global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract __elem_1 = default!;
                             bool __elemOk_1 = false;
                             if (__list_1[__i_1] is null) errors.Add(new global::Trulic.Runtime.ParseError(__elemPath_1, "MissingRequired"));
                             else
                             {
-                                var __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
+                                global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract> __r_2 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.ParseAt(__list_1[__i_1], __elemPath_1, draft);
                                 if (__r_2.IsSuccess) { __elem_1 = __r_2.Value; __elemOk_1 = true; }
-                                else foreach (var __e_2 in __r_2.Errors) errors.Add(__e_2);
+                                else foreach (global::Trulic.Runtime.ParseError __e_2 in __r_2.Errors) errors.Add(__e_2);
                             }
                             if (__elemOk_1) __acc_1.Add(__elem_1); else __listOk_1 = false;
                         }
-                        if (__listOk_1) { Value = global::Trulic.Runtime.TrulicList.Of(__acc_1.ToArray()); _ = true; }
+                        if (__listOk_1) { Value = global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(__acc_1.ToArray()); _ = true; }
                     }
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ArgumentLookup>(ArgumentLookup.Found(Value)) : global::Trulic.Runtime.ParseResult.Failure<ArgumentLookup>(errors);

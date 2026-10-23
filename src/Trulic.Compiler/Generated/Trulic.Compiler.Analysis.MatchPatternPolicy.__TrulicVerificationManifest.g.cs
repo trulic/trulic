@@ -22,14 +22,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Boolean");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Boolean");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -52,14 +52,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Integer");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Integer");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -82,14 +82,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Decimal");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Decimal");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -112,14 +112,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("String");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("String");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -142,14 +142,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Date");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Date");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -172,14 +172,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Time");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Time");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -202,14 +202,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Instant");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Instant");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -232,14 +232,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("LocalDateTime");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("LocalDateTime");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -262,14 +262,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Uuid");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Uuid");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -292,14 +292,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Bytes");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Bytes");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -322,14 +322,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Duration");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Duration");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -352,14 +352,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("CalendarDuration");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("CalendarDuration");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -382,14 +382,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Void");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Void");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -412,14 +412,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Option");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Option");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -442,14 +442,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("List");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("List");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -472,14 +472,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of type names",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Invoice");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Invoice");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -502,14 +502,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("ExternFault");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("ExternFault");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -532,14 +532,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("DaylightSavingFault");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("DaylightSavingFault");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -562,14 +562,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("CalendarShiftFault");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("CalendarShiftFault");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -592,14 +592,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
             LogicHash: 3643634839146529237UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Collation");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType("Collation");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -622,14 +622,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("Boolean");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("Boolean");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -652,14 +652,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("Integer");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("Integer");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -682,14 +682,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("HexByte");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("HexByte");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -712,14 +712,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("Decimal");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("Decimal");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -742,14 +742,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("String");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("String");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -772,14 +772,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Scalar classes of literal kinds",
             LogicHash: 1757960303164089339UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("None");
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral("None");
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -802,14 +802,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -832,14 +832,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -862,14 +862,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -892,14 +892,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -922,14 +922,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -952,14 +952,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -982,14 +982,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1012,14 +1012,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1042,14 +1042,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1072,14 +1072,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1102,14 +1102,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1132,14 +1132,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1162,14 +1162,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1192,14 +1192,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1222,14 +1222,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1252,14 +1252,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1282,14 +1282,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1312,14 +1312,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1342,14 +1342,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1372,14 +1372,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1402,14 +1402,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1432,14 +1432,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Compatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1462,14 +1462,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1492,14 +1492,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1522,14 +1522,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1552,14 +1552,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1582,14 +1582,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1612,14 +1612,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1642,14 +1642,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Incompatible;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1672,14 +1672,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1702,14 +1702,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1732,14 +1732,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1762,14 +1762,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1792,14 +1792,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1822,14 +1822,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1852,14 +1852,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified, global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralPatternFit.Undetermined;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -1882,14 +1882,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1912,14 +1912,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1942,14 +1942,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -1972,14 +1972,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -2002,14 +2002,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = true;
+                    bool __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    bool __actual = __result;
+                    bool __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -2032,14 +2032,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = false;
+                    bool __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    bool __actual = __result;
+                    bool __expected = false;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
                         ctx.Pass();
                     else
@@ -2062,14 +2062,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOnly;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Bool);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOnly;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -2092,14 +2092,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOnly;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Text);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOnly;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -2122,14 +2122,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOrComparison;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Integral);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOrComparison;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -2152,14 +2152,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOrComparison;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Fractional);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.LiteralOrComparison;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -2182,14 +2182,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.NoLiteral;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Opaque);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.NoLiteral;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -2212,14 +2212,14 @@ internal static class __TrulicVerificationManifest
             Column: 5,
             Block: "Which remedies compile, per subject class",
             LogicHash: 12173113599337507639UL,
-            Run: ctx =>
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
-                    var __actual = __result;
-                    var __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.NoLiteral;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __result = global::Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(global::Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Unclassified);
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __actual = __result;
+                    global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy __expected = global::Trulic.Compiler.Analysis.MatchPatternPolicy.LiteralRemedy.NoLiteral;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else

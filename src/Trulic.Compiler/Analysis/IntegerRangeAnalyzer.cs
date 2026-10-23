@@ -216,7 +216,7 @@ public static class IntegerRangeAnalyzer
     {
         operand = default;
         var value = ExpressionTypes.PeelValueAccess(node, site.Scope, analysis);
-        var bound = ExpressionTypes.ResolveBoundType(
+        var bound = ExpressionTypes.Read(
             value, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (bound is null
             || analysis.ResolveBaseType(bound)?.Base.Identity

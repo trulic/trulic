@@ -722,7 +722,10 @@ public sealed class BytesReceiverGridTests
                 {
                   return None.take(1);
                 }
-                """),
+                """,
+                // No slot types the `None`, so the typing pass refuses it
+                // before any receiver rule reads it (#1241).
+                Refusal: (DiagnosticCodes.TypeNotInferred, "the type of `None` cannot be inferred here")),
             ["ConstructExpr"] = new("not-a-byte-string",
                 "a construction builds a shape or an entity, never a scalar.",
                 """
@@ -739,7 +742,11 @@ public sealed class BytesReceiverGridTests
                 {
                   return (Holder { Data: d }).take(1);
                 }
-                """),
+                """,
+                // A `Holder` carries no `take`, so the call has no type and
+                // the typing pass refuses it (#1241).
+                Refusal: (DiagnosticCodes.TypeNotInferred,
+                    "the type of `Holder { Data: d }.take(1)` cannot be inferred here")),
             ["LiteralExpr"] = new("not-a-byte-string",
                 "a byte string has no literal spelling (§10.1), so a literal receiver is some "
                 + "other scalar.",

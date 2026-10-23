@@ -308,7 +308,29 @@ public record TransitionsBlock(
     IReadOnlyList<ForbiddenTransitionEntry> Forbidden,
     IReadOnlyList<VerifyBlock> VerifyBlocks,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// The entry a verify row's head names, or <see langword="null"/> when the
+    /// name does not identify exactly one. Two entries in a block may share a
+    /// name, and the row binds to whichever the host's overload resolution
+    /// picks, which a name alone cannot predict, so the answer is "exactly one
+    /// claimant, or decline" (<c>probes/839-ambiguous-transition-entry-in-a-row</c>).
+    /// </summary>
+    public TransitionEntry? EntryNamed(string name)
+    {
+        TransitionEntry? found = null;
+        foreach (var entry in Entries)
+        {
+            if (!string.Equals(entry.Name, name, StringComparison.Ordinal))
+                continue;
+            if (found is not null)
+                return null;
+            found = entry;
+        }
+        return found;
+    }
+}
 
 public record TransitionEntry(
     string Name,
@@ -398,6 +420,20 @@ public record VerifyAssertion(
     /// and projection rows name their subject explicitly).
     /// </summary>
     public bool SubjectExplicit { get; init; }
+
+    /// <summary>
+    /// The head <c>ParseTransitionVerifyAssertion</c> synthesizes for a row in a
+    /// TRANSITION verify block, or null when the row carries no such head. It
+    /// answers about the shape of the row, not where it sits: a function row
+    /// whose first input is a call answers here too, and is a real call, so a
+    /// caller asks only of rows inside a <see cref="TransitionsBlock"/>. There
+    /// the head is call-SHAPED and is not a call: a consumer that classifies
+    /// <see cref="CallExpr"/> nodes declines on it. A method rather than a
+    /// property, so a reflective walk of the tree's properties never visits
+    /// the head twice.
+    /// </summary>
+    public CallExpr? TransitionHead() =>
+        Inputs.Count > 0 && Inputs[0] is CallExpr { Target: IdentifierExpr } call ? call : null;
 }
 
 /// <summary>

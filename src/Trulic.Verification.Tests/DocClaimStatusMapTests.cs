@@ -378,6 +378,10 @@ public class DocClaimStatusMapTests
               Added(Amount: Integer)
             }
 
+            shape Counter {
+              Total: Integer
+            }
+
             projection Counter handles Ev {
               init {
                 Total: 0,

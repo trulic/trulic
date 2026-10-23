@@ -232,7 +232,7 @@ The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.
 
-**Obligations:** Happy paths 5/5
+**Obligations:** Happy paths 9/9
 
 **Verified behaviors:**
 
@@ -244,6 +244,10 @@ collection operation states one. A member a kind does not carry is Unknown.
   - `("List", "get")` == ResultLookup.Found(ResultContract.OptionOfElement)
   - `("Map", "containsKey")` == ResultLookup.Found(ResultContract.Exact("Boolean"))
   - `("Map", "get")` == ResultLookup.Found(ResultContract.OptionOfMapValue)
+  - `("Instant", "add")` == ResultLookup.Found(ResultContract.Exact("Instant"))
+  - `("LocalDateTime", "add")` == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
+  - `("Time", "add")` == ResultLookup.Found(ResultContract.Exact("Time"))
+  - `("Duration", "add")` == ResultLookup.Found(ResultContract.Exact("Duration"))
   - `("Map", "contains")` == ResultLookup.Unknown
   - `("String", "get")` == ResultLookup.Unknown
 

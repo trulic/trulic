@@ -22,7 +22,6 @@ public class RuntimeTypeQualificationE2ETests
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["CanonicalCapabilityDefaults"] = "the verification host supplies defaults; generated domain code does not name this type",
-            ["IVerificationRunContext"] = "VerifyEntry owns the context delegate signature",
             ["TrulicAggregate"] = "the runtime extension is reached through method syntax",
             ["TrulicMapProjections"] = "the runtime extension is reached through method syntax",
             ["TrulicSort"] = "the runtime extension is reached through method syntax",

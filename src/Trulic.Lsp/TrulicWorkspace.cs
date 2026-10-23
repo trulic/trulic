@@ -387,6 +387,21 @@ public sealed class TrulicWorkspace
 
     private IReadOnlyList<ModuleDecl> _analyzedModules = [];
 
+    /// <summary>
+    /// Reads the typed table of a document's module, as the last analysis
+    /// left it, under the workspace gate (#1241, D5, D10). Null when the
+    /// document has no analyzed module.
+    /// </summary>
+    internal T? ReadTyped<T>(string uri, Func<ModuleDecl, ModuleAnalysis, T?> read) where T : class
+    {
+        lock (_gate)
+        {
+            return _documents.TryGetValue(uri, out var state) && state.Typed is { } typed
+                ? read(typed.Module, typed.Analysis)
+                : null;
+        }
+    }
+
     /// <summary>Returns the URI for a given module name, if open.</summary>
     public string? GetUriForModule(string moduleName)
     {
@@ -431,6 +446,7 @@ public sealed class TrulicWorkspace
             _analyzedModules = [];
             return;
         }
+        var moduleUris = _documents.Where(d => d.Value.Module is not null).Select(d => d.Key).ToList();
 
         // Build per-module symbol tables with import resolution
         var tables = new Dictionary<string, SymbolTable>();
@@ -459,6 +475,10 @@ public sealed class TrulicWorkspace
         // just in CI.
         var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
         _analyzedModules = analysisResult.Modules;
+        var typedByUri = new Dictionary<string, (ModuleDecl, ModuleAnalysis)>(StringComparer.Ordinal);
+        if (analysisResult.Analyses is { } analyses && analyses.Modules.Count == moduleUris.Count)
+            for (var i = 0; i < moduleUris.Count; i++)
+                typedByUri[moduleUris[i]] = (analyses.Modules[i], analyses.For(analyses.Modules[i]));
 
         // Attribute diagnostics to the module identity carried by semantic
         // analysis. File-local line numbers overlap across open documents, so
@@ -511,6 +531,7 @@ public sealed class TrulicWorkspace
             {
                 Diagnostics = combinedDiags,
                 SymbolTable = symbolTable,
+                Typed = typedByUri.TryGetValue(uri, out var typed) ? typed : null,
             };
         }
     }
@@ -533,5 +554,10 @@ public sealed class TrulicWorkspace
         SymbolTable? SymbolTable,
         bool IsOpen,
         int? Version,
-        string? DiskContent);
+        string? DiskContent)
+    {
+        /// <summary>The module as the analysis rewrote it, with its analysis
+        /// and typed table.</summary>
+        public (ModuleDecl Module, ModuleAnalysis Analysis)? Typed { get; init; }
+    }
 }

@@ -67,7 +67,7 @@ internal static class MemberSurfaceAnalyzer
             _ => null,
         };
         return receiver is not null
-            && ExpressionTypes.ResolveBoundType(
+            && ExpressionTypes.Read(
                 receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is { } bound
             && analysis.ResolveBaseType(bound)?.Base is { } resolved
             && MapEntry.Is(resolved)
@@ -104,7 +104,7 @@ internal static class MemberSurfaceAnalyzer
         if (target is not MemberAccessExpr member) return null;
         if (IntrinsicMemberCalls.IsReserved(member.MemberName)) return null;
 
-        var receiver = ExpressionTypes.ResolveBoundType(
+        var receiver = ExpressionTypes.Read(
             member.Object, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (called)
         {
@@ -133,7 +133,7 @@ internal static class MemberSurfaceAnalyzer
             return null;
         if (EmitterUsesMappedBuiltInOwner(receiver, analysis, builtInNamesOwnedInCSharp))
             return (member.MemberName, MemberLocation(member));
-        if (ExpressionTypes.ResolveDeclaredTypeRef(member, site.Scope, site.Types, analysis) is not null)
+        if (ExpressionTypes.Read(member, site.Scope, site.Types, null, analysis) is not null)
             return null;
         // The inner member is also a selected site. Report the first bad hop once.
         if (receiver is null
@@ -196,21 +196,9 @@ internal static class MemberSurfaceAnalyzer
         if (MappedReceiverRefusal(
                 path, site, analysis, temporalMembers, builtInNamesOwnedInCSharp) is { } refusal)
             return refusal;
-        if (ExpressionTypes.ResolveBoundType(
+        if (ExpressionTypes.Read(
                 path, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not null)
             return null;
-        if (valueHead
-            && ValueHeadHasDeclarationType(path, site, analysis)
-            && ExpressionTypes.ResolveDeclaredTypeRef(
-                path,
-                site.Scope.Where(pair => pair.Key != path.Parts[0]).ToDictionary(
-                    pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-                site.Types.Where(pair => pair.Key != path.Parts[0]).ToDictionary(
-                    pair => pair.Key, pair => pair.Value, StringComparer.Ordinal),
-                analysis) is not null)
-        {
-            return null;
-        }
         if (IntrinsicMemberCalls.IsReserved(path.Parts[^1])) return null;
         for (var count = firstValueCount + 1; count <= path.Parts.Count; count++)
         {
@@ -237,7 +225,7 @@ internal static class MemberSurfaceAnalyzer
                 var receiverPath = count == 2
                     ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
                     : new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
-                var receiver = ExpressionTypes.ResolveBoundType(
+                var receiver = ExpressionTypes.Read(
                     receiverPath, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
                 return receiver is not null
                        && ResolvesFunction(function, arguments.Count, receiver, analysis, emitContext)
@@ -254,32 +242,18 @@ internal static class MemberSurfaceAnalyzer
             if (path.Parts.Take(count - 1).Skip(firstValueCount).Any(IntrinsicMemberCalls.IsReserved))
             {
                 var before = new QualifiedIdentifierExpr([.. path.Parts.Take(count - 1)], path.Location);
-                if (ExpressionTypes.ResolveBoundType(
+                if (ExpressionTypes.Read(
                         before, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
                     continue;
-                if (ExpressionTypes.ResolveBoundType(
+                if (ExpressionTypes.Read(
                         prefix, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is null)
                     return (path.Parts[count - 1], SegmentLocation(path, count - 1));
                 continue;
             }
-            if (ExpressionTypes.ResolveDeclaredTypeRef(prefix, site.Scope, site.Types, analysis) is null)
+            if (ExpressionTypes.Read(prefix, site.Scope, site.Types, null, analysis) is null)
                 return (path.Parts[count - 1], SegmentLocation(path, count - 1));
         }
         return null;
-    }
-
-    private static bool ValueHeadHasDeclarationType(
-        QualifiedIdentifierExpr path,
-        BoundSite site,
-        ModuleAnalysis analysis)
-    {
-        var head = new IdentifierExpr(path.Parts[0], path.Location);
-        var valueType = ExpressionTypes.ResolveBoundType(
-            head, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        var declarationType = analysis.BindType(TypeRef.Simple(path.Parts[0], path.Location));
-        return valueType is not null
-            && declarationType is not null
-            && ModuleAnalysis.SameType(valueType, declarationType);
     }
 
     private static int FirstValuePrefix(
@@ -290,8 +264,8 @@ internal static class MemberSurfaceAnalyzer
         for (var count = 2; count <= path.Parts.Count; count++)
         {
             var prefix = new QualifiedIdentifierExpr([.. path.Parts.Take(count)], path.Location);
-            if (ExpressionTypes.ResolveDeclaredTypeRef(
-                    prefix, site.Scope, site.Types, analysis) is not null)
+            if (ExpressionTypes.Read(
+                    prefix, site.Scope, site.Types, null, analysis) is not null)
                 return count;
         }
         return 0;
@@ -329,7 +303,7 @@ internal static class MemberSurfaceAnalyzer
             var receiver = index == 1
                 ? (AstNode)new IdentifierExpr(path.Parts[0], path.Location)
                 : new QualifiedIdentifierExpr([.. path.Parts.Take(index)], path.Location);
-            var receiverType = ExpressionTypes.ResolveBoundType(
+            var receiverType = ExpressionTypes.Read(
                 receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (path.Parts[index] == "Value"
                 && receiverType is not null
@@ -457,7 +431,7 @@ internal static class MemberSurfaceAnalyzer
         }
         return null;
 
-        BoundType? Typed(int count) => ExpressionTypes.ResolveBoundType(
+        BoundType? Typed(int count) => ExpressionTypes.Read(
             new QualifiedIdentifierExpr([.. path.Parts.Take(sourceOffset + count)], path.Location),
             site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
     }

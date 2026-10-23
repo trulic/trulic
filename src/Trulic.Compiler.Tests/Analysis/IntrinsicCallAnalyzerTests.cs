@@ -482,6 +482,14 @@ public sealed class IntrinsicCallAnalyzerTests
                     + "Make every branch give one type, or state the type, as `let v: T = …` does.",
                     branches.Message);
                 Assert.Equal(new Ast.SourceLocation(25, 47), branches.Location);
+            },
+            hole =>
+            {
+                // An empty list that no slot and no other branch types has
+                // no element type, so the typing pass refuses it (#1241).
+                Assert.Equal("TRULIC2157", hole.Code);
+                Assert.Equal("the type of `[]` cannot be inferred here", hole.Message);
+                Assert.Equal(new Ast.SourceLocation(18, 47), hole.Location);
             });
     }
 

@@ -474,8 +474,8 @@ public class ManifestEmitterTests
         // declared payload field — the emitted `Variants.Cancelled` record has
         // no `Deconstruct`, so `Cancelled(Reason)` was not compilable C#.
         Assert.Contains(
-            "Status.Variants.Cancelled { Reason: var Reason } => "
-            + "(global::Trulic.Runtime.TrulicEquality.AreEqual(Reason, \"x\"))", code);
+            "Status.Variants.Cancelled { Reason: string Reason } => "
+            + "(global::Trulic.Runtime.TrulicEquality.AreEqual<string>(Reason, \"x\"))", code);
         // It is never rooted at the subject despite a same-named field.
         Assert.DoesNotContain("__value.Reason", code);
     }
@@ -837,8 +837,8 @@ public class ManifestEmitterTests
             }
             """);
 
-        Assert.Equal(2, Count(functionCode, "using var __collationInput0 = global::Trulic.Runtime.Collation.For("));
-        Assert.Equal(2, Count(transitionCode, "using var __collationInput0 = global::Trulic.Runtime.Collation.For("));
+        Assert.Equal(2, Count(functionCode, "using global::Trulic.Runtime.Collation __collationInput0 = global::Trulic.Runtime.Collation.For("));
+        Assert.Equal(2, Count(transitionCode, "using global::Trulic.Runtime.Collation __collationInput0 = global::Trulic.Runtime.Collation.For("));
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", functionCode);
         Assert.DoesNotContain("collation: global::Trulic.Runtime.Collation.For(", transitionCode);
     }
@@ -847,12 +847,12 @@ public class ManifestEmitterTests
         text.Split(new[] { value }, StringSplitOptions.None).Length - 1;
 
     [Fact]
-    public void Match_Expression_Body_Includes_WithBranch_Wrappers()
+    public void Match_Expression_Body_Includes_Branch_Records()
     {
         // #42 instrumentation regression: match-as-expression arms with
         // simple value bodies (`Draft => 0`) must compile. The arm-body
         // parser wraps these in ExprStatement under the hood; the emitter
-        // has to unwrap before wrapping in WithBranch<T>.
+        // has to unwrap before wrapping the arm in its branch record.
         var module = TrulicParser.Parse("""
             module Test.M
 
@@ -875,7 +875,7 @@ public class ManifestEmitterTests
         var emitted = CSharpEmitter.Emit(module).ToList();
         var code = string.Join("\n", emitted.Select(e => e.SourceText));
 
-        Assert.Contains("WithBranch(", code);
+        Assert.Contains("VerificationContext.RecordBranchTaken(0, 0) ? 0 : default!)", code);
         Assert.DoesNotContain("/* unsupported expr", code);
     }
 

@@ -23,15 +23,15 @@ public static class IntegerRangePolicyFunctions
     {
         #line default
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "outsideHostRange", outsideHostRange);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "outsideHostRange", outsideHostRange);
         #line default
-        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "deadBoundary", deadBoundary);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "deadBoundary", deadBoundary);
         #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
         return (outsideHostRange, deadBoundary) switch
         {
-            (true, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, RangeJudgment.Unrepresentable),
-            (false, true) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 1, RangeJudgment.DeadBoundary),
-            (_, _) => global::Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 2, RangeJudgment.Accepted),
+            (true, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 0) ? RangeJudgment.Unrepresentable : default!),
+            (false, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 1) ? RangeJudgment.DeadBoundary : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 2) ? RangeJudgment.Accepted : default!),
         };
         #line default
     }

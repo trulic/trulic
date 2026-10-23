@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -66,7 +67,7 @@ public class SlotObligationTests
     /// it does not fit — so `d: Decimal` written into an `Integer` slot is
     /// refused at analysis before it reaches the encoder.
     /// <para>
-    /// Read from <see cref="ScalarSlotFit"/> rather than listed, so the two
+    /// Read from <see cref="Trulic.Compiler.Analysis.Binding.ConversionLattice"/> rather than listed, so the two
     /// sides of every cell still come from different places. A term whose
     /// spelling is not the bare binding carries no declared type the binder
     /// resolves — a plain or rounded division is deliberately untyped — so the
@@ -86,14 +87,33 @@ public class SlotObligationTests
             ? DeclaredType(term.Binding)
             : null;
         return declared is not null
-            && ScalarSlotFit.Governs(declared, slot)
-            && !ScalarSlotFit.Accepts(declared, slot);
+            && ConversionLattice.Governs(declared, slot)
+            && !ConversionLattice.Accepts(declared, slot);
     }
 
     /// <summary>Whether analysis refuses the fixture at all, by
     /// either author-tier route.</summary>
     private static bool CompileCheckRefuses(Term term, string slot) =>
         NarrowsIntoAnIntegerSlot(term, slot) || SlotRuleRefuses(term, slot);
+
+    /// <summary>
+    /// The typing pass's slot check at a call argument (#1241): it reads an
+    /// alias binding at its base, so `y: Money` (a `Decimal`) at an
+    /// `Integer` parameter is refused there too. A row input stays with the
+    /// row rule, which <see cref="SlotRuleRefuses"/> reads.
+    /// </summary>
+    private static bool CallArgumentRefuses(Term term, string slot)
+    {
+        var declared = string.Equals(term.Spelling, BoundName(term.Binding), StringComparison.Ordinal)
+            ? DeclaredType(term.Binding)
+            : null;
+        var baseName = declared == "Money" ? "Decimal" : declared;
+        var slotBase = slot == "Money" ? "Decimal" : slot;
+        return CompileCheckRefuses(term, slot)
+            || baseName is not null
+               && ConversionLattice.Governs(baseName, slotBase)
+               && !ConversionLattice.Accepts(baseName, slotBase);
+    }
 
     private static string BoundName(string binding) => binding.Split(':')[0].Trim();
 
@@ -322,7 +342,7 @@ pure F(p: Integer): Integer
     /// The refusal must not name the WRITTEN value's type. <c>Decimal</c> and
     /// <c>Money</c> share one Z3 sort, so a type read back off the term is a
     /// guess wrong for one of them, and the term that reaches this refusal is a
-    /// division, which <c>ExpressionTypes.ResolveDeclaredType</c> leaves
+    /// division, which <c>ExpressionTypes.TypeNameOf</c> leaves
     /// untyped by design — neither side can supply the name.
     /// </summary>
     [Theory]
@@ -518,7 +538,7 @@ pure Caller(m: Integer): Integer
 {{
   return m;
 }}
-", CompileCheckRefuses(TermForSpelling(term), slot));
+", CallArgumentRefuses(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
     }
 

@@ -38,7 +38,7 @@ public class ModuleAnalysisSetTests
 
         Assert.Same(app, owner.For(rewritten[1]));
         Assert.NotSame(shared, app);
-        Assert.Equal("Integer", app.ResolveBaseTypeName("Count"));
+        Assert.Equal("Integer", app.BaseTypeName("Count"));
         Assert.Equal("Integer", app.MemberBaseTypeName("Box", "Value"));
         Assert.Equal("Count", app.VariantPayloadTypeName("State", "Ready", 0));
         var call = rewritten[1].Declarations.OfType<FunctionDecl>()

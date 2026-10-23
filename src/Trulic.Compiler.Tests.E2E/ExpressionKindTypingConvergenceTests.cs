@@ -280,9 +280,10 @@ public class ExpressionKindTypingConvergenceTests
                 BindingNote: "wraps exactly one expression and introduces no name: there is no binder position in the form"),
             ["NoneExpr"] = new("declined",
                 "the empty Option, for the same reason as SomeExpr — and it carries no type at "
-                + "all to determine",
+                + "all to determine, so with no slot to type it the typing pass refuses it (#1241) "
+                + "where the host refused the emitted switch (CS8716)",
                 Subject("", "", "", "None"),
-                "invariant-violation CS8716",
+                "rejected TRULIC2157",
                 Binding: null,
                 BindingNote: "a nullary literal: no sub-expression, and therefore no binder position"),
             ["LambdaExpr"] = new("declined",
@@ -606,6 +607,9 @@ public class ExpressionKindTypingConvergenceTests
             ["ConstructExpr.Type"] = "declined: the type is written by the CONSUMER, in the "
                 + "expression itself, so it resolves in the consumer's own scope by construction — "
                 + "there is no foreign module for provenance to come from",
+            ["QualifiedIdentifierExpr.HeadTypeArguments"] = "declined: the type arguments of "
+                + "`Box<Integer>.Empty` are written by the consumer in the expression, exactly as "
+                + "ConstructExpr.Type, so they resolve in the consumer's own scope",
             ["LetStatement.TypeAnnotation"] = "declined: written by the consumer, exactly as "
                 + "ConstructExpr.Type — an annotation the author could not spell cannot be there",
             ["ParamDecl.Type"] = "declined: this pass rewrites only its OWN module's declarations, so "

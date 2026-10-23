@@ -24,13 +24,13 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
                 if (other is null) return false;
                 if (object.ReferenceEquals(this, other)) return true;
                 return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual(this.TypeName, other.TypeName);
+                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.TypeName, other.TypeName);
             }
 
             public override int GetHashCode()
             {
-                var hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.TypeName));
+                int hash = base.GetHashCode();
+                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.TypeName));
                 return hash;
             }
 
@@ -51,7 +51,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
     int global::System.IComparable<ResultContract>.CompareTo(ResultContract? other)
     {
         if (other is null) return 1;
-        var leftRank = this switch
+        int leftRank = this switch
         {
             Variants.Exact _ => 0,
             Variants.ReceiverResult _ => 1,
@@ -60,7 +60,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
             Variants.ListOfNestedElement _ => 4,
             _ => throw new global::System.InvalidOperationException()
         };
-        var rightRank = other switch
+        int rightRank = other switch
         {
             Variants.Exact _ => 0,
             Variants.ReceiverResult _ => 1,
@@ -82,7 +82,7 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
 
         static int CompareVariant0(Variants.Exact left, Variants.Exact right)
         {
-            var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(left.TypeName, right.TypeName);
+            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.TypeName, right.TypeName);
             if (comparison0 != 0) return comparison0;
             return 0;
         }
@@ -119,21 +119,21 @@ public abstract record ResultContract : global::System.IComparable<ResultContrac
 
     internal static global::Trulic.Runtime.ParseResult<ResultContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
-        if (!__TrulicParseSupport.AsMap(input, out var map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors); }
-        if (!map.TryGetValue("$type", out var __tagObj) || __tagObj is not string __tag)
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Exact, ReceiverResult, OptionOfElement, OptionOfMapValue, ListOfNestedElement" })); return global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors); }
         switch (__tag)
         {
             case "Exact":
             {
-                var __vp = __TrulicParseSupport.Combine(path, "Exact");
+                string __vp = __TrulicParseSupport.Combine(path, "Exact");
                 string TypeName = default!;
-                var __present_TypeName = map.TryGetValue("TypeName", out var __raw_TypeName);
+                bool __present_TypeName = map.TryGetValue("TypeName", out object? __raw_TypeName);
                 if (__raw_TypeName is null) { if (!draft || __present_TypeName) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "MissingRequired")); }
                 else
                 {
-                    if (__TrulicParseSupport.TryString(__raw_TypeName, out var __v_0)) { TypeName = __v_0; _ = true; }
+                    if (__TrulicParseSupport.TryString(__raw_TypeName, out string __v_0)) { TypeName = __v_0; _ = true; }
                     else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "TypeName"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_TypeName)));
                 }
                 return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<ResultContract>(ResultContract.Exact(TypeName)) : global::Trulic.Runtime.ParseResult.Failure<ResultContract>(errors);

@@ -17,21 +17,21 @@ public sealed record CollectionOperationContract(
     {
         if (other is null) return false;
         if (object.ReferenceEquals(this, other)) return true;
-        return global::Trulic.Runtime.TrulicEquality.AreEqual(this.Receiver, other.Receiver)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Arity, other.Arity)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Callback, other.Callback)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.Returns, other.Returns)
-            && global::Trulic.Runtime.TrulicEquality.AreEqual(this.AllowsProperty, other.AllowsProperty);
+        return global::Trulic.Runtime.TrulicEquality.AreEqual<CollectionReceiverContract>(this.Receiver, other.Receiver)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Arity, other.Arity)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual<CallbackContract>(this.Callback, other.Callback)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual<CollectionResultContract>(this.Returns, other.Returns)
+            && global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.AllowsProperty, other.AllowsProperty);
     }
 
     public override int GetHashCode()
     {
-        var hash = 17;
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Receiver));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Arity));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Callback));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.Returns));
-        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf(this.AllowsProperty));
+        int hash = 17;
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<CollectionReceiverContract>(this.Receiver));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<long>(this.Arity));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<CallbackContract>(this.Callback));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<CollectionResultContract>(this.Returns));
+        hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.AllowsProperty));
         return hash;
     }
 
@@ -49,15 +49,15 @@ public sealed record CollectionOperationContract(
     int global::System.IComparable<CollectionOperationContract>.CompareTo(CollectionOperationContract? other)
     {
         if (other is null) return 1;
-        var comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Receiver, other.Receiver);
+        int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<CollectionReceiverContract>(this.Receiver, other.Receiver);
         if (comparison0 != 0) return comparison0;
-        var comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Arity, other.Arity);
+        int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<long>(this.Arity, other.Arity);
         if (comparison1 != 0) return comparison1;
-        var comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Callback, other.Callback);
+        int comparison2 = global::Trulic.Runtime.TrulicOrdering.Compare<CallbackContract>(this.Callback, other.Callback);
         if (comparison2 != 0) return comparison2;
-        var comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare(this.Returns, other.Returns);
+        int comparison3 = global::Trulic.Runtime.TrulicOrdering.Compare<CollectionResultContract>(this.Returns, other.Returns);
         if (comparison3 != 0) return comparison3;
-        var comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare(this.AllowsProperty, other.AllowsProperty);
+        int comparison4 = global::Trulic.Runtime.TrulicOrdering.Compare<bool>(this.AllowsProperty, other.AllowsProperty);
         if (comparison4 != 0) return comparison4;
         return 0;
     }
@@ -67,63 +67,63 @@ public sealed record CollectionOperationContract(
 
     internal static global::Trulic.Runtime.ParseResult<CollectionOperationContract> ParseAt(object? input, string path, bool draft)
     {
-        var errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map;
         if (input is null) map = global::System.Collections.Immutable.ImmutableDictionary<string, object?>.Empty;
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors); }
         // Receiver
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract Receiver = default!;
-        var __present_Receiver = map.TryGetValue("Receiver", out var __raw_Receiver);
-        var __has_Receiver = __present_Receiver && __raw_Receiver is not null;
+        bool __present_Receiver = map.TryGetValue("Receiver", out object? __raw_Receiver);
+        bool __has_Receiver = __present_Receiver && __raw_Receiver is not null;
         if (!__has_Receiver) { if (!draft || __present_Receiver) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Receiver"), "MissingRequired")); }
         else
         {
-            var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
+            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionReceiverContract.ParseAt(__raw_Receiver, __TrulicParseSupport.Combine(path, "Receiver"), draft);
             if (__r_0.IsSuccess) { Receiver = __r_0.Value; _ = true; }
-            else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Arity
         long Arity = default!;
-        var __present_Arity = map.TryGetValue("Arity", out var __raw_Arity);
-        var __has_Arity = __present_Arity && __raw_Arity is not null;
+        bool __present_Arity = map.TryGetValue("Arity", out object? __raw_Arity);
+        bool __has_Arity = __present_Arity && __raw_Arity is not null;
         if (!__has_Arity) { if (!draft || __present_Arity) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Arity"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryLong(__raw_Arity, out var __v_0)) { Arity = __v_0; _ = true; }
+            if (__TrulicParseSupport.TryLong(__raw_Arity, out long __v_0)) { Arity = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Arity"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Arity)));
         }
         // Callback
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract Callback = default!;
-        var __present_Callback = map.TryGetValue("Callback", out var __raw_Callback);
-        var __has_Callback = __present_Callback && __raw_Callback is not null;
+        bool __present_Callback = map.TryGetValue("Callback", out object? __raw_Callback);
+        bool __has_Callback = __present_Callback && __raw_Callback is not null;
         if (!__has_Callback) { if (!draft || __present_Callback) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Callback"), "MissingRequired")); }
         else
         {
-            var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(__raw_Callback, __TrulicParseSupport.Combine(path, "Callback"), draft);
+            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract.ParseAt(__raw_Callback, __TrulicParseSupport.Combine(path, "Callback"), draft);
             if (__r_0.IsSuccess) { Callback = __r_0.Value; _ = true; }
-            else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // Returns
         global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract Returns = default!;
-        var __present_Returns = map.TryGetValue("Returns", out var __raw_Returns);
-        var __has_Returns = __present_Returns && __raw_Returns is not null;
+        bool __present_Returns = map.TryGetValue("Returns", out object? __raw_Returns);
+        bool __has_Returns = __present_Returns && __raw_Returns is not null;
         if (!__has_Returns) { if (!draft || __present_Returns) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Returns"), "MissingRequired")); }
         else
         {
-            var __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
+            global::Trulic.Runtime.ParseResult<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract> __r_0 = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionResultContract.ParseAt(__raw_Returns, __TrulicParseSupport.Combine(path, "Returns"), draft);
             if (__r_0.IsSuccess) { Returns = __r_0.Value; _ = true; }
-            else foreach (var __e_0 in __r_0.Errors) errors.Add(__e_0);
+            else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
         // AllowsProperty
         bool AllowsProperty = default!;
-        var __present_AllowsProperty = map.TryGetValue("AllowsProperty", out var __raw_AllowsProperty);
-        var __has_AllowsProperty = __present_AllowsProperty && __raw_AllowsProperty is not null;
+        bool __present_AllowsProperty = map.TryGetValue("AllowsProperty", out object? __raw_AllowsProperty);
+        bool __has_AllowsProperty = __present_AllowsProperty && __raw_AllowsProperty is not null;
         if (!__has_AllowsProperty) { if (!draft || __present_AllowsProperty) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "MissingRequired")); }
         else
         {
-            if (__TrulicParseSupport.TryBool(__raw_AllowsProperty, out var __v_0)) { AllowsProperty = __v_0; _ = true; }
+            if (__TrulicParseSupport.TryBool(__raw_AllowsProperty, out bool __v_0)) { AllowsProperty = __v_0; _ = true; }
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "AllowsProperty"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_AllowsProperty)));
         }
-        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success(new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
+        return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<CollectionOperationContract>(new CollectionOperationContract(Receiver, Arity, Callback, Returns, AllowsProperty)) : global::Trulic.Runtime.ParseResult.Failure<CollectionOperationContract>(errors);
     }
 }

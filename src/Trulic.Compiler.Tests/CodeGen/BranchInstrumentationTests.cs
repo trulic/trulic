@@ -111,8 +111,8 @@ public class BranchInstrumentationTests
         Assert.Contains("VerificationContext.RecordGuard(1, 0, 1, a)", code);
         Assert.Contains("VerificationContext.RecordGuard(1, 2, 3, b)", code);
         // The arm-index recording is unchanged — guard recording is additive.
-        Assert.Contains("VerificationContext.WithBranch(0, 0, 1)", code);
-        Assert.Contains("VerificationContext.WithBranch(0, 1, 0)", code);
+        Assert.Contains("VerificationContext.RecordBranchTaken(0, 0) ? 1 : default!)", code);
+        Assert.Contains("VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!)", code);
     }
 
     [Fact]
@@ -138,8 +138,8 @@ public class BranchInstrumentationTests
             """);
 
         Assert.DoesNotContain("RecordGuard(", code);
-        Assert.Contains("VerificationContext.WithBranch(0, 0, \"big\")", code);
-        Assert.Contains("VerificationContext.WithBranch(0, 1, \"small\")", code);
+        Assert.Contains("VerificationContext.RecordBranchTaken(0, 0) ? \"big\" : default!)", code);
+        Assert.Contains("VerificationContext.RecordBranchTaken(0, 1) ? \"small\" : default!)", code);
     }
 
     [Fact]

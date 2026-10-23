@@ -122,18 +122,10 @@ public class MatchCoverageAgreementGridTests
         {
             // A property pattern with no constraining sub-pattern matches every
             // value of a NON-NULLABLE VALUE TYPE, so the fallback the emitter
-            // synthesises is unreachable and Roslyn refuses it. `Uuid` is one
-            // representative of that class: `Date { Year: y }`, `Time`,
-            // `LocalDateTime`, `Integer`, `Decimal` and `Boolean` behave the same,
-            // and #688's own table measures all nine names.
-            ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, 688),
-
-            // The same total member pattern over a REFERENCE host. A property
-            // pattern does not match null, so Roslyn keeps the fallback and the
-            // emitted code compiles — but no Trulic value is null, so nothing
-            // the language can express reaches the throw TRULIC2102 promises.
-            // The advised `_` arm is dead code for every Trulic caller.
-            ["scalar/String/total-member"] = (Verdict.WarnsButTotal, 688),
+            // synthesises is unreachable and Roslyn refuses it. `Date` is the
+            // representative of that class whose field the language declares;
+            // #688's own table measures the other names.
+            ["scalar/Date/total-member"] = (Verdict.EmitRefused, 688),
 
             // A nested union's variant set is declined: the QUALIFIED spelling
             // now lowers to the variant's type pattern, so the closed set is
@@ -211,7 +203,7 @@ public class MatchCoverageAgreementGridTests
 
         // The scalar family is hand-listed, so its size is the only thing that
         // reports a cell deleted rather than fixed.
-        Assert.Equal(3, ScalarSources.Count);
+        Assert.Equal(2, ScalarSources.Count);
     }
 
     /// <summary>
@@ -361,35 +353,29 @@ public class MatchCoverageAgreementGridTests
     private static readonly Dictionary<string, (string Source, object[] Values)> ScalarSources =
         new(StringComparer.Ordinal)
         {
-            ["Uuid/total-member"] = ("""
+            // A destructure reads a field the subject declares (§3.15.2):
+            // `Date.Year` is a time component the language declares (#1106).
+            // A host-only member (`Uuid { Variant: v }`, `String { Length: n }`)
+            // is refused at analysis (TRULIC2123, #1241), so it has no cell here.
+            ["Date/total-member"] = ("""
                 module Test.ScalarCoverage
 
-                pure Kind(u: Uuid): Integer {
-                  return match u {
-                    Uuid { Variant: v } => 1
+                pure Kind(d: Date): Integer {
+                  return match d {
+                    Date { Year: y } => 1
                   };
                 }
-                """, [Guid.Empty, Guid.Parse("11111111-1111-1111-1111-111111111111")]),
+                """, [new DateOnly(2026, 1, 20), new DateOnly(1, 1, 1)]),
 
-            ["Uuid/constrained-member"] = ("""
+            ["Date/constrained-member"] = ("""
                 module Test.ScalarCoverage
 
-                pure Kind(u: Uuid): Integer {
-                  return match u {
-                    Uuid { Variant: 1 } => 1
+                pure Kind(d: Date): Integer {
+                  return match d {
+                    Date { Year: 2026 } => 1
                   };
                 }
-                """, [Guid.Empty, Guid.Parse("11111111-1111-1111-1111-111111111111")]),
-
-            ["String/total-member"] = ("""
-                module Test.ScalarCoverage
-
-                pure Kind(s: String): Integer {
-                  return match s {
-                    String { Length: n } => 1
-                  };
-                }
-                """, ["", "abc"]),
+                """, [new DateOnly(2026, 1, 20), new DateOnly(1, 1, 1)]),
         };
 
     [Theory]
@@ -430,7 +416,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(12, KnownDisagreements.Count);
+        Assert.Equal(11, KnownDisagreements.Count);
     }
 
     /// <summary>

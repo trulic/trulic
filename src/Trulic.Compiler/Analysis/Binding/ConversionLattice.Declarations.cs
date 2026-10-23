@@ -1,19 +1,16 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Compiler.Analysis;
+namespace Trulic.Compiler.Analysis.Binding;
 
-/// <summary>
-/// Whether a value of a declared type positively cannot stand where another
-/// declared type is required (#1198, #1205): a declared type converts to no
-/// other declaration, and a generic shape or entity to no other instantiation
-/// of itself. Each side is read through its aliases, and an <c>Option</c> or a
-/// <c>List</c> on both sides is judged at its argument, layer by layer. The
-/// slot owner and the equality rule ask here, so a slot and an operand of
-/// <c>==</c> are judged alike.
-/// </summary>
-internal static class DeclaredTypeFit
+// Declarations. Whether a value of a declared type positively cannot stand
+// where another declared type is required (#1198, #1205): a declared type
+// converts to no other declaration, and a generic shape or entity to no other
+// instantiation of itself. The slot check of the typing pass and the equality
+// rule ask here, so a slot and an operand of `==` are judged alike.
+internal static partial class ConversionLattice
 {
     internal enum Misfit
     {
@@ -89,24 +86,67 @@ internal static class DeclaredTypeFit
             : null;
     }
 
+    /// <summary>How a value and a slot of different kinds disagree
+    /// (#1241).</summary>
+    internal enum Clash
+    {
+        /// <summary>One is a declared type and the other built in.</summary>
+        DeclaredBesideBuiltIn,
+
+        /// <summary>A value that is not an option, at an <c>Option</c> slot
+        /// whose payload it would fill.</summary>
+        NotAnOption,
+    }
+
+    /// <summary>
+    /// The disagreement of a value and a slot of different kinds: a declared
+    /// type (a shape, an entity, a union, an enum, an error or a trait)
+    /// beside a built-in scalar or container, or a value that is not an
+    /// option at an <c>Option</c> slot. Null when the kinds agree, or a side
+    /// is a type parameter or no type this rule reads.
+    /// </summary>
+    public static Clash? KindClash(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
+            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
+        {
+            return null;
+        }
+        var valueDeclared = IsDeclaredKind(valueBase, analysis);
+        var slotDeclared = IsDeclaredKind(slotBase, analysis);
+        var valueBuiltIn = IsJudgedBuiltIn(valueBase);
+        var slotBuiltIn = IsJudgedBuiltIn(slotBase);
+        if (slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+            && (valueDeclared || valueBuiltIn)
+            && valueBase.Identity is not BoundTypeIdentity.BuiltIn { Name: "Option" }
+            && analysis.ValueFitsSlot(value, payload))
+        {
+            return Clash.NotAnOption;
+        }
+        return valueDeclared && slotBuiltIn || valueBuiltIn && slotDeclared
+            ? Clash.DeclaredBesideBuiltIn
+            : null;
+    }
+
+    /// <summary>Whether a resolved type is a shape, entity, union, enum,
+    /// error or trait. A declaration under a built-in's name is refused where
+    /// it is declared (TRULIC2003), so it judges no value here.</summary>
+    public static bool IsDeclaredKind(BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.Declared { Name: var name }
+        && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
+        && analysis.DeclarationOf(type)?.Declaration is ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl;
+
+    /// <summary>A built-in scalar the ABI maps, or a built-in container.</summary>
+    public static bool IsJudgedBuiltIn(BoundType type) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set");
+
     /// <summary>A type's identity with its arguments, the whole bound type
     /// without its source location.</summary>
     private static string Key(BoundType type) =>
         type.TypeArguments.Count == 0
             ? type.Identity.ToString()
             : $"{type.Identity}<{string.Join(", ", type.TypeArguments.Select(Key))}>";
-
-    /// <summary>Why the two declarations disagree, as one clause;
-    /// <paramref name="owner"/> names whose type arguments differ.</summary>
-    public static string Reason(Mismatch mismatch, string owner)
-    {
-        if (mismatch.Kind == Misfit.TypeArguments)
-            return $"{owner} type arguments differ, and a generic type converts to no other instantiation of itself";
-        var (value, slot) = mismatch.Names();
-        return mismatch.ValueIsATrait
-            ? $"`{value}` is a trait, and a trait value converts to no type that declares it"
-            : $"`{value}` and `{slot}` are different declarations, and a declared type converts to no other";
-    }
 
     private static string NameOf(AstNode declaration) => declaration switch
     {

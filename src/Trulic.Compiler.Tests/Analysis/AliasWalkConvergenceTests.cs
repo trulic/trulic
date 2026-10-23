@@ -257,7 +257,7 @@ public class AliasWalkConvergenceTests
                     + "consumer — one lookup in a module the caller already holds, not a walk. "
                     + "The last is ReportBareNameOverHandling, which asks DomainOf once per "
                     + "symbol-table entry for the unions a bare name over a rejecting call could "
-                    + "name (TRULIC2098), the enumeration TypeChecker.BareVariantValues makes; it "
+                    + "name (TRULIC2098), the enumeration the bare-variant rule (TypeChecker.BareVariantOwners) makes; it "
                     + "reads each declaration and follows no chain"),
             ["src/Trulic.Compiler/Analysis/TraitEqualityAnalyzer.cs"] =
                 (2, 1, "two unrelated questions in one file: the alias mentions walk a constrained "
@@ -296,12 +296,12 @@ public class AliasWalkConvergenceTests
                     + "simply not found, and the refusal declines — the conservative answer here, "
                     + "because a refusal of a SHARED channel would reject a program that compiles"),
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (4, 4, "three SEPARATE questions in one file, and none walks a chain to a "
+                (5, 4, "three SEPARATE questions in one file, and none walks a chain to a "
                     + "domain: the alias mention reads the BASE of each alias "
                     + "`VisibleDeclarations` yields, building the one-hop index the expectation "
                     + "lift consults for its outermost NAME only. The other alias mentions enumerate "
                     + "direct alias verification and target-type its input and expectation against "
-                    + "the declaration's direct BaseType. The four domain lookups "
+                    + "the declaration's direct BaseType. (#1241 adds one: the direct row declares its expectation local at that BaseType.) The four domain lookups "
                     + "are single first-wins DomainOf calls over names the emitter already "
                     + "holds — the union whose variant a payload field belongs to, and whether "
                     + "that slot's declared type declares the bare head a payload value writes "

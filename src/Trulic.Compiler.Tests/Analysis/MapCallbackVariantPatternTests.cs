@@ -160,12 +160,15 @@ public class MapCallbackVariantPatternTests
     }
 
     /// <summary>
-    /// A callback whose call has an UNTYPED receiver has no type at all: the
-    /// receiver is a <c>let</c> over a rejecting callee, which the binder does
-    /// not type (a <c>Result</c>, not its success type).
+    /// A <c>let</c> over a rejecting callee inside a function that rejects
+    /// the same errors holds the success value, and the typed table types it
+    /// so (#1241): the callback over it is typed by the receiver's element,
+    /// and the arms answer to its union. This was <c>TRULIC2124</c> while the
+    /// binder read the <c>let</c> as the callee's <c>Result</c>; the emitter
+    /// unwraps the call before the <c>let</c>, so the host compiles it.
     /// </summary>
     [Fact]
-    public void AVariantArmOverAnUntypedCallback_IsRefused()
+    public void AVariantArmOverACallbackOnASuccessValue_IsTyped()
     {
         var errors = Diagnostics("""
             module Test.UntypedCallback
@@ -200,12 +203,7 @@ public class MapCallbackVariantPatternTests
             }
             """).Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
 
-        Assert.Equal(2, errors.Count);
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.VariantPatternOverUntypedCallback, d.Code));
-        Assert.Equal(
-            "Match arm names variant 'Online', but 'x' is a callback parameter with no Trulic type: "
-            + "nothing types the receiver of its call, so the arm answers to no union.",
-            errors[0].Message);
+        Assert.Empty(errors);
     }
 
     // ---- silence ------------------------------------------------------------

@@ -80,7 +80,7 @@ the domain proves both the identity and that no defect is reachable.
 **Forall claims:**
 
 - **doubling equals self addition** _[proven]_ — `forall (n) where n >= -1000000000 && n <= 1000000000`
-  - `n` == n + n
+  - `n` == n + n — inferred: `n: Integer`, `n + n: Integer`
 
 ### `pure Sum(a: Amount, b: Amount): Decimal`
 
@@ -112,9 +112,9 @@ hold would read as that law in the rendered docs.
 **Forall claims:**
 
 - **addition commutes** _[proven]_ — `forall (a, b)`
-  - `(a, b)` == it(b, a)
+  - `(a, b)` == it(b, a) — inferred: `a: Amount`, `b: Amount`, `it(b, a): Decimal`
 - **adding zero reaches no defect** _[proven]_ — `forall (a)`
-  - `(a, 0.0)` == a + 0.0
+  - `(a, 0.0)` == a + 0.0 — inferred: `a: Amount`, `a + 0.0: Decimal`
 
 ### `pure Abs(n: Integer): Integer`
 
@@ -133,7 +133,7 @@ quantify over a type that isn't a parameter of the function.
 **Forall claims:**
 
 - **non-negative input passes through unchanged** _[proven]_ — `forall (n: Integer) where n >= 0`
-  - `n` == n
+  - `n` == n — inferred: `n: Integer`
 
 ### `pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal`
 
@@ -153,9 +153,9 @@ surfaces on reruns.
 **Forall claims:**
 
 - **zero rate is the identity** _[proven]_ — `forall (amount)`
-  - `(amount, 0.0)` == amount
+  - `(amount, 0.0)` == amount — inferred: `amount: Decimal`
 - **non-negative rate never inflates a non-negative amount** _[proven]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
-  - `(amount, rate)` <= amount
+  - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
 ## Trust
 

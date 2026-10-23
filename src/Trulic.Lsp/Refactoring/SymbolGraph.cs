@@ -83,7 +83,7 @@ public sealed class SymbolGraph
                 continue;
 
             var analysis = ModuleAnalysis.Build(module, modules);
-            var bareVariantValues = TypeChecker.BareVariantValues(module, modules, moduleLookup, calleeEmits);
+            var bareVariantValues = BareVariants.Resolve(module, modules, moduleLookup, calleeEmits);
             // Which matches are the handling form is the rewriter's decision;
             // the walk reads the tree as written, so it reads the forms by
             // the location of their match.
@@ -880,8 +880,8 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
-        // A bare variant value names the variant its slot resolved it to
-        // (TypeChecker.BareVariantValues), the same answer codegen qualifies.
+        // A bare variant value names the variant the typing pass resolved it
+        // to (BareVariants), the same answer codegen qualifies.
         if (BareVariantKey(id) is { } variantKey)
         {
             AddRefAt(variantKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
@@ -1409,6 +1409,15 @@ internal sealed class DocumentSymbolWalker
         // The constructed type may be qualified (Module.Type or Union.Variant);
         // mid-edit it can also be missing entirely
         var typeName = construct.Type?.Name;
+        // `{ Field: … }` builds the shape its slot states (#1241, D14): its
+        // fields are that shape's.
+        if (construct.Bare && typeName is { Length: 0 })
+        {
+            WalkFieldAssignments(
+                construct.Assignments, BareConstructions.TypeOf(construct, _module, _analysis) ?? "",
+                construct.Location, UsageKind.ValuePosition);
+            return;
+        }
         if (typeName is null)
         {
             WalkFieldAssignments(construct.Assignments, "", construct.Location, UsageKind.ValuePosition);
@@ -1634,7 +1643,7 @@ internal sealed class DocumentSymbolWalker
     private BoundType? ConstructionType(AstNode construction, string lead) =>
         _locals.ContainsKey(lead)
             ? null
-            : ExpressionTypes.ResolveBoundType(construction, NoNames, NoTypes, null, _analysis);
+            : ExpressionTypes.Read(construction, NoNames, NoTypes, null, _analysis);
 
     private static readonly IReadOnlyDictionary<string, string> NoNames =
         new Dictionary<string, string>(StringComparer.Ordinal);

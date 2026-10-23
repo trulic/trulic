@@ -385,7 +385,7 @@ public sealed partial class TypeChecker
     /// <para>
     /// EVERY row kind, not only <c>verify</c>. A
     /// <c>verify … forall</c> row binds their tuple into the same slots through the
-    /// same owner (<see cref="Binding.RowInputSlots"/>, which
+    /// same slots (<see cref="Binding.TypedModule.RowSlotsOf"/>, which
     /// <c>SmtEncoder.EncodeAssertion</c> also binds from), so a walk over
     /// <c>VerifyBlocks</c> alone left those two ungated — and a claim row is
     /// never emitted, so Roslyn did not catch them either (routed from #853).
@@ -403,12 +403,12 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in assertions)
             {
-                foreach (var slot in RowInputSlots.Of(assertion, fn))
+                foreach (var slot in DeclaredRowSlots(assertion, analysis))
                 {
-                    var what = slot.Kind == RowInputSlotKind.Capability ? "capability" : "parameter";
+                    var what = slot.Kind == RowSlotKind.Capability ? "capability" : "parameter";
                     CheckValueAgainst(
                         slot.Input,
-                        slot.Type,
+                        slot.Declared!,
                         $"{what} '{slot.Name}' of function '{fn.Name}'",
                         emptyScope);
                 }
@@ -466,9 +466,9 @@ public sealed partial class TypeChecker
         var baseType = alias.BaseType;
         foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
         {
-            foreach (var slot in RowInputSlots.Of(assertion, alias))
+            foreach (var slot in DeclaredRowSlots(assertion, analysis))
                 CheckValueAgainst(
-                    slot.Input, slot.Type,
+                    slot.Input, slot.Declared!,
                     $"input of type alias '{alias.Name}'", emptyScope);
 
             if (assertion.Expected.EqualityValue is { } expected)
@@ -487,15 +487,20 @@ public sealed partial class TypeChecker
         }
     }
 
+    /// <summary>The slots the typing pass bound a row's inputs to that
+    /// declare a type (<see cref="Binding.TypedModule.RowSlotsOf"/>).</summary>
+    private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, ModuleAnalysis analysis) =>
+        analysis.Typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null);
+
     /// <summary>Names the slot a transition row's input binds into, for the
     /// sentence a refusal completes. The receiver is not a parameter of
     /// anything — the entry declares no such name — so it is named as the
     /// subject it is.</summary>
     private static string TransitionSlotPosition(
-        RowInputSlot slot, string entryName, string declName) => slot.Kind switch
+        RowSlot slot, string entryName, string declName) => slot.Kind switch
     {
-        RowInputSlotKind.Receiver => $"the subject '{declName}' of transition '{entryName}'",
-        RowInputSlotKind.Capability => $"capability '{slot.Name}' of transition '{entryName}'",
+        RowSlotKind.Receiver => $"the subject '{declName}' of transition '{entryName}'",
+        RowSlotKind.Capability => $"capability '{slot.Name}' of transition '{entryName}'",
         _ => $"parameter '{slot.Name}' of transition '{entryName}'",
     };
 
@@ -524,14 +529,15 @@ public sealed partial class TypeChecker
             {
                 // The head is call-SHAPED and is not a call: resolving its
                 // target by name and pairing by arity answers about a
-                // declaration the row never names. `RowInputSlots` owns both
-                // that fact and the receiver-first alignment behind it, so a
-                // second copy here could drift from what the emitter lowers.
-                if (RowInputSlots.TransitionRowHead(assertion) is not { } call)
+                // declaration the row never names. The typing pass binds the
+                // receiver-first alignment behind it and the table holds it,
+                // so a second copy here could not drift from what the emitter
+                // lowers.
+                if (assertion.TransitionHead() is not { } call)
                     continue;
                 var entryName = ((IdentifierExpr)call.Target).Name;
 
-                foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
+                foreach (var slot in DeclaredRowSlots(assertion, analysis))
                 {
                     // Every slot, named by what it is. Filtering to declared
                     // parameters was written for the foreign-variant rule — a
@@ -541,7 +547,7 @@ public sealed partial class TypeChecker
                     // `Instant` slot that reads it as UTC.
                     CheckValueAgainst(
                         slot.Input,
-                        slot.Type,
+                        slot.Declared!,
                         TransitionSlotPosition(slot, entryName, declName),
                         emptyScope);
                 }
@@ -1599,7 +1605,7 @@ public sealed partial class TypeChecker
         return domain;
     }
 
-    /// <summary>Mirrors <c>ModuleAnalysis.ResolveBaseTypeName</c>'s cap so a
+    /// <summary>Mirrors <c>ModuleAnalysis.BaseTypeName</c>'s cap so a
     /// cyclic alias chain terminates.</summary>
     private const int AliasChainDepthCap = 32;
 

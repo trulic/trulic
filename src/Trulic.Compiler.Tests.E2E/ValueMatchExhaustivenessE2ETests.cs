@@ -263,6 +263,39 @@ public class ValueMatchExhaustivenessE2ETests
     };
 
     /// <summary>
+    /// The other <c>Opaque</c> names declare no field, so a destructure over
+    /// one reads a host member Trulic does not declare. It is refused at the
+    /// field (TRULIC2123, §3.15.2) before any exhaustiveness question, and
+    /// never reaches the host (#680, #688, #1241).
+    /// </summary>
+    [Theory]
+    [InlineData("Instant", "Year")]
+    [InlineData("LocalDateTime", "Year")]
+    [InlineData("Duration", "Days")]
+    [InlineData("CalendarDuration", "Months")]
+    [InlineData("Uuid", "Variant")]
+    [InlineData("Bytes", "Length")]
+    public void OpaqueSubject_WithNoDeclaredField_IsRefusedAtTheField(string subjectType, string member)
+    {
+        var diagnostics = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
+            module Test.OpaqueExh
+
+            pure SafeEra(d: {{subjectType}}): Integer {
+              return match d {
+                {{subjectType}} { {{member}}: 1 } => 1
+                _ => 0
+              };
+            }
+            """)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+        var refusal = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.UndeclaredMember, refusal.Code);
+        Assert.StartsWith($"`{subjectType}` declares no field `{member}` to match", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(5, refusal.Location.Line);
+    }
+
+    /// <summary>
     /// TRULIC2102 over an <c>Opaque</c> subject, taken all the way to the
     /// throw. The rule owns that domain because an <c>Opaque</c> value can
     /// carry a destructuring arm, and the claim it makes there — an uncovered
@@ -277,40 +310,19 @@ public class ValueMatchExhaustivenessE2ETests
     /// describe code that never runs.
     /// </para>
     /// <para>
-    /// WHAT THIS ROUTE RESTS ON, so a successor does not read it as more solid
-    /// than it is: <c>Year</c>, <c>Hour</c>, <c>Days</c>, <c>Variant</c> and
-    /// <c>Length</c> are not members Trulic declares. Nothing types member access on a
-    /// built-in — <c>d.Nope</c> is equally analysis-clean and fails only as
-    /// CS1061 — so each name reaches its host member unchecked, the same family
-    /// as #677. These fixtures compile BECAUSE of that gap. Closing it would
-    /// leave TRULIC2102's <c>Opaque</c> row with no compilable route at all,
-    /// which is the point at which the row has to be re-decided rather than
-    /// re-fixtured. Measured and recorded on #680.
-    /// </para>
-    /// <para>
-    /// EVERY <c>Opaque</c> name runs here, not just <c>Date</c>. The analyzer
-    /// tier asserts that TRULIC2102 fires for each; only this tier can assert
-    /// that the program it fires on compiles and throws. An analyzer-tier
-    /// assertion cannot see its own program fail to compile, so a member that
-    /// stopped resolving would leave that theory green while the warning
-    /// promised a fallback in code Roslyn rejects. That is why the claim lives
-    /// here and not there.
+    /// WHAT THIS ROUTE RESTS ON: a destructure reads a field the subject
+    /// declares (§3.15.2). <c>Date.Year</c> and <c>Time.Hour</c> are time
+    /// components the language declares (#1106), so those two compile and
+    /// throw. Every other <c>Opaque</c> name declares no field, and its host
+    /// member is refused at analysis (TRULIC2123, #1241), which
+    /// <see cref="OpaqueSubject_WithNoDeclaredField_IsRefusedAtTheField"/>
+    /// holds. TRULIC2102's <c>Opaque</c> row is reachable through the two
+    /// declared components only.
     /// </para>
     /// </summary>
     [Theory]
-    // EVERY Opaque name, not `Date` with four names asserted elsewhere by an
-    // analyzer-only theory. A per-name member is required because the host
-    // types share none, and a member that stopped resolving would otherwise
-    // leave TRULIC2102 promising a fallback in code that does not compile —
-    // which the analyzer tier cannot see.
     [InlineData("Date", "Year")]
     [InlineData("Time", "Hour")]
-    [InlineData("Instant", "Year")]
-    [InlineData("LocalDateTime", "Year")]
-    [InlineData("Duration", "Days")]
-    [InlineData("CalendarDuration", "Months")]
-    [InlineData("Uuid", "Variant")]
-    [InlineData("Bytes", "Length")]
     public void OpaqueSubject_ReachesTheSynthesisedThrow(string subjectType, string member)
     {
         var (functions, diagnostics) = CompileAndLoad($$"""

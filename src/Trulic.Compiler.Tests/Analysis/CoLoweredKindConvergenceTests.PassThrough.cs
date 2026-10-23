@@ -150,26 +150,23 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Dictionary<(string Analyzer, string Kind), (string Code, string Source)>
         ExplicitCells = new Dictionary<(string, string), (string, string)>
         {
-            // The operand is a bare name; the binder types it, not a case here.
-            [("OrderabilityAnalyzer", "IdentifierExpr")] = (
-                DiagnosticCodes.NonScalarRelationalOperand,
-                "pure F(p: Point): Boolean {\n  return p < p;\n}"),
             // The capability read is the head under the comparison; the
             // binder's walk reaches it there.
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
-            // An unspelled construction holds its operands, and one sits
-            // under a member read; the walk reaches the construction in both.
+            // A construction through an alias holds its operands, and one
+            // sits under a member read; the walk reaches the construction in
+            // both.
             [("GenericTypeArgumentSpellingAnalyzer", "BinaryExpr")] = (
-                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
-                "shape Wrap<T> {\n  Item: T\n}\n\npure F(n: Integer): Wrap<Integer> {\n  return Wrap { Item: n + 1 };\n}"),
+                DiagnosticCodes.ConstructionThroughAlias,
+                "shape Wrap {\n  Item: Integer\n}\n\ntype Wrapped: Wrap\n\npure F(n: Integer): Wrap {\n  return Wrapped { Item: n + 1 };\n}"),
             [("GenericTypeArgumentSpellingAnalyzer", "MemberAccessExpr")] = (
-                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
-                "shape Wrap<T> {\n  Item: T\n}\n\npure F(n: Integer): Integer {\n  return Wrap { Item: n }.Item;\n}"),
+                DiagnosticCodes.ConstructionThroughAlias,
+                "shape Wrap {\n  Item: Integer\n}\n\ntype Wrapped: Wrap\n\npure F(n: Integer): Integer {\n  return Wrapped { Item: n }.Item;\n}"),
             [("GenericTypeArgumentSpellingAnalyzer", "IdentifierExpr")] = (
-                DiagnosticCodes.GenericTypeArgumentsNotSpelled,
-                "shape Wrap<T> {\n  Item: T\n}\n\npure F(n: Integer): Wrap<Integer> {\n  return Wrap { Item: n };\n}"),
+                DiagnosticCodes.ConstructionThroughAlias,
+                "shape Wrap {\n  Item: Integer\n}\n\ntype Wrapped: Wrap\n\npure F(n: Integer): Wrap {\n  return Wrapped { Item: n };\n}"),
             // Not a diagnostic: the binder names LSP rename refuses over. A
             // pattern binder under a comparison is still one of them.
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (

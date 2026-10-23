@@ -30,7 +30,7 @@ public class ModuleVcEnumerationConsistencyTests
     private const string Source = @"
 module Test.Consistency
 
-type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+type PositiveInt: Integer check value > 0 rejects InvalidValue(""must be positive"")
 
 type Ratio: Decimal check value > 0.0 rejects InvalidRatio(""non-positive"")
 
@@ -167,7 +167,7 @@ shape Account {
     public void CollectSubjects_NullBaseTypeName_DoesNotThrow_EnumeratesBackground()
     {
         // A null base-type name (a malformed TypeRef reaching the
-        // enumerator) must not throw — ResolveBaseTypeName would fault on a null
+        // enumerator) must not throw — BaseTypeName would fault on a null
         // dictionary key, and CollectSubjects runs UNGUARDED on the async
         // discharge lane. It falls to the conservative Background sort instead.
         // Built entirely by `with` on a parsed alias (no AST constructor calls),

@@ -3177,14 +3177,16 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     /// <summary>
-    /// The analysis-clean route to a bare name over a column: a <c>let</c> bound
-    /// from a rejecting call stays untyped, so TRULIC2100 declines
-    /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>). The host
-    /// refuses the program, and the table claim is Refused, never Verified. The
-    /// base gave the same answer, so this pins the outcome, not the catch-all.
+    /// The route that used to be analysis-clean: a <c>let</c> bound from a
+    /// rejecting call was untyped, so TRULIC2100 declined and only the host
+    /// refused the program
+    /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>). The
+    /// typing pass types the <c>let</c> (an <c>Integer</c>, read from the
+    /// table), so the bare name is TRULIC2100, the arm rule for a subject
+    /// with no variants (#1241). The table claim stays Refused, never Verified.
     /// </summary>
     [Fact]
-    public void MatchArm_BareName_OverAnUntypedLetColumn_IsAnalysisClean_AndNeverNarrows()
+    public void MatchArm_BareName_OverALetFromARejectingCall_IsRefusedAtAnalysis_AndNeverNarrows()
     {
         const string Source = @"
 module Test.Tables
@@ -3222,9 +3224,11 @@ pure Route(n: Integer): Integer
   };
 }
 ";
-        Assert.DoesNotContain(
+        var refusal = Assert.Single(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, refusal.Code);
+        Assert.Equal((29, 5), (refusal.Location.Line, refusal.Location.Column));
 
         var cov = Assert.Single(Coverage(RunResults(Source)));
         Assert.Equal(VerificationState.Refused, cov.State);

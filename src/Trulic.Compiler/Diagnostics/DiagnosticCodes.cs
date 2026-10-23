@@ -159,8 +159,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A <c>verify … forall</c> binding refers to a name that is
-    /// not a parameter of the enclosing function and is missing the
-    /// <c>:&lt;Type&gt;</c> annotation needed to infer its domain.
+    /// not a parameter of the enclosing function, is missing the
+    /// <c>:&lt;Type&gt;</c> annotation, and is used nowhere in its rows at a
+    /// slot that would type it (#1241, D12).
     /// </summary>
     public const string ForallBindingUnresolved = "TRULIC3009";
 
@@ -1515,7 +1516,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// The rule answers only where BOTH sides resolve to a built-in scalar the
-    /// ABI maps (<c>ScalarSlotFit.Governs</c>). Anything else — a shape, a
+    /// ABI maps (<c>ConversionLattice.Governs</c>). Anything else — a shape, a
     /// union, a generic, a name with no ABI row — declines, because over-fire
     /// is the expensive failure for a non-overridable error. A bare literal
     /// declines too: it TARGET-TYPES to the slot, so its own type is not the
@@ -1530,11 +1531,15 @@ public static class DiagnosticCodes
     /// Two numbers join as before, as do a <c>LocalDateTime</c> and an
     /// <c>Instant</c> as whole values; otherwise the results join only at a
     /// type every result lands at, layer by layer, as the emitter lands it
-    /// (<c>BranchResultAgreement.JoinOf</c>, which both read): a builder lands
+    /// (the typing pass's join, <c>TypedModule.JoinAt</c>, which both read): a builder lands
     /// its parts, a stored option of a number widens its payload, and a
     /// stored list converts only through aliases, so two stored containers of
     /// different numbers do not join. An alias over a built-in joins its
     /// base. The declared pairs are TRULIC2147 and TRULIC2146.
+    /// </para>
+    /// <para>
+    /// A built-in value that is not an option at an <c>Option</c> slot is the
+    /// same refusal (#1241): nothing wraps it in <c>Some</c>.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable.
@@ -1546,7 +1551,7 @@ public static class DiagnosticCodes
     /// <c>==</c> / <c>!=</c> over two different governed scalars (#789),
     /// incompatible container elements, or <c>None</c> outside an
     /// <c>Option</c> position. Scalar policy:
-    /// <see cref="Analysis.ScalarSlotFit.EqualityAccepts"/> (identical bases
+    /// <see cref="Analysis.Binding.ConversionLattice.EqualityAccepts"/> (identical bases
     /// only). Hard error, band-2 non-overridable.
     /// </summary>
     public const string MismatchedScalarEquality = "TRULIC2116";
@@ -1666,7 +1671,13 @@ public static class DiagnosticCodes
     /// </summary>
     public const string IntrinsicMemberReceiver = "TRULIC2122";
 
-    /// <summary>A value member is not a declared field, intrinsic, or resolved function.</summary>
+    /// <summary>
+    /// A value member is not a declared field, intrinsic, or resolved function.
+    /// A field pattern (<c>String { Length: n }</c>) that names a field its
+    /// subject does not declare is the same mistake, reported by the typing
+    /// pass at the field: a built-in scalar declares none, and its host member
+    /// answers otherwise than Trulic does (#1241, §3.15.2).
+    /// </summary>
     public const string UndeclaredMember = "TRULIC2123";
 
     /// <summary>
@@ -1867,12 +1878,11 @@ public static class DiagnosticCodes
     public const string TraitConformanceNotDeclared = "TRULIC2144";
 
     /// <summary>
-    /// A value of a generic shape or entity built without its type arguments
-    /// (#700): an <c>example</c> with no <c>: Box&lt;Integer&gt;</c> after its
-    /// name, or a construction <c>Box { … }</c> in any lowered position. An
-    /// example's annotation that names another type or another arity is the
-    /// same refusal. Nothing infers type arguments, so the host saw the bare
-    /// generic name (CS0305).
+    /// An <c>example</c> of a generic shape or entity with no
+    /// <c>: Box&lt;Integer&gt;</c> after its name (#700). An example's
+    /// annotation that names another type or another arity is the same
+    /// refusal. A construction <c>Box { … }</c> infers its type arguments
+    /// instead (#1241, D2), and one nothing pins is TRULIC2157.
     /// </summary>
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 
@@ -1900,7 +1910,10 @@ public static class DiagnosticCodes
     /// an intrinsic member's receiver, and inside a <c>Some</c>, a list
     /// builder or a <c>map</c> callback there) that are different
     /// declarations are the same refusal (#1216): the host found no type for
-    /// the branch (CS0173).
+    /// the branch (CS0173). A declared value at a built-in slot, a built-in
+    /// value at a declared slot, and <c>==</c> between the two are the same
+    /// refusal (#1241), as is a declared value that is not an option at an
+    /// <c>Option</c> slot; the host saw CS0029 or CS1503.
     /// </summary>
     public const string DeclaredTypeMismatch = "TRULIC2147";
 
@@ -1980,6 +1993,25 @@ public static class DiagnosticCodes
     /// <see cref="DuplicateCheckLabel"/>.
     /// </summary>
     public const string DuplicateVerifyLabel = "TRULIC2156";
+
+    /// <summary>
+    /// The typing pass cannot give a value a type, or a name a meaning
+    /// (#1241). Every value of an accepted program has one type in the typed
+    /// table, so a hole is an error at the node rather than a gap a later
+    /// phase guesses around. Reported once for each cause: a node whose own
+    /// part is already a hole, or a root holding another rule's error, adds
+    /// none.
+    /// </summary>
+    public const string TypeNotInferred = "TRULIC2157";
+
+    /// <summary>
+    /// A comparison or arithmetic pattern compares the subject with a value
+    /// that is not a constant: a parameter, a <c>let</c>, a member path or a
+    /// call (#880). The host matches a constant only, so such a pattern
+    /// reached Roslyn as CS9135. Read the subject in a guard instead:
+    /// <c>w when w &gt; limits.Heavy =&gt; …</c> is written <c>_ when …</c> today.
+    /// </summary>
+    public const string PatternOperandNotConstant = "TRULIC2158";
 
     /// <summary>
     /// A known foreign spelling of a built-in in a type position (#1246,

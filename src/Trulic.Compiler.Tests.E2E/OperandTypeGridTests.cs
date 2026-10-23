@@ -107,9 +107,9 @@ public class OperandTypeGridTests
         "3.1",
         "a bare literal target-types, and the text rule refuses one that names no value of the stated type");
 
-    private static readonly Reason InventedZone = new Defect(
-        835,
-        "host-accepted through a conversion that reads TimeZoneInfo.Local, so the value carries a zone the author never wrote");
+    private static readonly Reason LatticeHasNoStep = new Spec(
+        "3.15.1",
+        "the conversion lattice has no step between a LocalDateTime and an Instant, so a merge no slot types has none; the host's conversion would read TimeZoneInfo.Local (#835)");
 
     /// <summary>
     /// Why the pipeline answered <c>clean</c>. The word is several distinct
@@ -125,9 +125,6 @@ public class OperandTypeGridTests
 
         /// <summary>No Trulic question was asked; the host's own conversion or common-type rule took it.</summary>
         HostAccepted,
-
-        /// <summary>Host-accepted, and the conversion invents a zone (#835).</summary>
-        HostInventedAZone,
 
         /// <summary>
         /// The position's cells reach the documentation emitters
@@ -169,7 +166,7 @@ public class OperandTypeGridTests
     /// It is not the only such cell — <c>Instant -&gt; LocalDateTime</c> in
     /// <see cref="MergeAlsoAccepts"/> reaches the same conversion from the
     /// other arm of the merge — and
-    /// <see cref="TheZoneInventingCells_AreExactlyThese"/> holds both against
+    /// <see cref="TheZoneInventingCells_AreRefusedAtTheMerge"/> holds both against
     /// that list rather than leaving either as a bare <c>clean</c>.
     /// </para>
     /// </summary>
@@ -418,6 +415,10 @@ public class OperandTypeGridTests
 
         if (position == "branch-merge")
         {
+            // The host would join these through a conversion that reads the
+            // machine's zone; the lattice has no such step (#835, §3.15.1).
+            if (ZoneInventingPairs.Contains(pair))
+                return Breaks("rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, "merge-no-lattice-step", LatticeHasNoStep);
             if (HostSlotAccepts.Contains(pair) || MergeAlsoAccepts.Contains(pair))
                 return AcceptedAt(pair);
             // No slot types the merge, so the language asks whether the
@@ -453,14 +454,9 @@ public class OperandTypeGridTests
             SlotRuleRefusal);
     }
 
-    /// <summary>
-    /// An accepted pair at a declared slot or a branch merge, separating the
-    /// two whose acceptance invents a zone.
-    /// </summary>
+    /// <summary>An accepted pair at a declared slot or a branch merge.</summary>
     private static Prediction AcceptedAt(string pair) =>
-        ZoneInventingPairs.Contains(pair)
-            ? Clean("accepted-inventing-a-zone", Because.HostInventedAZone, InventedZone)
-            : Clean("accepted", Because.HostAccepted);
+        Clean("accepted", Because.HostAccepted);
 
     internal static string LiteralTextFamily(string refusal) =>
         "literal-text-" + refusal.Split(' ')[1];
@@ -499,8 +495,7 @@ public class OperandTypeGridTests
         foreach (var (position, feed, left, right) in EveryCell())
         {
             var p = Predict(position, feed, left, right);
-            var needsReason = p.Expectation != "clean"
-                || p.Because is Because.HostInventedAZone;
+            var needsReason = p.Expectation != "clean";
             if (!needsReason) continue;
 
             var id = p.Reason?.Id;
@@ -670,11 +665,12 @@ public class OperandTypeGridTests
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
             ["accepted"] = 688,
-            ["accepted-inventing-a-zone"] = 12,
             ["literal-target-typed"] = 5,
             ["not-classified-here"] = 980,
             ["slot-type-mismatch"] = 6474,
             ["merge-no-common-type"] = 1068,
+            // LocalDateTime beside Instant with no slot: no lattice step (#835).
+            ["merge-no-lattice-step"] = 12,
             // row-operator mismatched governed scalars (#789 P4).
             ["mismatched-scalar-equality"] = 721,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
@@ -926,47 +922,34 @@ public class OperandTypeGridTests
     }
 
     /// <summary>
-    /// A completeness lint over the rule table: the cells the table ANNOTATES
-    /// as zone-inventing are the pairs it names, at the positions where the
-    /// pair meets a slot or a merge. Both sides come from
-    /// <see cref="Predict"/>, so this cannot see the pipeline change — what
-    /// observes the conversion is
-    /// <see cref="TheAcceptedConversion_TakesItsOffsetFromTheMachine"/>, and
-    /// what notices a new pair reaching it is
-    /// <see cref="TheZoneInventingPairs_AreTheOnesTheHostMappingProduces"/>.
-    /// This one stops the annotation from silently covering fewer cells than it
-    /// claims.
+    /// The zone-inventing pairs meet only at a branch merge (a declared slot
+    /// refuses them under #835's slot rule), and the merge refuses them too:
+    /// the conversion lattice has no step between a <c>LocalDateTime</c> and an
+    /// <c>Instant</c> (§3.15.1), so no join exists. Both directions, every
+    /// feed, and nothing else carries the lattice reason.
     /// </summary>
     [Fact]
-    public void TheZoneInventingCells_AreExactlyThese()
+    public void TheZoneInventingCells_AreRefusedAtTheMerge()
     {
-        var annotated = EveryCell()
+        var refused = EveryCell()
             .Select(c => (c, P: Predict(c.Position, c.Feed, c.Left, c.Right)))
-            .Where(x => x.P.Because == Because.HostInventedAZone)
+            .Where(x => x.P.Family == "merge-no-lattice-step")
             .ToList();
 
-        Assert.All(annotated, x =>
+        Assert.All(refused, x =>
         {
-            Assert.Equal("clean", x.P.Expectation);
-            Assert.Equal("#835", x.P.Reason!.Id);
+            Assert.Equal("rejected " + DiagnosticCodes.ScalarSlotTypeMismatch, x.P.Expectation);
+            Assert.Equal("§3.15.1", x.P.Reason!.Id);
             Assert.Contains($"{x.c.Left}|{x.c.Right}", ZoneInventingPairs);
         });
-
-        // ONE position is left. #835's slot rule refuses `LocalDateTime|Instant` at
-        // every declared slot now, so the only cells that still invent a zone
-        // are the merge's — where the host's common-type rule, not a
-        // declaration, decides. That is the half of #835 left open, and its
-        // population is exactly this.
         Assert.Equal(
             new[] { "branch-merge" }.ToList(),
-            annotated.Select(x => x.c.Position).Distinct(StringComparer.Ordinal)
-                .OrderBy(p => p, StringComparer.Ordinal).ToList());
-
-        // Both directions reach it, and only through the merge.
+            refused.Select(x => x.c.Position).Distinct(StringComparer.Ordinal).ToList());
         Assert.Equal(
-            new[] { "Instant|LocalDateTime", "LocalDateTime|Instant" }.ToList(),
-            annotated.Select(x => $"{x.c.Left}|{x.c.Right}").Distinct(StringComparer.Ordinal)
+            ZoneInventingPairs.OrderBy(p => p, StringComparer.Ordinal).ToList(),
+            refused.Select(x => $"{x.c.Left}|{x.c.Right}").Distinct(StringComparer.Ordinal)
                 .OrderBy(p => p, StringComparer.Ordinal).ToList());
+        Assert.Equal(12, refused.Count);
     }
 
     /// <summary>
@@ -1096,7 +1079,7 @@ public class OperandTypeGridTests
     /// <summary>
     /// The FEED axis is closed against <see cref="ExpressionTypes"/>, the one
     /// owner of "what type is this expression". The node kinds it dispatches on
-    /// are read out of the IL REACHABLE FROM <c>ResolveDeclaredType</c> —
+    /// are read out of the IL REACHABLE FROM <c>DeclaredName</c> —
     /// matching the sibling gate <c>BindingWalkConvergenceTests</c>, and for
     /// the same reason: reading the entry's own IL alone trips the stale assert
     /// the moment a neutral refactor extracts a <c>case</c> into a helper.
@@ -1105,9 +1088,9 @@ public class OperandTypeGridTests
     public void EveryExpressionKindTheTypeOwnerResolves_IsCoveredByAFeed()
     {
         var resolver = typeof(ExpressionTypes).GetMethod(
-            nameof(ExpressionTypes.ResolveDeclaredType),
-            BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("ExpressionTypes.ResolveDeclaredType not found.");
+            "DeclaredName",
+            BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("ExpressionTypes.DeclaredName not found.");
 
         var dispatched = IlProbe.DispatchedAstTypeNamesFrom(resolver, typeof(ExpressionTypes));
 
@@ -1115,7 +1098,7 @@ public class OperandTypeGridTests
             .Where(n => !FeedsCovering.ContainsKey(n) && !FeedDeclines.ContainsKey(n))
             .OrderBy(n => n, StringComparer.Ordinal).ToList();
         Assert.True(uncovered.Count == 0,
-            "ExpressionTypes.ResolveDeclaredType types expression kind(s) no feed covers and "
+            "ExpressionTypes.DeclaredName types expression kind(s) no feed covers and "
             + "no decline names: " + string.Join(", ", uncovered)
             + ".\nCross it as a feed, or decline it here naming the grid that already does.");
 

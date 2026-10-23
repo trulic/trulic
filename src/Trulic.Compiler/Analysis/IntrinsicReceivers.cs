@@ -606,7 +606,7 @@ public static class IntrinsicReceivers
     {
         // A map's entry has no name in a name-keyed scope, so only its bound
         // type says that it is one (#1103).
-        var bound = ExpressionTypes.ResolveBoundType(receiver, scope, types, null, analysis);
+        var bound = ExpressionTypes.Read(receiver, scope, types, null, analysis);
         if (bound is not null
             && ExpressionTypes.ScopeName(bound).Length == 0
             && bound.Identity is BoundTypeIdentity.BuiltIn { Name: var unnamed }
@@ -648,7 +648,7 @@ public static class IntrinsicReceivers
         var seen = new HashSet<string>(StringComparer.Ordinal) { current };
         while (true)
         {
-            var next = Bare(analysis.ResolveBaseTypeName(current, maxDepth: 1));
+            var next = Bare(analysis.BaseTypeName(current, maxDepth: 1));
             if (string.Equals(next, current, StringComparison.Ordinal)) return current;
             if (!seen.Add(next)) return null;
             current = next;
