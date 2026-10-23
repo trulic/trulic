@@ -123,7 +123,7 @@ public class ValueSlotFitE2ETests
         {
           return a;
         }
-        """, DiagnosticCodes.ScalarSlotTypeMismatch)]
+        """, DiagnosticCodes.TypeMismatch)]
     [InlineData("""
         module Test.Slot
         type Money: Decimal
