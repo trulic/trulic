@@ -540,6 +540,19 @@ not list.</p>
 <li><strong><code>Failed</code></strong></li>
 <li><strong><code>NeedsManualDeletion</code></strong></li>
 </ul>
+<p><strong>Commands by state:</strong></p>
+<table>
+<thead>
+<tr><th>State</th><th><code>MarkForReview</code></th><th><code>Succeed</code></th><th><code>Fail</code></th><th><code>Retry</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>NotAttempted</code></td><td>→ <code>DeletionCandidate</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+<tr><td><code>DeletionCandidate</code></td><td>not allowed</td><td>→ <code>Deleted</code></td><td>→ <code>NeedsManualDeletion</code> when <code>reason == Permanent || attempts &gt;= 3</code>; → <code>Failed</code></td><td>not allowed</td></tr>
+<tr><td><code>Deleted</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+<tr><td><code>Failed</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>→ <code>DeletionCandidate</code> when <code>attempts &lt; 3</code>; otherwise rejects <code>DeletionError.GaveUp</code></td></tr>
+<tr><td><code>NeedsManualDeletion</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+</tbody>
+</table>
 <p><strong>State transitions:</strong></p>
 <pre class="mermaid">
 flowchart LR
@@ -757,6 +770,19 @@ Total: 20.00
 Flags: Flags.Default
 Audit: Audit.Initial
 </pre>
+<p><strong>Commands by state:</strong></p>
+<table>
+<thead>
+<tr><th>State</th><th><code>Confirm</code></th><th><code>Pay</code></th><th><code>Ship</code></th><th><code>Cancel</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>Draft</code></td><td>→ <code>Confirmed</code></td><td>not allowed</td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Confirmed</code></td><td>not allowed</td><td>→ <code>Paid</code></td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Paid</code></td><td>not allowed</td><td>not allowed</td><td>→ <code>Shipped</code></td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Shipped</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+<tr><td><code>Cancelled</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+</tbody>
+</table>
 <p><strong>State transitions:</strong></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <pre class="mermaid">
@@ -1620,6 +1646,18 @@ Total: 20.00
 DueAt: "2026-03-01T00:00:00Z"
 Status: OrderStatus.Draft
 </pre>
+<p><strong>Commands by state:</strong></p>
+<table>
+<thead>
+<tr><th>State</th><th><code>Pay</code></th><th><code>Ship</code></th><th><code>Cancel</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>Draft</code></td><td>→ <code>Paid</code></td><td>not allowed</td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Paid</code></td><td>not allowed</td><td>→ <code>Shipped</code></td><td>→ <code>Cancelled</code></td></tr>
+<tr><td><code>Shipped</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+<tr><td><code>Cancelled</code></td><td>not allowed</td><td>not allowed</td><td>not allowed</td></tr>
+</tbody>
+</table>
 <p><strong>State transitions:</strong></p>
 <pre class="mermaid">
 flowchart LR

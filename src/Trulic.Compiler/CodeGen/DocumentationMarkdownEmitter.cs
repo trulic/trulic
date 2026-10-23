@@ -1152,6 +1152,7 @@ public static class DocumentationMarkdownEmitter
         // declares nothing but a `verify` still owns a claim the rollup folds
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
+        WriteCoverageMatrix(sb, transitions, statusUnion, targetDeclaration, verificationStatus);
         if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
             WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
 
@@ -1159,6 +1160,60 @@ public static class DocumentationMarkdownEmitter
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus);
+    }
+
+    /// <summary>
+    /// "Commands by state" (#744): the block's coverage matrix, one row per
+    /// state and one column per command, read from <see cref="TransitionCoverage"/>
+    /// as the JSON artifact's <c>transitionCoverage</c> is. A cell reads
+    /// "→ `Paid` when `amount &gt;= 10`", "keeps `Open`", "otherwise rejects
+    /// `E.M`", "not allowed", or "—" where the command takes no part in the
+    /// row; "(uncertified)" marks a chain the solver could not state. Omitted
+    /// when the block has no command or the governed union's states are not
+    /// known here.
+    /// </summary>
+    private static void WriteCoverageMatrix(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        UnionDecl statusUnion,
+        string targetDeclaration,
+        IReadOnlyDictionary<string, string>? verificationStatus)
+    {
+        var commands = TransitionCoverage.Commands(transitions);
+        var states = TransitionGraph.Of(transitions, statusUnion).States;
+        if (commands.Count == 0 || states.Count == 0)
+            return;
+
+        sb.Append("**Commands by state:**\n\n| State |");
+        foreach (var command in commands)
+            sb.Append(" `").Append(command).Append("` |");
+        sb.Append("\n|").Append(string.Concat(Enumerable.Repeat(" --- |", commands.Count + 1))).Append('\n');
+        foreach (var state in TransitionCoverage.Rows(transitions, states))
+        {
+            sb.Append("| `").Append(state).Append("` |");
+            foreach (var command in commands)
+            {
+                sb.Append(' ');
+                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus) is not { } cell)
+                    sb.Append('—');
+                else if (!cell.Allowed)
+                    sb.Append("not allowed");
+                else
+                {
+                    var parts = cell.Steps.Select(step =>
+                        (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
+                        + (step.When is { } when ? $" when `{EscapePipe(when)}`" : ""));
+                    if (cell.Otherwise is { } rejects)
+                        parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");
+                    sb.Append(string.Join("; ", parts));
+                    if (cell.Uncertified)
+                        sb.Append(" (uncertified)");
+                }
+                sb.Append(" |");
+            }
+            sb.Append('\n');
+        }
+        sb.Append('\n');
     }
 
     private static void WriteTransitionStateDiagram(

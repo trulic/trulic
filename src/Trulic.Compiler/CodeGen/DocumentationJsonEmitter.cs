@@ -654,7 +654,10 @@ public static class DocumentationJsonEmitter
         WriteVariants(w, union.Variants);
         // A union's own transitions (#744): the state is the whole value.
         if (union.Transitions is not null)
+        {
             WriteTransitionGraph(w, union.Transitions, union, "/unions/" + union.Name, TargetOf(moduleName, union.Name), verificationStatus);
+            WriteTransitionCoverage(w, union.Transitions, union, TargetOf(moduleName, union.Name), verificationStatus);
+        }
         w.WriteEndObject();
     }
 
@@ -770,7 +773,11 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions, MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup), "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus);
+        {
+            var statusUnion = MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup);
+            WriteTransitionGraph(w, shape.Transitions, statusUnion, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus);
+            WriteTransitionCoverage(w, shape.Transitions, statusUnion, TargetOf(moduleName, shape.Name), verificationStatus);
+        }
         else
             w.WriteNull("transitionGraph");
 
@@ -828,7 +835,11 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions, MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup), "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus);
+        {
+            var statusUnion = MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup);
+            WriteTransitionGraph(w, entity.Transitions, statusUnion, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus);
+            WriteTransitionCoverage(w, entity.Transitions, statusUnion, TargetOf(moduleName, entity.Name), verificationStatus);
+        }
         else
             w.WriteNull("transitionGraph");
 
@@ -889,6 +900,54 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("checks");
         for (var i = 0; i < checks.Count; i++)
             WriteCheckClause(w, checks[i], anchorBase, i);
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// <c>transitionCoverage</c> (#744): the block's coverage matrix, one
+    /// cell per state and command the command takes part in, row by row, read
+    /// from <see cref="TransitionCoverage"/> as the Markdown table is. A cell
+    /// carries <c>allowed</c>, its <c>arrows</c> top down (<c>to</c>,
+    /// <c>unchanged</c>, <c>when</c>), the <c>otherwise</c> its chain falls
+    /// through to, and <c>uncertified</c> when the solver could not state the
+    /// chain. A sibling of <c>transitionGraph</c>; omitted when the block has
+    /// no command or the governed union's states are not known here.
+    /// </summary>
+    private static void WriteTransitionCoverage(
+        Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string targetDeclaration,
+        IReadOnlyDictionary<string, string>? verificationStatus)
+    {
+        var states = TransitionGraph.Of(transitions, statusUnion).States;
+        if (transitions.Entries.Count == 0 || states.Count == 0)
+            return;
+        w.WriteStartArray("transitionCoverage");
+        foreach (var cell in TransitionCoverage.Cells(transitions, states, targetDeclaration, verificationStatus))
+        {
+            w.WriteStartObject();
+            w.WriteString("state", cell.State);
+            w.WriteString("command", cell.Command);
+            w.WriteBoolean("allowed", cell.Allowed);
+            if (cell.Allowed)
+            {
+                w.WriteStartArray("arrows");
+                foreach (var step in cell.Steps)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("to", step.Target);
+                    if (step.Unchanged)
+                        w.WriteBoolean("unchanged", true);
+                    if (step.When is { } when)
+                        w.WriteString("when", when);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            if (cell.Otherwise is { } rejects)
+                w.WriteString("otherwise", rejects);
+            if (cell.Uncertified)
+                w.WriteBoolean("uncertified", true);
+            w.WriteEndObject();
+        }
         w.WriteEndArray();
     }
 

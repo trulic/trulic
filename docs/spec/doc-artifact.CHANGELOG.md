@@ -28,6 +28,16 @@ new runtime claim families. A `transitionGraph` gains an optional
 `verify … forall` claims, each about one transition over its parameters and
 the state, with the outcome filed under the declaring union, shape or entity.
 
+The coverage matrix (#744). A `union`, `shape` or `entity` with a
+`transitions` block gains an optional `transitionCoverage` array beside its
+`transitionGraph`: one cell per state (`init` first when a command enters
+from it) and command the command takes part in, with `allowed`, the
+state's chain as `arrows` (`to`, `unchanged`, `when`), the `otherwise` value
+the chain falls through to, and `uncertified` when the solver could not
+state the chain's guards. The Markdown page prints the same cells as a
+"Commands by state" table. The addition is optional and lands before 0.26
+ships, so the version stays 0.26.
+
 ## 0.25 — 2026-10
 
 One `transitions` construct (#744). A `transitionGraph` describes a union's
