@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -701,18 +702,18 @@ public class ScalarEqualityAnalyzerTests
     [Fact]
     public void EqualityAccepts_IsIdentityOfBaseNamesOnly()
     {
-        foreach (var left in ScalarSlotFit.GovernedNames)
-        foreach (var right in ScalarSlotFit.GovernedNames)
+        foreach (var left in ConversionLattice.ScalarNames)
+        foreach (var right in ConversionLattice.ScalarNames)
         {
             var expected = string.Equals(left, right, StringComparison.Ordinal);
             Assert.True(
-                ScalarSlotFit.EqualityAccepts(left, right) == expected,
+                ConversionLattice.EqualityAccepts(left, right) == expected,
                 $"EqualityAccepts({left}, {right}) must be identity-only; slot widenings "
                 + "do not apply at ==/!=.");
         }
 
-        Assert.False(ScalarSlotFit.EqualityAccepts("Integer", "Decimal"));
-        Assert.True(ScalarSlotFit.Accepts("Integer", "Decimal"));
+        Assert.False(ConversionLattice.EqualityAccepts("Integer", "Decimal"));
+        Assert.True(ConversionLattice.Accepts("Integer", "Decimal"));
     }
 
     private static string SampleCall(string type, string sample) => type switch

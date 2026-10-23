@@ -367,7 +367,7 @@ public static class IntrinsicCallAnalyzer
             var end = call.End;
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicCallTypeMismatch,
-                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {expected.Count} "
+                $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {expected.Count} "
                     + $"{Arguments(expected.Count)}, and this call passes {call.Arguments.Count}.",
                 DiagnosticSeverity.Error,
                 call.Location)
@@ -427,7 +427,7 @@ public static class IntrinsicCallAnalyzer
                     var resultEnd = resultNode.End;
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IntrinsicArgumentType,
-                        $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes "
+                        $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes "
                             + (expected[i].Kind == IntrinsicArgumentKind.Element
                                 ? $"an element of type `{result.Slot.Type.Format()}`"
                                 : $"a `{result.Slot.Type.Format()}` argument")
@@ -455,7 +455,7 @@ public static class IntrinsicCallAnalyzer
                 IntrinsicArgumentKind.Element => MapEntry.Describe(slot) is { } entry
                     ? entry + position
                     : $"an element of type `{slot.Type.Format()}`{position}",
-                _ => $"{ScalarSlotFit.Describe(slot.Type.Name)} argument{position}",
+                _ => $"{TypeProse.Describe(slot.Type.Name)} argument{position}",
             };
             var written = call.Arguments[i] is IfExpr or MatchExpr or TableExpr
                 ? ExpressionTypes.DescribeInput(call.Arguments[i])
@@ -468,7 +468,7 @@ public static class IntrinsicCallAnalyzer
             // reason and its type is not.
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntrinsicArgumentType,
-                $"`{member.MemberName}` on {ScalarSlotFit.Describe(kind)} takes {requirement}"
+                $"`{member.MemberName}` on {TypeProse.Describe(kind)} takes {requirement}"
                     + (refusal is null
                         ? $", and `{written}` {MapEntry.TypeClause(argument)}."
                         : ". " + refusal.Message),

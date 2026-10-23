@@ -783,7 +783,7 @@ public static partial class ExpressionEmitter
         || (analysis.ResolveBaseType(type)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var kind }
             && analysis.ResolveBaseType(slot)?.Base.Identity is Analysis.BoundTypeIdentity.BuiltIn { Name: var slotKind }
             && (string.Equals(kind, slotKind, StringComparison.Ordinal)
-                || Analysis.ScalarSlotFit.IsNumeric(kind) && Analysis.ScalarSlotFit.IsNumeric(slotKind)));
+                || Analysis.Binding.ConversionLattice.IsNumeric(kind) && Analysis.Binding.ConversionLattice.IsNumeric(slotKind)));
 
     internal static (string Raw, string RawType, string AliasType)? EmitAliasExpectation(
         AstNode value, TypeRef targetType)
@@ -1875,7 +1875,7 @@ public static partial class ExpressionEmitter
     /// nested <c>Option</c>. The cast is <c>checked</c>, so a payload out of
     /// the slot's range throws the overflow a guarded operator throws, and
     /// <c>None</c> passes unchanged. Analysis admits the pair through
-    /// <see cref="Analysis.ScalarSlotFit.Accepts"/>. Null when the two
+    /// <see cref="Analysis.Binding.ConversionLattice.Accepts"/>. Null when the two
     /// types need no conversion.
     /// </summary>
     private static string? EmitOptionPayloadConversion(AstNode value, Analysis.BoundType target) =>
@@ -1915,8 +1915,8 @@ public static partial class ExpressionEmitter
     {
         if (source is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var from }, TypeArguments.Count: 0 }
             || target is not { Identity: Analysis.BoundTypeIdentity.BuiltIn { Name: var to }, TypeArguments.Count: 0 }
-            || !Analysis.ScalarSlotFit.IsNumeric(from)
-            || !Analysis.ScalarSlotFit.IsNumeric(to))
+            || !Analysis.Binding.ConversionLattice.IsNumeric(from)
+            || !Analysis.Binding.ConversionLattice.IsNumeric(to))
         {
             return null;
         }
@@ -3334,7 +3334,7 @@ public static partial class ExpressionEmitter
             }
 
             if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal
-                && Analysis.ScalarSlotFit.IsNumeric(trulicType))
+                && Analysis.Binding.ConversionLattice.IsNumeric(trulicType))
             {
                 return EmitNumericLiteralForTarget(trulicType, literal);
             }
@@ -3344,7 +3344,7 @@ public static partial class ExpressionEmitter
         if (operand is UnaryExpr { Operator: "-", Operand: LiteralExpr negLit }
             && types.TryGetValue(negLit.Location, out var negType)
             && negLit.Kind is LiteralKind.Integer or LiteralKind.Decimal
-            && Analysis.ScalarSlotFit.IsNumeric(negType))
+            && Analysis.Binding.ConversionLattice.IsNumeric(negType))
         {
             return negType != "Decimal" && LongMinimumOf(negLit) is { } minimum
                 ? minimum

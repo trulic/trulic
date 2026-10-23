@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Analysis;
 /// different declarations, or of two instantiations of one generic shape or
 /// entity, have none (CS0173, CS8506). The results are read in their own
 /// scopes (<see cref="ResultSites.Of"/>) and judged as a value at a slot is
-/// (<see cref="DeclaredTypeFit"/>) over the whole set: the results agree
+/// (<see cref="Binding.ConversionLattice.Judge"/>) over the whole set: the results agree
 /// when one of them is a type every result fills, so two shapes beside a
 /// trait result they declare agree, and an alias and its base (which the binder joins at the
 /// base, <see cref="ExpressionTypes.BranchJoin"/>), the variants of one union, a
@@ -31,7 +31,7 @@ internal static class BranchResultAgreement
     /// <summary>A branch whose result <paramref name="Result"/> has no
     /// common type with an earlier result of type <paramref name="Earlier"/>.</summary>
     internal sealed record Disagreement(
-        AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, DeclaredTypeFit.Mismatch? Mismatch,
+        AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, ConversionLattice.Mismatch? Mismatch,
         string? BuiltInReason = null)
     {
         /// <summary>The traits both results declare, when two or more do and
@@ -295,7 +295,7 @@ internal static class BranchResultAgreement
     /// and the host's would read the machine's zone (#835).</summary>
     private static bool HostJoins(IReadOnlyList<BoundType> types) =>
         types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
-                          && ScalarSlotFit.IsNumeric(name));
+                          && ConversionLattice.IsNumeric(name));
 
     /// <summary>
     /// Whether a result lands at <paramref name="join"/> as the emitter lands
@@ -340,7 +340,7 @@ internal static class BranchResultAgreement
 
     private static string? NumberName(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
-        && ScalarSlotFit.IsNumeric(name)
+        && ConversionLattice.IsNumeric(name)
             ? name
             : null;
 
@@ -468,7 +468,7 @@ internal static class BranchResultAgreement
             (left, right, nested) = (left.TypeArguments[0], right.TypeArguments[0], true);
         }
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        var numbers = ScalarSlotFit.IsNumeric(left.Type.Name) && ScalarSlotFit.IsNumeric(right.Type.Name);
+        var numbers = ConversionLattice.IsNumeric(left.Type.Name) && ConversionLattice.IsNumeric(right.Type.Name);
         if (nested && numbers)
             return $"a container of `{leftText}` converts to no container of `{rightText}`, though the two numbers widen one at a time";
         // Two numbers as whole values are refused only where an alias keeps
@@ -477,7 +477,7 @@ internal static class BranchResultAgreement
             return $"`{alias.Type.Format()}` lands only at its base `{ExpressionTypes.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
         if ((left.Type.Name, right.Type.Name) is ("LocalDateTime", "Instant") or ("Instant", "LocalDateTime"))
             return "the conversion lattice has no step between a `LocalDateTime` and an `Instant` (§3.15.1): "
-                + ScalarSlotFit.Remedy("LocalDateTime", "Instant");
+                + TypeProse.Remedy("LocalDateTime", "Instant");
         return $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";
     }
 
@@ -488,14 +488,14 @@ internal static class BranchResultAgreement
 
     /// <summary>Whether a result of type <paramref name="type"/> lands at
     /// <paramref name="candidate"/>: the declarations agree
-    /// (<see cref="DeclaredTypeFit"/>), and a trait is one the result's
+    /// (<see cref="Binding.ConversionLattice.Judge"/>), and a trait is one the result's
     /// declaration declares.
     /// Inside a <c>List</c> or an <c>Option</c> a trait is filled only by
     /// itself, since the host converts no container to one of another
     /// element.</summary>
     private static bool Fills(BoundType type, BoundType candidate, ModuleAnalysis analysis)
     {
-        if (DeclaredTypeFit.Judge(type, candidate, analysis) is not null)
+        if (ConversionLattice.Judge(type, candidate, analysis) is not null)
             return false;
         if (TraitConformance.TraitOf(candidate, analysis) is not null)
             return analysis.ValueFitsSlot(type, candidate);
@@ -534,11 +534,11 @@ internal static class BranchResultAgreement
     /// <summary>The two declarations inside the containers of two results
     /// that do not fill each other, as a mismatch of declarations; null when
     /// either holds no declaration.</summary>
-    private static DeclaredTypeFit.Mismatch? ElementMismatch(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
+    private static ConversionLattice.Mismatch? ElementMismatch(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
         analysis.DeclarationOf(Innermost(earlier, analysis)) is { } earlierDeclaration
         && analysis.DeclarationOf(Innermost(other, analysis)) is { } otherDeclaration
         && !ReferenceEquals(earlierDeclaration.Declaration, otherDeclaration.Declaration)
-            ? new DeclaredTypeFit.Mismatch(DeclaredTypeFit.Misfit.Declaration, earlierDeclaration, otherDeclaration)
+            ? new ConversionLattice.Mismatch(ConversionLattice.Misfit.Declaration, earlierDeclaration, otherDeclaration)
             : null;
 
     /// <summary>Whether a branch below <paramref name="value"/> gives results
@@ -553,9 +553,9 @@ internal static class BranchResultAgreement
 
     /// <summary>Why two results have no common type: neither fills the
     /// other's type. Null where either does.</summary>
-    private static DeclaredTypeFit.Mismatch? Clash(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
-        DeclaredTypeFit.Judge(earlier, other, analysis) is { } mismatch
-        && DeclaredTypeFit.Judge(other, earlier, analysis) is not null
+    private static ConversionLattice.Mismatch? Clash(BoundType earlier, BoundType other, ModuleAnalysis analysis) =>
+        ConversionLattice.Judge(earlier, other, analysis) is { } mismatch
+        && ConversionLattice.Judge(other, earlier, analysis) is not null
             ? mismatch
             : null;
 
@@ -568,12 +568,12 @@ internal static class BranchResultAgreement
         var reason = disagreement.Mismatch switch
         {
             null => disagreement.BuiltInReason ?? "neither converts to the other",
-            { Kind: DeclaredTypeFit.Misfit.TypeArguments } =>
+            { Kind: ConversionLattice.Misfit.TypeArguments } =>
                 "their type arguments differ, and a generic type converts to no other instantiation of itself",
             _ when disagreement.Traits.Count > 1 =>
                 $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
                 + "and nothing here picks one",
-            var mismatch => DeclaredTypeFit.Reason(mismatch, "their"),
+            var mismatch => TypeProse.Reason(mismatch, "their"),
         };
         var message = $"The branches of this {KindOf(disagreement.Branch)} give `{earlier}` and `{other}`, which have no common type: "
             + reason + ". Nothing here states the type the value fills. "
@@ -584,7 +584,7 @@ internal static class BranchResultAgreement
         {
             null => new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
-            { Kind: DeclaredTypeFit.Misfit.TypeArguments } => new Diagnostic(
+            { Kind: ConversionLattice.Misfit.TypeArguments } => new Diagnostic(
                 DiagnosticCodes.GenericTypeArgumentMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
             _ => new Diagnostic(
                 DiagnosticCodes.DeclaredTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),

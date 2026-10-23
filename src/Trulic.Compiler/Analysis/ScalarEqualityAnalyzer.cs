@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis;
 /// <c>TrulicEquality.AreEqual&lt;T&gt;</c>. Mismatched operand types leave
 /// <c>T</c> with no inference, so the author reads CS0411 naming a C# helper
 /// nothing in the source spells. One refusal at the equality site closes every
-/// pair; the legal-pair table is <see cref="ScalarSlotFit.EqualityAccepts"/> —
+/// pair; the legal-pair table is <see cref="ConversionLattice.EqualityAccepts"/> —
 /// identical declared bases only (after alias chains). Slot widenings do not
 /// apply here.</para>
 ///
@@ -167,7 +167,7 @@ public static class ScalarEqualityAnalyzer
         }
     }
 
-    private static bool IsNumber(string baseType) => ScalarSlotFit.IsNumeric(baseType);
+    private static bool IsNumber(string baseType) => ConversionLattice.IsNumeric(baseType);
 
     private static void CheckBinary(
         BinaryExpr node,
@@ -189,8 +189,8 @@ public static class ScalarEqualityAnalyzer
         if (OptionPayloadOutsideElementRange(node, scope, site, analysis) is { } outside)
         {
             // The element's base is a built-in the article table knows; a
-            // declared element is named without one (`ScalarSlotFit.Describe`).
-            var article = ScalarSlotFit.ArticleFor(outside.ElementBase) ?? "a";
+            // declared element is named without one (`TypeProse.Describe`).
+            var article = TypeProse.ArticleFor(outside.ElementBase) ?? "a";
             var holds = string.Equals(outside.Element, outside.ElementBase, System.StringComparison.Ordinal)
                 ? $"{article} `{outside.ElementBase}` holds {outside.Range}"
                 : $"`{outside.Element}` is {article} `{outside.ElementBase}`, which holds {outside.Range}";
@@ -230,7 +230,7 @@ public static class ScalarEqualityAnalyzer
     /// <summary>
     /// Two operands of different declared types, or of two instantiations of
     /// one generic type, have no common type for the equality helper to infer
-    /// (#1198, #1205); <see cref="DeclaredTypeFit"/> judges the pair as it
+    /// (#1198, #1205); <see cref="Binding.ConversionLattice.Judge"/> judges the pair as it
     /// judges a value at a slot. An operand that types as nothing as a whole
     /// (<c>a == (if (flag) { a } else { b })</c>, <c>o == Some(if …)</c>) is
     /// each of its results, read in its own scope
@@ -275,7 +275,7 @@ public static class ScalarEqualityAnalyzer
             {
                 var whole = result.Whole(analysis);
                 if (lefts.FirstOrDefault(l =>
-                        DeclaredTypeFit.Judge(l, whole, analysis) is { ValueIsATrait: false }) is { } other)
+                        ConversionLattice.Judge(l, whole, analysis) is { ValueIsATrait: false }) is { } other)
                 {
                     ReportIfDeclarationsDiffer(other, whole, node.Operator, result.Node.Location, analysis, diagnostics);
                 }
@@ -327,7 +327,7 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
-        if (DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        if (ConversionLattice.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
         {
             // A declared value beside a built-in one (#1241): the host's
             // equality helper takes one type, and neither converts.
@@ -342,13 +342,13 @@ public static class ScalarEqualityAnalyzer
             }
             return;
         }
-        var (code, remedy) = mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+        var (code, remedy) = mismatch.Kind == ConversionLattice.Misfit.TypeArguments
             ? (DiagnosticCodes.GenericTypeArgumentMismatch, "Compare two values of one instantiation.")
             : (DiagnosticCodes.DeclaredTypeMismatch, "Compare two values of one type.");
         diagnostics.Add(new Diagnostic(
             code,
             $"`{leftText} {op} {rightText}` is not an equality this language defines: "
-            + DeclaredTypeFit.Reason(mismatch, "their") + ". " + remedy,
+            + TypeProse.Reason(mismatch, "their") + ". " + remedy,
             DiagnosticSeverity.Error,
             location));
     }
@@ -357,10 +357,10 @@ public static class ScalarEqualityAnalyzer
     /// <see cref="TraitEqualityAnalyzer"/>'s.</summary>
     private static bool DeclaredBesideBuiltIn(BoundType declared, BoundType builtIn, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(declared)?.Base is { } declaredBase
-        && DeclaredTypeFit.IsDeclaredKind(declaredBase, analysis)
+        && ConversionLattice.IsDeclaredKind(declaredBase, analysis)
         && analysis.DeclarationOf(declaredBase)?.Declaration is not TraitDecl
         && analysis.ResolveBaseType(builtIn)?.Base is { } builtInBase
-        && DeclaredTypeFit.IsJudgedBuiltIn(builtInBase);
+        && ConversionLattice.IsJudgedBuiltIn(builtInBase);
 
     /// <summary>
     /// The <c>Some(&lt;constant&gt;)</c> payload of <paramref name="node"/>
@@ -499,7 +499,7 @@ public static class ScalarEqualityAnalyzer
         var leftText = left?.Type.Format() ?? DisplayType(node.Left, TypeOf) ?? found.Left;
         var rightText = right?.Type.Format() ?? DisplayType(node.Right, TypeOf) ?? found.Right;
         var position = found.Position is null ? "contained types" : found.Position + " types";
-        var detail = ScalarSlotFit.Governs(found.Left, found.Right)
+        var detail = ConversionLattice.Governs(found.Left, found.Right)
             ? $"Its {found.Position} equality `{found.Left} {node.Operator} {found.Right}` is not defined. "
               + $"Bring both {found.Position} values to one type first, then compare."
             : $"Its {position} `{found.Left}` and `{found.Right}` do not have one equality. "
@@ -547,8 +547,8 @@ public static class ScalarEqualityAnalyzer
             return null;
         if (position is null && (IsContainerName(leftName) || IsContainerName(rightName)))
             return null;
-        if (ScalarSlotFit.Governs(leftName, rightName)
-            && ScalarSlotFit.EqualityAccepts(leftName, rightName))
+        if (ConversionLattice.Governs(leftName, rightName)
+            && ConversionLattice.EqualityAccepts(leftName, rightName))
         {
             return null;
         }
@@ -684,8 +684,8 @@ public static class ScalarEqualityAnalyzer
                         ?? ContainerMismatch(l.TypeArguments[1], r.TypeArguments[1], analysis, position ?? "value");
                 return null;
             }
-            if (ScalarSlotFit.Governs(leftName, rightName))
-                return ScalarSlotFit.EqualityAccepts(leftName, rightName)
+            if (ConversionLattice.Governs(leftName, rightName))
+                return ConversionLattice.EqualityAccepts(leftName, rightName)
                     ? null
                     : new ContainerTypeMismatch(leftName, rightName, position);
             if (position is not null)
@@ -709,15 +709,15 @@ public static class ScalarEqualityAnalyzer
         if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(
             leftDeclared, rightDeclared, analysis))
             return;
-        if (!ScalarSlotFit.Governs(left, right))
+        if (!ConversionLattice.Governs(left, right))
             return;
-        if (ScalarSlotFit.EqualityAccepts(left!, right!))
+        if (ConversionLattice.EqualityAccepts(left!, right!))
             return;
 
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
             $"`{left} {op} {right}` is not an equality this language defines. "
-            + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left!, right!)) + ".",
+            + TypeProse.Capitalised(TypeProse.EqualityRemedy(left!, right!)) + ".",
             DiagnosticSeverity.Error,
             location));
     }
@@ -743,7 +743,7 @@ public static class ScalarEqualityAnalyzer
         var leftAggregate = ExpressionTypes.IsAggregateName(left);
         if (leftAggregate == ExpressionTypes.IsAggregateName(right)) return;
         var scalar = leftAggregate ? right : left;
-        if (!ScalarSlotFit.Governs(scalar, scalar)) return;
+        if (!ConversionLattice.Governs(scalar, scalar)) return;
 
         // The message names an alias the author wrote, such as `Money` or
         // `Tags`, not its base.
@@ -751,8 +751,8 @@ public static class ScalarEqualityAnalyzer
         right = AliasName(node.Right) ?? right;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
-            $"{ScalarSlotFit.Operation(node.Operator, left, right)} is not an equality this language "
-            + "defines. " + ScalarSlotFit.Capitalised(ScalarSlotFit.EqualityRemedy(left, right)) + ".",
+            $"{TypeProse.Operation(node.Operator, left, right)} is not an equality this language "
+            + "defines. " + TypeProse.Capitalised(TypeProse.EqualityRemedy(left, right)) + ".",
             DiagnosticSeverity.Error,
             node.Location));
 

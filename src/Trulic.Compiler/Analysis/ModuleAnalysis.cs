@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -1724,8 +1725,8 @@ internal sealed class ModuleAnalysis
             return false;
         var valueBase = ResolveBaseTypeRefFrom(value, valueScope)?.Base.Name ?? value.Name;
         var slotBase = ResolveBaseTypeRefFrom(slot, slotScope)?.Base.Name ?? slot.Name;
-        return ScalarSlotFit.Governs(valueBase, slotBase)
-            ? ScalarSlotFit.Accepts(valueBase, slotBase)
+        return ConversionLattice.Governs(valueBase, slotBase)
+            ? ConversionLattice.Accepts(valueBase, slotBase)
             : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
     }
 
@@ -2226,8 +2227,8 @@ internal sealed class ModuleAnalysis
         }
         var valueBase = valueResolution.Base.Type.Name;
         var slotBase = slotResolution.Base.Type.Name;
-        return ScalarSlotFit.Governs(valueBase, slotBase)
-            ? ScalarSlotFit.Accepts(valueBase, slotBase)
+        return ConversionLattice.Governs(valueBase, slotBase)
+            ? ConversionLattice.Accepts(valueBase, slotBase)
             : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
     }
 

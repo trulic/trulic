@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -30,7 +31,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </para>
 /// <para>
 /// The numeric element types come from <see cref="CommonEmitter.HostMappedScalarNames"/>
-/// filtered by <see cref="ScalarSlotFit.IsNumeric"/>. <c>None</c> is crossed
+/// filtered by <see cref="ConversionLattice.IsNumeric"/>. <c>None</c> is crossed
 /// with an <c>Option</c> of each numeric type and of each other element type.
 /// The other axes are hand-kept: a slot, a spelling or a kind of element type
 /// that the language adds is not crossed until an axis here names it.
@@ -54,7 +55,7 @@ public sealed class ListSlotElementGridTests
     private static readonly string[] Numerics =
     [
         .. CommonEmitter.HostMappedScalarNames
-            .Where(ScalarSlotFit.IsNumeric)
+            .Where(ConversionLattice.IsNumeric)
             .OrderBy(name => name, StringComparer.Ordinal),
     ];
 

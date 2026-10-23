@@ -175,7 +175,7 @@ public class RejectionRowAnalyzerTests
     }
 
     /// <summary>A value the field's declared type cannot hold is the slot rule's,
-    /// and it answers from <see cref="ScalarSlotFit"/>'s table.</summary>
+    /// and it answers from <see cref="Trulic.Compiler.Analysis.Binding.ConversionLattice"/>'s table.</summary>
     [Theory]
     [InlineData("""(1) rejects Boom { X: "nine" }""")]
     [InlineData("""(1) rejects Boom("nine")""")]
@@ -187,7 +187,7 @@ public class RejectionRowAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(
             "a `String` cannot fill the `Integer` slot required here by field 'X' of "
-            + "'MyErr.Boom': " + ScalarSlotFit.Remedy("String", "Integer") + ".",
+            + "'MyErr.Boom': " + TypeProse.Remedy("String", "Integer") + ".",
             diagnostic.Message);
     }
 

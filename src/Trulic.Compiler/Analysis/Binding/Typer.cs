@@ -2498,20 +2498,20 @@ internal sealed class Typer
             if (!_payloadSlots.TryGetValue(node, out var source) || ConversionLattice.Between(type, slot, _analysis) is not null)
                 return null;
             var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
-            if (DeclaredTypeFit.KindClash(type, slot, _analysis) is { } clash)
-                return clash == DeclaredTypeFit.Clash.NotAnOption
-                    ? (_analysis.ResolveBaseType(type)?.Base is { } valueBase && DeclaredTypeFit.IsDeclaredKind(valueBase, _analysis)
+            if (ConversionLattice.KindClash(type, slot, _analysis) is { } clash)
+                return clash == ConversionLattice.Clash.NotAnOption
+                    ? (_analysis.ResolveBaseType(type)?.Base is { } valueBase && ConversionLattice.IsDeclaredKind(valueBase, _analysis)
                             ? DiagnosticCodes.DeclaredTypeMismatch
                             : DiagnosticCodes.ScalarSlotTypeMismatch,
                         lead + $"`{type.Type.Format()}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.")
                     : (DiagnosticCodes.DeclaredTypeMismatch,
                         lead + "one is a declared type and the other is built in, and neither converts to the other. "
                         + $"Pass a value of type `{slot.Type.Format()}`.");
-            if (DeclaredTypeFit.Judge(type, slot, _analysis) is { } mismatch)
-                return (mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+            if (ConversionLattice.Judge(type, slot, _analysis) is { } mismatch)
+                return (mismatch.Kind == ConversionLattice.Misfit.TypeArguments
                         ? DiagnosticCodes.GenericTypeArgumentMismatch
                         : DiagnosticCodes.DeclaredTypeMismatch,
-                    lead + DeclaredTypeFit.Reason(mismatch, "its") + $". Pass a value of type `{slot.Type.Format()}`.");
+                    lead + TypeProse.Reason(mismatch, "its") + $". Pass a value of type `{slot.Type.Format()}`.");
             return null;
         }
 

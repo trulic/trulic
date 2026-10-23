@@ -164,7 +164,7 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        diagnostics.Add(Refuse(ScalarSlotFit.Operation(op, left!, right!), Remedy(op, left!, right!), location));
+        diagnostics.Add(Refuse(TypeProse.Operation(op, left!, right!), Remedy(op, left!, right!), location));
     }
 
     private static void CheckNegation(
@@ -174,10 +174,10 @@ public static class ScalarArithmeticAnalyzer
         if (!ExpressionTypes.IsGovernedNonNumeric(operand)) return;
 
         diagnostics.Add(Refuse(
-            ScalarSlotFit.Negation(operand!),
+            TypeProse.Negation(operand!),
             ExpressionTypes.IsAggregateName(operand)
                 ? $"`-` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
-                : $"{ScalarSlotFit.DescribeCapitalised(operand!)} is not a quantity, so it has no sign to flip",
+                : $"{TypeProse.DescribeCapitalised(operand!)} is not a quantity, so it has no sign to flip",
             node.Location));
     }
 
@@ -195,14 +195,14 @@ public static class ScalarArithmeticAnalyzer
         // would round an enum's ordinal. A
         // temporal operand is TemporalArithmeticAnalyzer's (TRULIC2107).
         if (ExpressionTypes.IsGovernedNonNumeric(operand)
-            || operand is not null && !ScalarSlotFit.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
+            || operand is not null && !ConversionLattice.IsNumeric(operand) && !Rounding.IsWholeNumberBase(operand)
                && !ExpressionTypes.IsTemporalBase(operand))
         {
             diagnostics.Add(Refuse(
-                $"`{Rounding.Suffix(node)}` over {ScalarSlotFit.Describe(operand!)}",
+                $"`{Rounding.Suffix(node)}` over {TypeProse.Describe(operand!)}",
                 ExpressionTypes.IsAggregateName(operand)
                     ? $"`rounded` takes a scalar operand, and {MapEntry.SpellName(operand!)} is not one"
-                    : $"{ScalarSlotFit.DescribeCapitalised(operand!)} is not a quantity, so it has no value to round",
+                    : $"{TypeProse.DescribeCapitalised(operand!)} is not a quantity, so it has no value to round",
                 node.Location));
             return;
         }
@@ -216,7 +216,7 @@ public static class ScalarArithmeticAnalyzer
             return;
         }
 
-        var described = Rounding.IsWholeNumberBase(operand) ? ScalarSlotFit.Describe(operand!) : "a whole number";
+        var described = Rounding.IsWholeNumberBase(operand) ? TypeProse.Describe(operand!) : "a whole number";
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.RoundedWholeNumberNoOp,
             $"`{Rounding.Suffix(node)}` over {described} changes nothing: {reason}",
@@ -248,8 +248,8 @@ public static class ScalarArithmeticAnalyzer
                 + $"{MapEntry.SpellName(ExpressionTypes.IsAggregateName(left) ? left : right)} is not one";
         }
 
-        var leftNumber = ScalarSlotFit.IsNumeric(left);
-        var rightNumber = ScalarSlotFit.IsNumeric(right);
+        var leftNumber = ConversionLattice.IsNumeric(left);
+        var rightNumber = ConversionLattice.IsNumeric(right);
 
         if (left == "String" && right == "String")
         {
@@ -260,13 +260,13 @@ public static class ScalarArithmeticAnalyzer
         if (leftNumber != rightNumber)
         {
             var (number, other) = leftNumber ? (left, right) : (right, left);
-            return $"{ScalarSlotFit.DescribeCapitalised(other)} is not a quantity, so it does not "
-                + $"combine with {ScalarSlotFit.Describe(number)}. {Carries(other)}";
+            return $"{TypeProse.DescribeCapitalised(other)} is not a quantity, so it does not "
+                + $"combine with {TypeProse.Describe(number)}. {Carries(other)}";
         }
 
         return string.Equals(left, right, System.StringComparison.Ordinal)
-            ? $"{ScalarSlotFit.DescribeCapitalised(left)} is not a quantity. {Carries(left)}"
-            : $"{ScalarSlotFit.DescribeCapitalised(left)} and {ScalarSlotFit.Describe(right)} "
+            ? $"{TypeProse.DescribeCapitalised(left)} is not a quantity. {Carries(left)}"
+            : $"{TypeProse.DescribeCapitalised(left)} and {TypeProse.Describe(right)} "
               + "are not quantities, and this language defines no operator between them";
     }
 
@@ -277,6 +277,6 @@ public static class ScalarArithmeticAnalyzer
                     + "and compares with `==` and `!=`",
         "Uuid" => "A `Uuid` is an identifier: it compares with `==` and `!=`, and an identifier "
                   + "has no order",
-        _ => $"{ScalarSlotFit.DescribeCapitalised(name)} compares with `==` and `!=` and nothing else",
+        _ => $"{TypeProse.DescribeCapitalised(name)} compares with `==` and `!=` and nothing else",
     };
 }

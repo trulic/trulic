@@ -7,6 +7,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -205,7 +206,7 @@ public class ScalarSlotFitTests
     /// following it reached TRULIC2002 — "Member call 'at' is not a Trulic
     /// intrinsic or a known function". Prose cannot fail, so the check has to
     /// read the prose: each cell extracts a <c>.name(arg)</c> spelling from
-    /// <see cref="ScalarSlotFit.Remedy"/>, builds the smallest rule that uses
+    /// <see cref="TypeProse.Remedy"/>, builds the smallest rule that uses
     /// it, and classifies that rule. A remedy that starts naming a road nobody
     /// built fails here without anyone rewriting a fixture.
     /// </para>
@@ -248,11 +249,11 @@ public class ScalarSlotFitTests
 
     private static IEnumerable<(string Value, string Slot, string Member)> RemedySpellings()
     {
-        foreach (var value in ScalarSlotFit.GovernedNames)
-            foreach (var slot in ScalarSlotFit.GovernedNames)
+        foreach (var value in ConversionLattice.ScalarNames)
+            foreach (var slot in ConversionLattice.ScalarNames)
             {
-                if (ScalarSlotFit.Accepts(value, slot)) continue;
-                foreach (Match m in SpelledMember.Matches(ScalarSlotFit.Remedy(value, slot)))
+                if (ConversionLattice.Accepts(value, slot)) continue;
+                foreach (Match m in SpelledMember.Matches(TypeProse.Remedy(value, slot)))
                     yield return (value, slot, m.Groups["name"].Value);
             }
     }
@@ -348,7 +349,7 @@ public class ScalarSlotFitTests
     /// non-literal route. The expected side comes from
     /// <see cref="OperandTypeGrid.SlotAcceptsByTheLanguage"/> — the table
     /// WRITTEN DOWN in the test layer — and the actual side from the pipeline,
-    /// so a mutation of <see cref="ScalarSlotFit.Accepts"/> moves one side
+    /// so a mutation of <see cref="ConversionLattice.Accepts"/> moves one side
     /// only. Reading the production predicate here instead would move both and
     /// the theory could not fail.
     /// <para>
@@ -775,7 +776,7 @@ public class ScalarSlotFitTests
     public void EveryAcceptedPair_EmitCompiles()
     {
         var broken = new List<string>();
-        foreach (var (value, slot) in ScalarSlotFit.AcceptedPairs())
+        foreach (var (value, slot) in ConversionLattice.AcceptedPairs())
         {
             var outcome = InvariantClassifier.ClassifySources(
                 OperandTypeGrid.Build("callee-return", value, slot, "call"));
@@ -793,7 +794,7 @@ public class ScalarSlotFitTests
     /// one test, so a divergence fails loudly here rather than silently
     /// everywhere. Every other slot assertion in the suite reads the written
     /// table for its expected side, which is what lets a mutation of
-    /// <see cref="ScalarSlotFit.Accepts"/> move one side of a comparison and
+    /// <see cref="ConversionLattice.Accepts"/> move one side of a comparison and
     /// not both.
     /// <para>
     /// Fourteen governed names give 14 identity pairs; the one numeric widening
@@ -803,7 +804,7 @@ public class ScalarSlotFitTests
     [Fact]
     public void TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts()
     {
-        var owner = ScalarSlotFit.AcceptedPairs()
+        var owner = ConversionLattice.AcceptedPairs()
             .Select(p => $"{p.Value}|{p.Slot}")
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
@@ -835,7 +836,7 @@ public class ScalarSlotFitTests
     [Fact]
     public void TheWrittenEqualityTable_IsExactlyWhatTheFitOwnerAccepts()
     {
-        var owner = ScalarSlotFit.EqualityAcceptedPairs()
+        var owner = ConversionLattice.EqualityAcceptedPairs()
             .Select(p => $"{p.Left}|{p.Right}")
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
@@ -858,7 +859,7 @@ public class ScalarSlotFitTests
     /// the written table omits as a refusal rather than a decline. A name that
     /// reached the axis without an ABI row would make that reading wrong.
     /// <para>
-    /// The expected side is WRITTEN DOWN. <c>ScalarSlotFit.GovernedNames</c>
+    /// The expected side is WRITTEN DOWN. <c>ConversionLattice.ScalarNames</c>
     /// and <c>OperandTypeGrid.Names</c> are both
     /// <c>CommonEmitter.HostMappedScalarNames</c>, so asserting one against the
     /// other compares a set with itself and cannot fail on the drift this test
@@ -877,7 +878,7 @@ public class ScalarSlotFitTests
 
         Assert.Equal(
             governed,
-            ScalarSlotFit.GovernedNames.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+            ConversionLattice.ScalarNames.OrderBy(n => n, StringComparer.Ordinal).ToArray());
         Assert.Equal(
             governed,
             OperandTypeGrid.Names.OrderBy(n => n, StringComparer.Ordinal).ToArray());
@@ -935,7 +936,7 @@ public class ScalarSlotFitTests
         foreach (var value in OperandTypeGrid.Names)
         foreach (var slot in OperandTypeGrid.Names)
         {
-            AssertArticles(ScalarSlotFit.Remedy(value, slot), $"`{value}`/`{slot}`", seen);
+            AssertArticles(TypeProse.Remedy(value, slot), $"`{value}`/`{slot}`", seen);
         }
 
         Assert.Equal(
@@ -947,7 +948,7 @@ public class ScalarSlotFitTests
     /// <see cref="RegexOptions.IgnoreCase"/> because a remedy spliced at the
     /// START of a sentence is capitalised, and a case-sensitive pattern reads
     /// "An `Integer`" as no article at all. Every
-    /// <see cref="ScalarSlotFit.DescribeCapitalised"/> call site was invisible
+    /// <see cref="TypeProse.DescribeCapitalised"/> call site was invisible
     /// to this gate until it was.
     /// </summary>
     private static readonly Regex ArticleIntroducingAName =
@@ -980,7 +981,7 @@ public class ScalarSlotFitTests
     /// The same rule over WHOLE RENDERED DIAGNOSTICS rather than the remedy
     /// fragment, across every rule that names a governed type in prose.
     /// <c>TRULIC2115</c> builds one sentence from a lead-in and
-    /// <see cref="ScalarSlotFit.Remedy"/>, and a gate reading only the second
+    /// <see cref="TypeProse.Remedy"/>, and a gate reading only the second
     /// cannot see the first disagree with it inside the same sentence.
     /// <para>
     /// The temporal rules are swept too: they render the same names through
@@ -1034,8 +1035,8 @@ public class ScalarSlotFitTests
     [InlineData("T")]
     public void AnUngovernedName_TakesNoGuessedArticle(string name)
     {
-        Assert.Null(ScalarSlotFit.ArticleFor(name));
-        Assert.Equal($"a value of type `{name}`", ScalarSlotFit.Describe(name));
+        Assert.Null(TypeProse.ArticleFor(name));
+        Assert.Equal($"a value of type `{name}`", TypeProse.Describe(name));
     }
 
     /// <summary>
@@ -1047,15 +1048,15 @@ public class ScalarSlotFitTests
     {
         foreach (var name in OperandTypeGrid.Names)
         {
-            var article = ScalarSlotFit.ArticleFor(name);
+            var article = TypeProse.ArticleFor(name);
             Assert.True(article is not null, $"`{name}` is governed and has no article.");
-            Assert.Equal($"{article} `{name}`", ScalarSlotFit.Describe(name));
+            Assert.Equal($"{article} `{name}`", TypeProse.Describe(name));
             Assert.Equal(ArticleByName[name], article);
         }
     }
 
     /// <summary>
-    /// <see cref="ScalarSlotFit.ArticleFor"/> says it is the single owner of
+    /// <see cref="TypeProse.ArticleFor"/> says it is the single owner of
     /// the article a governed name takes. This is what makes that structural
     /// rather than asserted: no other method in the compiler may PRODUCE both
     /// articles.
@@ -1083,7 +1084,7 @@ public class ScalarSlotFitTests
     {
         var copies = new List<string>();
 
-        foreach (var type in typeof(ScalarSlotFit).Assembly.GetTypes())
+        foreach (var type in typeof(TypeProse).Assembly.GetTypes())
         {
             foreach (var method in type.GetMethods(
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
@@ -1098,7 +1099,7 @@ public class ScalarSlotFitTests
                 // NAME rather than by containing type: a second copy added
                 // beside it, on the very type that claims to own the answer,
                 // is the copy this is most likely to be walked past by.
-                if (type == typeof(ScalarSlotFit) && method.Name == nameof(ScalarSlotFit.ArticleFor))
+                if (type == typeof(TypeProse) && method.Name == nameof(TypeProse.ArticleFor))
                     continue;
 
                 var literals = new HashSet<string>(
@@ -1109,7 +1110,7 @@ public class ScalarSlotFitTests
         }
 
         Assert.True(copies.Count == 0,
-            "The article a governed name takes has one owner, `ScalarSlotFit.ArticleFor`. "
+            "The article a governed name takes has one owner, `TypeProse.ArticleFor`. "
             + "These choose between `a` and `an` themselves: " + string.Join(", ", copies)
             + ".");
     }
@@ -1156,7 +1157,7 @@ public class ScalarSlotFitTests
         foreach (var left in OperandTypeGrid.Names)
         foreach (var right in OperandTypeGrid.Names)
         {
-            if (ScalarSlotFit.EqualityAccepts(left, right)) continue;
+            if (ConversionLattice.EqualityAccepts(left, right)) continue;
 
             foreach (var d in Diagnostics($$"""
                 module Test.Eq
@@ -1175,7 +1176,7 @@ public class ScalarSlotFitTests
                 // whenever X in fact fits a Y slot, which every widening does.
                 Assert.True(
                     !d.Message.Contains("holds values", StringComparison.Ordinal)
-                    || !ScalarSlotFit.Accepts(left, right),
+                    || !ConversionLattice.Accepts(left, right),
                     $"`{left} == {right}`: `{left}` fits a `{right}` slot, so it does not "
                     + $"hold values a `{right}` cannot.\n{d.Message}");
             }
@@ -1218,12 +1219,12 @@ public class ScalarSlotFitTests
         Assert.Equal(
             OperandTypeGrid.GuardableDivisorsByTheLanguage
                 .OrderBy(n => n, StringComparer.Ordinal).ToList(),
-            OperandTypeGrid.Names.Where(ScalarSlotFit.IsNumeric)
+            OperandTypeGrid.Names.Where(ConversionLattice.IsNumeric)
                 .OrderBy(n => n, StringComparer.Ordinal).ToList());
     }
 
     /// <summary>
-    /// The numeric-scalar set has ONE owner, <see cref="ScalarSlotFit"/>, and
+    /// The numeric-scalar set has ONE owner, <see cref="ConversionLattice"/>, and
     /// the two questions asked of it are different questions: which names have
     /// a WIDTH, and which slots a whole-number constant TARGET-TYPES to. They
     /// coincide, and a name added to one and not the other is the drift this
@@ -1233,7 +1234,7 @@ public class ScalarSlotFitTests
     public void TheNumericScalars_AreExactlyTheSlotsAConstantTargetTypesTo()
     {
         var numeric = OperandTypeGrid.Names
-            .Where(ScalarSlotFit.IsNumeric)
+            .Where(ConversionLattice.IsNumeric)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
