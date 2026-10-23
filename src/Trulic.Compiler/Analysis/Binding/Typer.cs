@@ -2867,7 +2867,10 @@ internal sealed partial class Typer
         {
             IdentifierExpr { Name: "Some" } => new Symbol.BuiltIn("Some"),
             IdentifierExpr id when env.TryGetValue(id.Name, out var bound) => bound,
-            IdentifierExpr id when expected is not null && VariantOf(id.Name, expected) is Symbol.Variant slotted => slotted,
+            // A function of the name is the function (probe 763): the call
+            // is no construction, whatever the slot.
+            IdentifierExpr id when expected is not null && FunctionSymbol(id.Name) is null
+                && VariantOf(id.Name, expected) is Symbol.Variant slotted => slotted,
             IdentifierExpr id => FunctionSymbol(id.Name) ?? DeclarationNamed(id.Name) ?? VariantOf(id.Name, null),
             QualifiedIdentifierExpr path => Spelled(path, OwnerQualifiedVariant(path.Parts, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)

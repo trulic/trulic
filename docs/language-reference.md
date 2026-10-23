@@ -4215,6 +4215,9 @@ function of another module is that call, whatever local union declares a
 variant `Pricing.Quote`. The same holds for an import's qualifier:
 `Signal.Ready(…)` through `import Acme.Signal` calls that module's
 `Ready`, even when a local `union Signal` declares a `Ready` variant.
+A bare call `Ready(…)` is the function `Ready` wherever one is visible,
+even at a slot whose union declares a `Ready` variant, and a bare variant
+value is written with the union this answer gives it.
 
 ### 3.15.11 Constructions that name no type
 

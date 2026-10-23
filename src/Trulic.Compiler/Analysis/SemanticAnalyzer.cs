@@ -258,7 +258,7 @@ public sealed class SemanticAnalyzer
         var rewrittenModules = modules
             .Select(m =>
             {
-                var bareVariants = TypeChecker.BareVariantValues(m, modules, moduleLookup, calleeEmits);
+                var bareVariants = BareVariants.Resolve(m, modules, moduleLookup, calleeEmits);
                 return UfcsRewriter.RewriteModule(
                     m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
                     calleeEmits: calleeEmits,

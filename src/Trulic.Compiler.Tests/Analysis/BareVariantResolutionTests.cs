@@ -7,7 +7,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// The resolution a bare variant value takes from its slot (#1116), read
-/// through <see cref="TypeChecker.BareVariantValues"/> — the answer the code-gen
+/// through <see cref="BareVariants.Resolve"/> (the typing pass) — the answer the code-gen
 /// rewrite qualifies and the LSP graph references. The emitted programs run in
 /// <c>BareVariantValueTests</c> (E2E); this class pins which names the answer
 /// covers.
@@ -32,7 +32,7 @@ public class BareVariantResolutionTests
     private static IReadOnlyDictionary<SourceLocation, BareVariantValue> Resolve(string source)
     {
         var module = TrulicParser.Parse(source);
-        return TypeChecker.BareVariantValues(module, [module], moduleLookup: null, calleeEmits: null);
+        return BareVariants.Resolve(module, [module], moduleLookup: null, calleeEmits: null);
     }
 
     private static List<Diagnostic> Errors(string source) =>
@@ -105,6 +105,43 @@ public class BareVariantResolutionTests
             """;
 
         Assert.Empty(Resolve(source));
+        Assert.Empty(Errors(source));
+    }
+
+    /// <summary>The function wins at a slot its namesake variant's union
+    /// gives too: the resolution is the typing pass's, and the pass reads a
+    /// call head a function names as that function (probe 763, #1241
+    /// D15).</summary>
+    [Fact]
+    public void AFunctionOfTheSameName_IsTheFunction_AtItsVariantsUnionSlot()
+    {
+        var source = Header + """
+            pure Kept(n: Integer): Other {
+              return Other.Nothing;
+            }
+
+            pure F(n: Integer): Other {
+              return Kept(n);
+            }
+            """;
+
+        Assert.Empty(Resolve(source));
+        Assert.Empty(Errors(source));
+    }
+
+    /// <summary>With no function of the name, the same call at the same slot
+    /// is the variant, and takes the slot's union.</summary>
+    [Fact]
+    public void WithNoFunctionOfTheName_TheCallAtTheUnionSlot_IsTheVariant()
+    {
+        var source = Header + """
+            pure F(n: Integer): Other {
+              return Kept(n);
+            }
+            """;
+
+        var resolved = Assert.Single(Resolve(source));
+        Assert.Equal(("Kept", "Other"), (resolved.Value.Variant, resolved.Value.Union.Name));
         Assert.Empty(Errors(source));
     }
 

@@ -151,7 +151,7 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// The union each bare variant value takes from its slot, keyed by the
-    /// location of the variant name (<see cref="TypeChecker.BareVariantValues"/>).
+    /// location of the variant name (<see cref="BareVariants"/>, the typing pass's answer).
     /// The rewrite qualifies each one as the author could have: <c>Nothing</c>
     /// becomes <c>Holder.Nothing</c>. The code-gen path resolves it here; the
     /// analysis path passes it in, so every later analyzer reads the qualified
@@ -457,7 +457,7 @@ internal static class UfcsRewriter
         // Resolved before this rewrite's thread state is set: the resolution
         // runs the analysis rewrite itself. The analysis path passes its own.
         var bareVariants = bareVariantValues ?? (symbols is null
-            ? TypeChecker.BareVariantValues(module, allModules, moduleLookup, calleeEmits)
+            ? BareVariants.Resolve(module, allModules, moduleLookup, calleeEmits)
             : null);
         var bareConstructs = bareConstructions ?? (symbols is null
             ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)

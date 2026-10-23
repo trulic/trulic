@@ -286,6 +286,9 @@ public class ProjectWideWorkPlacementTests
                 // The bare-construction resolution (#1241, D14) runs the
                 // analysis rewrite as the bare-variant one does.
                 "BareConstructions.Resolve",
+                // The bare-variant resolution (#1116, #1241 D15) runs the
+                // analysis rewrite and types it, as BareConstructions does.
+                "BareVariants.Resolve",
                 "CSharpEmitter.BuildCrossModuleFunctionContext",
                 "CSharpEmitter.Emit",
                 "CSharpEmitter.EmitCore",
@@ -296,10 +299,9 @@ public class ProjectWideWorkPlacementTests
                 "IntentInferrer.InferEmits",
                 "ManifestEmitter.Emit",
                 "ManifestEmitter.EmitCore",
-                // The bare-variant resolution (#1116) runs the analysis rewrite
-                // and reads the variant-domain index, so it takes the lookup
-                // for the same reason RewriteModule does.
-                "TypeChecker.BareVariantValues",
+                // The bare-variant candidate gate (#1116) reads the
+                // variant-domain index, so it takes the lookup for the same
+                // reason RewriteModule does.
                 "TypeChecker.HasBareVariantCandidate",
                 "UfcsRewriter.BuildVisibleAliasIndex",
                 "UfcsRewriter.RewriteModule",

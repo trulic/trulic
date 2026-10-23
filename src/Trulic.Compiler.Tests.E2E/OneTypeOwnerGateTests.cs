@@ -18,8 +18,10 @@ public class OneTypeOwnerGateTests
     /// them: the row alignment (<c>TypedModule.RowSlotsOf</c>), the branch
     /// join and its disagreements (<c>TypedModule.JoinAt</c>,
     /// <c>DisagreementsBelow</c>), the scalar and declared slot fit
-    /// (<c>ConversionLattice</c>), and the own results of a value no slot
-    /// types (<c>ResultFlow.Results</c> with <c>TypedModule.TypeOf</c>).</summary>
+    /// (<c>ConversionLattice</c>), the own results of a value no slot
+    /// types (<c>ResultFlow.Results</c> with <c>TypedModule.TypeOf</c>), and
+    /// the union a bare variant value names (<c>BareVariants</c>, which reads
+    /// the pass's <c>Symbol.Variant</c>).</summary>
     internal static readonly string[] RemovedApis =
     [
         "ResolveBoundType",
@@ -37,6 +39,7 @@ public class OneTypeOwnerGateTests
         "DeclaredTypeFit",
         "ResultSites.Of",
         "OwnResult",
+        "TypeChecker.BareVariantValues",
     ];
 
     /// <summary>The files that may call the typing pass's synthesis rules:
