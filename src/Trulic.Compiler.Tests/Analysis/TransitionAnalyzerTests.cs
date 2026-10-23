@@ -112,19 +112,32 @@ public class TransitionAnalyzerTests
     [Theory]
     [InlineData("Reset(Full { V: 2 }) is Empty")]
     [InlineData("Reset(Box.Full { V: 2 }) is Empty")]
-    public void GenericUnionBlock_ABraceWrittenState_IsNotToldToStartFromAPayloadState(string row)
+    [InlineData("Fill(Empty, 1) is Full { V: 1 }")]
+    public void GenericUnionBlock_ABraceWrittenState_PinsT(string row)
     {
-        // Review C5 N3: a state written with braces does not pin the row's
-        // instantiation, and the refusal says so rather than asking for the
-        // payload state the row already starts from.
+        // Review C5 N3, with #1241 D2 (75b67080): a brace-form variant infers
+        // its type arguments by field name, so `Full { V: 2 }` pins
+        // `T = Integer` as `Full(2)` does.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("Fill(Full(\"x\"), 1) rejects NotAllowed")]
+    [InlineData("Fill(Full(2), \"x\") rejects NotAllowed")]
+    [InlineData("Fill(Empty, 1) is Full(\"x\")")]
+    [InlineData("Fill(Empty, 1) == Full(\"x\")")]
+    public void GenericUnionBlock_APayloadTheInstanceDoesNotHold_IsTRULIC2115(string row)
+    {
+        // Review C5 B2, with #1241 D2 (75b67080): the argument pins the
+        // instance, and a payload of another scalar is refused against it
+        // rather than reaching the host compiler (CS1503 before).
         var hit = Assert.Single(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
-        Assert.DoesNotContain("start from a state whose payload holds one", hit.Message, StringComparison.Ordinal);
-        Assert.True(
-            hit.Message.EndsWith("pass a value of `T` to a parameter typed by it; a state written with braces (`{ … }`) pins nothing here", StringComparison.Ordinal),
-            hit.Message);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, hit.Code);
+        Assert.Equal(13, hit.Location.Line);
     }
 
     [Fact]

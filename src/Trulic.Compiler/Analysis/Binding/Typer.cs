@@ -2163,15 +2163,7 @@ internal sealed class Typer
                 $"A verify row of union '{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
                     + $"the instantiation it runs: nothing in `{TrulicExpressionFormatter.Format(call)}` pins {written}; "
                     + $"pass a value of {written} to a parameter typed by it"
-                    + (receiver switch
-                    {
-                        null => "",
-                        // A state written with braces is not read for its
-                        // payload's types (#1241 D2), so it is no help to
-                        // ask for a payload state.
-                        ConstructExpr => "; a state written with braces (`{ … }`) pins nothing here",
-                        _ => ", or start from a state whose payload holds one",
-                    }),
+                    + (receiver is null ? "" : ", or start from a state whose payload holds one"),
                 DiagnosticCodes.GenericTypeArgumentsNotSpelled);
         }
 

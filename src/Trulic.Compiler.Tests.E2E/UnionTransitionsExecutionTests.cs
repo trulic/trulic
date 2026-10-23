@@ -212,6 +212,35 @@ public class UnionTransitionsExecutionTests
     }
 
     [Fact]
+    public void AGenericRow_WhoseStateIsWrittenWithBraces_RunsAtThatInstantiation()
+    {
+        // Review C5 N3, with #1241 D2 (75b67080): a brace-form state infers
+        // its type arguments by field name, so `Full { V: 2 }` pins
+        // `T = Integer` and the row runs `Box<long>`. A wrong expectation
+        // fails, so the passes are verdicts.
+        const string generic = """
+            module Probe.GenericBraces
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Fill(v: T): Empty => Full(v)
+                Reset: Full => Empty
+
+                verify "braces" {
+                  Reset(Full { V: 2 }) is Empty
+                  Fill(Empty, 1) is Full { V: 1 }
+                  Fill(Empty, 1) == Full { V: 3 }
+                }
+              }
+            }
+            """;
+        Assert.Equal([("braces", true), ("braces", true), ("braces", false)], RunRows(generic));
+    }
+
+    [Fact]
     public void AGenericRow_PinnedThroughTwoParameters_Runs()
     {
         // Review C5 N4: `1` and `"x"` at `a: A` and `b: B` pin both
