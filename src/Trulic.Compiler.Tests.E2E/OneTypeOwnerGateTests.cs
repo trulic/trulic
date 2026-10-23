@@ -21,6 +21,7 @@ public class OneTypeOwnerGateTests
         "ResolveDeclaredTypeRef",
         "HostArithmeticType",
         "ResolveBaseTypeName",
+        "ResultTerms",
     ];
 
     /// <summary>The files that may call the typing pass's synthesis rules:

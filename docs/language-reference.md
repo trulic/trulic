@@ -3816,7 +3816,13 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   with `n: Integer` is one too. Where nothing pins them, write them on the
   union, as `Box<Integer>.Empty` or `Box<Integer>.Full(2)`. A variant that
   nothing pins is `TRULIC2157` at the variant, naming the parameter and the
-  spelling to write.
+  spelling to write. The brace form pins them the same way, reading its
+  fields by name: with `union Pair<A, B> { Neither  Both(X: A, Y: B) }`,
+  `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`. A
+  payload is checked against the instance's fields, as a variant of a union
+  that is not generic is checked against its declared ones: `Full("x")` or
+  `Full { V: "x" }` at a `Box<Integer>` is `TRULIC2115`, and a declared
+  value there is `TRULIC2147`.
 - **Constructions of a generic shape or entity** take their type arguments
   the same way: from the slot, from their fields' values, or from a later
   use of the `let` they are bound to (§3.15.3). With

@@ -71,7 +71,8 @@ internal sealed class Typer
 
     /// <summary>The head a transition verify row synthesizes: the entry it
     /// runs, the shape or entity it runs on, and the slot of each argument.</summary>
-    private sealed record TransitionHead(BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots);
+    private sealed record TransitionHead(
+        BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots, IReadOnlyList<string> Entries);
 
     private Typer(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -372,7 +373,8 @@ internal sealed class Typer
                     var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
                     foreach (var slot in RowInputSlots.OfTransition(assertion, name, transitions))
                         slots[slot.Input] = _analysis.BindType(slot.Type);
-                    _transitionHeads[head] = new TransitionHead(owner, target.Name, slots);
+                    _transitionHeads[head] = new TransitionHead(
+                        owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)]);
                 }
                 Expectation(assertion.Expected, owner, null, transitionRow: true);
             }
@@ -736,6 +738,11 @@ internal sealed class Typer
         /// such as the binders of a field a subject does not declare.</summary>
         private readonly HashSet<AstNode> _followers = new(ByReference.Instance);
 
+        /// <summary>The values that fill a payload field of a generic union's
+        /// variant: no rule but <see cref="PayloadSlotMisfit"/> reads the
+        /// instance's field.</summary>
+        private readonly Dictionary<AstNode, string> _payloadSlots = new(ByReference.Instance);
+
         /// <summary>Whether a name's type is missing because its binding's is:
         /// the binding is the cause.</summary>
         private bool Follows(AstNode node) => _typed.SymbolOf(node) switch
@@ -938,6 +945,8 @@ internal sealed class Typer
                     else
                         type = InstantiatedConstruct(open, generic, env, expected);
                 }
+                else if (node is ConstructExpr brace && GenericBraceVariant(brace, expected) is { } braceVariant)
+                    type = InstantiatedBraceVariant(brace, braceVariant, env, expected);
                 else if (node is ConstructExpr map && OpenMap(map))
                     type = InferredMap(map, env, expected);
                 else
@@ -962,7 +971,8 @@ internal sealed class Typer
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
                     Hole(node, typer._rejectionTargets.Contains(node) ? null : unpinned);
-                else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
+                else if (type is not null && expected is not null
+                         && (ScalarSlotMisfit(type, expected, node) ?? PayloadSlotMisfit(type, expected, node)) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
@@ -1155,6 +1165,100 @@ internal sealed class Typer
 
         private static bool MentionsAParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);
+
+        /// <summary>
+        /// The variant of a generic union a brace construction names
+        /// (<c>Full { V: 2 }</c>, <c>Pair.Both { X: 1, Y: "x" }</c>); null for
+        /// any other construction. A bare name a shape or an entity declares
+        /// builds that declaration.
+        /// </summary>
+        private Symbol.Variant? GenericBraceVariant(ConstructExpr construct, BoundType? expected)
+        {
+            if (construct.Type.TypeArgs.Count > 0
+                || construct.Assignments.Any(assignment => assignment.IsMapEntry)
+                || _analysis.ConstructType(construct.Type) is not null)
+                return null;
+            var variant = construct.Type.Name.Contains('.')
+                ? ConstructedVariant(construct, expected) is { } owner
+                    ? new Symbol.Variant(owner, construct.Type.Name.Split('.')[^1])
+                    : null
+                : typer.VariantOf(construct.Type.Name, expected) as Symbol.Variant;
+            return variant is not null && _analysis.GenericUnionOf(variant.Owner) is not null ? variant : null;
+        }
+
+        /// <summary>
+        /// The instance of a generic union a brace construction of one of its
+        /// variants builds (#1241, D2), as for the call form
+        /// (<see cref="InstantiatedVariant"/>): the one its slot names, else
+        /// the one its fields' values pin, read by field name. Once the
+        /// instance is known its fields are walked against the instance's
+        /// payload, so a value of another type is that slot's refusal.
+        /// </summary>
+        private BoundType? InstantiatedBraceVariant(
+            ConstructExpr construct, Symbol.Variant variant, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var (module, union, parameters) = _analysis.GenericUnionOf(variant.Owner)!.Value;
+            var owner = _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner;
+            var payload = _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant.Name);
+            BoundType? instance = owner.TypeArguments.Count == parameters.Count ? owner
+                : expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slot
+                  && slot.Identity == owner.Identity && slot.TypeArguments.Count == parameters.Count
+                    ? slot
+                    : null;
+            if (instance is null)
+            {
+                var start = _holes.Count;
+                BraceVariantFields(construct, env, payload, null);
+                var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+                foreach (var assignment in construct.Assignments)
+                    if (assignment.Path.Count == 1
+                        && payload?.FirstOrDefault(field => field.Name == assignment.Path[0]) is { } field
+                        && _analysis.BindType(field.Type) is { } fieldType
+                        && _typed.TypeOf(assignment.Value) is { } value)
+                        ModuleAnalysis.BindTypeParameters(fieldType, value, module, union, bindings);
+                foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+                    bindings.Remove(parameter);
+                for (var i = start; i < _holes.Count; i++)
+                    _followers.Add(_holes[i].Node);
+                Retract(start, _holes.Count);
+                if (!parameters.All(bindings.ContainsKey))
+                {
+                    var missing = parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+                    _unpinnedVariants[construct] =
+                        $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{union}` "
+                        + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
+                        + "Use the value where a slot states its type, "
+                        + $"such as a `let` written `: {union}<{string.Join(", ", parameters.Select(_ => "…"))}>`";
+                    _typed.RecordType(construct.Type, null);
+                    return null;
+                }
+                instance = owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter])] };
+            }
+            instance = _analysis.Relocate(instance, construct.Location);
+            BraceVariantFields(construct, env, payload, instance);
+            return instance;
+        }
+
+        /// <summary>The field values of a brace construction of a generic
+        /// union's variant, each at its payload field of
+        /// <paramref name="instance"/>, or at no slot while none is known.</summary>
+        private void BraceVariantFields(
+            ConstructExpr construct, ImmutableDictionary<string, Symbol> env, IReadOnlyList<FieldDecl>? payload, BoundType? instance)
+        {
+            _typed.RecordType(construct.Type, instance);
+            foreach (var assignment in construct.Assignments)
+            {
+                var field = assignment.Path.Count == 1
+                    ? payload?.FirstOrDefault(declared => declared.Name == assignment.Path[0])
+                    : null;
+                var slot = instance is null || field is null || _analysis.BindType(field.Type) is not { } declared
+                    ? null
+                    : _analysis.Instantiated(declared, instance);
+                if (slot is not null && MentionsTypeParameter(slot)) slot = null;
+                if (slot is not null) _payloadSlots[assignment.Value] = $"payload field '{field!.Name}' of variant '{instance!.Type.Name}.{construct.Type.Name.Split('.')[^1]}'";
+                Value(assignment.Value, env, slot);
+            }
+        }
 
         /// <summary>The variant of a generic union that a value or a
         /// construction names; null for any other node.</summary>
@@ -1679,7 +1783,17 @@ internal sealed class Typer
                 {
                     _callTargets.Add(call.Target);
                     if (typer._transitionHeads.TryGetValue(call, out var transition) && call.Target is IdentifierExpr entry)
-                        _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                    {
+                        // A row's head names an entry of its block (#743, D15).
+                        if (transition.Entries.Contains(transition.Entry, StringComparer.Ordinal))
+                            _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                        else
+                            Hole(entry, $"`{transition.Entry}` names no transition of "
+                                + $"`{transition.Owner?.Type.Format() ?? "its block"}`; the block declares "
+                                + (transition.Entries.Count == 0
+                                    ? "none"
+                                    : string.Join(", ", transition.Entries.Select(name => $"`{name}`"))));
+                    }
                     else
                         Callee(call.Target, env, expected);
                     var slots = CallSlots(call, expected);
@@ -1906,13 +2020,20 @@ internal sealed class Typer
             if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var owner, Name: var variant }
                 && (owner.TypeArguments.Count == 0 || _analysis.GenericUnionOf(owner) is not null)
                 && _analysis.VariantDomainOf(owner, typer.InjectionScope)?.PayloadOf(variant) is { } payload)
+            {
                 // A generic union's payload is read at its instance; a field
                 // whose type parameter nothing pins yet is no slot.
-                return payload.Select(field => _analysis.BindType(field.Type) is { } bound
+                var slots = payload.Select(field => _analysis.BindType(field.Type) is { } bound
                         && _analysis.Instantiated(bound, owner) is var instantiated
                         && !MentionsTypeParameter(instantiated)
                     ? instantiated
                     : null).ToList();
+                if (owner.TypeArguments.Count > 0)
+                    for (var i = 0; i < call.Arguments.Count && i < slots.Count; i++)
+                        if (slots[i] is not null)
+                            _payloadSlots[call.Arguments[i]] = $"payload field '{payload[i].Name}' of variant '{owner.Type.Name}.{variant}'";
+                return slots;
+            }
             // A function's parameters, read in the module that declares it:
             // the name resolved to it, whatever local union shares the
             // spelling.
@@ -2271,8 +2392,10 @@ internal sealed class Typer
                         var name = assignment.Path.Count > 0 ? assignment.Path[0] : null;
                         var slot = name is null ? null
                             : fields?.FirstOrDefault(f => f.Name == name) is { } field
-                                ? _analysis.BindType(field.Type) is { } fieldType && variantHead is not null
-                                    ? _analysis.Instantiated(fieldType, variantHead.Owner)
+                                // A generic union's payload is read at the
+                                // instance the arm matches.
+                                ? _analysis.BindType(field.Type) is { } fieldType && owner is not null
+                                    ? _analysis.Instantiated(fieldType, owner)
                                     : _analysis.BindType(field.Type)
                             : owner is null ? null : _analysis.MemberTypeOf(owner, name);
                         // A destructure reads the subject's own declared
@@ -2281,7 +2404,16 @@ internal sealed class Typer
                         // (`Length` counts UTF-16 units, `.length` code points).
                         var undeclared = slot is null && name is not null && owner is not null;
                         var start = _holes.Count;
-                        Pattern(assignment.Value, slot, binders, bodySite);
+                        // A binder reads the payload field of the instance the
+                        // arm matches, as in the call form.
+                        if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
+                            && assignment.Value is IdentifierExpr binder && binders.Contains(binder))
+                        {
+                            _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
+                            _typed.RecordType(binder, slot);
+                        }
+                        else
+                            Pattern(assignment.Value, slot, binders, bodySite);
                         if (undeclared)
                         {
                             // The field is the one cause: what its value
@@ -2351,6 +2483,36 @@ internal sealed class Typer
                     + "`/` never truncates, so round it: `… rounded Floor to 0`")
                 : (DiagnosticCodes.ScalarSlotTypeMismatch,
                     $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to");
+        }
+
+        /// <summary>
+        /// A value at a payload field of a generic union's instance that the
+        /// field's type refuses (#1241, D2): a declared value at a built-in
+        /// field, or the reverse, or another declaration. The variant of a
+        /// union that is not generic reaches the same refusal by its declared
+        /// field (TRULIC2147, TRULIC2146, or TRULIC2115 for a value that is
+        /// no option).
+        /// </summary>
+        private (string Code, string Message)? PayloadSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (!_payloadSlots.TryGetValue(node, out var source) || ConversionLattice.Between(type, slot, _analysis) is not null)
+                return null;
+            var lead = $"A value of type `{type.Type.Format()}` cannot fill the `{slot.Type.Format()}` slot required here by {source}: ";
+            if (DeclaredTypeFit.KindClash(type, slot, _analysis) is { } clash)
+                return clash == DeclaredTypeFit.Clash.NotAnOption
+                    ? (_analysis.ResolveBaseType(type)?.Base is { } valueBase && DeclaredTypeFit.IsDeclaredKind(valueBase, _analysis)
+                            ? DiagnosticCodes.DeclaredTypeMismatch
+                            : DiagnosticCodes.ScalarSlotTypeMismatch,
+                        lead + $"`{type.Type.Format()}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.")
+                    : (DiagnosticCodes.DeclaredTypeMismatch,
+                        lead + "one is a declared type and the other is built in, and neither converts to the other. "
+                        + $"Pass a value of type `{slot.Type.Format()}`.");
+            if (DeclaredTypeFit.Judge(type, slot, _analysis) is { } mismatch)
+                return (mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+                        ? DiagnosticCodes.GenericTypeArgumentMismatch
+                        : DiagnosticCodes.DeclaredTypeMismatch,
+                    lead + DeclaredTypeFit.Reason(mismatch, "its") + $". Pass a value of type `{slot.Type.Format()}`.");
+            return null;
         }
 
         private static bool IsScalar(string name) =>

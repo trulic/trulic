@@ -34,3 +34,4 @@
 + probe:794-time-literal-in-pattern-position	Error TRULIC2158 27:5 # a call of a built-in constructor is no constant pattern (#794, #1241); the probe flips from invariant-violation CS0246
 + probe:996-check-condition-is-never-boolean	Error TRULIC2115 13:9 # a check condition is a Boolean slot (#996, #1241); the probe flips from invariant-violation CS0023
 + probe:996-comparison-pattern-over-a-string-subject	Error TRULIC2101 13:5 # a comparison pattern orders numbers (#996, #1241); the probe flips from invariant-violation CS8781
++ probe:839-a-transition-row-head-that-names-no-entry	Error TRULIC2157 38:7 # a transition row head names an entry of its block (#743, #1241 D15); the probe flips from invariant-violation CS0117
