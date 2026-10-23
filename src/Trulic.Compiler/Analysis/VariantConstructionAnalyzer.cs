@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
@@ -23,11 +24,15 @@ public static class VariantConstructionAnalyzer
     /// owning union/error name.</summary>
     public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName);
 
+    /// <param name="named">What the typing pass resolves a call target to
+    /// (#733, D15): false for a target it resolves to anything but a variant,
+    /// which then constructs none, whatever variant its last two segments
+    /// spell; null where it records no symbol.</param>
     public static IEnumerable<Diagnostic> Analyze(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null, Func<AstNode, bool?>? named = null)
     {
         var (expectationHeads, rejectionHeads) = ExpectationHeads(module);
-        foreach (var site in CollectSites(module, importedModules))
+        foreach (var site in CollectSites(module, importedModules, named))
         {
             if (rejectionHeads.Contains(site.Call))
                 continue;
@@ -52,7 +57,7 @@ public static class VariantConstructionAnalyzer
             {
                 if (node is not CallExpr call
                     || rejectionHeads.Contains(call)
-                    || Resolve(call.Target, variants, shadowing) is not { } target
+                    || Resolve(call.Target, variants, shadowing, named) is not { } target
                     || target.Variant.Fields.Count >= 2
                     || target.Variant.Fields.Count == call.Arguments.Count)
                 {
@@ -223,7 +228,11 @@ public static class VariantConstructionAnalyzer
     /// resolved.
     /// </summary>
     public static IReadOnlyList<Site> CollectSites(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null) =>
+        CollectSites(module, importedModules, null);
+
+    private static List<Site> CollectSites(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules, Func<AstNode, bool?>? named)
     {
         var variants = BuildVariantIndex(module, importedModules);
         // Names that a bare `Name(args)` call could resolve to instead of a
@@ -240,7 +249,7 @@ public static class VariantConstructionAnalyzer
             {
                 if (node is not CallExpr call)
                     continue;
-                var resolved = Resolve(call.Target, variants, shadowing);
+                var resolved = Resolve(call.Target, variants, shadowing, named);
                 if (resolved is null || resolved.Value.Variant.Fields.Count < 2)
                     continue;
                 // A positional variant application always carries plain-expression
@@ -267,7 +276,7 @@ public static class VariantConstructionAnalyzer
 
     /// <summary>
     /// Whether a call target is a VARIANT CONSTRUCTION rather than a real call,
-    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string})"/>
+    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string}, Func{AstNode, bool?})"/>
     /// this analyzer uses — qualified <c>Union.Variant(…)</c> resolves by owner;
     /// a bare <c>Name(…)</c> only when a single visible variant carries the name
     /// AND no function or type shares it, because such a name binds the
@@ -330,8 +339,16 @@ public static class VariantConstructionAnalyzer
         return index;
     }
 
-    private static VariantRef? Resolve(AstNode target, VariantIndex index, HashSet<string> shadowing)
+    /// <summary>Whether the typing pass resolves a call target to a variant;
+    /// null where it records no symbol for it.</summary>
+    internal static bool? NamesAVariant(AstNode target, ModuleAnalysis analysis) =>
+        analysis.Typed.SymbolOf(target) is { } symbol ? symbol is Binding.Symbol.Variant : null;
+
+    private static VariantRef? Resolve(
+        AstNode target, VariantIndex index, HashSet<string> shadowing, Func<AstNode, bool?>? named = null)
     {
+        if (named?.Invoke(target) == false)
+            return null;
         switch (target)
         {
             case QualifiedIdentifierExpr q when q.Parts.Count >= 2:

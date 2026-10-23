@@ -438,6 +438,11 @@ public sealed partial class Parser
             case TokenKind.LBracket:
                 return ParseListLiteral();
 
+            // `{ Amount: 10 }`: a construction of the shape its slot states
+            // (#1241, D14). Not in a pattern, where no slot states one.
+            case TokenKind.LBrace when _patternContextDepth == 0 && LooksLikeBareConstruction():
+                return ParseBareConstruction();
+
             case TokenKind.LParen:
                 Advance();
                 {
@@ -668,6 +673,36 @@ public sealed partial class Parser
         return MakeQualifiedOrIdent(parts, loc) with { End = nameEnd };
     }
 
+    /// <summary>Whether the <c>{</c> at the cursor opens a construction that
+    /// names no type: a dotted field path ending in <c>:</c> follows it. No
+    /// block statement starts that way.</summary>
+    private bool LooksLikeBareConstruction()
+    {
+        var i = _pos + 1;
+        while (TokenAt(i).Kind == TokenKind.Newline) i++;
+        if (!IsAnyName(TokenAt(i).Kind))
+            return false;
+        i++;
+        while (TokenAt(i).Kind == TokenKind.Dot && IsAnyName(TokenAt(i + 1).Kind))
+            i += 2;
+        return TokenAt(i).Kind == TokenKind.Colon;
+    }
+
+    private ConstructExpr ParseBareConstruction()
+    {
+        var loc = Loc;
+        Advance(); // {
+        SkipNewlines();
+        var fields = ParseConstructFields(isMap: false, out var trailingComma);
+        SkipNewlines();
+        ExpectMemberListClose(TokenKind.RBrace, "to close the constructor", "constructor fields");
+        return Spanned(new ConstructExpr(new TypeRef("", [], loc) { End = new SourceLocation(loc.Line, loc.Column + 1) }, fields, loc)
+        {
+            TrailingComma = trailingComma,
+            Bare = true,
+        });
+    }
+
     private List<FieldAssignment> ParseConstructFields(bool isMap, out bool trailingComma)
     {
         var fields = ParseCommaSepTrailing(
@@ -889,7 +924,7 @@ public sealed partial class Parser
     /// </summary>
     private AstNode ParseMatchArmBody()
     {
-        if (Kind == TokenKind.LBrace)
+        if (Kind == TokenKind.LBrace && !LooksLikeBareConstruction())
             return ParseBlockInternal();
 
         return ParseStandaloneStatement();

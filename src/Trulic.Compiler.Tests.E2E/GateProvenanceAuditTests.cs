@@ -82,7 +82,7 @@ public class GateProvenanceAuditTests
     /// newlines. One value, and it duplicates no key.
     /// </summary>
     private const string CensusDigest =
-        "e2e561a77a654bf9e0505921671b8bfe9ecce516a6388a266c9cfca3d4ece7a9";
+        "7c577c191e8ebac2401d429fe8c00aa9344ef87c9affa07e13356a7d02b4ae60";
 
     /// <summary>
     /// Every test class has a row, and every row names a test class.
@@ -329,7 +329,7 @@ public class GateProvenanceAuditTests
 
         var expected = new SortedDictionary<GateProvenance, int>
         {
-            [GateProvenance.NoClaim] = 89,
+            [GateProvenance.NoClaim] = 94,
             [GateProvenance.Derived] = 43,
             [GateProvenance.Closed] = 23,
             [GateProvenance.StatedUnowned] = 33,
@@ -340,7 +340,7 @@ public class GateProvenanceAuditTests
         foreach (var state in expected.Keys) actual[state] = census.GetValueOrDefault(state);
 
         Assert.Equal(expected, actual);
-        Assert.Equal(215, GateProvenanceAudit.Rows.Count);
+        Assert.Equal(220, GateProvenanceAudit.Rows.Count);
         Assert.Equal(GateProvenanceAudit.Rows.Count, census.Values.Sum());
     }
 

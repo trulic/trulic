@@ -114,6 +114,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Booking",
         "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.AliasVerification",
+        "docs/language-reference.md#Docs.BareConstruction",
         "docs/language-reference.md#Docs.BareVariant",
         "docs/language-reference.md#Docs.BareVariantOneUnion",
         "docs/language-reference.md#Docs.ContextualVerification",
@@ -123,6 +124,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Inference",
         "docs/language-reference.md#Docs.LetUses",
         "docs/language-reference.md#Docs.MapEntries",
+        "docs/language-reference.md#Docs.MapLiteral",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
@@ -167,9 +169,11 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly string[] ExpectedFailureDemonstrations =
     [
+        "docs/language-reference.md#Docs.BareLet",
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.HostMemberPattern",
         "docs/language-reference.md#Docs.LetTwoUses",
+        "docs/language-reference.md#Docs.MapKeys",
         "docs/language-reference.md#Docs.OtherKind",
         "docs/language-reference.md#Docs.PatternOperand",
         "docs/language-reference.md#Docs.TwoTraits",
@@ -333,6 +337,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Booking", 3),
         ("docs/language-reference.md#Docs.BookingNow", 3),
         ("docs/language-reference.md#Docs.AliasVerification", 2),
+        ("docs/language-reference.md#Docs.BareConstruction", 2),
         ("docs/language-reference.md#Docs.BareVariant", 4),
         ("docs/language-reference.md#Docs.BareVariantOneUnion", 1),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
@@ -344,6 +349,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Inference", 3),
         ("docs/language-reference.md#Docs.LetUses", 1),
         ("docs/language-reference.md#Docs.MapEntries", 2),
+        ("docs/language-reference.md#Docs.MapLiteral", 1),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
@@ -552,12 +558,12 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(27, ignored);
-        Assert.Equal(8, demonstratesFailure);
+        Assert.Equal(10, demonstratesFailure);
         Assert.Equal(0, optedOut);
         // 18 -> 19 and 50 -> 51 with #744: the usage guide's union machine
-        // (§8) is checked; 51 -> 54 with #1241's three new blocks.
+        // (§8) is checked; #1241's new blocks bring the unexecuted count to 56.
         Assert.Equal(19, checkedOnly);
-        Assert.Equal(54, unexecuted.Count);
+        Assert.Equal(56, unexecuted.Count);
     }
 
     /// <summary>

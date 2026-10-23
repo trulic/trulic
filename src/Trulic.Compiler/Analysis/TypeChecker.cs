@@ -278,6 +278,9 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckConstruction(ModuleDecl module, ConstructExpr construct, bool inPattern)
     {
+        // A `{ … }` no slot types names no type; the typing pass reports it.
+        if (construct is { Bare: true, Type.Name.Length: 0 })
+            return;
         var resolved = _symbols.ResolveType(construct.Type.Name, includeErrorTypes: true)?.Declaration;
         // The emitter reads a shape or an entity first, then a bare variant,
         // so a variant that shares a name with another declaration builds it.
@@ -343,15 +346,15 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// The two built-in brace forms: the typed empty list <c>List&lt;T&gt; { }</c>
-    /// and the map literal <c>Map&lt;K, V&gt; { "key": value }</c>. Every other
-    /// built-in has no fields to assign (#1229).
+    /// and the map literal <c>Map&lt;K, V&gt; { "key": value }</c>, whose type
+    /// arguments the typing pass infers when it spells none (#1241, D11).
+    /// Every other built-in has no fields to assign (#1229).
     /// </summary>
     private static bool IsCollectionLiteral(ConstructExpr construct, AstNode? resolved) =>
         resolved is BuiltInMarker
-        && construct.Type.TypeArgs.Count > 0
         && construct.Type.Name switch
         {
-            "List" => construct.Assignments.Count == 0,
+            "List" => construct.Type.TypeArgs.Count > 0 && construct.Assignments.Count == 0,
             "Map" => construct.Assignments.All(a => a.IsMapEntry),
             _ => false,
         };

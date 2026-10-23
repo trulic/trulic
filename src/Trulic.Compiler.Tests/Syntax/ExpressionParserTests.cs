@@ -459,6 +459,27 @@ public class ExpressionParserTests
         Assert.Equal(new[] { "Total" }, ctor.Assignments[1].Path);
     }
 
+    /// <summary>A construction that names no type (#1241, D14): the brace
+    /// and a field path ending in a colon. The type is its slot's.</summary>
+    [Fact]
+    public void BareConstructExpr_NamesNoType()
+    {
+        var ctor = Assert.IsType<ConstructExpr>(ParseExpr("{ Amount: 10, Currency: c }"));
+        Assert.True(ctor.Bare);
+        Assert.Equal("", ctor.Type.Name);
+        Assert.Equal(new[] { "Amount" }, ctor.Assignments[0].Path);
+        Assert.Equal(new[] { "Currency" }, ctor.Assignments[1].Path);
+    }
+
+    /// <summary>In a pattern no slot states a type, so a bare brace there is
+    /// the parse error it was.</summary>
+    [Fact]
+    public void BareConstructExpr_IsNoPattern()
+    {
+        var ex = Assert.Throws<ParseException>(() => TrulicParser.ParsePattern("{ Amount: a }"));
+        Assert.Contains("expected an expression", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ConstructExpr_SingleField()
     {

@@ -554,6 +554,7 @@ ModuleDecl @1:1-197:3
                       IsMapEntry: false
                   TrailingComma: false
                   OptionAliasWrap: false
+                  Bare: false
           SubjectIsBoolean: false
           Handling: <null>
       Doc: DocComment @141:1-144:40
@@ -696,6 +697,7 @@ ModuleDecl @1:1-197:3
               IsMapEntry: false
           TrailingComma: false
           OptionAliasWrap: false
+          Bare: false
       Handlers: [1]
         [0] WhenHandler @190:3-192:4
           EventVariantName: "OrderPlaced"
@@ -744,6 +746,7 @@ ModuleDecl @1:1-197:3
                           IsMapEntry: false
                       TrailingComma: false
                       OptionAliasWrap: false
+                      Bare: false
                   TrailingComma: false
               Expected: VerifyExpectation @195:84-195:99
                 EqualityValue: <null>

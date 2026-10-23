@@ -1420,6 +1420,15 @@ internal sealed class DocumentSymbolWalker
         // The constructed type may be qualified (Module.Type or Union.Variant);
         // mid-edit it can also be missing entirely
         var typeName = construct.Type?.Name;
+        // `{ Field: … }` builds the shape its slot states (#1241, D14): its
+        // fields are that shape's.
+        if (construct.Bare && typeName is { Length: 0 })
+        {
+            WalkFieldAssignments(
+                construct.Assignments, BareConstructions.TypeOf(construct, _module, _analysis) ?? "",
+                construct.Location, UsageKind.ValuePosition);
+            return;
+        }
         if (typeName is null)
         {
             WalkFieldAssignments(construct.Assignments, "", construct.Location, UsageKind.ValuePosition);

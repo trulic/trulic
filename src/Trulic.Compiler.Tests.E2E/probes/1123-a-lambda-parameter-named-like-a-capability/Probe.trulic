@@ -1,0 +1,14 @@
+module Probe
+
+// #1123. A lambda parameter spelled like a capability the function declares
+// is the parameter in the lambda body: the typing pass binds it so, and the
+// emitter reads that answer (#1241, D15). It was emitted as the capability,
+// and the host refused the program (CS1503).
+contextual F(xs: List<String>): Boolean
+  using [CauseId]
+  verify "rows" {
+    (["x"]) == true
+  }
+{
+  return xs.any(CauseId => CauseId == "x");
+}

@@ -252,11 +252,18 @@ public sealed class SemanticAnalyzer
         // resolution runs the type checker's slot walk over a first rewrite, and
         // this rewrite writes each resolved union in, so the phases below read a
         // bare variant exactly as its qualified spelling.
+        // A `{ Field: … }` takes its shape from its slot the same way (#1241,
+        // D14).
         var rewrittenModules = modules
-            .Select(m => UfcsRewriter.RewriteModule(
-                m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
-                calleeEmits: calleeEmits,
-                bareVariantValues: TypeChecker.BareVariantValues(m, modules, moduleLookup, calleeEmits)))
+            .Select(m =>
+            {
+                var bareVariants = TypeChecker.BareVariantValues(m, modules, moduleLookup, calleeEmits);
+                return UfcsRewriter.RewriteModule(
+                    m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
+                    calleeEmits: calleeEmits,
+                    bareVariantValues: bareVariants,
+                    bareConstructions: BareConstructions.Resolve(m, modules, moduleLookup, calleeEmits, bareVariants));
+            })
             .ToList();
         // One full analysis owner for this run. Every post-rewrite phase reads
         // the same instance for a module. The original-root temporal pass uses
@@ -468,7 +475,9 @@ public sealed class SemanticAnalyzer
         // (#200, TRULIC3009).
         foreach (var module in rewrittenModules)
         {
-            AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(module));
+            var typed = analyses.For(module).Typed;
+            AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(
+                module, binding => typed.TypeOf(binding) is not null || typed.UsedAtTwoTypes(binding)));
         }
 
         // Phase 12b: verify-surface grammar (ADR-0012 / ADR-0013). Named-record
@@ -482,6 +491,14 @@ public sealed class SemanticAnalyzer
         foreach (var m in modules)
             if (!modulesByName.ContainsKey(m.Name))
                 modulesByName[m.Name] = m;
+        // The rewritten tree of an original module, whose analysis holds the
+        // typed table this phase reads by place.
+        ModuleDecl RewrittenOf(ModuleDecl original)
+        {
+            for (var i = 0; i < modules.Count; i++)
+                if (ReferenceEquals(modules[i], original)) return rewrittenModules[i];
+            return original;
+        }
         foreach (var module in modules)
         {
             // Imported modules make their ≥2-field variants visible; index them
@@ -494,7 +511,9 @@ public sealed class SemanticAnalyzer
                 .Where(m => m is not null)
                 .Select(m => m!)
                 .ToList();
-            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, imported));
+            var rewrittenAnalysis = analyses.For(RewrittenOf(module));
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(
+                module, imported, target => VariantConstructionAnalyzer.NamesAVariant(target, rewrittenAnalysis)));
             // The PROJECT set, for the reason `RejectionRowAnalyzer.Analyze`
             // states; probes/989-injected-member-named-in-its-declaring-module
             // holds it.

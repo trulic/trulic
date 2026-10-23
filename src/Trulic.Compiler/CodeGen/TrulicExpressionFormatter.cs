@@ -157,11 +157,12 @@ internal static class TrulicExpressionFormatter
 
     private static string FormatConstruct(ConstructExpr ctor)
     {
-        var typeName = ctor.Type.Format();
+        // A bare `{ … }` names no type until the rewrite writes its slot's in.
+        var typeName = ctor.Type.Name.Length == 0 ? "" : ctor.Type.Format() + " ";
         if (ctor.Assignments.Count == 0)
-            return $"{typeName} {{}}";
+            return $"{typeName}{{}}";
         var assignments = string.Join(", ", ctor.Assignments.Select(a => Format(a)));
-        return $"{typeName} {{ {assignments} }}";
+        return $"{typeName}{{ {assignments} }}";
     }
 
     private static string FormatIndexedFieldAssignment(IndexedFieldAssignment ifa)
