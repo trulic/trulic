@@ -13,7 +13,7 @@
 **Verified construction:**
 
 - **zero is money** _[verified]_
-  - `-0.01` rejects InvalidMoney
+  - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError`
   - `0.00` == 0.00
 
 ## Unions
@@ -73,9 +73,9 @@ stateDiagram-v2
 **Verified transitions:**
 
 - **lifecycle** _[verified]_
-  - `Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid }
-  - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment
-  - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped }
+  - `Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order`
+  - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
+  - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`
 
 ## Functions
 
@@ -92,7 +92,7 @@ stateDiagram-v2
 **Forall claims:**
 
 - **no discount leaves the total unchanged** _[proven]_ — `forall (order)`
-  - `(order, 0.0)` == order.Total
+  - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
 ### `contextual IsOverdue(order: Order): Boolean`
 

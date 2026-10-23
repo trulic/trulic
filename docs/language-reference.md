@@ -619,6 +619,10 @@ Trulic employs a structural type system that can be mapped to idiomatic, safe ho
 
 ## 3.1 Primitives
 
+A value of a primitive type converts to another only by the steps of the
+conversion lattice: an `Integer` fills a `Decimal` slot, and nothing narrows
+([§3.15.1](#3151-the-conversion-lattice)).
+
 Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
@@ -2031,7 +2035,8 @@ operand's declared type is a union, and the expected side of a verify row
 (`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `forall`
 row reads the same slots in the scope its `forall` binds. The
 compiler writes the union in, so `return Nothing;` in a function that returns
-`Holder` is `return Holder.Nothing;`.
+`Holder` is `return Holder.Nothing;`. With no slot, the one visible union that
+declares the name gives it ([§3.15.4](#3154-a-bare-variant-with-no-slot)).
 
 ```trulic emit
 module Docs.BareVariant
@@ -2153,6 +2158,7 @@ boundary guarantees.
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
+The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape fills a slot of another declaration only through the conversion lattice ([§3.15.1](#3151-the-conversion-lattice)), and two shapes with no slot join as [§3.15.6](#3156-branches-of-two-shapes) states.
 
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
@@ -3074,6 +3080,10 @@ boundary parser. Documentation continues to show the source type parameter.
 Because type parameters are opaque in checks, a generic envelope's check contributes its verification obligations **once per declaration** (with `T` encoded as a single uninterpreted sort), not once per instantiation — the parametric-check rule and the once-per-declaration obligation rule are two sides of the same guarantee.
 
 ### 3.9.6 Working with Generic Types
+
+A generic value takes its type arguments from its slot, its contents or a
+later use ([§3.15](#315-type-inference)): `None` and `[]` need no annotation
+where something pins them ([§3.15.3](#3153-let-bindings-typed-by-their-uses)).
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.
 
@@ -4259,6 +4269,33 @@ emitter drops it, so nothing in it is checked.
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
 
+### 3.15.13 Inferred types in the editor and the docs
+
+The editor and the generated docs show the type the typing pass gives a
+value, so a type the program does not write is still in sight:
+
+- **Hover.** Hovering any expression shows its type, and hovering the name
+  of a `let` shows the binding with its type, `let total: Money`. A name
+  that declares something keeps its declaration's hover.
+- **Inlay hints.** Each `let` that writes no type gets a hint after its
+  name, `let total = xs.sum(x => x.Price);` reads `let total: Money = …`.
+  The hint is editor-only; the source does not change.
+- **The docs.** A verify row on a page names the type of each value whose
+  text does not: the row `([], Pending) == 0` ends with
+  `inferred: []: List<Money>, Pending: Status`. An example's value carries
+  its type as a `//` comment. A literal, a construction, a list or `Some`
+  of such values and a variant named through its union need no note.
+  `docs.json` gives every row input (`inputTypes`), every expected value
+  and every example value (`valueType`) its type.
+
+A type written on a `let` is always legal. When the compiler would infer
+the same type without it, the editor greys the annotation; nothing is
+reported, and no diagnostic code exists for it. `let rate: Decimal = 1;`
+is not greyed, because without it `rate` is an `Integer`, nor is
+`let tags: List<String> = [];` unless a later use pins the element.
+
+`InferredTypeHoverTests` and `InferredTypeDocsTests` hold these.
+
 **References**
 
 1. B. C. Pierce and D. N. Turner. *Local Type Inference.* ACM Transactions on
@@ -4393,7 +4430,7 @@ public extern Sha256(data: Bytes): Sha256Digest
 
 ## 4.2 Signature & Return Types
 
-Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
+Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when both `rejects` clauses name the **same error

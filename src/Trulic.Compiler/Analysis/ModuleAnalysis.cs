@@ -136,6 +136,23 @@ internal sealed class ModuleAnalysis
 
     private bool _typing;
 
+    /// <summary>The typed table as it would be if <paramref name="let"/>
+    /// wrote no type. The editor greys an annotation this table types the
+    /// same, with no new hole (#1241, D10).</summary>
+    internal Binding.TypedModule TypedWithout(LetStatement let)
+    {
+        _ = Typed;
+        _typing = true;
+        try
+        {
+            return Binding.Typer.Type(_module, this, let);
+        }
+        finally
+        {
+            _typing = false;
+        }
+    }
+
     /// <summary>Whether the typing pass is building this module's table: a
     /// rule it calls answers from its own walk, not from <see cref="Typed"/>.</summary>
     internal bool IsTyping => _typing;

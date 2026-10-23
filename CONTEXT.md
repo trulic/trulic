@@ -38,6 +38,10 @@ _Avoid_: case folding, case-insensitive comparison, lowercasing.
 
 ### Types
 
+**Typing pass** (also: **type inference**):
+The one pass that gives every value of a module its type, its conversion and what each name resolves to, before any other rule reads a type. Every later reader (the analyzers, the emitter, the proof encoder, the docs and the editor) takes its answer. Signatures are written; bodies are inferred. See [§3.15](docs/language-reference.md#315-type-inference).
+_Avoid_: type lookup, type resolution (for the pass as a whole).
+
 **Shape**:
 A domain record with **structural equality**. Use for value objects whose meaning is defined entirely by their fields (`LineItem`, `Money`, `Flags`).
 _Avoid_: struct, record, DTO, value object.

@@ -163,7 +163,7 @@ capabilities, generic envelopes, and small binary payload handling.</p>
 <ul>
 <li><strong>not empty</strong> <em>[verified]</em>
 <ul>
-<li><code>""</code> rejects InvalidUserId</li>
+<li><code>""</code> rejects InvalidUserId — inferred: <code>InvalidUserId: ValidationError</code></li>
 <li><code>"u"</code> == "u"</li>
 </ul>
 </li>
@@ -210,7 +210,7 @@ capabilities, generic envelopes, and small binary payload handling.</p>
 <p><strong>Example <code>Tiny</code></strong></p>
 <pre class="code" data-lang="trulic">
 Name: "hello.bin"
-Content: [0x48, 0x69]
+Content: [0x48, 0x69]  // Bytes
 </pre>
 </div>
 <h2>Entities</h2>
@@ -397,7 +397,7 @@ expose the final tag as an optional value.</p>
 </li>
 <li><strong>keeps absence explicit</strong> <em>[verified]</em>
 <ul>
-<li><code>[]</code> == None</li>
+<li><code>[]</code> == None — inferred: <code>[]: List&lt;String&gt;</code>, <code>None: Option&lt;String&gt;</code></li>
 </ul>
 </li>
 </ul>
@@ -423,7 +423,7 @@ expose the final tag as an optional value.</p>
 <ul>
 <li><strong>keeps batch and tag order</strong> <em>[verified]</em>
 <ul>
-<li><code>[["bulk"], [], ["fragile", "insured"]]</code> == ["bulk", "fragile", "insured"]</li>
+<li><code>[["bulk"], [], ["fragile", "insured"]]</code> == ["bulk", "fragile", "insured"] — inferred: <code>[["bulk"], [], ["fragile", "insured"]]: List&lt;List&lt;String&gt;&gt;</code></li>
 </ul>
 </li>
 </ul>
@@ -597,7 +597,7 @@ GiftWrap: false
 <p><strong>Example <code>Initial</code></strong></p>
 <pre class="code" data-lang="trulic">
 CreatedAt: "2026-01-01T00:00:00Z"
-UpdatedAt: None
+UpdatedAt: None  // Option&lt;Instant&gt;
 </pre>
 </div>
 <div class="decl" id="d-Examples.Core.LineItem" data-name="lineitem">
@@ -690,10 +690,10 @@ stateDiagram-v2
 <ul>
 <li><strong>lifecycle transitions</strong> <em>[verified]</em>
 <ul>
-<li><code>Pay(Order.Confirmed, 20.00)</code> is { Status: OrderStatus.Paid }</li>
-<li><code>Pay(Order.Confirmed, 19.99)</code> rejects OrderError.InvalidPayment</li>
-<li><code>Ship(Order.Paid)</code> is { Status: OrderStatus.Shipped }</li>
-<li><code>Cancel(Order.Draft, "customer request")</code> is { Status: OrderStatus.Cancelled("customer request") }</li>
+<li><code>Pay(Order.Confirmed, 20.00)</code> is { Status: OrderStatus.Paid } — inferred: <code>Pay(Order.Confirmed, 20.00): Order</code></li>
+<li><code>Pay(Order.Confirmed, 19.99)</code> rejects OrderError.InvalidPayment — inferred: <code>Pay(Order.Confirmed, 19.99): Order</code></li>
+<li><code>Ship(Order.Paid)</code> is { Status: OrderStatus.Shipped } — inferred: <code>Ship(Order.Paid): Order</code></li>
+<li><code>Cancel(Order.Draft, "customer request")</code> is { Status: OrderStatus.Cancelled("customer request") } — inferred: <code>Cancel(Order.Draft, "customer request"): Order</code></li>
 </ul>
 </li>
 </ul>
@@ -1316,8 +1316,8 @@ it without already knowing how the rule groups.</p>
 <ul>
 <li><strong>two spellings of one channel share a key</strong> <em>[verified]</em>
 <ul>
-<li><code>Row("Aftonbladet.se", 1)</code> == "aftonbladet.se"</li>
-<li><code>Row("AFTONBLADET.SE", 1)</code> == "aftonbladet.se"</li>
+<li><code>Row("Aftonbladet.se", 1)</code> == "aftonbladet.se" — inferred: <code>Row("Aftonbladet.se", 1): MediaImpression</code></li>
+<li><code>Row("AFTONBLADET.SE", 1)</code> == "aftonbladet.se" — inferred: <code>Row("AFTONBLADET.SE", 1): MediaImpression</code></li>
 </ul>
 </li>
 </ul>
@@ -1331,17 +1331,17 @@ must not be the placeholder.</p>
 <ul>
 <li><strong>a zero-impression row does not count</strong> <em>[verified]</em>
 <ul>
-<li><code>Row("expressen.se", 0)</code> == false</li>
+<li><code>Row("expressen.se", 0)</code> == false — inferred: <code>Row("expressen.se", 0): MediaImpression</code></li>
 </ul>
 </li>
 <li><strong>the placeholder does not count, whatever its case</strong> <em>[verified]</em>
 <ul>
-<li><code>Row("Long Tail", 90)</code> == false</li>
+<li><code>Row("Long Tail", 90)</code> == false — inferred: <code>Row("Long Tail", 90): MediaImpression</code></li>
 </ul>
 </li>
 <li><strong>an ordinary row counts</strong> <em>[verified]</em>
 <ul>
-<li><code>Row("expressen.se", 90)</code> == true</li>
+<li><code>Row("expressen.se", 90)</code> == true — inferred: <code>Row("expressen.se", 90): MediaImpression</code></li>
 </ul>
 </li>
 </ul>
@@ -1373,7 +1373,7 @@ must not be the placeholder.</p>
 <ul>
 <li><strong>adds to the key's running total</strong> <em>[verified]</em>
 <ul>
-<li><code>(Map&lt;String, Integer&gt; { "a": 1 }, Row("A", 4))</code> == Map&lt;String, Integer&gt; { "a": 5 }</li>
+<li><code>(Map&lt;String, Integer&gt; { "a": 1 }, Row("A", 4))</code> == Map&lt;String, Integer&gt; { "a": 5 } — inferred: <code>Row("A", 4): MediaImpression</code></li>
 </ul>
 </li>
 </ul>
@@ -1390,12 +1390,12 @@ sharing one key order.</p>
 <ul>
 <li><strong>sums the two spellings into one entry</strong> <em>[verified]</em>
 <ul>
-<li><code>[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]</code> == Map&lt;String, Integer&gt; { "aftonbladet.se": 100 }</li>
+<li><code>[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]</code> == Map&lt;String, Integer&gt; { "aftonbladet.se": 100 } — inferred: <code>[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List&lt;MediaImpression&gt;</code></li>
 </ul>
 </li>
 <li><strong>drops the rows that do not count</strong> <em>[verified]</em>
 <ul>
-<li><code>[Row("expressen.se", 0), Row("long tail", 500)]</code> == Map&lt;String, Integer&gt; {}</li>
+<li><code>[Row("expressen.se", 0), Row("long tail", 500)]</code> == Map&lt;String, Integer&gt; {} — inferred: <code>[Row("expressen.se", 0), Row("long tail", 500)]: List&lt;MediaImpression&gt;</code></li>
 </ul>
 </li>
 </ul>
@@ -1414,17 +1414,17 @@ than there are yields everything rather than a defect.</p>
 <ul>
 <li><strong>ranks descending and cuts to the top n</strong> <em>[verified]</em>
 <ul>
-<li><code>([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)</code> == ["ab", "ex"]</li>
+<li><code>([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)</code> == ["ab", "ex"] — inferred: <code>[Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)]: List&lt;MediaImpression&gt;</code></li>
 </ul>
 </li>
 <li><strong>a cut past the end keeps everything</strong> <em>[verified]</em>
 <ul>
-<li><code>([Row("sv", 10)], 99)</code> == ["sv"]</li>
+<li><code>([Row("sv", 10)], 99)</code> == ["sv"] — inferred: <code>[Row("sv", 10)]: List&lt;MediaImpression&gt;</code></li>
 </ul>
 </li>
 <li><strong>a cut at zero keeps nothing</strong> <em>[verified]</em>
 <ul>
-<li><code>([Row("sv", 10)], 0)</code> == []</li>
+<li><code>([Row("sv", 10)], 0)</code> == [] — inferred: <code>[Row("sv", 10)]: List&lt;MediaImpression&gt;</code>, <code>[]: List&lt;String&gt;</code></li>
 </ul>
 </li>
 </ul>
@@ -1476,7 +1476,7 @@ the oracle has done its job.</p>
 <ul>
 <li><strong>zero is money</strong> <em>[verified]</em>
 <ul>
-<li><code>-0.01</code> rejects InvalidMoney</li>
+<li><code>-0.01</code> rejects InvalidMoney — inferred: <code>InvalidMoney: ValidationError</code></li>
 <li><code>0.00</code> == 0.00</li>
 </ul>
 </li>
@@ -1540,9 +1540,9 @@ stateDiagram-v2
 <ul>
 <li><strong>lifecycle</strong> <em>[verified]</em>
 <ul>
-<li><code>Pay(Order.Draft, 20.00)</code> is { Status: OrderStatus.Paid }</li>
-<li><code>Pay(Order.Draft, 19.99)</code> rejects OrderError.InvalidPayment</li>
-<li><code>Ship(Order.Draft with { Status: OrderStatus.Paid })</code> is { Status: OrderStatus.Shipped }</li>
+<li><code>Pay(Order.Draft, 20.00)</code> is { Status: OrderStatus.Paid } — inferred: <code>Pay(Order.Draft, 20.00): Order</code></li>
+<li><code>Pay(Order.Draft, 19.99)</code> rejects OrderError.InvalidPayment — inferred: <code>Pay(Order.Draft, 19.99): Order</code></li>
+<li><code>Ship(Order.Draft with { Status: OrderStatus.Paid })</code> is { Status: OrderStatus.Shipped } — inferred: <code>Ship(Order.Draft with { Status: OrderStatus.Paid }): Order</code></li>
 </ul>
 </li>
 </ul>
@@ -1564,7 +1564,7 @@ stateDiagram-v2
 <ul>
 <li><strong>no discount leaves the total unchanged</strong> <em>[proven]</em> — <code>forall (order)</code>
 <ul>
-<li><code>(order, 0.0)</code> == order.Total</li>
+<li><code>(order, 0.0)</code> == order.Total — inferred: <code>order: Order</code>, <code>order.Total: Money</code></li>
 </ul>
 </li>
 </ul>
@@ -1672,7 +1672,7 @@ the domain proves both the identity and that no defect is reachable.</p>
 <ul>
 <li><strong>doubling equals self addition</strong> <em>[proven]</em> — <code>forall (n) where n &gt;= -1000000000 &amp;&amp; n &lt;= 1000000000</code>
 <ul>
-<li><code>n</code> == n + n</li>
+<li><code>n</code> == n + n — inferred: <code>n: Integer</code>, <code>n + n: Integer</code></li>
 </ul>
 </li>
 </ul>
@@ -1708,12 +1708,12 @@ hold would read as that law in the rendered docs.</p>
 <ul>
 <li><strong>addition commutes</strong> <em>[proven]</em> — <code>forall (a, b)</code>
 <ul>
-<li><code>(a, b)</code> == it(b, a)</li>
+<li><code>(a, b)</code> == it(b, a) — inferred: <code>a: Amount</code>, <code>b: Amount</code>, <code>it(b, a): Decimal</code></li>
 </ul>
 </li>
 <li><strong>adding zero reaches no defect</strong> <em>[proven]</em> — <code>forall (a)</code>
 <ul>
-<li><code>(a, 0.0)</code> == a + 0.0</li>
+<li><code>(a, 0.0)</code> == a + 0.0 — inferred: <code>a: Amount</code>, <code>a + 0.0: Decimal</code></li>
 </ul>
 </li>
 </ul>
@@ -1737,7 +1737,7 @@ quantify over a type that isn't a parameter of the function.</p>
 <ul>
 <li><strong>non-negative input passes through unchanged</strong> <em>[proven]</em> — <code>forall (n: Integer) where n &gt;= 0</code>
 <ul>
-<li><code>n</code> == n</li>
+<li><code>n</code> == n — inferred: <code>n: Integer</code></li>
 </ul>
 </li>
 </ul>
@@ -1762,12 +1762,12 @@ surfaces on reruns.</p>
 <ul>
 <li><strong>zero rate is the identity</strong> <em>[proven]</em> — <code>forall (amount)</code>
 <ul>
-<li><code>(amount, 0.0)</code> == amount</li>
+<li><code>(amount, 0.0)</code> == amount — inferred: <code>amount: Decimal</code></li>
 </ul>
 </li>
 <li><strong>non-negative rate never inflates a non-negative amount</strong> <em>[proven]</em> — <code>forall (amount, rate) where amount &gt;= 0.0 &amp;&amp; rate &gt;= 0.0 &amp;&amp; rate &lt;= 1.0</code>
 <ul>
-<li><code>(amount, rate)</code> &lt;= amount</li>
+<li><code>(amount, rate)</code> &lt;= amount — inferred: <code>amount: Decimal</code>, <code>rate: Decimal</code></li>
 </ul>
 </li>
 </ul>
@@ -1809,7 +1809,7 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>positive</strong> <em>[verified]</em>
 <ul>
-<li><code>0</code> rejects InvalidQuantity</li>
+<li><code>0</code> rejects InvalidQuantity — inferred: <code>InvalidQuantity: ValidationError</code></li>
 <li><code>1</code> == 1</li>
 </ul>
 </li>
@@ -1826,7 +1826,7 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>not empty</strong> <em>[verified]</em>
 <ul>
-<li><code>""</code> rejects InvalidSku</li>
+<li><code>""</code> rejects InvalidSku — inferred: <code>InvalidSku: ValidationError</code></li>
 <li><code>"A"</code> == "A"</li>
 </ul>
 </li>
@@ -1859,10 +1859,10 @@ and avoid repeating core primitives in every file.</p>
 <ul>
 <li><strong>both bounds belong to the range</strong> <em>[verified]</em>
 <ul>
-<li><code>-0.1</code> rejects InvalidRate</li>
+<li><code>-0.1</code> rejects InvalidRate — inferred: <code>InvalidRate: ValidationError</code></li>
 <li><code>0.0</code> == 0.0</li>
 <li><code>1.0</code> == 1.0</li>
-<li><code>1.1</code> rejects InvalidRate</li>
+<li><code>1.1</code> rejects InvalidRate — inferred: <code>InvalidRate: ValidationError</code></li>
 </ul>
 </li>
 </ul>

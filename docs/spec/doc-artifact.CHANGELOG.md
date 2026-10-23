@@ -14,7 +14,16 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.24 — 2026-10 (current)
+## 0.25 — 2026-10 (current)
+
+A verify assertion gains an optional `inputTypes` array, the inferred type of
+each input, and its `expected` an optional `valueType` for an `equality` or
+`rejects` value. An example's assignment gains an optional `valueType`
+(#1241, D5). Each is the type the typing pass gives the value, as a program
+writes it, so the artifact shows what the compiler, the editor and the proof
+read.
+
+## 0.24 — 2026-10
 
 Modules gain a required `trust` array (#1047): what the module's claims rest
 on. Each `trustEntry` has a `kind` (`externReached`, `refused`, `sampled`,

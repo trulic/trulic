@@ -412,12 +412,16 @@ internal sealed class Typer
 
     private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
 
+    private LetStatement? _unannotated;
+
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
 
-    /// <summary>The typed table of <paramref name="module"/>.</summary>
-    public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis)
+    /// <summary>The typed table of <paramref name="module"/>, read as if
+    /// <paramref name="unannotated"/> wrote no type: the editor greys an
+    /// annotation whose table types the <c>let</c> the same (#1241, D10).</summary>
+    public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
     {
-        var typer = new Typer(module, analysis);
+        var typer = new Typer(module, analysis) { _unannotated = unannotated };
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         foreach (var root in roots)
             typer.TypeRoot(root);
@@ -826,12 +830,13 @@ internal sealed class Typer
                 }
                 case LetStatement let:
                 {
-                    var annotation = let.TypeAnnotation is null ? null : _analysis.BindType(let.TypeAnnotation);
-                    if (let.TypeAnnotation is not null)
+                    var written = ReferenceEquals(let, typer._unannotated) ? null : let.TypeAnnotation;
+                    var annotation = written is null ? null : _analysis.BindType(written);
+                    if (written is not null)
                     {
-                        _typed.RecordType(let.TypeAnnotation, annotation);
+                        _typed.RecordType(written, annotation);
                         if (annotation is null)
-                            Hole(let.TypeAnnotation, $"the type `{let.TypeAnnotation.Name}` names nothing here");
+                            Hole(written, $"the type `{written.Name}` names nothing here");
                     }
                     var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
                     if (pin is not null) _typed.RecordPin(let, pin);
