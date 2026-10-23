@@ -17,6 +17,7 @@ public class TransitionAnalyzerTests
           transitions {
             Make: init => Empty
             Fill(v: T): Empty => Full(v)
+            Reset: Full => Empty
 
             verify "rows" {
               {{row}}
@@ -44,17 +45,111 @@ public class TransitionAnalyzerTests
     [InlineData("Make() == Box.Empty")]
     [InlineData("Make() is Empty")]
     [InlineData("Make() rejects NotAllowed")]
+    // The expectation alone does not pin the row: it is read at the
+    // instantiation the inputs name (review C5 N4).
+    [InlineData("Make() == Full(1)")]
+    [InlineData("Make() is Full(1)")]
+    // A receiver whose variant carries no `T` pins nothing either, and the
+    // refusal is the row's, not the receiver's (review C5 N1).
+    [InlineData("Reset(Empty) rejects NotAllowed")]
+    [InlineData("Reset(Empty) is Empty")]
     public void GenericUnionBlock_ARowNothingPins_KeepsALocatedRefusal(string row)
     {
-        // A creation entry takes no state and `Make` no argument, so nothing
-        // in the row fixes `T`: the row stays refused, at the row, and the
-        // message says what would fix it.
+        // Nothing in the row fixes `T`: the row stays refused, once, at the
+        // row, and the message says what would fix it.
         var hit = Assert.Single(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Contains(hit.Code, new[] { DiagnosticCodes.TypeNotInferred, DiagnosticCodes.GenericTypeArgumentsNotSpelled });
-        Assert.Contains("`T`", hit.Message, StringComparison.Ordinal);
-        Assert.Equal(12, hit.Location.Line);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.Contains("pins `T`", hit.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(13, 7), hit.Location);
+    }
+
+    private static string GenericPair(string row) => $$"""
+        module Test.GenericPair
+
+        union Pair<A, B> {
+          Empty
+          Left(X: A)
+          Right(Y: B)
+
+          transitions {
+            SetL(a: A): Empty => Left(a)
+            Set(a: A, b: B): Empty => Right(b)
+            Back: Left => Empty
+
+            verify "rows" {
+              {{row}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void GenericUnionBlock_TwoParameters_PinnedByTheArguments_AnalyseClean()
+    {
+        // Review C5 N4: each parameter is pinned by the argument at its slot.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("Set(Empty, 1, \"x\") is Right(\"x\")"))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void GenericUnionBlock_APartialPin_NamesOnlyTheParameterStillUnpinned()
+    {
+        // Review C5 N1: `1` at `a: A` pins `A`; only `B` is left to name.
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("SetL(Empty, 1) is Left(1)"))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.Equal(
+            "A verify row of union 'Pair<A, B>' cannot name the instantiation it runs: nothing in `SetL(Pair.Empty, 1)` pins `B`; "
+            + "pass a value of `B` to a parameter typed by it, or start from a state whose payload holds one",
+            hit.Message);
+        Assert.Equal(new SourceLocation(14, 7), hit.Location);
+    }
+
+    [Theory]
+    [InlineData("Reset(Full { V: 2 }) is Empty")]
+    [InlineData("Reset(Box.Full { V: 2 }) is Empty")]
+    public void GenericUnionBlock_ABraceWrittenState_IsNotToldToStartFromAPayloadState(string row)
+    {
+        // Review C5 N3: a state written with braces does not pin the row's
+        // instantiation, and the refusal says so rather than asking for the
+        // payload state the row already starts from.
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.DoesNotContain("start from a state whose payload holds one", hit.Message, StringComparison.Ordinal);
+        Assert.True(
+            hit.Message.EndsWith("pass a value of `T` to a parameter typed by it; a state written with braces (`{ … }`) pins nothing here", StringComparison.Ordinal),
+            hit.Message);
+    }
+
+    [Fact]
+    public void GenericUnionBlock_AListOfT_PinsT()
+    {
+        // Review C5 N2: `[1]` at `xs: List<T>` pins `T = Integer`.
+        var module = TrulicParser.Parse("""
+            module Test.GenericList
+
+            union Bag<T> {
+              Empty
+              Items(Xs: List<T>)
+
+              transitions {
+                Put(xs: List<T>): Empty => Items(xs)
+
+                verify "rows" {
+                  Put(Empty, [1]) is Items([1])
+                }
+              }
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
@@ -68,7 +163,7 @@ public class TransitionAnalyzerTests
             "A verify row of union 'Box<T>' cannot name the instantiation it runs: nothing in `Make()` pins `T`; "
             + "pass a value of `T` to a parameter typed by it",
             hit.Message);
-        Assert.Equal(new SourceLocation(12, 7), hit.Location);
+        Assert.Equal(new SourceLocation(13, 7), hit.Location);
     }
 
     [Fact]

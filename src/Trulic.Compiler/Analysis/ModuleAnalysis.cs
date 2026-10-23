@@ -2974,6 +2974,9 @@ internal sealed class ModuleAnalysis
                         foreach (var trait in entity.TraitImpls)
                             Add(trait, scope, entity.Name, entity.TypeParams);
                         break;
+                    case UnionDecl union:
+                        AddEntryParameters(union.Transitions, scope, union.Name, union.TypeParams);
+                        break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);
                         break;

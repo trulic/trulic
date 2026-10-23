@@ -781,6 +781,29 @@ public static partial class ExpressionEmitter
             ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
             : [];
 
+    /// <summary>
+    /// A generic union row's slot read at the instantiation the row's values
+    /// pin (#744, C5): <c>List&lt;T&gt;</c> at <c>Bag&lt;Integer&gt;</c> is
+    /// <c>List&lt;Integer&gt;</c>. A bare parameter, a slot over none, or a
+    /// row with no pinned instance keeps the slot as declared.
+    /// </summary>
+    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot, IReadOnlyList<string> typeParameters)
+    {
+        if (slot is not { TypeArgs.Count: > 0 } || typeParameters.Count == 0
+            || _typeAnalysis?.Typed.TypeOf(call) is not { } bound
+            || bound.TypeArguments.Count != typeParameters.Count
+            || bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter))
+            return slot;
+        TypeRef Substitute(TypeRef type)
+        {
+            var index = type.TypeArgs.Count == 0 ? typeParameters.ToList().IndexOf(type.Name) : -1;
+            return index >= 0 ? bound.TypeArguments[index].Type
+                : type.TypeArgs.Count == 0 ? type
+                : type with { TypeArgs = [.. type.TypeArgs.Select(Substitute)] };
+        }
+        return Substitute(slot);
+    }
+
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered
     /// at <paramref name="target"/>: its type fills the slot, or is the same
     /// kind of built-in (a list literal at a list of another width). True

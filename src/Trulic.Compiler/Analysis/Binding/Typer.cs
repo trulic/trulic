@@ -703,6 +703,12 @@ internal sealed class Typer
         /// checked against the slot's element, so the call is that list.</summary>
         private readonly Dictionary<AstNode, BoundType> _mappedLists = new(ByReference.Instance);
 
+        /// <summary>A generic union's row (#744, C5): the instantiation its
+        /// values pin, which is the call's type, so the manifest names
+        /// <c>Box&lt;long&gt;</c> for a creation entry too, which takes no
+        /// state to read it from.</summary>
+        private readonly Dictionary<AstNode, BoundType> _genericRowInstances = new(ByReference.Instance);
+
         private readonly HashSet<AstNode> _callTargets = new(ByReference.Instance);
 
         /// <summary>A seed lowered at the fold's slot: an integer literal, or
@@ -1014,7 +1020,13 @@ internal sealed class Typer
                         ? null
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
-                    Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                {
+                    // A generic row's state that pins nothing is the row's
+                    // refusal (TRULIC2145, raised at the row); a hole here
+                    // would stand beneath it and hide it.
+                    if (!typer._unpinnedRowValues.Contains(node))
+                        Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                }
                 else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
@@ -1258,6 +1270,8 @@ internal sealed class Typer
 
         private BoundType? Synthesize(AstNode node, BoundType? expected)
         {
+            if (node is CallExpr pinned && _genericRowInstances.TryGetValue(pinned, out var rowInstance))
+                return _analysis.Relocate(rowInstance, pinned.Location);
             if (node is CallExpr head && typer._transitionHeads.TryGetValue(head, out var transition))
                 // A generic host is the instantiation its subject spells.
                 return head.Arguments.Count > 0 && _typed.TypeOf(head.Arguments[0]) is { TypeArguments.Count: > 0 } instance
@@ -1999,12 +2013,19 @@ internal sealed class Typer
             {
                 if (Instance() is { } known)
                     Value(receiver, env, known);
-                else if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
-                    ModuleAnalysis.BindTypeParameters(generic, actual, module, declaration, bindings);
+                else
+                {
+                    // Read on its own, the state either pins what is left or
+                    // leaves the row unpinned, which the row reports below.
+                    typer._unpinnedRowValues.Add(receiver);
+                    if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
+                        ModuleAnalysis.BindTypeParameters(generic, actual, module, declaration, bindings);
+                }
             }
 
             if (Instance() is { } instance)
             {
+                _genericRowInstances[call] = instance;
                 if (head.Expected?.EqualityValue is { } value)
                     typer._rootSlots[value] = instance;
                 foreach (var item in head.Expected?.PatternItems ?? [])
@@ -2023,7 +2044,15 @@ internal sealed class Typer
                 $"A verify row of union '{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
                     + $"the instantiation it runs: nothing in `{TrulicExpressionFormatter.Format(call)}` pins {written}; "
                     + $"pass a value of {written} to a parameter typed by it"
-                    + (receiver is null ? "" : ", or start from a state whose payload holds one"),
+                    + (receiver switch
+                    {
+                        null => "",
+                        // A state written with braces is not read for its
+                        // payload's types (#1241 D2), so it is no help to
+                        // ask for a payload state.
+                        ConstructExpr => "; a state written with braces (`{ … }`) pins nothing here",
+                        _ => ", or start from a state whose payload holds one",
+                    }),
                 DiagnosticCodes.GenericTypeArgumentsNotSpelled);
         }
 
