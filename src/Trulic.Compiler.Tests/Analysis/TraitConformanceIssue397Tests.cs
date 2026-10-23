@@ -754,8 +754,7 @@ public class TraitConformanceIssue397Tests
     }
 
     // `Some(x)` binds `x` as every other payload pattern does, so it shadows an
-    // outer trait-typed `x` in a row and in an arm. Typing a `Some` payload as a
-    // trait (a missed TRULIC2079) is #1121.
+    // outer trait-typed `x` in a row and in an arm.
     [Theory]
     [InlineData("table (o) {\n    (Some(x)) => x == x\n    (_) => false\n  }")]
     [InlineData("match o {\n    Some(x) => x == x\n    _ => false\n  }")]
@@ -768,6 +767,51 @@ public class TraitConformanceIssue397Tests
             }
             pure F(o: Option<Integer>, x: Auditable): Boolean {
               return {{body}};
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    /// <summary>
+    /// #1121: the rule reads each operand's type from the typed table, so a
+    /// trait-typed `Some(x)` binder in an arm or a row, and a lambda parameter
+    /// over a list of a trait, are each refused, as a trait-typed parameter is.
+    /// </summary>
+    [Theory]
+    [InlineData("o: Option<Auditable>", "match o {\n    Some(x) => x == x\n    _ => false\n  }")]
+    [InlineData("o: Option<Auditable>", "table (o) {\n    (Some(x)) => x != x\n    (_) => false\n  }")]
+    [InlineData("xs: List<Auditable>", "xs.any(x => x == x)")]
+    public void EqualityOnATraitTypedBinder_IsRefusedWhereverItIsBound(string parameter, string body)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F({{parameter}}): Boolean {
+              return {{body}};
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    /// <summary>#1121: a binder of a scalar payload is no trait, whatever an
+    /// outer name of the same spelling is.</summary>
+    [Fact]
+    public void EqualityOnAScalarSomeBinder_ShadowingATraitTypedName_IsNotRefused()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(o: Option<Integer>, x: Auditable): Boolean {
+              return match o {
+                Some(x) => x == x
+                _ => false
+              };
             }
             """);
 

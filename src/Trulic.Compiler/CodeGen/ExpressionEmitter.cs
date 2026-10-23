@@ -949,7 +949,8 @@ public static partial class ExpressionEmitter
                         && factory.Fields.Count == call.Arguments.Count)
                     {
                         var arguments = string.Join(", ", call.Arguments.Select(
-                            (argument, index) => Value(argument, factory.Fields[index].Type)));
+                            (argument, index) => Value(
+                                argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))));
                         return $"{emittedTarget}({arguments})";
                     }
                 }
@@ -1298,6 +1299,28 @@ public static partial class ExpressionEmitter
     /// </summary>
     [System.ThreadStatic]
     private static Analysis.VariantConstructionAnalyzer.VariantCallResolver? _variantCalls;
+
+    /// <summary>
+    /// The type of a declared payload field or construction field at the
+    /// instance the typed table gives <paramref name="typed"/> (#1241, D2): a
+    /// generic union's payload <c>xs: List&lt;T&gt;</c> of a
+    /// <c>Bag&lt;Integer&gt;</c> is a <c>List&lt;Integer&gt;</c>, and so is a
+    /// generic shape's field. The declared type where the table names no
+    /// instance, so no emitted value is ever spelled at an open type parameter.
+    /// </summary>
+    internal static TypeRef FieldTypeAt(AstNode typed, string field, TypeRef declared)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.Typed.TypeOf(typed) is not { TypeArguments.Count: > 0 } typedType
+            || analysis.ResolveBaseType(typedType)?.Base is not { TypeArguments.Count: > 0 } instance)
+            return declared;
+        if (analysis.GenericUnionOf(instance) is not null)
+            return analysis.BindType(declared) is { } bound ? analysis.Instantiated(bound, instance).Type : declared;
+        return analysis.DeclarationOf(instance)?.Declaration is ShapeDecl or EntityDecl
+               && analysis.MemberTypeOf(instance, field) is { } member
+            ? member.Type
+            : declared;
+    }
 
     /// <summary>Whether a call target constructs a variant: what the typing
     /// pass resolves the whole target to (#733, D15), or the owner's
@@ -4843,7 +4866,7 @@ public static partial class ExpressionEmitter
             {
                 args = string.Join(", ", call.Arguments.Select((argument, index) =>
                     index < factory.Fields.Count
-                        ? EmitCoerced(argument, factory.Fields[index].Type)
+                        ? EmitCoerced(argument, FieldTypeAt(call, factory.Fields[index].Name, factory.Fields[index].Type))
                         : Emit(argument)));
             }
             // Coerce each written argument to the callee's DECLARED parameter
@@ -5857,7 +5880,7 @@ public static partial class ExpressionEmitter
             ? typeName
             : EmitPropertyPattern(
                 typeName,
-                resolved.Fields.Select((f, i) => (f.Name, (TypeRef?)f.Type, call.Arguments[i])));
+                resolved.Fields.Select((f, i) => (f.Name, (TypeRef?)FieldTypeAt(call, f.Name, f.Type), call.Arguments[i])));
     }
 
     /// <summary>
@@ -5903,8 +5926,8 @@ public static partial class ExpressionEmitter
             {
                 var name = a.Path[a.Path.Count - 1];
                 var fieldType = declaredFields.FirstOrDefault(f => f.Name == name)?.Type;
-                if (unionInstance is not null && fieldType is not null && _typeAnalysis!.BindType(fieldType) is { } declared)
-                    fieldType = _typeAnalysis.Instantiated(declared, unionInstance).Type;
+                if (fieldType is not null)
+                    fieldType = FieldTypeAt(ctor, name, fieldType);
                 return (name, fieldType, a.Value);
             }));
     }
@@ -6035,12 +6058,7 @@ public static partial class ExpressionEmitter
             foreach (var f in vf.Fields)
             {
                 if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
-                ordered.Add(unionInstance is null
-                    ? emitValue(value, f.Type)
-                    : _typeAnalysis!.BindType(f.Type) is { } declared
-                      && _typeAnalysis.Instantiated(declared, unionInstance) is { } filled
-                        ? emitValue(value, filled.Type)
-                        : Emit(value));
+                ordered.Add(emitValue(value, FieldTypeAt(ctor, f.Name, f.Type)));
             }
             if (allFound)
                 return (unionInstance is null
@@ -6099,6 +6117,8 @@ public static partial class ExpressionEmitter
                     ?? CommonEmitter.ResolveMemberType(ctor.Type, a.Path[0])
                     ?? LookupFieldType(ctor.Type.Name, a.Path[0])
                 : null;
+            if (fieldType is not null)
+                fieldType = FieldTypeAt(ctor, a.Path[0], fieldType);
             return $"{path}: {emitValue(a.Value, fieldType)}";
         });
         return $"new {typeName}({string.Join(", ", assignments)})";
