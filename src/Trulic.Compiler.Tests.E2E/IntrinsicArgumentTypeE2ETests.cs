@@ -17,12 +17,12 @@ namespace Trulic.Compiler.Tests.E2E;
 public sealed class IntrinsicArgumentTypeE2ETests
 {
     /// <summary>The element and value types crossed, and the key types. An
-    /// integer literal takes the type of its slot, so the <c>Int32</c> and
-    /// <c>Decimal</c> instantiations compile a literal there.</summary>
+    /// integer literal takes the type of its slot, so the <c>Decimal</c>
+    /// instantiations compile a literal there.</summary>
     private static readonly string[] LiteralScalars =
         [.. CommonEmitter.StringLiteralScalarNames.Order(StringComparer.Ordinal)];
-    private static readonly string[] SlotTypes = ["Integer", "Int32", "Decimal", "String", .. LiteralScalars];
-    private static readonly string[] KeyTypes = ["String", "Integer", "Int32"];
+    private static readonly string[] SlotTypes = ["Integer", "Decimal", "String", .. LiteralScalars];
+    private static readonly string[] KeyTypes = ["String", "Integer"];
 
     private static readonly Dictionary<string, string[]> Declared = new(StringComparer.Ordinal)
     {
@@ -34,7 +34,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
             .. LiteralScalars.Select(key => $"Map<{key}, Integer>"),
         ],
         ["Instant"] = ["Instant"],
-        ["DateTime"] = ["DateTime"],
+        ["LocalDateTime"] = ["LocalDateTime"],
         ["Time"] = ["Time"],
         ["Duration"] = ["Duration"],
     };
@@ -59,10 +59,9 @@ public sealed class IntrinsicArgumentTypeE2ETests
         {
             (_, true) when LiteralText(type) is { } text => $"\"{text}\"",
             (_, false) when Variable(type) is { } variable => variable,
-            ("Integer" or "Int32", true) => "-1",
+            ("Integer", true) => "-1",
             ("Decimal", true) => "1",
             ("Integer", false) => "i",
-            ("Int32", false) => "n",
             ("Decimal", false) => "d",
             ("String", true) => "\"a\"",
             ("String", false) => "s",
@@ -78,7 +77,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
         {
             "Uuid" => "11111111-1111-1111-1111-111111111111",
             "Instant" => "2026-01-01T00:00:00Z",
-            "DateTime" => "2026-01-01T09:30:00",
+            "LocalDateTime" => "2026-01-01T09:30:00",
             "Date" => "2026-01-20",
             "Time" => "09:30:00",
             "Duration" => "PT1H",
@@ -90,7 +89,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
     {
         "Uuid" => "u",
         "Instant" => "at",
-        "DateTime" => "dt",
+        "LocalDateTime" => "dt",
         "Date" => "day",
         "Time" => "tm",
         "Duration" => "dur",
@@ -98,8 +97,8 @@ public sealed class IntrinsicArgumentTypeE2ETests
     };
 
     private const string Parameters =
-        "dur: Duration, i: Integer, n: Int32, d: Decimal, s: String, "
-        + "u: Uuid, at: Instant, dt: DateTime, day: Date, tm: Time";
+        "dur: Duration, i: Integer, d: Decimal, s: String, "
+        + "u: Uuid, at: Instant, dt: LocalDateTime, day: Date, tm: Time";
 
     public static TheoryData<string, string, bool> Instantiations()
     {
@@ -155,7 +154,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
     /// the parameter of that type.</summary>
     private static string RowValue(string type) => type switch
     {
-        "Integer" or "Int32" => "0",
+        "Integer" => "0",
         "Decimal" => "1",
         "String" => "\"a\"",
         _ when LiteralText(type) is { } text => $"{type}(\"{text}\")",
@@ -163,7 +162,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
     };
 
     private static string RowArguments =>
-        string.Join(", ", new[] { "Duration", "Integer", "Int32", "Decimal", "String", "Uuid", "Instant", "DateTime", "Date", "Time" }
+        string.Join(", ", new[] { "Duration", "Integer", "Decimal", "String", "Uuid", "Instant", "LocalDateTime", "Date", "Time" }
             .Select(RowValue));
 
     private static string ReceiverValue(string declared)
@@ -215,7 +214,7 @@ public sealed class IntrinsicArgumentTypeE2ETests
         {
             // An index of 0, so `set` replaces the one element and the row runs.
             var literals = string.Join(", ", row.Arguments.Select(a =>
-                SlotTypeOf(a, declared) is "Integer" or "Int32" ? "0" : Fitting(a, declared, literal: true)));
+                SlotTypeOf(a, declared) is "Integer" ? "0" : Fitting(a, declared, literal: true)));
             var values = string.Join(", ", row.Arguments.Select(a => Fitting(a, declared, literal: false)));
             return $$"""
                 pure F{{i}}(r: {{declared}}, {{Parameters}}): Boolean

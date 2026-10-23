@@ -84,9 +84,9 @@ public class ZoneProjectionE2ETests
         }
 
         /// Midnight of the civil day an instant falls on.
-        pure DayStart(at: Instant, zone: Zone): DateTime
+        pure DayStart(at: Instant, zone: Zone): LocalDateTime
           verify "A civil day starts at midnight" {
-            (Instant("2026-02-11T12:00:00Z"), Zone.Utc) == DateTime("2026-02-11T00:00:00")
+            (Instant("2026-02-11T12:00:00Z"), Zone.Utc) == LocalDateTime("2026-02-11T00:00:00")
           }
         {
           return at.in(zone).startOfDay;
@@ -215,8 +215,8 @@ public class ZoneProjectionE2ETests
         Assert.Equal(new DateOnly(2026, 2, 28), Call<DateOnly>("MonthEnd", at, Stockholm));
         Assert.Equal(28L, Call<long>("MonthLength", at, Stockholm));
         Assert.Equal(
-            new DateTime(2026, 2, 12, 0, 0, 0, DateTimeKind.Unspecified),
-            Call<DateTime>("DayStart", at, Stockholm));
+            new System.DateTime(2026, 2, 12, 0, 0, 0, DateTimeKind.Unspecified),
+            Call<System.DateTime>("DayStart", at, Stockholm));
         Assert.Equal((2026 * 1000) + 43L, Call<long>("YearAndDayOfYear", at, Stockholm));
         Assert.Equal("Thu", Call<string>("WeekdayName", at, Stockholm));
     }

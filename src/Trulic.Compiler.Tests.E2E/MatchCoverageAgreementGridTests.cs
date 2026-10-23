@@ -124,15 +124,9 @@ public class MatchCoverageAgreementGridTests
             // value of a NON-NULLABLE VALUE TYPE, so the fallback the emitter
             // synthesises is unreachable and Roslyn refuses it. `Uuid` is one
             // representative of that class: `Date { Year: y }`, `Time`,
-            // `DateTime`, `Integer`, `Decimal` and `Boolean` behave the same,
+            // `LocalDateTime`, `Integer`, `Decimal` and `Boolean` behave the same,
             // and #688's own table measures all nine names.
             ["scalar/Uuid/total-member"] = (Verdict.EmitRefused, 688),
-
-            // The same claim reached from the other route: unguarded literal
-            // arms that cover a finite domain completely. Roslyn treats 256
-            // constant `byte` patterns as exhaustive, so the fallback is
-            // unreachable and the program does not compile.
-            ["scalar/Byte/complete-cover"] = (Verdict.EmitRefused, 688),
 
             // The same total member pattern over a REFERENCE host. A property
             // pattern does not match null, so Roslyn keeps the fallback and the
@@ -217,7 +211,7 @@ public class MatchCoverageAgreementGridTests
 
         // The scalar family is hand-listed, so its size is the only thing that
         // reports a cell deleted rather than fixed.
-        Assert.Equal(5, ScalarSources.Count);
+        Assert.Equal(3, ScalarSources.Count);
     }
 
     /// <summary>
@@ -396,20 +390,7 @@ public class MatchCoverageAgreementGridTests
                   };
                 }
                 """, ["", "abc"]),
-
-            ["Byte/complete-cover"] = (ByteCover(256), ByteValues()),
-            ["Byte/near-miss-cover"] = (ByteCover(255), ByteValues()),
         };
-
-    private static string ByteCover(int count)
-    {
-        var arms = string.Concat(Enumerable.Range(0, count)
-            .Select(i => $"    {i} => {i}\n"));
-        return "module Test.ScalarCoverage\n\npure Kind(b: Byte): Integer {\n  return match b {\n"
-            + arms + "  };\n}\n";
-    }
-
-    private static object[] ByteValues() => [(byte)0, (byte)128, (byte)255];
 
     [Theory]
     [MemberData(nameof(ScalarCells))]
@@ -449,7 +430,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(13, KnownDisagreements.Count);
+        Assert.Equal(12, KnownDisagreements.Count);
     }
 
     /// <summary>

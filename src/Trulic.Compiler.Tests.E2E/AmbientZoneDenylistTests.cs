@@ -83,7 +83,7 @@ public class AmbientZoneDenylistTests : IDisposable
     }
 
     [Theory]
-    [InlineData(typeof(DateTime), nameof(DateTime.AddDays))]
+    [InlineData(typeof(System.DateTime), nameof(System.DateTime.AddDays))]
     [InlineData(typeof(DateTimeOffset), nameof(DateTimeOffset.AddDays))]
     [InlineData(typeof(DateTimeOffset), "get_UtcDateTime")]
     public void AnOrdinaryMember_IsNotRefusedByTheIlPredicate(Type declaring, string name)
@@ -108,22 +108,22 @@ public class AmbientZoneDenylistTests : IDisposable
     [
         new("TimeZoneInfo.Local", Method(typeof(TimeZoneInfo), "get_Local"),
             "return System.Text.Encoding.UTF8.GetBytes(System.TimeZoneInfo.Local.Id);"),
-        new("DateTime.Now", Method(typeof(DateTime), "get_Now"),
+        new("System.DateTime.Now", Method(typeof(System.DateTime), "get_Now"),
             "return System.BitConverter.GetBytes(System.DateTime.Now.Ticks);"),
-        new("DateTime.Today", Method(typeof(DateTime), "get_Today"),
+        new("System.DateTime.Today", Method(typeof(System.DateTime), "get_Today"),
             "return System.BitConverter.GetBytes(System.DateTime.Today.Ticks);"),
         new("DateTimeOffset.Now", Method(typeof(DateTimeOffset), "get_Now"),
             "return System.BitConverter.GetBytes(System.DateTimeOffset.Now.Ticks);"),
-        new("DateTime.ToLocalTime", Method(typeof(DateTime), "ToLocalTime"),
+        new("System.DateTime.ToLocalTime", Method(typeof(System.DateTime), "ToLocalTime"),
             "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToLocalTime().Ticks);"),
-        new("DateTime.ToUniversalTime", Method(typeof(DateTime), "ToUniversalTime"),
+        new("System.DateTime.ToUniversalTime", Method(typeof(System.DateTime), "ToUniversalTime"),
             "return System.BitConverter.GetBytes(new System.DateTime(2026, 1, 1).ToUniversalTime().Ticks);"),
         new("DateTimeOffset.ToLocalTime", Method(typeof(DateTimeOffset), "ToLocalTime"),
             "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.ToLocalTime().Ticks);"),
         new("DateTimeOffset.LocalDateTime", Method(typeof(DateTimeOffset), "get_LocalDateTime"),
             "return System.BitConverter.GetBytes(System.DateTimeOffset.UnixEpoch.LocalDateTime.Ticks);"),
         new("DateTimeOffset promotion, explicit",
-            typeof(DateTimeOffset).GetConstructor([typeof(DateTime)])!,
+            typeof(DateTimeOffset).GetConstructor([typeof(System.DateTime)])!,
             "return System.BitConverter.GetBytes(new System.DateTimeOffset(new System.DateTime(2026, 1, 1)).Ticks);"),
         new("DateTimeOffset promotion, inserted", Method(typeof(DateTimeOffset), "op_Implicit"),
             "System.DateTimeOffset o = new System.DateTime(2026, 1, 1); return System.BitConverter.GetBytes(o.Ticks);"),
@@ -133,7 +133,7 @@ public class AmbientZoneDenylistTests : IDisposable
         declaring.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.Instance)
             .First(m => m.Name == name
                 && (name != "op_Implicit"
-                    || m.GetParameters()[0].ParameterType == typeof(DateTime)));
+                    || m.GetParameters()[0].ParameterType == typeof(System.DateTime)));
 
     private VerifyRun RunExtern(string body)
     {

@@ -452,17 +452,17 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Transform(items: List<Int32>): List<Int32>
+            pure Transform(items: List<Integer>): List<Integer>
             {
               return items.map(x => x + 1);
             }
             """);
 
         var method = GetFunction(asm, "Test.Lambda", "Transform");
-        var input = TrulicList.Of(1, 2, 3);
-        var result = (TrulicList<int>)method.Invoke(null, [input])!;
+        var input = TrulicList.Of<long>(1, 2, 3);
+        var result = (TrulicList<long>)method.Invoke(null, [input])!;
 
-        Assert.Equal(TrulicList.Of(2, 3, 4), result);
+        Assert.Equal(TrulicList.Of<long>(2, 3, 4), result);
     }
 
     [Fact]
@@ -470,17 +470,17 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Positives(items: List<Int32>): List<Int32>
+            pure Positives(items: List<Integer>): List<Integer>
             {
               return items.filter(x => x > 0);
             }
             """);
 
         var method = GetFunction(asm, "Test.Lambda", "Positives");
-        var input = TrulicList.Of(-1, 0, 1, 2, -3, 4);
-        var result = (TrulicList<int>)method.Invoke(null, [input])!;
+        var input = TrulicList.Of<long>(-1, 0, 1, 2, -3, 4);
+        var result = (TrulicList<long>)method.Invoke(null, [input])!;
 
-        Assert.Equal(TrulicList.Of(1, 2, 4), result);
+        Assert.Equal(TrulicList.Of<long>(1, 2, 4), result);
     }
 
     [Fact]
@@ -488,17 +488,17 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Zeros(items: List<Int32>): List<Int32>
+            pure Zeros(items: List<Integer>): List<Integer>
             {
               return items.map(_ => 0);
             }
             """);
 
         var method = GetFunction(asm, "Test.Lambda", "Zeros");
-        var input = TrulicList.Of(5, 10, 15);
-        var result = (TrulicList<int>)method.Invoke(null, [input])!;
+        var input = TrulicList.Of<long>(5, 10, 15);
+        var result = (TrulicList<long>)method.Invoke(null, [input])!;
 
-        Assert.Equal(TrulicList.Of(0, 0, 0), result);
+        Assert.Equal(TrulicList.Of<long>(0, 0, 0), result);
     }
 
     [Fact]
@@ -537,7 +537,7 @@ public class CodeGenExecutionTests
             extern module Test.Ext impl "Ext.impl.cs"
 
             error DecodeError {
-              Bad(Position: Int32)
+              Bad(Position: Integer)
             }
 
             public extern FromHex(text: String): Result<Bytes, DecodeError>
@@ -644,17 +644,17 @@ public class CodeGenExecutionTests
         // reference inside the body for the generated code to run.
         var asm = CompileToAssembly("""
             module Test.Lambda
-            pure Shift(items: List<Int32>): List<Int32>
+            pure Shift(items: List<Integer>): List<Integer>
             {
               return items.map(params => params + 1);
             }
             """);
 
         var method = GetFunction(asm, "Test.Lambda", "Shift");
-        var input = TrulicList.Of(10, 20, 30);
-        var result = (TrulicList<int>)method.Invoke(null, [input])!;
+        var input = TrulicList.Of<long>(10, 20, 30);
+        var result = (TrulicList<long>)method.Invoke(null, [input])!;
 
-        Assert.Equal(TrulicList.Of(11, 21, 31), result);
+        Assert.Equal(TrulicList.Of<long>(11, 21, 31), result);
     }
 
     // -----------------------------------------------------------------
@@ -669,14 +669,14 @@ public class CodeGenExecutionTests
     {
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            pure Double(n: Int32): Int32 { return n * 2; }
-            pure Run(x: Int32): Int32 {
+            pure Double(n: Integer): Integer { return n * 2; }
+            pure Run(x: Integer): Integer {
               return x.Double();
             }
             """);
 
         var method = GetFunction(asm, "Test.Ufcs", "Run");
-        var result = (int)method.Invoke(null, [21])!;
+        var result = (long)method.Invoke(null, [21])!;
 
         Assert.Equal(42, result);
     }
@@ -689,14 +689,14 @@ public class CodeGenExecutionTests
         // produce the wrong answer for non-commutative functions.
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            pure Subtract(a: Int32, b: Int32): Int32 { return a - b; }
-            pure Run(x: Int32, y: Int32): Int32 {
+            pure Subtract(a: Integer, b: Integer): Integer { return a - b; }
+            pure Run(x: Integer, y: Integer): Integer {
               return x.Subtract(y);
             }
             """);
 
         var method = GetFunction(asm, "Test.Ufcs", "Run");
-        var result = (int)method.Invoke(null, [10, 3])!;
+        var result = (long)method.Invoke(null, [10, 3])!;
 
         Assert.Equal(7, result);
     }
@@ -710,16 +710,16 @@ public class CodeGenExecutionTests
         // value, not with a literal method call on an int.
         var asm = CompileToAssembly("""
             module Test.Ufcs
-            shape Box { Value: Int32 }
-            pure Triple(n: Int32): Int32 { return n * 3; }
-            pure Make(i: Int32): Box {
+            shape Box { Value: Integer }
+            pure Triple(n: Integer): Integer { return n * 3; }
+            pure Make(i: Integer): Box {
               return Box { Value: i.Triple() };
             }
             """);
 
         var method = GetFunction(asm, "Test.Ufcs", "Make");
         var box = method.Invoke(null, [4])!;
-        var value = (int)box.GetType().GetProperty("Value")!.GetValue(box)!;
+        var value = (long)box.GetType().GetProperty("Value")!.GetValue(box)!;
 
         Assert.Equal(12, value);
     }
@@ -755,10 +755,10 @@ public class CodeGenExecutionTests
 
         shape Vault {
           State: Light
-          Pin: Int32
+          Pin: Integer
 
           transitions on State {
-            Open(attempt: Int32) {
+            Open(attempt: Integer) {
               Red => Green
                 check attempt == Pin rejects AccessError.WrongPin
                   because "the attempt must match the stored pin"
@@ -1165,12 +1165,12 @@ public class CodeGenExecutionTests
         module Test.Proj
 
         union CountEvent {
-          Incremented(By: Int32)
+          Incremented(By: Integer)
           Reset
         }
 
         shape Counter {
-          Total: Int32
+          Total: Integer
         }
 
         projection Counter handles CountEvent {
@@ -1194,7 +1194,7 @@ public class CodeGenExecutionTests
         var asm = CompileToAssembly(ProjectionSpec);
         var initial = StaticMember(EmittedType(asm, "Test.Proj.CounterProjection"), "Initial")!;
 
-        Assert.Equal(0, PropertyOf(initial, "Total"));
+        Assert.Equal(0L, PropertyOf(initial, "Total"));
     }
 
     [Fact]
@@ -1205,15 +1205,15 @@ public class CodeGenExecutionTests
         var countEvent = EmittedType(asm, "Test.Proj.CountEvent");
 
         object Apply(object state, object @event) => InvokeStatic(projection, "Apply", state, @event)!;
-        object Incremented(int by) => InvokeStatic(countEvent, "Incremented", by)!;
+        object Incremented(long by) => InvokeStatic(countEvent, "Incremented", by)!;
 
         var state = StaticMember(projection, "Initial")!;
         state = Apply(state, Incremented(5));
         state = Apply(state, Incremented(3));
-        Assert.Equal(8, PropertyOf(state, "Total"));
+        Assert.Equal(8L, PropertyOf(state, "Total"));
 
         state = Apply(state, StaticMember(countEvent, "Reset")!);
-        Assert.Equal(0, PropertyOf(state, "Total"));
+        Assert.Equal(0L, PropertyOf(state, "Total"));
     }
 
     [Fact]

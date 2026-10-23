@@ -1161,7 +1161,7 @@ internal static class __TrulicVerificationManifest
             Line: 624,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1191,7 +1191,7 @@ internal static class __TrulicVerificationManifest
             Line: 625,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1221,7 +1221,7 @@ internal static class __TrulicVerificationManifest
             Line: 626,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1251,7 +1251,7 @@ internal static class __TrulicVerificationManifest
             Line: 627,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1281,7 +1281,7 @@ internal static class __TrulicVerificationManifest
             Line: 628,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1311,7 +1311,7 @@ internal static class __TrulicVerificationManifest
             Line: 629,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1341,7 +1341,7 @@ internal static class __TrulicVerificationManifest
             Line: 630,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1371,7 +1371,7 @@ internal static class __TrulicVerificationManifest
             Line: 631,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1401,7 +1401,7 @@ internal static class __TrulicVerificationManifest
             Line: 632,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1431,7 +1431,7 @@ internal static class __TrulicVerificationManifest
             Line: 633,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1461,7 +1461,7 @@ internal static class __TrulicVerificationManifest
             Line: 634,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1491,7 +1491,7 @@ internal static class __TrulicVerificationManifest
             Line: 635,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1521,7 +1521,7 @@ internal static class __TrulicVerificationManifest
             Line: 636,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1551,7 +1551,7 @@ internal static class __TrulicVerificationManifest
             Line: 637,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1581,7 +1581,7 @@ internal static class __TrulicVerificationManifest
             Line: 638,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1611,7 +1611,7 @@ internal static class __TrulicVerificationManifest
             Line: 639,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1641,7 +1641,7 @@ internal static class __TrulicVerificationManifest
             Line: 640,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1671,7 +1671,7 @@ internal static class __TrulicVerificationManifest
             Line: 641,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1701,7 +1701,7 @@ internal static class __TrulicVerificationManifest
             Line: 642,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1731,7 +1731,7 @@ internal static class __TrulicVerificationManifest
             Line: 643,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1761,7 +1761,7 @@ internal static class __TrulicVerificationManifest
             Line: 644,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1791,7 +1791,7 @@ internal static class __TrulicVerificationManifest
             Line: 645,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1821,13 +1821,13 @@ internal static class __TrulicVerificationManifest
             Line: 646,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("DateTime", "add");
+                    var __result = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.IntrinsicCallPolicyFunctions.ArgumentsOf("LocalDateTime", "add");
                     var __actual = __result;
                     var __expected = global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup.Found(global::Trulic.Runtime.TrulicList.Of<global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract>(global::Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract.Exact("Duration")));
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -1851,7 +1851,7 @@ internal static class __TrulicVerificationManifest
             Line: 647,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1881,7 +1881,7 @@ internal static class __TrulicVerificationManifest
             Line: 648,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1911,7 +1911,7 @@ internal static class __TrulicVerificationManifest
             Line: 649,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1941,7 +1941,7 @@ internal static class __TrulicVerificationManifest
             Line: 650,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1971,7 +1971,7 @@ internal static class __TrulicVerificationManifest
             Line: 651,
             Column: 5,
             Block: "every argument-taking member of every kind",
-            LogicHash: 7256147478744412601UL,
+            LogicHash: 8957870299414996911UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

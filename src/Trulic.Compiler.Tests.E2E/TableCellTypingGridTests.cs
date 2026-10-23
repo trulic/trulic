@@ -310,8 +310,6 @@ public class TableCellTypingGridTests
     private static readonly Dictionary<string, (BigInteger Lo, BigInteger Hi)> HostBounds =
         new(StringComparer.Ordinal)
         {
-            ["Byte"] = (byte.MinValue, byte.MaxValue),
-            ["int"] = (int.MinValue, int.MaxValue),
             ["long"] = (long.MinValue, long.MaxValue),
         };
 

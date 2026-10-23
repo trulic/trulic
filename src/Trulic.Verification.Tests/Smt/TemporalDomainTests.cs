@@ -18,14 +18,14 @@ namespace Trulic.Verification.Tests.Smt;
 public class TemporalDomainTests : IDisposable
 {
     private static readonly long EpochTicks =
-        new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+        new System.DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
     private static readonly int EpochDay = new DateOnly(1970, 1, 1).DayNumber;
 
     public static TheoryData<string, long, long> Domains() => new()
     {
         // Ticks from the epoch, so the epoch itself is zero.
-        { "Instant", DateTime.MinValue.Ticks - EpochTicks, DateTime.MaxValue.Ticks - EpochTicks },
+        { "Instant", System.DateTime.MinValue.Ticks - EpochTicks, System.DateTime.MaxValue.Ticks - EpochTicks },
         // Days from the epoch day.
         { "Date", DateOnly.MinValue.DayNumber - EpochDay, DateOnly.MaxValue.DayNumber - EpochDay },
         // Ticks from midnight.
@@ -43,7 +43,7 @@ public class TemporalDomainTests : IDisposable
 
     /// <summary>
     /// <c>Duration</c> and the two uninterpreted names carry no domain row. A
-    /// <c>TimeSpan</c> spans the whole <c>Int64</c> tick range, so its domain IS
+    /// <c>TimeSpan</c> spans the whole 64-bit tick range, so its domain IS
     /// the width bound the encoder already asserts.
     /// </summary>
     [Theory]
@@ -59,7 +59,7 @@ public class TemporalDomainTests : IDisposable
     /// The domain is what makes the discharge possible, and this is the
     /// differential that shows it. Z3 refuses the same claim over two
     /// <c>Integer</c> parameters on reachable overflow, and the sampler then
-    /// reaches it. An <c>Integer</c> spans the whole <c>Int64</c> range, and
+    /// reaches it. An <c>Integer</c> spans the whole 64-bit range, and
     /// their difference does not.
     /// </summary>
     [Fact]
@@ -141,14 +141,14 @@ public class TemporalDomainTests : IDisposable
     /// reaches the <c>+</c> against WHETHER the proof bounds it.
     /// <para>
     /// The input side assumes the host range, so this half must SPEND it: an
-    /// <c>Instant</c> that a window moves past <c>DateTime.MaxValue</c> throws
+    /// <c>Instant</c> that a window moves past <c>System.DateTime.MaxValue</c> throws
     /// <c>ArgumentOutOfRangeException</c>, and <c>checked</c> does not see it —
     /// <c>DateTimeOffset.op_Addition</c> is not a checked operator.
     /// </para>
     /// <para>
     /// The FEED axis exists because the timeline tag travels on the encoded
     /// term, and every node that builds a new term has to carry it. Reading the
-    /// obligation at the <c>Int64</c> range made the direct row <c>Verified</c>,
+    /// obligation at the 64-bit <c>Integer</c> range made the direct row <c>Verified</c>,
     /// and dropping the tag at the ITE node made the other two <c>Verified</c>
     /// — same defect, one hop away. A callee whose body is an
     /// <c>if</c> inlines to the same ITE, so the call row is not a duplicate of
@@ -170,8 +170,8 @@ public class TemporalDomainTests : IDisposable
 
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains("overflow is reachable", result.Message!, StringComparison.Ordinal);
-        // The hint names the timeline, not `Int64`. An author told to bound an
-        // `Int64` reads a range 34x too wide and bounds the wrong thing.
+        // The hint names the timeline, not `Integer`. An author told to bound an
+        // `Integer` reads a range 34x too wide and bounds the wrong thing.
         Assert.Contains("Instant range", result.Message!, StringComparison.Ordinal);
     }
 
@@ -225,7 +225,7 @@ public class TemporalDomainTests : IDisposable
 
     /// <summary>
     /// The obligation is keyed on the RESULT type. `Instant - Instant` yields a
-    /// `Duration`, whose true range IS the whole `Int64` tick span, so narrowing
+    /// `Duration`, whose true range IS the whole 64-bit tick span, so narrowing
     /// by the operands would refuse a window no run can overflow. The claim is
     /// about the DIFFERENCE, so only the result arm can carry it.
     /// </summary>

@@ -592,7 +592,7 @@ public class RefusalCensusTests
 
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
-            ("UnencodedCollectionMember", 4, 0, 4),
+            ("UnencodedCollectionMember", 3, 0, 3),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
             ("DefectFreedomUnproven", 1, 0, 1),
@@ -671,7 +671,6 @@ public class RefusalCensusTests
             new[]
             {
                 "examples/Shared.trulic",
-                "src/Trulic.Compiler.Tests.E2E/probes/1150-a-range-literal-inside-a-callback-over-an-entry-field/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-bytes-member-in-a-shape-check/Probe.trulic",
                 "src/Trulic.Compiler.Tests.E2E/probes/961-parenless-hop-in-a-check-chain/Probe.trulic",
             },
@@ -692,7 +691,7 @@ public class RefusalCensusTests
             .ToDictionary(g => g.Key, g => g.Sum(r => r.RefusedCount + r.EncoderGapCount), StringComparer.Ordinal);
 
         Assert.Equal(2, byOwnership.Count);
-        Assert.Equal(6, byOwnership["EncoderOwned"]);
+        Assert.Equal(5, byOwnership["EncoderOwned"]);
         Assert.Equal(4, byOwnership["LanguageIntended"]);
     }
 
@@ -760,7 +759,7 @@ public class RefusalCensusTests
     }
 
     [Fact]
-    public void IntegerRangePolicy_AddsFourVerifiedModuleObligations()
+    public void IntegerRangePolicy_AddsThreeVerifiedModuleObligations()
     {
         var policy = Path.Combine(RecordedProjectMetadata.RepositoryRoot,
             "src", "Trulic.Compiler", "Analysis", "IntegerRangePolicy.trulic");
@@ -773,7 +772,7 @@ public class RefusalCensusTests
                 ("Failed", 0),
                 ("Refused", 0),
                 ("Unverified", 0),
-                ("Verified", 4),
+                ("Verified", 3),
             },
             Enum.GetNames<VerificationState>().OrderBy(state => state, StringComparer.Ordinal)
                 .Select(state => (state, obligations.Count(result => result.State.ToString() == state)))
@@ -810,11 +809,15 @@ public class RefusalCensusTests
         // table-reach VCs with them. 183 -> 184 in #922 B4: `Clamp` in
         // examples/Shared.trulic and its two callers gained a `check` that
         // rejects `ClampError.BoundsCrossed`, which adds one verified VC.
+        // 184 -> 183 and 6 -> 5 in #1246: IntegerRangePolicy keeps one range,
+        // which drops one verified VC, and probe 1150 is refused by analysis
+        // now (a width is a foreign spelling, TRULIC2159), so its refused
+        // collection-member VC is never reached.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 184),
-                ("Refused", 6),
+                ("Verified", 183),
+                ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),
             },

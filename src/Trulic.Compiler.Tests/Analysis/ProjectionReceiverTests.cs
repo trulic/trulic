@@ -60,7 +60,7 @@ public class ProjectionReceiverTests
 
     /// <summary>
     /// A row to build the fixture from. A name the table gives two receivers —
-    /// <c>.plus</c> on a <c>Date</c> and on a <c>DateTime</c> — supplies one
+    /// <c>.plus</c> on a <c>Date</c> and on a <c>LocalDateTime</c> — supplies one
     /// argument type and one result, and the receiver is what this class
     /// varies. Which of the two rows it is does not change the refusal, and
     /// <see cref="TheWholeVocabularyMapsToTwoOutcomes"/> asserts BOTH are

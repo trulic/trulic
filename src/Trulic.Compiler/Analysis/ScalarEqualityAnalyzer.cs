@@ -167,7 +167,7 @@ public static class ScalarEqualityAnalyzer
         }
     }
 
-    private static bool IsNumber(string baseType) => baseType == "Byte" || ScalarSlotFit.IsNumeric(baseType);
+    private static bool IsNumber(string baseType) => ScalarSlotFit.IsNumeric(baseType);
 
     private static void CheckBinary(
         BinaryExpr node,
@@ -352,10 +352,10 @@ public static class ScalarEqualityAnalyzer
 
     /// <summary>
     /// <see cref="OptionPayloadOutsideElementRange"/> for a payload of
-    /// constant arithmetic (#1219): <c>o == Some(2147483647 + 1)</c> with
-    /// <c>o: Option&lt;Int32&gt;</c> is judged by its folded value
+    /// constant arithmetic (#1219): <c>o == Some(9223372036854775807 + 1)</c>
+    /// with <c>o: Option&lt;Integer&gt;</c> is judged by its folded value
     /// (<see cref="WholeNumberConstants.Fold"/>), as the literal
-    /// <c>Some(2147483648)</c> is.
+    /// <c>Some(9223372036854775808)</c> is.
     /// </summary>
     private static (AstNode Payload, int Depth, string Compared, string Element, string ElementBase, string Range)?
         FoldedPayloadOutsideElementRange(
@@ -397,8 +397,6 @@ public static class ScalarEqualityAnalyzer
         (System.Numerics.BigInteger Lo, System.Numerics.BigInteger Hi)? bounds =
             CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(elementBase) switch
             {
-                "Byte" => (byte.MinValue, byte.MaxValue),
-                "int" => (int.MinValue, int.MaxValue),
                 "long" => (long.MinValue, long.MaxValue),
                 "decimal" => (new System.Numerics.BigInteger(decimal.MinValue),
                     new System.Numerics.BigInteger(decimal.MaxValue)),

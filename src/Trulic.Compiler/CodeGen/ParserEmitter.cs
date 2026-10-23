@@ -840,14 +840,13 @@ public static class ParserEmitter
     {
         (tryMethod, csType) = trulicType switch
         {
-            "Integer" or "Int64" => ("TryLong", "long"),
-            "Int32" => ("TryInt", "int"),
+            "Integer" => ("TryLong", "long"),
             "Decimal" => ("TryDecimal", "decimal"),
             "String" => ("TryString", "string"),
             "Boolean" => ("TryBool", "bool"),
             "Uuid" => ("TryGuid", EmittedFrameworkTypeNames.Guid),
             "Instant" => ("TryDateTimeOffset", EmittedFrameworkTypeNames.DateTimeOffset),
-            "DateTime" => ("TryDateTime", EmittedFrameworkTypeNames.DateTime),
+            "LocalDateTime" => ("TryDateTime", EmittedFrameworkTypeNames.DateTime),
             "Date" => ("TryDateOnly", EmittedFrameworkTypeNames.DateOnly),
             "Time" => ("TryTimeOnly", EmittedFrameworkTypeNames.TimeOnly),
             "Duration" => ("TryDuration", EmittedFrameworkTypeNames.TimeSpan),
@@ -889,7 +888,7 @@ public static class ParserEmitter
     private static string Quote(string s) => "\"" + CommonEmitter.EscapeStringLiteral(s) + "\"";
 
     // The instant format arrays are RENDERED from `HostInstantFormats`, not
-    // written out here: the compile-time `DateTime`-literal rule matches the
+    // written out here: the compile-time `LocalDateTime`-literal rule matches the
     // same table, so a text the boundary refuses cannot compile as a literal.
     private static readonly string SupportClassBody = $$"""
         [{{EmittedFrameworkTypeNames.ExcludeFromCodeCoverageAttribute}}]
@@ -992,29 +991,6 @@ public static class ParserEmitter
                 value = ""; return false;
             }
 
-            internal static bool TryInt(object? raw, out int value)
-            {
-                raw = Unwrap(raw);
-                switch (raw)
-                {
-                    case int i: value = i; return true;
-                    case long l when l >= int.MinValue && l <= int.MaxValue: value = (int)l; return true;
-                    case short sh: value = sh; return true;
-                    case byte b: value = b; return true;
-                    case sbyte sb: value = sb; return true;
-                    case ushort us: value = us; return true;
-                    case uint ui when ui <= int.MaxValue: value = (int)ui; return true;
-                    case ulong ul when ul <= int.MaxValue: value = (int)ul; return true;
-                    // Numeric values boxed as decimal/double by JSON and dynamic
-                    // hosts: accept only when integral and within Int32 range —
-                    // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
-                    case decimal d when d >= int.MinValue && d <= int.MaxValue && decimal.Truncate(d) == d: value = (int)d; return true;
-                    case double db when !double.IsNaN(db) && !double.IsInfinity(db) && db >= int.MinValue && db <= int.MaxValue && {{EmittedFrameworkTypeNames.Math}}.Floor(db) == db: value = (int)db; return true;
-                }
-                if (raw is string s && int.TryParse(s, {{EmittedFrameworkTypeNames.NumberStyles}}.Integer, {{EmittedFrameworkTypeNames.InvariantCulture}}, out var p)) { value = p; return true; }
-                value = 0; return false;
-            }
-
             internal static bool TryLong(object? raw, out long value)
             {
                 raw = Unwrap(raw);
@@ -1029,7 +1005,7 @@ public static class ParserEmitter
                     case uint ui: value = ui; return true;
                     case ulong ul when ul <= long.MaxValue: value = (long)ul; return true;
                     // Numeric values boxed as decimal/double by JSON and dynamic
-                    // hosts: accept only when integral and within Int64 range —
+                    // hosts: accept only when integral and within the long range —
                     // a non-integral value (e.g. 5.5) is InvalidFormat, never truncated.
                     case decimal d when d >= long.MinValue && d <= long.MaxValue && decimal.Truncate(d) == d: value = (long)d; return true;
                     // A double carries integers losslessly only within the
@@ -1106,7 +1082,7 @@ public static class ParserEmitter
                 raw = Unwrap(raw);
                 code = "InvalidFormat";
                 if (raw is {{EmittedFrameworkTypeNames.DateTimeOffset}} d) { value = d.ToUniversalTime(); return true; }
-                // JSON deserializers and DB drivers commonly hand back a DateTime
+                // JSON deserializers and DB drivers commonly hand back a System.DateTime
                 // with Kind.Unspecified, which names no instant. TimeSpan.Zero is
                 // explicit because the one-argument constructor, like the implicit
                 // conversion, takes the offset from the machine.
@@ -1132,7 +1108,7 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
-            // A `DateTime` names a `Date` and a `Time`, and no zone (ADR-0029).
+            // A zoneless date-time names a `Date` and a `Time`, and no zone (ADR-0029).
             // So Kind.Unspecified is the shape it takes, and a stated zone is refused.
             internal static bool TryDateTime(object? raw, out {{EmittedFrameworkTypeNames.DateTime}} value)
             {

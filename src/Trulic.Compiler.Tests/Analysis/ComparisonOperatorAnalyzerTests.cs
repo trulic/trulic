@@ -447,7 +447,7 @@ public class ComparisonOperatorAnalyzerTests
     /// Silence corpus. Each of these orders in this language or belongs to
     /// another rule, so this one must stay quiet on all of them.
     /// <para>
-    /// A `String` orders by §3.1.2. A `DateTime` and the timeline names are
+    /// A `String` orders by §3.1.2. A `LocalDateTime` and the timeline names are
     /// <c>TemporalArithmeticAnalyzer</c>'s, and the table declines them so one
     /// fault keeps one cause. Aggregate operands belong to
     /// <see cref="OrderabilityAnalyzerTests"/>.
@@ -457,7 +457,7 @@ public class ComparisonOperatorAnalyzerTests
     [InlineData("String", "\"a\"", "")]
     [InlineData("Integer", "5", "")]
     [InlineData("Decimal", "1.5", "")]
-    [InlineData("DateTime", "\"2026-01-01T09:30\"", "")]
+    [InlineData("LocalDateTime", "\"2026-01-01T09:30\"", "")]
     [InlineData("Instant", "\"2026-01-01T00:00:00Z\"", "")]
     [InlineData("Date", "\"2026-01-01\"", "")]
     [InlineData("Time", "\"09:30\"", "")]

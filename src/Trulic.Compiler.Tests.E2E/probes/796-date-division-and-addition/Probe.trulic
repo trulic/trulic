@@ -1,7 +1,7 @@
 module Probe
 
 rationale {
-  TRULIC2107 reaches a `Date`, a `Time` and a `DateTime` since #793.
+  TRULIC2107 reaches a `Date`, a `Time` and a `LocalDateTime` since #793.
 
   This probe recorded the gap while it was open: `ExpressionTypes.IsTemporalBase`
   held two names, `Instant` and `Duration`, so `ClassifyTemporalArithmetic`

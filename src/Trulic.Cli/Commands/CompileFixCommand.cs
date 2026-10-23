@@ -12,8 +12,9 @@ namespace Trulic.Cli.Commands;
 /// <c>trulic compile fix</c> rewrites the system's sources: it applies the
 /// auto-applicable refactorings (#209) — the removed-<c>namespace</c>-clause
 /// strip (TRULIC1010, ADR-0014), the <c>if</c>-reject → <c>check</c>
-/// precondition rewrite (TRULIC6001 / TRULIC6002) and the verify-grammar
-/// migrations — and then reprints each file in Trulic's canonical format
+/// precondition rewrite (TRULIC6001 / TRULIC6002), the verify-grammar
+/// migrations and the <c>DateTime</c> → <c>LocalDateTime</c> rename
+/// (TRULIC2159, ADR-0038) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. Parse errors bail; a file whose rewrite would drop a
@@ -47,6 +48,12 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var files = system.Sources;
         var filesChanged = 0;
 
+        // Phase 1, per file: the syntactic rewrites. A file a rewrite would
+        // strip a comment from is skipped, but its text still joins the system
+        // the rename analyses below, because its declarations are the system's.
+        var pending = new List<(string Path, string FileName, string Original, string Source, int Fixes)>();
+        var systemSources = new List<string>();
+        var systemPaths = new List<string>();
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -67,6 +74,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 if (result.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
                 {
                     AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (rewrite would drop a comment)");
+                    systemSources.Add(source);
+                    systemPaths.Add(filePath);
                     continue;
                 }
 
@@ -86,9 +95,29 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
                 return 1;
             }
-            var fixes = namespaceStripped + result.Applied + grammar.Applied;
+            pending.Add((filePath, fileName, original, grammar.Output, namespaceStripped + result.Applied + grammar.Applied));
+            systemSources.Add(grammar.Output);
+            systemPaths.Add(filePath);
+        }
 
-            var formatted = Formatter.Format(grammar.Output, options);
+        // Phase 2, over the system: the one foreign spelling with a fix
+        // (#1246). `DateTime` was a Trulic name, and `LocalDateTime` means
+        // what it meant. Its sites are the ones analysis reports, so a name
+        // the system declares or binds is left alone.
+        var spellings = ForeignSpellingRewriter.Rewrite(
+            systemSources, system.Config, systemPaths, system.Directory);
+        var spellingByPath = new Dictionary<string, ForeignSpellingRewriter.RewriteResult>(StringComparer.Ordinal);
+        for (var i = 0; i < systemPaths.Count; i++)
+            spellingByPath[systemPaths[i]] = spellings[i];
+
+        // Phase 3, per file: the canonical format, then the write.
+        foreach (var (filePath, fileName, original, _, fixesSoFar) in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var spelling = spellingByPath[filePath];
+            var fixes = fixesSoFar + spelling.Applied;
+
+            var formatted = Formatter.Format(spelling.Output, options);
             if (formatted.Output is null)
             {
                 if (formatted.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
@@ -98,7 +127,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 }
 
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot format)");
-                DiagnosticOutput.WriteParseDiagnostics(formatted.Diagnostics, grammar.Output, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(formatted.Diagnostics, spelling.Output, fileName);
                 return 1;
             }
 

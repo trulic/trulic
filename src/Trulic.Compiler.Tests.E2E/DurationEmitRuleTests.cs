@@ -199,7 +199,7 @@ public class DurationEmitRuleTests
         Assert.IsType<OverflowException>(
             Throws(assembly, type, "Remaining", TimeSpan.MinValue, tick));
 
-        // DateTime + Duration lands outside the representable instant range.
+        // Instant + Duration lands outside the representable instant range.
         // DateTimeOffset reports that as an argument fault, not an arithmetic
         // one.
         Assert.IsType<ArgumentOutOfRangeException>(

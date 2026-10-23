@@ -64,7 +64,6 @@ public class DecimalDomainTests
     /// about the representation, so it follows the sort the policy gives.</summary>
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
     [InlineData("Boolean")]
     [InlineData("String")]
     [InlineData("Instant")]

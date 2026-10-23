@@ -31,8 +31,8 @@ public class BuiltInScalarClassTests
     /// What each built-in classifies as, and why the declines decline. Read
     /// from what the name LOWERS to, and specifically from
     /// <c>TypeMappingPolicy.CsType</c> — the table that governs EMISSION:
-    /// `Byte` because <c>CsType</c> emits <c>Byte</c> and a numeric constant
-    /// pattern against it compiles; `Date` because it emits <c>DateOnly</c>,
+    /// `Integer` because <c>CsType</c> emits <c>long</c> and a numeric
+    /// constant pattern against it compiles; `Date` because it emits <c>DateOnly</c>,
     /// which no constant pattern can spell.
     /// <para>
     /// `Duration` was the same case until #675 gave it a row. It now reads
@@ -44,20 +44,17 @@ public class BuiltInScalarClassTests
         {
             ["Boolean"] = (ScalarClass.Bool, "bool"),
             ["Integer"] = (ScalarClass.Integral, "long"),
-            ["Int32"] = (ScalarClass.Integral, "int"),
-            ["Int64"] = (ScalarClass.Integral, "long"),
-            ["Byte"] = (ScalarClass.Integral, "System.Byte — 8-bit unsigned, §3.1"),
             ["Decimal"] = (ScalarClass.Fractional, "decimal"),
             ["String"] = (ScalarClass.Text, "string"),
             ["Date"] = (ScalarClass.Opaque, "DateOnly — no CONSTANT-pattern spelling"),
             ["Time"] = (ScalarClass.Opaque, "TimeOnly — no CONSTANT-pattern spelling"),
             ["Instant"] = (ScalarClass.Opaque, "DateTimeOffset — no CONSTANT-pattern spelling"),
-            ["DateTime"] = (ScalarClass.Opaque, "System.DateTime — no CONSTANT-pattern spelling"),
+            ["LocalDateTime"] = (ScalarClass.Opaque, "System.DateTime — no CONSTANT-pattern spelling"),
             ["Uuid"] = (ScalarClass.Opaque, "Guid — no CONSTANT-pattern spelling"),
             ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no CONSTANT-pattern spelling"),
             ["CalendarDuration"] = (ScalarClass.Opaque,
                 "Trulic.Runtime.CalendarDuration — no CONSTANT-pattern spelling"),
-            ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
+            ["Bytes"] = (ScalarClass.Opaque, "TrulicBytes — a binary value, no CONSTANT-pattern spelling"),
 
             // The declines, each with the reason the policy states.
             ["ExternFault"] = (ScalarClass.Unclassified, "an error record with fields, not a scalar"),

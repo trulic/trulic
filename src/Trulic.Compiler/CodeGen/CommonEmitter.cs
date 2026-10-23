@@ -120,15 +120,13 @@ public static class CommonEmitter
     /// <summary>
     /// Maps a Trulic type name to its C# equivalent. The scalar ABI table is
     /// dogfooded policy (<c>TypeMappingPolicy.CsType</c>, compiled in through
-    /// the bootstrap snapshot, ADR-0018); integer widths are guarded
+    /// the bootstrap snapshot, ADR-0018); Integer arithmetic is guarded
     /// (checked arithmetic) at the emit sites in ExpressionEmitter.
     /// </summary>
     public static string MapType(string trulicType)
     {
         if (OwnsANameThisTierMapped(trulicType))
             return trulicType;
-        if (string.Equals(trulicType, "Byte", StringComparison.Ordinal))
-            return "byte";
 
         return TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType) switch
         {
@@ -142,7 +140,7 @@ public static class CommonEmitter
             "Trulic.Runtime.Zone" => EmittedTypeNames.Zone,
             "Guid" or "System.Guid" => EmittedFrameworkTypeNames.Guid,
             "DateTimeOffset" or "System.DateTimeOffset" => EmittedFrameworkTypeNames.DateTimeOffset,
-            "DateTime" or "System.DateTime" => EmittedFrameworkTypeNames.DateTime,
+            "System.DateTime" => EmittedFrameworkTypeNames.DateTime,
             "DateOnly" or "System.DateOnly" => EmittedFrameworkTypeNames.DateOnly,
             "TimeOnly" or "System.TimeOnly" => EmittedFrameworkTypeNames.TimeOnly,
             "TimeSpan" or "System.TimeSpan" => EmittedFrameworkTypeNames.TimeSpan,
@@ -247,11 +245,11 @@ public static class CommonEmitter
             // matching the zoned set. It must not be read as the accepted-format
             // rule.
             ["Instant"] = EmittedFrameworkTypeNames.DateTimeOffset + ".Parse({0}, " + InvariantCulture + ", {1})",
-            // A `DateTime` names a `Date` and a `Time` and no zone, so it
+            // A `LocalDateTime` names a `Date` and a `Time` and no zone, so it
             // parses under `DateTimeStyles.None`. No style flag reads the
             // machine, and the value keeps `DateTimeKind.Unspecified`.
             // TRULIC2109 refuses a literal that carries a zone.
-            ["DateTime"] = EmittedFrameworkTypeNames.DateTime + ".Parse({0}, " + InvariantCulture
+            ["LocalDateTime"] = EmittedFrameworkTypeNames.DateTime + ".Parse({0}, " + InvariantCulture
                 + ", " + EmittedFrameworkTypeNames.DateTimeStyles + ".None)",
             ["Date"] = EmittedFrameworkTypeNames.DateOnly + ".Parse({0}, " + InvariantCulture + ")",
             ["Time"] = EmittedFrameworkTypeNames.TimeOnly + ".Parse({0}, " + InvariantCulture + ")",
@@ -303,10 +301,9 @@ public static class CommonEmitter
     /// vocabulary rather than restated, so a scalar that gains a row cannot be
     /// missed here.
     /// <para>
-    /// A name with no ABI row is not in this image. <c>Byte</c> remains outside
-    /// because its <c>byte</c> spelling is an emission concern in
-    /// <see cref="MapType"/>, not a scalar-fit policy row. The image distinguishes
-    /// a stated host mapping from a name that only needs a capture-proof C# spelling.
+    /// A name with no ABI row is not in this image. The image distinguishes a
+    /// stated host mapping from a name that only needs a capture-proof C#
+    /// spelling.
     /// </para>
     /// </summary>
     public static bool IsHostScalarType(string csType) =>

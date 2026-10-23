@@ -104,7 +104,7 @@ internal sealed class PosixRule
     /// <summary>
     /// The year a local count falls in, saturating at the representable range.
     /// The transition table's first row starts at the far past, so a count
-    /// outside `DateTime` arrives here on the timeline's own ends and must not
+    /// outside `System.DateTime` arrives here on the timeline's own ends and must not
     /// throw — the projection is total.
     /// </summary>
     private static int YearOf(long localSeconds)
@@ -149,33 +149,33 @@ internal readonly struct PosixDate
             // February.
             1 => JulianWithoutLeapDay(year, _value),
             // `n`: day n of the year, counting from 0 and counting every day.
-            _ => new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(_value),
+            _ => new System.DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(_value),
         };
         var seconds = (long)(day - CivilEpoch.Utc).TotalSeconds;
         return seconds + _localSeconds - offsetBefore;
     }
 
-    private static DateTime NthWeekday(int year, int month, int week, int weekday)
+    private static System.DateTime NthWeekday(int year, int month, int week, int weekday)
     {
-        var first = new DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var first = new System.DateTime(year, month, 1, 0, 0, 0, DateTimeKind.Utc);
         var shift = (weekday - (int)first.DayOfWeek + 7) % 7;
         var day = first.AddDays(shift + ((week - 1) * 7));
         if (day.Month != month) day = day.AddDays(-7);
         return day;
     }
 
-    private static DateTime JulianWithoutLeapDay(int year, int dayOfYear)
+    private static System.DateTime JulianWithoutLeapDay(int year, int dayOfYear)
     {
-        var day = new DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(dayOfYear - 1);
-        if (DateTime.IsLeapYear(year) && dayOfYear >= 60) day = day.AddDays(1);
+        var day = new System.DateTime(year, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(dayOfYear - 1);
+        if (System.DateTime.IsLeapYear(year) && dayOfYear >= 60) day = day.AddDays(1);
         return day;
     }
 }
 
 /// <summary>The epoch every count in this namespace is taken from.
-/// <c>DateTime.UnixEpoch</c> arrived after netstandard2.0, which
+/// <c>System.DateTime.UnixEpoch</c> arrived after netstandard2.0, which
 /// <c>Trulic.Runtime</c> targets (ADR-0018).</summary>
 internal static class CivilEpoch
 {
-    internal static readonly DateTime Utc = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    internal static readonly System.DateTime Utc = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 }

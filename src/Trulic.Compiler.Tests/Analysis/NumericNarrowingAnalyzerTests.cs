@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// Tests for <see cref="NumericNarrowingAnalyzer"/> (#531, TRULIC2076): a
 /// <c>Decimal</c> division result reaching an integer-typed position — an
-/// <c>Integer</c>/<c>Int64</c>/<c>Int32</c> return, an integer-annotated
+/// <c>Integer</c> return, an integer-annotated
 /// <c>let</c>, an integer-typed field or construction field, an integer
 /// parameter of a call, or a specification row's implicit input tuple — is
 /// refused. Trulic's <c>/</c> never truncates, so the narrowing must be made
@@ -163,12 +163,12 @@ public class NumericNarrowingAnalyzerTests
 
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int64")]
-    [InlineData("Int32")]
-    public void DivisionReturnedFromAnyIntegerWidth_IsError(string returnType)
+    [InlineData("Quantity")]
+    public void DivisionReturnedFromAnIntegerOrAnAliasOverIt_IsError(string returnType)
     {
         var diags = Analyze($$"""
             module Test.Narrow
+            type Quantity: Integer
             pure Div(a: {{returnType}}): {{returnType}}
             { return a / 2; }
             """);

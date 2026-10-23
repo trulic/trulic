@@ -217,15 +217,16 @@ public class ParserEmitterTests
         var files = EmitAll("""
             module Test.NestedGen
             shape Deep {
-              Matrix: List<List<Int32>>
-              Index: Map<String, List<Int64>>
+              Matrix: List<List<Integer>>
+              Index: Map<String, List<Decimal>>
               Maybe: Option<Map<String, Decimal>>
             }
             """);
         var deep = Type(files, "Deep");
         Assert.Contains("public static global::Trulic.Runtime.ParseResult<Deep> Parse(", deep);
-        Assert.Contains("TryLong", deep);  // Int64 element of the nested List
-        Assert.Contains("TryInt", deep);   // Int32 element of the nested List
+        Assert.Contains("TryLong", deep);     // Integer element of the nested List
+        Assert.Contains("TryDecimal", deep);  // Decimal element of the nested List
+        Assert.DoesNotContain("TryInt(", deep);
     }
 
     [Fact]
@@ -238,9 +239,9 @@ public class ParserEmitterTests
             module Test.CrossChecks
             error RangeError { OutOfRange }
             shape Window {
-              Lo: Int32
-              Hi: Int32
-              Mode: Int32
+              Lo: Integer
+              Hi: Integer
+              Mode: Integer
               check Lo < Hi rejects RangeError.OutOfRange
               check [Lo, Hi].contains(Mode) rejects RangeError.OutOfRange
             }
@@ -256,15 +257,13 @@ public class ParserEmitterTests
     /// </summary>
     private static readonly (string Field, string Type, string Helper)[] Scalars =
     [
-        ("I32", "Int32", "TryInt"),
-        ("I64", "Int64", "TryLong"),
         ("Def", "Integer", "TryLong"),
         ("Dec", "Decimal", "TryDecimal"),
         ("Txt", "String", "TryString"),
         ("Flag", "Boolean", "TryBool"),
         ("Id", "Uuid", "TryGuid"),
         ("At", "Instant", "TryDateTimeOffset"),
-        ("Label", "DateTime", "TryDateTime"),
+        ("Label", "LocalDateTime", "TryDateTime"),
         ("Day", "Date", "TryDateOnly"),
         ("Clock", "Time", "TryTimeOnly"),
         ("Raw", "Bytes", "TryBytes"),
@@ -288,7 +287,7 @@ public class ParserEmitterTests
     /// the refusal reports. Only <c>Instant</c> reads its code out of the
     /// helper, because only it distinguishes a missing zone from a malformed
     /// value (#724); every other refusal is <c>InvalidFormat</c>. A zoneless
-    /// <c>DateTime</c> ACCEPTS the value an instant calls MissingTimeZone
+    /// <c>LocalDateTime</c> ACCEPTS the value an instant calls MissingTimeZone
     /// (ADR-0029), so it carries no second code.
     /// </summary>
     [Theory]

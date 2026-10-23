@@ -883,6 +883,12 @@ internal static class GateProvenanceAudit
                 "the population is every function the examples, stdlib and snapshot corpora "
                 + "declare, and the two sides are the predicate and the emitted signature",
                 Owner.Filling("examples/, stdlib/ and the snapshot fixtures")),
+            ["ForeignSpellingResidualTests"] = new(
+                Derived, "TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten",
+                "the files come from git ls-files (CitationIntegrityTests.TrackedFiles), so every "
+                + "tracked file is read, and one that spells a retired name without a row, or at "
+                + "another count than its row, fails",
+                Owner.Filling("every file this repository tracks")),
             ["ForeignModulePrefixE2ETests"] = new(
                 NoClaim, "",
                 "one defect and its legal twin, both executed"),
@@ -1075,7 +1081,7 @@ internal static class GateProvenanceAudit
                 Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "Analyze")),
             ["OptionPayloadLiteralE2ETests"] = new(
                 NoClaim, "",
-                "the element axis is hand-authored (every host-mapped number, Byte, and an "
+                "the element axis is hand-authored (both host-mapped numbers and an "
                 + "alias) and crossed against four hand-authored positions; the refusal cells "
                 + "beside it are InlineData rows and make no claim of their own"),
             ["OutputValidationInventoryTests"] = new(

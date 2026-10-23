@@ -8,7 +8,7 @@ module Probe.BuiltinTypeNameAsCallHead
 // for any built-in name, so the two are indistinguishable at that call site.
 //
 // ADR-0029 closed HALF of this. Every scalar a string literal spells —
-// `Instant`, `Date`, `Time`, `DateTime`, `Duration` and `Uuid` — now lowers
+// `Instant`, `Date`, `Time`, `LocalDateTime`, `Duration` and `Uuid` — now lowers
 // `T("…")` through the same table a target-typed literal reads. Those forms
 // moved to `probes/794-time-type-literal-spellings/`, where they are clean.
 //

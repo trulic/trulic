@@ -173,8 +173,6 @@ pure Twice(n: {slot}): {slot}
 
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     public void RowInputTuple_ANonIntegerTerm_IsRefused(string slot)
     {
         var r = Discharge(Contradict("n / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
@@ -185,8 +183,6 @@ pure Twice(n: {slot}): {slot}
 
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     public void RowInputTuple_BothSpellings_Agree(string slot)
     {
         var bare = Discharge(Contradict("n", slot));
@@ -218,8 +214,6 @@ pure Caller(m: {slot}): {slot}
 
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     public void CalleeArgument_ANonIntegerTerm_IsRefused(string slot)
     {
         var r = Discharge(CalleeArg("m / 1", slot), NarrowsIntoAnIntegerSlot(TermNamed("dividedInteger"), slot));
@@ -230,8 +224,6 @@ pure Caller(m: {slot}): {slot}
 
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     public void CalleeArgument_BothSpellings_Agree(string slot)
     {
         var bare = Discharge(CalleeArg("m", slot));
@@ -272,7 +264,6 @@ pure Caller(m: {slot}): {slot}
         return new TheoryData<string, string>
         {
             { Contradict("n / 1", "Integer"), Detail("Integer", "n") },
-            { Contradict("n / 1", "Int32"), Detail("Int32", "n") },
             { CalleeArg("m / 1", "Integer"), Detail("Integer", "n") },
         };
     }
@@ -286,9 +277,9 @@ pure Caller(m: {slot}): {slot}
     [Fact]
     public void TheRefusal_UsesTrulicVocabulary_NotZ3SortNames()
     {
-        var r = Discharge(Contradict("n / 1", "Int32"), compileCheckRefuses: true);
+        var r = Discharge(Contradict("n / 1", "Integer"), compileCheckRefuses: true);
 
-        Assert.Contains("`Int32`", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("`Integer`", r.Detail, StringComparison.Ordinal);
         Assert.Contains("ADR-0009", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("`Int`", r.Detail, StringComparison.Ordinal);
         Assert.DoesNotContain("Real", r.Detail, StringComparison.Ordinal);
@@ -395,20 +386,21 @@ pure F(p: Integer): Integer
 
     /// <summary>
     /// The sibling case: a LITERAL row input carries no width of its own, so
-    /// without the slot's width seeded onto it the body's <c>n + 1</c> is
-    /// checked at the 64-bit default and misses the Int32 overflow the generated
-    /// <c>checked int</c> throws on. The seam must still seed, not only refuse.
+    /// the slot's range must be seeded onto it, or the body's <c>n + 1</c>
+    /// goes unchecked and misses the overflow the generated
+    /// <c>checked long</c> throws on at the top of the <c>Integer</c> range.
+    /// The seam must still seed, not only refuse.
     /// </summary>
     [Fact]
-    public void ALiteralRowInput_IsCheckedAtTheSlotsWidth_NotThe64BitDefault()
+    public void ALiteralRowInput_IsCheckedAtTheSlotsRange()
     {
         var r = Discharge(@"
 module T
 
-pure Bump(n: Int32): Int32
+pure Bump(n: Integer): Integer
   verify ""bumps"" { (1) == 2 }
-  verify ""bump stays in range"" forall (n: Int32) {
-    (2147483647) >= 0
+  verify ""bump stays in range"" forall (n: Integer) {
+    (9223372036854775807) >= 0
   }
 {
   return n + 1;
@@ -416,7 +408,7 @@ pure Bump(n: Int32): Int32
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("Int32", r.Detail, StringComparison.Ordinal);
+        Assert.Contains("Integer", r.Detail, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------
@@ -440,7 +432,6 @@ pure Bump(n: Int32): Int32
     private static readonly Term[] Terms =
     {
         new("integer", "n: Integer", "n"),
-        new("int32", "i: Int32", "i"),
         new("decimal", "d: Decimal", "d"),
         new("money", "y: Money", "y"),
         new("dividedInteger", "n: Integer", "n / 1", IsPlainDivision: true),
@@ -461,7 +452,7 @@ pure Bump(n: Int32): Int32
     };
 
     /// <summary>Slot types, one per sort family the encoder maps a scalar to.</summary>
-    private static readonly string[] Slots = { "Integer", "Int32", "Int64", "Decimal", "Money" };
+    private static readonly string[] Slots = { "Integer", "Decimal", "Money" };
 
     private static bool ExpectRefusal(string termName, string slot) =>
         SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(slot)
@@ -575,8 +566,6 @@ pure Caller(m: Integer): Integer
     /// </summary>
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     [InlineData("Decimal")]
     [InlineData("Money")]
     public void ADecoratedDivision_PassesCompileCheck_AndIsRefusedByTheEncoder(string slot)
@@ -616,8 +605,6 @@ pure F(p: {slot}): {slot}
     /// </summary>
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     [InlineData("Decimal")]
     [InlineData("Money")]
     public void ConstMintedSites_DischargeCleanly_AtEverySlotType(string slot)
@@ -804,9 +791,9 @@ pure F(p: Decimal): Decimal
         var r = Discharge(@"
 module T
 
-pure Pick(flag: Boolean, n: Int32, d: Decimal): Decimal
+pure Pick(flag: Boolean, n: Integer, d: Decimal): Decimal
   verify ""picks the decimal"" { (false, 1, 2.0) == 2.0 }
-  verify ""pick is one of its inputs"" forall (flag: Boolean, n: Int32, d: Decimal) {
+  verify ""pick is one of its inputs"" forall (flag: Boolean, n: Integer, d: Decimal) {
     (flag, n, d) == (if (flag) { n } else { d })
   }
 {
@@ -887,7 +874,7 @@ pure F(n: Integer): Integer
             .ToList();
 
         Assert.Equal(
-            new[] { "Date", "Duration", "Instant", "Int32", "Int64", "Integer", "Time" },
+            new[] { "Date", "Duration", "Instant", "Integer", "Time" },
             onIntSort);
 
         // The rule this gate protects is that no name reaches IntSort without a
@@ -899,10 +886,10 @@ pure F(n: Integer): Integer
         // names carry a runtime width, seeded at the seam. The timeline names
         // carry a host range instead, asserted by `AddTemporalDomainBound`, and
         // that range is TIGHTER than the 64-bit default rather than looser: an
-        // `Instant` holds about 34 times less than an `Int64`.
+        // `Instant` holds about 34 times less than an `Integer`.
         //
         // `Duration` is the one name with neither, and that is correct rather
-        // than an oversight. A `TimeSpan` spans the whole `Int64` tick range, so
+        // than an oversight. A `TimeSpan` spans the whole 64-bit tick range, so
         // the 64-bit default IS its bound and a `TemporalDomain` row would only
         // repeat it. `SmtTypeMapping.TemporalDomain` records the same reasoning.
         Assert.All(onIntSort, n =>

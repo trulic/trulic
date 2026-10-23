@@ -222,7 +222,7 @@ internal static class MatrixCells
     // from the machine". Two new non-overridable errors, each crossed on its
     // own axis, and each with its legal twin.
     //
-    // TRULIC2105 axis — the TEXT a `DateTime` literal carries: zoned (legal),
+    // TRULIC2105 axis — the TEXT a `LocalDateTime` literal carries: zoned (legal),
     // zone-missing, and outside the instant formats entirely. The POSITION axis
     // is crossed in `HostInstantEmitRuleTests.LiteralPositions` rather than
     // here, because the matrix classifies whole modules and the position axis
@@ -2863,56 +2863,6 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
 
-        // `Byte` is Integral, so BOTH rules reach it. The literal half.
-        yield return new MatrixCell("exhaustive/boolean-literal/byte-subject", """
-            module Matrix.Cell
-
-            pure F(b: Byte): Integer
-              verify "smoke" {
-                (1) == 3
-              }
-            {
-              return match b {
-                true => 1
-                _ => 3
-              };
-            }
-            """, expectLegal: false, requiredCode: "TRULIC2101");
-
-        // …and the totality half of the same name.
-        yield return new MatrixCell("exhaustive/byte-literals/no-catch-all", """
-            module Matrix.Cell
-
-            pure F(b: Byte): Integer
-              verify "smoke" {
-                (1) == 10
-                (2) == 20
-              }
-            {
-              return match b {
-                1 => 10
-                2 => 20
-              };
-            }
-            """, expectLegal: true, requiredWarningCode: "TRULIC2102");
-
-        // SILENCE on the same name, so the rows are crossed in both
-        // directions: a hex literal over a Byte is a legal constant pattern.
-        yield return new MatrixCell("exhaustive/hex-literal/byte-subject", """
-            module Matrix.Cell
-
-            pure F(b: Byte): Integer
-              verify "smoke" {
-                (1) == 3
-              }
-            {
-              return match b {
-                0xFF => 1
-                _ => 3
-              };
-            }
-            """, expectLegal: true);
-
         // An ill-typed literal on a DEAD arm. Codegen drops the arm, so there is
         // nothing to refuse — legal, with TRULIC2049 naming it. The mirror of
         // exhaustive/boolean-literals/integer-subject: same arms, opposite order,
@@ -2972,18 +2922,18 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
 
-        // The WIDTH axis. The classes agree — both integral — and the emitted
-        // `case 256:` against a byte is CS0031.
-        yield return new MatrixCell("exhaustive/oversized-integer-literal/byte-subject", """
+        // The RANGE axis. The classes agree — both integral — and the emitted
+        // `case 9223372036854775808:` against a long is CS0031.
+        yield return new MatrixCell("exhaustive/oversized-integer-literal/integer-subject", """
             module Matrix.Cell
 
-            pure F(b: Byte): Integer
+            pure F(n: Integer): Integer
               verify "smoke" {
                 (1) == 3
               }
             {
-              return match b {
-                256 => 1
+              return match n {
+                9223372036854775808 => 1
                 _ => 3
               };
             }
@@ -3127,16 +3077,16 @@ internal static class MatrixCells
 
         // SILENCE at the boundary, so the range is not off by one on a
         // non-overridable error.
-        yield return new MatrixCell("exhaustive/boundary-integer-literal/byte-subject", """
+        yield return new MatrixCell("exhaustive/boundary-integer-literal/integer-subject", """
             module Matrix.Cell
 
-            pure F(b: Byte): Integer
+            pure F(n: Integer): Integer
               verify "smoke" {
                 (1) == 3
               }
             {
-              return match b {
-                255 => 1
+              return match n {
+                9223372036854775807 => 1
                 _ => 3
               };
             }
@@ -3467,7 +3417,7 @@ internal static class MatrixCells
     // into a `TimeSpan` the language never named.
     //
     // TRULIC2114 axis — the TEXT a `Date`, `Time` or `Uuid` literal carries.
-    // The three names beside them (`Instant`, `DateTime`, `Duration`) keep
+    // The three names beside them (`Instant`, `LocalDateTime`, `Duration`) keep
     // their own codes, which is what makes this one a separate claim rather
     // than a fourth spelling of the same sentence.
     //
@@ -3482,10 +3432,10 @@ internal static class MatrixCells
         {
             ("date-order", "Date", "<", true),
             ("time-order", "Time", ">=", true),
-            ("datetime-order", "DateTime", "<=", true),
+            ("datetime-order", "LocalDateTime", "<=", true),
             ("date-subtract", "Date", "-", false),
             ("time-subtract", "Time", "-", false),
-            ("datetime-subtract", "DateTime", "-", false),
+            ("datetime-subtract", "LocalDateTime", "-", false),
             ("date-add", "Date", "+", false),
             ("date-scale", "Date", "*", false),
         })
@@ -3536,14 +3486,12 @@ internal static class MatrixCells
         foreach (var (axis, from, to, legal) in new[]
         {
             ("identical", "Integer", "Integer", true),
-            ("widening", "Int32", "Integer", true),
             ("widening-to-decimal", "Integer", "Decimal", true),
-            ("narrowing", "Integer", "Int32", false),
             ("decimal-to-integer", "Decimal", "Integer", false),
             ("unrelated", "Boolean", "Integer", false),
             // The pair the host ACCEPTED, through a conversion that reads
             // TimeZoneInfo.Local. Its cell is the reason this rule exists.
-            ("zone-inventing", "DateTime", "Instant", false),
+            ("zone-inventing", "LocalDateTime", "Instant", false),
         })
         {
             yield return new MatrixCell($"scalar-slot/{axis}/callee-return", $$"""
@@ -3573,11 +3521,11 @@ internal static class MatrixCells
     private static string TimeSample(string type) => type switch
     {
         "Boolean" => "true",
-        "Integer" or "Int32" or "Int64" => "1",
+        "Integer" => "1",
         "Decimal" => "1.50",
         "Date" => "\"2026-01-20\"",
         "Time" => "\"12:00:00\"",
-        "DateTime" => "\"2026-01-20T12:00\"",
+        "LocalDateTime" => "\"2026-01-20T12:00\"",
         "Instant" => "\"2026-01-20T12:00:00Z\"",
         "Duration" => "\"P180D\"",
         "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",

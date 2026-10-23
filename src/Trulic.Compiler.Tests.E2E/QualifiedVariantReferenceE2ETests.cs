@@ -210,8 +210,8 @@ public class QualifiedVariantReferenceE2ETests
     }
 
     /// <summary>
-    /// The qualifier must not survive anywhere in the emitted C#. Byte identity
-    /// above already implies this, but stated separately so a regression names
+    /// The qualifier must not survive anywhere in the emitted C#. Identical
+    /// output above already implies this, but stated separately so a regression names
     /// the defect instead of dumping a whole-file diff.
     /// </summary>
     [Theory]

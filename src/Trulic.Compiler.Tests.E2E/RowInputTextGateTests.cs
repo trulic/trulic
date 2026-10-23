@@ -37,7 +37,7 @@ public class RowInputTextGateTests
     private static string Sample(string slotType) => slotType switch
     {
         "Instant" => "\"2026-06-11T09:30:00Z\"",
-        "DateTime" => "\"2026-06-11T09:30\"",
+        "LocalDateTime" => "\"2026-06-11T09:30\"",
         "Duration" => "\"P180D\"",
         "Date" => "\"2026-06-11\"",
         "Time" => "\"09:30:00\"",
@@ -113,7 +113,7 @@ public class RowInputTextGateTests
             ("Instant", "\"2026-06-11\"", DiagnosticCodes.InstantLiteralWithoutOffset),
             ("Instant", "\"2026-06-11T09:30\"", DiagnosticCodes.InstantLiteralWithoutOffset),
             ("Instant", "\"abc\"", DiagnosticCodes.InstantLiteralWithoutOffset),
-            ("DateTime", "\"2026-06-11T09:30:00Z\"", DiagnosticCodes.ZonedDateTimeLiteral),
+            ("LocalDateTime", "\"2026-06-11T09:30:00Z\"", DiagnosticCodes.ZonedDateTimeLiteral),
             ("Duration", "\"P1M\"", DiagnosticCodes.DurationLiteralNotADuration),
             ("Date", "\"abc\"", DiagnosticCodes.ScalarLiteralNamesNoValue),
             ("Time", "\"abc\"", DiagnosticCodes.ScalarLiteralNamesNoValue),
@@ -146,7 +146,7 @@ public class RowInputTextGateTests
         [
             ("Instant", "\"2026-06-11T09:30:00Z\""),
             ("Instant", "\"2026-06-11T11:30:00+02:00\""),
-            ("DateTime", "\"2026-06-11T09:30\""),
+            ("LocalDateTime", "\"2026-06-11T09:30\""),
             ("Duration", "\"P180D\""),
             ("Date", "\"2026-06-11\""),
             ("Time", "\"09:30:00\""),

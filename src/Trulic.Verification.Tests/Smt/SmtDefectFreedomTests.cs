@@ -26,7 +26,7 @@ public class SmtDefectFreedomTests
 
     // ----------------------------------------------------------------------
     // The headline: an unbounded `Square(n) >= 0` holds over ℤ but the runtime
-    // `n * n` overflows Int64 — so it must Refuse, not Verify (#457).
+    // `n * n` overflows the 64-bit Integer range — so it must Refuse, not Verify (#457).
     // ----------------------------------------------------------------------
 
     /// <summary>The refusal names the defect from the one vocabulary
@@ -67,7 +67,7 @@ pure Square(n: Integer): Integer
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
         Assert.Contains("overflow", r.Detail);
-        Assert.Contains("Int64", r.Detail);
+        Assert.Contains("Integer", r.Detail);
         // The refusal must be actionable — it points at bounding the input.
         Assert.Contains("where", r.Detail);
     }
@@ -75,7 +75,7 @@ pure Square(n: Integer): Integer
     [Fact]
     public void UnboundedSuccessor_IsRefused_EvenThoughTrueOverIntegers()
     {
-        // `n + 1 > n` is true over ℤ, but `n + 1` throws at n = Int64.MaxValue.
+        // `n + 1 > n` is true over ℤ, but `n + 1` throws at n = long.MaxValue.
         var r = Discharge(@"
 module T
 
@@ -106,59 +106,6 @@ pure Square(n: Integer): Integer
   }
 {
   return n * n;
-}
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
-    }
-
-    [Fact]
-    public void Int32Multiply_Refused_Unbounded_Verified_WhenBoundedToInt32Safe()
-    {
-        // The narrower Int32 bound must be applied: `n * 2` over Int32 overflows
-        // near int.MaxValue even though it is nowhere near Int64's range.
-        var unbounded = Discharge(@"
-module T
-
-pure Double(n: Int32): Int32
-  verify ""double is plus self"" forall (n) {
-    (n) == n + n
-  }
-{
-  return n * 2;
-}
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, unbounded.Outcome);
-        Assert.Contains("Int32", unbounded.Detail);
-
-        var bounded = Discharge(@"
-module T
-
-pure Double(n: Int32): Int32
-  verify ""double is plus self"" forall (n) where n >= -1000000 && n <= 1000000 {
-    (n) == n + n
-  }
-{
-  return n * 2;
-}
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Verified, bounded.Outcome);
-    }
-
-    [Fact]
-    public void AnInt32BesideALongConstant_IsJudgedAtInt64()
-    {
-        // The binder types `k + 3000000000` as an Integer (the constant is
-        // spelled as a long), and the host computes it in `long`; judging it
-        // at Int32 width refused a sum that never overflows.
-        var r = Discharge(@"
-module T
-
-pure Lift(k: Int32): Integer
-  verify ""the sum is exact"" forall (k) {
-    (k) == k + 3000000000
-  }
-{
-  return k + 3000000000;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -296,35 +243,8 @@ pure Id(n: Integer): Integer
     }
 
     // ----------------------------------------------------------------------
-    // Per-node width: an `if` result carries the width of its branches, so an
-    // Int32 flowing through one branch keeps the ITE result 32-bit and its
-    // downstream `* 2` overflows Int32. A single conjecture-wide width would
-    // widen the ITE to Int64 and miss the narrow overflow (false Verified).
-    // ----------------------------------------------------------------------
-
-    [Fact]
-    public void IteResult_KeepsBranchWidth_RefusingNarrowOverflow()
-    {
-        var r = Discharge(@"
-module T
-
-pure F(n: Int32): Int32
-  verify ""p"" forall (n) {
-    (n) >= 0
-  }
-{
-  return (if (n > 0) { n } else { 0 }) * 2;
-}
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail);
-        Assert.Contains("Int32", r.Detail);
-    }
-
-    // ----------------------------------------------------------------------
     // A `check`'s own condition is an evaluated runtime expression: `check
-    // n + 1 < n` computes `n + 1`, which overflows at Int64.MaxValue. That
+    // n + 1 < n` computes `n + 1`, which overflows at long.MaxValue. That
     // obligation must be discharged under the checks that PRECEDE it, not under
     // its own (unsatisfiable) precondition — otherwise the overflow is
     // vacuously hidden and the proof falsely Verifies.
@@ -357,7 +277,7 @@ pure Safe(n: Integer): Integer
     public void ReachableBranchOverflow_StillRefuses()
     {
         // The guard must not over-hide: a reachable branch's overflow is still
-        // caught (`n + 1` under `n > 0` overflows at Int64.MaxValue).
+        // caught (`n + 1` under `n > 0` overflows at long.MaxValue).
         var r = Discharge(@"
 module T
 
@@ -372,33 +292,6 @@ pure Grow(n: Integer): Integer
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
         Assert.Contains("overflow", r.Detail);
-    }
-
-    // ----------------------------------------------------------------------
-    // A concrete row input to an Int32 parameter must be checked at Int32: the
-    // body computes with the parameter as its declared type, so `n + 1` at the
-    // Int32 boundary overflows the generated `checked int` even though the
-    // literal row value carries no width of its own.
-    // ----------------------------------------------------------------------
-
-    [Fact]
-    public void Int32ParameterRowInput_IsCheckedAtInt32Width()
-    {
-        var r = Discharge(@"
-module T
-
-pure Bump(n: Int32): Int32
-  verify ""bump grows"" forall (n) {
-    (2147483647) > 2147483647
-  }
-{
-  return n + 1;
-}
-");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
-        Assert.Contains("overflow", r.Detail);
-        Assert.Contains("Int32", r.Detail);
     }
 
     // ----------------------------------------------------------------------
@@ -613,7 +506,7 @@ pure Small(a: Decimal): Boolean
     }
 
     /// <summary>Constant arithmetic runs as its folded value, so an
-    /// intermediate past <c>Int64</c> is no defect site, and nor is a value
+    /// intermediate past the 64-bit range is no defect site, and nor is a value
     /// past it at a <c>Decimal</c> slot; arithmetic over an input beside the
     /// folded value keeps its own obligation.</summary>
     [Theory]

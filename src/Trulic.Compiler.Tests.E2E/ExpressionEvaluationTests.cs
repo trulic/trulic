@@ -50,10 +50,10 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Calc(a: Int32, b: Int32, c: Int32): Int32 { return a + b * c; }
+            pure Calc(a: Integer, b: Integer, c: Integer): Integer { return a + b * c; }
             """);
         // 2 + 3*4 = 14. A '*' → '+' mutation gives 9; '+' → '-' gives -10.
-        Assert.Equal(14, (int)Invoke(asm, "Test.Expr", "Calc", 2, 3, 4)!);
+        Assert.Equal(14, (long)Invoke(asm, "Test.Expr", "Calc", 2, 3, 4)!);
     }
 
     [Fact]
@@ -61,10 +61,10 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Diff(a: Int32, b: Int32, c: Int32): Int32 { return a - b - c; }
+            pure Diff(a: Integer, b: Integer, c: Integer): Integer { return a - b - c; }
             """);
         // (10 - 3) - 2 = 5; right-assoc would give 9.
-        Assert.Equal(5, (int)Invoke(asm, "Test.Expr", "Diff", 10, 3, 2)!);
+        Assert.Equal(5, (long)Invoke(asm, "Test.Expr", "Diff", 10, 3, 2)!);
     }
 
     [Fact]
@@ -72,7 +72,7 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Between(x: Int32, lo: Int32, hi: Int32): Boolean { return x >= lo && x <= hi; }
+            pure Between(x: Integer, lo: Integer, hi: Integer): Boolean { return x >= lo && x <= hi; }
             """);
         Assert.True((bool)Invoke(asm, "Test.Expr", "Between", 5, 1, 10)!);
         Assert.False((bool)Invoke(asm, "Test.Expr", "Between", 0, 1, 10)!);  // < lo
@@ -86,7 +86,7 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Outside(x: Int32, lo: Int32, hi: Int32): Boolean { return !(x >= lo && x <= hi); }
+            pure Outside(x: Integer, lo: Integer, hi: Integer): Boolean { return !(x >= lo && x <= hi); }
             """);
         Assert.False((bool)Invoke(asm, "Test.Expr", "Outside", 5, 1, 10)!);
         Assert.True((bool)Invoke(asm, "Test.Expr", "Outside", 11, 1, 10)!);
@@ -97,10 +97,10 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Negate(a: Int32): Int32 { return -a; }
+            pure Negate(a: Integer): Integer { return -a; }
             """);
-        Assert.Equal(-7, (int)Invoke(asm, "Test.Expr", "Negate", 7)!);
-        Assert.Equal(4, (int)Invoke(asm, "Test.Expr", "Negate", -4)!);
+        Assert.Equal(-7, (long)Invoke(asm, "Test.Expr", "Negate", 7)!);
+        Assert.Equal(4, (long)Invoke(asm, "Test.Expr", "Negate", -4)!);
     }
 
     [Fact]
@@ -108,10 +108,10 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Max(a: Int32, b: Int32): Int32 { return if (a > b) { a } else { b }; }
+            pure Max(a: Integer, b: Integer): Integer { return if (a > b) { a } else { b }; }
             """);
-        Assert.Equal(9, (int)Invoke(asm, "Test.Expr", "Max", 9, 4)!);
-        Assert.Equal(8, (int)Invoke(asm, "Test.Expr", "Max", 3, 8)!); // else branch
+        Assert.Equal(9, (long)Invoke(asm, "Test.Expr", "Max", 9, 4)!);
+        Assert.Equal(8, (long)Invoke(asm, "Test.Expr", "Max", 3, 8)!); // else branch
     }
 
     [Fact]
@@ -119,7 +119,7 @@ public class ExpressionEvaluationTests
     {
         var asm = Compile("""
             module Test.Expr
-            pure Same(a: Int32, b: Int32): Boolean { return a == b; }
+            pure Same(a: Integer, b: Integer): Boolean { return a == b; }
             """);
         Assert.True((bool)Invoke(asm, "Test.Expr", "Same", 3, 3)!);
         Assert.False((bool)Invoke(asm, "Test.Expr", "Same", 3, 4)!);

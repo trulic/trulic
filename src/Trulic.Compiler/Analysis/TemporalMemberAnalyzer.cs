@@ -134,7 +134,7 @@ public static class TemporalMemberAnalyzer
     /// </summary>
     private static string Remedy(string name) => name switch
     {
-        "in" => "A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no "
+        "in" => "A `Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no "
             + "projection.",
         "daysUntil" => "Two calendar days count the days between them. Subtract two `Instant` "
             + "values for the window between them.",

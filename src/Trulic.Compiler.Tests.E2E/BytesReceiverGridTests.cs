@@ -679,7 +679,7 @@ public sealed class BytesReceiverGridTests
                 """),
             ["ListExpr"] = new("not-a-byte-string",
                 "a list literal is target-typed into a `Bytes` SLOT, and a receiver position "
-                + "gives it no target, so the receiver is a list. The `List<Byte>` result fills "
+                + "gives it no target, so the receiver is a list. The `List<Integer>` result fills "
                 + "no `Bytes` slot (#1143).",
                 """
                 module Probe.KindList
@@ -691,8 +691,8 @@ public sealed class BytesReceiverGridTests
                 }
                 """,
                 Refusal: (DiagnosticCodes.ScalarSlotTypeMismatch,
-                    "a value of type `List<Byte>` cannot fill the `Bytes` slot required here: a value of "
-                    + "type `List<Byte>` is not a `Bytes`, and this language defines no conversion "
+                    "a value of type `List<Integer>` cannot fill the `Bytes` slot required here: a value of "
+                    + "type `List<Integer>` is not a `Bytes`, and this language defines no conversion "
                     + "between them.")),
             ["SomeExpr"] = new("not-a-byte-string",
                 "an `Option` around a byte string is an `Option`, and the members it carries "
@@ -1467,7 +1467,7 @@ public sealed class BytesReceiverGridTests
     private static (string Result, string Apply, string Expected) Spelling(string member) => member switch
     {
         "length" => ("Integer", "d.length", "2"),
-        "get" => ("Option<Byte>", "d.get(0)", "Some(0)"),
+        "get" => ("Option<Integer>", "d.get(0)", "Some(0)"),
         "contains" => ("Boolean", "d.contains(0)", "true"),
         "take" => ("Bytes", "d.take(1)", "Bytes.FromHex(\"00\")"),
         "drop" => ("Bytes", "d.drop(1)", "Bytes.FromHex(\"ff\")"),

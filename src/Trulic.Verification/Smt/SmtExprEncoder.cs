@@ -80,18 +80,18 @@ internal sealed class SmtExprEncoder
     // excuse an identical term reached under a weaker sibling-row precondition.
     private readonly List<OverflowObligation> _overflowObligations = new();
 
-    /// <summary>Integer width a runtime arithmetic operation is checked at.</summary>
+    /// <summary>Integer width a runtime arithmetic operation is checked at.
+    /// <c>Integer</c> is the only whole number and lowers to a C# <c>long</c>
+    /// at every slot (ADR-0038), so a term either carries that width or none
+    /// yet.</summary>
     public enum IntWidth
     {
         /// <summary>No width committed yet — an integer literal or a term whose
-        /// operands were all width-neutral. Combines to the other operand's
-        /// width; a pure-literal result defaults to <see cref="Bits64"/>.</summary>
+        /// operands were all width-neutral. A pure-literal result is checked
+        /// at <see cref="Bits64"/>.</summary>
         Unset,
 
-        /// <summary><c>Int32</c> → C# <c>int</c>.</summary>
-        Bits32,
-
-        /// <summary><c>Integer</c> / <c>Int64</c> → C# <c>long</c>.</summary>
+        /// <summary><c>Integer</c> → C# <c>long</c>.</summary>
         Bits64,
     }
 
@@ -99,10 +99,10 @@ internal sealed class SmtExprEncoder
     /// and the name the refusal hint prints for it (ADR-0009). The range is the
     /// integer width for an ordinary integer, and the host timeline domain for a
     /// timeline result — an <c>Instant</c> holds far less than an
-    /// <c>Int64</c>, and <c>checked</c> does not catch the difference.</summary>
+    /// <c>Integer</c>, and <c>checked</c> does not catch the difference.</summary>
     /// <para>The bounds are <see cref="decimal"/> so one shape carries both
-    /// sorts: every <c>Int64</c> is a <c>Decimal</c> exactly, and the
-    /// <c>Decimal</c> range does not fit an <c>Int64</c>.</para>
+    /// sorts: every <c>Integer</c> is a <c>Decimal</c> exactly, and the
+    /// <c>Decimal</c> range does not fit an <c>Integer</c>.</para>
     public readonly record struct RuntimeRange(decimal Min, decimal Max, string Name);
 
     /// <summary>An arithmetic result that must stay within its runtime range
@@ -147,7 +147,7 @@ internal sealed class SmtExprEncoder
     // projection encoder, and set again on a temporal arithmetic result. It
     // answers what the width tag and the Z3 sort cannot: which timeline a term
     // lives on, so its overflow obligation carries the host range rather than
-    // the whole Int64 (#796); and which type an `==` over it expands the
+    // the whole Integer range (#796); and which type an `==` over it expands the
     // declared equality of, where the sort is shared (#367).
     private readonly Dictionary<uint, string> _baseTypeName = new();
 
@@ -192,33 +192,18 @@ internal sealed class SmtExprEncoder
     /// <summary>Record the runtime integer width of an encoded const so
     /// arithmetic over it carries the right overflow bounds (ADR-0009). No-op
     /// for non-integer sorts. Called by SmtEncoder when it binds a parameter or
-    /// forall const whose Trulic base type is <c>Integer</c>/<c>Int64</c>/<c>Int32</c>.</summary>
+    /// forall const whose Trulic base type is <c>Integer</c>.</summary>
     public void SeedIntWidth(Expr expr, IntWidth width)
     {
         ArgumentNullException.ThrowIfNull(expr);
         if (width == IntWidth.Unset) return;
-        // Keep the NARROWER width on conflict: the same hash-consed term (e.g. a
-        // literal shared between an Int32 tuple input and a wider context, or a
-        // forall const bound to a narrower parameter) is checked at the tighter
-        // bound — the sound direction (a too-wide width misses a narrow overflow).
         if (expr is IntExpr)
-            _intWidth[expr.Id] = _intWidth.TryGetValue(expr.Id, out var existing)
-                ? NarrowerWidth(existing, width)
-                : width;
-    }
-
-    // Bits32 is the tightest bound; Unset defaults to 64-bit at obligation time,
-    // so a committed Bits64 is tighter than Unset.
-    private static IntWidth NarrowerWidth(IntWidth a, IntWidth b)
-    {
-        if (a == IntWidth.Bits32 || b == IntWidth.Bits32) return IntWidth.Bits32;
-        if (a == IntWidth.Bits64 || b == IntWidth.Bits64) return IntWidth.Bits64;
-        return IntWidth.Unset;
+            _intWidth[expr.Id] = width;
     }
 
     /// <summary>Record the alias-collapsed Trulic base type of an encoded term.
     /// Timeline arithmetic over it then carries the host range rather than the
-    /// <c>Int64</c> one (#796, ADR-0029), and an <c>==</c> over it expands the
+    /// <c>Integer</c> one (#796, ADR-0029), and an <c>==</c> over it expands the
     /// right declared equality (#367). No-op for a null name.</summary>
     public void SeedBaseType(Expr expr, string? baseTypeName)
     {
@@ -237,7 +222,7 @@ internal sealed class SmtExprEncoder
     //
     // Comparing host RANGES and keeping the narrower drops the `Duration`
     // tag, because `Duration` has no range row. `at + (if (c) { w } else { n })`
-    // then finds no arithmetic row and the obligation falls back to `Int64`.
+    // then finds no arithmetic row and the obligation falls back to `Integer`.
     //
     // Preferring the "tighter" tag by a total order is not sound either.
     // TIGHTNESS IS A PROPERTY OF THE PAIR, NOT OF THE TAG: for `at + tag` the
@@ -247,11 +232,11 @@ internal sealed class SmtExprEncoder
     // just moves the hole.
     //
     // So the merge keeps NO tag when two timeline names disagree. The pair
-    // `{Instant, DateTime}` gets no exemption either, although C# converts a
+    // `{Instant, LocalDateTime}` gets no exemption either, although C# converts a
     // `System.DateTime` to a `DateTimeOffset` implicitly: the host compiles it
     // without preserving it. The conversion reads `TimeZoneInfo.Local`: it
     // shifts the ticks by the machine offset, and it throws at the top of the
-    // range. `SortFamily` keeps `DateTime` off the Int sort entirely, so the
+    // range. `SortFamily` keeps `LocalDateTime` off the Int sort entirely, so the
     // pair cannot arrive here (#831).
     //
     // Another path reaches this merge and the host unifies nothing there: two
@@ -287,12 +272,10 @@ internal sealed class SmtExprEncoder
 
     private static IntWidth CombineWidth(IntWidth a, IntWidth b)
     {
-        // A 64-bit operand widens the whole operation; an Int32 mixed with a
-        // width-neutral literal stays 32-bit. Two neutrals stay Unset (a
-        // pure-literal result), resolved to the 64-bit Integer default at
+        // An `Integer` operand commits the operation; two neutrals stay Unset
+        // (a pure-literal result), checked at the `Integer` range at
         // obligation time.
         if (a == IntWidth.Bits64 || b == IntWidth.Bits64) return IntWidth.Bits64;
-        if (a == IntWidth.Bits32 || b == IntWidth.Bits32) return IntWidth.Bits32;
         return IntWidth.Unset;
     }
 
@@ -395,17 +378,15 @@ internal sealed class SmtExprEncoder
     /// <summary>The range an arithmetic result is checked against. A timeline
     /// result takes its host domain; everything else takes its integer width.
     /// <c>Duration</c> resolves through the width arm on purpose — a
-    /// <c>TimeSpan</c> spans the whole <c>Int64</c> tick range, so narrowing
+    /// <c>TimeSpan</c> spans the whole <c>Integer</c> tick range, so narrowing
     /// <c>Instant - Instant</c> by its operands would refuse a window no run can
     /// overflow. The RESULT type is the only question here (#796).</summary>
     public static RuntimeRange RangeFor(IntWidth width, string? temporalResult = null)
     {
         if (temporalResult is not null && SmtTypeMapping.TemporalDomain(temporalResult) is { } domain)
             return new RuntimeRange(domain.Min, domain.Max, temporalResult);
-        return width == IntWidth.Bits32
-            ? new RuntimeRange(int.MinValue, int.MaxValue, "Int32")
-            // Unset (pure-literal / untyped) resolves to the 64-bit Integer default.
-            : new RuntimeRange(long.MinValue, long.MaxValue, "Int64");
+        // Unset (pure-literal / untyped) is checked at the `Integer` range too.
+        return new RuntimeRange(long.MinValue, long.MaxValue, "Integer");
     }
 
     // Resolves (declaring-type name, member name) → the member's declared
@@ -528,8 +509,8 @@ internal sealed class SmtExprEncoder
                 }
                 return bound;
             // Constant arithmetic runs as its exactly folded value, spelled at
-            // its slot's width (Binding.WholeNumberConstants), so no intermediate
-            // overflows. A value past `Int64` is a decimal constant at a
+            // its slot (Binding.WholeNumberConstants), so no intermediate
+            // overflows. A value past `Integer` is a decimal constant at a
             // `Decimal` slot; elsewhere it keeps the operation-by-operation
             // encoding and its obligations.
             case BinaryExpr or UnaryExpr
@@ -743,17 +724,10 @@ internal sealed class SmtExprEncoder
         // Runtime width the result is checked at (ADR-0009). Only meaningful
         // for integer operands; Real arithmetic passes it through unused.
         var width = CombineWidth(WidthOf(left), WidthOf(right));
-        // A constant the emitter spells as a `long` makes the host's sum
-        // beside an `Int32` a `long`, as the binder types it.
-        if (width == IntWidth.Bits32 && b.Operator is "+" or "-" or "*"
-            && Trulic.Compiler.Analysis.Binding.WholeNumberConstants.HasALongConstantOperand(b))
-        {
-            width = IntWidth.Bits64;
-        }
 
         // The timeline the result lives on, from the one table that owns the
         // question (#796). `Instant + Duration` is an `Instant`, and an
-        // `Instant` holds ~34x less than an `Int64`; null here means the width
+        // `Instant` holds ~34x less than an `Integer`; null here means the width
         // bound above is already the true range.
         var temporal = Trulic.Compiler.Analysis.Binding.ExpressionTypes
             .ClassifyTemporalArithmetic(b.Operator, BaseTypeOf(left), BaseTypeOf(right)).Result;
@@ -827,9 +801,9 @@ internal sealed class SmtExprEncoder
     // differently, and a false `Verified` followed (ADR-0029).
     //
     // The test is the NAME, over `SmtTypeMapping.IsTimelineName`. Keying on the
-    // host RANGE passed `Instant` against `DateTime`, whose ranges are equal
+    // host RANGE passed `Instant` against `LocalDateTime`, whose ranges are equal
     // and whose arithmetic rows are not. Two names OFF the timeline still
-    // compare, so `Integer` against `Int32` is untouched.
+    // compare, so `Integer` against an alias over it is untouched.
     // The row-expectation operator in `SmtEncoder.BuildComparison` reaches the
     // same question, and it knows the row's DECLARED result type. A term tag is
     // the wrong source there: `TrackArithmetic` writes one only when
@@ -1092,10 +1066,10 @@ internal sealed class SmtExprEncoder
 
     /// <summary>
     /// Build a conditional (ITE) whose integer width AND timeline are propagated
-    /// from its branches (ADR-0009): an <c>Int32</c> flowing through one branch
-    /// keeps the result 32-bit, and an <c>Instant</c> flowing through one keeps
-    /// the result an <c>Instant</c>. Later arithmetic is then checked against the
-    /// right range instead of defaulting to the whole <c>Int64</c>. Callers that
+    /// from its branches (ADR-0009): an <c>Instant</c> flowing through one
+    /// keeps the result an <c>Instant</c>. Later arithmetic is then checked
+    /// against the right range instead of defaulting to the whole
+    /// <c>Integer</c> range. Callers that
     /// lower an if-statement to a value (SmtEncoder) route through here too, and
     /// a callee whose body is an <c>if</c> inlines to exactly this node — so a
     /// timeline dropped here is dropped across a call boundary as well.
@@ -1108,7 +1082,7 @@ internal sealed class SmtExprEncoder
         BoolExpr cond, Expr thenBranch, Expr elseBranch, string yields = "an `if` yields")
     {
         // Z3 needs ONE sort across the two branches. A branch whose type this
-        // tier leaves on the uninterpreted family — `DateTime`, `Zone`,
+        // tier leaves on the uninterpreted family — `LocalDateTime`, `Zone`,
         // `CalendarDuration`, a map — carries its own sort, and `MkITE` then
         // raises a Z3 error naming Z3's sorts instead of the author's types.
         // Refuse first, and name what the author wrote (#831).
@@ -1182,7 +1156,7 @@ internal sealed class SmtExprEncoder
     /// </summary>
     internal bool IsTierDecline(Expr e) =>
         e.Sort is UninterpretedSort
-        && string.Equals(BaseTypeOf(e), "DateTime", StringComparison.Ordinal);
+        && string.Equals(BaseTypeOf(e), "LocalDateTime", StringComparison.Ordinal);
 
     /// <summary>
     /// The two terms an ordering compares, or a refusal naming what it refuses.
@@ -1542,8 +1516,8 @@ internal sealed class SmtExprEncoder
 
         // An integer FIELD holds a value of its width, as an integer PARAMETER
         // does (SmtEncoder's input width bound). Without it a guard that only
-        // a value past `Int32` fails reported a match over an `Int32` payload
-        // open (#605).
+        // a value past the `Integer` range fails reported a match over an
+        // `Integer` payload open (#605).
         if (baseTypeName is not null
             && app is ArithExpr { IsReal: false } intApp
             && WidthForBaseType(baseTypeName) != IntWidth.Unset
@@ -1665,8 +1639,7 @@ internal sealed class SmtExprEncoder
     /// <see cref="IntWidth.Unset"/> for non-integer types.</summary>
     public static IntWidth WidthForBaseType(string baseTypeName) => baseTypeName switch
     {
-        "Integer" or "Int64" => IntWidth.Bits64,
-        "Int32" => IntWidth.Bits32,
+        "Integer" => IntWidth.Bits64,
         _ => IntWidth.Unset,
     };
 
@@ -1674,7 +1647,7 @@ internal sealed class SmtExprEncoder
     {
         if (e is ArithExpr a) return a;
 
-        // `DateTime` reaches here as its own sort because #831 took the name
+        // `LocalDateTime` reaches here as its own sort because #831 took the name
         // off the Int sort. That is a TIER BOUNDARY this PR created, not a
         // construct the encoder failed to read, so it refuses with the author's
         // type name — the same answer `Ite` gives for the same cause. Every

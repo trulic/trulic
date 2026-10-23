@@ -294,13 +294,13 @@ public class EncoderTypeContextTests : IDisposable
     }
 
     /// <summary>
-    /// <c>DateTime</c> spells a literal and still answers no count, and that is
+    /// <c>LocalDateTime</c> spells a literal and still answers no count, and that is
     /// #831 rather than an omission. The name is on the uninterpreted family:
     /// a tick count here would put it back on <c>Instant</c>'s tick line, which
     /// is the unsoundness #831 removed.
     /// </summary>
     [Theory]
-    [InlineData("DateTime", "2026-01-01T00:00:00")]
+    [InlineData("LocalDateTime", "2026-01-01T00:00:00")]
     [InlineData("Uuid", "00000000-0000-0000-0000-000000000000")]
     [InlineData("String", "hello")]
     [InlineData("Integer", "5")]
@@ -364,7 +364,7 @@ public class EncoderTypeContextTests : IDisposable
         var run = Run("""
             module Test.DayOf
 
-            pure DayOf(dt: DateTime): Date
+            pure DayOf(dt: LocalDateTime): Date
               verify "day" {
                 ("2026-01-01T13:00:00") == "2026-01-01"
               }
@@ -372,11 +372,11 @@ public class EncoderTypeContextTests : IDisposable
               return dt.Date;
             }
 
-            pure NotBefore(dt: DateTime, d: Date): Boolean
+            pure NotBefore(dt: LocalDateTime, d: Date): Boolean
               verify "not before" {
                 ("2026-01-01T13:00:00", "2026-01-01") == true
               }
-              verify "a projected day is at or above the date" forall (dt: DateTime, d: Date) {
+              verify "a projected day is at or above the date" forall (dt: LocalDateTime, d: Date) {
                 (dt, d) == true
               }
             {
@@ -1198,13 +1198,13 @@ public class EncoderTypeContextTests : IDisposable
     /// a value a `Duration` can be added to.
     /// <para>
     /// The `Instant` anchor is the EPOCH, and the choice is what makes the cell
-    /// discriminate. An anchor late in the range overflows <c>Int64</c> as well
+    /// discriminate. An anchor late in the range overflows the 64-bit <c>Integer</c> range as well
     /// as the host range, so the width bound alone refuses the unbounded row and
     /// the cell passes without the timeline name ever being read. At count zero
     /// only the `Instant` range is exceeded.
     /// </para>
     /// <para>
-    /// `Duration` IS <c>Int64</c>-wide, so its cells carry no such gap to find;
+    /// `Duration` IS 64-bit wide, so its cells carry no such gap to find;
     /// they are the control that the fix classifies rather than refusing every
     /// shape it touches.
     /// </para>

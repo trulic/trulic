@@ -326,8 +326,6 @@ public class HostInstantEmitRuleTests
         { "Time", "At: Time", "s.At" },
         { "Decimal", "N: Decimal", "s.N" },
         { "Integer", "N: Integer", "s.N" },
-        { "Int32", "N: Int32", "s.N" },
-        { "Int64", "N: Int64", "s.N" },
         { "Boolean", "N: Boolean", "s.N" },
         { "Uuid", "N: Uuid", "s.N" },
         { "Bytes", "N: Bytes", "s.N" },

@@ -18,10 +18,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case1",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 24,
+            Line: 23,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -48,70 +48,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 25,
+            Line: 24,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
-            Run: ctx =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Int64");
-                    var __actual = __result;
-                    var __expected = "long";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case3",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 26,
-            Column: 5,
-            Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
-            Run: ctx =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("Int32");
-                    var __actual = __result;
-                    var __expected = "int";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case4",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 27,
-            Column: 5,
-            Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -136,12 +76,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case5",
+            Name: "CsType_Scalar_ABI_mapping_Case3",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 28,
+            Line: 25,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -166,12 +106,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case6",
+            Name: "CsType_Scalar_ABI_mapping_Case4",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 29,
+            Line: 26,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -196,12 +136,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case7",
+            Name: "CsType_Scalar_ABI_mapping_Case5",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 30,
+            Line: 27,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -226,12 +166,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case8",
+            Name: "CsType_Scalar_ABI_mapping_Case6",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 31,
+            Line: 28,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -256,18 +196,18 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case9",
+            Name: "CsType_Scalar_ABI_mapping_Case7",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 32,
+            Line: 29,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("DateTime");
+                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType("LocalDateTime");
                     var __actual = __result;
                     var __expected = "System.DateTime";
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
@@ -286,12 +226,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case10",
+            Name: "CsType_Scalar_ABI_mapping_Case8",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 33,
+            Line: 30,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -316,12 +256,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case11",
+            Name: "CsType_Scalar_ABI_mapping_Case9",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 34,
+            Line: 31,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -346,12 +286,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case12",
+            Name: "CsType_Scalar_ABI_mapping_Case10",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 35,
+            Line: 32,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -376,12 +316,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case13",
+            Name: "CsType_Scalar_ABI_mapping_Case11",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 36,
+            Line: 33,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -406,12 +346,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case14",
+            Name: "CsType_Scalar_ABI_mapping_Case12",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 37,
+            Line: 34,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -436,12 +376,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case15",
+            Name: "CsType_Scalar_ABI_mapping_Case13",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 38,
+            Line: 35,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -466,12 +406,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case16",
+            Name: "CsType_Scalar_ABI_mapping_Case14",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 39,
+            Line: 36,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -496,12 +436,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case17",
+            Name: "CsType_Scalar_ABI_mapping_Case15",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 40,
+            Line: 37,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -526,12 +466,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case18",
+            Name: "CsType_Scalar_ABI_mapping_Case16",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 41,
+            Line: 38,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -556,12 +496,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "CsType_Scalar_ABI_mapping_Case19",
+            Name: "CsType_Scalar_ABI_mapping_Case17",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 42,
+            Line: 39,
             Column: 5,
             Block: "Scalar ABI mapping",
-            LogicHash: 15766063612784667607UL,
+            LogicHash: 1243493275803225034UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -588,10 +528,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderable_orderable_runtime_scalars_Case1",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 72,
+            Line: 67,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -618,70 +558,10 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "IsOrderable_orderable_runtime_scalars_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 73,
+            Line: 68,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
-            Run: ctx =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Int64");
-                    var __actual = __result;
-                    var __expected = true;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case3",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 74,
-            Column: 5,
-            Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
-            Run: ctx =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Int32");
-                    var __actual = __result;
-                    var __expected = true;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case4",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 75,
-            Column: 5,
-            Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -706,12 +586,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case5",
+            Name: "IsOrderable_orderable_runtime_scalars_Case3",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 76,
+            Line: 69,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -736,12 +616,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case6",
+            Name: "IsOrderable_orderable_runtime_scalars_Case4",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 77,
+            Line: 70,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -766,42 +646,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case7",
+            Name: "IsOrderable_orderable_runtime_scalars_Case5",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 78,
+            Line: 71,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
-            Run: ctx =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("Byte");
-                    var __actual = __result;
-                    var __expected = true;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case8",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 79,
-            Column: 5,
-            Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -826,12 +676,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case9",
+            Name: "IsOrderable_orderable_runtime_scalars_Case6",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 80,
+            Line: 72,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -856,18 +706,18 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case10",
+            Name: "IsOrderable_orderable_runtime_scalars_Case7",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 81,
+            Line: 73,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("DateTime");
+                    var __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.IsOrderable("LocalDateTime");
                     var __actual = __result;
                     var __expected = true;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<bool>((bool)(__actual), (bool)(__expected)))
@@ -886,12 +736,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case11",
+            Name: "IsOrderable_orderable_runtime_scalars_Case8",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 82,
+            Line: 74,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -916,12 +766,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case12",
+            Name: "IsOrderable_orderable_runtime_scalars_Case9",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 83,
+            Line: 75,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -946,12 +796,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case13",
+            Name: "IsOrderable_orderable_runtime_scalars_Case10",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 84,
+            Line: 76,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -976,12 +826,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case14",
+            Name: "IsOrderable_orderable_runtime_scalars_Case11",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 85,
+            Line: 77,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1006,12 +856,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case15",
+            Name: "IsOrderable_orderable_runtime_scalars_Case12",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 86,
+            Line: 78,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1036,12 +886,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case16",
+            Name: "IsOrderable_orderable_runtime_scalars_Case13",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 87,
+            Line: 79,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1066,12 +916,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case17",
+            Name: "IsOrderable_orderable_runtime_scalars_Case14",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 88,
+            Line: 80,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1096,12 +946,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case18",
+            Name: "IsOrderable_orderable_runtime_scalars_Case15",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 89,
+            Line: 81,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1126,12 +976,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case19",
+            Name: "IsOrderable_orderable_runtime_scalars_Case16",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 90,
+            Line: 82,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1156,12 +1006,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
         new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "IsOrderable_orderable_runtime_scalars_Case20",
+            Name: "IsOrderable_orderable_runtime_scalars_Case17",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 91,
+            Line: 83,
             Column: 5,
             Block: "orderable runtime scalars",
-            LogicHash: 14895097330088131490UL,
+            LogicHash: 2749468734282804161UL,
             Run: ctx =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
