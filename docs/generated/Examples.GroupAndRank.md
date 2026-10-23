@@ -66,8 +66,8 @@ it without already knowing how the rule groups.
 **Verified behaviors:**
 
 - **two spellings of one channel share a key** _[verified]_
-  - `Row("Aftonbladet.se", 1)` == "aftonbladet.se"
-  - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se"
+  - `Row("Aftonbladet.se", 1)` == "aftonbladet.se" — inferred: `Row("Aftonbladet.se", 1): MediaImpression`
+  - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se" — inferred: `Row("AFTONBLADET.SE", 1): MediaImpression`
 
 ### `pure Counts(row: MediaImpression): Boolean`
 
@@ -79,11 +79,11 @@ must not be the placeholder.
 **Verified behaviors:**
 
 - **a zero-impression row does not count** _[verified]_
-  - `Row("expressen.se", 0)` == false
+  - `Row("expressen.se", 0)` == false — inferred: `Row("expressen.se", 0): MediaImpression`
 - **the placeholder does not count, whatever its case** _[verified]_
-  - `Row("Long Tail", 90)` == false
+  - `Row("Long Tail", 90)` == false — inferred: `Row("Long Tail", 90): MediaImpression`
 - **an ordinary row counts** _[verified]_
-  - `Row("expressen.se", 90)` == true
+  - `Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression`
 
 ### `pure TotalFor(totals: Map<String, Integer>, key: String): Integer`
 
@@ -109,7 +109,7 @@ One row folded into the running totals.
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_
-  - `(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 }
+  - `(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression`
 
 ### `pure Totals(rows: List<MediaImpression>): Map<String, Integer>`
 
@@ -125,9 +125,9 @@ sharing one key order.
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_
-  - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 }
+  - `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>`
 - **drops the rows that do not count** _[verified]_
-  - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {}
+  - `[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>`
 
 ### `pure TopMedia(rows: List<MediaImpression>, n: Integer): List<String>`
 
@@ -145,11 +145,11 @@ than there are yields everything rather than a defect.
 **Verified behaviors:**
 
 - **ranks descending and cuts to the top n** _[verified]_
-  - `([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"]
+  - `([Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)], 2)` == ["ab", "ex"] — inferred: `[Row("sv", 10), Row("Ab", 40), Row("AB", 60), Row("ex", 50)]: List<MediaImpression>`
 - **a cut past the end keeps everything** _[verified]_
-  - `([Row("sv", 10)], 99)` == ["sv"]
+  - `([Row("sv", 10)], 99)` == ["sv"] — inferred: `[Row("sv", 10)]: List<MediaImpression>`
 - **a cut at zero keeps nothing** _[verified]_
-  - `([Row("sv", 10)], 0)` == []
+  - `([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>`
 
 ## Trust
 

@@ -5878,10 +5878,16 @@ public static partial class ExpressionEmitter
         var variant = ctor.Type.Name.Contains(".Variants.", StringComparison.Ordinal)
             ? ResolveVariantFactory(ctor.Type.Name)
             : null;
+        // A pattern over a generic union's instance binds each field at the
+        // instance's payload type (#1241, D2).
+        var unionInstance = variant is not null
+            && _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } instance
+            && _typeAnalysis.GenericUnionOf(instance) is not null
+                ? _typeAnalysis.ResolveBaseType(instance)?.Base ?? instance
+                : null;
         var typeName = variant is { } resolvedVariant
-            ? _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } instance
-              && _typeAnalysis.GenericUnionOf(instance) is not null
-                ? $"{CommonEmitter.SpellBoundType(_typeAnalysis.ResolveBaseType(instance)?.Base ?? instance, BoundTypeNamespace)}.Variants.{resolvedVariant.VariantName}"
+            ? unionInstance is not null
+                ? $"{CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace)}.Variants.{resolvedVariant.VariantName}"
                 : ctor.Type.Name.StartsWith("global::", StringComparison.Ordinal)
                     ? ctor.Type.Name
                     : $"{MapVariantOwner(resolvedVariant.OwnerName)}.Variants.{resolvedVariant.VariantName}"
@@ -5897,6 +5903,8 @@ public static partial class ExpressionEmitter
             {
                 var name = a.Path[a.Path.Count - 1];
                 var fieldType = declaredFields.FirstOrDefault(f => f.Name == name)?.Type;
+                if (unionInstance is not null && fieldType is not null && _typeAnalysis!.BindType(fieldType) is { } declared)
+                    fieldType = _typeAnalysis.Instantiated(declared, unionInstance).Type;
                 return (name, fieldType, a.Value);
             }));
     }
@@ -6013,6 +6021,13 @@ public static partial class ExpressionEmitter
             foreach (var a in ctor.Assignments)
                 if (a.Path.Count == 1)
                     byName[a.Path[0]] = a.Value;
+            // A variant of a generic union builds the instance the typing
+            // pass inferred, and each field fills that instance's payload
+            // (#1241, D2).
+            var unionInstance = _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } typedInstance
+                && _typeAnalysis.GenericUnionOf(typedInstance) is not null
+                    ? _typeAnalysis.ResolveBaseType(typedInstance)?.Base ?? typedInstance
+                    : null;
             // Reorder into declaration order with one lookup per field; every
             // declared field must be present for the factory form to apply.
             var ordered = new List<string>(vf.Fields.Count);
@@ -6020,11 +6035,18 @@ public static partial class ExpressionEmitter
             foreach (var f in vf.Fields)
             {
                 if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
-                ordered.Add(emitValue(value, f.Type));
+                ordered.Add(unionInstance is null
+                    ? emitValue(value, f.Type)
+                    : _typeAnalysis!.BindType(f.Type) is { } declared
+                      && _typeAnalysis.Instantiated(declared, unionInstance) is { } filled
+                        ? emitValue(value, filled.Type)
+                        : Emit(value));
             }
             if (allFound)
-                return $"{MapVariantOwner(vf.OwnerName)}.{vf.VariantName}"
-                    + $"({string.Join(", ", ordered)})";
+                return (unionInstance is null
+                        ? MapVariantOwner(vf.OwnerName)
+                        : CommonEmitter.SpellBoundType(unionInstance, BoundTypeNamespace))
+                    + $".{vf.VariantName}({string.Join(", ", ordered)})";
         }
 
         // A generic construction that spells no type arguments builds the

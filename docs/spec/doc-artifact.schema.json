@@ -320,7 +320,8 @@
       "additionalProperties": false,
       "properties": {
         "path": { "type": "string", "description": "Dot-separated field path." },
-        "value": { "type": "string", "description": "Rendered source-like expression." }
+        "value": { "type": "string", "description": "Rendered source-like expression." },
+        "valueType": { "type": "string", "minLength": 1, "description": "The type the typing pass gives the value, as a program writes it (#1241, D5). Present on an example's assignment when the analysis types it." }
       }
     },
     "verifyPatternItem": {
@@ -546,6 +547,11 @@
       "additionalProperties": false,
       "properties": {
         "inputs": { "type": "array", "items": { "type": "string" } },
+        "inputTypes": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "description": "The type the typing pass gives each input, as a program writes it, one for each entry of `inputs` (#1241, D5). Omitted when the analysis gives one input no type."
+        },
         "expected": {
           "type": "object",
           "required": ["kind"],
@@ -557,6 +563,7 @@
               "description": "Primary expectation form. Compound forms like `== value emits [...]` carry `emits`/`taggedWith` sidecars alongside the primary kind. Forall rows with an ordering operator still set `kind: \"equality\"` and surface the operator via `comparisonOp`."
             },
             "value": { "type": "string", "description": "Rendered expression for `equality` and `rejects` kinds." },
+            "valueType": { "type": "string", "minLength": 1, "description": "The type the typing pass gives `value`, as a program writes it (#1241, D5). Omitted when the analysis gives it none." },
             "comparisonOp": {
               "type": "string",
               "enum": ["!=", "<", "<=", ">", ">="],

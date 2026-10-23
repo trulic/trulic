@@ -38,6 +38,24 @@ public static class DiagnosticsPublisher
         return result;
     }
 
+    /// <summary>
+    /// A written type the compiler would infer, as a hint tagged
+    /// <c>Unnecessary</c> so the editor greys it. It has no code: the
+    /// annotation is legal, and nothing reports it (#1241, D10).
+    /// </summary>
+    public static IReadOnlyList<LspDiagnostic> ConvertRedundantAnnotations(
+        IReadOnlyList<RedundantAnnotation> annotations) =>
+        [.. annotations.Select(annotation => new LspDiagnostic
+        {
+            Range = new LspRange(
+                new Position(annotation.Line - 1, annotation.Column - 1),
+                new Position(annotation.EndLine - 1, annotation.EndColumn - 1)),
+            Severity = LspSeverity.Hint,
+            Source = "trulic",
+            Message = $"The compiler infers `{annotation.Type}` here; the written type is optional.",
+            Tags = new Container<DiagnosticTag>(DiagnosticTag.Unnecessary),
+        })];
+
     private static LspSeverity MapSeverity(TrulicSeverity severity) => severity switch
     {
         TrulicSeverity.Error => LspSeverity.Error,

@@ -338,15 +338,18 @@ public static class DocumentationMarkdownEmitter
         out IReadOnlyList<Diagnostic> diagnostics,
         IReadOnlyDictionary<string, string>? verificationStatus = null,
         IReadOnlyList<ModuleDecl>? allModules = null,
-        IReadOnlyList<ModuleTrustEntry>? buildTrust = null)
+        IReadOnlyList<ModuleTrustEntry>? buildTrust = null,
+        DocInferredTypes? inferred = null)
     {
         var collected = new List<Diagnostic>();
-        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules, buildTrust);
+        var types = inferred ?? DocInferredTypes.None;
+        var result = EmitCore(module, config ?? TrulicProjectConfig.Empty, externTaint, collected, verificationStatus, allModules, buildTrust,
+            value => types.InferredOf(module.Name, value));
         diagnostics = collected;
         return result;
     }
 
-    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust)
+    private static string EmitCore(ModuleDecl module, TrulicProjectConfig config, ExternTaintAnalyzer? externTaint, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, IReadOnlyList<ModuleDecl>? allModules, IReadOnlyList<ModuleTrustEntry>? buildTrust, Func<AstNode, string?> inferredOf)
     {
         // An injected error variant (Unexpected) can originate in another
         // module — an extern returning Result<_, ThisError>. Resolve those over the full module set so the
@@ -392,7 +395,7 @@ public static class DocumentationMarkdownEmitter
 
         var types = module.Declarations.OfType<TypeAliasDecl>().ToList();
         if (types.Count > 0)
-            WriteTypesSection(sb, module.Name, types, config, verificationStatus);
+            WriteTypesSection(sb, module.Name, types, config, verificationStatus, inferredOf);
 
         var traits = module.Declarations.OfType<TraitDecl>().ToList();
         if (traits.Count > 0)
@@ -400,7 +403,7 @@ public static class DocumentationMarkdownEmitter
 
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         if (unions.Count > 0)
-            WriteUnionsSection(sb, unions, diagnostics, config, module.Name, verificationStatus);
+            WriteUnionsSection(sb, unions, diagnostics, config, module.Name, verificationStatus, inferredOf);
 
         var enums = module.Declarations.OfType<EnumDecl>().ToList();
         if (enums.Count > 0)
@@ -416,23 +419,23 @@ public static class DocumentationMarkdownEmitter
         var moduleLookup = CSharpEmitter.BuildModuleLookup(visibleModules);
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
+            WriteShapesSection(sb, shapes, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
 
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus);
+            WriteEntitiesSection(sb, entities, module, moduleLookup, diagnostics, config, redactingTagNames, module.Name, verificationStatus, inferredOf);
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
         {
             var obligations = ContractValidator.ObligationsOf(module, visibleModules)
                 .ToDictionary(o => o.Function, StringComparer.Ordinal);
-            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations);
+            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf);
         }
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
-            WriteProjectionsSection(sb, projections, module.Name, config, diagnostics, verificationStatus);
+            WriteProjectionsSection(sb, projections, module.Name, config, diagnostics, verificationStatus, inferredOf);
 
         WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
 
@@ -464,7 +467,7 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteTypesSection(
         StringBuilder sb, string moduleName, List<TypeAliasDecl> types,
-        TrulicProjectConfig config, IReadOnlyDictionary<string, string>? verificationStatus)
+        TrulicProjectConfig config, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
         sb.Append("## Types\n\n");
         foreach (var t in types)
@@ -494,7 +497,7 @@ public static class DocumentationMarkdownEmitter
                         DocVerificationStatus.Verify, v.Location);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, [])).Append('\n');
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, [])).Append('\n');
                 }
                 sb.Append('\n');
             }
@@ -545,7 +548,7 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteUnionsSection(
         StringBuilder sb, List<UnionDecl> unions, List<Diagnostic> diagnostics, TrulicProjectConfig config,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
         sb.Append("## Unions\n\n");
         foreach (var u in unions)
@@ -554,7 +557,7 @@ public static class DocumentationMarkdownEmitter
             WriteDoc(sb, u.Doc);
             WriteVariantList(sb, u.Variants);
             if (u.Transitions is not null)
-                WriteTransitionDiagram(sb, u.Transitions, u, config, diagnostics, TargetOf(moduleName, u.Name), verificationStatus);
+                WriteTransitionDiagram(sb, u.Transitions, u, config, diagnostics, TargetOf(moduleName, u.Name), verificationStatus, inferredOf);
         }
     }
 
@@ -615,7 +618,7 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
@@ -631,13 +634,13 @@ public static class DocumentationMarkdownEmitter
                 WriteInvariantsSection(sb, s.Checks, config, "/shapes/" + s.Name);
             WriteImplementBlocks(sb, s.ImplementBlocks);
             if (s.Examples.Count > 0)
-                WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
+                WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames, inferredOf);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus);
+                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf);
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
@@ -658,9 +661,9 @@ public static class DocumentationMarkdownEmitter
                 WriteInvariantsSection(sb, e.Checks, config, "/entities/" + e.Name);
             WriteImplementBlocks(sb, e.ImplementBlocks);
             if (e.Examples.Count > 0)
-                WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
+                WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames, inferredOf);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus);
+                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf);
         }
     }
 
@@ -748,7 +751,7 @@ public static class DocumentationMarkdownEmitter
     private static string TableCell(string text) =>
         EscapePipe(text.Replace("\r", "").Replace("\n", " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations)
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus, Dictionary<string, FunctionObligations> obligations, Func<AstNode, string?> inferredOf)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
@@ -830,14 +833,14 @@ public static class DocumentationMarkdownEmitter
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                     {
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, redactedInputIndexes)).Append('\n');
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedInputIndexes)).Append('\n');
                     }
                 }
                 sb.Append('\n');
             }
 
             if (f.ForallBlocks.Count > 0)
-                WriteForallSection(sb, f.ForallBlocks, config, diagnostics, verificationStatus, targetFunction, redactedInputIndexes);
+                WriteForallSection(sb, f.ForallBlocks, config, diagnostics, verificationStatus, targetFunction, redactedInputIndexes, inferredOf);
         }
     }
 
@@ -856,7 +859,8 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         IReadOnlyDictionary<string, string>? verificationStatus,
         string targetFunction,
-        IReadOnlyCollection<int>? redactedInputIndexes)
+        IReadOnlyCollection<int>? redactedInputIndexes,
+        Func<AstNode, string?> inferredOf)
     {
         sb.Append("**Forall claims:**\n\n");
         foreach (var block in blocks)
@@ -884,7 +888,7 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("  - Assumption evidence: ").Append(evidence).Append('\n');
             }
             foreach (var assertion in block.Assertions)
-                sb.Append("  - ").Append(FormatVerifyAssertion(assertion, redactedInputIndexes)).Append('\n');
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf, redactedInputIndexes)).Append('\n');
         }
         sb.Append('\n');
     }
@@ -964,7 +968,7 @@ public static class DocumentationMarkdownEmitter
         return $"`{id}`";
     }
 
-    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus)
+    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
     {
         sb.Append("## Projections\n\n");
         foreach (var p in projections)
@@ -1032,7 +1036,7 @@ public static class DocumentationMarkdownEmitter
                     AppendFulfills(sb, v, config, diagnostics);
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf)).Append('\n');
                 }
                 sb.Append('\n');
             }
@@ -1108,7 +1112,8 @@ public static class DocumentationMarkdownEmitter
     private static void WriteExamplesSection(
         StringBuilder sb, IReadOnlyList<ExampleBlock> examples,
         IReadOnlyList<FieldDecl> fields,
-        IReadOnlyCollection<string> redactingTagNames)
+        IReadOnlyCollection<string> redactingTagNames,
+        Func<AstNode, string?> inferredOf)
     {
         foreach (var ex in examples)
         {
@@ -1127,13 +1132,15 @@ public static class DocumentationMarkdownEmitter
                 var field = a.Path.Count > 0
                     ? fields.FirstOrDefault(f => f.Name == a.Path[0])
                     : null;
-                var value = field is not null && DocRedaction.ShouldRedact(field.Tags, redactingTagNames)
-                    ? DocRedaction.Placeholder
-                    : TrulicExpressionFormatter.Format(a.Value);
+                var redacted = field is not null && DocRedaction.ShouldRedact(field.Tags, redactingTagNames);
+                var value = redacted ? DocRedaction.Placeholder : TrulicExpressionFormatter.Format(a.Value);
                 sb.Append(string.Join(".", a.Path))
                   .Append(": ")
-                  .Append(value)
-                  .Append('\n');
+                  .Append(value);
+                // #1241 (D5): the type of a value whose text does not name it.
+                if (!redacted && inferredOf(a.Value) is { } inferredType)
+                    sb.Append("  // ").Append(inferredType);
+                sb.Append('\n');
             }
             sb.Append("```\n\n");
         }
@@ -1146,7 +1153,8 @@ public static class DocumentationMarkdownEmitter
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics,
         string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus)
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        Func<AstNode, string?> inferredOf)
     {
         // Only the DIAGRAM depends on there being edges to draw. A block that
         // declares nothing but a `verify` still owns a claim the rollup folds
@@ -1158,7 +1166,7 @@ public static class DocumentationMarkdownEmitter
         WriteTransitionFulfills(sb, transitions, config, diagnostics);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
-        WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus);
+        WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
     }
 
     private static void WriteTransitionStateDiagram(
@@ -1277,7 +1285,8 @@ public static class DocumentationMarkdownEmitter
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics,
         string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus)
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        Func<AstNode, string?> inferredOf)
     {
         if (transitions.VerifyBlocks.Count > 0)
         {
@@ -1291,7 +1300,7 @@ public static class DocumentationMarkdownEmitter
                 AppendFulfills(sb, v, config, diagnostics);
                 sb.Append('\n');
                 foreach (var assertion in v.Assertions)
-                    sb.Append("  - ").Append(NotAllowedSentence(assertion, stateUnion) ?? FormatVerifyAssertion(assertion)).Append('\n');
+                    sb.Append("  - ").Append(NotAllowedSentence(assertion, stateUnion) ?? FormatVerifyAssertion(assertion, inferredOf)).Append('\n');
             }
             sb.Append('\n');
         }
@@ -1532,6 +1541,7 @@ public static class DocumentationMarkdownEmitter
     /// </summary>
     private static string FormatVerifyAssertion(
         VerifyAssertion assertion,
+        Func<AstNode, string?> inferredOf,
         IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
         var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
@@ -1540,7 +1550,20 @@ public static class DocumentationMarkdownEmitter
                 : TrulicExpressionFormatter.Format(input)));
         var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
         var expected = VerifyExpectationFormatter.Format(assertion.Expected);
-        return $"`{EscapePipe(inputBlock)}` {EscapePipe(expected)}";
+        // #1241 (D5): the type of each value whose text does not name it.
+        var values = assertion.Inputs
+            .Where((_, i) => redactedInputIndexes is null || !redactedInputIndexes.Contains(i))
+            .Append(assertion.Expected.EqualityValue)
+            .Append(assertion.Expected.RejectsValue);
+        var inferred = values
+            .Where(value => value is not null)
+            .Select(value => value is FieldAssignment named ? named.Value : value!)
+            .Select(value => inferredOf(value) is { } type ? $"`{EscapePipe(TrulicExpressionFormatter.Format(value))}: {type}`" : null)
+            .Where(entry => entry is not null)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        var suffix = inferred.Count == 0 ? "" : " — inferred: " + string.Join(", ", inferred);
+        return $"`{EscapePipe(inputBlock)}` {EscapePipe(expected)}{suffix}";
     }
 
     /// <summary>
