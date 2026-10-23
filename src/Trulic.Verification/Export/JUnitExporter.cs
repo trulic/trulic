@@ -29,7 +29,7 @@ public static class JUnitExporter
         // (JUnitOutcome / CountsAs*); this exporter only serializes it.
         var failures = results.Count(r => r.State.ToPolicy().CountsAsFailure());
         var skipped = results.Count(r => r.State.ToPolicy().CountsAsSkipped());
-        var now = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
+        var now = System.DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", CultureInfo.InvariantCulture);
 
         var doc = new XDocument(
             new XDeclaration("1.0", "utf-8", null),

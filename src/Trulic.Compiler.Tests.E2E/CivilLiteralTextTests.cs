@@ -12,7 +12,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// must name a value of that type (#854).
 /// <para>
 /// <see cref="ScalarLiteralTextRules"/> refused an <c>Instant</c>, a
-/// <c>DateTime</c> and a <c>Duration</c> text that denoted no such value, and
+/// <c>LocalDateTime</c> and a <c>Duration</c> text that denoted no such value, and
 /// left these three to the host's parse. So <c>"abc"</c> lowered to
 /// <c>DateOnly.Parse("abc")</c>, <c>TimeOnly.Parse("abc")</c> and
 /// <c>new Guid("abc")</c> — each an unconditional throw out of a function
@@ -177,7 +177,7 @@ public class CivilLiteralTextTests
     [Theory]
     [InlineData("String", "clean")]
     [InlineData("Instant", "rejected " + DiagnosticCodes.InstantLiteralWithoutOffset)]
-    [InlineData("DateTime", "rejected " + DiagnosticCodes.ZonedDateTimeLiteral)]
+    [InlineData("LocalDateTime", "rejected " + DiagnosticCodes.ZonedDateTimeLiteral)]
     [InlineData("Duration", "rejected " + DiagnosticCodes.DurationLiteralNotADuration)]
     public void TheRuleJudgesOnlyItsOwnThreeNames(string type, string expected)
     {

@@ -127,12 +127,6 @@ public class MatchCoverageAgreementGridTests
             // #688's own table measures the other names.
             ["scalar/Date/total-member"] = (Verdict.EmitRefused, 688),
 
-            // The same claim reached from the other route: unguarded literal
-            // arms that cover a finite domain completely. Roslyn treats 256
-            // constant `byte` patterns as exhaustive, so the fallback is
-            // unreachable and the program does not compile.
-            ["scalar/Byte/complete-cover"] = (Verdict.EmitRefused, 688),
-
             // A nested union's variant set is declined: the QUALIFIED spelling
             // now lowers to the variant's type pattern, so the closed set is
             // total at run time while TRULIC2077 still asks for a fallback.
@@ -209,7 +203,7 @@ public class MatchCoverageAgreementGridTests
 
         // The scalar family is hand-listed, so its size is the only thing that
         // reports a cell deleted rather than fixed.
-        Assert.Equal(4, ScalarSources.Count);
+        Assert.Equal(2, ScalarSources.Count);
     }
 
     /// <summary>
@@ -382,20 +376,7 @@ public class MatchCoverageAgreementGridTests
                   };
                 }
                 """, [new DateOnly(2026, 1, 20), new DateOnly(1, 1, 1)]),
-
-            ["Byte/complete-cover"] = (ByteCover(256), ByteValues()),
-            ["Byte/near-miss-cover"] = (ByteCover(255), ByteValues()),
         };
-
-    private static string ByteCover(int count)
-    {
-        var arms = string.Concat(Enumerable.Range(0, count)
-            .Select(i => $"    {i} => {i}\n"));
-        return "module Test.ScalarCoverage\n\npure Kind(b: Byte): Integer {\n  return match b {\n"
-            + arms + "  };\n}\n";
-    }
-
-    private static object[] ByteValues() => [(byte)0, (byte)128, (byte)255];
 
     [Theory]
     [MemberData(nameof(ScalarCells))]
@@ -435,7 +416,7 @@ public class MatchCoverageAgreementGridTests
             .OrderBy(k => k, StringComparer.Ordinal));
         Assert.All(KnownDisagreements,
             entry => Assert.Contains(entry.Value.Issue, CitableIssues));
-        Assert.Equal(12, KnownDisagreements.Count);
+        Assert.Equal(11, KnownDisagreements.Count);
     }
 
     /// <summary>

@@ -18,7 +18,7 @@ internal static class AmbientZone
     /// A call reads the ambient zone when it names the machine's zone outright,
     /// or when it turns a zone-less value into an instant without being told
     /// the offset. The last family is the defect in #724: neither C#'s implicit
-    /// <c>DateTime</c> → <c>DateTimeOffset</c> operator nor the one-argument
+    /// <c>LocalDateTime</c> → <c>DateTimeOffset</c> operator nor the one-argument
     /// <c>DateTimeOffset</c> constructor is visible in the emitted text.
     /// </summary>
     public static bool IsRead(MethodBase method)
@@ -26,7 +26,7 @@ internal static class AmbientZone
         var declaring = method.DeclaringType;
         if (declaring == typeof(TimeZoneInfo)) return true;
 
-        if (declaring == typeof(DateTime))
+        if (declaring == typeof(System.DateTime))
             return method.Name is "get_Now" or "get_Today" or "ToLocalTime" or "ToUniversalTime";
 
         if (declaring != typeof(DateTimeOffset)) return false;
@@ -35,6 +35,6 @@ internal static class AmbientZone
         var parameters = method.GetParameters();
         return method.Name is "op_Implicit" or ".ctor"
             && parameters.Length == 1
-            && parameters[0].ParameterType == typeof(DateTime);
+            && parameters[0].ParameterType == typeof(System.DateTime);
     }
 }

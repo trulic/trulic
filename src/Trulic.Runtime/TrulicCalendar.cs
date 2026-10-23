@@ -21,10 +21,10 @@ namespace Trulic.Runtime;
 /// language-reference §3.1 says why.
 /// </para>
 /// <para>
-/// The argument is a <see cref="DateTime"/> because <c>Trulic.Runtime</c>
+/// The argument is a <see cref="System.DateTime"/> because <c>Trulic.Runtime</c>
 /// targets netstandard2.0 (ADR-0018), which carries no <c>DateOnly</c>. A
 /// Trulic <c>Date</c> converts at the emitted call and a Trulic
-/// <c>DateTime</c> is already one, so one policy serves both receivers. The
+/// <c>LocalDateTime</c> is already one, so one policy serves both receivers. The
 /// TIME OF DAY rides along untouched: a calendar span carries no time, so it
 /// moves the label's day and nothing else.
 /// </para>
@@ -41,12 +41,12 @@ public static class TrulicCalendar
     /// <see cref="CalendarShiftFault.NoSuchDayInMonth"/> when the shifted month
     /// is shorter than the day the label names.
     /// </summary>
-    public static Result<DateTime, CalendarShiftFault> Plus(DateTime label, CalendarDuration span)
+    public static Result<System.DateTime, CalendarShiftFault> Plus(System.DateTime label, CalendarDuration span)
     {
         var (year, month) = ShiftedMonth(label, span);
-        return label.Day > DateTime.DaysInMonth(year, month)
-            ? Result.Error<DateTime, CalendarShiftFault>(CalendarShiftFault.NoSuchDayInMonth)
-            : Result.Ok<DateTime, CalendarShiftFault>(
+        return label.Day > System.DateTime.DaysInMonth(year, month)
+            ? Result.Error<System.DateTime, CalendarShiftFault>(CalendarShiftFault.NoSuchDayInMonth)
+            : Result.Ok<System.DateTime, CalendarShiftFault>(
                 AddDays(Rebuild(label, year, month, label.Day), span));
     }
 
@@ -55,10 +55,10 @@ public static class TrulicCalendar
     /// the shifted month does not have taken back to the last day it does.
     /// Total.
     /// </summary>
-    public static DateTime Clamp(DateTime label, CalendarDuration span)
+    public static System.DateTime Clamp(System.DateTime label, CalendarDuration span)
     {
         var (year, month) = ShiftedMonth(label, span);
-        var day = Math.Min(label.Day, DateTime.DaysInMonth(year, month));
+        var day = Math.Min(label.Day, System.DateTime.DaysInMonth(year, month));
         return AddDays(Rebuild(label, year, month, day), span);
     }
 
@@ -74,7 +74,7 @@ public static class TrulicCalendar
     /// across three times of day rather than stating it here.
     /// </para>
     /// </summary>
-    public static CalendarDuration Between(DateTime from, DateTime to)
+    public static CalendarDuration Between(System.DateTime from, System.DateTime to)
     {
         var start = from.Date;
         var end = to.Date;
@@ -92,13 +92,13 @@ public static class TrulicCalendar
             months / 12, months % 12, (end - Shift(start, months)).Days);
     }
 
-    private static DateTime Shift(DateTime start, long months) =>
+    private static System.DateTime Shift(System.DateTime start, long months) =>
         Clamp(start, CalendarDuration.OfMonths(months));
 
     /// <summary>The shifted label, keeping the time of day the original
     /// carried.</summary>
-    private static DateTime Rebuild(DateTime label, int year, int month, int day) =>
-        new DateTime(year, month, day).AddTicks(label.Ticks % TimeSpan.TicksPerDay);
+    private static System.DateTime Rebuild(System.DateTime label, int year, int month, int day) =>
+        new System.DateTime(year, month, day).AddTicks(label.Ticks % TimeSpan.TicksPerDay);
 
     /// <summary>
     /// The year and month <paramref name="span"/>'s month count is away from
@@ -106,7 +106,7 @@ public static class TrulicCalendar
     /// represent before it reaches a constructor that would name the month
     /// instead.
     /// </summary>
-    private static (int Year, int Month) ShiftedMonth(DateTime label, CalendarDuration span)
+    private static (int Year, int Month) ShiftedMonth(System.DateTime label, CalendarDuration span)
     {
         // Plain division, because a negative total never reaches the return: it
         // yields a year of zero or less, and the range below is what a calendar
@@ -127,7 +127,7 @@ public static class TrulicCalendar
         return ((int)year, (int)month);
     }
 
-    private static DateTime AddDays(DateTime label, CalendarDuration span)
+    private static System.DateTime AddDays(System.DateTime label, CalendarDuration span)
     {
         long ticks;
         try
@@ -150,9 +150,9 @@ public static class TrulicCalendar
     }
 
     /// <summary>
-    /// The day shift's own message. The host's is "The added or subtracted
-    /// value results in an un-representable DateTime", which names no Trulic
-    /// type and no Trulic member, so an author reading it has nothing to search
+    /// The day shift's own message. The host's says the added or subtracted
+    /// value is un-representable as a <c>System.DateTime</c>, which names no
+    /// Trulic type and no Trulic member, so an author reading it has nothing to search
     /// for.
     /// </summary>
     private static ArgumentOutOfRangeException OutsideTheRange(CalendarDuration span) =>

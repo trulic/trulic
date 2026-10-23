@@ -1348,7 +1348,7 @@ public class IncrementalDriverTests : IDisposable
         const string pureImpl =
             "using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => data; }";
         const string impureImpl =
-            "using System; using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => TrulicBytes.From(BitConverter.GetBytes(DateTime.Now.Ticks)); }";
+            "using System; using Trulic.Runtime; namespace Test.Ext; public static partial class ExtFunctions { private static partial TrulicBytes Run__Impl(TrulicBytes data) => TrulicBytes.From(BitConverter.GetBytes(System.DateTime.Now.Ticks)); }";
 
         File.WriteAllText(implPath, pureImpl);
         var module = Parse(File.ReadAllText(trulicPath));
@@ -1360,7 +1360,7 @@ public class IncrementalDriverTests : IDisposable
         // Edit the impl to an impure body without touching the .trulic, and
         // bump the mtime so the staleness check fires deterministically.
         File.WriteAllText(implPath, impureImpl);
-        File.SetLastWriteTimeUtc(implPath, DateTime.UtcNow.AddMinutes(1));
+        File.SetLastWriteTimeUtc(implPath, System.DateTime.UtcNow.AddMinutes(1));
 
         var second = driver.ExecuteEntries(driver.ListEntries());
         Assert.Contains(second.Diagnostics, d => d.Code == "TRULIC3011");

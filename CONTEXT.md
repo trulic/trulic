@@ -94,13 +94,13 @@ _Avoid_: checked exceptions, error contract.
 
 **Defect**:
 A programmer error surfaced at runtime by a **closed, named list** of partial operations: arithmetic overflow, division by zero, out-of-bounds indexing. A defect **throws** at runtime; it is never a domain outcome, never appears in a `rejects` contract, and is the author's responsibility to make unreachable. The proof tier does not ignore defects: a `Verified` quantified claim asserts the claim holds **and** no defect is reachable over the quantified domain (defect-freedom side-conditions); where defect-freedom cannot be discharged, the claim is **refused**, never silently passed. The list is closed — new operations do not become defects without an ADR.
-An emitted bounded-integer comparison with a literal outside the `Int64` runtime range is `TRULIC2054` before it can reach the host compiler.
+An emitted bounded-integer comparison with a literal outside the 64-bit `Integer` runtime range is `TRULIC2054` before it can reach the host compiler.
 _Avoid_: exception, panic, fault, error (reserve **rejection** for domain-level "no").
 
 ### State machines
 
 **Transitions block**:
-A `transitions { ... }` block on the type whose value is the state: inside a union (the whole value is the state) or `transitions on <StateField> { ... }` inside a shape/entity. It declares the valid state-machine arrows (`Submit: Draft => Submitted`). May carry `init`, `check`, `with`, `using [...]`, `never` claims, named `verify` blocks, and per-transition `because`. A state a transition lists no arrow from is refused with the block's own `NotAllowed(State, Command)`. See [ADR-0038](docs/adr/0038-transitions-on-the-state-type-never-claims-and-a-block-owned-refusal.md).
+A `transitions { ... }` block on the type whose value is the state: inside a union (the whole value is the state) or `transitions on <StateField> { ... }` inside a shape/entity. It declares the valid state-machine arrows (`Submit: Draft => Submitted`). May carry `init`, `check`, `with`, `using [...]`, `never` claims, named `verify` blocks, and per-transition `because`. A state a transition lists no arrow from is refused with the block's own `NotAllowed(State, Command)`. See [ADR-0039](docs/adr/0039-transitions-on-the-state-type-never-claims-and-a-block-owned-refusal.md).
 _Avoid_: state machine, FSM, lifecycle (use these for the *concept*, "transitions block" for the construct).
 
 **Never claim**:
@@ -251,7 +251,7 @@ _Avoid_: channel (ADR-0016's original word — it counted two, and there are thr
 The build (#922): the one CLI command that analyzes the whole system, executes every verification through the verification runtime, renders the docs into `docs/generated`, writes the reports `--report` asks for, and runs the mutation step. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default. `verify.failOn` in `trulic.json` replaces that set (`[]` is the empty set; `sampled` may join it). A state that occurs outside the failing set is named beside the verdict, so a green line never stands alone over a red row. A failed claim still renders, with its badge, before the build exits 1 (#939). `trulic compile fix` applies the automatic fixes and the formatter. Replaces v0.1's `compile run` and the `compile check`, `verify`, `docs`, `emit`, `format` and `mutate` commands.
 
 **Gate command**:
-A CLI command a pipeline gates on, so its exit code must report what the run measured: `trulic compile` and `trulic compile fix --check`. A system that holds no `.trulic` file is the config error `TRULIC4014` for every command, because a renamed or emptied tree would otherwise read as a pass. `trulic compile fix` without `--check` is not a gate command — it rewrites the sources rather than giving a verdict. This repository's CI runs both in one required job, `trulic`: `trulic compile fix --check`, a cold `trulic compile`, then a check that `docs/generated` matches what that build rendered; `release.yml` runs it before it drafts a release and attaches the rendered `index.html` as `trulic-docs-<tag>.html`.
+A CLI command a pipeline gates on, so its exit code must report what the run measured: `trulic compile` and `trulic compile fix --check`. A system that holds no `.trulic` file is the config error `TRULIC4014` for every command, because a renamed or emptied tree would otherwise read as a pass. `trulic compile fix` without `--check` is not a gate command — it rewrites the sources rather than giving a verdict. This repository's CI runs both in one required job, `trulic`: `trulic compile fix --check`, a cold `trulic compile --update-baseline`, then a check that `docs/generated` and `mutation-baseline.json` match what that build wrote, so a stale mutation baseline fails as stale docs do; `release.yml` runs it before it drafts a release and attaches the rendered `index.html` as `trulic-docs-<tag>.html`.
 _Avoid_: check command, CI command.
 
 **Measurement loss**:
@@ -323,7 +323,9 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"Instant"** — the Trulic type that names one point on the universal timeline. It maps to the host `System.DateTimeOffset` at offset zero. ADR-0022 decides that a host `System.DateTime` is refused for an `Instant` field unless its `Kind` is `Utc`. The capability **Moment** is a frozen instant, never a synonym for the type. Prefer *instant* for the concept when no type is meant.
 
-**"DateTime"** — overloaded between two types, and they are not interchangeable. (a) The Trulic type `DateTime`, a `Date` and a `Time` with no zone. (b) The host type `System.DateTime`, which carries a `Kind` and no offset. The Trulic type maps to the host one with `Kind.Unspecified`. Qualify as *Trulic `DateTime`* or *host `System.DateTime`* when a sentence names both worlds.
+**"LocalDateTime"** — the Trulic type that names a `Date` and a `Time` with no zone: a label, not a point on the timeline. It maps to the host `System.DateTime` with `Kind.Unspecified`. Say *host `System.DateTime`* for the host type; the bare .NET name is not a Trulic type (see **Foreign spelling**).
+
+**"Foreign spelling"** — a name another language uses for a Trulic built-in, such as `Int32`, `long`, `Guid`, `string` or the bare .NET name of `LocalDateTime`. Each built-in has exactly one spelling ([ADR-0038](docs/adr/0038-one-spelling-per-built-in.md)), so a foreign spelling is never an alias: in a type position it is `TRULIC2159`, whose message names the Trulic type to write. `Integer` is the only whole number; a narrower range is a `check` clause, never a width.
 
 **"Zone"** — the Trulic type that names zone rules. It is a scalar, not a union: nothing closes the zone set, so no `match` is written over a zone. Its rules come from an IANA release `Trulic.Runtime` embeds, never from the operating system, and the release version is recorded in the verification manifest. Prefer *zone* for the concept; say *offset* only for a fixed number of minutes from UTC.
 
@@ -331,7 +333,7 @@ _Avoid_: live indicator, inline marker, verify status icon.
 
 **"CalendarDuration"** — the Trulic type that names a span of years, months and days. It is not a `Duration`, and the two are never interchangeable: a `Duration` is an exact count of ticks and means the same thing wherever it is added, while a calendar span means something only against a calendar. Say *span* for a calendar span and *window* for an exact one; never *duration* unqualified. **`CalendarShiftFault`** is the error union a shift rejects with, and its one variant is **`NoSuchDayInMonth`** — say *a day the shifted month does not have*, never "invalid date".
 
-ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless `DateTime`, and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. #797 landed the conversion up — `local.at(zone)`, its two total alternatives `.atEarlier`/`.atLater`, and `DaylightSavingFault`. #798 landed `CalendarDuration`, its three constructors, and the shift members `.plus` / `.plusClamping` / `.calendarDurationUntil` on both zoneless labels.
+ADR-0029 replaces this vocabulary, and #794 to #798 carry it into the tree. #794 landed the type set above: `Instant`, the zoneless label (spelled `LocalDateTime` since ADR-0038), and the literal spellings. `ZonedDate` is withdrawn. #795 landed `Zone`, `DayOfWeek`, `at.in(zone)` and the civil components. #797 landed the conversion up — `local.at(zone)`, its two total alternatives `.atEarlier`/`.atLater`, and `DaylightSavingFault`. #798 landed `CalendarDuration`, its three constructors, and the shift members `.plus` / `.plusClamping` / `.calendarDurationUntil` on both zoneless labels.
 
 ## Example dialogue
 

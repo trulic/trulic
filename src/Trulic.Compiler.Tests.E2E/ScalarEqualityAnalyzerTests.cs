@@ -14,8 +14,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// a C# type-inference failure naming nothing the author wrote.
 /// <para>
 /// Legal pairs are identical declared bases only (after alias chains).
-/// §3.1 numeric widenings apply to slots, not equality — so
-/// <c>Integer</c>↔<c>Int64</c> and <c>Integer</c>↔<c>Decimal</c> fire.
+/// §3.1's numeric widening applies to slots, not equality — so
+/// <c>Integer</c>↔<c>Decimal</c> fires.
 /// Positive determination on BOTH operands; an untyped side declines.
 /// </para>
 /// </summary>
@@ -32,11 +32,8 @@ public class ScalarEqualityAnalyzerTests
     [InlineData("Instant", "Duration", "\"2026-01-20T12:00:00Z\"", "\"180.00:00:00\"")]
     // Cross-numeric: the host would widen `long`, but owner A refuses at
     // equality — widen into one declared base first.
-    [InlineData("Integer", "Int64", "42", "42")]
-    [InlineData("Int64", "Integer", "42", "42")]
     [InlineData("Integer", "Decimal", "42", "1.50")]
     [InlineData("Decimal", "Integer", "1.50", "42")]
-    [InlineData("Int32", "Integer", "42", "42")]
     public void MismatchedScalarEquality_WasAnalysisCleanAndIsNowRefused(
         string left, string right, string leftSample, string rightSample)
     {
@@ -81,19 +78,18 @@ public class ScalarEqualityAnalyzerTests
         var hit = Assert.Single(
             Diagnostics("""
                 module Test.CrossNumericMessage
-                pure Op(a: Integer, b: Int64): Boolean { return a == b; }
+                pure Op(a: Integer, b: Decimal): Boolean { return a == b; }
                 """),
             d => d.Code == DiagnosticCodes.MismatchedScalarEquality);
 
         Assert.Contains("Integer", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("Int64", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("Decimal", hit.Message, StringComparison.Ordinal);
         Assert.Contains("let", hit.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]
     [InlineData("Decimal", "price: Decimal", "price == 0", "0.00", "true")]
-    [InlineData("Int32", "n: Int32", "n != 0", "0", "false")]
-    [InlineData("Int64", "n: Int64", "n == 0", "0", "true")]
+    [InlineData("Integer", "n: Integer", "n != 0", "0", "false")]
     public void ANumericLiteral_TargetTypesAgainstTheOtherOperand(
         string scalar, string param, string body, string input, string expected)
     {
@@ -117,12 +113,12 @@ public class ScalarEqualityAnalyzerTests
     [Fact]
     public void ANegatedNumericLiteral_TargetTypesOnAVerifyRow()
     {
-        // expressions.trulic snapshot: Int32 function, expectation `== -7`.
-        // Without unwrapping unary negation the row was Int32 == Integer.
+        // A Decimal function, expectation `== -7`. Without unwrapping unary
+        // negation the row was Decimal == Integer.
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
             module Test.NegatedLiteralRow
 
-            pure Negate(a: Int32): Int32
+            pure Negate(a: Decimal): Decimal
               verify "negation" {
                 (7) == -7
               }
@@ -132,7 +128,7 @@ public class ScalarEqualityAnalyzerTests
             """)]);
 
         Assert.True(outcome.Render() == "clean",
-            $"Verify-row `== -7` over Int32 must target-type the negated literal.\n{outcome.Detail}");
+            $"Verify-row `== -7` over Decimal must target-type the negated literal.\n{outcome.Detail}");
     }
 
     [Fact]
@@ -141,7 +137,7 @@ public class ScalarEqualityAnalyzerTests
         var outcome = InvariantClassifier.ClassifySources([("Cell.trulic", """
             module Test.NegatedLiteralBinary
 
-            pure IsMinusOne(n: Int32): Boolean
+            pure IsMinusOne(n: Decimal): Boolean
               verify "shape" {
                 (-1) == true
               }
@@ -151,7 +147,7 @@ public class ScalarEqualityAnalyzerTests
             """)]);
 
         Assert.True(outcome.Render() == "clean",
-            $"`n == -1` over Int32 must target-type the negated literal.\n{outcome.Detail}");
+            $"`n == -1` over Decimal must target-type the negated literal.\n{outcome.Detail}");
     }
 
     [Fact]
@@ -610,8 +606,7 @@ public class ScalarEqualityAnalyzerTests
         var data = new TheoryData<string, string, string>();
         // Same-base pairs only. Cross-numeric pairs fire TRULIC2116.
         data.Add("same-integer", "a: Integer, b: Integer", "a == b");
-        data.Add("same-int32", "a: Int32, b: Int32", "a == b");
-        data.Add("same-int64", "a: Int64, b: Int64", "a != b");
+        data.Add("same-integer-unequal", "a: Integer, b: Integer", "a != b");
         data.Add("same-decimal", "a: Decimal, b: Decimal", "a == b");
         data.Add("same-duration", "a: Duration, b: Duration", "a != b");
         data.Add("same-boolean", "a: Boolean, b: Boolean", "a == b");
@@ -624,8 +619,7 @@ public class ScalarEqualityAnalyzerTests
         data.Add("same-calendarduration", "a: CalendarDuration, b: CalendarDuration", "a == b");
         // Numeric literal target-typing at ==/!=.
         data.Add("decimal-zero-literal", "a: Decimal", "a == 0");
-        data.Add("int32-zero-guard", "a: Int32", "a != 0");
-        data.Add("int64-zero-literal", "a: Int64", "a == 0");
+        data.Add("integer-zero-guard", "a: Integer", "a != 0");
         // Alias-chain same base: both operands resolve to Integer.
         data.Add("alias-same-base", "a: Qty, b: Qty", "a == b");
         data.Add("alias-chain-same-base", "a: Count, b: Count", "a != b");
@@ -717,15 +711,13 @@ public class ScalarEqualityAnalyzerTests
                 + "do not apply at ==/!=.");
         }
 
-        Assert.False(ScalarSlotFit.EqualityAccepts("Integer", "Int64"));
         Assert.False(ScalarSlotFit.EqualityAccepts("Integer", "Decimal"));
-        Assert.True(ScalarSlotFit.Accepts("Integer", "Int64"));
         Assert.True(ScalarSlotFit.Accepts("Integer", "Decimal"));
     }
 
     private static string SampleCall(string type, string sample) => type switch
     {
-        "Integer" or "Int32" or "Int64" or "Decimal" or "Boolean" or "String" => sample,
+        "Integer" or "Decimal" or "Boolean" or "String" => sample,
         "Duration" => $"Duration({sample})",
         "Instant" => $"Instant({sample})",
         _ => sample,
@@ -740,7 +732,7 @@ public class ScalarEqualityAnalyzerTests
             var type = p.Split(':', StringSplitOptions.TrimEntries)[1];
             return type switch
             {
-                "Integer" or "Int32" or "Int64" or "Qty" or "Count" or "Amount" => "42",
+                "Integer" or "Qty" or "Count" or "Amount" => "42",
                 "Decimal" => "1.50",
                 "Boolean" => "true",
                 "String" => "\"abc\"",

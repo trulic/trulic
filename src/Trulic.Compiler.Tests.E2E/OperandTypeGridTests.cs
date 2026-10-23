@@ -109,7 +109,7 @@ public class OperandTypeGridTests
 
     private static readonly Reason LatticeHasNoStep = new Spec(
         "3.15.1",
-        "the conversion lattice has no step between a DateTime and an Instant, so a merge no slot types has none; the host's conversion would read TimeZoneInfo.Local (#835)");
+        "the conversion lattice has no step between a LocalDateTime and an Instant, so a merge no slot types has none; the host's conversion would read TimeZoneInfo.Local (#835)");
 
     /// <summary>
     /// Why the pipeline answered <c>clean</c>. The word is several distinct
@@ -160,10 +160,10 @@ public class OperandTypeGridTests
     /// alone — a conditional expression is typed by the host's common-type
     /// rule, and the two arms meet before any declaration does.
     /// <para>
-    /// <c>DateTime -&gt; Instant</c> is among them, and it carries a zone the
-    /// author never wrote: the host defines an implicit <c>DateTime</c>-to-
+    /// <c>LocalDateTime -&gt; Instant</c> is among them, and it carries a zone the
+    /// author never wrote: the host defines an implicit <c>LocalDateTime</c>-to-
     /// <c>DateTimeOffset</c> conversion that reads the machine's local zone.
-    /// It is not the only such cell — <c>Instant -&gt; DateTime</c> in
+    /// It is not the only such cell — <c>Instant -&gt; LocalDateTime</c> in
     /// <see cref="MergeAlsoAccepts"/> reaches the same conversion from the
     /// other arm of the merge — and
     /// <see cref="TheZoneInventingCells_AreRefusedAtTheMerge"/> holds both against
@@ -173,11 +173,9 @@ public class OperandTypeGridTests
     private static readonly HashSet<string> HostSlotAccepts = new(StringComparer.Ordinal)
     {
         "Boolean|Boolean", "Bytes|Bytes", "CalendarDuration|CalendarDuration",
-        "Date|Date", "DateTime|DateTime", "DateTime|Instant",
+        "Date|Date", "LocalDateTime|LocalDateTime", "LocalDateTime|Instant",
         "DayOfWeek|DayOfWeek", "Decimal|Decimal", "Duration|Duration", "Instant|Instant",
-        "Int32|Decimal", "Int32|Int32", "Int32|Int64", "Int32|Integer",
-        "Int64|Decimal", "Int64|Int64", "Int64|Integer",
-        "Integer|Decimal", "Integer|Int64", "Integer|Integer",
+        "Integer|Decimal", "Integer|Integer",
         "String|String", "Time|Time", "Uuid|Uuid", "Zone|Zone",
     };
 
@@ -189,7 +187,7 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> HostExplicitOnly = new(StringComparer.Ordinal)
     {
-        "Decimal|Int32", "Decimal|Int64", "Decimal|Integer", "Int64|Int32", "Integer|Int32",
+        "Decimal|Integer",
     };
 
     /// <summary>
@@ -200,13 +198,12 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> MergeAlsoAccepts = new(StringComparer.Ordinal)
     {
-        "Decimal|Int32", "Decimal|Int64", "Decimal|Integer",
-        "Instant|DateTime", "Int64|Int32", "Integer|Int32",
+        "Decimal|Integer", "Instant|LocalDateTime",
     };
 
     /// <summary>
     /// The two pairs whose acceptance runs through the host's implicit
-    /// <c>DateTime</c>-to-<c>DateTimeOffset</c> conversion, which reads
+    /// <c>LocalDateTime</c>-to-<c>DateTimeOffset</c> conversion, which reads
     /// <c>TimeZoneInfo.Local</c>. Pinned as a guarantee breach against #835
     /// rather than as a bare <c>clean</c>.
     /// <para>
@@ -218,7 +215,7 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> ZoneInventingPairs = new(StringComparer.Ordinal)
     {
-        "DateTime|Instant", "Instant|DateTime",
+        "LocalDateTime|Instant", "Instant|LocalDateTime",
     };
 
     /// <summary>
@@ -238,13 +235,11 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly Dictionary<string, string> LiteralAtASlot = new(StringComparer.Ordinal)
     {
-        ["Int64|Int32"] = "clean",
-        ["Integer|Int32"] = "clean",
         ["String|Date"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
         ["String|Time"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
         ["String|Uuid"] = "rejected " + DiagnosticCodes.ScalarLiteralNamesNoValue,
         ["String|Instant"] = "rejected " + DiagnosticCodes.InstantLiteralWithoutOffset,
-        ["String|DateTime"] = "rejected " + DiagnosticCodes.ZonedDateTimeLiteral,
+        ["String|LocalDateTime"] = "rejected " + DiagnosticCodes.ZonedDateTimeLiteral,
         ["String|Duration"] = "rejected " + DiagnosticCodes.DurationLiteralNotADuration,
     };
 
@@ -291,7 +286,7 @@ public class OperandTypeGridTests
     /// </summary>
     private static readonly HashSet<string> BareLiteralNames = new(StringComparer.Ordinal)
     {
-        "Boolean", "Decimal", "Int32", "Int64", "Integer", "String",
+        "Boolean", "Decimal", "Integer", "String",
     };
 
     // ---------------------------------------------------------------------
@@ -669,15 +664,15 @@ public class OperandTypeGridTests
     {
         var expected = new SortedDictionary<string, int>(StringComparer.Ordinal)
         {
-            ["accepted"] = 1054,
-            ["literal-target-typed"] = 29,
-            ["not-classified-here"] = 1280,
-            ["slot-type-mismatch"] = 8332,
-            ["merge-no-common-type"] = 1356,
-            // DateTime beside Instant with no slot: no lattice step (#835).
+            ["accepted"] = 688,
+            ["literal-target-typed"] = 5,
+            ["not-classified-here"] = 980,
+            ["slot-type-mismatch"] = 6474,
+            ["merge-no-common-type"] = 1068,
+            // LocalDateTime beside Instant with no slot: no lattice step (#835).
             ["merge-no-lattice-step"] = 12,
             // row-operator mismatched governed scalars (#789 P4).
-            ["mismatched-scalar-equality"] = 945,
+            ["mismatched-scalar-equality"] = 721,
             ["literal-text-" + DiagnosticCodes.InstantLiteralWithoutOffset] = 8,
             ["literal-text-" + DiagnosticCodes.ZonedDateTimeLiteral] = 8,
             ["literal-text-" + DiagnosticCodes.DurationLiteralNotADuration] = 8,
@@ -715,7 +710,7 @@ public class OperandTypeGridTests
             + $"move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 13056;
+    private const int ExpectedTotalCells = 9996;
 
     private const int MovedCellsShown = 6;
 
@@ -877,7 +872,7 @@ public class OperandTypeGridTests
 
     /// <summary>
     /// The guarantee breach itself, OBSERVED. The accepted
-    /// <c>DateTime</c>/<c>Instant</c> cells run through the host's implicit
+    /// <c>LocalDateTime</c>/<c>Instant</c> cells run through the host's implicit
     /// conversion from a zoneless civil time to a zoned one, and this executes
     /// it: the offset the value ends up carrying is the one
     /// <c>TimeZoneInfo.Local</c> supplies, which the author never wrote.
@@ -890,7 +885,7 @@ public class OperandTypeGridTests
     [Fact]
     public void TheAcceptedConversion_TakesItsOffsetFromTheMachine()
     {
-        var naive = new DateTime(2026, 1, 20, 12, 0, 0, DateTimeKind.Unspecified);
+        var naive = new System.DateTime(2026, 1, 20, 12, 0, 0, DateTimeKind.Unspecified);
 
         DateTimeOffset widened = naive;
 
@@ -909,7 +904,7 @@ public class OperandTypeGridTests
     [Fact]
     public void TheZoneInventingPairs_AreTheOnesTheHostMappingProduces()
     {
-        var zoneless = CommonEmitter.MapType("DateTime");
+        var zoneless = CommonEmitter.MapType("LocalDateTime");
         var zoned = CommonEmitter.MapType("Instant");
         Assert.NotEqual(zoneless, zoned);
 
@@ -929,7 +924,7 @@ public class OperandTypeGridTests
     /// <summary>
     /// The zone-inventing pairs meet only at a branch merge (a declared slot
     /// refuses them under #835's slot rule), and the merge refuses them too:
-    /// the conversion lattice has no step between a <c>DateTime</c> and an
+    /// the conversion lattice has no step between a <c>LocalDateTime</c> and an
     /// <c>Instant</c> (§3.15.1), so no join exists. Both directions, every
     /// feed, and nothing else carries the lattice reason.
     /// </summary>
@@ -1439,21 +1434,21 @@ public class OperandTypeGridTests
     /// <summary>
     /// The name axis is the vocabulary filtered by the ABI walk, never a seed
     /// list filtered. <c>Money</c> and <c>Quantity</c> are advertised with no
-    /// ABI row; <c>Byte</c> is the sharper case — no row either, and its name
-    /// happens to spell a real BCL type.
+    /// ABI row; <c>Guid</c> is the sharper case — no row either, and its name
+    /// spells a real BCL type, which the pointing error names (TRULIC2159).
     /// </summary>
     [Fact]
     public void TheNameAxis_IsDerivedAndCarriesTheTimeModel()
     {
         foreach (var required in new[]
-                 { "Instant", "DateTime", "Date", "Time", "Duration", "Integer", "Decimal" })
+                 { "Instant", "LocalDateTime", "Date", "Time", "Duration", "Integer", "Decimal" })
         {
             Assert.Contains(required, OperandTypeGrid.Names);
         }
 
         Assert.DoesNotContain("Money", OperandTypeGrid.Names);
         Assert.DoesNotContain("Quantity", OperandTypeGrid.Names);
-        Assert.DoesNotContain("Byte", OperandTypeGrid.Names);
+        Assert.DoesNotContain("Guid", OperandTypeGrid.Names);
         Assert.DoesNotContain("Void", OperandTypeGrid.Names);
         Assert.Equal("void", CommonEmitter.MapType("Void"));
     }
@@ -1536,7 +1531,7 @@ public class OperandTypeGridTests
     /// </para>
     /// </summary>
     private static readonly string[] TemporalArithmeticOperands =
-        ["CalendarDuration", "Date", "DateTime", "Duration", "Instant", "Time"];
+        ["CalendarDuration", "Date", "Duration", "Instant", "LocalDateTime", "Time"];
 
     /// <summary>
     /// The written-down side above, against the owner. Widening the refusal
@@ -1723,7 +1718,7 @@ public class OperandTypeGridTests
     /// below and the samples a drift names come from the same reading.
     /// <para>
     /// <c>clean-naming-a-defect</c> is EMPTY and stays in the classifier for
-    /// that reason. It held <c>Time - Time</c> and <c>DateTime - DateTime</c>,
+    /// that reason. It held <c>Time - Time</c> and <c>LocalDateTime - LocalDateTime</c>,
     /// the two cells that compiled into a host type the language never named,
     /// until #793 refused them. A cell that starts being accepted while naming
     /// a defect lands here again, and the count below — which does not list the
@@ -1757,7 +1752,7 @@ public class OperandTypeGridTests
     /// The table lost three quarters of its cells in #793 and gained nothing.
     /// That is the axis working: <see cref="CivilScalars"/> is derived from
     /// <see cref="TemporalArithmeticOperands"/>, so widening the temporal
-    /// refusal to <c>Date</c>, <c>Time</c> and <c>DateTime</c> moved every cell
+    /// refusal to <c>Date</c>, <c>Time</c> and <c>LocalDateTime</c> moved every cell
     /// over those three onto <c>TemporalArithmeticGridTests</c>' operand axis,
     /// where a cell states what the language DENOTES rather than what the host
     /// happens to do. That grid grew from 448 cells to 1,000 in the same
@@ -1783,7 +1778,7 @@ public class OperandTypeGridTests
             // host defined and the language never did), the ten `/` cells the
             // host refused at its `decimal` conversion, and the sixty-five it
             // refused at the operator lookup.
-            ["scalar-refusal"] = 79,
+            ["scalar-refusal"] = 63,
             ["implicit-rendering"] = 1,
             ["temporal-refusal"] = 48,
         };
@@ -1816,7 +1811,7 @@ public class OperandTypeGridTests
             + "move this figure with the reason.\n" + NewTotalsWithheld);
     }
 
-    private const int ExpectedOperatorCells = 128;
+    private const int ExpectedOperatorCells = 112;
 
     /// <summary>
     /// The claim the guarded divisor rests on, measured from both sides: the

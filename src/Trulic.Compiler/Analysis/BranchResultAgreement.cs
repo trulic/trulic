@@ -160,7 +160,7 @@ internal static class BranchResultAgreement
     /// (<see cref="ExpressionTypes.CommonType"/>), each result's type and
     /// each read through its aliases, that every result fills
     /// (<see cref="Fills"/>) and lands at, layer by layer
-    /// (<see cref="Lands"/>). Plain built-in numbers, and a <c>DateTime</c>
+    /// (<see cref="Lands"/>). Plain built-in numbers, and a <c>LocalDateTime</c>
     /// beside an <c>Instant</c>, are joined by the host as whole values.
     /// <paramref name="typeOf"/> types a node in its own scope.
     /// </summary>
@@ -290,13 +290,12 @@ internal static class BranchResultAgreement
         node is NoneExpr or IdentifierExpr { Name: "None" } or LiteralExpr { Kind: LiteralKind.None };
 
     /// <summary>Results the host joins as whole values with no slot: plain
-    /// built-in numbers (<c>Byte</c> among them, which the host widens like
-    /// any other). A <c>DateTime</c> beside an <c>Instant</c> is not one:
-    /// the conversion lattice has no step between them (§3.15.1), and the
-    /// host's would read the machine's zone (#835).</summary>
+    /// built-in numbers. A <c>LocalDateTime</c> beside an <c>Instant</c> is
+    /// not one: the conversion lattice has no step between them (§3.15.1),
+    /// and the host's would read the machine's zone (#835).</summary>
     private static bool HostJoins(IReadOnlyList<BoundType> types) =>
         types.All(type => type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
-                          && (ScalarSlotFit.IsNumeric(name) || name == "Byte"));
+                          && ScalarSlotFit.IsNumeric(name));
 
     /// <summary>
     /// Whether a result lands at <paramref name="join"/> as the emitter lands
@@ -332,15 +331,8 @@ internal static class BranchResultAgreement
                 && Lands(receiver, join, typeOf, analysis, depth + 1)
                 && Lands(added, item, typeOf, analysis, depth + 1);
         }
-        if (WholeNumberConstants.Fold(node) is { } whole && NumberName(join) is { } numeric)
-        {
-            return numeric switch
-            {
-                "Int32" => whole >= int.MinValue && whole <= int.MaxValue,
-                "Byte" => whole >= byte.MinValue && whole <= byte.MaxValue,
-                _ => true,
-            };
-        }
+        if (WholeNumberConstants.Fold(node) is not null && NumberName(join) is not null)
+            return true;
         if (node is LiteralExpr { Kind: LiteralKind.Decimal } && NumberName(join) is { } fractional)
             return fractional == "Decimal";
         return typeOf(node) is not { } type || StoredLands(type, join, analysis);
@@ -348,15 +340,14 @@ internal static class BranchResultAgreement
 
     private static string? NumberName(BoundType type) =>
         type is { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 }
-        && (ScalarSlotFit.IsNumeric(name) || name == "Byte")
+        && ScalarSlotFit.IsNumeric(name)
             ? name
             : null;
 
     /// <summary>
     /// Whether a stored value of <paramref name="type"/> lands at
     /// <paramref name="join"/>: the same type; one the host maps to the same
-    /// type (an <c>Integer</c> and an <c>Int64</c>,
-    /// <c>TypeMappingPolicy</c>); a <c>List</c> or an <c>Option</c> on both
+    /// type (<c>TypeMappingPolicy</c>); a <c>List</c> or an <c>Option</c> on both
     /// sides, through aliases, whose element lands; and at the innermost
     /// layer a value that converts (<see cref="ModuleAnalysis.ConversionFrom"/>):
     /// as a whole value, by widening or through aliases or a trait; inside a
@@ -418,9 +409,7 @@ internal static class BranchResultAgreement
         && source.AliasPath.Any(step => target.AliasPath.Any(other => ModuleAnalysis.SameType(step, other)));
 
     /// <summary>Two built-in types the host maps to one type, at every
-    /// layer (<c>TypeMappingPolicy</c>): an <c>Integer</c> and an
-    /// <c>Int64</c> are both a <c>long</c>, so a <c>List&lt;Integer&gt;</c>
-    /// and a <c>List&lt;Int64&gt;</c> are one host list.</summary>
+    /// layer (<c>TypeMappingPolicy</c>).</summary>
     private static bool HostIdentical(BoundType left, BoundType right)
     {
         if (left.Identity is not BoundTypeIdentity.BuiltIn { Name: var leftName }
@@ -486,9 +475,9 @@ internal static class BranchResultAgreement
         // them apart: it lands at its own base, and widens only at a slot.
         if (numbers && (Aliased(earlier, analysis) ?? Aliased(other, analysis)) is { } alias)
             return $"`{alias.Type.Format()}` lands only at its base `{ExpressionTypes.UnaliasedType(alias, analysis)!.Type.Format()}` where no slot widens it";
-        if ((left.Type.Name, right.Type.Name) is ("DateTime", "Instant") or ("Instant", "DateTime"))
-            return "the conversion lattice has no step between a `DateTime` and an `Instant` (§3.15.1): "
-                + ScalarSlotFit.Remedy("DateTime", "Instant");
+        if ((left.Type.Name, right.Type.Name) is ("LocalDateTime", "Instant") or ("Instant", "LocalDateTime"))
+            return "the conversion lattice has no step between a `LocalDateTime` and an `Instant` (§3.15.1): "
+                + ScalarSlotFit.Remedy("LocalDateTime", "Instant");
         return $"`{leftText}` and `{rightText}` are different types, and neither converts to the other";
     }
 

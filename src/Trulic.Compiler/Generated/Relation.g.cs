@@ -67,37 +67,6 @@ public abstract record Relation : global::System.IComparable<Relation>
         /// </summary>
         public sealed record DeclaredTrait() : Relation;
         /// <summary>
-        /// The value is a whole-number constant. Fits is whether it fits the
-        /// slot&apos;s width.
-        /// </summary>
-        public sealed record WholeNumberConstant(string Slot, bool Fits) : Relation
-        {
-            public bool Equals(WholeNumberConstant? other)
-            {
-                if (other is null) return false;
-                if (object.ReferenceEquals(this, other)) return true;
-                return base.Equals(other)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Slot, other.Slot)
-                    && global::Trulic.Runtime.TrulicEquality.AreEqual<bool>(this.Fits, other.Fits);
-            }
-
-            public override int GetHashCode()
-            {
-                int hash = base.GetHashCode();
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<string>(this.Slot));
-                hash = unchecked((hash * 31) + global::Trulic.Runtime.TrulicEquality.HashOf<bool>(this.Fits));
-                return hash;
-            }
-
-            protected override bool PrintMembers(global::System.Text.StringBuilder builder)
-            {
-                builder.Append("Slot = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Slot));
-                builder.Append(", Fits = ").Append(global::Trulic.Runtime.TrulicRender.Describe(this.Fits));
-                return true;
-            }
-
-        }
-        /// <summary>
         /// Nothing above.
         /// </summary>
         public sealed record Unrelated() : Relation;
@@ -114,8 +83,7 @@ public abstract record Relation : global::System.IComparable<Relation>
             Variants.AlongAliasChain _ => 2,
             Variants.IntoAliasChain _ => 3,
             Variants.DeclaredTrait _ => 4,
-            Variants.WholeNumberConstant _ => 5,
-            Variants.Unrelated _ => 6,
+            Variants.Unrelated _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -125,8 +93,7 @@ public abstract record Relation : global::System.IComparable<Relation>
             Variants.AlongAliasChain _ => 2,
             Variants.IntoAliasChain _ => 3,
             Variants.DeclaredTrait _ => 4,
-            Variants.WholeNumberConstant _ => 5,
-            Variants.Unrelated _ => 6,
+            Variants.Unrelated _ => 5,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -137,8 +104,7 @@ public abstract record Relation : global::System.IComparable<Relation>
             (Variants.AlongAliasChain left, Variants.AlongAliasChain right) => CompareVariant2(left, right),
             (Variants.IntoAliasChain left, Variants.IntoAliasChain right) => CompareVariant3(left, right),
             (Variants.DeclaredTrait left, Variants.DeclaredTrait right) => CompareVariant4(left, right),
-            (Variants.WholeNumberConstant left, Variants.WholeNumberConstant right) => CompareVariant5(left, right),
-            (Variants.Unrelated left, Variants.Unrelated right) => CompareVariant6(left, right),
+            (Variants.Unrelated left, Variants.Unrelated right) => CompareVariant5(left, right),
             _ => 0
         };
 
@@ -171,16 +137,7 @@ public abstract record Relation : global::System.IComparable<Relation>
             return 0;
         }
 
-        static int CompareVariant5(Variants.WholeNumberConstant left, Variants.WholeNumberConstant right)
-        {
-            int comparison0 = global::Trulic.Runtime.TrulicOrdering.Compare<string>(left.Slot, right.Slot);
-            if (comparison0 != 0) return comparison0;
-            int comparison1 = global::Trulic.Runtime.TrulicOrdering.Compare<bool>(left.Fits, right.Fits);
-            if (comparison1 != 0) return comparison1;
-            return 0;
-        }
-
-        static int CompareVariant6(Variants.Unrelated left, Variants.Unrelated right)
+        static int CompareVariant5(Variants.Unrelated left, Variants.Unrelated right)
         {
             return 0;
         }
@@ -191,7 +148,6 @@ public abstract record Relation : global::System.IComparable<Relation>
     public static readonly Relation AlongAliasChain = new Variants.AlongAliasChain();
     public static readonly Relation IntoAliasChain = new Variants.IntoAliasChain();
     public static readonly Relation DeclaredTrait = new Variants.DeclaredTrait();
-    public static Relation WholeNumberConstant(string slot, bool fits) => new Variants.WholeNumberConstant(slot, fits);
     public static readonly Relation Unrelated = new Variants.Unrelated();
 
     public static global::Trulic.Runtime.ParseResult<Relation> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -202,7 +158,7 @@ public abstract record Relation : global::System.IComparable<Relation>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, WholeNumberConstant, Unrelated" })); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, Unrelated" })); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
         switch (__tag)
         {
             case "SameType":
@@ -242,33 +198,12 @@ public abstract record Relation : global::System.IComparable<Relation>
             {
                 return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.DeclaredTrait);
             }
-            case "WholeNumberConstant":
-            {
-                string __vp = __TrulicParseSupport.Combine(path, "WholeNumberConstant");
-                string Slot = default!;
-                bool __present_Slot = map.TryGetValue("Slot", out object? __raw_Slot);
-                if (__raw_Slot is null) { if (!draft || __present_Slot) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "MissingRequired")); }
-                else
-                {
-                    if (__TrulicParseSupport.TryString(__raw_Slot, out string __v_0)) { Slot = __v_0; _ = true; }
-                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Slot"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Slot)));
-                }
-                bool Fits = default!;
-                bool __present_Fits = map.TryGetValue("Fits", out object? __raw_Fits);
-                if (__raw_Fits is null) { if (!draft || __present_Fits) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Fits"), "MissingRequired")); }
-                else
-                {
-                    if (__TrulicParseSupport.TryBool(__raw_Fits, out bool __v_1)) { Fits = __v_1; _ = true; }
-                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Fits"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Fits)));
-                }
-                return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.WholeNumberConstant(Slot, Fits)) : global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
-            }
             case "Unrelated":
             {
                 return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.Unrelated);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, WholeNumberConstant, Unrelated" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, Unrelated" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
         }
     }

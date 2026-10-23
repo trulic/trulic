@@ -26,8 +26,8 @@ public static class CompletionProvider
     // CompletionContractTests checks each entry against the analyzer.
     private static readonly string[] BuiltInTypeNames =
     [
-        "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
-        "Date", "Time", "Instant", "DateTime", "Uuid", "Duration", "Bytes",
+        "Integer", "Decimal", "String", "Boolean",
+        "Date", "Time", "Instant", "LocalDateTime", "Uuid", "Duration", "Bytes",
         "List", "Map", "Option", "Result"
     ];
 

@@ -33,14 +33,14 @@ public sealed class FoldAccumulatorTests : IDisposable
     /// <summary>Each cell: the parameter, the declared result, the row, and the
     /// body. Every one verifies.</summary>
     [Theory]
-    // An Int32 list at an Int32 slot: the seed takes the slot (Copilot r4177796815).
-    [InlineData("xs: List<Int32>", "Int32", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
-    // An Int32 list at an Integer slot, and with no slot.
-    [InlineData("xs: List<Int32>", "Integer", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
-    [InlineData("xs: List<Int32>", "Integer", "([1, 2]) == 3", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
-    [InlineData("xs: List<List<Int32>>", "List<Integer>", "([[1, 2]]) == [3]", "return xs.map(r => r.fold(0, acc => x => acc + x));")]
-    // A seed outside the Int32 range, over Int32 elements (Copilot r4177796782).
-    [InlineData("xs: List<List<Int32>>", "List<Integer>", "([[1]]) == [3000000000]", "return xs.map(r => r.fold(3000000000, acc => x => acc));")]
+    // An Integer list at an Integer slot: the seed takes the slot (Copilot r4177796815).
+    [InlineData("xs: List<Integer>", "Integer", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
+    // An Integer list at a Decimal slot, and with no slot.
+    [InlineData("xs: List<Integer>", "Decimal", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);")]
+    [InlineData("xs: List<Integer>", "Integer", "([1, 2]) == 3", "let n = xs.fold(0, acc => x => acc + x);\n  return n;")]
+    [InlineData("xs: List<List<Integer>>", "List<Integer>", "([[1, 2]]) == [3]", "return xs.map(r => r.fold(0, acc => x => acc + x));")]
+    // A seed outside the 32-bit range, over Integer elements (Copilot r4177796782).
+    [InlineData("xs: List<List<Integer>>", "List<Integer>", "([[1]]) == [3000000000]", "return xs.map(r => r.fold(3000000000, acc => x => acc));")]
     // A Decimal list with an Integer accumulator (Copilot r4177796782).
     [InlineData("xs: List<Decimal>", "Integer", "([1.5, 2.5]) == 2", "let n = xs.fold(0, acc => x => acc + 1);\n  return n;")]
     // A Decimal callback widens the untargeted accumulator, and a Decimal slot targets it.
@@ -60,19 +60,19 @@ public sealed class FoldAccumulatorTests : IDisposable
 
     /// <summary>
     /// A fold whose callback gives more than its slot holds is refused in
-    /// Trulic terms: an <c>Integer</c> list folded into an <c>Int32</c> slot
-    /// accumulates at <c>Int32</c>, and <c>acc + x</c> is an <c>Integer</c>.
+    /// Trulic terms: a <c>Decimal</c> list folded into an <c>Integer</c> slot
+    /// accumulates at <c>Integer</c>, and <c>acc + x</c> is a <c>Decimal</c>.
     /// </summary>
     [Fact]
     public void AFoldWhoseCallbackOverflowsItsSlot_IsRefused()
     {
-        var run = Run("xs: List<Integer>", "Int32", "([1, 2]) == 3", "return xs.fold(0, acc => x => acc + x);");
+        var run = Run("xs: List<Decimal>", "Integer", "([1.5]) == 1", "return xs.fold(0, acc => x => acc + x);");
 
         var diagnostic = Assert.Single(run.Diagnostics);
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, diagnostic.Code);
         Assert.Equal(
-            "an `Integer` cannot fill the `Int32` slot required here: an `Integer` holds values an "
-            + "`Int32` cannot. Narrowing is never implicit here — declare the value as an `Int32` "
+            "a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an "
+            + "`Integer` cannot. Narrowing is never implicit here — declare the value as an `Integer` "
             + "(a `let` takes an annotation), or widen the slot.",
             diagnostic.Message);
     }

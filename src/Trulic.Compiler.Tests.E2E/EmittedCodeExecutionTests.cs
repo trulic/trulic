@@ -22,7 +22,7 @@ public class EmittedCodeExecutionTests
         var module = TrulicParser.Parse("""
             module Test.Exec
 
-            pure Add(a: Int32, b: Int32): Int32
+            pure Add(a: Integer, b: Integer): Integer
               verify "Add sums its operands" {
                 (17, 25) == 42
               }
@@ -69,16 +69,16 @@ public class EmittedCodeExecutionTests
         var add = functionsType!.GetMethod("Add", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(add);
 
-        var result = add!.Invoke(null, new object[] { 17, 25 });
+        var result = add!.Invoke(null, new object[] { 17L, 25L });
 
         Assert.NotNull(result);
-        Assert.Equal(42, (int)result!);
+        Assert.Equal(42L, (long)result!);
     }
 
     [Fact]
     public void IntegerOverflow_Throws_RatherThanWrapping()
     {
-        // The "guarded arithmetic" contract: an Int64 sum past long.MaxValue
+        // The "guarded arithmetic" contract: an Integer sum past long.MaxValue
         // must throw OverflowException, not silently wrap to a negative value.
         // This is what makes a verified-over-unbounded-integers function safe
         // at the generated-code boundary.
@@ -555,8 +555,8 @@ public class EmittedCodeExecutionTests
             pure Band(n: Integer): Integer
               verify "nearest ten" { (125) == 130 }
             { return n rounded HalfUp by 10; }
-            pure Band32(n: Int32): Int32
-              verify "nearest ten" { (-125) == -130 }
+            pure BandNegative(n: Integer): Integer
+              verify "nearest ten below zero" { (-125) == -130 }
             { return n rounded HalfUp by 10; }
             pure Grid(n: Integer): Decimal
               verify "a step that does not divide 1" { (1) == 0.9 }
@@ -573,18 +573,18 @@ public class EmittedCodeExecutionTests
             pure WholeBand(d: Decimal): Integer
               verify "whole, then a band" { (123.4) == 120 }
             { return (d rounded HalfUp to 0) rounded HalfUp by 10; }
-            pure Mixed(n: Integer, k: Int32): Int32
+            pure Mixed(n: Integer, k: Integer): Integer
               verify "a whole product" { (12, 13) == 160 }
             { return n * k rounded HalfUp by 10; }
-            pure Narrow(n: Int32): Int32
+            pure Echo(n: Integer): Integer
               verify "identity" { (5) == 5 }
             { return n; }
             pure AtArgument(n: Integer): Boolean
-              verify "an Int32 argument takes an int" { (123) == true }
-            { return Narrow(n rounded HalfUp by 10) == 120; }
-            pure InSum(d: Decimal, k: Int32): Boolean
-              verify "a whole term in an Int32 sum" { (2.5, 1) == true }
-            { return Narrow(k + (d rounded HalfUp to 0)) == 4; }
+              verify "an Integer argument takes a long" { (123) == true }
+            { return Echo(n rounded HalfUp by 10) == 120; }
+            pure InSum(d: Decimal, k: Integer): Boolean
+              verify "a whole term in an Integer sum" { (2.5, 1) == true }
+            { return Echo(k + (d rounded HalfUp to 0)) == 4; }
             pure DecimalTerm(n: Integer, d: Decimal): Decimal
               verify "a Decimal term makes a Decimal sum" { (1, 2.345) == 3.35 }
             { return n + (d rounded HalfUp to 2); }
@@ -612,20 +612,20 @@ public class EmittedCodeExecutionTests
               let m = if (n > 0) { n } else { d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
-            pure LetArm(o: Option<Int32>, d: Decimal): Integer
+            pure LetArm(o: Option<Integer>, d: Decimal): Integer
               verify "an arm's binder beside a whole rounded result" { (None, 123.4) == 120 }
             {
               let m = match o { Some(j) => j, None => d rounded HalfUp to 0 };
               return m rounded HalfUp by 10;
             }
-            pure LetNarrow(d: Decimal): Int32
-              verify "an annotated let narrows" { (2.5) == 3 }
+            pure LetAnnotated(d: Decimal): Integer
+              verify "an annotated let takes the whole result" { (2.5) == 3 }
             {
-              let m: Int32 = d rounded HalfUp to 0;
+              let m: Integer = d rounded HalfUp to 0;
               return m;
             }
-            pure LetByte(b: Byte): Integer
-              verify "a band over a Byte" { (0x7B) == 120 }
+            pure LetHex(b: Integer): Integer
+              verify "a band over a hex argument" { (0x7B) == 120 }
             {
               let m = b rounded HalfUp by 10;
               return m;
@@ -646,24 +646,24 @@ public class EmittedCodeExecutionTests
             {
               return xs.length();
             }
-            pure Thin(x: Int32): Int32
+            pure Thin(x: Integer): Integer
               verify "v" { (4) == 4 }
             {
               return x;
             }
-            pure ListInInt32(d: Decimal, xs: List<Decimal>): Int32
+            pure ListInInteger(d: Decimal, xs: List<Decimal>): Integer
               verify "a list of whole results is a List<Integer>" { (2.5, [1.5]) == 2 }
             {
               let ys = [d rounded HalfUp to 0];
               return if (Size(ys) + Size(xs.map(x => x rounded HalfUp to 0)) > 1) { 2 } else { 0 };
             }
-            pure FoldAtInt32(xs: List<Decimal>): Decimal
-              verify "the step accumulates at the argument's width" { ([2.5, 1.2]) == 6.0 }
+            pure FoldAtArgument(xs: List<Decimal>): Decimal
+              verify "the step accumulates at the argument's type" { ([2.5, 1.2]) == 6.0 }
             {
               return Thin(xs.fold(0, acc => x => acc + (x rounded HalfUp to 0))) * 1.5;
             }
-            pure ReduceAtInt32(ks: List<Int32>): Decimal
-              verify "the step accumulates at the element's width" { ([12, 3]) == 18.0 }
+            pure ReduceAtElement(ks: List<Integer>): Decimal
+              verify "the step accumulates at the element's type" { ([12, 3]) == 18.0 }
             {
               return Thin(ks.reduce(acc => k => acc + (k rounded HalfUp by 10))) * 1.5;
             }
@@ -677,26 +677,26 @@ public class EmittedCodeExecutionTests
         Assert.Equal(2.004m, (decimal)Call("Term", 1.004m, 1.004m));
         Assert.Equal(3L, (long)Call("Whole", 2.5m));
         Assert.Equal(130L, (long)Call("Band", 125L));
-        Assert.Equal(-130, (int)Call("Band32", -125));
-        Assert.Equal(typeof(int), t.GetMethod("Band32")!.ReturnType);
+        Assert.Equal(-130L, (long)Call("BandNegative", -125L));
+        Assert.Equal(typeof(long), t.GetMethod("BandNegative")!.ReturnType);
         Assert.Equal(0.9m, (decimal)Call("Grid", 1L));
         Assert.Equal(1.00m, (decimal)Call("Nickel", 1.02m));
         Assert.Equal(33.3m, (decimal)Call("Share", 1L));
         Assert.Equal(100L, (long)Call("Twice", 123L));
         Assert.Equal(120L, (long)Call("WholeBand", 123.4m));
-        Assert.Equal(160, (int)Call("Mixed", 12L, 13));
+        Assert.Equal(160L, (long)Call("Mixed", 12L, 13L));
         Assert.True((bool)Call("AtArgument", 123L));
-        Assert.True((bool)Call("InSum", 2.5m, 1));
+        Assert.True((bool)Call("InSum", 2.5m, 1L));
         Assert.Equal(3.35m, (decimal)Call("DecimalTerm", 1L, 2.345m));
         Assert.Equal(120L, (long)Call("LetBand", 123.4m));
         Assert.Equal(0.25m, (decimal)Call("LetQuotient", 1L));
         Assert.Equal(4L, (long)Call("LetSum", 1L, 2.5m));
         Assert.Equal(120L, (long)Call("LetBranch", 0L, 123.4m));
         Assert.Equal(130L, (long)Call("LetBranch", 125L, 0m));
-        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125), 0m));
-        Assert.Equal(120L, (long)Call("LetArm", Option.None<int>(), 123.4m));
-        Assert.Equal(3, (int)Call("LetNarrow", 2.5m));
-        Assert.Equal(120L, (long)Call("LetByte", (byte)123));
+        Assert.Equal(130L, (long)Call("LetArm", Option.Some(125L), 0m));
+        Assert.Equal(120L, (long)Call("LetArm", Option.None<long>(), 123.4m));
+        Assert.Equal(3L, (long)Call("LetAnnotated", 2.5m));
+        Assert.Equal(120L, (long)Call("LetHex", 123L));
         // An alias and a whole rounded result join at `Integer`, where the
         // host refused `Count` beside `long` (CS0172).
         var countType = asm.GetType("Test.Round749.Count")!;
@@ -707,12 +707,12 @@ public class EmittedCodeExecutionTests
         Assert.Equal(3L, (long)Call("AliasBranch", count, 2.5m, false));
         Assert.True((bool)Call("AliasBranchEquals", count, 2.5m, false));
         Assert.False((bool)Call("AliasBranchEquals", count, 2.5m, true));
-        // A whole rounded result takes the width of the slot it fills, not of
-        // the function's `Int32` return: the list and the callback result
-        // are `List<Integer>`, and a step takes its accumulator's width.
-        Assert.Equal(2, (int)Call("ListInInt32", 2.5m, TrulicList.Of(1.5m)));
-        Assert.Equal(6.0m, (decimal)Call("FoldAtInt32", TrulicList.Of(2.5m, 1.2m)));
-        Assert.Equal(18.0m, (decimal)Call("ReduceAtInt32", TrulicList.Of(12, 3)));
+        // A whole rounded result takes the type of the slot it fills: the list
+        // and the callback result are `List<Integer>`, and a step takes its
+        // accumulator's type.
+        Assert.Equal(2L, (long)Call("ListInInteger", 2.5m, TrulicList.Of(1.5m)));
+        Assert.Equal(6.0m, (decimal)Call("FoldAtArgument", TrulicList.Of(2.5m, 1.2m)));
+        Assert.Equal(18.0m, (decimal)Call("ReduceAtElement", TrulicList.Of(12L, 3L)));
     }
 
     /// <summary>
@@ -829,10 +829,10 @@ public class EmittedCodeExecutionTests
         // forms would fail to compile with CS0103.
         var module = TrulicParser.Parse(
             "module Test.Nfc\n"
-            + "pure Caf\u00e9(x: Int32): Int32\n"
+            + "pure Caf\u00e9(x: Integer): Integer\n"
             + "  verify \"adds one\" { (1) == 2 }\n"
             + "{ return x + 1; }\n"
-            + "pure Use(x: Int32): Int32\n"
+            + "pure Use(x: Integer): Integer\n"
             + "  verify \"delegates\" { (1) == 2 }\n"
             + "{ return Cafe\u0301(x); }\n");
 
@@ -860,7 +860,7 @@ public class EmittedCodeExecutionTests
 
         var use = functionsType.GetMethod("Use", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(use);
-        Assert.Equal(6, (int)use!.Invoke(null, new object[] { 5 })!);
+        Assert.Equal(6L, (long)use!.Invoke(null, new object[] { 5L })!);
     }
 
     [Fact]
@@ -871,10 +871,10 @@ public class EmittedCodeExecutionTests
         // impl binds to — is still the canonical NFC form.
         var module = TrulicParser.Parse(
             "module Test.Nfc2\n"
-            + "pure Cafe\u0301(x: Int32): Int32\n"
+            + "pure Cafe\u0301(x: Integer): Integer\n"
             + "  verify \"adds one\" { (1) == 2 }\n"
             + "{ return x + 1; }\n"
-            + "pure Use(x: Int32): Int32\n"
+            + "pure Use(x: Integer): Integer\n"
             + "  verify \"delegates\" { (1) == 2 }\n"
             + "{ return Caf\u00e9(x); }\n");
 
@@ -896,7 +896,7 @@ public class EmittedCodeExecutionTests
         Assert.NotNull(functionsType);
         var cafe = functionsType!.GetMethod("Caf\u00e9", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(cafe);
-        Assert.Equal(2, (int)cafe!.Invoke(null, new object[] { 1 })!);
+        Assert.Equal(2L, (long)cafe!.Invoke(null, new object[] { 1L })!);
     }
 
     /// <summary>

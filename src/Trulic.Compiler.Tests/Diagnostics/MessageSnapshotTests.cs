@@ -422,13 +422,13 @@ public class MessageSnapshotTests
                   };
                 }
 
-                pure Narrow(b: Byte): Integer
+                pure Narrow(b: Integer): Integer
                   verify "the catch-all" {
                     (1) == 2
                   }
                 {
                   return match b {
-                    256 => 2
+                    9223372036854775808 => 2
                     _ => 2
                   };
                 }
@@ -448,13 +448,13 @@ public class MessageSnapshotTests
                   };
                 }
 
-                pure Narrow(b: Byte): Integer
+                pure Narrow(b: Integer): Integer
                   verify "the catch-all" {
                     (1) == 2
                   }
                 {
                   return table (b) {
-                    (256) => 2
+                    (9223372036854775808) => 2
                     (_) => 2
                   };
                 }

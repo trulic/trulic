@@ -26,7 +26,7 @@ pure Size(d: Fingerprint): Integer
   return d.length;
 }
 
-pure Holds(d: Fingerprint, b: Byte): Boolean
+pure Holds(d: Fingerprint, b: Integer): Boolean
   verify "answers by content through both hops" {
     (Bytes.FromHex("00ff7f11"), 255) == true
   }

@@ -76,18 +76,6 @@ type Huge: Integer
     }
 
     [Fact]
-    public void Flags_Int32_BoundaryAgainstInt32Max()
-    {
-        // 2147483647 == int.MaxValue, so `value > int.MaxValue` is dead for Int32.
-        var d = Analyze(@"
-module T
-type Narrow: Int32
-  check value > 2147483647 rejects E(""x"")
-");
-        Assert.Single(d);
-    }
-
-    [Fact]
     public void Flags_LessThan_LongMin_ViaNegativeLiteral()
     {
         var d = Analyze(@"
@@ -111,15 +99,15 @@ type Quantity: Integer
     }
 
     [Fact]
-    public void DoesNotFlag_Int32LiteralWithinInt32Range()
+    public void DoesNotFlag_TheMaximumLiteralInAnAlwaysTrueForm()
     {
-        // int.MaxValue is representable; `value <= int.MaxValue` is always true
-        // but the literal is in range, so we don't flag (only out-of-range and
-        // never-holds boundary forms are dead).
+        // long.MaxValue is representable; `value <= long.MaxValue` is always
+        // true but the literal is in range, so we don't flag (only
+        // out-of-range and never-holds boundary forms are dead).
         var d = Analyze(@"
 module T
-type Narrow: Int32
-  check value <= 2147483647 rejects E(""x"")
+type Narrow: Integer
+  check value <= 9223372036854775807 rejects E(""x"")
 ");
         Assert.Empty(d);
     }
@@ -130,8 +118,8 @@ type Narrow: Int32
         var d = Analyze(@"
 module T
 shape Counter {
-  Count: Int32
-  check Count > 2147483647 rejects E(""x"")
+  Count: Integer
+  check Count > 9223372036854775807 rejects E(""x"")
 }
 ");
         Assert.Single(d);
@@ -141,15 +129,15 @@ shape Counter {
     // parser spells `Inner.Count` as a dotted name and `o.Count` as a member
     // access; the binder types both, so neither spelling escapes the rule.
     [Theory]
-    [InlineData("Inner.Count < 2147483648")]
-    [InlineData("Inner.Qty > 2147483647")]
+    [InlineData("Inner.Count < -9223372036854775808")]
+    [InlineData("Inner.Qty > 9223372036854775807")]
     public void Flags_FieldPathComparison_InAShapeCheck(string condition)
     {
         var d = Analyze($@"
 module T
-type Small: Int32
+type Small: Integer
 shape Inner {{
-  Count: Int32
+  Count: Integer
   Qty: Small
 }}
 shape Outer {{
@@ -159,7 +147,7 @@ shape Outer {{
 ");
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
-        Assert.Contains("Int32", hit.Message);
+        Assert.Contains("`Integer`", hit.Message);
         Assert.Contains(condition.Split(' ')[0], hit.Message);
     }
 
@@ -169,10 +157,10 @@ shape Outer {{
         var d = Analyze(@"
 module T
 shape Inner {
-  Count: Int32
+  Count: Integer
 }
-pure F(o: Inner): Int32
-  check o.Count > 2147483647 rejects E(""x"")
+pure F(o: Inner): Integer
+  check o.Count > 9223372036854775807 rejects E(""x"")
 { return o.Count; }
 ");
         var hit = Assert.Single(d);
@@ -183,10 +171,10 @@ pure F(o: Inner): Int32
     private static string ScopedModule(string parameters, string condition) => $@"
 module T
 shape Small {{
-  Count: Int32
+  Count: Integer
 }}
 shape Wide {{
-  Count: Integer
+  Count: Decimal
 }}
 union WideSlot {{
   NoWide
@@ -196,9 +184,9 @@ union SmallSlot {{
   NoSmall
   HoldsSmall(Value: Small)
 }}
-union IntSlot {{
-  NoInt
-  HoldsInt(Value: Integer)
+union DecimalSlot {{
+  NoDecimal
+  HoldsDecimal(Value: Decimal)
 }}
 pure F({parameters}): Integer
   check {condition} rejects E(""x"")
@@ -207,35 +195,35 @@ pure F({parameters}): Integer
 
     // An operand is typed by the binder's scope at its own site. A lambda
     // parameter or an arm binder that shadows a parameter carries the type the
-    // binder gives it, not the parameter's, so a live check stays silent.
+    // binder gives it, not the parameter's, so a check over a `Decimal` the
+    // binder rebinds stays silent.
     [Theory]
-    [InlineData("Inner: Small, s: WideSlot", "match s { HoldsWide(Inner) => Inner.Count < 3000000000, _ => true }")]
-    [InlineData("o: Small, s: WideSlot", "match s { HoldsWide(o) => o.Count < 3000000000, _ => true }")]
-    [InlineData("o: Small, ws: List<Wide>", "ws.all(o => o.Count < 3000000000)")]
-    [InlineData("n: Int32, ws: List<Integer>", "ws.all(n => n < 3000000000)")]
-    [InlineData("n: Int32, s: IntSlot", "match s { HoldsInt(n) => n < 3000000000, _ => true }")]
+    [InlineData("Inner: Small, s: WideSlot", "match s { HoldsWide(Inner) => Inner.Count > 9223372036854775807, _ => true }")]
+    [InlineData("o: Small, s: WideSlot", "match s { HoldsWide(o) => o.Count > 9223372036854775807, _ => true }")]
+    [InlineData("o: Small, ws: List<Wide>", "ws.all(o => o.Count > 9223372036854775807)")]
+    [InlineData("n: Integer, ws: List<Decimal>", "ws.all(n => n > 9223372036854775807)")]
+    [InlineData("n: Integer, s: DecimalSlot", "match s { HoldsDecimal(n) => n > 9223372036854775807, _ => true }")]
     public void DoesNotFlag_AnOperandAShadowingBinderRetypes(string parameters, string condition)
     {
         Assert.Empty(Analyze(ScopedModule(parameters, condition)));
     }
 
-    // The firing side: the arm binder is the Int32 value, and the outer
-    // parameter of the same name is an Integer one.
+    // The firing side: the arm binder is the Integer value, and the outer
+    // parameter of the same name is a Decimal one.
     [Fact]
-    public void Flags_AnArmBinderPath_ThatTheBinderTypesAsInt32()
+    public void Flags_AnArmBinderPath_ThatTheBinderTypesAsInteger()
     {
-        var d = Analyze(ScopedModule("o: Wide, s: SmallSlot", "match s { HoldsSmall(o) => o.Count < 3000000000, _ => true }"));
+        var d = Analyze(ScopedModule("o: Wide, s: SmallSlot", "match s { HoldsSmall(o) => o.Count > 9223372036854775807, _ => true }"));
         var hit = Assert.Single(d);
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
-        Assert.Contains("`o.Count` (type `Int32`", hit.Message);
+        Assert.Contains("`o.Count > 9223372036854775807` can never hold for type `Integer`", hit.Message);
     }
 
-    // Only a path is an operand. A sum can overflow, so `n + 1 > MAX` is live,
-    // and the shared typer types a mixed-width sum by its left operand (#1120).
+    // Only a path is an operand. A sum can overflow, so `n + 1 > MAX` is live.
     [Theory]
-    [InlineData("a: Int32, b: Int64", "a + b > 2147483647")]
-    [InlineData("a: Int32, b: Int64", "b + a > 2147483647")]
-    [InlineData("n: Int32", "n + 1 > 2147483647")]
+    [InlineData("a: Integer, b: Integer", "a + b > 9223372036854775807")]
+    [InlineData("a: Integer, b: Integer", "b + a > 9223372036854775807")]
+    [InlineData("n: Integer", "n + 1 > 9223372036854775807")]
     public void DoesNotFlag_AnArithmeticOperand(string parameters, string condition)
     {
         Assert.Empty(Analyze(ScopedModule(parameters, condition)));
@@ -244,16 +232,16 @@ pure F({parameters}): Integer
     // The silence side of the path rule: an in-range bound, a Decimal field,
     // and a path the binder cannot type all stay silent.
     [Theory]
-    [InlineData("Inner.Count < 2147483647")]
+    [InlineData("Inner.Count < 9223372036854775807")]
     [InlineData("Inner.Amount < 99999999999999999999999999")]
-    [InlineData("Missing.Count < 2147483648")]
-    [InlineData("Inner.Nope < 2147483648")]
+    [InlineData("Missing.Count > 9223372036854775807")]
+    [InlineData("Inner.Nope > 9223372036854775807")]
     public void DoesNotFlag_FieldPath_ThatCanHold_OrDoesNotType(string condition)
     {
         var d = Analyze($@"
 module T
 shape Inner {{
-  Count: Int32
+  Count: Integer
   Amount: Decimal
 }}
 shape Outer {{
@@ -366,32 +354,32 @@ type Price: Decimal
     // #1150 — the rule walks into a callback
     // ------------------------------------------------------------------
 
-    private static string OutOfRange(string operand) =>
-        $"check compares `{operand}` (type `Int32`, range [-2147483648, 2147483647]) against `3000000000`, "
-        + "which is outside that range — the comparison is constant in the emitted code and the constraint is dead";
+    private static string Dead(string operand) =>
+        $"check `{operand} > 9223372036854775807` can never hold for type `Integer` "
+        + "(range [-9223372036854775808, 9223372036854775807]) — the constraint is dead in the emitted code";
 
     /// <summary>
     /// A comparison inside a callback is judged at the bound type of its
     /// operand: an entry field and the element of a <c>List</c>, over a
     /// <c>Map</c> and a <c>List</c>, a field read in a callback over a
     /// <c>String</c>, a nested callback, and each check surface (#1150). The
-    /// parameter of a callback over a <c>String</c> is no <c>Int32</c>, so no
-    /// row compares it.
+    /// parameter of a callback over a <c>String</c> is no <c>Integer</c>, so
+    /// no row compares it.
     /// </summary>
     [Theory]
-    [InlineData("shape S {\n  Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Value < 3000000000) rejects E.Bad\n}", "kv.Value")]
-    [InlineData("shape S {\n  Keys: Map<Int32, String>\n  check Keys.all(kv => kv.Key < 3000000000) rejects E.Bad\n}", "kv.Key")]
-    [InlineData("shape S {\n  Xs: List<Int32>\n  check Xs.all(c => c < 3000000000) rejects E.Bad\n}", "c")]
-    [InlineData("shape S {\n  Name: String\n  Count: Int32\n  check Name.all(c => Count < 3000000000) rejects E.Bad\n}", "Count")]
-    [InlineData("shape S {\n  Counts: Map<String, Int32>\n  Xs: List<Int32>\n  check Counts.all(kv => Xs.any(c => c > 3000000000)) rejects E.Bad\n}", "c")]
-    [InlineData("entity S {\n  Counts: Map<String, Int32>\n  check Counts.any(kv => kv.Value > 3000000000) rejects E.Bad\n}", "kv.Value")]
-    [InlineData("pure F(xs: List<Int32>): Boolean\n  check xs.all(c => c != 3000000000) rejects E.Bad\n{\n  return true;\n}", "c")]
-    [InlineData("type Counts: List<Int32>\n  check value.all(c => c < 3000000000) rejects E.Bad", "c")]
-    public void Flags_AnOutOfRangeLiteral_InsideACallback(string declaration, string operand)
+    [InlineData("shape S {\n  Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Value > 9223372036854775807) rejects E.Bad\n}", "kv.Value")]
+    [InlineData("shape S {\n  Keys: Map<Integer, String>\n  check Keys.all(kv => kv.Key > 9223372036854775807) rejects E.Bad\n}", "kv.Key")]
+    [InlineData("shape S {\n  Xs: List<Integer>\n  check Xs.all(c => c > 9223372036854775807) rejects E.Bad\n}", "c")]
+    [InlineData("shape S {\n  Name: String\n  Count: Integer\n  check Name.all(c => Count > 9223372036854775807) rejects E.Bad\n}", "Count")]
+    [InlineData("shape S {\n  Counts: Map<String, Integer>\n  Xs: List<Integer>\n  check Counts.all(kv => Xs.any(c => c > 9223372036854775807)) rejects E.Bad\n}", "c")]
+    [InlineData("entity S {\n  Counts: Map<String, Integer>\n  check Counts.any(kv => kv.Value > 9223372036854775807) rejects E.Bad\n}", "kv.Value")]
+    [InlineData("pure F(xs: List<Integer>): Boolean\n  check xs.all(c => c > 9223372036854775807) rejects E.Bad\n{\n  return true;\n}", "c")]
+    [InlineData("type Counts: List<Integer>\n  check value.all(c => c > 9223372036854775807) rejects E.Bad", "c")]
+    public void Flags_ADeadBoundary_InsideACallback(string declaration, string operand)
     {
         var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\n{declaration}\n");
         Assert.Equal(
-            [$"{DiagnosticCodes.IntegerCheckOutOfRange} Warning {OutOfRange(operand)}"],
+            [$"{DiagnosticCodes.IntegerCheckOutOfRange} Warning {Dead(operand)}"],
             d.Select(x => $"{x.Code} {x.Severity} {x.Message}").ToList());
     }
 
@@ -399,8 +387,8 @@ type Price: Decimal
     /// literal is not flagged.</summary>
     [Theory]
     [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Value < 3000000000)")]
-    [InlineData("Xs: List<Int64>\n  check Xs.all(c => c < 3000000000)")]
-    [InlineData("Counts: Map<String, Int32>\n  check Counts.all(kv => kv.Key.length < 3000000000)")]
+    [InlineData("Xs: List<Decimal>\n  check Xs.all(c => c > 9223372036854775807)")]
+    [InlineData("Counts: Map<String, Integer>\n  check Counts.all(kv => kv.Key.length < 3000000000)")]
     public void DoesNotFlag_AnInRangeLiteral_InsideACallback(string body)
     {
         var d = Analyze($"module T\n\nerror E {{\n  Bad\n}}\n\nshape S {{\n  {body} rejects E.Bad\n}}\n");
@@ -410,7 +398,7 @@ type Price: Decimal
     public static TheoryData<string, string, string, string, string, bool> UnrepresentableComparisonCells()
     {
         var cells = new TheoryData<string, string, string, string, string, bool>();
-        foreach (var type in new[] { "Integer", "Int64", "Int32" })
+        foreach (var type in new[] { "Integer", "Count" })
         foreach (var operand in new[] { "v", "(if (v > 0) { v } else { v })", "(match v { _ => v })",
                      "(table (v) { (_) => v })", "(v + 0)", "Read(v)" })
         foreach (var surface in new[] { "check", "body" })
@@ -424,7 +412,7 @@ type Price: Decimal
     [Fact]
     public void TheUnrepresentableComparisonCube_HasEveryCell()
     {
-        Assert.Equal(864, UnrepresentableComparisonCells().Count);
+        Assert.Equal(576, UnrepresentableComparisonCells().Count);
     }
 
     [Theory]
@@ -433,15 +421,18 @@ type Price: Decimal
         string type, string operand, string surface, string op, string literal, bool reversed)
     {
         var comparison = reversed ? $"{literal} {op} {operand}" : $"{operand} {op} {literal}";
-        var source = $"module T\npure Read(v: {type}): {type} {{ return v; }}\n"
+        var source = $"module T\ntype Count: Integer\npure Read(v: {type}): {type} {{ return v; }}\n"
             + (surface == "check"
                 ? $"pure F(v: {type}): Boolean\n  check {comparison} rejects E.Bad\n{{ return true; }}\n"
                 : $"pure F(v: {type}): Boolean {{ return {comparison}; }}\n");
         var diagnostic = Assert.Single(Analyze(source));
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        // A sum is typed at the alias's base: `+` is defined on the
+        // `Integer` the alias stands for, not on the alias.
+        var named = operand == "(v + 0)" ? "Integer" : type;
         Assert.Equal($"integer literal `{literal}` is outside the runtime integer range "
-            + $"[-9223372036854775808, 9223372036854775807] for this `{type}` comparison", diagnostic.Message);
+            + $"[-9223372036854775808, 9223372036854775807] for this `{named}` comparison", diagnostic.Message);
         var literalOffset = source.IndexOf(literal, System.StringComparison.Ordinal);
         Assert.Equal(source[..literalOffset].Count(c => c == '\n') + 1, diagnostic.Location.Line);
         Assert.Equal(literalOffset - source.LastIndexOf('\n', literalOffset), diagnostic.Location.Column);
@@ -457,23 +448,27 @@ type Price: Decimal
     }
 
     [Fact]
-    public void ThePolicy_MapsAllEightFactCombinations()
+    public void ThePolicy_MapsAllFourFactCombinations()
     {
-        var outcomes = new List<string>();
+        // One range (ADR-0038): no operand width can narrow it, so the two
+        // facts are the whole of the judgment.
+        var outcomes = new Dictionary<(bool OutsideHost, bool DeadBoundary), string>();
         foreach (var outsideHost in new[] { false, true })
-        foreach (var outsideOperand in new[] { false, true })
         foreach (var deadBoundary in new[] { false, true })
         {
-            var outcome = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(
-                outsideHost, outsideOperand, deadBoundary);
-            outcomes.Add(outcome.GetType().Name);
+            outcomes[(outsideHost, deadBoundary)] = global::Trulic.Compiler.Analysis.IntegerRangePolicy
+                .IntegerRangePolicyFunctions.Judge(outsideHost, deadBoundary).GetType().Name;
         }
 
-        Assert.Equal(8, outcomes.Count);
-        Assert.Equal(1, outcomes.Count(x => x == "Accepted"));
-        Assert.Equal(1, outcomes.Count(x => x == "DeadBoundary"));
-        Assert.Equal(2, outcomes.Count(x => x == "OutsideOperandRange"));
-        Assert.Equal(4, outcomes.Count(x => x == "Unrepresentable"));
+        Assert.Equal(
+            new Dictionary<(bool, bool), string>
+            {
+                [(false, false)] = "Accepted",
+                [(false, true)] = "DeadBoundary",
+                [(true, false)] = "Unrepresentable",
+                [(true, true)] = "Unrepresentable",
+            },
+            outcomes);
     }
 
     [Fact]
@@ -560,11 +555,11 @@ type Price: Decimal
             union State { Draft, Live }
             shape S {
               Status: State
-              Count: Int32
+              Count: Integer
               transitions on Status {
                 Go {
                   Draft => Live
-                    check "within-cap" Count < 2147483648 rejects E.Bad
+                    check "within-cap" Count > 9223372036854775807 rejects E.Bad
                 }
               }
             }
@@ -573,16 +568,15 @@ type Price: Decimal
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Warning, diagnostic.Severity);
         Assert.Equal(
-            "check 'within-cap' compares `Count` (type `Int32`, range [-2147483648, 2147483647]) "
-            + "against `2147483648`, which is outside that range — the comparison is constant "
-            + "in the emitted code and the constraint is dead",
+            "check 'within-cap' `Count > 9223372036854775807` can never hold for type `Integer` "
+            + "(range [-9223372036854775808, 9223372036854775807]) — the constraint is dead in the emitted code",
             diagnostic.Message);
         Assert.Equal(10, diagnostic.Location.Line);
         Assert.Equal(36, diagnostic.Location.Column);
     }
 
     [Fact]
-    public void TransitionArrowCheck_AcceptsTheRepresentableInt32Boundary()
+    public void TransitionArrowCheck_AcceptsTheRepresentableBoundary()
     {
         Assert.Empty(Analyze("""
             module T
@@ -590,11 +584,11 @@ type Price: Decimal
             union State { Draft, Live }
             shape S {
               Status: State
-              Count: Int32
+              Count: Integer
               transitions on Status {
                 Go {
                   Draft => Live
-                    check "at-cap" Count <= 2147483647 rejects E.Bad
+                    check "at-cap" Count <= 9223372036854775807 rejects E.Bad
                 }
               }
             }
@@ -610,7 +604,7 @@ type Price: Decimal
             union State { Draft, Live }
             shape S {
               Status: State
-              Count: Int32
+              Count: Integer
               transitions on Status {
                 Go {
                   Draft => Live
@@ -624,19 +618,19 @@ type Price: Decimal
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         Assert.Equal(
             "integer literal `9223372036854775808` is outside the runtime integer range "
-            + "[-9223372036854775808, 9223372036854775807] for this `Int32` comparison",
+            + "[-9223372036854775808, 9223372036854775807] for this `Integer` comparison",
             diagnostic.Message);
         Assert.Equal(10, diagnostic.Location.Line);
         Assert.Equal(36, diagnostic.Location.Column);
     }
 
     [Fact]
-    public void EmittedNonCheckComparison_DoesNotTurnAnOperandRangeFactIntoAWarning()
+    public void EmittedNonCheckComparison_DoesNotTurnADeadBoundaryIntoAWarning()
     {
         Assert.Empty(Analyze("""
             module T
-            pure F(value: Int32): Boolean {
-              return value < 2147483648;
+            pure F(value: Integer): Boolean {
+              return value > 9223372036854775807;
             }
             """));
     }

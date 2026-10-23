@@ -74,19 +74,19 @@ public class ScalarArithmeticGridTests
     /// The numeric scalars, WRITTEN DOWN here rather than read from
     /// <c>ScalarSlotFit.IsNumeric</c>, so a mutation of the production
     /// predicate moves the pipeline's answer and not this prediction. The
-    /// sibling grid names the same four as the guardable divisors;
+    /// sibling grid names the same two as the guardable divisors;
     /// <c>ScalarSlotFitTests.TheWrittenGuardableDivisors_AreExactlyTheNumericScalars</c>
     /// is the one crossing.
     /// </summary>
     private static readonly HashSet<string> Numeric = new(StringComparer.Ordinal)
     {
-        "Decimal", "Int32", "Int64", "Integer",
+        "Decimal", "Integer",
     };
 
     /// <summary>
     /// The operations §3.1 documents over these names, as a RULE written down
     /// rather than read back from the policy: the numeric scalars carry
-    /// arithmetic and ordering across every width pairing, a <c>String</c>
+    /// arithmetic and ordering across every pairing, a <c>String</c>
     /// carries concatenation and code-point ordering (§3.1.2), and every name
     /// carries same-base equality. Everything else is refused.
     /// </summary>
@@ -161,7 +161,7 @@ public class ScalarArithmeticGridTests
     /// <para>
     /// FIRST the operands are read as the pipeline reads them. A value-fed
     /// number is a LITERAL, and a literal denotes its own kind — <c>42</c> is
-    /// an <c>Integer</c> whatever width the cell names — while a value-fed
+    /// an <c>Integer</c> — while a value-fed
     /// <c>Uuid</c> or <c>Zone</c> is a constructor spelling that denotes its
     /// name. At a comparison a bare literal then TARGET-TYPES against a
     /// non-literal other operand (#794): a number reads as the other's numeric
@@ -268,11 +268,11 @@ public class ScalarArithmeticGridTests
     /// its own type.
     /// </summary>
     private static string LiteralKindOf(string type, string feed) =>
-        feed == "value" && type is "Int32" or "Int64" or "Integer" ? "Integer" : type;
+        feed == "value" && type is "Integer" ? "Integer" : type;
 
     /// <summary>A value-fed operand that is a BARE literal rather than a constructor spelling.</summary>
     private static bool IsBareLiteral(string type, string feed) =>
-        feed == "value" && type is "Int32" or "Int64" or "Integer" or "Decimal" or "String";
+        feed == "value" && type is "Integer" or "Decimal" or "String";
 
     private static readonly string[] Comparisons = ["<", "<=", ">", ">=", "==", "!="];
 
@@ -294,23 +294,23 @@ public class ScalarArithmeticGridTests
             // Every numeric pairing at every operator, `String` joined with and
             // ordered against `String`, and same-name equality — with a
             // value-fed number reading as the literal it spells, so `42 == b`
-            // over an `Int64` is one name against itself.
-            ["documented"] = 628,
+            // over an `Integer` is one name against itself.
+            ["documented"] = 208,
             // A documented `/` whose divisor is a numeric parameter, which the
             // zero rule still answers for.
-            ["documented+unguarded-division"] = 32,
+            ["documented+unguarded-division"] = 8,
             // A string literal target-typed into a `Uuid` at a comparison: the
             // text is refused, and the equality it then forms is same-name.
             ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue + "+documented"] = 8,
             // The same literal at an ORDERING: the text is refused, and the
             // ordering over two identifiers is refused beside it.
             ["literal-text-" + DiagnosticCodes.ScalarLiteralNamesNoValue + "+undefined-scalar"] = 16,
-            ["mismatched-scalar-equality"] = 664,
-            ["rendering-not-arithmetic"] = 72,
-            ["undefined-scalar"] = 2412,
+            ["mismatched-scalar-equality"] = 436,
+            ["rendering-not-arithmetic"] = 56,
+            ["undefined-scalar"] = 1708,
             // A refused `/` whose divisor the zero rule still asks about: a
             // numeric parameter, or a value-fed constructor spelling.
-            ["undefined-scalar+unguarded-division"] = 168,
+            ["undefined-scalar+unguarded-division"] = 120,
         };
 
         var actual = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -343,7 +343,7 @@ public class ScalarArithmeticGridTests
             + "move this figure with the reason.\n" + OperandTypeGridTests.NewTotalsWithheld);
     }
 
-    private const int ExpectedTotalCells = 4000;
+    private const int ExpectedTotalCells = 2560;
 
     /// <summary>
     /// One expression, bound to a <c>let</c> and then used, so no cell can pass
@@ -396,7 +396,7 @@ public class ScalarArithmeticGridTests
     private static string Sample(string type) => type switch
     {
         "Boolean" => "true",
-        "Integer" or "Int64" or "Int32" => "42",
+        "Integer" => "42",
         "Decimal" => "1.50",
         "String" => "\"abc\"",
         "Uuid" => "\"11111111-1111-1111-1111-111111111111\"",
@@ -492,13 +492,13 @@ public class ScalarArithmeticGridTests
     public static TheoryData<string, string, string> SilenceRows()
     {
         var data = new TheoryData<string, string, string>();
-        // Mixed numeric widths, in both orders and at every operator the
-        // numbers define.
-        data.Add("int32-plus-int64", "a: Int32, b: Int64", "(a + b) == (a + b)");
+        // Mixed numbers, in both orders and at every operator the numbers
+        // define.
+        data.Add("integer-plus-integer", "a: Integer, b: Integer", "(a + b) == (a + b)");
         data.Add("integer-times-decimal", "a: Integer, b: Decimal", "(a * b) == (a * b)");
-        data.Add("decimal-minus-int32", "a: Decimal, b: Int32", "(a - b) == (a - b)");
-        data.Add("int64-over-constant", "a: Int64", "(a / 2) == (a / 2)");
-        data.Add("int32-orders-decimal", "a: Int32, b: Decimal", "a < b");
+        data.Add("decimal-minus-integer", "a: Decimal, b: Integer", "(a - b) == (a - b)");
+        data.Add("integer-over-constant", "a: Integer", "(a / 2) == (a / 2)");
+        data.Add("integer-orders-decimal", "a: Integer, b: Decimal", "a < b");
         // Text joins with text and orders by code point, through an alias too.
         data.Add("string-concat", "a: String, b: String", "(a + b) == (a + b)");
         data.Add("string-order", "a: String, b: String", "a < b || a >= b");

@@ -101,7 +101,7 @@ public class RejectionSiteAgreementTests
         var value = handled ? $"match {call} {{\n    {kinds}\n    moment => moment\n  }}" : call;
         var body = host == "function"
             ? $$"""
-                pure F(local: DateTime, zone: Zone, fallback: Instant): Instant
+                pure F(local: LocalDateTime, zone: Zone, fallback: Instant): Instant
                   rejects BookingFault
                 {
                   return {{value}};
@@ -113,7 +113,7 @@ public class RejectionSiteAgreementTests
                 }
 
                 union Ev {
-                  Tick(At: DateTime)
+                  Tick(At: LocalDateTime)
                 }
 
                 projection Seen handles Ev rejects BookingFault {
@@ -142,7 +142,7 @@ public class RejectionSiteAgreementTests
               Unreadable
             }
 
-            pure Moment(local: DateTime, zone: Zone): Instant
+            pure Moment(local: LocalDateTime, zone: Zone): Instant
               rejects ClockFault
             {
               if (zone == Zone.Of("UTC")) {

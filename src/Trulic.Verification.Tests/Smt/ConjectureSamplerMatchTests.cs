@@ -258,7 +258,7 @@ public class ConjectureSamplerMatchTests : IDisposable
     [Fact]
     public void AUnionBinding_IsRefusedBeforeTheInterpreterRuns()
     {
-        // The sampler draws Integer, Int32, Int64, Decimal and Boolean. A union
+        // The sampler draws Integer, Decimal and Boolean. A union
         // is none of those, so the row is refused at the BINDING with the
         // generator named — the interpreter never runs and the match is never
         // reached. This is the disagreement with the symbolic tier that item 11
@@ -391,7 +391,7 @@ public class ConjectureSamplerMatchTests : IDisposable
                 (n) >= -1
               }
             {
-              return match DateTime("2024-03-31T02:30:00").at(Zone.Of("Europe/Stockholm")) {
+              return match LocalDateTime("2024-03-31T02:30:00").at(Zone.Of("Europe/Stockholm")) {
                 SkippedByDaylightSaving => -1
                 AmbiguousByDaylightSaving => -1
                 _ => n

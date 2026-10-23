@@ -569,7 +569,7 @@ public sealed class MutationRunnerTests : IDisposable
     [Fact]
     public void DefectIntroducingVariant_IsDistinguishedByDefect()
     {
-        // `-` → `+` at Int64.MaxValue overflows the checked runtime integer:
+        // `-` → `+` at long.MaxValue overflows the checked runtime integer:
         // a defect the original never had, surfaced by the row as Unverified
         // with the exception — the ByDefect channel.
         const string source = """

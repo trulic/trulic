@@ -41,7 +41,7 @@ public class OwnerReadingTests
 
         public static readonly int Number = 7;
 
-        public static readonly Type[] Types = [typeof(int), typeof(string)];
+        public static readonly Type[] Types = [typeof(Uri), typeof(string)];
 
         public static readonly Type[] NestedTypes = [typeof(Colour), typeof(OtherFixture.Colour)];
 
@@ -57,7 +57,7 @@ public class OwnerReadingTests
         public static readonly Dictionary<string, int> Pairs = new() { ["alpha"] = 1, ["beta"] = 2 };
 
         public static readonly KeyValuePair<Type, int>[] PairsKeyedByType =
-            [new(typeof(int), 1), new(typeof(string), 2)];
+            [new(typeof(Uri), 1), new(typeof(string), 2)];
 
         public readonly string[] Instance = ["alpha"];
 
@@ -138,7 +138,7 @@ public class OwnerReadingTests
 
     [Fact]
     public void ElementsThatAreTypes_ReadAsTheirTypeNames() =>
-        Assert.Equal(["Int32", "String"], OwnerReading.Names(typeof(Fixture), nameof(Fixture.Types)));
+        Assert.Equal(["Uri", "String"], OwnerReading.Names(typeof(Fixture), nameof(Fixture.Types)));
 
     [Theory]
     [InlineData(nameof(Fixture.NestedTypes))]
@@ -155,7 +155,7 @@ public class OwnerReadingTests
     [Fact]
     public void APairKeyedByAType_ReadsAsThatTypesName() =>
         Assert.Equal(
-            ["Int32", "String"],
+            ["Uri", "String"],
             OwnerReading.Names(typeof(Fixture), nameof(Fixture.PairsKeyedByType)));
 
     /// <summary>

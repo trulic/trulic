@@ -6,7 +6,7 @@ namespace Trulic.Runtime;
 /// <para>
 /// A built-in error union, available everywhere without an import, exactly as
 /// <see cref="ExternFault"/> is. It is the declared channel of a rule that
-/// converts a <c>DateTime</c> upward to the timeline, and its variant set is
+/// converts a <c>LocalDateTime</c> upward to the timeline, and its variant set is
 /// closed: the offset in force at a label either exists once, not at all, or
 /// twice, and a zone offers no fourth answer.
 /// </para>

@@ -85,46 +85,6 @@ pure Double(n: Integer): Integer
     }
 
     [Fact]
-    public void Verifies_TrueClaim_OverInt32()
-    {
-        // Exercises the Int32 sampling arm (32-bit boundary set); bounded so the
-        // full-width boundary (int.MaxValue) doesn't overflow `n * 2` (ADR-0009).
-        var r = Sample(@"
-module Test.Conj
-
-pure Double(n: Int32): Int32
-  verify ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
-    (n) == n + n
-  }
-{
-  return n * 2;
-}
-");
-        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.InRange(r.CasesRun, 1, 50);
-    }
-
-    [Fact]
-    public void Verifies_TrueClaim_OverInt64()
-    {
-        // Exercises the Int64 sampling arm (shares the wide boundary set with
-        // Integer); bounded so long.MaxValue doesn't overflow `n * 2` (ADR-0009).
-        var r = Sample(@"
-module Test.Conj
-
-pure Double(n: Int64): Int64
-  verify ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
-    (n) == n + n
-  }
-{
-  return n * 2;
-}
-");
-        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.InRange(r.CasesRun, 1, 50);
-    }
-
-    [Fact]
     public void Verifies_ComparisonOperators_OverInteger()
     {
         // Exercises the interpreter's comparison-expectation arms (<, <=, >, >=, !=).
@@ -206,7 +166,7 @@ pure NegateTwice(x: Decimal): Decimal
     {
         // ADR-0009: the sampler now draws the FULL runtime width, so the
         // boundary n = long.MaxValue (which satisfies `n > 0`) makes `n * 3`
-        // exceed Int64 and throws at runtime. That is a real defect, not a
+        // exceed the Integer range and throws at runtime. That is a real defect, not a
         // spurious wrapping artefact — the conjecture Fails with the overflow
         // named as the counter-example.
         var r = Sample(@"
@@ -226,32 +186,11 @@ pure Triple(n: Integer): Integer
     }
 
     [Fact]
-    public void Fails_Int32Overflow_NamesInt32Range()
-    {
-        // An unbounded Int32 conjecture surfaces the narrower 32-bit overflow:
-        // `n * 2` at int.MaxValue exceeds Int32 and Fails with the width named.
-        var r = Sample(@"
-module Test.Conj
-
-pure Double(n: Int32): Int32
-  verify ""double is plus self"" forall (n) {
-    (n) == n + n
-  }
-{
-  return n * 2;
-}
-");
-        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
-        Assert.Contains("arithmetic overflow", r.Detail);
-        Assert.Contains("Int32", r.Detail);
-    }
-
-    [Fact]
     public void Fails_SquareOverflowsRuntimeWidth_NamesDefect()
     {
         // ADR-0009 headline (#457): `Square(n) >= 0` holds over ℤ but the
         // generated code throws for |n| past ~3.04e9 because `n * n` overflows
-        // Int64. With full-width sampling (long.MaxValue), the sampler surfaces
+        // the 64-bit Integer range. With full-width sampling (long.MaxValue), the sampler surfaces
         // the trap as a Failed counter-example naming the overflow — the claim
         // is NOT silently Verified.
         var r = Sample(@"
@@ -1509,8 +1448,8 @@ pure Or(a: Boolean, b: Boolean): Boolean
     [InlineData("Decimal", "a * a", "a >= 0.0", "0.0", "result exceeds the Decimal range")]
     [InlineData("Decimal", "a / 0.0000000000000000000000000001", "a >= 1.0", "0.0", "result exceeds the Decimal range")]
     // Integer `+` and `*` reach GuardOverflow, which names the width.
-    [InlineData("Integer", "a + a", "a >= 0", "0", "exceeds the Int64 range")]
-    [InlineData("Integer", "a * a", "a >= 0", "0", "exceeds the Int64 range")]
+    [InlineData("Integer", "a + a", "a >= 0", "0", "exceeds the Integer range")]
+    [InlineData("Integer", "a * a", "a >= 0", "0", "exceeds the Integer range")]
     public void InterpreterDefectSites_RaiseTheLanguagesOwnDefect_NotTheHosts(
         string typeName, string body, string filter, string zero, string expected)
     {

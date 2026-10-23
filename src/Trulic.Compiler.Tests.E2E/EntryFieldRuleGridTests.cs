@@ -44,7 +44,6 @@ public sealed class EntryFieldRuleGridTests
         ["Instant"] = "Instant(\"2026-01-01T00:30:00Z\")",
         ["Integer"] = "1",
         ["String"] = "\"b\"",
-        ["Int32"] = "1",
         ["Price"] = "1.5",
         ["Status"] = "Status.Online",
         ["Bytes"] = "Bytes.FromHex(\"0102\")",
@@ -94,7 +93,7 @@ public sealed class EntryFieldRuleGridTests
           return true;
         }
 
-        pure Narrow(n: Int32): Boolean {
+        pure Narrow(n: Integer): Boolean {
           return n > 0;
         }
         """;
@@ -171,7 +170,7 @@ public sealed class EntryFieldRuleGridTests
             DiagnosticCodes.AliasBaseComparison),
         ["alias-mix-argument"] = new("AliasMixingAnalyzer", "Price", "Spend(X)",
             DiagnosticCodes.DistinctAliasMixing),
-        ["narrowing"] = new("NumericNarrowingAnalyzer", "Integer", "Narrow(X)",
+        ["narrowing"] = new("NumericNarrowingAnalyzer", "Decimal", "Narrow(X)",
             DiagnosticCodes.ScalarSlotTypeMismatch),
         ["foreign-variant"] = new("ForeignVariantPatternAnalyzer", "Status",
             "match X {\n      Color.Red => true\n      _ => false\n    }", DiagnosticCodes.ForeignUnionVariantPattern),
@@ -383,10 +382,10 @@ public sealed class EntryFieldRuleGridTests
             + "remove it.",
         "member-rule-argument TRULIC2113: `.in` takes a `Zone`, and `probe` is an `Integer`.",
         "member-rule-receiver TRULIC2111: `.in` is defined on an `Instant`, and `probe` is a `Date`. A "
-            + "`Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
-        "narrowing TRULIC2115: an `Integer` cannot fill the `Int32` slot required here by parameter 'n' "
-            + "of function 'Narrow': an `Integer` holds values an `Int32` cannot. Narrowing is never implicit "
-            + "here — declare the value as an `Int32` (a `let` takes an annotation), or widen the slot.",
+            + "`Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no projection.",
+        "narrowing TRULIC2115: a `Decimal` cannot fill the `Integer` slot required here by parameter 'n' "
+            + "of function 'Narrow': a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit "
+            + "here — declare the value as an `Integer` (a `let` takes an annotation), or widen the slot.",
         "receiver-rule TRULIC2122: 'keys' is not a member of 'Integer'. 'Integer' carries no intrinsic "
             + "member; every value carries 'text'.",
         "rejection-plus TRULIC2027: Function 'F' calls `.plus(CalendarDuration)` on a `Date`, which "
@@ -461,10 +460,10 @@ public sealed class EntryFieldRuleGridTests
             + "`Money`, and this language defines no conversion between them.",
         ["binder-in-Date"] =
             "TRULIC2111: `.in` is defined on an `Instant`, and `kv` is an entry of a `Map<String, "
-            + "Instant>`. A `Date`, a `Time` and a `DateTime` carry no zone already, so they need no "
+            + "Instant>`. A `Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no "
             + "projection. | TRULIC2123: Member 'Date' is not declared for this value",
         ["binder-plusClamping-Month"] =
-            "TRULIC2111: `.plusClamping` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
+            "TRULIC2111: `.plusClamping` is defined on a `Date` and a `LocalDateTime`, and `kv` is an entry of a "
             + "`Map<String, Date>`. | TRULIC2123: Member 'Month' is not declared for this value",
         ["bytes-member"] =
             "TRULIC2122: 'take' is not a member of an entry of a 'Map<String, Bytes>'. An entry carries no "
@@ -488,7 +487,7 @@ public sealed class EntryFieldRuleGridTests
             "TRULIC2113: `.in` takes a `Zone`, and `kv` is an entry of a `Map<String, Integer>`.",
         ["member-rule-receiver"] =
             "TRULIC2111: `.in` is defined on an `Instant`, and `kv` is an entry of a `Map<String, Date>`. A "
-            + "`Date`, a `Time` and a `DateTime` carry no zone already, so they need no projection.",
+            + "`Date`, a `Time` and a `LocalDateTime` carry no zone already, so they need no projection.",
         ["members-Year"] =
             "TRULIC2122: 'Year' is not a member of an entry of a 'Map<String, Date>'. An entry carries only "
             + "'Key' and 'Value', and every value carries 'text'.",
@@ -497,20 +496,20 @@ public sealed class EntryFieldRuleGridTests
             + "Date>`. Two calendar days count the days between them. Subtract two `Instant` values for the "
             + "window between them.",
         ["members-plusClamping-text"] =
-            "TRULIC2111: `.plusClamping` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
+            "TRULIC2111: `.plusClamping` is defined on a `Date` and a `LocalDateTime`, and `kv` is an entry of a "
             + "`Map<String, Date>`.",
         ["members-startOfMonth"] =
             "TRULIC2122: 'startOfMonth' is not a member of an entry of a 'Map<String, Date>'. An entry "
             + "carries only 'Key' and 'Value', and every value carries 'text'.",
         ["narrowing"] =
-            "TRULIC2115: an entry of a `Map<String, Integer>` cannot fill the `Int32` slot required here by "
-            + "parameter 'n' of function 'Narrow': an entry of a `Map<String, Integer>` is not an `Int32`, "
+            "TRULIC2115: an entry of a `Map<String, Decimal>` cannot fill the `Integer` slot required here by "
+            + "parameter 'n' of function 'Narrow': an entry of a `Map<String, Decimal>` is not an `Integer`, "
             + "and this language defines no conversion between them.",
         ["receiver-rule"] =
             "TRULIC2122: 'keys' is not a member of an entry of a 'Map<String, Integer>'. An entry carries "
             + "no intrinsic member; every value carries 'text'.",
         ["rejection-plus"] =
-            "TRULIC2111: `.plus` is defined on a `Date` and a `DateTime`, and `kv` is an entry of a "
+            "TRULIC2111: `.plus` is defined on a `Date` and a `LocalDateTime`, and `kv` is an entry of a "
             + "`Map<String, Date>`.",
         ["render"] =
             "TRULIC2106: `+` over a `String` and an entry of a `Map<String, Integer>` renders it with a "

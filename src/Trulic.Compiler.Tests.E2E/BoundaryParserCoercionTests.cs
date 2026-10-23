@@ -46,8 +46,8 @@ public sealed class BoundaryParserCoercionTests
         }
 
         shape Misc {
-          N: Int32
-          Big: Int64
+          N: Integer
+          Big: Integer
           Flag: Boolean
           Label: String
         }
@@ -95,15 +95,15 @@ public sealed class BoundaryParserCoercionTests
 
     private static Dictionary<string, object?> ValidEvent() => new()
     {
-        ["When"] = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
-        ["Day"] = new DateTime(2026, 6, 11),
-        ["At"] = new DateTime(2026, 6, 11, 9, 30, 0),
+        ["When"] = new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
+        ["Day"] = new System.DateTime(2026, 6, 11),
+        ["At"] = new System.DateTime(2026, 6, 11, 9, 30, 0),
         ["Price"] = 12.5m,
     };
 
     // -------------------------------------------------------------------------
-    // Temporal coercion: a raw DateTime / DateTimeOffset satisfies the temporal
-    // fields (JSON and DB layers routinely hand back DateTime).
+    // Temporal coercion: a raw System.DateTime / DateTimeOffset satisfies the temporal
+    // fields (JSON and DB layers routinely hand back System.DateTime).
     // -------------------------------------------------------------------------
 
     [Fact]
@@ -170,10 +170,10 @@ public sealed class BoundaryParserCoercionTests
     }
 
     // -------------------------------------------------------------------------
-    // Int64 coercion from double: a double represents integers exactly only up
+    // Integer coercion from double: a double represents integers exactly only up
     // to 2^53. A larger integral double cannot faithfully carry the source
     // integer (e.g. 9223372036854775000 arrives as 9223372036854774784.0), so
-    // coercing it to Int64 would silently yield a different value. Such inputs
+    // coercing it to an Integer would silently yield a different value. Such inputs
     // must degrade to InvalidFormat, never truncate to a wrong long. Genuine
     // large integers arrive as long/decimal and are handled exactly.
     // -------------------------------------------------------------------------
@@ -190,7 +190,7 @@ public sealed class BoundaryParserCoercionTests
     [InlineData(9.2e18)]                    // ~2^63, well past the safe range
     [InlineData(9007199254740994.0)]        // 2^53 + 2: first even integer past the exact range
     [InlineData(9007199254740992.0)]        // 2^53 itself: unsafe — 2^53 + 1 also rounds to this double
-    public void Int64Field_LossyIntegralDouble_IsInvalidFormat(double value)
+    public void IntegerField_LossyIntegralDouble_IsInvalidFormat(double value)
     {
         var input = ValidMisc();
         input["Big"] = value;
@@ -203,7 +203,7 @@ public sealed class BoundaryParserCoercionTests
     [Theory]
     [InlineData(1000.0)]                    // small, exact
     [InlineData(9007199254740991.0)]        // 2^53 - 1, the largest safe (bijective) integer
-    public void Int64Field_ExactIntegralDouble_Coerces(double value)
+    public void IntegerField_ExactIntegralDouble_Coerces(double value)
     {
         var input = ValidMisc();
         input["Big"] = value;
@@ -212,7 +212,7 @@ public sealed class BoundaryParserCoercionTests
     }
 
     [Fact]
-    public void Int64Field_GenuineLargeLong_CoercesExactly()
+    public void IntegerField_GenuineLargeLong_CoercesExactly()
     {
         // A real long beyond 2^53 arrives as `long`, not `double`, and binds
         // exactly — the precision guard only affects the double path.
@@ -269,9 +269,9 @@ public sealed class BoundaryParserCoercionTests
     {
         var inner = new Hashtable
         {
-            ["When"] = new DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
-            ["Day"] = new DateTime(2026, 6, 11),
-            ["At"] = new DateTime(2026, 6, 11, 9, 30, 0),
+            ["When"] = new System.DateTime(2026, 6, 11, 9, 30, 0, DateTimeKind.Utc),
+            ["Day"] = new System.DateTime(2026, 6, 11),
+            ["At"] = new System.DateTime(2026, 6, 11, 9, 30, 0),
             ["Price"] = 12.5m,
         };
         var (ok, errors) = Parse("Wrapper", new Dictionary<string, object?> { ["Inner"] = inner });
@@ -386,24 +386,25 @@ public sealed class BoundaryParserCoercionTests
     }
 
     [Fact]
-    public void IntField_OverflowingLong_IsInvalidFormatNotThrow()
+    public void IntField_OverflowingDecimal_IsInvalidFormatNotThrow()
     {
-        var (ok, errors) = Parse("Misc", Misc((long)int.MaxValue + 1));
+        // One past the 64-bit range an `Integer` holds (#1246).
+        var (ok, errors) = Parse("Misc", Misc(9223372036854775808m));
         Assert.False(ok);
         Assert.Single(errors, e => e.Path == "N" && e.Code == "InvalidFormat");
     }
 
     [Fact]
-    public void Int64Field_AcceptsIntegralDouble()
+    public void IntegerField_AcceptsIntegralDouble()
     {
         var input = Misc(1);
-        input["Big"] = 5.0; // integral double within Int64 range
+        input["Big"] = 5.0; // integral double within the Integer range
         var (ok, errors) = Parse("Misc", input);
         Assert.True(ok, string.Join("; ", errors));
     }
 
     [Fact]
-    public void Int64Field_DoubleAtTwoPow63_IsInvalidFormatNotOverflow()
+    public void IntegerField_DoubleAtTwoPow63_IsInvalidFormatNotOverflow()
     {
         // long.MaxValue is not representable as double; the nearest double is
         // 2^63 (one past the range). It must be InvalidFormat, never cast to

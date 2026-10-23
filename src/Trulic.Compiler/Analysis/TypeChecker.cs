@@ -163,7 +163,16 @@ public sealed partial class TypeChecker
                 DiagnosticSeverity.Error,
                 typeRef.Location));
         }
-        if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
+        if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name)
+            && ForeignTypeSpellings.IsForeign(typeRef.Name))
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignTypeSpelling,
+                ForeignTypeSpellings.Message(typeRef.Name),
+                DiagnosticSeverity.Error,
+                typeRef.Location));
+        }
+        else if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
             // #391: offer a Damerau-Levenshtein "did you mean?" over every
             // resolvable type name, so a typo'd type is a one-edit fix.
@@ -574,12 +583,12 @@ public sealed partial class TypeChecker
     /// Tag field types must be usable as C# attribute arguments — tags lower
     /// to attribute classes and their applications to attribute usages, where
     /// only compile-time-constant types are legal (#502). <c>Decimal</c>,
-    /// <c>Uuid</c>, <c>DateTime</c>, lists, and every other type are CS0181 at
+    /// <c>Uuid</c>, <c>LocalDateTime</c>, lists, and every other type are CS0181 at
     /// each application site, so reject them at the declaration in Trulic terms.
     /// </summary>
     private static readonly HashSet<string> AttributeLegalTagFieldTypes = new()
     {
-        "String", "Integer", "Int64", "Int32", "Boolean"
+        "String", "Integer", "Boolean"
     };
 
     private void CheckTag(TagDecl tag)
@@ -591,8 +600,7 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnsupportedTagFieldType,
                     $"Tag '{tag.Name}' declares field '{field.Name}' of type '{field.Type.Name}', which " +
-                    "cannot be a C# attribute argument; tag fields must be String, Integer, Int64, Int32, " +
-                    "or Boolean",
+                    "cannot be a C# attribute argument; tag fields must be String, Integer, or Boolean",
                     DiagnosticSeverity.Error,
                     field.Location));
             }

@@ -251,17 +251,6 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void RoundedDivision_ToZero_InInt32Function_CastsToInt()
-    {
-        // #359: the whole-number cast follows the function's integer return
-        // width, so an Int32 result emits `(int)`, not a hard-coded `(long)`.
-        var code = EmitRoundedBody("Int32", "return x / y rounded Ceiling to 0;");
-
-        Assert.Contains("(int)global::Trulic.Runtime.TrulicMath.Round(((decimal)(x) / (y)), 0, global::Trulic.Runtime.TrulicRounding.Ceiling)", code);
-        Assert.DoesNotContain("(long)TrulicMath.Round", code);
-    }
-
-    [Fact]
     public void RoundedDivision_ToNonZero_StaysDecimal()
     {
         // `to N` (N > 0) is a Decimal: no integer cast, scale preserved.
@@ -1089,14 +1078,12 @@ public class ExpressionEmitterTests
     // negation (322cbf0's shapes). Anything else — a non-literal seed, a
     // decimal literal (already width-correct via its `m` suffix), an
     // unresolvable target, an untargeted position (the accumulator width is
-    // not determined by the seed alone: `List<Int32>` folds legally
-    // accumulate at `int`) — declines and keeps today's emit.
+    // C#'s inference over the seed and the step) — declines and keeps
+    // today's emit.
     // -----------------------------------------------------------------------
 
     [Theory]
     [InlineData("Integer", "(long)(0)", "long")]
-    [InlineData("Int64", "(long)(0)", "long")]
-    [InlineData("Int32", "(int)(0)", "int")]
     [InlineData("Decimal", "(decimal)(0)", "decimal")]
     public void FoldIntegerLiteralSeed_TargetedReturn_PinsDeclaredScalarWidth(string declared, string seed, string host)
     {
@@ -1152,9 +1139,8 @@ public class ExpressionEmitterTests
     [Fact]
     public void FoldIntegerLiteralSeed_UntargetedPosition_Declines()
     {
-        // Plain Emit has no declared accumulator width to pin to — and the
-        // seed alone does not determine one (`List<Int32>` folds legally
-        // accumulate at `int`), so an untargeted seed keeps today's emit.
+        // Plain Emit has no declared accumulator type to pin to, so an
+        // untargeted seed keeps today's emit.
         var emitted = ExpressionEmitter.Emit(
             TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"));
 

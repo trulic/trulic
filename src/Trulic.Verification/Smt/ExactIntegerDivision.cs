@@ -138,7 +138,7 @@ internal static class ExactIntegerDivision
     /// either way.
     /// </summary>
     private static bool IsIntegerBase(string baseType) =>
-        baseType is "Integer" or "Int32" or "Int64";
+        baseType is "Integer";
 
     /// <summary>The bases the encoder carries as a Z3 <c>Real</c>, so a refusal
     /// over one of them can name the Decimal→Real encoding truthfully.</summary>

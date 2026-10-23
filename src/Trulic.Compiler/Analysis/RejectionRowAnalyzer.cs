@@ -293,7 +293,7 @@ public static class RejectionRowAnalyzer
     /// <para>
     /// WHAT IT REACHES, exactly: a CONSTANT at a governed built-in scalar slot.
     /// A constant target-types to its slot, so <c>"2026-01-20"</c> at a
-    /// <c>Date</c> and <c>9</c> at an <c>Int32</c> are the slot's own value
+    /// <c>Date</c> and <c>9</c> at a <c>Decimal</c> are the slot's own value
     /// rather than a <c>String</c> and an <c>Integer</c>. An ALIAS-typed slot
     /// declines here as it declines there: unfolding one reads the consuming
     /// module's names, and a chain whose intermediate link a same-named alias

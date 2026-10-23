@@ -48,10 +48,10 @@ public class CivilConversionObligationTests
         var body = string.Join(
             "\n",
             rows.Select(r => "    " + r).Prepend(
-                $"    (DateTime(\"{Ordinary}\"), Zone.Of(\"{Stockholm}\")) "
+                $"    (LocalDateTime(\"{Ordinary}\"), Zone.Of(\"{Stockholm}\")) "
                 + "== Instant(\"2026-06-11T00:30:00Z\")"));
         return "module Test.Billing\n"
-            + "pure StartOfBillingDay(local: DateTime, zone: Zone): Instant\n"
+            + "pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant\n"
             + "  rejects DaylightSavingFault\n"
             + "  verify \"a label a zone names one instant for\" {\n"
             + body + "\n"
@@ -62,10 +62,10 @@ public class CivilConversionObligationTests
     }
 
     private static string SkippedRow =>
-        $"(DateTime(\"{Gap}\"), Zone.Of(\"{Stockholm}\")) rejects DaylightSavingFault.SkippedByDaylightSaving";
+        $"(LocalDateTime(\"{Gap}\"), Zone.Of(\"{Stockholm}\")) rejects DaylightSavingFault.SkippedByDaylightSaving";
 
     private static string AmbiguousRow =>
-        $"(DateTime(\"{Overlap}\"), Zone.Of(\"{Stockholm}\")) rejects DaylightSavingFault.AmbiguousByDaylightSaving";
+        $"(LocalDateTime(\"{Overlap}\"), Zone.Of(\"{Stockholm}\")) rejects DaylightSavingFault.AmbiguousByDaylightSaving";
 
     private static IReadOnlyList<Diagnostic> Check(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
@@ -136,13 +136,13 @@ public class CivilConversionObligationTests
     [Fact]
     public void TheObligation_IsCarriedByTheDeclaredKinds()
     {
-        var conversion = TemporalMembers.Of("DateTime", "at");
+        var conversion = TemporalMembers.Of("LocalDateTime", "at");
 
         Assert.NotNull(conversion);
         Assert.Equal("DaylightSavingFault", conversion!.Value.Rejects);
         Assert.Equal(
             ["AmbiguousByDaylightSaving", "SkippedByDaylightSaving"],
-            TemporalMembers.RejectionKindsOf("DateTime", "at")
+            TemporalMembers.RejectionKindsOf("LocalDateTime", "at")
                 .OrderBy(k => k, System.StringComparer.Ordinal)
                 .ToArray());
     }
@@ -157,8 +157,8 @@ public class CivilConversionObligationTests
     [InlineData("atLater")]
     public void ATotalConversion_DeclaresNoChannel(string member)
     {
-        Assert.Null(TemporalMembers.Of("DateTime", member)!.Value.Rejects);
-        Assert.Empty(TemporalMembers.RejectionKindsOf("DateTime", member));
+        Assert.Null(TemporalMembers.Of("LocalDateTime", member)!.Value.Rejects);
+        Assert.Empty(TemporalMembers.RejectionKindsOf("LocalDateTime", member));
     }
 
     // -----------------------------------------------------------------------
@@ -191,9 +191,9 @@ public class CivilConversionObligationTests
     public void AConvertingRule_WithNoContract_IsRefused()
     {
         var source = "module Test.Billing\n"
-            + "pure StartOfBillingDay(local: DateTime, zone: Zone): Instant\n"
+            + "pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant\n"
             + "  verify \"a label a zone names one instant for\" {\n"
-            + $"    (DateTime(\"{Ordinary}\"), Zone.Of(\"{Stockholm}\")) "
+            + $"    (LocalDateTime(\"{Ordinary}\"), Zone.Of(\"{Stockholm}\")) "
             + "== Instant(\"2026-06-11T00:30:00Z\")\n"
             + "  }\n"
             + "{\n"
@@ -214,9 +214,9 @@ public class CivilConversionObligationTests
     public void ATotalConversion_NeedsNoContract(string member)
     {
         var source = "module Test.Billing\n"
-            + "pure StartOfBillingDay(local: DateTime, zone: Zone): Instant\n"
+            + "pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant\n"
             + "  verify \"a stated policy answers for every label\" {\n"
-            + $"    (DateTime(\"{Ordinary}\"), Zone.Of(\"{Stockholm}\")) "
+            + $"    (LocalDateTime(\"{Ordinary}\"), Zone.Of(\"{Stockholm}\")) "
             + "== Instant(\"2026-06-11T00:30:00Z\")\n"
             + "  }\n"
             + "{\n"

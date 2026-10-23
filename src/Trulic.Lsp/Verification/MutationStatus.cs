@@ -24,7 +24,7 @@ internal static class MutationStatus
     /// use per module.</summary>
     private static readonly ConditionalWeakTable<IReadOnlyList<ModuleDecl>, ConcurrentDictionary<string, IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), SourceLocation>>> Sites = new();
 
-    private sealed record ReadFile(string Path, DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
+    private sealed record ReadFile(string Path, System.DateTime Written, long Length, IReadOnlyDictionary<string, MutationResults.Declaration> Results);
 
     // A reference, so a request on another thread sees one whole read or the next.
     private static ReadFile? _lastRead;

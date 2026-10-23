@@ -40,8 +40,8 @@ env:
 
 jobs:
   # The Trulic gate, as dotnet-tests.yml runs it (#922): the fix and format
-  # check, a cold `trulic compile` over the system the root trulic.json holds,
-  # and the docs drift check. A release is cut only from a tree that passes
+  # check, a cold `trulic compile --update-baseline` over the system the root
+  # trulic.json holds, and the docs and mutation-baseline drift check. A release is cut only from a tree that passes
   # it, and its rendered docs page is attached to the release.
   trulic:
     runs-on: ubuntu-latest
@@ -71,12 +71,15 @@ jobs:
       - name: Cold build
         run: |
           rm -rf .trulic
-          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile --update-baseline
 
-      - name: Docs drift
+      - name: Docs and baseline drift
         run: |
-          git add --intent-to-add -- docs/generated
-          git diff --exit-code -- docs/generated
+          git add --intent-to-add -- docs/generated mutation-baseline.json
+          if ! git diff --exit-code -- docs/generated mutation-baseline.json; then
+            echo "::error::The committed docs or mutation baseline differ from what this build wrote. Run \`trulic compile --update-baseline\` and commit docs/generated and mutation-baseline.json."
+            exit 1
+          fi
 
       - name: Upload crash dumps
         if: failure()

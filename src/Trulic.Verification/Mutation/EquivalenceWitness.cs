@@ -24,7 +24,7 @@ internal static class EquivalenceWitness
 {
     /// <summary>Base types whose values the row can spell, by the literal kind
     /// the interpreter carries for them.</summary>
-    private static readonly HashSet<string> WholeNumbers = new(StringComparer.Ordinal) { "Integer", "Int64", "Int32" };
+    private static readonly HashSet<string> WholeNumbers = new(StringComparer.Ordinal) { "Integer" };
 
     /// <summary>
     /// The witness value of each parameter, as the interpreter carries it, or

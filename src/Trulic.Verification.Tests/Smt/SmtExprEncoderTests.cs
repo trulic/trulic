@@ -636,8 +636,8 @@ public class SmtExprEncoderTests
         var enc = new SmtExprEncoder(ctx, fallback: null, memberType: (_, _) => null);
         var a = ctx.MkIntConst("a");
         enc.SeedBaseType(a, "Integer");
-        var b = ctx.MkIntConst("b");
-        enc.SeedBaseType(b, "Int32");
+        var b = ctx.MkRealConst("b");
+        enc.SeedBaseType(b, "Decimal");
         var env = new Dictionary<string, Expr> { ["a"] = a, ["b"] = b };
 
         Assert.IsAssignableFrom<BoolExpr>(

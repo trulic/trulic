@@ -30,7 +30,7 @@ public class EqualityCompositionTests
 
         shape Order {
           Buyer: Customer
-          Qty: Int32
+          Qty: Integer
         }
 
         union PayState {
@@ -103,7 +103,7 @@ public class EqualityCompositionTests
     private static object NewCustomer(string id, string name) =>
         Activator.CreateInstance(GetLatticeType("Test.EqLattice.Customer"), id, name)!;
 
-    private static object NewOrder(object buyer, int qty) =>
+    private static object NewOrder(object buyer, long qty) =>
         Activator.CreateInstance(GetLatticeType("Test.EqLattice.Order"), buyer, qty)!;
 
     [Fact]

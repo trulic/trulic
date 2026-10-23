@@ -1042,7 +1042,7 @@ public sealed partial class TypeChecker
         //
         // The emitter's coercion table is enumerated exhaustively here — its
         // other rows carry no union element type and are declined by
-        // construction: a string literal into Uuid/Instant/DateTime/Date/Time
+        // construction: a string literal into Uuid/Instant/LocalDateTime/Date/Time
         // and an untyped `None` into `default(T)` place no variant; a list
         // literal into `Bytes` lowers to `byte[]`, whose element type is never
         // a union. `Map` has no literal form to coerce. `EmitterCoercionTable`

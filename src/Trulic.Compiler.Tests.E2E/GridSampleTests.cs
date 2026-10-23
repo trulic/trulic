@@ -15,9 +15,9 @@ public class GridSampleTests
             ["IntrinsicReceiverGridTests.AnAliasIntrinsic_RunsLikeItsBase"] =
                 (IntrinsicReceiverGridTests.AliasLoweringCells, IntrinsicReceiverGridTests.AliasLoweringAxes, 330),
             ["ListSlotElementGridTests.ACell_PassesAndItsCounterpartFails"] =
-                (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 448),
+                (ListSlotElementGridTests.Cells, ListSlotElementGridTests.Axes, 336),
             ["OperandTypeGridTests.Cell_MatchesItsExpectedClassification"] =
-                (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 2304),
+                (OperandTypeGridTests.Cells, OperandTypeGridTests.Axes, 1764),
         };
 
     public static TheoryData<string> SampledGrids() => [.. Grids.Keys];

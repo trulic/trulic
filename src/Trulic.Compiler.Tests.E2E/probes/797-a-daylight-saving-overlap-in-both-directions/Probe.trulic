@@ -18,26 +18,26 @@ rationale {
 }
 
 /// The label an instant reads as, either side of the fall back.
-pure LabelAt(at: Instant, zone: Zone): DateTime
+pure LabelAt(at: Instant, zone: Zone): LocalDateTime
   verify "one label, two instants an hour apart" {
     (Instant("2026-10-25T00:30:00Z"), Zone.Of("Europe/Stockholm"))
-      == DateTime("2026-10-25T02:30:00")
+      == LocalDateTime("2026-10-25T02:30:00")
     (Instant("2026-10-25T01:30:00Z"), Zone.Of("Europe/Stockholm"))
-      == DateTime("2026-10-25T02:30:00")
+      == LocalDateTime("2026-10-25T02:30:00")
   }
 {
   return at.in(zone);
 }
 
 /// The instant a label names, refusing one the hour repeated.
-pure MomentOf(local: DateTime, zone: Zone): Instant
+pure MomentOf(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
   verify "a label inside the overlap happened twice" {
-    (DateTime("2026-10-25T03:00:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T03:00:00"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-10-25T02:00:00Z")
-    (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
-    (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.SkippedByDaylightSaving
   }
 {
@@ -45,9 +45,9 @@ pure MomentOf(local: DateTime, zone: Zone): Instant
 }
 
 /// The first of the two instants, before the clocks went back.
-pure EarliestFor(local: DateTime, zone: Zone): Instant
+pure EarliestFor(local: LocalDateTime, zone: Zone): Instant
   verify "the first occurrence" {
-    (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-10-25T00:30:00Z")
   }
 {
@@ -55,9 +55,9 @@ pure EarliestFor(local: DateTime, zone: Zone): Instant
 }
 
 /// The second of the two, after they went back.
-pure LatestFor(local: DateTime, zone: Zone): Instant
+pure LatestFor(local: LocalDateTime, zone: Zone): Instant
   verify "the second occurrence" {
-    (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-10-25T01:30:00Z")
   }
 {
@@ -66,10 +66,10 @@ pure LatestFor(local: DateTime, zone: Zone): Instant
 
 /// Both policies agree on an ordinary label, which is where the choice is
 /// no choice at all.
-pure OrdinaryLabelsAgree(local: DateTime, zone: Zone): Boolean
+pure OrdinaryLabelsAgree(local: LocalDateTime, zone: Zone): Boolean
   verify "an ordinary label leaves nothing to choose" {
-    (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == true
-    (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm")) == false
+    (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == true
+    (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm")) == false
   }
 {
   return local.atEarlier(zone) == local.atLater(zone);

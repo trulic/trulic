@@ -117,14 +117,14 @@ public class TableColumnRouteSilenceTests
         {
             "parameter" => source.Replace("(255) => 1", "(true) => 1", StringComparison.Ordinal),
             "alias over Integer" => source.Replace("(7) => 1", "(true) => 1", StringComparison.Ordinal),
-            "alias over Byte" => source.Replace("(255) => 1", "(256) => 1", StringComparison.Ordinal),
+            "alias over Decimal" => source.Replace("(2.5) => 1", "(true) => 1", StringComparison.Ordinal),
             "alias over String" => source.Replace("(\"x\") => 1", "(1) => 1", StringComparison.Ordinal),
-            "refined alias" => source.Replace("(200) => 1", "(256) => 1", StringComparison.Ordinal),
+            "refined alias" => source.Replace("(200) => 1", "(9223372036854775808) => 1", StringComparison.Ordinal),
             "refined alias check binding" =>
-                source.Replace("(0) => false", "(256) => false", StringComparison.Ordinal),
+                source.Replace("(0) => false", "(9223372036854775808) => false", StringComparison.Ordinal),
             "let binding" => source.Replace("(9) => 1", "(true) => 1", StringComparison.Ordinal),
             "lambda parameter" =>
-                source.Replace("(3) => \"hit\"", "(256) => \"hit\"", StringComparison.Ordinal),
+                source.Replace("(3) => \"hit\"", "(9223372036854775808) => \"hit\"", StringComparison.Ordinal),
             "match arm payload" => source.Replace("(5) => 1", "(true) => 1", StringComparison.Ordinal),
             "event payload through a let" =>
                 source.Replace("(5) => 10", "(true) => 10", StringComparison.Ordinal),
@@ -189,7 +189,7 @@ public class TableColumnRouteSilenceTests
     {
         var source = $$"""
             module Test.Grammar
-            pure Pick(x: Byte): Integer {
+            pure Pick(x: Integer): Integer {
               return table ({{column}}) {
                 (0) => 0
                 (_) => 1
@@ -205,8 +205,8 @@ public class TableColumnRouteSilenceTests
     [
         ("parameter", """
             module Route.Parameter
-            pure Pick(b: Byte): Integer
-              verify "the top of the host range" {
+            pure Pick(b: Integer): Integer
+              verify "a whole-number cell" {
                 (255) == 1
                 (1) == 0
               }
@@ -234,17 +234,17 @@ public class TableColumnRouteSilenceTests
             }
             """),
 
-        ("alias over Byte", """
-            module Route.AliasByte
-            type Small: Byte
-            pure Pick(s: Small): Integer
-              verify "an alias renaming Byte, at the top of its range" {
-                (255) == 1
-                (1) == 0
+        ("alias over Decimal", """
+            module Route.AliasDecimal
+            type Price: Decimal
+            pure Pick(p: Price): Integer
+              verify "an alias renaming Decimal" {
+                (2.5) == 1
+                (1.0) == 0
               }
             {
-              return table (s) {
-                (255) => 1
+              return table (p) {
+                (2.5) => 1
                 (_) => 0
               };
             }
@@ -270,10 +270,10 @@ public class TableColumnRouteSilenceTests
         // column arrives as `v.Value` and the rule must read through it.
         ("refined alias", """
             module Route.RefinedAlias
-            type Bounded: Byte
+            type Bounded: Integer
               check value > 0 rejects InvalidBounded("must be positive")
             pure Pick(v: Bounded): Integer
-              verify "a refined alias over Byte" {
+              verify "a refined alias over Integer" {
                 (200) == 1
                 (1) == 0
               }
@@ -289,7 +289,7 @@ public class TableColumnRouteSilenceTests
         // a refined alias's check binds the lower-case `value`.
         ("refined alias check binding", """
             module Route.CheckBinding
-            type Bounded: Byte
+            type Bounded: Integer
               check table (value) {
                 (0) => false
                 (_) => true
@@ -305,7 +305,7 @@ public class TableColumnRouteSilenceTests
 
         ("let binding", """
             module Route.LetBinding
-            pure Pick(b: Byte): Integer
+            pure Pick(b: Integer): Integer
               verify "a let local" {
                 (9) == 1
                 (1) == 0
@@ -321,7 +321,7 @@ public class TableColumnRouteSilenceTests
 
         ("lambda parameter", """
             module Route.LambdaParameter
-            pure Pick(xs: List<Byte>): List<String>
+            pure Pick(xs: List<Integer>): List<String>
               verify "a collection lambda parameter" {
                 ([3]) == ["hit"]
                 ([4]) == ["miss"]
@@ -419,7 +419,7 @@ public class TableColumnRouteSilenceTests
 
         ("wildcard column", """
             module Route.WildcardColumn
-            pure Pick(b: Byte, d: Date): Integer
+            pure Pick(b: Integer, d: Date): Integer
               verify "a column every cell wildcards" {
                 (1, Date("2026-01-01")) == 1
                 (0, Date("2026-01-01")) == 0

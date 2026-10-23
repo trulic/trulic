@@ -435,7 +435,7 @@ public class DivisionGuardAnalyzerTests
     [Theory]
     [InlineData("let", """
         module Test.Div
-        pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
+        pure Ratio(a: Decimal, b: LocalDateTime, n: Integer): Decimal
         {
           let b = n;
           return a / b;
@@ -447,7 +447,7 @@ public class DivisionGuardAnalyzerTests
           Ready(Amount: Decimal)
           Missing
         }
-        pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+        pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Decimal
         {
           return match p {
             Ready(b) => a / b
@@ -457,7 +457,7 @@ public class DivisionGuardAnalyzerTests
         """)]
     [InlineData("lambda", """
         module Test.Div
-        pure Ratios(a: Decimal, b: DateTime, xs: List<Decimal>): List<Decimal>
+        pure Ratios(a: Decimal, b: LocalDateTime, xs: List<Decimal>): List<Decimal>
         {
           return xs.map(b => a / b);
         }
@@ -468,7 +468,7 @@ public class DivisionGuardAnalyzerTests
           Ready(Amount: Decimal)
           Missing
         }
-        pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+        pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Decimal
         {
           return table (p) {
             (Ready(b)) => a / b
@@ -489,14 +489,14 @@ public class DivisionGuardAnalyzerTests
     /// The decline is asked per SITE. A binder that rebinds the name somewhere
     /// the division cannot see leaves the parameter's type standing — reading
     /// it function-wide demanded a guard no author can write here, because
-    /// <c>b != 0</c> over a <c>DateTime</c> is TRULIC2116.
+    /// <c>b != 0</c> over a <c>LocalDateTime</c> is TRULIC2116.
     /// </summary>
     [Fact]
     public void ADivisorReboundInASiblingScope_KeepsItsParameterType()
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Decimal, b: DateTime, n: Integer): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime, n: Integer): Decimal
             {
               if (n > 0) {
                 let b = n;
@@ -592,7 +592,7 @@ public class DivisionGuardAnalyzerTests
               R(A: Decimal)
               M
             }
-            pure Ratio(a: Decimal, b: DateTime, p: P): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime, p: P): Decimal
             {
               match p {
                 {{arm}}
@@ -789,7 +789,7 @@ public class DivisionGuardAnalyzerTests
     /// it from the typed scope without typing it is not the safe half of the
     /// rule: an operand or slot consumer then has no answer where one was
     /// available, and declines a refusal it owes. Measured — dropping the type
-    /// let `a * b` over a `DateTime` row payload pass analysis and fail
+    /// let `a * b` over a `LocalDateTime` row payload pass analysis and fail
     /// to emit.
     /// <para>
     /// The match-arm spelling of the same program is the control. The two must
@@ -814,15 +814,15 @@ public class DivisionGuardAnalyzerTests
         Assert.True(Analyze($$"""
             module Test.Div
             union Payload {
-              Ready(Value: DateTime)
+              Ready(Value: LocalDateTime)
               Missing
             }
-            pure Scale(a: Decimal, b: DateTime, p: Payload): Decimal
+            pure Scale(a: Decimal, b: LocalDateTime, p: Payload): Decimal
             {
               {{body}}
             }
             """).Count == 0,
-            $"The `{form}` binder holds the column's `DateTime` payload, which the zero "
+            $"The `{form}` binder holds the column's `LocalDateTime` payload, which the zero "
             + "rule declines — the operand rule owns that site. A guard demanded here is "
             + "TRULIC2116, and the type being absent is what demands it.");
     }
@@ -941,7 +941,7 @@ public class DivisionGuardAnalyzerTests
     /// The rebind is read for its TYPE, not merely counted. A binder that
     /// replaces a governed non-numeric parameter with another governed
     /// non-numeric leaves the guard just as unwritable as the parameter did —
-    /// <c>b != 0</c> over a <c>DateTime</c> is TRULIC2116 — so noticing the
+    /// <c>b != 0</c> over a <c>LocalDateTime</c> is TRULIC2116 — so noticing the
     /// shadow and stopping there demands a repair that does not exist.
     /// </summary>
     [Fact]
@@ -950,10 +950,10 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             union Payload {
-              Ready(Value: DateTime)
+              Ready(Value: LocalDateTime)
               Missing
             }
-            pure Ratio(a: Decimal, b: DateTime, p: Payload): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime, p: Payload): Decimal
             {
               return match p {
                 Ready(b) => a / b
@@ -977,7 +977,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(self: DateTime, a: Decimal): Decimal
+            pure Ratio(self: LocalDateTime, a: Decimal): Decimal
             { return a / self; }
             """));
     }
@@ -997,7 +997,7 @@ public class DivisionGuardAnalyzerTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a / b", "b: DateTime", false)]
+    [InlineData("a / b", "b: LocalDateTime", false)]
     [InlineData("a / n", "n: Decimal", true)]
     public void ADivisorInAnArmPattern_IsResolvedAgainstTheParameterList(
         string division, string extra, bool reported)
@@ -1042,7 +1042,7 @@ public class DivisionGuardAnalyzerTests
               Ready(Amount: Decimal)
               Idle
             }
-            pure Classify(s: Signal, a: Decimal, b: DateTime, n: Integer): Integer
+            pure Classify(s: Signal, a: Decimal, b: LocalDateTime, n: Integer): Integer
             {
               if (n > 0) {
                 let b = n;
@@ -1087,7 +1087,7 @@ public class DivisionGuardAnalyzerTests
     {
         Assert.Empty(Analyze("""
             module Test.Div
-            pure Ratio(a: Decimal, b: DateTime): Decimal
+            pure Ratio(a: Decimal, b: LocalDateTime): Decimal
             { return a / b; }
             """));
     }
@@ -1227,7 +1227,7 @@ public class DivisionGuardAnalyzerTests
               R(A: Decimal)
               M
             }
-            pure Ratio(a: Decimal, b: DateTime, p: P): Boolean
+            pure Ratio(a: Decimal, b: LocalDateTime, p: P): Boolean
             {
               return match p {
                 R(b) => b != 0.0 && a / b > 1.0
@@ -1620,7 +1620,7 @@ public class DivisionGuardAnalyzerTests
             entity Ent {
               Id: Uuid
               Status: St
-              Divisor: DateTime
+              Divisor: LocalDateTime
               transitions on Status {
                 Go(Divisor: Decimal) {
                   Draft => Done(1.0 / Divisor)
@@ -1637,12 +1637,12 @@ public class DivisionGuardAnalyzerTests
     public void AClaimScope_HoldsAParameterTheQuantifierDoesNotBind()
     {
         // Z3 introduces `d` and the sampler draws it (#922), so the claim's
-        // scope types it from the signature: a `DateTime` is no number, and
+        // scope types it from the signature: a `LocalDateTime` is no number, and
         // the guard rule leaves it to the type checker. A scope holding only
         // the bindings would read `d` as unknown and report it.
         Assert.DoesNotContain(Analyze("""
             module Test.DivisionRoots
-            pure F(d: DateTime): Decimal
+            pure F(d: LocalDateTime): Decimal
               verify "claim scope" forall (x: Decimal) { (x) == 1.0 / d }
             { return 1.0; }
             """), diagnostic => diagnostic.Code == DiagnosticCodes.DivisionByZeroNotGuarded);
@@ -1653,7 +1653,7 @@ public class DivisionGuardAnalyzerTests
     {
         var diagnostic = Assert.Single(Analyze("""
             module Test.DivisionRoots
-            pure F(d: DateTime): Decimal
+            pure F(d: LocalDateTime): Decimal
               verify "claim scope" forall (d: Decimal) { (d) == 1.0 / d }
             { return 1.0; }
             """));
