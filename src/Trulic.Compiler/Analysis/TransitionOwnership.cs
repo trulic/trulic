@@ -12,15 +12,25 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class TransitionOwnership
 {
-    /// <summary>A shape's or an entity's <c>transitions on Field</c> block.</summary>
+    /// <summary>A shape's or an entity's <c>transitions on Field</c> block,
+    /// read off <see cref="Host"/> by <see cref="BlockOf"/>. (The record holds
+    /// no block of its own: the AST gate counts every type that carries one.)</summary>
     public sealed record Governor(
         ModuleDecl Module,
         AstNode Host,
         string HostName,
         IReadOnlyList<FieldDecl> Fields,
-        TransitionsBlock Block,
         ModuleDecl UnionModule,
         UnionDecl Union);
+
+    /// <summary>The <c>transitions</c> block a union, shape or entity declares, or null.</summary>
+    public static TransitionsBlock? BlockOf(AstNode host) => host switch
+    {
+        UnionDecl u => u.Transitions,
+        ShapeDecl s => s.Transitions,
+        EntityDecl e => e.Transitions,
+        _ => null,
+    };
 
     /// <summary>The key of a union across modules: <c>Module.Union</c>.</summary>
     public static string Key(ModuleDecl module, UnionDecl union) => module.Name + "." + union.Name;
@@ -67,7 +77,7 @@ public static class TransitionOwnership
                 var key = Key(governed.Module, governed.Union);
                 if (!byUnion.TryGetValue(key, out var list))
                     byUnion[key] = list = [];
-                list.Add(new Governor(module, declaration, name, fields!, block, governed.Module, governed.Union));
+                list.Add(new Governor(module, declaration, name, fields!, governed.Module, governed.Union));
             }
         }
         return byUnion.ToDictionary(pair => pair.Key, pair => (IReadOnlyList<Governor>)pair.Value, StringComparer.Ordinal);
@@ -87,6 +97,14 @@ public static class TransitionOwnership
 
     /// <summary>The question a transition generates: <c>Can</c> and its name.</summary>
     public static string CanName(string entry) => "Can" + entry;
+
+    /// <summary>Whether each transition of the block has a name of its own,
+    /// so the nested command union has one record per transition. Entries
+    /// that overload a name (<c>Go(next: Integer)</c> beside <c>Go(next:
+    /// Decimal)</c>) compile as host overloads, and the block generates no
+    /// command union, <c>Apply</c> or <c>Replay</c>.</summary>
+    public static bool CommandsAreNamed(TransitionsBlock block) =>
+        block.Entries.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count() == block.Entries.Count;
 
     /// <summary>The name of the nested command union a block generates.</summary>
     public const string CommandUnion = "Command";

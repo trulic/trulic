@@ -139,8 +139,10 @@ public static class TransitionEmitter
 
         // The command union, `Apply` and `Replay` (#744) close over the
         // declaring type, so a generic owner keeps only its entries and
-        // questions: its type arguments are the host's to name per call.
-        if (typeParams.Count == 0)
+        // questions: its type arguments are the host's to name per call. A
+        // block whose entries overload a name has no one command per entry
+        // (probe 839), so it keeps its entries and questions too.
+        if (typeParams.Count == 0 && TransitionOwnership.CommandsAreNamed(trans))
         {
             var state = StateOf(declName, fields, statusField);
             var channel = ChannelTypeOf(trans, state.Type);

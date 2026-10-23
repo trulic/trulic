@@ -16,9 +16,10 @@ public static class UnionEmitter
         bool statusColumn = false)
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        var variants = decl.Variants;
         if (statusColumn)
-            parsers = (parsers is null ? "" : parsers + "\n") + EmitStatusColumn(decl);
-        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs);
+            parsers = (parsers is null ? "" : parsers + "\n") + EmitStatusColumn(decl.Name, variants);
+        return EmitAbstractUnion(decl.Name, decl.TypeParams, variants, decl.Doc, isDomainEvent, parsers, docCrefs);
     }
 
     /// <summary>
@@ -26,15 +27,14 @@ public static class UnionEmitter
     /// <c>Parse(string)</c>, the state a name reads as, for a payload-free
     /// union a graph governs (<see cref="Analysis.TransitionOwnership.IsStatusColumn"/>).
     /// </summary>
-    private static string EmitStatusColumn(UnionDecl decl)
+    private static string EmitStatusColumn(string name, IReadOnlyList<UnionVariant> variants)
     {
-        var name = decl.Name;
-        var available = string.Join(", ", decl.Variants.Select(v => v.Name));
+        var available = string.Join(", ", variants.Select(v => v.Name));
         var sb = new StringBuilder();
         sb.AppendLine("    /// <summary>The state's name, as a status column stores it.</summary>");
         sb.AppendLine("    public string Name => this switch");
         sb.AppendLine("    {");
-        foreach (var variant in decl.Variants)
+        foreach (var variant in variants)
             sb.AppendLine($"        Variants.{variant.Name} => \"{variant.Name}\",");
         sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
         sb.AppendLine("    };");
@@ -42,7 +42,7 @@ public static class UnionEmitter
         sb.AppendLine("    /// <summary>The state <paramref name=\"name\"/> names, as a status column stores it.</summary>");
         sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> Parse(string name) => name switch");
         sb.AppendLine("    {");
-        foreach (var variant in decl.Variants)
+        foreach (var variant in variants)
             sb.AppendLine($"        \"{variant.Name}\" => {EmittedTypeNames.ParseResult}.Success<{name}>({variant.Name}),");
         sb.AppendLine($"        _ => {EmittedTypeNames.ParseResult}.Failure<{name}>(new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> {{ new {EmittedTypeNames.ParseError}(\"\", \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = \"{available}\" }}) }}),");
         sb.AppendLine("    };");

@@ -30,22 +30,9 @@ public static class ReservedVariantNameAnalyzer
         {
             // A status column (#744) generates `Name` and `Parse(string)`
             // beside the variants' factory members.
-            if (decl is UnionDecl column
+            var statusColumn = decl is UnionDecl column
                 && TransitionOwnership.IsStatusColumn(
-                    column, governedUnions?.Contains(module.Name + "." + column.Name) == true))
-            {
-                foreach (var variant in column.Variants)
-                {
-                    if (!TransitionOwnership.StatusColumnMembers.Contains(variant.Name, System.StringComparer.Ordinal))
-                        continue;
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.ReservedVariantsHolderName,
-                        $"union '{column.Name}' declares a variant named '{variant.Name}'; a union whose states " +
-                        $"are a status column generates '{variant.Name}' (`Name` and `Parse(string)`) — rename the variant",
-                        DiagnosticSeverity.Error,
-                        variant.Location));
-                }
-            }
+                    column, governedUnions?.Contains(module.Name + "." + column.Name) == true);
 
             string kind;
             string owner;
@@ -69,6 +56,17 @@ public static class ReservedVariantNameAnalyzer
 
             foreach (var variant in variants)
             {
+                if (statusColumn
+                    && TransitionOwnership.StatusColumnMembers.Contains(variant.Name, System.StringComparer.Ordinal))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ReservedVariantsHolderName,
+                        $"union '{owner}' declares a variant named '{variant.Name}'; a union whose states " +
+                        $"are a status column generates '{variant.Name}' (`Name` and `Parse(string)`) — rename the variant",
+                        DiagnosticSeverity.Error,
+                        variant.Location));
+                }
+
                 if (kind != "enum" && string.Equals(variant.Name, ReservedName, System.StringComparison.Ordinal))
                 {
                     diagnostics.Add(new Diagnostic(
