@@ -537,6 +537,12 @@ public static class DiagnosticCodes
     /// member per variant, so a variant literally named <c>Variants</c> would
     /// collide with that holder — producing a duplicate member/type name in the
     /// generated C#. The name is reserved: rename the variant.
+    /// <para>
+    /// The same code covers the other names a <c>transitions</c> block
+    /// generates on its type (#744): <c>Name</c> and <c>Parse</c> on a status
+    /// column, and <c>Command</c>, the nested command union, as a union's
+    /// variant or a shape's or entity's field.
+    /// </para>
     /// </summary>
     public const string ReservedVariantsHolderName = "TRULIC2058";
 

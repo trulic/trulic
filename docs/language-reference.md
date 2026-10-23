@@ -2347,9 +2347,10 @@ The language has no terminal-state syntax. A final state is one that an arrow or
 and, for the block as a whole:
 
 - `IsTerminal(state)`, true for the final states;
-- `Command`, a nested record union with one record per transition that takes a state, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands;
-- `Apply(state, command)`, which runs the transition the command names and returns what that entry returns;
-- `Replay(commands)`, on a union block with a declared `init State` only: it applies the commands in order from `init` and stops at the first rejection. A block without a declared `init` has no `Replay` and no start node.
+- `Apply(state, command)`, which runs the transition the command names and returns what that entry returns, and a rejection that is `NotAllowed` for a creation command, which takes no state;
+- `Replay(commands)`, on a union block only. With a declared `init State` it applies the commands in order from `init`. Without one, the first command must be a creation one, which makes the first state, and the rest apply from there; a list that starts with any other command, or an empty list, is `NotAllowed` with no state. Either way it stops at the first rejection. A union block with neither has no `Replay` and no start node, and a shape's or entity's block has none yet.
+
+The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`.
 
 A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, or `Can` followed by another transition's name) is `TRULIC2104`.
 
