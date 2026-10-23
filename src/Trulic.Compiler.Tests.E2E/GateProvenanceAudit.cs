@@ -972,6 +972,11 @@ internal static class GateProvenanceAudit
                 "named cells for #680, #842 and #880 under #1241: patterns that fit their position "
                 + "asserted running, and a literal of another scalar, a list literal, a head of another "
                 + "shape and a call in a table row each refused at the pattern"),
+            ["ValueSlotFitE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #763, #961, #989 and #996 under #1241: values that convert to their "
+                + "slot asserted running, and a quotient at an imported alias payload, an alias at "
+                + "another alias, a number as a check condition and a text at an alias payload refused"),
             ["MapLiteralInferenceE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D11: a map literal typed by the return, by its entries, by a "

@@ -200,7 +200,7 @@ internal sealed class Typer
                         foreach (var assertion in block.Assertions)
                         {
                             foreach (var slot in RowInputSlots.Of(assertion, alias))
-                                Slot(slot.Input, _analysis.BindType(slot.Type));
+                                RowSlot(slot.Input, _analysis.BindType(slot.Type));
                             Expectation(assertion.Expected, baseType, rejects);
                         }
                     break;
@@ -250,7 +250,7 @@ internal sealed class Typer
             foreach (var input in assertion.Inputs)
                 _rowOwners[input] = function;
             foreach (var slot in RowInputSlots.Of(assertion, function))
-                Slot(slot.Input, _analysis.BindType(slot.Type));
+                RowSlot(slot.Input, _analysis.BindType(slot.Type));
             Expectation(assertion.Expected, result, rejects, function);
         }
     }
@@ -264,7 +264,7 @@ internal sealed class Typer
         }
         if (expected.EqualityValue is not null)
         {
-            Slot(expected.EqualityValue, result);
+            RowSlot(expected.EqualityValue, result);
             Own(expected.EqualityValue);
         }
         if (expected.RejectsValue is not null)
@@ -400,6 +400,17 @@ internal sealed class Typer
     {
         if (slot is not null) _rootSlots[node] = slot;
     }
+
+    /// <summary>A row's input or expected value: the row rules own whether
+    /// it fits (TRULIC2115, TRULIC2116), so the slot backstop does not
+    /// report it a second time; nor an operand of a logical operator.</summary>
+    private void RowSlot(AstNode node, BoundType? slot)
+    {
+        Slot(node, slot);
+        _rowSlots.Add(node);
+    }
+
+    private readonly HashSet<AstNode> _rowSlots = new(ByReference.Instance);
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
 
@@ -936,6 +947,8 @@ internal sealed class Typer
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
                     Hole(node, typer._rejectionTargets.Contains(node) ? null : unpinned);
+                else if (type is not null && expected is not null && ScalarSlotMisfit(type, expected, node) is { } misfit)
+                    Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
                         || ReadsShapelessState(node) || typer.UntypedBindingUse(node) ? null
@@ -1742,6 +1755,9 @@ internal sealed class Typer
                 {
                     if (binary.Operator is "&&" or "||" or "and" or "or")
                     {
+                        // The operator rule owns its operands' fit (TRULIC2117).
+                        typer._rowSlots.Add(binary.Left);
+                        typer._rowSlots.Add(binary.Right);
                         Value(binary.Left, env, Boolean(binary.Left));
                         Value(binary.Right, env, Boolean(binary.Right));
                         return;
@@ -1916,6 +1932,12 @@ internal sealed class Typer
                         && !MentionsTypeParameter(instantiated)
                     ? instantiated
                     : null).ToList();
+            // A function's parameters, read in the module that declares it:
+            // the name resolved to it, whatever local union shares the
+            // spelling.
+            if (_typed.SymbolOf(call.Target) is Symbol.Declaration declaration
+                && typer.FunctionNamed(declaration.Module, declaration.Name) is { } callee)
+                return callee.Params.Select(p => _analysis.BindTypeIn(p.Type, declaration.Module)).ToList();
             var parameters = call.Target switch
             {
                 MemberAccessExpr access => _analysis.ReceiverCallParameterSlots(access) is { Count: > 0 } withReceiver
@@ -1990,10 +2012,16 @@ internal sealed class Typer
             _ => null,
         };
 
-        /// <summary>The argument slots of an intrinsic on a list or map: the
-        /// element, key or value type of the receiver.</summary>
+        /// <summary>The argument slots of an intrinsic on a byte string, a list
+        /// or a map: a count, or the element, key or value type of the
+        /// receiver.</summary>
         private List<BoundType?>? IntrinsicSlots(string member, BoundType? receiver, CallExpr call)
         {
+            // A byte string's members count bytes (§10.1).
+            if (receiver is not null
+                && _analysis.ResolveBaseType(receiver)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "Bytes" } }
+                && BytesMembers.Of(member) is { Parameter: { } counted, Arity: var arity } && arity == call.Arguments.Count)
+                return [_analysis.BuiltInType(counted, call.Location)];
             if (receiver is null
                 || _analysis.ResolveBaseType(receiver)?.Base is not
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } kind, TypeArguments: var arguments }
@@ -2148,6 +2176,11 @@ internal sealed class Typer
                 case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
                     Operand(leading.Operand, subject);
                     _typed.RecordType(comparison, subject);
+                    if (!_deadArm && subject is not null
+                        && _analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: "String" or "Boolean" } })
+                        Hole(comparison, $"a comparison pattern orders numbers, and the subject is `{subject.Type.Format()}`: "
+                            + $"compare in a guard instead, `_ when … {comparison.Operator} …`",
+                            DiagnosticCodes.LiteralPatternTypeMismatch);
                     return;
                 case BinaryExpr or UnaryExpr:
                     Operand(pattern, subject);
@@ -2187,9 +2220,21 @@ internal sealed class Typer
                     return;
                 case CallExpr { Target: IdentifierExpr callee } called
                     when _analysis.FunctionsByName.ContainsKey(callee.Name)
-                         && typer.ResolvePattern(callee, subject) is Symbol.Declaration:
-                    Operand(called, subject);
+                         && typer.ResolvePattern(callee, subject) is Symbol.Declaration
+                         || typer.ResolvePattern(callee, subject) is Symbol.BuiltIn { Name: not "Some" } builtIn
+                         && SymbolTable.IsBuiltInTypeName(builtIn.Name, includeErrorTypes: false):
+                {
+                    // The call is the one cause: what its arguments cannot
+                    // fit follows from it.
+                    var start = _holes.Count;
+                    Value(called, _patternEnv, subject);
+                    for (var i = start; i < _holes.Count; i++)
+                        _followers.Add(_holes[i].Node);
+                    Retract(start, _holes.Count);
+                    Hole(called, $"a pattern compares with a constant, and `{TrulicExpressionFormatter.Format(called)}` is not one",
+                        DiagnosticCodes.PatternOperandNotConstant);
                     return;
+                }
                 case NoneExpr:
                     _typed.RecordType(pattern, subject);
                     return;
@@ -2291,6 +2336,44 @@ internal sealed class Typer
                     return;
             }
         }
+
+        /// <summary>
+        /// A value whose built-in base does not convert to its slot's
+        /// built-in base (guarantee 1): a quotient at a whole number, a text
+        /// at a number, a number as a condition. The host refuses each; a rule
+        /// that reports it first in the root stays its owner
+        /// (<see cref="TypedModule.DiagnosticsBeside"/>).
+        /// </summary>
+        private (string Code, string Message)? ScalarSlotMisfit(BoundType type, BoundType slot, AstNode node)
+        {
+            if (typer._rowSlots.Contains(node) || type.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0
+                || _analysis.ResolveBaseType(type)?.Base is not { Identity: BoundTypeIdentity.BuiltIn value, TypeArguments.Count: 0 } valueBase
+                || _analysis.ResolveBaseType(slot)?.Base is not { Identity: BoundTypeIdentity.BuiltIn held, TypeArguments.Count: 0 } slotBase
+                || !IsScalar(value.Name) || !IsScalar(held.Name))
+                return null;
+            var spelled = TrulicExpressionFormatter.Format(node);
+            if (ConversionLattice.Between(valueBase, slotBase, node, _analysis) is not null)
+            {
+                // Two aliases convert only along one chain: a `Count` is no
+                // `Money`, though an `Integer` widens to a `Decimal`.
+                return _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl }
+                    && _analysis.DeclarationOf(slot) is { Declaration: TypeAliasDecl }
+                    && ConversionLattice.Between(type, slot, node, _analysis) is null
+                    ? (DiagnosticCodes.DeclaredTypeMismatch,
+                        $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`: "
+                        + "an alias converts to its base, never to another alias")
+                    : null;
+            }
+            return value.Name == "Decimal" && held.Name == "Integer"
+                ? (DiagnosticCodes.DivisionResultRequiresExplicitRounding,
+                    $"`{spelled}` is `Decimal`, and this slot is `{slot.Type.Format()}`, a whole number; "
+                    + "`/` never truncates, so round it: `… rounded Floor to 0`")
+                : (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    $"`{spelled}` is `{type.Type.Format()}`, and this slot is `{slot.Type.Format()}`, which it does not convert to");
+        }
+
+        private static bool IsScalar(string name) =>
+            name is "Integer" or "Decimal" or "String" or "Boolean";
 
         /// <summary>A literal of one built-in scalar at a position of another
         /// that it neither spells nor widens to (#680): a pattern that can
@@ -2591,12 +2674,15 @@ internal sealed class Typer
                 read = _analysis.MemberTypeOf(read, parts[i]);
             return new Symbol.Member(read, last);
         }
+        // An import qualifier that exports the function names the function,
+        // whatever local union shares its name: that is what the emitter
+        // lowers (#839).
+        if (QualifiedFunctions.TryGetValue(string.Join(".", parts), out var qualifiedFunction))
+            return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
         if (_analysis.ConstructType(TypeRef.Simple(prefix)) is { } ownerType
             && _analysis.VariantDomainOf(ownerType, InjectionScope) is { } domain
             && domain.Declares(last))
             return new Symbol.Variant(ownerType, last);
-        if (QualifiedFunctions.TryGetValue(string.Join(".", parts), out var qualifiedFunction))
-            return qualifiedFunction is null ? null : new Symbol.Declaration(qualifiedFunction, last);
         if (_analysis.CallReturnTypeRef(new QualifiedIdentifierExpr(parts, new SourceLocation(0, 0))) is not null
             || _analysis.DeclaredCallParameters(new QualifiedIdentifierExpr(parts, new SourceLocation(0, 0))) is not null)
             return new Symbol.Declaration(prefix, last);

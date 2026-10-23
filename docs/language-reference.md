@@ -4011,6 +4011,16 @@ Each is `TRULIC2147` at the value, and so is `==` between the two. A value
 at an `Option` slot that is not an option is refused too, since nothing
 wraps a value in `Some`: write `Some(…)` around it.
 
+A built-in scalar at a slot of another scalar is checked the same way,
+wherever the slot is: an argument, a payload field, a `check` condition
+(a `Boolean` slot), a byte string member's count. The slot is read in the
+module that declares it, so an imported field typed `Count` means that
+module's `Count`. A `Decimal` at a whole-number slot is `TRULIC2076`,
+since `/` never truncates: round it, `… rounded Floor to 0`. An alias
+converts to its base and never to another alias, so a `Count` at a
+`Money` slot is `TRULIC2147`. Any other value its slot does not hold is
+`TRULIC2115`.
+
 ```trulic fails TRULIC2147
 module Docs.OtherKind
 
@@ -4176,7 +4186,9 @@ variant. Every later reader, the emitter included, takes that answer. So a
 lambda parameter spelled like a capability the function declares is the
 parameter inside the lambda, and a call `Lib.Pricing.Quote(…)` to a
 function of another module is that call, whatever local union declares a
-variant `Pricing.Quote`.
+variant `Pricing.Quote`. The same holds for an import's qualifier:
+`Signal.Ready(…)` through `import Acme.Signal` calls that module's
+`Ready`, even when a local `union Signal` declares a `Ready` variant.
 
 ### 3.15.11 Constructions that name no type
 
@@ -4244,7 +4256,9 @@ and whatever module declares the field's type. A destructuring head that
 names another shape or entity than the subject's is `TRULIC2147`. A
 pattern compares with a constant, so a list literal or a function call in
 a pattern position is `TRULIC2158`; compare with it in a guard instead,
-`_ when … == …`. An arm after an unguarded wildcard never runs and the
+`_ when … == …`. A built-in constructor such as `Instant("…")` is a call
+too, since no time value is a constant. A comparison pattern orders
+numbers, so `> "m"` over a `String` subject is `TRULIC2101`. An arm after an unguarded wildcard never runs and the
 emitter drops it, so nothing in it is checked.
 
 `TyperTests` holds each rule here, both the case it types and the case it
