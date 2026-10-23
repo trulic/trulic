@@ -555,6 +555,19 @@ internal sealed class DocumentSymbolWalker
             foreach (var verify in transitions.VerifyBlocks)
                 WalkVerify(verify, entityName);
         });
+
+        // A claim about a transition (#744): its rows write the transition's
+        // arguments, so only the bindings are in scope. A binding that writes
+        // no type takes the transition parameter's or, for `state`, the host's.
+        var host = TypeRef.Simple(entityName);
+        foreach (var forall in transitions.ForallBlocks)
+        {
+            var entry = TransitionClaims.EntryOf(forall, transitions);
+            WithLocals(entityName, [], () =>
+                WalkForall(forall.Bindings, forall.Where, forall.Assertions, forall.Fulfills,
+                    forall.Location, entityName,
+                    binding => TransitionClaims.BindingType(binding, entry, host)));
+        }
     }
 
     private void WalkVariantNames(IReadOnlyList<string> names, string? unionTypeName, SourceLocation from)
@@ -595,14 +608,17 @@ internal sealed class DocumentSymbolWalker
     private void WalkForall(
         IReadOnlyList<ForallBinding> bindings, AstNode? where,
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyList<string> fulfills,
-        SourceLocation location, string? subjectTypeName)
+        SourceLocation location, string? subjectTypeName,
+        Func<ForallBinding, TypeRef?>? inferredType = null)
     {
         WalkFulfills(fulfills, location);
 
         var locals = new Dictionary<string, BoundType?>();
         foreach (var binding in bindings)
         {
-            locals[binding.Name] = binding.Type is null ? null : _analysis.BindType(binding.Type);
+            locals[binding.Name] = (binding.Type ?? inferredType?.Invoke(binding)) is { } type
+                ? _analysis.BindType(type)
+                : null;
             if (binding.Type is not null)
                 WalkTypeRef(binding.Type);
         }

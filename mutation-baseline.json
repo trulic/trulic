@@ -135,15 +135,15 @@
     },
     "Examples.Core.DeletionError": {
       "Logic": "5d5a664b4ddc3eb1",
-      "Rows": "d2fe2fd1eea0218a"
+      "Rows": "0cea78bbfe606449"
     },
     "Examples.Core.DeletionStatus": {
       "Logic": "4551082962096695",
-      "Rows": "d2fe2fd1eea0218a"
+      "Rows": "0cea78bbfe606449"
     },
     "Examples.Core.FailureReason": {
       "Logic": "5acdb1bf2ded2744",
-      "Rows": "d2fe2fd1eea0218a"
+      "Rows": "0cea78bbfe606449"
     },
     "Examples.Core.Flags": {
       "Logic": "038371861c3e6122",
@@ -1079,15 +1079,7 @@
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
       "Logic": "e6088321b8bb4399",
-      "Rows": "2c690d41bd876411",
-      "Accepted": [
-        {
-          "Op": "RelationalSwap",
-          "Edit": ">= -> >",
-          "Occurrence": 1,
-          "Reason": "Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. Re-accepted in #744: WorstOf and its rows did not change; the hash moved because a union declaration now carries an optional transitions block."
-        }
-      ]
+      "Rows": "2c690d41bd876411"
     }
   }
 }

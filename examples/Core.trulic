@@ -250,6 +250,12 @@ union DeletionStatus {
       Retry(Failed, 3) rejects DeletionError.GaveUp
       Retry(DeletionCandidate, 1) rejects NotAllowed
     }
+    verify "a permanent failure needs a person" forall (state, attempts) {
+      Fail(state, FailureReason.Permanent, attempts) == NeedsManualDeletion
+    }
+    verify "a retry returns to review" forall (state, attempts) {
+      Retry(state, attempts) == DeletionCandidate
+    }
   }
 }
 

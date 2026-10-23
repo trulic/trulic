@@ -589,6 +589,19 @@ flowchart LR
 </ul>
 </li>
 </ul>
+<p><strong>Forall claims:</strong></p>
+<ul>
+<li><strong>a permanent failure needs a person</strong> <em>[proven]</em> — <code>forall (state, attempts)</code>
+<ul>
+<li><code>Fail(state, FailureReason.Permanent, attempts)</code> == NeedsManualDeletion</li>
+</ul>
+</li>
+<li><strong>a retry returns to review</strong> <em>[proven]</em> — <code>forall (state, attempts)</code>
+<ul>
+<li><code>Retry(state, attempts)</code> == DeletionCandidate</li>
+</ul>
+</li>
+</ul>
 </div>
 <h2>Enums</h2>
 <div class="decl" id="d-Examples.Core.Channel" data-name="channel">
@@ -4392,7 +4405,7 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Verification.VerificationPolicy.WorstOf" data-name="worstof" data-trust="acceptedsurvivor">
+<div class="decl" id="d-Trulic.Verification.VerificationPolicy.WorstOf" data-name="worstof">
 <h3><code>pure WorstOf(a: VerificationState, b: VerificationState): VerificationState</code></h3>
 <p>Fold two outcomes into the one that dominates the block badge.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
@@ -4582,14 +4595,7 @@ by the <code>verify.failOn</code> policy occurred.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<table>
-<thead>
-<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
-</thead>
-<tbody>
-<tr><td>accepted survivor</td><td><code>WorstOf</code></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. Re-accepted in #744: WorstOf and its rows did not change; the hash moved because a union declaration now carries an optional transitions block.</td></tr>
-</tbody>
-</table>
+<p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.MutationPolicy" class="page module">
 <h1>Module: Trulic.Verification.MutationPolicy</h1>
@@ -5765,7 +5771,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. Re-accepted in #744: WorstOf and its rows did not change; the hash moved because a union declaration now carries an optional transitions block.</td></tr>
 </tbody>
 </table>
 </section>
@@ -5779,7 +5784,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. Re-accepted in #744: WorstOf and its rows did not change; the hash moved because a union declaration now carries an optional transitions block.</td></tr>
 </tbody>
 </table>
 </section>

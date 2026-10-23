@@ -95,6 +95,13 @@ flowchart LR
   - `Retry(Failed, 3)` rejects DeletionError.GaveUp
   - `Retry` is not allowed while `DeletionCandidate`
 
+**Forall claims:**
+
+- **a permanent failure needs a person** _[proven]_ — `forall (state, attempts)`
+  - `Fail(state, FailureReason.Permanent, attempts)` == NeedsManualDeletion
+- **a retry returns to review** _[proven]_ — `forall (state, attempts)`
+  - `Retry(state, attempts)` == DeletionCandidate
+
 ## Enums
 
 ### `Channel`

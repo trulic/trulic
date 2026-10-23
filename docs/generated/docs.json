@@ -1069,6 +1069,54 @@
                   }
                 ]
               }
+            ],
+            "forallClaims": [
+              {
+                "name": "a permanent failure needs a person",
+                "status": "proven",
+                "bindings": [
+                  {
+                    "name": "state"
+                  },
+                  {
+                    "name": "attempts"
+                  }
+                ],
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Fail(state, FailureReason.Permanent, attempts)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "NeedsManualDeletion"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "a retry returns to review",
+                "status": "proven",
+                "bindings": [
+                  {
+                    "name": "state"
+                  },
+                  {
+                    "name": "attempts"
+                  }
+                ],
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Retry(state, attempts)"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "DeletionCandidate"
+                    }
+                  }
+                ]
+              }
             ]
           }
         }
@@ -14479,14 +14527,7 @@
         }
       ],
       "projections": [],
-      "trust": [
-        {
-          "kind": "acceptedSurvivor",
-          "declaration": "WorstOf",
-          "subject": "RelationalSwap >= -> > #1",
-          "reason": "Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. Re-accepted in #744: WorstOf and its rows did not change; the hash moved because a union declaration now carries an optional transitions block."
-        }
-      ]
+      "trust": []
     },
     {
       "name": "Trulic.Verification.MutationPolicy",

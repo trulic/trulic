@@ -1760,10 +1760,13 @@ internal sealed class SmtExprEncoder
     /// arms fold right-to-left into <c>ite(pattern ∧ guard, body, rest)</c>,
     /// which is first-match semantics: arm <c>i</c> is reached only where no
     /// earlier arm matched, exactly as the emitted <c>switch</c> runs.</para>
-    /// <para>A union subject stays on the UNINTERPRETED family, and its
-    /// equality stays inexpressible: this widens what the encoder can READ off
-    /// a union, not how it compares two of them (ADR-0028's warning applied to
-    /// datatypes). Each variant gets an uninterpreted recogniser
+    /// <para>A union subject stays on the UNINTERPRETED family: this widens
+    /// what the encoder can READ off a union, not how it compares two of them
+    /// (ADR-0028's warning applied to datatypes). Equality is expressible only
+    /// over a union whose variants all carry no payload, where two values are
+    /// equal exactly when the same recogniser holds of both
+    /// (<see cref="VariantEquality"/>, #744); a payload-bearing union's stays
+    /// refused. Each variant gets an uninterpreted recogniser
     /// <c>is_U_V(subject)</c>, and each payload field an uninterpreted accessor
     /// <c>U_V_Field(subject)</c>. Two axioms are recorded for the subject:
     /// EXCLUSIVITY (no two recognisers hold) and EXHAUSTIVENESS (some recogniser
