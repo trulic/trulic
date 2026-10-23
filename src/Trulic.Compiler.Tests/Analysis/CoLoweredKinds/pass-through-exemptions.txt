@@ -31,7 +31,5 @@ GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule j
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
 OrderabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached only through NumericNarrowingAnalyzer's constant test; the rule types ordered operands through the binder
 OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reached only through TransitionRejections' error-union read; the rule types ordered operands through the binder
-TraitEqualityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a match arm binds names and an arm-body wrapper binds none; the walk enters it through AstWalk.Children
-TraitEqualityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | a match arm binds names and an if binds none; the walk enters it through AstWalk.Children
 TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the match rules judge arms and patterns; an arm-body wrapper holds neither
 TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the match rules judge arms and patterns; an if holds neither

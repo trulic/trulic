@@ -1008,4 +1008,35 @@ public class TyperTests
         var let = Nodes(module).OfType<LetStatement>().Single();
         Assert.Equal("Instant", Name(typed.TypeOf(let)));
     }
+
+    /// <summary>
+    /// #857: a sum types from both operands. A shift fed by an <c>if</c> over
+    /// two instants is an <c>Instant</c>; with an operand that names nothing
+    /// the sum has no type, and the one error is at that operand, never a
+    /// type guessed from the other operand (the removed
+    /// <c>ResolveDeclaredType</c> answered <c>Duration</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("(if (a <= b) { a } else { b }) + (b - a)", "Instant", null)]
+    [InlineData("nowhere + (b - a)", "Error", "Value 'nowhere' is not defined")]
+    public void ASum_TypesFromBothOperands(string sum, string type, string? hole)
+    {
+        var result = Analyze($$"""
+            module Test.Shift
+
+            pure Shift(a: Instant, b: Instant): Instant
+              verify "one" { (Instant("2026-01-20T12:00:00Z"), Instant("2026-01-21T12:00:00Z")) == Instant("2026-01-22T12:00:00Z") }
+            {
+              return {{sum}};
+            }
+            """);
+        var errors = result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        if (hole is null)
+            Assert.Empty(errors);
+        else
+            Assert.Equal(hole, Assert.Single(errors).Message);
+        var (typed, module) = Table(result, "Test.Shift");
+        var plus = Nodes(module).OfType<BinaryExpr>().Single(binary => binary.Operator == "+");
+        Assert.Equal(type, Name(typed.TypeOf(plus)));
+    }
 }

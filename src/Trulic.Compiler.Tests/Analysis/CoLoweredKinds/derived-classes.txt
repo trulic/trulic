@@ -40,7 +40,7 @@ ExpressionEmitter.Emit
 
 ManifestEmitter.RootSubjectMembers
     IdentifierExpr QualifiedIdentifierExpr
-      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|45_1
+      via ManifestEmitter.<RootSubjectMembers>g__IsSubjectMember|46_1
       via SubjectMemberBindings.Contains
       via SubjectMemberBindings.Of
       reached by AliasMixingAnalyzer BoundaryParserTypeAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer BytesReceiverAnalyzer CallArityAnalyzer CallCapabilityAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer EntityIdentityAnalyzer ExternTaintAnalyzer ForeignVariantPatternAnalyzer GenericCheckVisibilityAnalyzer GenericTypeArgumentSpellingAnalyzer GuardCapabilityAnalyzer IfRejectPreconditionAnalyzer ImplicitRenderingAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer IntrinsicReceiverAnalyzer MemberSurfaceAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RecursionAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer ScalarLiteralSpellingAnalyzer SemanticAnalyzer TaintAnalyzer TemporalArithmeticAnalyzer TemporalMemberAnalyzer TraitEqualityAnalyzer TransitionAnalyzer TransitionGraphAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer VerifyExpectationAnalyzer
@@ -99,7 +99,7 @@ SubjectKeywordAnalyzer — outside
 TaintAnalyzer — converged
 TemporalArithmeticAnalyzer — converged
 TemporalMemberAnalyzer — rows: 1
-TraitEqualityAnalyzer — rows: 2
+TraitEqualityAnalyzer — converged
 TransitionAnalyzer — rows: 2
 TransitionGraphAnalyzer — rows: 2
 UndefinedReferenceAnalyzer — converged
