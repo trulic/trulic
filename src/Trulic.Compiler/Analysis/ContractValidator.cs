@@ -193,11 +193,13 @@ public sealed class ContractValidator
 
         foreach (var entry in transitions.Entries)
         {
-            var hasGuard = entry.Arrows.Any(a => a.Checks.Count > 0);
-            var hasWith = entry.Arrows.Any(a => a.WithUpdates.Count > 0);
+            // An inherited arrow (#744, Q5) owes its union's clauses in the
+            // union's block: the shape owes rows for its own clauses only.
+            var hasGuard = entry.Arrows.Any(a => TransitionDecoration.OwnChecks(a).Any());
+            var hasWith = entry.Arrows.Any(a => TransitionDecoration.OwnWithUpdates(a).Any());
             // A `when` chain (#744) chooses between arrows by data, so each
             // arrow is behavior a row must pin down.
-            var chained = TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null;
+            var chained = !Inherits(entry) && (TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null);
             if (!hasGuard && !hasWith && !chained)
                 continue; // tautological — no obligation
 
@@ -347,6 +349,9 @@ public sealed class ContractValidator
         return value is WithExpr { Base: var inner } ? GovernedState(inner, targetField) : null;
     }
 
+    /// <summary>True for a transition a decorating block takes from its field's union (#744, Q5).</summary>
+    private static bool Inherits(TransitionEntry entry) => entry.Arrows.Any(arrow => arrow.Inherited);
+
     /// <summary>
     /// Collects rejection variants declared by <c>check ... rejects ...</c> clauses
     /// across the entry's arrows, paired with the source location of the
@@ -359,7 +364,7 @@ public sealed class ContractValidator
         var seen = new HashSet<string>();
         foreach (var arrow in entry.Arrows)
         {
-            foreach (var check in arrow.Checks)
+            foreach (var check in TransitionDecoration.OwnChecks(arrow))
             {
                 var name = ExtractVariantName(check.RejectsExpr);
                 if (name is not null && seen.Add(name))
@@ -367,7 +372,7 @@ public sealed class ContractValidator
             }
         }
         // A chain that falls through to `otherwise` (#744) can reject.
-        if (entry.OtherwiseRejects is { } otherwise
+        if (!Inherits(entry) && entry.OtherwiseRejects is { } otherwise
             && TransitionChains.OpenSources(entry).Count > 0
             && ExtractVariantName(otherwise) is { } fallthrough
             && seen.Add(fallthrough))

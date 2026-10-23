@@ -509,6 +509,15 @@ internal sealed class DocumentSymbolWalker
         foreach (var entry in transitions.Entries)
         {
             var locals = new Dictionary<string, BoundType?>(entityLocals);
+            // A clauses-only transition (#744, Q5) reads the union's
+            // parameters before its own.
+            if (entry.Clauses is not null && unionTypeName is not null
+                && TransitionOwnership.UnionNamed(_module, unionTypeName, _moduleLookup) is { } held
+                && held.Union.Transitions?.Entries.FirstOrDefault(e => e.Name == entry.Name) is { } declared)
+            {
+                foreach (var param in declared.Params)
+                    locals[param.Name] = _analysis.BindType(param.Type);
+            }
             foreach (var param in entry.Params)
             {
                 locals[param.Name] = _analysis.BindType(param.Type);
@@ -517,6 +526,17 @@ internal sealed class DocumentSymbolWalker
 
             WithLocals(entityName, locals, () =>
             {
+                if (entry.Clauses is { } clauses)
+                {
+                    foreach (var check in clauses.Checks)
+                        WalkCheck(check);
+                    var wasInClauseWith = _inWith;
+                    _inWith = true;
+                    WalkFieldAssignments(clauses.WithUpdates, entityName, clauses.Location, UsageKind.InWith);
+                    _inWith = wasInClauseWith;
+                    WalkFulfills(clauses.Fulfills, clauses.Location);
+                }
+
                 foreach (var arrow in entry.Arrows)
                 {
                     WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);

@@ -2093,6 +2093,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string CreationArrowNotAllowed = "TRULIC2163";
 
+    /// <summary>
+    /// A shape's or an entity's field holds a union that declares its graph in
+    /// its own <c>transitions</c> block, and no <c>transitions on Field</c>
+    /// block governs the field (#744). A hint: without one, a <c>with</c>
+    /// update can set the field to any state (TRULIC2092 guards only a
+    /// governed field). A block that names no transition governs the field
+    /// with every transition of the union. Silent once another shape
+    /// decorates the union, since a union is decorated once.
+    /// </summary>
+    public const string UngovernedGraphField = "TRULIC2164";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

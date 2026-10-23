@@ -169,6 +169,7 @@ TRULIC2160	RetiredTransitionSpelling
 TRULIC2161	InitDeclaredAndUsed
 TRULIC2162	NeverHoldsButRouteExists
 TRULIC2163	CreationArrowNotAllowed
+TRULIC2164	UngovernedGraphField
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

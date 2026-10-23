@@ -415,7 +415,16 @@ internal sealed partial class DocBuilder
         var header = e.Params.Count == 0 ? T(e.Name) : Doc.Concat(T(e.Name), ParamList(e.Params));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
-        if (e.Arrows.Count == 1 && e.OtherwiseRejects is null
+        if (e.Clauses is { } clauses)
+        {
+            // A clauses-only transition (#744, Q5): the header, then its
+            // clauses indented below it.
+            var extras = ClauseDocs(clauses.Checks, clauses.WithUpdates, clauses.WithTrailingComma, clauses.Fulfills);
+            body = extras.Count == 0
+                ? header
+                : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
+        }
+        else if (e.Arrows.Count == 1 && e.OtherwiseRejects is null
             && (endLine == e.Location.Line || !_trivia.HasCommentBetween(e.Location.Line, endLine)))
         {
             body = Doc.Concat(header, T(": "), BuildTransitionArrow(e.Arrows[0]));
@@ -441,20 +450,27 @@ internal sealed partial class DocBuilder
         if (arrow.Guard is { } guard)
             head = Doc.Concat(head, T(" when "), Expr(guard));
 
-        var extras = new List<Doc>();
-        foreach (var c in arrow.Checks)
-            extras.Add(BuildCheckClause(c));
-        if (arrow.WithUpdates.Count > 0)
-        {
-            var updates = arrow.WithUpdates.Select(BuildFieldAssignment).ToList();
-            extras.Add(Doc.Concat(T("with "), BraceFields(updates, arrow.WithTrailingComma)));
-        }
-        if (arrow.Fulfills.Count > 0)
-            extras.Add(FulfillsClause(arrow.Fulfills));
-
+        var extras = ClauseDocs(arrow.Checks, arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
         if (extras.Count == 0)
             return head;
         return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
+    }
+
+    private List<Doc> ClauseDocs(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldAssignment> withUpdates, bool withTrailingComma,
+        IReadOnlyList<string> fulfills)
+    {
+        var extras = new List<Doc>();
+        foreach (var c in checks)
+            extras.Add(BuildCheckClause(c));
+        if (withUpdates.Count > 0)
+        {
+            var updates = withUpdates.Select(BuildFieldAssignment).ToList();
+            extras.Add(Doc.Concat(T("with "), BraceFields(updates, withTrailingComma)));
+        }
+        if (fulfills.Count > 0)
+            extras.Add(FulfillsClause(fulfills));
+        return extras;
     }
 
     private static Doc BuildNeverClaim(NeverTransitionEntry e)

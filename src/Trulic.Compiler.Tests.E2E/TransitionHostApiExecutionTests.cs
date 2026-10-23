@@ -340,6 +340,103 @@ public class TransitionHostApiExecutionTests
         Assert.Equal("Paid", Property(Status("Paid"), "Name"));
     }
 
+    private const string Decorated = """
+        module Probe.Decorated
+
+        error OrderError {
+          WrongAmount
+          BadStamp
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Shipped
+
+          transitions {
+            Pay(at: Integer): Draft => Paid
+              check at > 0 rejects OrderError.BadStamp
+            Ship: Paid => Shipped
+
+            verify "lifecycle" {
+              Pay(Draft, 1) is Paid
+              Pay(Draft, 0) rejects OrderError.BadStamp
+              Ship(Paid) is Shipped
+            }
+          }
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Total: Integer
+          PaidAmount: Integer
+
+          transitions on Status {
+            Pay(amount: Integer)
+              check amount == Total rejects OrderError.WrongAmount
+              with { PaidAmount: amount }
+
+            verify "pay" {
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 1, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 1, 4) rejects OrderError.WrongAmount
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ADecoratedUnion_KeepsItsQuestions_AndNoProducer()
+    {
+        // #744 Q5, AC5: once a shape decorates the union's graph, the union
+        // answers `Can` and `IsTerminal`, and nothing outside the assembly
+        // can produce one of its states through it.
+        var union = new Machine(Compile(Decorated), "Probe.Decorated", "OrderStatus");
+
+        Assert.True((bool)union.Call("CanPay", union.State("Draft"), 1L));
+        Assert.False((bool)union.Call("CanPay", union.State("Draft"), 0L));
+        Assert.False((bool)union.Call("CanShip", union.State("Draft")));
+        Assert.True((bool)union.Call("IsTerminal", union.State("Shipped")));
+
+        Assert.Null(union.Method("Pay"));
+        Assert.Null(union.Method("Ship"));
+        var pay = union.Transitions.GetMethod("Pay", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.True(pay.IsAssembly);
+        Assert.Null(union.Method("Apply"));
+        Assert.Null(union.Method("Replay"));
+        Assert.Null(union.Owner.GetNestedType("Command"));
+    }
+
+    [Fact]
+    public void TheDecoratingShape_HoldsTheProducers_WithTheUnionsParametersFirst()
+    {
+        var assembly = Compile(Decorated);
+        var machine = new Machine(assembly, "Probe.Decorated", "Order");
+        var status = new Machine(assembly, "Probe.Decorated", "OrderStatus");
+        var order = Activator.CreateInstance(machine.Owner, status.State("Draft"), 5L, 0L)!;
+
+        // `at` is the union's, `amount` the shape's: both checks count.
+        Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
+        Assert.False((bool)machine.Call("CanPay", order, 0L, 5L));
+        Assert.False((bool)machine.Call("CanPay", order, 1L, 4L));
+        Assert.False((bool)machine.Call("CanShip", order));
+
+        var stamp = machine.Call("Pay", order, 0L, 5L);
+        Assert.Equal("BadStamp", Property(Property(stamp, "Error"), "RejectedError").GetType().Name);
+        var amount = machine.Call("Pay", order, 1L, 4L);
+        Assert.Equal("WrongAmount", Property(Property(amount, "Error"), "RejectedError").GetType().Name);
+
+        var paid = Property(machine.Call("Apply", order, machine.Command("Pay", 1L, 5L)), "Value");
+        Assert.Equal(status.State("Paid"), Property(paid, "Status"));
+        Assert.Equal(5L, Property(paid, "PaidAmount"));
+        var shipped = Property(machine.Call("Apply", paid, machine.Command("Ship")), "Value");
+        Assert.Equal(status.State("Shipped"), Property(shipped, "Status"));
+
+        Assert.Equal(["Pay", "Ship"], machine.Commands.GetNestedTypes().Select(t => t.Name).Order());
+        Assert.Equal(1L, Property(machine.Command("Pay", 1L, 5L), "At"));
+        // A field machine has no seed for a whole record, so no `Replay`.
+        Assert.Null(machine.Method("Replay"));
+    }
+
     private static Assembly Compile(string source)
     {
         var module = TrulicParser.Parse(source);
