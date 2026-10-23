@@ -12,15 +12,27 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// maps the policy's step to the <see cref="Conversion"/> the typed table
 /// records. The rule itself lives in the policy module.
 /// </summary>
-internal static class ConversionLattice
+internal static partial class ConversionLattice
 {
-    /// <summary>The conversion a value of <paramref name="value"/> takes to
-    /// fill a slot of <paramref name="slot"/>, or null where the lattice
-    /// refuses it.</summary>
+    /// <summary>
+    /// The conversion a value of <paramref name="value"/> takes to fill a
+    /// slot of <paramref name="slot"/>, or null where the lattice refuses it.
+    /// The alias chains are read first, whatever the types' arguments, so an
+    /// alias over a container reaches its base and back. A number at a wider
+    /// number takes the scalar step between their bases, read through the
+    /// chain of at most one alias: <c>Integer</c> at <c>type Money:
+    /// Decimal</c> widens and then enters the alias (a
+    /// <see cref="Conversion.Path"/>). Two aliases convert only along one
+    /// chain.
+    /// </summary>
     public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
         var (relation, hops) = Relate(value, slot, analysis);
+        if (relation is null)
+            return ThroughBases(value, slot, analysis);
         var step = Policy.ConversionLatticePolicyFunctions.StepOf(relation);
+        if (!Policy.ConversionLatticePolicyFunctions.Fills(step))
+            return null;
         return step switch
         {
             Policy.Step.Variants.Identity => Conversion.None.Instance,
@@ -32,13 +44,60 @@ internal static class ConversionLattice
         };
     }
 
+    /// <summary>
+    /// The alias reads and links that spell <paramref name="conversion"/> of a
+    /// <paramref name="source"/> value at a <paramref name="target"/> slot:
+    /// the <c>.Value</c> reads down the value's chain (<see cref="Conversion.ToBase"/>,
+    /// or an alias over a shape at a trait), and the links up the slot's chain
+    /// from the base (<see cref="Conversion.ToAlias"/>), innermost first. A
+    /// <see cref="Conversion.Path"/> spells both of its steps; a widening is
+    /// the host's. Null where the lattice refuses the pair.
+    /// </summary>
+    internal static BoundTypeConversion? Spelling(
+        Conversion? conversion, BoundType source, BoundType target, ModuleAnalysis analysis)
+    {
+        if (conversion is null
+            || analysis.ResolveBaseType(source) is not { } sourceResolution
+            || analysis.ResolveBaseType(target) is not { } targetResolution)
+        {
+            return null;
+        }
+        var (reads, links) = conversion switch
+        {
+            Conversion.ToBase(var hops) => (hops, 0),
+            Conversion.ToAlias(var hops) => (0, hops),
+            Conversion.Path(Conversion.ToBase(var hops), _) => (hops, 0),
+            Conversion.Path(_, Conversion.ToAlias(var hops)) => (0, hops),
+            Conversion.ToTrait => (sourceResolution.AliasHops, 0),
+            _ => (0, 0),
+        };
+        var landings = new List<BoundType>(links);
+        for (var i = links - 1; i >= 0; i--)
+            landings.Add(targetResolution.AliasPath[i]);
+        return new BoundTypeConversion(source, target, sourceResolution, targetResolution, reads, landings);
+    }
+
+    /// <summary>The spelling of the lattice's conversion between two types
+    /// at a position the typed table does not hold, such as an element of a
+    /// stored container (<see cref="Spelling"/>).</summary>
+    internal static BoundTypeConversion? Spelled(BoundType source, BoundType target, ModuleAnalysis analysis) =>
+        Spelling(Between(source, target, analysis), source, target, analysis);
+
+    /// <summary>Whether a join over <paramref name="candidates"/> types that
+    /// each hold every value picks one (D4): the policy's
+    /// <c>JoinOf</c>. None and two or more are each an error.</summary>
+    public static bool JoinPicksOne(int candidates) =>
+        Policy.ConversionLatticePolicyFunctions.JoinOf(candidates) is Policy.JoinOutcome.Variants.Joined;
+
     /// <summary>The numeric scalar two operands of an arithmetic or ordering
     /// operator meet at (#1120): the higher rank of the two, in either
     /// order. Null where either is not a built-in number.</summary>
     public static string? NumericJoin(string left, string right) =>
         Policy.ConversionLatticePolicyFunctions.NumericJoin(left, right) is { Length: > 0 } join ? join : null;
 
-    private static (Policy.Relation Relation, int Hops) Relate(
+    /// <summary>How the two types relate in the policy's vocabulary, or a
+    /// null relation where only their bases relate (<see cref="ThroughBases"/>).</summary>
+    private static (Policy.Relation? Relation, int Hops) Relate(
         BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
         if (ModuleAnalysis.SameType(value, slot))
@@ -47,8 +106,6 @@ internal static class ConversionLattice
             && analysis.ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
             && TraitConformance.UndeclaredBy(value, trait, analysis) is null)
             return (Policy.Relation.DeclaredTrait, 0);
-        if (value.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0)
-            return (Policy.Relation.Unrelated, 0);
         var valueResolution = analysis.ResolveBaseType(value);
         var slotResolution = analysis.ResolveBaseType(slot);
         if (valueResolution is null || slotResolution is null)
@@ -59,10 +116,36 @@ internal static class ConversionLattice
         for (var hop = 1; hop < slotResolution.AliasPath.Count; hop++)
             if (ModuleAnalysis.SameType(slotResolution.AliasPath[hop], value))
                 return (Policy.Relation.IntoAliasChain, hop);
-        if (value.Identity is not BoundTypeIdentity.BuiltIn { Name: var valueName }
-            || slot.Identity is not BoundTypeIdentity.BuiltIn { Name: var slotName })
-            return (Policy.Relation.Unrelated, 0);
-        return (Policy.Relation.Scalars(valueName, slotName), 0);
+        if (value.Identity is BoundTypeIdentity.BuiltIn { Name: var valueName } && value.TypeArguments.Count == 0
+            && slot.Identity is BoundTypeIdentity.BuiltIn { Name: var slotName } && slot.TypeArguments.Count == 0)
+            return (Policy.Relation.Scalars(valueName, slotName), 0);
+        return (null, 0);
+    }
+
+    /// <summary>
+    /// The path through the bases of two types that do not relate as
+    /// written: an alias read down its chain to a scalar that widens to the
+    /// slot, or a scalar that widens to the base of the slot's alias and
+    /// enters it. Null where both are aliases, where a base is no scalar, or
+    /// where the bases' scalar step is not a widening.
+    /// </summary>
+    private static Conversion.Path? ThroughBases(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (analysis.ResolveBaseType(value) is not { } valueResolution
+            || analysis.ResolveBaseType(slot) is not { } slotResolution
+            || valueResolution.AliasHops > 0 && slotResolution.AliasHops > 0
+            || valueResolution.AliasHops == 0 && slotResolution.AliasHops == 0
+            || valueResolution.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var valueBase }, TypeArguments.Count: 0 }
+            || slotResolution.Base is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
+            || Policy.ConversionLatticePolicyFunctions.StepOf(Policy.Relation.Scalars(valueBase, slotBase))
+                is not Policy.Step.Variants.Widen)
+        {
+            return null;
+        }
+        var widen = new Conversion.Widen(valueBase, slotBase);
+        return valueResolution.AliasHops > 0
+            ? new Conversion.Path(new Conversion.ToBase(valueResolution.AliasHops), widen)
+            : new Conversion.Path(widen, new Conversion.ToAlias(slotResolution.AliasHops));
     }
 
     private static string BaseName(BoundType type, ModuleAnalysis analysis) =>
@@ -129,158 +212,4 @@ internal static class ConversionLattice
         from right in Scalars
         where EqualityAccepts(left, right)
         select (left, right);
-
-    // Declarations. Whether a value of a declared type positively cannot
-    // stand where another declared type is required (#1198, #1205): a
-    // declared type converts to no other declaration, and a generic shape or
-    // entity to no other instantiation of itself. The slot check of the
-    // typing pass and the equality rule ask here, so a slot and an operand
-    // of `==` are judged alike.
-
-    internal enum Misfit
-    {
-        /// <summary>One generic declaration, other type arguments (<c>TRULIC2146</c>).</summary>
-        TypeArguments,
-
-        /// <summary>Two declarations (<c>TRULIC2147</c>).</summary>
-        Declaration,
-    }
-
-    /// <summary>The layer where the two types disagree: the declaration on
-    /// each side, read through its aliases.</summary>
-    internal sealed record Mismatch(Misfit Kind, BoundTypeDeclaration Value, BoundTypeDeclaration Slot)
-    {
-        public bool ValueIsATrait => Value.Declaration is TraitDecl;
-
-        /// <summary>Whether the value's declaration is a union, an enum or an
-        /// error, whose variants are written by a qualified name.</summary>
-        public bool ValueHasVariants => Value.Declaration is UnionDecl or EnumDecl or ErrorDecl;
-
-        /// <summary>Whether the slot's declaration is a union, an enum or an
-        /// error.</summary>
-        public bool SlotHasVariants => Slot.Declaration is UnionDecl or EnumDecl or ErrorDecl;
-
-        /// <summary>The two declaration names, each qualified by its module
-        /// when both share one name.</summary>
-        public (string Value, string Slot) Names()
-        {
-            var value = NameOf(Value.Declaration);
-            var slot = NameOf(Slot.Declaration);
-            return string.Equals(value, slot, System.StringComparison.Ordinal)
-                ? ($"{Value.Module.Name}.{value}", $"{Slot.Module.Name}.{slot}")
-                : (value, slot);
-        }
-    }
-
-    /// <summary>
-    /// The disagreement of <paramref name="value"/> at
-    /// <paramref name="slot"/>, or null when they agree or either side is not
-    /// positively a declaration. A type parameter, a built-in and an
-    /// unresolved alias decline. A trait slot is
-    /// <see cref="TraitConformance"/>'s, so only a trait VALUE is judged here:
-    /// it converts to no type that declares it.
-    /// </summary>
-    public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
-        Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
-
-    // A recursive alias such as `type A: List<A>` reaches the same pair again
-    // one layer down; a pair seen before has nothing new to disagree about.
-    private static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis, HashSet<string> seen)
-    {
-        if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
-            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase
-            || !seen.Add(Key(valueBase) + " at " + Key(slotBase)))
-        {
-            return null;
-        }
-        if (valueBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" or "List" } container, TypeArguments: [var valueArgument] }
-            && slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: var slotContainer }, TypeArguments: [var slotArgument] }
-            && string.Equals(container.Name, slotContainer, System.StringComparison.Ordinal))
-        {
-            return Judge(valueArgument, slotArgument, analysis, seen);
-        }
-        if (analysis.DeclarationOf(valueBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl } valueDeclaration
-            || analysis.DeclarationOf(slotBase) is not { Declaration: ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl } slotDeclaration)
-        {
-            return null;
-        }
-        if (!ReferenceEquals(valueDeclaration.Declaration, slotDeclaration.Declaration))
-            return new Mismatch(Misfit.Declaration, valueDeclaration, slotDeclaration);
-        return GenericTypeArgumentSpellingAnalyzer.InstantiationsDisagree(valueBase, slotBase, analysis)
-            ? new Mismatch(Misfit.TypeArguments, valueDeclaration, slotDeclaration)
-            : null;
-    }
-
-    /// <summary>How a value and a slot of different kinds disagree
-    /// (#1241).</summary>
-    internal enum Clash
-    {
-        /// <summary>One is a declared type and the other built in.</summary>
-        DeclaredBesideBuiltIn,
-
-        /// <summary>A value that is not an option, at an <c>Option</c> slot
-        /// whose payload it would fill.</summary>
-        NotAnOption,
-    }
-
-    /// <summary>
-    /// The disagreement of a value and a slot of different kinds: a declared
-    /// type (a shape, an entity, a union, an enum, an error or a trait)
-    /// beside a built-in scalar or container, or a value that is not an
-    /// option at an <c>Option</c> slot. Null when the kinds agree, or a side
-    /// is a type parameter or no type this rule reads.
-    /// </summary>
-    public static Clash? KindClash(BoundType value, BoundType slot, ModuleAnalysis analysis)
-    {
-        if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
-            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
-        {
-            return null;
-        }
-        var valueDeclared = IsDeclaredKind(valueBase, analysis);
-        var slotDeclared = IsDeclaredKind(slotBase, analysis);
-        var valueBuiltIn = IsJudgedBuiltIn(valueBase);
-        var slotBuiltIn = IsJudgedBuiltIn(slotBase);
-        if (slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
-            && (valueDeclared || valueBuiltIn)
-            && valueBase.Identity is not BoundTypeIdentity.BuiltIn { Name: "Option" }
-            && analysis.ValueFitsSlot(value, payload))
-        {
-            return Clash.NotAnOption;
-        }
-        return valueDeclared && slotBuiltIn || valueBuiltIn && slotDeclared
-            ? Clash.DeclaredBesideBuiltIn
-            : null;
-    }
-
-    /// <summary>Whether a resolved type is a shape, entity, union, enum,
-    /// error or trait. A declaration under a built-in's name is refused where
-    /// it is declared (TRULIC2003), so it judges no value here.</summary>
-    public static bool IsDeclaredKind(BoundType type, ModuleAnalysis analysis) =>
-        type.Identity is BoundTypeIdentity.Declared { Name: var name }
-        && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
-        && analysis.DeclarationOf(type)?.Declaration is ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl;
-
-    /// <summary>A built-in scalar the ABI maps, or a built-in container.</summary>
-    public static bool IsJudgedBuiltIn(BoundType type) =>
-        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set");
-
-    /// <summary>A type's identity with its arguments, the whole bound type
-    /// without its source location.</summary>
-    private static string Key(BoundType type) =>
-        type.TypeArguments.Count == 0
-            ? type.Identity.ToString()
-            : $"{type.Identity}<{string.Join(", ", type.TypeArguments.Select(Key))}>";
-
-    private static string NameOf(AstNode declaration) => declaration switch
-    {
-        ShapeDecl shape => shape.Name,
-        EntityDecl entity => entity.Name,
-        UnionDecl union => union.Name,
-        EnumDecl e => e.Name,
-        ErrorDecl error => error.Name,
-        TraitDecl trait => trait.Name,
-        _ => string.Empty,
-    };
 }

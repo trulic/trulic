@@ -111,6 +111,8 @@ internal sealed class TypedTableView(TypedModule typed)
 
     public bool HasConversion(AstNode node) => !DropConversion(node) && typed.HasConversionEntry(node);
 
+    public TypedModule.Hole? HoleAt(AstNode node) => typed.HoleAt(node);
+
     public bool HasSymbol(AstNode node) => !DropSymbol(node) && typed.SymbolOf(node) is not null;
 
     public Symbol? SymbolOf(AstNode node) => DropSymbol(node) ? null : typed.SymbolOf(node);
@@ -170,11 +172,9 @@ internal static class TotalityWalk
         var claimBinders = ClaimBinders(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
-            walker.Root = root.Node;
             walker.Binders = claimBinders.TryGetValue(root.Node, out var binders) ? binders : null;
             walker.Visit(root.Node, Role.Value);
         }
-        walker.Root = null;
         walker.Binders = null;
         foreach (var decl in module.Declarations.OfType<FunctionDecl>())
             foreach (var block in decl.ForallBlocks)
@@ -207,11 +207,6 @@ internal static class TotalityWalk
     private sealed class Walker(
         string module, TypedTableView typed, IReadOnlyList<CompilerDiagnostic> errors, List<TotalityGap> gaps)
     {
-        /// <summary>The root being walked. An <c>Error</c> entry stands for a
-        /// diagnostic at the node or at a node of the same root it depends on,
-        /// which the pass reports once rather than at every node it reaches.</summary>
-        public AstNode? Root { get; set; }
-
         /// <summary>The <c>forall</c> bindings the root reads, when it is a
         /// claim's row or <c>where</c> clause.</summary>
         public IReadOnlyList<ForallBinding>? Binders { get; set; }
@@ -353,9 +348,18 @@ internal static class TotalityWalk
             else if (type is null && !ErrorAt(node)) Gap(kind + "-error", node);
         }
 
+        /// <summary>An error lies at the node: within it, at a binding it
+        /// reads, or within what the typing pass records as its hole's cause
+        /// (the statement that holds it and the bindings it reads); or the
+        /// node is a cascade of a hole the pass reports at its cause, or a
+        /// binding whose value has an error at it. An error elsewhere in the
+        /// root does not answer for it (review N2).</summary>
         private bool ErrorAt(AstNode node) =>
-            ErrorWithin(node) || Root is { End: not null } root && ErrorWithin(root)
-            || node is IdentifierExpr { Name: var name } && Binders?.Any(binder => binder.Name == name && ErrorWithin(binder)) == true;
+            ErrorWithin(node)
+            || node is IdentifierExpr { Name: var name } && Binders?.Any(binder => binder.Name == name && ErrorWithin(binder)) == true
+            || typed.HoleAt(node) is { } hole && (hole.Cascade || hole.Causes.Any(ErrorWithin))
+            // A binding is untyped where its value is.
+            || node is LetStatement { Value: var value } && ErrorAt(value);
 
         private bool ErrorWithin(AstNode node)
         {

@@ -29,7 +29,5 @@ GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExp
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
-OrderabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | reached only through NumericNarrowingAnalyzer's constant test; the rule types ordered operands through the binder
-OrderabilityAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | reached only through TransitionRejections' error-union read; the rule types ordered operands through the binder
 TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the match rules judge arms and patterns; an arm-body wrapper holds neither
 TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the match rules judge arms and patterns; an if holds neither

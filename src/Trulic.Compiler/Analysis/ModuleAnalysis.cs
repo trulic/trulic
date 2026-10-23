@@ -114,28 +114,40 @@ internal sealed class ModuleAnalysis
 
     private Binding.TypedModule? _typed;
 
+    /// <summary>Serialises the typing pass, so two threads that read
+    /// <see cref="Typed"/> first type the module once (review N6).</summary>
+    private readonly object _typingGate = new();
+
+    /// <summary>The thread building a table, or 0.</summary>
+    private int _typingThread;
+
     /// <summary>The typed table for this module (<see cref="Binding.Typer"/>),
-    /// built on first use and then shared by every reader.</summary>
+    /// built on first use and then shared by every reader. A second thread
+    /// that reads it while the pass builds it waits for that table.</summary>
     internal Binding.TypedModule Typed
     {
         get
         {
-            if (_typed is not null) return _typed;
-            if (_typing)
+            if (System.Threading.Volatile.Read(ref _typed) is { } built) return built;
+            if (IsTyping)
                 throw new InvalidOperationException("The typed table is read while the typing pass builds it.");
-            _typing = true;
-            try
+            lock (_typingGate)
             {
-                return _typed = Binding.Typer.Type(_module, this);
-            }
-            finally
-            {
-                _typing = false;
+                if (_typed is not null) return _typed;
+                _typingThread = Environment.CurrentManagedThreadId;
+                try
+                {
+                    var typed = Binding.Typer.Type(_module, this);
+                    System.Threading.Volatile.Write(ref _typed, typed);
+                    return typed;
+                }
+                finally
+                {
+                    _typingThread = 0;
+                }
             }
         }
     }
-
-    private bool _typing;
 
     /// <summary>The typed table as it would be if <paramref name="let"/>
     /// wrote no type. The editor greys an annotation this table types the
@@ -143,20 +155,24 @@ internal sealed class ModuleAnalysis
     internal Binding.TypedModule TypedWithout(LetStatement let)
     {
         _ = Typed;
-        _typing = true;
-        try
+        lock (_typingGate)
         {
-            return Binding.Typer.Type(_module, this, let);
-        }
-        finally
-        {
-            _typing = false;
+            _typingThread = Environment.CurrentManagedThreadId;
+            try
+            {
+                return Binding.Typer.Type(_module, this, let);
+            }
+            finally
+            {
+                _typingThread = 0;
+            }
         }
     }
 
-    /// <summary>Whether the typing pass is building this module's table: a
-    /// rule it calls answers from its own walk, not from <see cref="Typed"/>.</summary>
-    internal bool IsTyping => _typing;
+    /// <summary>Whether this thread is building this module's table: a
+    /// rule the pass calls answers from its own walk, not from
+    /// <see cref="Typed"/>.</summary>
+    internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;
 
     private IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
@@ -2201,65 +2217,13 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    public bool ValueFitsSlot(BoundType value, BoundType slot)
-    {
-        if (SameIdentity(value, slot)) return true;
-        // A shape or an entity that declares a trait is a value of it (#1200).
-        if (TraitConformance.TraitOf(slot, this) is { } trait
-            && ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
-            && TraitConformance.UndeclaredBy(value, trait, this) is null)
-        {
-            return true;
-        }
-        if (value.TypeArguments.Count > 0 || slot.TypeArguments.Count > 0) return false;
-        var valueResolution = ResolveBaseType(value);
-        var slotResolution = ResolveBaseType(slot);
-        if (valueResolution is null || slotResolution is null) return false;
-        if (valueResolution.AliasPath.Any(candidate => SameIdentity(candidate, slot))
-            || slotResolution.AliasPath.Any(candidate => SameIdentity(candidate, value)))
-        {
-            return true;
-        }
-        if (value.Identity is BoundTypeIdentity.Declared
-            || slot.Identity is BoundTypeIdentity.Declared)
-        {
-            return false;
-        }
-        var valueBase = valueResolution.Base.Type.Name;
-        var slotBase = slotResolution.Base.Type.Name;
-        return ConversionLattice.Governs(valueBase, slotBase)
-            ? ConversionLattice.Accepts(valueBase, slotBase)
-            : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
-    }
+    /// <summary>Whether a value of <paramref name="value"/> fills a slot of
+    /// <paramref name="slot"/>: the conversion lattice has a step between
+    /// them (<see cref="ConversionLattice.Between"/>).</summary>
+    public bool ValueFitsSlot(BoundType value, BoundType slot) =>
+        ConversionLattice.Between(value, slot, this) is not null;
 
     public static bool SameType(BoundType left, BoundType right) => SameIdentity(left, right);
-
-    public BoundTypeConversion? ConversionFrom(BoundType source, BoundType target)
-    {
-        if (!ValueFitsSlot(source, target)) return null;
-        var sourceResolution = ResolveBaseType(source);
-        var targetResolution = ResolveBaseType(target);
-        if (sourceResolution is null || targetResolution is null) return null;
-        for (var sourceIndex = 0; sourceIndex < sourceResolution.AliasPath.Count; sourceIndex++)
-        {
-            for (var targetIndex = 0; targetIndex < targetResolution.AliasPath.Count; targetIndex++)
-            {
-                if (!SameIdentity(
-                        sourceResolution.AliasPath[sourceIndex],
-                        targetResolution.AliasPath[targetIndex]))
-                    continue;
-                var landings = new List<BoundType>(targetIndex);
-                for (var i = targetIndex - 1; i >= 0; i--)
-                    landings.Add(targetResolution.AliasPath[i]);
-                return new BoundTypeConversion(
-                    source, target, sourceResolution, targetResolution,
-                    sourceIndex, landings);
-            }
-        }
-        return new BoundTypeConversion(
-            source, target, sourceResolution, targetResolution,
-            sourceResolution.AliasHops, Array.Empty<BoundType>());
-    }
 
     public bool HasDeclaredEquality(BoundType type)
     {

@@ -1793,7 +1793,7 @@ public static class NumericNarrowingAnalyzer
             .GroupBy(type => type.Type.Format(), System.StringComparer.Ordinal)
             .Select(group => group.First())
             .Where(target => composition.ElementTypes.All(
-                source => analysis.ConversionFrom(source, target) is not null))
+                source => analysis.ValueFitsSlot(source, target)))
             .Select(target => $"`List<{target.Type.Format()}>`")
             .ToList();
         var remedy = choices.Count > 0

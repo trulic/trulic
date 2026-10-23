@@ -150,10 +150,6 @@ public partial class CoLoweredKindConvergenceTests
     private static readonly Dictionary<(string Analyzer, string Kind), (string Code, string Source)>
         ExplicitCells = new Dictionary<(string, string), (string, string)>
         {
-            // The operand is a bare name; the binder types it, not a case here.
-            [("OrderabilityAnalyzer", "IdentifierExpr")] = (
-                DiagnosticCodes.NonScalarRelationalOperand,
-                "pure F(p: Point): Boolean {\n  return p < p;\n}"),
             // The capability read is the head under the comparison; the
             // binder's walk reaches it there.
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (

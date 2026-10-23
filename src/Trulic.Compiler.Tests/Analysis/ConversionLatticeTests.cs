@@ -22,6 +22,9 @@ public class ConversionLatticeTests
 
             type Age: Integer
             type Adult: Age
+            type Money: Decimal
+            type Names: List<String>
+            type Roster: Names
 
             trait Totalled {
               Total: Integer
@@ -72,6 +75,45 @@ public class ConversionLatticeTests
         Assert.Equal(new Conversion.ToBase(2), ConversionLattice.Between(Type("Adult"), Type("Integer"), Analysis));
         Assert.Equal(new Conversion.ToBase(1), ConversionLattice.Between(Type("Adult"), Type("Age"), Analysis));
         Assert.Equal(new Conversion.ToAlias(1), ConversionLattice.Between(Type("Age"), Type("Adult"), Analysis));
+    }
+
+    /// <summary>A whole number at a slot of an alias over <c>Decimal</c>
+    /// widens and then enters the alias: two steps of the lattice, which the
+    /// table records as one path (review B1). An alias over a number at a
+    /// wider number reads through its chain and then widens.</summary>
+    [Fact]
+    public void ANumber_WidensThroughAnAliasChain()
+    {
+        Assert.Equal(
+            new Conversion.Path(new Conversion.Widen("Integer", "Decimal"), new Conversion.ToAlias(1)),
+            ConversionLattice.Between(Type("Integer"), Type("Money"), Analysis));
+        Assert.Equal(
+            new Conversion.Path(new Conversion.ToBase(1), new Conversion.Widen("Integer", "Decimal")),
+            ConversionLattice.Between(Type("Age"), Type("Decimal"), Analysis));
+        Assert.Equal(
+            new Conversion.Path(new Conversion.ToBase(2), new Conversion.Widen("Integer", "Decimal")),
+            ConversionLattice.Between(Type("Adult"), Type("Decimal"), Analysis));
+    }
+
+    /// <summary>An alias over a container reaches its base and back, as an
+    /// alias over a scalar does (review B1).</summary>
+    [Fact]
+    public void AnAliasOverAContainer_ReachesItsBaseAndBack()
+    {
+        var strings = Analysis.BindType(new TypeRef("List", [TypeRef.Simple("String")], new SourceLocation(0, 0)))!;
+        Assert.Equal(new Conversion.ToBase(1), ConversionLattice.Between(Type("Names"), strings, Analysis));
+        Assert.Equal(new Conversion.ToBase(2), ConversionLattice.Between(Type("Roster"), strings, Analysis));
+        Assert.Equal(new Conversion.ToAlias(1), ConversionLattice.Between(strings, Type("Names"), Analysis));
+        Assert.Equal(new Conversion.ToAlias(2), ConversionLattice.Between(strings, Type("Roster"), Analysis));
+    }
+
+    /// <summary>Two aliases convert only along one chain: an <c>Age</c> is no
+    /// <c>Money</c>, though an <c>Integer</c> widens to a <c>Decimal</c>.</summary>
+    [Fact]
+    public void AnAlias_DoesNotWidenIntoAnotherAlias()
+    {
+        Assert.Null(ConversionLattice.Between(Type("Age"), Type("Money"), Analysis));
+        Assert.Null(ConversionLattice.Between(Type("Money"), Type("Age"), Analysis));
     }
 
     [Fact]

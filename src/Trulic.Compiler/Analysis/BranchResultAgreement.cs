@@ -209,7 +209,7 @@ internal static class BranchResultAgreement
         // Shapes and entities with no common type join at the one trait they
         // all declare (#1241, D4), after every type above.
         var traits = SharedTraits(typed, analysis);
-        if (traits.Count == 1)
+        if (ConversionLattice.JoinPicksOne(traits.Count))
             candidates.Add(traits[0]);
         foreach (var candidate in candidates)
         {
@@ -301,8 +301,8 @@ internal static class BranchResultAgreement
     /// Whether a result lands at <paramref name="join"/> as the emitter lands
     /// it there: a branch through each of its results; a <c>Some</c>, a list
     /// literal, a <c>List.Repeat</c> or an added item through each part, at
-    /// the element (a builder lands its parts, so a stored part starts its
-    /// own layers there); <c>None</c> at any option; a whole-number constant
+    /// the element, and a map literal through each key and value (a builder
+    /// lands its parts, so a stored part starts its own layers there); <c>None</c> at any option; a whole-number constant
     /// at a number it fits, a fractional one at <c>Decimal</c>; and any other
     /// value as it is stored (<see cref="StoredLands"/>). A part that types
     /// as nothing is not judged here.
@@ -323,6 +323,13 @@ internal static class BranchResultAgreement
             return element.Container == "Option" || typeOf(node) is { } none && StoredLands(none, join, analysis);
         if (node is ListExpr list)
             return element is ("List", { } item) && list.Elements.All(part => Lands(part, item, typeOf, analysis, depth + 1));
+        if (node is ConstructExpr { Type: { Name: "Map", TypeArgs.Count: 0 } } map
+            && map.Assignments.All(entry => entry.IsMapEntry))
+        {
+            return join is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var value] }
+                && map.Assignments.All(entry => Lands(entry.Key!, key, typeOf, analysis, depth + 1)
+                    && Lands(entry.Value, value, typeOf, analysis, depth + 1));
+        }
         if (node is CallExpr { Arguments: [var repeated, _] } && ListBuilders.IsRepeat(node))
             return element is ("List", { } item) && Lands(repeated, item, typeOf, analysis, depth + 1);
         if (ListBuilders.AddedTo(node) is var (receiver, added))
@@ -349,7 +356,7 @@ internal static class BranchResultAgreement
     /// <paramref name="join"/>: the same type; one the host maps to the same
     /// type (<c>TypeMappingPolicy</c>); a <c>List</c> or an <c>Option</c> on both
     /// sides, through aliases, whose element lands; and at the innermost
-    /// layer a value that converts (<see cref="ModuleAnalysis.ConversionFrom"/>):
+    /// layer a value that converts (<see cref="ConversionLattice.Between"/>):
     /// as a whole value, by widening or through aliases or a trait; inside a
     /// stored container, only through aliases over one type or to a trait
     /// the element declares, since the emitter converts a stored container
@@ -386,7 +393,7 @@ internal static class BranchResultAgreement
             return true;
         // A value converts as itself, or as its alias's base: a `Count`
         // widens to a `Decimal` through its `Integer`.
-        if (analysis.ConversionFrom(type, join) is null && analysis.ConversionFrom(typeBase, join) is null)
+        if (ConversionLattice.Between(type, join, analysis) is null && ConversionLattice.Between(typeBase, join, analysis) is null)
             return false;
         // A shape that declares a trait converts to it element by element
         // too: the emitter casts each one to the trait's interface (#1220).

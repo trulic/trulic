@@ -1123,7 +1123,7 @@ public static class ManifestEmitter
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(
             module.Name, EmittedTypeNames.ForTransitions(declName));
         // A generic host is the instantiation the row's subject spells.
-        var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not "var"
+        var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not ExpressionEmitter.UntypedFragment
             ? typed
             : CommonEmitter.ResolveTypeName(declName);
         var callExpr = new RowCall(

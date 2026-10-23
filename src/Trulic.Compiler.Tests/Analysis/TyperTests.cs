@@ -161,6 +161,111 @@ public class TyperTests
         Assert.Equal(joined, Name(typed.TypeOf(let)));
     }
 
+    /// <summary>A function only a module this one does not import declares
+    /// names nothing here (review N7): the call has no symbol and no type,
+    /// and the rule that refuses an undefined function owns the error. With
+    /// the import, the same call is that function.</summary>
+    [Fact]
+    public void AFunctionNoImportReaches_NamesNothing()
+    {
+        const string Library = """
+            module Test.Library
+
+            pure Twice(n: Integer): Integer
+              verify "two" { (1) == 2 }
+            {
+              return n * 2;
+            }
+            """;
+        const string Consumer = """
+            module Test.Consumer@IMPORT@
+
+            pure F(n: Integer): Integer
+              verify "two" { (1) == 2 }
+            {
+              return Twice(n);
+            }
+            """;
+        var unimported = Analyze(Library, Consumer.Replace("@IMPORT@", "", StringComparison.Ordinal));
+        var (typed, module) = Table(unimported, "Test.Consumer");
+        var call = Nodes(module).OfType<CallExpr>().Single();
+        Assert.Null(typed.SymbolOf(call.Target));
+        Assert.Null(typed.TypeOf(call));
+        Assert.Contains(unimported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && d.Location.Line == 6);
+
+        var imported = Analyze(Library, Consumer.Replace("@IMPORT@", "\nimport Test.Library", StringComparison.Ordinal));
+        (typed, module) = Table(imported, "Test.Consumer");
+        call = Nodes(module).OfType<CallExpr>().Single();
+        Assert.Equal(new Symbol.Declaration("Test.Library", "Twice"), typed.SymbolOf(call.Target));
+        Assert.Equal("Integer", Name(typed.TypeOf(call)));
+        Assert.DoesNotContain(imported.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    /// <summary>A hole reports beside another rule's error in the same body
+    /// when that error is not its cause (Codex P3): the undefined name and
+    /// the independent holes each report. A hole whose statement holds the
+    /// other error is that error's cascade and reports nothing.</summary>
+    [Fact]
+    public void AnIndependentHole_ReportsBesideAnUnrelatedError()
+    {
+        var errors = Errors("""
+            module Test.Hole
+
+            pure F(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            {
+              let bad = nowhere;
+              let o = None;
+              let c = "ABC"[0];
+              return n;
+            }
+            """);
+        Assert.Contains(errors, error => error.Location.Line == 6);
+        Assert.Contains(errors, error => error.Location.Line == 7);
+        Assert.Contains(errors, error => error.Location.Line == 8 && error.Code == DiagnosticCodes.TypeNotInferred);
+    }
+
+    [Fact]
+    public void AHoleTheOtherErrorCauses_IsItsCascade()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Hole
+
+            pure F(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            {
+              let c = nowhere[0];
+              return n;
+            }
+            """));
+        Assert.Equal(new SourceLocation(6, 11), error.Location);
+        Assert.NotEqual(DiagnosticCodes.TypeNotInferred, error.Code);
+    }
+
+    /// <summary>Threads that read a module's table first share one table,
+    /// typed once (review N6).</summary>
+    [Fact]
+    public void ThreadsThatReadTheTableFirst_ShareOneTable()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Threads
+
+            pure F(n: Integer): Integer
+              verify "one" { (1) == 1 }
+            {
+              let tags = [];
+              return tags.add(n).length();
+            }
+            """);
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            var analysis = ModuleAnalysis.Build(module, [module]);
+            var tables = new TypedModule[8];
+            System.Threading.Tasks.Parallel.For(0, tables.Length, i => tables[i] = analysis.Typed);
+            Assert.All(tables, table => Assert.Same(tables[0], table));
+        }
+    }
+
     [Fact]
     public void AValueTheTableCannotType_IsOneErrorAtTheHole()
     {
@@ -521,8 +626,12 @@ public class TyperTests
         }
     }
 
+    /// <summary>A hole beside another rule's error that it does not read is
+    /// its own error: the empty list's rule refuses `seed`, and `"ABC"[0]`
+    /// reads nothing of it (Codex P3; this pinned the root-wide suppression
+    /// before).</summary>
     [Fact]
-    public void AHoleBesideAnotherRulesError_AddsNone()
+    public void AHoleBesideAnotherRulesError_ThatItDoesNotRead_IsReported()
     {
         var errors = Errors("""
             module Test.Hole
@@ -536,7 +645,8 @@ public class TyperTests
             }
             """);
         Assert.Contains(errors, d => d.Code == DiagnosticCodes.ListLiteralNeedsElementType);
-        Assert.DoesNotContain(errors, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        var hole = Assert.Single(errors, d => d.Code == DiagnosticCodes.TypeNotInferred);
+        Assert.Equal(new SourceLocation(7, 11), hole.Location);
     }
 
     [Theory]
