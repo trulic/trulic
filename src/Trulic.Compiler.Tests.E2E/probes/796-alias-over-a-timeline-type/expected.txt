@@ -1,2 +1,2 @@
-status: invariant-violation CS0030
+status: clean
 issue: #796

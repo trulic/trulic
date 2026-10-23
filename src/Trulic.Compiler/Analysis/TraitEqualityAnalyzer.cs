@@ -303,7 +303,9 @@ public static class TraitEqualityAnalyzer
 
             case BinaryExpr b when EqualityOperators.Contains(b.Operator):
             {
-                var trait = TraitOperand(b.Left, scope, table) ?? TraitOperand(b.Right, scope, table);
+                var trait = analysis is not null
+                    ? TypedTrait(b.Left, analysis) ?? TypedTrait(b.Right, analysis)
+                    : TraitOperand(b.Left, scope, table) ?? TraitOperand(b.Right, scope, table);
                 if (trait is not null)
                 {
                     diagnostics.Add(new Diagnostic(
@@ -453,6 +455,17 @@ public static class TraitEqualityAnalyzer
         $"operator `{op}` is not defined on trait-typed operand (trait `{trait}`) — " +
         "a trait is a structural view with no declared equality, so `==`/`!=` would fall back to " +
         "reference equality. Compare the implementing declaration (the shape or entity) instead";
+
+    /// <summary>
+    /// The trait an operand's type is, read from the typed table (#1121): a
+    /// parameter, a field path, a call, and a binder of a pattern, a lambda or
+    /// a <c>let</c> alike. Null for any other type, or for no type.
+    /// </summary>
+    private static string? TypedTrait(AstNode operand, ModuleAnalysis analysis) =>
+        analysis.Typed.TypeOf(operand) is { } type
+        && analysis.ResolvedDeclarationOf(type)?.Declaration is TraitDecl trait
+            ? trait.Name
+            : null;
 
     /// <summary>
     /// The trait name of a trait-typed operand — a bare identifier or a
