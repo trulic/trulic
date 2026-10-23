@@ -5956,9 +5956,6 @@
               "name": "ToTrait"
             },
             {
-              "name": "Narrow"
-            },
-            {
               "name": "Refused"
             }
           ]
@@ -5998,20 +5995,6 @@
               "docs": "The slot is a trait the value's shape or entity declares."
             },
             {
-              "name": "WholeNumberConstant",
-              "docs": "The value is a whole-number constant. Fits is whether it fits the\nslot's width.",
-              "fields": [
-                {
-                  "name": "Slot",
-                  "type": "String"
-                },
-                {
-                  "name": "Fits",
-                  "type": "Boolean"
-                }
-              ]
-            },
-            {
               "name": "Unrelated",
               "docs": "Nothing above."
             }
@@ -6043,13 +6026,13 @@
       "functions": [
         {
           "name": "RankOf",
-          "docs": "The rank of a numeric scalar on the lattice: Byte, then Int32, then\nInteger and Int64 on one rank (one host type), then Decimal. Zero for a\nname that is not a number.",
+          "docs": "The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero\nfor a name that is not a number.",
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -6066,7 +6049,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Byte\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6075,38 +6058,11 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Decimal\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "4"
+                    "value": "2"
                   }
                 },
                 {
@@ -6124,7 +6080,7 @@
         },
         {
           "name": "ScalarStep",
-          "docs": "The step a built-in scalar takes to fill a slot of another. A number\nwidens to every number of a higher rank: a Byte to an Int32, an Int32 to\nan Integer or an Int64, a whole number to a Decimal. Integer and Int64\nshare a rank, so each fills the other as it is. Every other pair of\ndistinct names is refused.",
+          "docs": "The step a built-in scalar takes to fill a slot of another. An Integer\nwidens to a Decimal; every other pair of distinct names is refused.",
           "kind": "pure",
           "returns": "Step",
           "obligations": {
@@ -6151,8 +6107,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Int32\""
+                    "\"Integer\"",
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6172,111 +6128,11 @@
                 {
                   "inputs": [
                     "\"Integer\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Identity"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Identity"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
                     "\"Decimal\""
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
                   }
                 },
                 {
@@ -6291,18 +6147,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"String\"",
-                    "\"Int32\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6311,7 +6157,7 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"String\""
                   ],
                   "expected": {
@@ -6321,7 +6167,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\"",
+                    "\"LocalDateTime\"",
                     "\"Instant\""
                   ],
                   "expected": {
@@ -6345,7 +6191,7 @@
         },
         {
           "name": "StepOf",
-          "docs": "The step a value takes to fill a slot, by how the two relate. A known\nwhole-number constant narrows to a slot it fits (D1), and is refused at\none it does not fit.",
+          "docs": "The step a value takes to fill a slot, by how the two relate.",
           "kind": "pure",
           "returns": "Step",
           "obligations": {
@@ -6377,7 +6223,7 @@
                 },
                 {
                   "inputs": [
-                    "Relation.Scalars { Value: \"Int32\", Slot: \"Integer\" }"
+                    "Relation.Scalars { Value: \"Integer\", Slot: \"Decimal\" }"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6386,7 +6232,7 @@
                 },
                 {
                   "inputs": [
-                    "Relation.Scalars { Value: \"Integer\", Slot: \"Int32\" }"
+                    "Relation.Scalars { Value: \"Decimal\", Slot: \"Integer\" }"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6422,70 +6268,7 @@
                 },
                 {
                   "inputs": [
-                    "Relation.WholeNumberConstant { Slot: \"Int32\", Fits: true }"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Narrow"
-                  }
-                },
-                {
-                  "inputs": [
-                    "Relation.WholeNumberConstant { Slot: \"Int32\", Fits: false }"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
-                  }
-                },
-                {
-                  "inputs": [
                     "Relation.Unrelated"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "NarrowWhenFits",
-          "docs": "Narrow where the constant fits, refused where it does not.",
-          "kind": "pure",
-          "returns": "Step",
-          "obligations": {
-            "summary": "Happy paths 1/1",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "fits",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "constant narrowing",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Narrow"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6566,15 +6349,6 @@
                 },
                 {
                   "inputs": [
-                    "Step.Narrow"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
                     "Step.Refused"
                   ],
                   "expected": {
@@ -6588,7 +6362,7 @@
         },
         {
           "name": "NumericJoin",
-          "docs": "The name two numbers join at: the one of the higher rank, whichever side\nit is on (#1120). Integer beside Int64 is the left one, as the two are one\nhost type. An empty name is no join.",
+          "docs": "The name two numbers join at: the one of the higher rank, whichever side\nit is on (#1120). An empty name is no join.",
           "kind": "pure",
           "returns": "String",
           "obligations": {
@@ -6615,17 +6389,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int32\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"Integer\""
                   ],
                   "expected": {
@@ -6636,56 +6400,6 @@
                 {
                   "inputs": [
                     "\"Integer\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Integer\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Integer\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -6705,38 +6419,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Byte\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Byte\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int32\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
                     "\"String\"",
-                    "\"Int32\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6745,7 +6429,7 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"String\""
                   ],
                   "expected": {
@@ -6832,7 +6516,20 @@
         }
       ],
       "projections": [],
-      "trust": []
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericJoin",
+          "subject": "RelationalSwap < -> <= #1",
+          "reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "ScalarStep",
+          "subject": "RelationalSwap > -> >= #1",
+          "reason": "Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+        }
+      ]
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy",
@@ -8146,12 +7843,12 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\"",
+                    "\"LocalDateTime\"",
                     "\"add\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "ResultLookup.Found(ResultContract.Exact(\"DateTime\"))"
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"LocalDateTime\"))"
                   }
                 },
                 {

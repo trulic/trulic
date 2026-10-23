@@ -57,6 +57,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Patterns.Money">Patterns.Money</a></li>
 <li><a href="#m-Trulic.Cli.CliPolicy">Trulic.Cli.CliPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy">Trulic.Compiler.Analysis.CapabilityPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy">Trulic.Compiler.Analysis.ConversionLatticePolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntegerRangePolicy">Trulic.Compiler.Analysis.IntegerRangePolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy">Trulic.Compiler.Analysis.IntrinsicCallPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy">Trulic.Compiler.Analysis.MatchPatternPolicy</a></li>
@@ -123,6 +124,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <h4><code>Trulic.Compiler.Analysis</code></h4>
 <ul>
 <li><a href="#m-Trulic.Compiler.Analysis.CapabilityPolicy"><code>CapabilityPolicy</code></a> <em>[verified]</em> — The contextual-capability vocabulary: which names a <code>using [...]</code> clause may declare, and what Trulic type each one's slot holds.</li>
+<li><a href="#m-Trulic.Compiler.Analysis.ConversionLatticePolicy"><code>ConversionLatticePolicy</code></a> <em>[verified]</em> — The conversion lattice of the typing pass (#1241, the language reference's "Type inference" section): which step a value of one type takes to fill a slot of another, which type two numbers join at, and what a join over candidate traits gives.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntegerRangePolicy"><code>IntegerRangePolicy</code></a> <em>[verified]</em> — IntegerRangeAnalyzer supplies range facts from the bound operand and the literal.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.IntrinsicCallPolicy"><code>IntrinsicCallPolicy</code></a> <em>[verified]</em> — One policy owns each intrinsic member's receiver shape, argument roles, result shape, call form, equality requirement, and collection-lambda binding.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy"><code>MatchPatternPolicy</code></a> <em>[verified]</em> — Whether a match arm's literal pattern can ever match its subject.</li>
@@ -2390,6 +2392,176 @@ parameter's host type is the mapping of.</p>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
+<section id="m-Trulic.Compiler.Analysis.ConversionLatticePolicy" class="page module">
+<h1>Module: Trulic.Compiler.Analysis.ConversionLatticePolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>The conversion lattice of the typing pass (#1241, the language reference's
+"Type inference" section): which step a value of one type takes to fill a
+slot of another, which type two numbers join at, and what a join over
+candidate traits gives. The C# adapter ConversionLattice classifies a pair
+of bound types into this vocabulary, and the typing pass, the emitter and
+the slot rules read the one answer. Compiled into Trulic.Compiler through
+the checked-in bootstrap snapshot (ADR-0018).</p>
+</blockquote>
+<h2>Unions</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Step" data-name="step">
+<h3><code>Step</code></h3>
+<p>The step a value takes to fill a slot. Identity is no step. Refused is a
+positive statement that no step exists, not "unknown".</p>
+<ul>
+<li><strong><code>Identity</code></strong></li>
+<li><strong><code>Widen</code></strong></li>
+<li><strong><code>ToBase</code></strong></li>
+<li><strong><code>ToAlias</code></strong></li>
+<li><strong><code>ToTrait</code></strong></li>
+<li><strong><code>Refused</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation" data-name="relation">
+<h3><code>Relation</code></h3>
+<p>How the adapter relates a value's type to a slot's type.</p>
+<ul>
+<li><strong><code>SameType</code></strong> — The two are one type.</li>
+<li><strong><code>Scalars</code>(Value: String, Slot: String)</strong> — Two built-in scalars, by name.</li>
+<li><strong><code>AlongAliasChain</code></strong> — The slot is a type along the value's alias chain.</li>
+<li><strong><code>IntoAliasChain</code></strong> — The value is a type along the slot's alias chain: the alias checks it.</li>
+<li><strong><code>DeclaredTrait</code></strong> — The slot is a trait the value's shape or entity declares.</li>
+<li><strong><code>Unrelated</code></strong> — Nothing above.</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOutcome" data-name="joinoutcome">
+<h3><code>JoinOutcome</code></h3>
+<p>What a join over the candidates of a hole gives (D4).</p>
+<ul>
+<li><strong><code>Joined</code></strong> — One candidate: the hole takes it.</li>
+<li><strong><code>NoCandidate</code></strong> — No candidate holds every value.</li>
+<li><strong><code>Ambiguous</code></strong> — Two candidates that neither holds the other.</li>
+</ul>
+</div>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf" data-name="rankof">
+<h3><code>pure RankOf(name: String): Integer</code></h3>
+<p>The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
+for a name that is not a number.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>numeric ranks</strong> <em>[verified]</em>
+<ul>
+<li><code>"Integer"</code> == 1</li>
+<li><code>"Decimal"</code> == 2</li>
+<li><code>"String"</code> == 0</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep" data-name="scalarstep" data-trust="acceptedsurvivor">
+<h3><code>pure ScalarStep(value: String, slot: String): Step</code></h3>
+<p>The step a built-in scalar takes to fill a slot of another. An Integer
+widens to a Decimal; every other pair of distinct names is refused.</p>
+<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>scalar steps</strong> <em>[verified]</em>
+<ul>
+<li><code>("Integer", "Integer")</code> == Step.Identity</li>
+<li><code>("String", "String")</code> == Step.Identity</li>
+<li><code>("Integer", "Decimal")</code> == Step.Widen</li>
+<li><code>("Decimal", "Integer")</code> == Step.Refused</li>
+<li><code>("String", "Integer")</code> == Step.Refused</li>
+<li><code>("Integer", "String")</code> == Step.Refused</li>
+<li><code>("LocalDateTime", "Instant")</code> == Step.Refused</li>
+<li><code>("String", "Uuid")</code> == Step.Refused</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf" data-name="stepof">
+<h3><code>pure StepOf(relation: Relation): Step</code></h3>
+<p>The step a value takes to fill a slot, by how the two relate.</p>
+<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>steps</strong> <em>[verified]</em>
+<ul>
+<li><code>Relation.SameType</code> == Step.Identity</li>
+<li><code>Relation.Scalars { Value: "Integer", Slot: "Decimal" }</code> == Step.Widen</li>
+<li><code>Relation.Scalars { Value: "Decimal", Slot: "Integer" }</code> == Step.Refused</li>
+<li><code>Relation.AlongAliasChain</code> == Step.ToBase</li>
+<li><code>Relation.IntoAliasChain</code> == Step.ToAlias</li>
+<li><code>Relation.DeclaredTrait</code> == Step.ToTrait</li>
+<li><code>Relation.Unrelated</code> == Step.Refused</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills" data-name="fills">
+<h3><code>pure Fills(step: Step): Boolean</code></h3>
+<p>Whether a step lets the value fill the slot.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>filling steps</strong> <em>[verified]</em>
+<ul>
+<li><code>Step.Identity</code> == true</li>
+<li><code>Step.Widen</code> == true</li>
+<li><code>Step.ToBase</code> == true</li>
+<li><code>Step.ToAlias</code> == true</li>
+<li><code>Step.ToTrait</code> == true</li>
+<li><code>Step.Refused</code> == false</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin" data-name="numericjoin" data-trust="acceptedsurvivor">
+<h3><code>pure NumericJoin(left: String, right: String): String</code></h3>
+<p>The name two numbers join at: the one of the higher rank, whichever side
+it is on (#1120). An empty name is no join.</p>
+<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>numeric joins</strong> <em>[verified]</em>
+<ul>
+<li><code>("Integer", "Integer")</code> == "Integer"</li>
+<li><code>("Integer", "Decimal")</code> == "Decimal"</li>
+<li><code>("Decimal", "Integer")</code> == "Decimal"</li>
+<li><code>("String", "Integer")</code> == ""</li>
+<li><code>("Integer", "String")</code> == ""</li>
+<li><code>("String", "String")</code> == "String"</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf" data-name="joinof">
+<h3><code>pure JoinOf(candidates: Integer): JoinOutcome</code></h3>
+<p>What a join gives, from how many candidates hold every value (D4). One is
+the join. None is an error that names the values; two or more an error
+that names each candidate.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>join outcomes</strong> <em>[verified]</em>
+<ul>
+<li><code>0</code> == JoinOutcome.NoCandidate</li>
+<li><code>1</code> == JoinOutcome.Joined</li>
+<li><code>2</code> == JoinOutcome.Ambiguous</li>
+<li><code>3</code> == JoinOutcome.Ambiguous</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Trust</h2>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches.</td></tr>
+<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
+</tbody>
+</table>
+</section>
 <section id="m-Trulic.Compiler.Analysis.IntegerRangePolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.IntegerRangePolicy</h1>
 <h2>Rationale</h2>
@@ -2699,7 +2871,7 @@ kind does not carry, or one whose argument is a callback, is Unknown.</p>
 <p>The result of an intrinsic that takes an argument and no callback, keyed
 by the receiver kind and the member, where no named signature and no
 collection operation states one. A member a kind does not carry is Unknown.</p>
-<p><strong>Obligations:</strong> Happy paths 5/5</p>
+<p><strong>Obligations:</strong> Happy paths 9/9</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>every result the keyed rows state</strong> <em>[verified]</em>
@@ -2711,6 +2883,10 @@ collection operation states one. A member a kind does not carry is Unknown.</p>
 <li><code>("List", "get")</code> == ResultLookup.Found(ResultContract.OptionOfElement)</li>
 <li><code>("Map", "containsKey")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
 <li><code>("Map", "get")</code> == ResultLookup.Found(ResultContract.OptionOfMapValue)</li>
+<li><code>("Instant", "add")</code> == ResultLookup.Found(ResultContract.Exact("Instant"))</li>
+<li><code>("LocalDateTime", "add")</code> == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))</li>
+<li><code>("Time", "add")</code> == ResultLookup.Found(ResultContract.Exact("Time"))</li>
+<li><code>("Duration", "add")</code> == ResultLookup.Found(ResultContract.Exact("Duration"))</li>
 <li><code>("Map", "contains")</code> == ResultLookup.Unknown</li>
 <li><code>("String", "get")</code> == ResultLookup.Unknown</li>
 </ul>
@@ -5466,6 +5642,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
@@ -5480,6 +5658,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </thead>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 <tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
@@ -5579,12 +5759,18 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"><code>DeclaredCapability</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"><code>SlotType</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"><code>IsCapabilityOnlyType</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf"><code>RankOf</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td>Happy paths 2/2</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf"><code>StepOf</code></a></td><td>Happy paths 2/2</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills"><code>Fills</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td>Happy paths 2/2</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf"><code>JoinOf</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"><code>Judge</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"><code>Lookup</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"><code>CollectionOperationOf</code></a></td><td>Happy paths 7/7</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"><code>IsCollatedSort</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf"><code>ArgumentsOf</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"><code>ResultOf</code></a></td><td>Happy paths 5/5</td></tr>
+<tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf"><code>ResultOf</code></a></td><td>Happy paths 9/9</td></tr>
 <tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType"><code>ClassOfType</code></a></td><td>Happy paths 4/4</td></tr>
 <tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral"><code>ClassOfLiteral</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.MatchPatternPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"><code>ClassifyLiteralPattern</code></a></td><td>Happy paths 3/3</td></tr>
