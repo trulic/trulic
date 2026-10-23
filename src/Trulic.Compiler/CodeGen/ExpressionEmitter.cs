@@ -3481,7 +3481,7 @@ public static partial class ExpressionEmitter
             || SourceTypeOf(value) is not { } source
             || Analysis.ModuleAnalysis.SameType(source, target)
             || !Analysis.Binding.ExpressionTypes.IsListOrOption(source, analysis)
-            || !Analysis.BranchResultAgreement.StoredLands(source, target, analysis))
+            || !Analysis.Binding.ConversionLattice.StoredLands(source, target, analysis))
         {
             return null;
         }
@@ -3511,7 +3511,7 @@ public static partial class ExpressionEmitter
     /// <summary>A value read through its aliases to the first type it
     /// shares with the target's alias path, then landed back through the
     /// target's aliases above it; null where the paths do not meet. The
-    /// analysis's <c>AliasPathsMeet</c> is the other side.</summary>
+    /// lattice's <c>AliasPathsMeet</c> is the other side.</summary>
     private static string? ThroughAliases(
         string value, Analysis.ResolvedBoundType source, Analysis.ResolvedBoundType target)
     {
@@ -5585,18 +5585,9 @@ public static partial class ExpressionEmitter
                 && (SourceTypeOf(result is ExprStatement { Expression: var inner } ? inner : result) is not { } own
                     || !Analysis.ModuleAnalysis.SameType(own, recorded))))
             return recorded;
-        var join = Analysis.BranchResultAgreement.JoinOf(branching, BranchResultType, analysis);
-        return join is { Agrees: true, Unknown: false } ? join.Type : null;
+        // Else the join the typing pass judged the results at.
+        return analysis.Typed.JoinAt(branching) is { Agrees: true, Unknown: false } join ? join.Type : null;
     }
-
-    /// <summary>
-    /// A branch result's type for <see cref="UntargetedJoinOf"/>: the typed
-    /// table's, where a quotient is a <c>Decimal</c> and a whole rounded
-    /// result an <c>Integer</c> (#749). Without them an alias beside a whole
-    /// rounded result has no join, and the host refuses <c>Count</c> beside
-    /// <c>long</c> (CS0172).
-    /// </summary>
-    private static Analysis.BoundType? BranchResultType(AstNode result) => SourceTypeOf(result);
 
     /// <summary>A branch value, at the branch slot when there is one.</summary>
     private static string EmitBranchValue(AstNode body, Analysis.BoundType? slot)
@@ -6230,8 +6221,7 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A value's built-in base name, read from the binder's emission types.
-    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>,
-    /// and a branch result that holds one (<see cref="BranchResultType"/>).
+    /// Only a rounded term reads it, for <see cref="Analysis.Rounding.ResultIsWhole"/>.
     /// </summary>
     private static string? EmittedBaseName(AstNode node) =>
         _expressionTypes is { } types

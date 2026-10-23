@@ -183,7 +183,7 @@ public sealed partial class TypeChecker
     /// rejection form (<c>rejects InvalidQuantity</c>, <c>reject E</c>, a verify
     /// row's <c>rejects</c>), an emitted event, a transition target, which
     /// its emitter qualifies from the state field, and a transition row's entry
-    /// (<see cref="RowInputSlots.TransitionRowHead"/>). Their payload values are
+    /// (<see cref="VerifyAssertion.TransitionHead"/>). Their payload values are
     /// still values.
     /// </summary>
     private static HashSet<SourceLocation> HeadLocations(ModuleDecl module)
@@ -231,7 +231,7 @@ public sealed partial class TypeChecker
                 continue;
             foreach (var block in transitions.VerifyBlocks)
                 foreach (var assertion in block.Assertions)
-                    AddHead(RowInputSlots.TransitionRowHead(assertion));
+                    AddHead(assertion.TransitionHead());
         }
 
         foreach (var assertion in AllAssertions(module))

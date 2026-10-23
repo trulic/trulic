@@ -180,6 +180,11 @@ internal sealed class TypedModule
                 ? conversion
                 : Conversion.None.Instance;
 
+    /// <summary>The conversion recorded for this very node, not one at its
+    /// place; null where none is.</summary>
+    internal Conversion? RecordedConversionOf(AstNode node) =>
+        _conversions.TryGetValue(node, out var conversion) ? conversion : null;
+
     /// <summary>The slot the typing pass checked <paramref name="node"/>
     /// against, whose conversion <see cref="ConversionAt"/> records; null
     /// where it checked the node at no slot.</summary>
@@ -264,6 +269,83 @@ internal sealed class TypedModule
         }
         _slots[node] = slot;
         _slotsAt[SiteKey.Of(node)] = slot;
+    }
+
+    private readonly Dictionary<AstNode, IReadOnlyList<RowSlot>> _rows = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, IReadOnlyList<RowSlot>> _rowsAt = new();
+    private readonly Dictionary<AstNode, RowSlot> _rowArguments = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, RowSlot> _rowArgumentsAt = new();
+
+    /// <summary>
+    /// The slots the typing pass bound a verify-shaped row's inputs to
+    /// (#1241, AC4): a function row's positional inputs against the declared
+    /// parameters and then the capabilities, followed by its named capability
+    /// inputs; a transition row's head arguments from the receiver on; a type
+    /// alias row's one input. A slot nothing declares a type for is in the
+    /// list with a null type. Empty for a row the pass did not bind.
+    /// </summary>
+    internal IReadOnlyList<RowSlot> RowSlotsOf(VerifyAssertion assertion) =>
+        _rows.TryGetValue(assertion, out var slots)
+            ? slots
+            : _rowsAt.TryGetValue(SiteKey.Of(assertion), out slots) ? slots : [];
+
+    /// <summary>The slot a row argument binds into: the positional input, or
+    /// the named capability input whose value <see cref="RowSlot.Input"/>
+    /// is. Null for an argument that binds into no slot.</summary>
+    internal RowSlot? RowSlotOf(AstNode argument) =>
+        _rowArguments.TryGetValue(argument, out var slot)
+            ? slot
+            : _rowArgumentsAt.TryGetValue(SiteKey.Of(argument), out slot) ? slot : null;
+
+    internal void RecordRow(VerifyAssertion assertion, IReadOnlyList<(AstNode Argument, RowSlot Slot)> slots)
+    {
+        var list = new List<RowSlot>(slots.Count);
+        foreach (var (argument, slot) in slots)
+        {
+            list.Add(slot);
+            _rowArguments[argument] = slot;
+            _rowArgumentsAt[SiteKey.Of(argument)] = slot;
+        }
+        _rows[assertion] = list;
+        _rowsAt[SiteKey.Of(assertion)] = list;
+    }
+
+    private readonly Dictionary<AstNode, (BranchJoin Join, BranchDisagreement? Disagreement)> _joins = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, (BranchJoin Join, BranchDisagreement? Disagreement)> _joinsAt = new();
+
+    /// <summary>The join of the results of a branch no slot types, as the
+    /// typing pass judged it (<see cref="BranchJoin"/>); null for a branch a
+    /// slot types, or one the pass did not join.</summary>
+    internal BranchJoin? JoinAt(AstNode branch) => JoinEntry(branch)?.Join;
+
+    private (BranchJoin Join, BranchDisagreement? Disagreement)? JoinEntry(AstNode branch) =>
+        _joins.TryGetValue(branch, out var entry)
+            ? entry
+            : _joinsAt.TryGetValue(SiteKey.Of(branch), out entry) ? entry : null;
+
+    /// <summary>
+    /// Each outermost branch below <paramref name="value"/> (the value itself,
+    /// or one inside a <c>Some</c>, a list builder or a <c>map</c> callback,
+    /// <see cref="ResultFlow.OutermostBranches"/>) whose results have no
+    /// common type, with the first result that disagrees with an earlier one.
+    /// </summary>
+    internal IReadOnlyList<BranchDisagreement> DisagreementsBelow(AstNode value) =>
+        [.. ResultFlow.OutermostBranches(value)
+            .Select(branch => JoinEntry(branch)?.Disagreement)
+            .OfType<BranchDisagreement>()];
+
+    internal void RecordJoin(AstNode branch, BranchJoin join, BranchDisagreement? disagreement)
+    {
+        _joins[branch] = (join, disagreement);
+        _joinsAt[SiteKey.Of(branch)] = (join, disagreement);
+    }
+
+    /// <summary>Forgets the join of a branch the pass walks again at a
+    /// slot.</summary>
+    internal void ForgetJoin(AstNode branch)
+    {
+        _joins.Remove(branch);
+        _joinsAt.Remove(SiteKey.Of(branch));
     }
 
     internal void RecordSymbol(AstNode node, Symbol symbol)

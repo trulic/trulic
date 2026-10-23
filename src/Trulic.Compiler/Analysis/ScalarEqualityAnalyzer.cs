@@ -233,8 +233,8 @@ public static class ScalarEqualityAnalyzer
     /// (#1198, #1205); <see cref="Binding.ConversionLattice.Judge"/> judges the pair as it
     /// judges a value at a slot. An operand that types as nothing as a whole
     /// (<c>a == (if (flag) { a } else { b })</c>, <c>o == Some(if …)</c>) is
-    /// each of its results, read in its own scope
-    /// (<see cref="ResultSites"/>), against the operand that types, and when
+    /// each of its results at the operand that types
+    /// (<see cref="ResultSites"/>), and when
     /// neither types, each result of the right against the results of the
     /// left (<c>(if (p) { a } else { b }) == (if (q) { b } else { a })</c>).
     /// A trait operand is <see cref="TraitEqualityAnalyzer"/>'s.
@@ -262,22 +262,20 @@ public static class ScalarEqualityAnalyzer
             // judged against the results of the left as the value it is,
             // inside the containers it sits in, both read in their own
             // scopes. An operand whose own branches give no common type is
-            // the slot owner's refusal (BranchResultAgreement, #1216), so the
-            // pair is not judged again.
-            if (BranchResultAgreement.Disagrees(node.Left, scope, site.Types, site.BoundTypes, analysis)
-                || BranchResultAgreement.Disagrees(node.Right, scope, site.Types, site.BoundTypes, analysis))
+            // the typing pass's refusal (TypedModule.DisagreementsBelow,
+            // #1216), so the pair is not judged again.
+            if (analysis.Typed.DisagreementsBelow(node.Left).Count > 0
+                || analysis.Typed.DisagreementsBelow(node.Right).Count > 0)
             {
                 return;
             }
-            var lefts = ResultSites.Of(node.Left, scope, site.Types, site.BoundTypes, analysis)
-                .Select(l => l.Whole(analysis)).ToList();
-            foreach (var result in ResultSites.Of(node.Right, scope, site.Types, site.BoundTypes, analysis))
+            var lefts = Wholes(node.Left, analysis).Select(l => l.Whole).ToList();
+            foreach (var (result, whole) in Wholes(node.Right, analysis))
             {
-                var whole = result.Whole(analysis);
                 if (lefts.FirstOrDefault(l =>
                         ConversionLattice.Judge(l, whole, analysis) is { ValueIsATrait: false }) is { } other)
                 {
-                    ReportIfDeclarationsDiffer(other, whole, node.Operator, result.Node.Location, analysis, diagnostics);
+                    ReportIfDeclarationsDiffer(other, whole, node.Operator, result.Location, analysis, diagnostics);
                 }
             }
             return;
@@ -295,6 +293,14 @@ public static class ScalarEqualityAnalyzer
                 ReportIfScalarKindsDiffer(leftType, rightType, node.Operator, result.Node.Location, analysis, diagnostics);
         }
     }
+
+    /// <summary>Each result of an operand that types, as the table types it,
+    /// inside the containers it sits in (<see cref="ResultFlow.Results"/>).</summary>
+    private static IEnumerable<(AstNode Node, BoundType Whole)> Wholes(AstNode operand, ModuleAnalysis analysis) =>
+        ResultFlow.Results(operand)
+            .Select(result => (result, Type: analysis.Typed.TypeOf(result.Node)))
+            .Where(entry => entry.Type is not null)
+            .Select(entry => (entry.result.Node, entry.result.Whole(entry.Type!, analysis)));
 
     /// <summary>
     /// A built-in result beside a built-in of another kind: a text, a

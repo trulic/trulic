@@ -142,7 +142,7 @@ public static class NumericNarrowingAnalyzer
             {
                 foreach (var assertion in block.Assertions)
                 {
-                    if (RowInputSlots.TransitionRowHead(assertion) is not { } head)
+                    if (assertion.TransitionHead() is not { } head)
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.
                     // The head is call-shaped and is not a call, but that is a
@@ -156,8 +156,8 @@ public static class NumericNarrowingAnalyzer
                     // entity: `amount` is a parameter of `Pay`, and `Order`
                     // declares no such thing for an author to find.
                     var entryName = ((IdentifierExpr)head.Target).Name;
-                    foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
-                        CheckValue(slot.Input, slot.Type, ctx,
+                    foreach (var slot in DeclaredRowSlots(assertion, ctx))
+                        CheckValue(slot.Input, slot.Declared!, ctx,
                             SourceOf(slot, $"transition '{entryName}'"));
                 }
             }
@@ -178,8 +178,8 @@ public static class NumericNarrowingAnalyzer
                 case TypeAliasDecl alias:
                     foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
                     {
-                        foreach (var slot in RowInputSlots.Of(assertion, alias))
-                            CheckValue(slot.Input, slot.Type, ctx, $"input of type alias '{alias.Name}'");
+                        foreach (var slot in DeclaredRowSlots(assertion, ctx))
+                            CheckValue(slot.Input, slot.Declared!, ctx, $"input of type alias '{alias.Name}'");
                         if (assertion.Expected.EqualityValue is { } expected)
                             CheckValue(expected, alias.BaseType, ctx,
                                 $"expected value of type alias '{alias.Name}'");
@@ -246,9 +246,10 @@ public static class NumericNarrowingAnalyzer
     /// <c>long</c>; a <c>forall</c> row is not lowered at all, so the
     /// narrowing reached the encoder untyped (#838, #839).
     /// <para>
-    /// The pairing itself is <see cref="RowInputSlots"/>'s, not re-derived
-    /// here: it is not the raw index, and getting it wrong pairs a leading
-    /// capability with the first parameter. Every slot the owner yields is
+    /// The pairing itself is the typing pass's, read from the table
+    /// (<see cref="TypedModule.RowSlotsOf"/>), not re-derived here: it is not
+    /// the raw index, and getting it wrong pairs a leading capability with the
+    /// first parameter. Every slot the table holds is
     /// checked, capability slots included — the rule keys on the slot's
     /// DECLARED TYPE, so a capability that is one day numeric joins it rather
     /// than sitting in an unchecked position.
@@ -344,24 +345,29 @@ public static class NumericNarrowingAnalyzer
     /// message finds the declaration that actually carries the slot. A
     /// transition row's owner is the ENTRY, not the entity the block hangs
     /// off.</summary>
-    private static string SourceOf(RowInputSlot slot, string ownerPhrase) => slot.Kind switch
+    private static string SourceOf(RowSlot slot, string ownerPhrase) => slot.Kind switch
     {
-        RowInputSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
+        RowSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
         // Not reachable today: a receiver's declared type is a shape or entity
         // name, which never classifies as an integer, so this rule returns
         // before naming the slot. It is stated because the KIND is part of the
         // owner's answer — a consumer that does reach it must not be told the
         // receiver is a parameter the entry declares.
-        RowInputSlotKind.Receiver => $"the receiver of {ownerPhrase}",
+        RowSlotKind.Receiver => $"the receiver of {ownerPhrase}",
         _ => $"parameter '{slot.Name}' of {ownerPhrase}",
     };
+
+    /// <summary>The slots the typing pass bound a row's inputs to that
+    /// declare a type (<see cref="TypedModule.RowSlotsOf"/>).</summary>
+    private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, Context ctx) =>
+        ctx.Analysis?.Typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null) ?? [];
 
     private static void CheckAssertionInputs(
         IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
     {
         foreach (var assertion in assertions)
-            foreach (var slot in RowInputSlots.Of(assertion, func))
-                CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, $"function '{func.Name}'"));
+            foreach (var slot in DeclaredRowSlots(assertion, ctx))
+                CheckValue(slot.Input, slot.Declared!, ctx, SourceOf(slot, $"function '{func.Name}'"));
     }
 
     /// <summary>
@@ -1701,8 +1707,9 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// A branch no slot types whose results have no common type (#1216,
-    /// <see cref="BranchResultAgreement"/>): the value of an unannotated
+    /// A branch no slot types whose results have no common type (#1216): the
+    /// typing pass records the first result that disagrees
+    /// (<see cref="TypedModule.DisagreementsBelow"/>), for the value of an unannotated
     /// <c>let</c>, an operand of <c>==</c> or <c>!=</c> beside one that types
     /// as nothing and the receiver of an intrinsic member, and a branch
     /// inside a <c>Some</c>, a list literal, a <c>List.Repeat</c>, an
@@ -1727,13 +1734,51 @@ public static class NumericNarrowingAnalyzer
         };
         foreach (var root in roots)
         {
-            foreach (var disagreement in BranchResultAgreement.Of(
-                         root, ctx.ScopeAt(root), ctx.TypesAt(root), ctx.BoundTypesAt(root), analysis))
+            foreach (var disagreement in analysis.Typed.DisagreementsBelow(root))
             {
                 if (ctx.DisagreeingBranches.Add(disagreement.Branch))
-                    ctx.Diagnostics.Add(BranchResultAgreement.Diagnose(disagreement));
+                    ctx.Diagnostics.Add(Diagnose(disagreement));
             }
         }
+    }
+
+    /// <summary>The refusal of one disagreement the typing pass records, at
+    /// the result that disagrees. Each code is raised by name, so the prose
+    /// gate reads its severity.</summary>
+    private static Diagnostic Diagnose(BranchDisagreement disagreement)
+    {
+        var (earlier, other) = (disagreement.Earlier.Type.Format(), disagreement.Other.Type.Format());
+        var reason = disagreement.Mismatch switch
+        {
+            null => disagreement.BuiltInReason ?? "neither converts to the other",
+            { Kind: ConversionLattice.Misfit.TypeArguments } =>
+                "their type arguments differ, and a generic type converts to no other instantiation of itself",
+            _ when disagreement.Traits.Count > 1 =>
+                $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
+                + "and nothing here picks one",
+            var mismatch => TypeProse.Reason(mismatch, "their"),
+        };
+        var kind = disagreement.Branch switch
+        {
+            IfExpr => "`if`",
+            MatchExpr => "`match`",
+            TableExpr => "`table`",
+            _ => "block",
+        };
+        var message = $"The branches of this {kind} give `{earlier}` and `{other}`, which have no common type: "
+            + reason + ". Nothing here states the type the value fills. "
+            + "Make every branch give one type, or state the type, as `let v: T = …` does.";
+        // Built-in types are the scalar slot rule's; declarations are the
+        // declared slot rule's.
+        return disagreement.Mismatch switch
+        {
+            null => new Diagnostic(
+                DiagnosticCodes.ScalarSlotTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+            { Kind: ConversionLattice.Misfit.TypeArguments } => new Diagnostic(
+                DiagnosticCodes.GenericTypeArgumentMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+            _ => new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+        };
     }
 
     /// <summary>Whether an operand types as nothing as a whole, so the other
@@ -3014,7 +3059,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// The type the emitter's <c>var</c> gives an unannotated <c>let</c> over
     /// a branch of plain numbers the binder leaves untyped: the host joins
-    /// the results as whole values (<see cref="BranchResultAgreement.JoinOf"/>),
+    /// the results as whole values (the typing pass's join, <see cref="TypedModule.JoinAt"/>),
     /// at the widest, and a whole-number constant is an <c>Integer</c>; a
     /// branch of constants alone is the <c>long</c> the emitter writes
     /// (<see cref="WholeNumberConstants.AllResultsFold"/>). So

@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// (<see cref="ConversionLattice"/>), and what each name resolves to. The rules
 /// are stated in the language reference, "Type inference".
 /// </summary>
-internal sealed class Typer
+internal sealed partial class Typer
 {
     private readonly ModuleDecl _module;
     private readonly ModuleAnalysis _analysis;
@@ -200,8 +200,8 @@ internal sealed class Typer
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)
                         {
-                            foreach (var slot in RowInputSlots.Of(assertion, alias))
-                                RowSlot(slot.Input, _analysis.BindType(slot.Type));
+                            foreach (var slot in Row(assertion, AliasRowSlots(assertion, alias)))
+                                RowSlot(slot.Input, slot.Type);
                             Expectation(assertion.Expected, baseType, rejects);
                         }
                     break;
@@ -250,8 +250,8 @@ internal sealed class Typer
         {
             foreach (var input in assertion.Inputs)
                 _rowOwners[input] = function;
-            foreach (var slot in RowInputSlots.Of(assertion, function))
-                RowSlot(slot.Input, _analysis.BindType(slot.Type));
+            foreach (var slot in Row(assertion, FunctionRowSlots(assertion, function)))
+                RowSlot(slot.Input, slot.Type);
             Expectation(assertion.Expected, result, rejects, function);
         }
     }
@@ -368,11 +368,11 @@ internal sealed class Typer
         foreach (var block in transitions.VerifyBlocks)
             foreach (var assertion in block.Assertions)
             {
-                if (RowInputSlots.TransitionRowHead(assertion) is { Target: IdentifierExpr target } head)
+                if (assertion.TransitionHead() is { Target: IdentifierExpr target } head)
                 {
                     var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
-                    foreach (var slot in RowInputSlots.OfTransition(assertion, name, transitions))
-                        slots[slot.Input] = _analysis.BindType(slot.Type);
+                    foreach (var slot in Row(assertion, TransitionRowSlots(head, name, transitions)))
+                        slots[slot.Input] = slot.Type;
                     _transitionHeads[head] = new TransitionHead(
                         owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)]);
                 }
@@ -999,6 +999,9 @@ internal sealed class Typer
 
             if (expected is null && typer._rootSlots.TryGetValue(node, out var rootSlot))
                 expected = rootSlot;
+            // A branch walked again at a slot no longer joins its results.
+            if (node is IfExpr or MatchExpr or TableExpr)
+                _typed.ForgetJoin(node);
             // The row rules judge a constant container whole: its payload
             // and its elements are theirs too.
             if (typer._rowSlots.Contains(node))
@@ -1653,13 +1656,19 @@ internal sealed class Typer
                 : null;
         }
 
-        /// <summary>The type the results of a branch no slot types meet at:
-        /// their common type (<see cref="ExpressionTypes.CommonType"/>), else
-        /// the widest number among numeric results.</summary>
-        private BoundType? ResultJoin(AstNode branch) =>
-            BranchResultAgreement.JoinOf(branch, _typed.TypeOf, _analysis) is { Agrees: true, Unknown: false, Type: { } landing }
+        /// <summary>The type the results of a branch no slot types meet at
+        /// (<see cref="Join"/>, recorded with the first result that disagrees
+        /// where there is none), else their common type
+        /// (<see cref="ExpressionTypes.CommonType"/>) or the widest number
+        /// among numeric results.</summary>
+        private BoundType? ResultJoin(AstNode branch)
+        {
+            var join = Join(branch, _typed.TypeOf, _analysis);
+            _typed.RecordJoin(branch, join, Disagreement(branch, join, _typed.TypeOf, _analysis));
+            return join is { Agrees: true, Unknown: false, Type: { } landing }
                 ? _analysis.Relocate(landing, branch.Location)
                 : HostJoin(branch);
+        }
 
         /// <summary>The join of results that need no landing slot: the type
         /// the host gives them as they stand.</summary>

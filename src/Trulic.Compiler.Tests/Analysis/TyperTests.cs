@@ -610,7 +610,7 @@ public class TyperTests
         var result = Analyze(source);
         var (typed, module) = Table(result, "Test.Door");
         var row = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
-        var target = RowInputSlots.TransitionRowHead(row)!.Target;
+        var target = row.TransitionHead()!.Target;
 
         if (error is null)
         {

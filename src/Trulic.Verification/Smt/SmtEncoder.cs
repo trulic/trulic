@@ -157,6 +157,7 @@ internal sealed class SmtEncoder : IDisposable
             analysis.MemberAliasChecks, new MatchVariantModel(analysis))
         {
             TableBase = TableBaseOf(analysis),
+            TableWidens = TableWidensOf(analysis),
         };
     }
 
@@ -247,6 +248,7 @@ internal sealed class SmtEncoder : IDisposable
             memberChecks, new MatchVariantModel(analysis))
         {
             TableBase = TableBaseOf(analysis),
+            TableWidens = TableWidensOf(analysis),
         };
     }
 
@@ -255,6 +257,20 @@ internal sealed class SmtEncoder : IDisposable
     /// callee from another module never reads this module's entries.</summary>
     private static Func<AstNode, string?> TableBaseOf(ModuleAnalysis analysis) => node =>
         Trulic.Compiler.Analysis.Binding.ExpressionTypes.BuiltInBaseName(analysis.Typed.RecordedTypeOf(node), analysis);
+
+    /// <summary>Whether the typed table records that a node of the module
+    /// the analysis typed widens an <c>Integer</c> to the <c>Decimal</c> its
+    /// slot holds (#1241, AC4): the conversion the emitter spells as a cast,
+    /// which the encoder states as <c>to_real</c>. Matched by reference only,
+    /// as <see cref="TableBaseOf"/> is.</summary>
+    internal static Func<AstNode, bool> TableWidensOf(ModuleAnalysis analysis) => node =>
+        analysis.Typed.RecordedConversionOf(node) is var conversion
+        && (Widens(conversion)
+            || conversion is Trulic.Compiler.Analysis.Binding.Conversion.Path(var first, var then)
+               && (Widens(first) || Widens(then)));
+
+    private static bool Widens(Trulic.Compiler.Analysis.Binding.Conversion? conversion) =>
+        conversion is Trulic.Compiler.Analysis.Binding.Conversion.Widen { From: "Integer", To: "Decimal" };
 
     /// <summary>The proof this encoder was built for, or a stated failure when
     /// it was built for the module-VC tier, which has none.</summary>

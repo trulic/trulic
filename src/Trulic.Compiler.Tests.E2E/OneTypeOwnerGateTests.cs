@@ -13,7 +13,13 @@ namespace Trulic.Compiler.Tests.E2E;
 public class OneTypeOwnerGateTests
 {
     /// <summary>The removed APIs. A name here may not appear in shipped code,
-    /// not even in a comment that points a reader at it.</summary>
+    /// not even in a comment that points a reader at it. The slot owners
+    /// whose slots the typing pass now checks and records (AC4) are among
+    /// them: the row alignment (<c>TypedModule.RowSlotsOf</c>), the branch
+    /// join and its disagreements (<c>TypedModule.JoinAt</c>,
+    /// <c>DisagreementsBelow</c>), the scalar and declared slot fit
+    /// (<c>ConversionLattice</c>), and the own results of a value no slot
+    /// types (<c>ResultFlow.Results</c> with <c>TypedModule.TypeOf</c>).</summary>
     internal static readonly string[] RemovedApis =
     [
         "ResolveBoundType",
@@ -22,6 +28,15 @@ public class OneTypeOwnerGateTests
         "HostArithmeticType",
         "ResolveBaseTypeName",
         "ResultTerms",
+        "RowInputSlots",
+        "RowInputSlot",
+        "RowInputSlotKind",
+        "TransitionRowHead",
+        "BranchResultAgreement",
+        "ScalarSlotFit",
+        "DeclaredTypeFit",
+        "ResultSites.Of",
+        "OwnResult",
     ];
 
     /// <summary>The files that may call the typing pass's synthesis rules:
@@ -35,7 +50,7 @@ public class OneTypeOwnerGateTests
     [Fact]
     public void NoShippedCode_NamesARemovedTypeApi()
     {
-        var removed = new Regex(@"\b(" + string.Join("|", RemovedApis) + @")\b", RegexOptions.CultureInvariant);
+        var removed = new Regex(@"\b(" + string.Join("|", RemovedApis.Select(Regex.Escape)) + @")\b", RegexOptions.CultureInvariant);
         var hits = Offenders(removed, _ => true);
         Assert.True(hits.Count == 0,
             "Shipped code names a removed type API; read the typed table (TypedModule.TypeOf, "
