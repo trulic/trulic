@@ -619,6 +619,10 @@ Trulic employs a structural type system that can be mapped to idiomatic, safe ho
 
 ## 3.1 Primitives
 
+A value of a primitive type converts to another only by the steps of the
+conversion lattice: an `Integer` fills a `Decimal` slot, and nothing narrows
+([§3.15.1](#3151-the-conversion-lattice)).
+
 Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
@@ -2032,7 +2036,8 @@ operand's declared type is a union, and the expected side of a verify row
 (`== value`, `is value`, `is { Field: value }`, a `rejects` payload). A `forall`
 row reads the same slots in the scope its `forall` binds. The
 compiler writes the union in, so `return Nothing;` in a function that returns
-`Holder` is `return Holder.Nothing;`.
+`Holder` is `return Holder.Nothing;`. With no slot, the one visible union that
+declares the name gives it ([§3.15.4](#3154-a-bare-variant-with-no-slot)).
 
 ```trulic emit
 module Docs.BareVariant
@@ -2154,6 +2159,7 @@ boundary guarantees.
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
+The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape fills a slot of another declaration only through the conversion lattice ([§3.15.1](#3151-the-conversion-lattice)), and two shapes with no slot join as [§3.15.6](#3156-branches-of-two-shapes) states.
 
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
@@ -2316,7 +2322,7 @@ union DeletionStatus {
 6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
 7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union, and one block rejects with one union (`TRULIC2103`). A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
 8. **The channel**: each block owns its rejection channel, `TransitionRejection<State, E>`. It has two members: `NotAllowed(State, Command)`, the refusal of a state the transition lists no arrow from, and `Rejected(E)`, the member a `check … rejects` clause or an `otherwise rejects` names. `E` is the author's error union, unchanged: nothing is added to it. A block with neither a `check … rejects` clause nor an `otherwise rejects` has `E = NoRejection`, so it refuses only with `NotAllowed`. A verify row asserts the refusal by name, `Approve(Draft) rejects NotAllowed`, and the docs read "`Approve` is not allowed while `Draft`". A row that names a member of an `error` the block does not reject with is `TRULIC3004`. The name `NotAllowed` is the block's, so an `E` that declares a member of that name declares it twice (`TRULIC2003`).
-9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A state whose payload holds a value pins it too (`Fill(Full(3), 4)`). A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter, is `TRULIC2145` at the row, and the bare `Empty` that only the row could pin adds nothing beside it; pass a value of `T` to fix it.
+9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
 10. **Reserved Names**: the generated entry method reads members off two types. It reaches the state machine through the state type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 11. **Never claims**: `never A => B` claims that no arrow goes from `A` to `B`; an arrow that does is an error (`TRULIC2020`). `never ever A => B` claims that no route of any length goes from `A` to `B`; a route that does is `TRULIC2026`, an error that prints the route. A `never` claim that holds while a route exists gets a hint (`TRULIC2162`) to write `never ever` if the route is the claim. Both take a source list (`never [Shipped, Cancelled] => Draft`) and an optional `because`. Neither takes a guard or a payload pattern: a conditional ban is a `check` on the arrow. Both walk the arrow graph with `init` as a node and the `when` guards and `check` clauses ignored. The docs render `never ever` as "never, by any route".
 12. **Governed Field**: `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows and the `never` claims rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
@@ -3074,6 +3080,10 @@ Because type parameters are opaque in checks, a generic envelope's check contrib
 
 ### 3.9.6 Working with Generic Types
 
+A generic value takes its type arguments from its slot, its contents or a
+later use ([§3.15](#315-type-inference)): `None` and `[]` need no annotation
+where something pins them ([§3.15.3](#3153-let-bindings-typed-by-their-uses)).
+
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.
 
 ```trulic ignore
@@ -3805,7 +3815,13 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   with `n: Integer` is one too. Where nothing pins them, write them on the
   union, as `Box<Integer>.Empty` or `Box<Integer>.Full(2)`. A variant that
   nothing pins is `TRULIC2157` at the variant, naming the parameter and the
-  spelling to write.
+  spelling to write. The brace form pins them the same way, reading its
+  fields by name: with `union Pair<A, B> { Neither  Both(X: A, Y: B) }`,
+  `let p = Pair.Both { X: n, Y: "x" }` is a `Pair<Integer, String>`. A
+  payload is checked against the instance's fields, as a variant of a union
+  that is not generic is checked against its declared ones: `Full("x")` or
+  `Full { V: "x" }` at a `Box<Integer>` is `TRULIC2115`, and a declared
+  value there is `TRULIC2147`.
 - **Constructions of a generic shape or entity** take their type arguments
   the same way: from the slot, from their fields' values, or from a later
   use of the `let` they are bound to (§3.15.3). With
@@ -4258,6 +4274,33 @@ emitter drops it, so nothing in it is checked.
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
 
+### 3.15.13 Inferred types in the editor and the docs
+
+The editor and the generated docs show the type the typing pass gives a
+value, so a type the program does not write is still in sight:
+
+- **Hover.** Hovering any expression shows its type, and hovering the name
+  of a `let` shows the binding with its type, `let total: Money`. A name
+  that declares something keeps its declaration's hover.
+- **Inlay hints.** Each `let` that writes no type gets a hint after its
+  name, `let total = xs.sum(x => x.Price);` reads `let total: Money = …`.
+  The hint is editor-only; the source does not change.
+- **The docs.** A verify row on a page names the type of each value whose
+  text does not: the row `([], Pending) == 0` ends with
+  `inferred: []: List<Money>, Pending: Status`. An example's value carries
+  its type as a `//` comment. A literal, a construction, a list or `Some`
+  of such values and a variant named through its union need no note.
+  `docs.json` gives every row input (`inputTypes`), every expected value
+  and every example value (`valueType`) its type.
+
+A type written on a `let` is always legal. When the compiler would infer
+the same type without it, the editor greys the annotation; nothing is
+reported, and no diagnostic code exists for it. `let rate: Decimal = 1;`
+is not greyed, because without it `rate` is an `Integer`, nor is
+`let tags: List<String> = [];` unless a later use pins the element.
+
+`InferredTypeHoverTests` and `InferredTypeDocsTests` hold these.
+
 **References**
 
 1. B. C. Pierce and D. N. Turner. *Local Type Inference.* ACM Transactions on
@@ -4392,7 +4435,7 @@ public extern Sha256(data: Bytes): Sha256Digest
 
 ## 4.2 Signature & Return Types
 
-Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
+Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when both `rejects` clauses name the **same error

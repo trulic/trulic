@@ -14,7 +14,7 @@ public record HoverResult(string Markdown);
 /// signature, the <c>///</c> summary, and for a declaration with claims or
 /// measured mutants one status line from the live verification results and
 /// the last build's mutation results (#922). The module header
-/// shows the module's rationale.
+/// shows the module's rationale; any other expression, its inferred type.
 /// </summary>
 public static class HoverProvider
 {
@@ -25,13 +25,15 @@ public static class HoverProvider
         if (module is not null && IsOnModuleName(workspace, uri, module, line, column))
             return new HoverResult(FormatModule(module).ReplaceLineEndings("\n"));
 
+        // A name that declares nothing here is an expression: its hover is
+        // the type the typing pass gives it (#1241, D5).
         var result = SymbolFinder.FindSymbolAtPosition(workspace, uri, line, column);
         if (result is null)
-            return null;
+            return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
         var markdown = FormatSymbol(result.Symbol);
         if (markdown is null)
-            return null;
+            return InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
         var sourceUri = module is not null && string.Equals(module.Name, result.Symbol.ModuleName, StringComparison.Ordinal)
             ? uri

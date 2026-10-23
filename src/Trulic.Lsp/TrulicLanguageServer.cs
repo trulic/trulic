@@ -146,6 +146,7 @@ public static class TrulicLanguageServer
                 .WithHandler<TextDocumentSyncHandler>()
                 .WithHandler<TrulicDefinitionHandler>()
                 .WithHandler<TrulicHoverHandler>()
+                .WithHandler<TrulicInlayHintsHandler>()
                 .WithHandler<TrulicDocumentSymbolHandler>()
                 .WithHandler<TrulicCompletionHandler>()
                 .WithHandler<TrulicSemanticTokensHandler>()
@@ -440,6 +441,13 @@ public static class TrulicLanguageServer
                 coordinator.RunDiagnosticsForFile(uri)));
         }
 
+        // A written type the compiler would infer is greyed, with no code:
+        // the annotation stays legal (#1241, D10). Open documents only, since
+        // each annotation costs one more typing of its module.
+        if (workspace.IsOpenDocument(uri))
+            lspDiags.AddRange(DiagnosticsPublisher.ConvertRedundantAnnotations(
+                InferredTypeProvider.RedundantAnnotations(workspace, uri)));
+
         // The survivors the last `trulic compile` reported (#922): the editor
         // runs no mutation, so it shows the build's own TRULIC3017.
         lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
@@ -721,6 +729,32 @@ internal sealed class TrulicHoverHandler : HoverHandlerBase
                 new MarkupContent { Kind = MarkupKind.Markdown, Value = result.Markdown }),
         });
     }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; InferredTypeProvider is tested directly.")]
+internal sealed class TrulicInlayHintsHandler : InlayHintsHandlerBase
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicInlayHintsHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
+    protected override InlayHintRegistrationOptions CreateRegistrationOptions(
+        InlayHintClientCapabilities capability,
+        ClientCapabilities clientCapabilities) =>
+        new() { DocumentSelector = TextDocumentSelector.ForLanguage("trulic"), ResolveProvider = false };
+
+    public override Task<InlayHintContainer?> Handle(InlayHintParams request, CancellationToken token) =>
+        Task.FromResult<InlayHintContainer?>(new InlayHintContainer(
+            InferredTypeProvider.LetHints(_workspace, request.TextDocument.Uri.ToString())
+                .Select(hint => new InlayHint
+                {
+                    Position = new Position(hint.Line - 1, hint.Column - 1),
+                    Label = new StringOrInlayHintLabelParts(hint.Label),
+                    Kind = InlayHintKind.Type,
+                })));
+
+    public override Task<InlayHint> Handle(InlayHint request, CancellationToken token) => Task.FromResult(request);
 }
 
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; DocumentSymbolExtractor is tested directly.")]

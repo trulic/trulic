@@ -1,0 +1,205 @@
+using Trulic.Lsp.Handlers;
+
+namespace Trulic.Lsp.Tests;
+
+/// <summary>
+/// The editor shows the type the typing pass gives an expression (#1241, D5):
+/// hover over every expression kind, a hint after each <c>let</c> that
+/// writes no type, and a greyed annotation the compiler would infer (D10).
+/// </summary>
+public class InferredTypeHoverTests
+{
+    private const string Uri = "file:///hover.trulic";
+    private const char Marker = '‸';
+
+    /// <summary>One row for each expression kind: a statement with the
+    /// cursor at a character the node owns, and the type the hover shows.</summary>
+    public static TheoryData<string, string, string> ExpressionKinds() => new()
+    {
+        { nameof(LiteralExpr), "let v = ‸42;", "Integer" },
+        { nameof(IdentifierExpr), "let v = ‸n;", "Integer" },
+        { nameof(QualifiedIdentifierExpr), "let v = Status.‸Pending;", "Status" },
+        { nameof(BinaryExpr), "let v = n ‸+ 1;", "Integer" },
+        { nameof(UnaryExpr), "let v = ‸-n;", "Integer" },
+        { nameof(CallExpr), "let v = xs.any‸(x => x.Amount > 0.0);", "Boolean" },
+        { nameof(MemberAccessExpr), "let v = m‸.Amount;", "Decimal" },
+        { nameof(WithExpr), "let v = m ‸with { Amount: 2.5 };", "Money" },
+        { nameof(MatchExpr), "let v = ‸match s {\n    Pending => 1\n    Done => 2\n  };", "Integer" },
+        { nameof(TableExpr), "let v = ‸table (n) {\n    (0) => \"zero\"\n    (_) => \"some\"\n  };", "String" },
+        { nameof(ConstructExpr), "let v = Money ‸{ Amount: 1.5, Currency: \"SEK\" };", "Money" },
+        { nameof(SomeExpr), "let v = ‸Some(n);", "Option<Integer>" },
+        { nameof(NoneExpr), "let v: Option<Integer> = ‸None;", "Option<Integer>" },
+        { nameof(IfExpr), "let v = ‸if (n > 0) { 1 } else { 2 };", "Integer" },
+        { nameof(ListExpr), "let v = ‸[n, 2];", "List<Integer>" },
+        { nameof(LambdaExpr), "let v = xs.sum(x ‸=> x.Amount);", "(x: Money) => Decimal" },
+        { nameof(RoundedExpr), "let v = 1.0 / 3.0 ‸rounded HalfUp to 2;", "Decimal" },
+    };
+
+    /// <summary>The kinds a hover cannot show a type for, each with why.</summary>
+    private static readonly Dictionary<string, string> NotHovered = new(StringComparer.Ordinal)
+    {
+        [nameof(ItExpr)] = "`it` names the subject function: its hover is the function's signature",
+        [nameof(IndexExpr)] = "no value has an index form: the typing pass reports TRULIC2157 at one",
+    };
+
+    [Theory]
+    [MemberData(nameof(ExpressionKinds))]
+    public void Hover_OnEachExpressionKind_ShowsItsInferredType(string kind, string statement, string type)
+    {
+        var (workspace, line, column) = Open(statement);
+
+        var hover = HoverProvider.GetHover(workspace, Uri, line, column);
+
+        Assert.True(hover is not null, $"{kind}: no hover");
+        Assert.Equal($"```trulic\n{type}\n```", hover.Markdown);
+    }
+
+    /// <summary>Every expression kind the AST has is a row of the grid, or is
+    /// named with the reason a hover shows no type for it.</summary>
+    [Fact]
+    public void TheGrid_CoversEveryExpressionKind()
+    {
+        var kinds = typeof(AstNode).Assembly.GetTypes()
+            .Where(type => type.Namespace == typeof(AstNode).Namespace && !type.IsAbstract
+                && typeof(AstNode).IsAssignableFrom(type) && type.Name.EndsWith("Expr", StringComparison.Ordinal))
+            .Select(type => type.Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        var covered = ExpressionKinds().Select(row => (string)row[0]).Concat(NotHovered.Keys)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(kinds, covered);
+    }
+
+    [Fact]
+    public void Hover_OnALetName_ShowsTheBindingWithItsType()
+    {
+        var (workspace, line, column) = Open("let ‸total = xs.sum(x => x.Amount);");
+
+        var hover = HoverProvider.GetHover(workspace, Uri, line, column);
+
+        Assert.NotNull(hover);
+        Assert.Equal("```trulic\nlet total: Decimal\n```", hover.Markdown);
+    }
+
+    /// <summary>A name that declares something keeps its declaration hover.</summary>
+    [Fact]
+    public void Hover_OnADeclaredName_StillShowsTheDeclaration()
+    {
+        var (workspace, line, column) = Open("let v = ‸Money { Amount: 1.5, Currency: \"SEK\" };");
+
+        var hover = HoverProvider.GetHover(workspace, Uri, line, column);
+
+        Assert.NotNull(hover);
+        Assert.StartsWith("```trulic\nshape Money", hover.Markdown, StringComparison.Ordinal);
+    }
+
+    /// <summary>A position the typing pass gives no type shows nothing, and a
+    /// value it cannot type shows no guess.</summary>
+    [Fact]
+    public void Hover_WhereNoTypeIsKnown_ShowsNothing()
+    {
+        var (workspace, line, column) = Open("let v = ‸missing + 1;");
+
+        Assert.Null(HoverProvider.GetHover(workspace, Uri, line, column));
+        Assert.Null(HoverProvider.GetHover(workspace, Uri, 1, 1));
+    }
+
+    [Fact]
+    public void InlayHints_FollowEachLetThatWritesNoType()
+    {
+        var (workspace, _, _) = Open("let total = xs.sum(x => x.Amount);\n  let count: Integer = xs.count();\n  let names = xs.map(x => x.Currency);");
+
+        var hints = InferredTypeProvider.LetHints(workspace, Uri);
+
+        Assert.Equal(
+            [
+                new LetTypeHint(Body - 1, 8, ": Money"),
+                new LetTypeHint(Body, 12, ": Decimal"),
+                new LetTypeHint(Body + 2, 12, ": List<String>"),
+            ],
+            hints);
+    }
+
+    [Fact]
+    public void InlayHints_SkipALetTheCompilerCannotType()
+    {
+        var (workspace, _, _) = Open("let v = missing;");
+
+        Assert.DoesNotContain(InferredTypeProvider.LetHints(workspace, Uri), hint => hint.Line == Body);
+    }
+
+    [Fact]
+    public void ARedundantAnnotation_IsAnUnnecessaryHintWithNoCode()
+    {
+        var (workspace, _, _) = Open("let total: Decimal = xs.sum(x => x.Amount);");
+
+        var diagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, Uri);
+
+        var hint = Assert.Single(diagnostics, d => d.Tags is not null);
+        Assert.Equal(OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticSeverity.Hint, hint.Severity);
+        Assert.Equal([OmniSharp.Extensions.LanguageServer.Protocol.Models.DiagnosticTag.Unnecessary], hint.Tags!);
+        Assert.Null(hint.Code);
+        Assert.Equal((Body - 1, 11, Body - 1, 20),
+            (hint.Range.Start.Line, hint.Range.Start.Character, hint.Range.End.Line, hint.Range.End.Character));
+    }
+
+    /// <summary>An annotation a later use would pin is greyed too: the
+    /// compiler infers the element from the use (D1, D10).</summary>
+    [Fact]
+    public void AnAnnotationALaterUsePins_IsGreyed()
+    {
+        var (workspace, _, _) = Open("let tags: List<String> = [];\n  let more = tags.add(\"a\");");
+
+        var annotation = Assert.Single(InferredTypeProvider.RedundantAnnotations(workspace, Uri));
+        Assert.Equal(new RedundantAnnotation(Body, 11, Body, 25, "List<String>"), annotation);
+    }
+
+    /// <summary>An annotation that changes the type, or that a hole needs,
+    /// is not greyed (D10: `let rate: Decimal = 1` makes a Decimal).</summary>
+    [Theory]
+    [InlineData("let rate: Decimal = 1;")]
+    [InlineData("let tags: List<String> = [];")]
+    [InlineData("let none: Option<Integer> = None;")]
+    public void AnAnnotationTheCompilerNeeds_IsNotGreyed(string statement)
+    {
+        var (workspace, _, _) = Open(statement);
+
+        Assert.Empty(InferredTypeProvider.RedundantAnnotations(workspace, Uri));
+        Assert.DoesNotContain(TrulicLanguageServer.BuildMergedDiagnostics(workspace, null, Uri), d => d.Tags is not null);
+    }
+
+    /// <summary>The line of the first body statement.</summary>
+    private const int Body = 16;
+
+    private static (TrulicWorkspace Workspace, int Line, int Column) Open(string statement)
+    {
+        var lines = $$"""
+            module Test.Hover
+
+            shape Money {
+              Amount: Decimal
+              Currency: String
+            }
+
+            union Status {
+              Pending
+              Done
+            }
+
+            pure Probe(n: Integer, xs: List<Money>, s: Status, prices: Map<String, Integer>): Integer
+            {
+              let m = Money { Amount: 1.5, Currency: "SEK" };
+              {{statement}}
+              return n;
+            }
+            """.Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(Marker));
+        var column = line < 0 ? 0 : lines[line].IndexOf(Marker) + 1;
+        var source = string.Join('\n', lines).Replace(Marker.ToString(), "", StringComparison.Ordinal);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        return (workspace, line + 1, column);
+    }
+}

@@ -18,7 +18,7 @@
 **Verified construction:**
 
 - **not empty** _[verified]_
-  - `""` rejects InvalidUserId
+  - `""` rejects InvalidUserId — inferred: `InvalidUserId: ValidationError`
   - `"u"` == "u"
 
 ## Shapes
@@ -50,7 +50,7 @@
 
 ```trulic
 Name: "hello.bin"
-Content: [0x48, 0x69]
+Content: [0x48, 0x69]  // Bytes
 ```
 
 ## Entities

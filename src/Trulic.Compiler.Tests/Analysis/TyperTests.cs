@@ -468,6 +468,59 @@ public class TyperTests
         Assert.Equal(["Integer"], type!.TypeArguments.Select(a => a.Type.Name));
     }
 
+    /// <summary>A transition row's head names an entry of its block: the
+    /// table resolves it to that transition, and a head that names none is
+    /// one error at the head that lists the entries (#743, D15).</summary>
+    [Theory]
+    [InlineData("Close", null)]
+    [InlineData("Slam", "`Slam` names no transition of `Door`; the block declares `Close`")]
+    public void ATransitionRowHead_NamesAnEntryOfItsBlock(string head, string? error)
+    {
+        var source = $$"""
+            module Test.Door
+
+            union DoorState {
+              Open
+              Shut
+            }
+
+            shape Door {
+              Status: DoorState
+
+              example Opened {
+                Status: DoorState.Open
+              }
+
+              transitions on Status {
+                verify "close" {
+                  {{head}}(Door.Opened) is { Status: DoorState.Shut }
+                }
+
+                Close {
+                  Open => Shut
+                }
+              }
+            }
+            """;
+        var result = Analyze(source);
+        var (typed, module) = Table(result, "Test.Door");
+        var row = module.Declarations.OfType<ShapeDecl>().Single().Transitions!.VerifyBlocks[0].Assertions[0];
+        var target = RowInputSlots.TransitionRowHead(row)!.Target;
+
+        if (error is null)
+        {
+            Assert.Empty(Errors(source));
+            var transition = Assert.IsType<Symbol.Transition>(typed.SymbolOf(target));
+            Assert.Equal(("Door", "Close"), (transition.Owner?.Type.Name, transition.Name));
+        }
+        else
+        {
+            var hole = Assert.Single(Errors(source));
+            Assert.Equal((DiagnosticCodes.TypeNotInferred, 17, 7), (hole.Code, hole.Location.Line, hole.Location.Column));
+            Assert.Contains(error, hole.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void AHoleBesideAnotherRulesError_AddsNone()
     {

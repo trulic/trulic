@@ -1097,6 +1097,12 @@ public static class ManifestEmitter
         var transitionName = ((IdentifierExpr)call.Target).Name;
         var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
+        // A generic union's row lowers a slot built over the union's
+        // parameters (`xs: List<T>`) at the instantiation its values pin
+        // (#744, C5): the declared `List<T>` names no C# type at the call.
+        var unionParameters = transitions.TargetField is null
+            ? module.Declarations.OfType<UnionDecl>().FirstOrDefault(u => u.Name == declName)?.TypeParams ?? []
+            : [];
         var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
         var ownedCapabilityIndex = 0;
@@ -1115,7 +1121,7 @@ public static class ManifestEmitter
                 var slot = RowInputSlots.PositionalSlot(declName, entry, transitions, positionalIndex++);
                 emittedArgs.Add(slot is { Kind: RowInputSlotKind.Capability }
                     ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
-                    : CoerceValue(arg, slot?.Type));
+                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type, unionParameters)));
                 // A positional past the entity and the declared params consumes
                 // a capability — track it so it is not double-forwarded from
                 // ctx below.

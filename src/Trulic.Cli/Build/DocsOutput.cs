@@ -145,12 +145,13 @@ internal static class DocsOutput
             // One taint analysis over the whole set, so cross-module extern reach
             // resolves for every module's `reachesExtern` rendering (#280).
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
+            var inferred = run.Analysis is { } analysis ? DocInferredTypes.From(analysis) : DocInferredTypes.None;
             var modulePages = new List<HtmlDocPage>();
             foreach (var module in modules)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var page = DocumentationMarkdownEmitter.Emit(
-                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust);
+                    module, config, externTaint, out var diagnostics, verificationStatus, modules, buildTrust, inferred);
                 foreach (var diagnostic in diagnostics)
                     Report(diagnostic, FileOf(module.Name));
                 if (markdown)
