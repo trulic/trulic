@@ -119,6 +119,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BareVariantOneUnion",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
+        "docs/language-reference.md#Docs.DecoratedMachine",
         "docs/language-reference.md#Docs.GenericExample",
         "docs/language-reference.md#Docs.GuardedArrows",
         "docs/language-reference.md#Docs.HandlingForm",
@@ -345,6 +346,7 @@ public class DocsSnippetsCompilationTests
         // §4.8.7's two measured division figures: the reference states them as
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
+        ("docs/language-reference.md#Docs.DecoratedMachine", 5),
         ("docs/language-reference.md#Docs.GenericExample", 1),
         // §3.6.1's guarded arrows (#744): two chains, a row per target and
         // the `otherwise` rejection, and the claim about `Fail` (§6.9.6).
