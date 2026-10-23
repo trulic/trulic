@@ -1084,7 +1084,7 @@ public class OperandTypeGridTests
     /// <summary>
     /// The FEED axis is closed against <see cref="ExpressionTypes"/>, the one
     /// owner of "what type is this expression". The node kinds it dispatches on
-    /// are read out of the IL REACHABLE FROM <c>ResolveDeclaredType</c> —
+    /// are read out of the IL REACHABLE FROM <c>DeclaredName</c> —
     /// matching the sibling gate <c>BindingWalkConvergenceTests</c>, and for
     /// the same reason: reading the entry's own IL alone trips the stale assert
     /// the moment a neutral refactor extracts a <c>case</c> into a helper.
@@ -1093,9 +1093,9 @@ public class OperandTypeGridTests
     public void EveryExpressionKindTheTypeOwnerResolves_IsCoveredByAFeed()
     {
         var resolver = typeof(ExpressionTypes).GetMethod(
-            nameof(ExpressionTypes.ResolveDeclaredType),
-            BindingFlags.Public | BindingFlags.Static)
-            ?? throw new InvalidOperationException("ExpressionTypes.ResolveDeclaredType not found.");
+            "DeclaredName",
+            BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("ExpressionTypes.DeclaredName not found.");
 
         var dispatched = IlProbe.DispatchedAstTypeNamesFrom(resolver, typeof(ExpressionTypes));
 
@@ -1103,7 +1103,7 @@ public class OperandTypeGridTests
             .Where(n => !FeedsCovering.ContainsKey(n) && !FeedDeclines.ContainsKey(n))
             .OrderBy(n => n, StringComparer.Ordinal).ToList();
         Assert.True(uncovered.Count == 0,
-            "ExpressionTypes.ResolveDeclaredType types expression kind(s) no feed covers and "
+            "ExpressionTypes.DeclaredName types expression kind(s) no feed covers and "
             + "no decline names: " + string.Join(", ", uncovered)
             + ".\nCross it as a feed, or decline it here naming the grid that already does.");
 

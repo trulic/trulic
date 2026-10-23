@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Round-trip pins for the un-annotated <c>let</c> initialized from a variant
 /// value: <c>let c = Channel.RowFailure; return match c { … }</c> failed host
 /// compile (CS0103) because both <c>UfcsRewriter.TryResolveExprType</c> and
-/// <c>ExpressionTypes.ResolveDeclaredType</c> declined a
+/// <c>ExpressionTypes.TypeNameOf</c> declined a
 /// <c>QualifiedIdentifierExpr</c> variant VALUE — the let never typed, the
 /// match subject's variant domain never resolved, and the arm patterns stayed
 /// bare. The owner now types a two-segment head that positively names a

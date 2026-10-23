@@ -772,6 +772,7 @@ public static class NumericNarrowingAnalyzer
                                  };
                                  added = Unwrap(receiver))
                             {
+                                ctx.Analysis?.PublishFoldStepItem(item);
                                 CheckValue(item, stepElement, ctx, source);
                             }
                         }
@@ -966,7 +967,7 @@ public static class NumericNarrowingAnalyzer
         // runs as `decimal`, which holds one.
         if (operation.Operator is not ("+" or "-" or "*") && !WholeNumberConstants.IsArithmetic(constant))
             return;
-        if (Binding.ExpressionTypes.ResolveBoundType(
+        if (Binding.ExpressionTypes.Read(
                 Unwrap(other), ctx.ScopeAt(other), ctx.TypesAt(other), ctx.BoundTypesAt(other),
                 analysis, ctx.BindersAt(other)) is not { } otherType
             || analysis.ResolveBaseType(otherType)?.Base.Identity is not
@@ -1592,7 +1593,7 @@ public static class NumericNarrowingAnalyzer
     /// operand of its <c>==</c> gives it no type.</summary>
     private static bool TypesAsNothing(AstNode operand, Context ctx) =>
         ctx.Analysis is { } analysis
-        && Binding.ExpressionTypes.ResolveBoundType(
+        && Binding.ExpressionTypes.Read(
             Unwrap(operand), ctx.ScopeAt(operand), ctx.TypesAt(operand), ctx.BoundTypesAt(operand),
             analysis, ctx.BindersAt(operand)) is null;
 
@@ -1612,7 +1613,7 @@ public static class NumericNarrowingAnalyzer
         {
             if (Unwrap(leaf) is ListExpr { Elements.Count: 0 })
                 continue;
-            if (Binding.ExpressionTypes.ResolveBoundType(
+            if (Binding.ExpressionTypes.Read(
                     Unwrap(leaf), ctx.ScopeAt(leaf), ctx.TypesAt(leaf), ctx.BoundTypesAt(leaf), analysis, ctx.BindersAt(leaf)) is not { } type)
             {
                 return false;
@@ -1668,7 +1669,7 @@ public static class NumericNarrowingAnalyzer
     /// The pattern doors, driven from the SCOPE-THREADED binder rather than
     /// from the walk above.
     /// <para>
-    /// A pattern's subject is typed by <c>ExpressionTypes.ResolveDeclaredType</c>,
+    /// A pattern's subject is typed by <c>ExpressionTypes.TypeNameOf</c>,
     /// whose binding authority is the scope it is handed. A root's ENTRY scope
     /// is not that scope: <c>let t: Signal = s; match t { … }</c> binds `t`
     /// inside the root, so the entry scope either lacks it — a decline, and a
@@ -2067,7 +2068,7 @@ public static class NumericNarrowingAnalyzer
             return;
 
         // The DECLARED names, never their resolved bases. Unfolding an alias
-        // here reads `ModuleAnalysis.ResolveBaseTypeName`, which answers in the
+        // here reads `ModuleAnalysis.BaseTypeName`, which answers in the
         // CONSUMING module's scope — and a chain whose intermediate link is
         // shadowed by an unrelated same-named alias in that module resolves to
         // the wrong primitive (`probes/602-alias-chain-intermediate-collision`,
@@ -2103,13 +2104,13 @@ public static class NumericNarrowingAnalyzer
         // A slot that holds no number refuses a rounded result or a quotient
         // as it refuses any other number (#749). The name-keyed reading types
         // neither, so the type is the one the emitter writes
-        // (`ExpressionTypes.HostArithmeticType`): an `Integer` for a whole
+        // (the typed table): an `Integer` for a whole
         // rounded result, else a `Decimal`.
         if (!IsTheByte(slotName, ctx) && !ScalarSlotFit.IsNumeric(slotName)
             && !Binding.ResultFlow.Branches(Unwrap(value))
             && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
         {
-            if (Binding.ExpressionTypes.HostArithmeticType(value, baseOf) is { } given
+            if (TableBase(value, Scopes.At(value, ctx), ctx) is { } given
                 && ScalarSlotFit.Governs(given, slotName) && !ScalarSlotFit.Accepts(given, slotName))
             {
                 ReportSlotMismatch(value, given, slotName, source, ctx);
@@ -2125,7 +2126,7 @@ public static class NumericNarrowingAnalyzer
             // a `Byte`. A value rounded to places or to a fractional grid is a
             // Decimal, and so is a whole grid over an operand nothing types.
             // An operand that is no number is TRULIC2117's or TRULIC2107's.
-            if (Binding.ExpressionTypes.HostArithmeticType(rounded, baseOf) is null)
+            if (TableBase(rounded, Scopes.At(value, ctx), ctx) is null)
                 return;
             var whole = Rounding.ResultIsWhole(rounded, baseOf);
             var suffix = Rounding.Suffix(rounded);
@@ -2240,7 +2241,7 @@ public static class NumericNarrowingAnalyzer
         }
         if (analysis.BindType(requiredType) is not { } slotType
             || TraitConformance.TraitOf(slotType, analysis) is not { } trait
-            || Binding.ExpressionTypes.ResolveBoundType(
+            || Binding.ExpressionTypes.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
             || TraitConformance.UndeclaredBy(valueType, trait, analysis) is not { } declaration)
@@ -2274,7 +2275,7 @@ public static class NumericNarrowingAnalyzer
         var analysis = ctx.Analysis!;
         if (analysis.BindType(requiredType) is not { } slotType)
             return false;
-        if (Binding.ExpressionTypes.ResolveBoundType(
+        if (Binding.ExpressionTypes.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
             || DeclaredTypeFit.Judge(valueType, slotType, analysis) is not { } mismatch)
@@ -2471,7 +2472,7 @@ public static class NumericNarrowingAnalyzer
         // Only a list literal takes a scalar slot's type: a byte list literal
         // is a `Bytes` (`probes/722-byte-list-literal-argument`).
         && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
-            ? Binding.ExpressionTypes.ResolveBoundType(
+            ? Binding.ExpressionTypes.Read(
                   value, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), ctx.Analysis,
                   ctx.BindersAt(value)) is { } bound
                 ? Binding.ExpressionTypes.AggregateName(bound, ctx.Analysis) is { } aggregate
@@ -2511,7 +2512,7 @@ public static class NumericNarrowingAnalyzer
     {
         var scopes = Scopes.At(value, ctx);
         if (ctx.Analysis!.BindType(requiredType) is not { } slotType
-            || Binding.ExpressionTypes.ResolveBoundType(
+            || Binding.ExpressionTypes.Read(
                 Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
             is not { } valueType)
         {
@@ -2604,25 +2605,24 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis!.BindType(requiredType) is not { } slotType)
             return;
         var where = source is null ? "here" : $"here by {source}";
-        if (Binding.ExpressionTypes.ResolveBoundType(
-                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
-            is not { } valueType)
+        // A `Some` of a constant is judged by its constant, which takes the
+        // payload slot's type by the rule a bare constant follows.
+        if (Unwrap(value) is SomeExpr some
+            && ConstantPayloadMismatch(some, slotType, scopes, ctx) is { } mismatch)
         {
-            // A `Some` of a constant has no type of its own: its constant takes
-            // the payload slot's type, by the rule a bare constant follows.
-            if (Unwrap(value) is SomeExpr some
-                && ConstantPayloadMismatch(some, slotType, scopes, ctx) is { } mismatch)
-            {
-                ctx.Diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ScalarSlotTypeMismatch,
-                    $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
-                    + $"`{slotType.Type.Format()}` slot required {where}: "
-                    + ScalarSlotFit.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
-                    DiagnosticSeverity.Error,
-                    value.Location));
-            }
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ScalarSlotTypeMismatch,
+                $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
+                + $"`{slotType.Type.Format()}` slot required {where}: "
+                + ScalarSlotFit.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
+                DiagnosticSeverity.Error,
+                value.Location));
             return;
         }
+        if (Binding.ExpressionTypes.Read(
+                Unwrap(value), scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders)
+            is not { } valueType)
+            return;
         var valuePayload = valueType;
         var slotPayload = slotType;
         while (OptionPayload(valuePayload) is { } innerValue && OptionPayload(slotPayload) is { } innerSlot)
@@ -2715,8 +2715,7 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>
     /// The built-in base of each part of a value, read in the binder's scope
-    /// at that part, for <c>ExpressionTypes.HostArithmeticType</c> and
-    /// <c>Rounding.ResultIsWhole</c>. A <c>match</c> arm or a <c>table</c>
+    /// at that part, for <c>Rounding.ResultIsWhole</c>. A <c>match</c> arm or a <c>table</c>
     /// row binds payload names that the scope at the value does not hold
     /// (#749). A part the walk did not reach is read in
     /// <paramref name="outer"/>.
@@ -2727,6 +2726,13 @@ public static class NumericNarrowingAnalyzer
         return Binding.ExpressionTypes.BoundBuiltInBase(
             part, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
     };
+
+    /// <summary>The built-in base of the type the typed table records for a
+    /// value: a quotient is a <c>Decimal</c>, a whole rounded result an
+    /// <c>Integer</c> (#749).</summary>
+    private static string? TableBase(AstNode node, Scopes scopes, Context ctx) =>
+        Binding.ExpressionTypes.BoundBuiltInBase(
+            node, scopes.Scope, scopes.Types, scopes.BoundTypes, ctx.Analysis!, scopes.Binders);
 
     /// <summary>
     /// The type a value gives at a slot. Arithmetic is
@@ -2771,7 +2777,7 @@ public static class NumericNarrowingAnalyzer
                 // A whole result is cast to the width of the slot, as a
                 // literal takes the slot's type. Otherwise it is a Decimal.
                 case RoundedExpr rounded:
-                    return Binding.ExpressionTypes.HostArithmeticType(rounded, BaseOfParts(scopes, ctx)) switch
+                    return TableBase(rounded, scopes, ctx) switch
                     {
                         null => null,
                         "Decimal" => "Decimal",
@@ -2779,7 +2785,7 @@ public static class NumericNarrowingAnalyzer
                     };
                 // A quotient is the `Decimal` the emitter writes for it (#749).
                 case BinaryExpr { Operator: "/" } quotient:
-                    return Binding.ExpressionTypes.HostArithmeticType(quotient, BaseOfParts(scopes, ctx));
+                    return TableBase(quotient, scopes, ctx);
                 case BinaryExpr { Operator: "+" or "-" or "*" } binary:
                 {
                     var left = Operand(binary.Left);
@@ -2838,7 +2844,7 @@ public static class NumericNarrowingAnalyzer
         var typed = Unwrap(value) is CallExpr { Arguments.Count: 0 } && IntrinsicMemberCalls.ZeroArgument(member)
             ? target
             : Unwrap(value);
-        return Binding.ExpressionTypes.ResolveBoundType(
+        return Binding.ExpressionTypes.Read(
                 typed, scopes.Scope, scopes.Types, scopes.BoundTypes,
                 ctx.Analysis!, scopes.Binders)?.Identity
             is BoundTypeIdentity.BuiltIn builtIn
@@ -2969,7 +2975,7 @@ public static class NumericNarrowingAnalyzer
             // (#749): a Decimal, or a whole rounded result as an Integer.
             if (Binding.ExpressionTypes.HoldsDivisionOrRounding(leaf))
             {
-                return Binding.ExpressionTypes.HostArithmeticType(leaf, BaseOfParts(Scopes.At(leaf, ctx), ctx));
+                return TableBase(leaf, Scopes.At(leaf, ctx), ctx);
             }
             return ValueType(leaf, Scopes.At(leaf, ctx), ctx);
         }

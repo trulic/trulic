@@ -66,7 +66,7 @@ internal sealed partial class DocBuilder
         LiteralExpr l => T(Literal(l)),
         IdentifierExpr id => T(id.Name),
         ItExpr => T("it"),
-        QualifiedIdentifierExpr q => T(string.Join(".", q.Parts)),
+        QualifiedIdentifierExpr q => T(q.Spelling()),
         BinaryExpr b => BuildBinary(b),
         UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, NeedsParenthesesAsPostfixTarget(u.Operand))),
         RoundedExpr r => BuildRounded(r),

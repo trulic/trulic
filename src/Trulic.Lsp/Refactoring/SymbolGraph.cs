@@ -1651,7 +1651,7 @@ internal sealed class DocumentSymbolWalker
     private BoundType? ConstructionType(AstNode construction, string lead) =>
         _locals.ContainsKey(lead)
             ? null
-            : ExpressionTypes.ResolveBoundType(construction, NoNames, NoTypes, null, _analysis);
+            : ExpressionTypes.Read(construction, NoNames, NoTypes, null, _analysis);
 
     private static readonly IReadOnlyDictionary<string, string> NoNames =
         new Dictionary<string, string>(StringComparer.Ordinal);

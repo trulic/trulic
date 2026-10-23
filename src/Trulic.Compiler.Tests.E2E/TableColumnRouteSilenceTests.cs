@@ -165,7 +165,7 @@ public class TableColumnRouteSilenceTests
                 var name = Assert.IsType<IdentifierExpr>(
                     ExpressionTypes.PeelValueAccess(input, site.Scope, analysis)).Name;
                 Assert.True(
-                    ExpressionTypes.ResolveDeclaredType(input, site.Scope, analysis) is not null,
+                    ExpressionTypes.TypeNameOf(input, site.Scope, analysis) is not null,
                     $"{route}: the binder gives column '{name}' no type at its table site, so "
                     + "the rule would decline there and the quiet case proves nothing.");
             }

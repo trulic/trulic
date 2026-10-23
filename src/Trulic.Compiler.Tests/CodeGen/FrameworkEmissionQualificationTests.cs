@@ -71,6 +71,8 @@ public class FrameworkEmissionQualificationTests
         new("ExpressionEmitter.cs", "IntrinsicConstructors", "List", 1),
         new("ExpressionEmitter.cs", "IntrinsicTypesOf", "List", 1),
         new("ExpressionEmitter.cs", "ListElementOf", "List", 1),
+        new("ExpressionEmitter.cs", "NarrowConstantResult", "Byte", 1),
+        new("ExpressionEmitter.cs", "NarrowConstantResult", "Int32", 1),
         new("ExpressionEmitter.cs", "NarrowedKnownConstant", "Int32", 1),
         new("ExpressionEmitter.cs", "Of", "List", 1),
         new("ExpressionEmitter.cs", "Of", "String", 1),

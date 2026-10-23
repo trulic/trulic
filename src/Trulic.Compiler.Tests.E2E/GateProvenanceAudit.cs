@@ -585,6 +585,12 @@ internal static class GateProvenanceAudit
             ["CapitalisedComponentPathTests"] = new(
                 NoClaim, "",
                 "one lowering pinned on one path spelling"),
+            ["CheckVerdictConvergenceTests"] = new(
+                Derived, "TheVerdict_IsTheBaselines_ButTheListedFlips",
+                "the programs are the typing corpus the totality gate reads from disk; the "
+                + "baseline was written once, before the readers moved onto the typed table, "
+                + "and every change from it is a listed flip with its reason",
+                Owner.Filling("examples/, stdlib/, src/, samples/bad/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["CheckHostScopeTests"] = new(
                 Closed, "EveryBoundDeclarationKind_HasARejectionCell",
                 "the grid runs over a spelling table the class keeps, and this test compares its "
@@ -938,6 +944,11 @@ internal static class GateProvenanceAudit
                 + "a verify row and an example value, a wrong annotation refused, a spelled "
                 + "example's fields and its instantiation at a slot judged, and spelled shape, "
                 + "entity and cross-module examples asserted quiet and running"),
+            ["GenericUnionVariantInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D2: a generic union's variant at a return, on a verify "
+                + "row's expected side, as a row input, with its arguments written and with only "
+                + "a payload, asserted running, and an unpinned variant and a wrong arity refused"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "
@@ -1080,6 +1091,12 @@ internal static class GateProvenanceAudit
                 "the spelling, depth, site, head and collision axes are hand-kept, and the class "
                 + "states that a new pattern spelling, site or field-type route needs a value or "
                 + "a named cell"),
+            ["OneTypeOwnerGateTests"] = new(
+                Derived, "NoShippedCode_NamesARemovedTypeApi",
+                "the population is every C# file of the shipped projects under src/, read from "
+                + "disk, and a test asserts the typing pass is in it; the removed names are the "
+                + "issue's list, and a new type API has no list to join",
+                Owner.Filling("the shipped project directories under src/")),
             ["OperandTypeGridTests"] = new(
                 Closed, "EverySiteTheSlotOwnerWalks_IsCoveredByAPosition",
                 "the grid runs over position and feed tables the class keeps, and this test "

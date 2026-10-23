@@ -641,12 +641,36 @@ public sealed class BareVariantValueTests : IDisposable
         AssertRuns(("M.trulic", source));
     }
 
-    /// <summary>Each bare operand of a comparison of two bare variants gives the
-    /// other no union, so each is refused.</summary>
+    /// <summary>Two bare operands of a comparison name the one visible union
+    /// that declares them (#1241, D3), and the program runs.</summary>
     [Fact]
-    public void TwoBareOperands_AreEachRefused()
+    public void TwoBareOperandsOfOneUnion_AreThatUnion()
     {
         var source = Header("Test.Bare.Both") + """
+            pure F(n: Integer): Boolean
+              verify "r" {
+                (0) == true
+              }
+            {
+              return Nothing == Nothing;
+            }
+            """;
+
+        Assert.Empty(Errors(source));
+        AssertRuns(("M.trulic", source));
+    }
+
+    /// <summary>Two bare operands that two visible unions each declare give
+    /// each other no union, so each is refused, naming both.</summary>
+    [Fact]
+    public void TwoBareOperandsOfTwoUnions_AreEachRefused()
+    {
+        var source = Header("Test.Bare.Both") + """
+            union Third {
+              Nothing
+              Some3
+            }
+
             pure F(n: Integer): Boolean
               verify "r" {
                 (0) == true
@@ -659,6 +683,7 @@ public sealed class BareVariantValueTests : IDisposable
         var errors = Errors(source);
         Assert.Equal(2, errors.Count);
         Assert.All(errors, e => Assert.Equal(DiagnosticCodes.BareVariantValueWithoutUnion, e.Code));
+        Assert.All(errors, e => Assert.Contains("'Holder' and 'Third' each declare it", e.Message, StringComparison.Ordinal));
         var line = Position(source, "Nothing == Nothing").Line;
         Assert.Equal([(line, 10), (line, 21)], errors.Select(e => (e.Location.Line, e.Location.Column)).ToArray());
     }

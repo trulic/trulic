@@ -463,7 +463,7 @@ public sealed partial class TypeChecker
     {
         if (!MayHoldBareVariant(operand))
             return;
-        var otherType = ExpressionTypes.ResolveDeclaredTypeRef(other, site.Scope, site.Types, analysis);
+        var otherType = ExpressionTypes.Read(other, site.Scope, site.Types, null, analysis)?.Type;
         if (otherType is null)
             return;
         WithBareOnly(() => CheckValueFlow(

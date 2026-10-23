@@ -665,7 +665,7 @@ internal static class DecisionTableGenerator
             var input = table.InputVars[j];
             var (declaredType, label) = ResolveColumn(input, scope, analysis);
             if (declaredType is null) return null;
-            var baseType = analysis.ResolveBaseTypeName(declaredType);
+            var baseType = analysis.BaseTypeName(declaredType);
             var kind = ClassifyColumn(baseType);
             if (kind is null) return null;
             columns.Add(new Column(j, label, kind.Value, declaredType));
@@ -684,7 +684,7 @@ internal static class DecisionTableGenerator
         AstNode input, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         var node = ExpressionTypes.PeelValueAccess(input, scope, analysis);
-        return (ExpressionTypes.ResolveDeclaredType(node, scope, analysis), ExpressionTypes.DescribeInput(node));
+        return (ExpressionTypes.TypeNameOf(node, scope, analysis), ExpressionTypes.DescribeInput(node));
     }
 
 
@@ -787,7 +787,7 @@ internal static class DecisionTableGenerator
                     if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
                     {
                         var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-                        return vt is null ? null : (analysis.ResolveBaseTypeName(vt) ?? vt);
+                        return vt is null ? null : (analysis.BaseTypeName(vt) ?? vt);
                     }
                     return analysis.MemberBaseTypeName(declaringType, member);
                 },
@@ -1188,7 +1188,7 @@ internal static class DecisionTableGenerator
                 // same encode-or-refuse discipline column checks follow: swallowing
                 // it would drop the refinement, widening the domain so a row dead
                 // only under the check reads as reachable — a silent pass.
-                var baseType = _analysis.ResolveBaseTypeName(type) ?? type;
+                var baseType = _analysis.BaseTypeName(type) ?? type;
                 var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
                 bindingEnv[name] = bindConst;
                 var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };

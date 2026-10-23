@@ -1074,7 +1074,7 @@ public static class ManifestEmitter
     private static string SlotBaseName(TypeRef fieldType) =>
         _aliases is null
             ? fieldType.Name
-            : _aliases.ResolveBaseTypeName(fieldType.Name);
+            : _aliases.BaseTypeName(fieldType);
 
     /// <summary>Resolves a union/error variant field's declared type through the
     /// variant-domain owner (#613), so effective error variants (extern faults)

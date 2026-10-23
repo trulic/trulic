@@ -154,7 +154,7 @@ internal static class TransitionChainGenerator
             var consts = new List<(string Name, string TypeName, Expr Const, IReadOnlyList<EffectiveVariant>? Variants)>();
             foreach (var (name, typeName) in inputs)
             {
-                var baseType = analysis.ResolveBaseTypeName(typeName);
+                var baseType = analysis.BaseTypeName(typeName);
                 var variants = analysis.EffectiveVariantsOf(baseType);
                 var term = ctx.MkConst($"__input_{name}", SmtTypeMapping.SortFor(ctx, baseType));
                 encoder.SeedBaseType(term, baseType);

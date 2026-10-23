@@ -47,7 +47,7 @@ internal sealed class MatchVariantModel
     /// </summary>
     public string? PayloadBaseType(string unionName, string variantName, string fieldName) =>
         _analysis.VariantNamedFieldTypeName(unionName, variantName, fieldName) is { } declared
-            ? _analysis.ResolveBaseTypeName(declared)
+            ? _analysis.BaseTypeName(declared)
             : null;
 
     /// <summary>

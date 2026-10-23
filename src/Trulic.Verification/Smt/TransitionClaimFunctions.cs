@@ -104,8 +104,8 @@ internal static class TransitionClaimFunctions
                 EntityDecl e => e.Fields,
                 _ => [],
             };
-            union = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type.Name
-                is { } declared ? analysis.ResolveBaseTypeName(declared) : null;
+            union = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type
+                is { } declared ? analysis.BaseTypeName(declared) : null;
         }
         if (union is null || analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants)
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
@@ -264,8 +264,8 @@ internal static class TransitionClaimFunctions
     private static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
     {
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
-        var union = analysis.ResolveBaseTypeName(slot.Name);
-        if (union is null || analysis.EffectiveVariantsOf(union) is not { } variants
+        var union = analysis.BaseTypeName(slot);
+        if (analysis.EffectiveVariantsOf(union) is not { } variants
             || !variants.Any(v => v.Name == id.Name && v.PayloadFields.Count == 0))
         {
             return value;

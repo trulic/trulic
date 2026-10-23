@@ -3181,8 +3181,9 @@ pure Route(x: Integer, y: Integer): Integer {
     /// rejecting call was untyped, so TRULIC2100 declined and only the host
     /// refused the program
     /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>). The
-    /// typing pass types the <c>let</c>, so the bare name is refused at
-    /// analysis (#1241). The table claim stays Refused, never Verified.
+    /// typing pass types the <c>let</c> (an <c>Integer</c>, read from the
+    /// table), so the bare name is TRULIC2100, the arm rule for a subject
+    /// with no variants (#1241). The table claim stays Refused, never Verified.
     /// </summary>
     [Fact]
     public void MatchArm_BareName_OverALetFromARejectingCall_IsRefusedAtAnalysis_AndNeverNarrows()
@@ -3226,8 +3227,7 @@ pure Route(n: Integer): Integer
         var refusal = Assert.Single(
             SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.TypeNotInferred, refusal.Code);
-        Assert.Equal("`m` names nothing here", refusal.Message);
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, refusal.Code);
         Assert.Equal((29, 5), (refusal.Location.Line, refusal.Location.Column));
 
         var cov = Assert.Single(Coverage(RunResults(Source)));

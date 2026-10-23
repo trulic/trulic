@@ -554,6 +554,8 @@ public class FormatterPrecedenceGridTests
         {
             ["TableExpr.InputVars"] = "a table's inputs are the names its rows bind; the parser reads "
                 + "identifiers there and nothing else",
+            ["QualifiedIdentifierExpr.HeadTypeArguments"] = "the type arguments of a generic union's "
+                + "variant (`Box<Integer>.Empty`); the parser reads types there and nothing else",
             ["RoundedExpr.Increment"] = "the parser reads a positive numeric literal after `by`, "
                 + "and rejects every other form at the token",
             ["ConstructExpr.Type"] = "a constructor names a TYPE, which the parser reads with "

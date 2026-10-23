@@ -166,6 +166,8 @@ internal static class SweepAxes
             r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v: {r.TypeName} = {r.Value};\n  return 1;\n}}"),
         new("construction", "ConstructExpr.Type",
             r => $"pure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v = {r.TypeName} {{ {(r.Name == "entity" ? "Id: 1, " : "")}Amount: 1 }};\n  return 1;\n}}"),
+        new("variant-type-arguments", "QualifiedIdentifierExpr.HeadTypeArguments",
+            r => $"union Box<T> {{\n  Empty\n  Full(V: T)\n}}\n\npure Use(): Integer\n{SmokeRow("() == 1")}\n{{\n  let v = Box<{r.TypeName}>.Empty;\n  return 1;\n}}"),
         // An expression, not a TypeRef: the head of a transition's rejection
         // names an error union. The derivation cannot see it, so it is written
         // out here.

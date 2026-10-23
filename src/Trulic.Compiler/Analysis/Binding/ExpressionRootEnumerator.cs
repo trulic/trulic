@@ -460,7 +460,7 @@ internal static class ExpressionRootEnumerator
     /// <c>probes/839-untyped-forall-binding-inherits-its-type</c> pins it. A
     /// binding that names no parameter and writes no type is BOUND but not
     /// typed — an empty string, which
-    /// <see cref="ExpressionTypes.ResolveDeclaredType"/> reads as "not a type
+    /// <see cref="ExpressionTypes.TypeNameOf"/> reads as "not a type
     /// name" rather than as a type.
     /// </para>
     /// </summary>

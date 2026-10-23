@@ -1646,11 +1646,11 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void AmbiguousCalleeName_StaysSilent()
+    public void ACalleeNameAnImportAlsoDeclares_IsTheLocalFunction()
     {
-        // Two visible functions claim `StatusOf` with DIFFERENT declared return
-        // types, so the spelling is ambiguity-poisoned and the call un-types —
-        // the same rule the field and variant-payload indices use.
+        // The import's `StatusOf` conflicts with the local one (TRULIC2003),
+        // and the bare call is the local function the emitted code calls, so
+        // the match is over `Status` and its guarded arm cannot close it.
         var ambiguous = TrulicParser.Parse("""
             module Other.Lib
             union Small {
@@ -1681,7 +1681,7 @@ public class GuardedArmExhaustivenessTests
             """);
         var symbols = new SymbolTable(consumer.Name);
         symbols.Register(consumer);
-        Assert.DoesNotContain(
+        Assert.Contains(
             TransitionAnalyzer.CheckMatchExhaustiveness(consumer, symbols, [consumer, ambiguous]),
             d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
     }
@@ -2065,7 +2065,7 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void CalleeHiddenByASelectiveImport_DoesNotPoisonTheLocalFunction()
     {
-        // The visibility twin of AmbiguousCalleeName_StaysSilent: the same
+        // The visibility twin of ACalleeNameAnImportAlsoDeclares_IsTheLocalFunction: the same
         // two `StatusOf` declarations, but the import lists
         // only the TYPE — the library's `StatusOf` is not visible under any
         // spelling, so it must not double-claim the bare name. The local

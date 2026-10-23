@@ -260,7 +260,7 @@ internal static class MatchExhaustivenessGenerator
             foreach (var (name, otherDeclared) in otherNames)
             {
                 var otherConst = ctx.MkConst(
-                    $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(otherDeclared)));
+                    $"__guard_{name}", SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(otherDeclared)));
                 env[name] = otherConst;
                 otherConsts.Add((otherConst, otherDeclared));
             }
@@ -295,7 +295,7 @@ internal static class MatchExhaustivenessGenerator
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
                 foreach (var clause in analysis.CollectInheritedChecks(typeName))
                     solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
-                if (encoder.RepresentableRange(term, analysis.ResolveBaseTypeName(typeName)) is { } range)
+                if (encoder.RepresentableRange(term, analysis.BaseTypeName(typeName)) is { } range)
                     solver.Assert(range);
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.

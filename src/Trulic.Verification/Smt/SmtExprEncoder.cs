@@ -414,6 +414,12 @@ internal sealed class SmtExprEncoder
     // context available; the encoder falls back to the name heuristic.
     private readonly Func<string, string, string?>? _memberType;
 
+    /// <summary>The built-in base the typed table records for a node
+    /// (#1241), or null where it holds none. A text literal whose position
+    /// the caller does not name reads the scalar it spells from here, as the
+    /// checker and the emitter read it.</summary>
+    public Func<AstNode, string?>? TableBase { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946).
@@ -520,7 +526,8 @@ internal sealed class SmtExprEncoder
         switch (node)
         {
             case LiteralExpr lit:
-                return EncodeLiteral(lit, expectedBaseType);
+                return EncodeLiteral(lit, expectedBaseType
+                    ?? (lit.Kind == LiteralKind.String ? TableBase?.Invoke(lit) : null));
             case IdentifierExpr id:
                 if (!env.TryGetValue(id.Name, out var bound))
                 {

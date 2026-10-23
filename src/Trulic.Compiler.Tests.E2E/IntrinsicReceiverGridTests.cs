@@ -306,7 +306,7 @@ public sealed class IntrinsicReceiverGridTests
         var types = function.Params.ToDictionary(p => p.Name, p => p.Type);
         var scope = types.ToDictionary(pair => pair.Key, pair => pair.Value.Name);
         var bound = types.ToDictionary(pair => pair.Key, pair => analysis.BindType(pair.Value)!);
-        var result = Trulic.Compiler.Analysis.Binding.ExpressionTypes.ResolveBoundType(
+        var result = Trulic.Compiler.Analysis.Binding.ExpressionTypes.Synthesize(
             returned.Value, scope, types, bound, analysis);
         return result;
     }

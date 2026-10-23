@@ -69,7 +69,7 @@ internal static class BarePayloadVariants
                     continue;
                 conversions ??= TemporalRejectionSites.Collect(module, analysis).ByNode;
                 if (ForeignVariantPatternAnalyzer.MayReject(subjectExpr, site.Scope, symbols, functions, conversions)
-                    || ExpressionTypes.ResolveBoundType(
+                    || ExpressionTypes.Read(
                         subjectExpr, site.Scope, site.Types, site.BoundTypes, analysis) is not { } bound
                     || DeclaredTypeSubjects.ResolveBound(bound, analysis, injectionScope) is not { } subject)
                 {

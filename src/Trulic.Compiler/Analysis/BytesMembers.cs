@@ -360,7 +360,7 @@ public static class BytesMembers
         // and the emitted member access did not even parse
         // (`probes/961-parenless-time-member-on-a-byte-string`).
         if (called && TemporalMembers.CallNames.Contains(access.MemberName)) return;
-        var declared = ExpressionTypes.ResolveBoundType(access.Object, scope, types, null, analysis);
+        var declared = ExpressionTypes.Read(access.Object, scope, types, null, analysis);
         var resolved = declared is null ? null : analysis.ResolveBaseType(declared);
         if (resolved?.Base.Identity is not BoundTypeIdentity.BuiltIn { Name: "Bytes" }) return;
         var hops = resolved.AliasHops;
@@ -408,7 +408,7 @@ public static class BytesMembers
         for (var hops = 0; ; hops++)
         {
             if (string.Equals(current, "Bytes", StringComparison.Ordinal)) return hops;
-            var next = analysis.ResolveBaseTypeName(current, maxDepth: 1);
+            var next = analysis.BaseTypeName(current, maxDepth: 1);
             // The base is the name itself (not an alias), or one already on the
             // walk. The second is a malformed `type A: B; type B: A`, which no
             // rule refuses, so this record of the names reached is what ends the

@@ -304,6 +304,11 @@ public static class LogicHasher
                 sb.Append(node.GetType().Name).Append('{');
                 foreach (var prop in propertiesOf(node.GetType()))
                 {
+                    // A name with no type arguments written hashes as it did
+                    // before the spelling existed (#1241, D2).
+                    if (node is QualifiedIdentifierExpr { HeadTypeArguments.Count: 0 }
+                        && prop.Name == nameof(QualifiedIdentifierExpr.HeadTypeArguments))
+                        continue;
                     sb.Append(prop.Name).Append('=');
                     Normalize(prop.GetValue(node), sb, propertiesOf);
                 }
