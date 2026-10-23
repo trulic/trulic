@@ -2327,7 +2327,7 @@ union DeletionStatus {
 
 **Terminal states**
 
-The language has no terminal-state syntax. A final state is one that an arrow or the entry enters and that no arrow leaves for another state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). A state without outgoing arrows is therefore not an error. The generated `IsTerminal(state)` answers true for exactly the final states, and the docs print them under "Final states" beside "Starts as". A forgotten state is caught when it is also unreachable (`TRULIC2021`).
+The language has no terminal-state syntax. A final state is one that an arrow or the entry enters and that no arrow leaves for another state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). An arrow `State => unchanged` from one state enters that state, as a self-arrow does. When the block has an entry, a state that no route from it reaches is not final. A state without outgoing arrows is therefore not an error. The generated `IsTerminal(state)` answers true for exactly the final states, and the docs print them under "Final states" beside "Starts as". A forgotten state is caught when it is also unreachable (`TRULIC2021`).
 
 **Graph checks:**
 

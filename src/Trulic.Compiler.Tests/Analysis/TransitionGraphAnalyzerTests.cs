@@ -674,4 +674,47 @@ public class TransitionGraphAnalyzerTests
         var graph = TransitionGraph.Of(union.Transitions!, union);
         Assert.Equal(["Done", "Active"], graph.FinalStates);
     }
+
+    [Fact]
+    public void FinalStates_WithInit_AStateNoRouteEnters_IsNotFinal()
+    {
+        // `Orphan` enters itself, but no route from `init` reaches it, so the
+        // generated `IsTerminal` must not answer true for it.
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Done
+              Orphan
+              transitions {
+                init Draft
+                Finish: Draft => Done
+                Stay: Orphan => Orphan
+              }
+            }
+            """);
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.Equal(["Done"], graph.FinalStates);
+    }
+
+    [Fact]
+    public void FinalStates_ASingleSourceUnchangedArrow_EntersItsStateLikeASelfArrow()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Done
+              Active
+              transitions {
+                Finish: Draft => Done
+                Hold: Active => unchanged
+              }
+            }
+            """);
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.Equal(["Done", "Active"], graph.FinalStates);
+        // An `unchanged` arrow still adds no edge.
+        Assert.Empty(graph.Successors("Active"));
+    }
 }
