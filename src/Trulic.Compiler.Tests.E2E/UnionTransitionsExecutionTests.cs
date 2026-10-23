@@ -180,6 +180,128 @@ public class UnionTransitionsExecutionTests
             RunRows(generic.Replace("Fill(Empty, 1) is Full(1)", "Fill(Empty, 1) is Full(5)", StringComparison.Ordinal)));
     }
 
+    [Fact]
+    public void AGenericCreationRow_WhoseArgumentPinsT_RunsAtThatInstantiation()
+    {
+        // Review C5 B1: `1` at `v: T` pins `T = Integer` for a creation
+        // entry too, so the row calls `BoxTransitions.MakeWith<long>(1)`
+        // rather than the bare generic method, which C# cannot infer from
+        // the argument alone (CS0305/CS0411 before the fix).
+        const string generic = """
+            module Probe.GenericCreation
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                MakeWith(v: T): init => Full(v)
+
+                verify "make" {
+                  MakeWith(1) is Full(1)
+                  MakeWith(2) == Full(2)
+                  MakeWith("x") is Full("x")
+                }
+              }
+            }
+            """;
+        Assert.Equal([("make", true), ("make", true), ("make", true)], RunRows(generic));
+        Assert.Equal(
+            [("make", false), ("make", true), ("make", true)],
+            RunRows(generic.Replace("MakeWith(1) is Full(1)", "MakeWith(1) is Full(5)", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void AGenericRow_WhoseStateIsWrittenWithBraces_RunsAtThatInstantiation()
+    {
+        // Review C5 N3, with #1241 D2 (75b67080): a brace-form state infers
+        // its type arguments by field name, so `Full { V: 2 }` pins
+        // `T = Integer` and the row runs `Box<long>`. A wrong expectation
+        // fails, so the passes are verdicts.
+        const string generic = """
+            module Probe.GenericBraces
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Fill(v: T): Empty => Full(v)
+                Reset: Full => Empty
+
+                verify "braces" {
+                  Reset(Full { V: 2 }) is Empty
+                  Fill(Empty, 1) is Full { V: 1 }
+                  Fill(Empty, 1) == Full { V: 3 }
+                }
+              }
+            }
+            """;
+        Assert.Equal([("braces", true), ("braces", true), ("braces", false)], RunRows(generic));
+    }
+
+    [Fact]
+    public void AGenericRow_PinnedThroughTwoParameters_Runs()
+    {
+        // Review C5 N4: `1` and `"x"` at `a: A` and `b: B` pin both
+        // parameters of `Pair<A, B>`. A wrong expectation fails, so the pass
+        // is a verdict.
+        const string generic = """
+            module Probe.GenericPair
+
+            union Pair<A, B> {
+              Empty
+              Right(Y: B)
+
+              transitions {
+                Set(a: A, b: B): Empty => Right(b)
+
+                verify "set" {
+                  Set(Empty, 1, "x") is Right("x")
+                  Set(Empty, 1, "x") == Right("y")
+                }
+              }
+            }
+            """;
+        Assert.Equal([("set", true), ("set", false)], RunRows(generic));
+    }
+
+    [Fact]
+    public void AGenericRow_PinnedThroughAList_PassesTheListAtTheInstance()
+    {
+        // Review C5 N2: `[1]` at `xs: List<T>` pins `T = Integer`, and the
+        // call passes `List<long>`, not the declared `List<T>`. The row's
+        // expectation `Items([1])` still lowers its payload at the declared
+        // `List<T>`, as a function row's `Bag.Items([1])` does (#1241 D2), so
+        // this pins the call the row makes rather than running it.
+        var module = TrulicParser.Parse("""
+            module Probe.GenericList
+
+            union Bag<T> {
+              Empty
+              Items(Xs: List<T>)
+
+              transitions {
+                Put(xs: List<T>): Empty => Items(xs)
+
+                verify "put" {
+                  Put(Empty, [1]) is Items([1])
+                }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var manifest = string.Concat(CodeGenPipeline.EmitProject(analysis.Modules, ["Probe.trulic"], config: null)
+            .Where(e => e.HintName.Contains("Manifest", StringComparison.Ordinal))
+            .Select(e => e.SourceText));
+        Assert.Contains(
+            "global::Probe.GenericList.BagTransitions.Put<long>(global::Probe.GenericList.Bag<long>.Empty, "
+            + "global::Trulic.Runtime.TrulicList.Of<long>(1))",
+            manifest,
+            StringComparison.Ordinal);
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source)
     {
         var assembly = Compile(source);

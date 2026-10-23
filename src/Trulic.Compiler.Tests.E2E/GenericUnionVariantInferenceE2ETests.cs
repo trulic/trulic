@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
@@ -22,6 +23,82 @@ public class GenericUnionVariantInferenceE2ETests
           Full(V: T)
         }
         """;
+
+    private const string Pair = """
+        union Pair<A, B> {
+          Neither
+          Both(X: A, Y: B)
+        }
+
+        shape Item {
+          Name: String
+        }
+        """;
+
+    /// <summary>A variant written in the call form and in the brace form,
+    /// of one payload field and of two, at a slot of
+    /// <c>Box&lt;Integer&gt;</c> or <c>Pair&lt;Integer, String&gt;</c>. A
+    /// payload of two fields is written by name only (TRULIC2067).</summary>
+    public static TheoryData<string> Constructions() => new()
+    {
+        "Box.Full(1)",
+        "Full { V: 1 }",
+        "Box.Full { V: 1 }",
+        "Pair.Both { X: 1, Y: \"x\" }",
+    };
+
+    private static (string Slot, string Empty) SlotOf(string construction) =>
+        construction.Contains("Both", StringComparison.Ordinal)
+            ? ("Pair<Integer, String>", "Pair.Neither")
+            : ("Box<Integer>", "Box.Empty");
+
+    /// <summary>The construction at a return, a verify row's argument, the
+    /// expected side of a verify row, and a <c>let</c> with an annotation.</summary>
+    private static IEnumerable<(string Position, string Source)> AtEachPosition(string value, string expectedSide)
+    {
+        var (slot, empty) = SlotOf(value);
+        yield return ("a return", $$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Pair}}
+            pure Make(): {{slot}}
+              verify "makes" { () == {{expectedSide}} }
+            {
+              return {{value}};
+            }
+            """);
+        yield return ("a row argument", $$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Pair}}
+            pure Size(b: {{slot}}): Integer
+              verify "sizes" { ({{value}}) == 1 }
+            {
+              return 1;
+            }
+            """);
+        yield return ("the expected side", $$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Pair}}
+            pure Make(): {{slot}}
+              verify "makes" { () != {{value}} }
+            {
+              return {{empty}};
+            }
+            """);
+        yield return ("an annotated let", $$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Pair}}
+            pure Make(): Boolean
+              verify "makes" { () == true }
+            {
+              let b: {{slot}} = {{value}};
+              return b != {{empty}};
+            }
+            """);
+    }
 
     /// <summary>Every verify row the source writes runs and passes.</summary>
     private static void AssertRowsPass(string source)
@@ -144,5 +221,78 @@ public class GenericUnionVariantInferenceE2ETests
         var refusal = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.TypeNotInferred, refusal.Code);
         Assert.Equal("`Box<Integer, String>.Empty` names nothing here", refusal.Message);
+    }
+
+    [Theory]
+    [MemberData(nameof(Constructions))]
+    public void AVariantInEitherForm_TakesItsSlotsArgumentsAtEachPosition(string construction)
+    {
+        foreach (var (_, source) in AtEachPosition(construction, construction))
+            AssertRowsPass(source);
+    }
+
+    /// <summary>With no slot, the payload pins the type arguments, by
+    /// position in the call form and by field name in the brace form.</summary>
+    [Theory]
+    [InlineData("Box.Full(n)", "Box<Integer>")]
+    [InlineData("Full { V: n }", "Box<Integer>")]
+    [InlineData("Box.Full { V: n }", "Box<Integer>")]
+    [InlineData("Pair.Both { Y: \"x\", X: n }", "Pair<Integer, String>")]
+    public void AVariantInEitherFormWithNoSlot_TakesItsPayloadsTypes(string construction, string instance)
+    {
+        var read = instance.StartsWith("Box", StringComparison.Ordinal)
+            ? "Box.Empty => 0\n    Box.Full(v) => v"
+            : "Pair.Neither => 0\n    Pair.Both { X: x, Y: y } => x";
+        var source = $$"""
+            module Test.GenericVariant
+            {{Box}}
+            {{Pair}}
+            pure Read(n: Integer): Integer
+              verify "reads" { (3) == 3 }
+            {
+              let made = {{construction}};
+              return match made {
+                {{read}}
+              };
+            }
+            """;
+        AssertRowsPass(source);
+        var module = TrulicParser.Parse(source);
+        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var let = module.Declarations.OfType<FunctionDecl>().Single().Body!.Statements.OfType<LetStatement>().Single();
+        var type = typed.TypeOf(let.Value);
+        Assert.Equal(
+            instance,
+            type is null ? "Error" : $"{type.Type.Name}<{string.Join(", ", type.TypeArguments.Select(a => a.Type.Name))}>");
+    }
+
+    /// <summary>A payload value the instance's field refuses is the refusal
+    /// a variant of a union that is not generic reaches: TRULIC2115 for a
+    /// built-in scalar of another kind, TRULIC2147 for a declared value at a
+    /// built-in field. <c>marker</c> is the refused value's text.</summary>
+    [Theory]
+    [InlineData("Box.Full(Item { Name: \"a\" })", "Item {", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Box.Full(\"x\")", "\"x\"", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Full { V: \"x\" }", "\"x\"", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Box.Full { V: Item { Name: \"a\" } }", "Item {", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Pair.Both { X: 1, Y: true }", "true", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    public void APayloadTheInstanceRefuses_IsRefusedAtEachPosition(string construction, string marker, string code)
+    {
+        var fits = construction.Contains("Both", StringComparison.Ordinal) ? "Pair.Neither" : "Box.Empty";
+        foreach (var (position, source) in AtEachPosition(construction, fits))
+        {
+            var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+                .ToList();
+            var lines = source.Split('\n');
+            var line = Array.FindIndex(lines, text => text.Contains(construction, StringComparison.Ordinal));
+            var column = lines[line].IndexOf(construction, StringComparison.Ordinal)
+                + construction.IndexOf(marker, StringComparison.Ordinal) + 1;
+            var error = Assert.Single(errors);
+            Assert.True(
+                (code, line + 1, column) == (error.Code, error.Location.Line, error.Location.Column),
+                $"at {position}: expected {code} at {line + 1}:{column}, got {error.Code} at "
+                + $"{error.Location.Line}:{error.Location.Column}: {error.Message}");
+        }
     }
 }

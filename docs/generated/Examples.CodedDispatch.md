@@ -43,7 +43,7 @@ The final tag, when the route has any tags.
 - **returns the final tag** _[verified]_
   - `["bulk", "fragile"]` == Some("fragile")
 - **keeps absence explicit** _[verified]_
-  - `[]` == None
+  - `[]` == None — inferred: `[]: List<String>`, `None: Option<String>`
 
 ### `pure UniqueTags(tags: List<String>): List<String>`
 
@@ -65,7 +65,7 @@ All tags from ordered batches, with one list level removed.
 **Verified behaviors:**
 
 - **keeps batch and tag order** _[verified]_
-  - `[["bulk"], [], ["fragile", "insured"]]` == ["bulk", "fragile", "insured"]
+  - `[["bulk"], [], ["fragile", "insured"]]` == ["bulk", "fragile", "insured"] — inferred: `[["bulk"], [], ["fragile", "insured"]]: List<List<String>>`
 
 ### `pure WithoutDestination(routes: Map<String, Integer>, destination: String): Map<String, Integer>`
 
