@@ -22,7 +22,7 @@ internal abstract record Conversion
         public static readonly None Instance = new();
     }
 
-    /// <summary>A whole number fills a wider numeric slot.</summary>
+    /// <summary>An <c>Integer</c> fills a <c>Decimal</c> slot.</summary>
     internal sealed record Widen(string From, string To) : Conversion;
 
     /// <summary>An alias fills a slot of a type along its chain:
@@ -35,9 +35,6 @@ internal abstract record Conversion
 
     /// <summary>A shape or an entity fills a slot of a trait it declares.</summary>
     internal sealed record ToTrait(BoundType Trait) : Conversion;
-
-    /// <summary>A known whole-number constant fills a narrower slot it fits.</summary>
-    internal sealed record Narrow(string Width) : Conversion;
 }
 
 /// <summary>What a name resolves to (D15). Every reader takes this answer and

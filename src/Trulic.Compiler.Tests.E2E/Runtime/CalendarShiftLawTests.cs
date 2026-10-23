@@ -27,9 +27,9 @@ public class CalendarShiftLawTests
     /// Every day from 2023 through 2026 inclusive: two common years, a leap
     /// year, and the year after it. 1,461 days.
     /// </summary>
-    private static IEnumerable<DateTime> EveryDay()
+    private static IEnumerable<System.DateTime> EveryDay()
     {
-        for (var day = new DateTime(2023, 1, 1); day.Year <= 2026; day = day.AddDays(1))
+        for (var day = new System.DateTime(2023, 1, 1); day.Year <= 2026; day = day.AddDays(1))
             yield return day;
     }
 
@@ -37,7 +37,7 @@ public class CalendarShiftLawTests
     /// The times of day the sweep crosses every date with — midnight, a working
     /// hour, and the last second of the day.
     /// <para>
-    /// TIME OF DAY IS A DIMENSION, not a detail. The <c>DateTime</c> receiver
+    /// TIME OF DAY IS A DIMENSION, not a detail. The <c>LocalDateTime</c> receiver
     /// introduced it: <see cref="TrulicCalendar.Between"/> reads the date and
     /// nothing else, while <see cref="TrulicCalendar.Clamp"/> keeps the
     /// RECEIVER's time. Each half is measured on its own below, and their
@@ -49,8 +49,8 @@ public class CalendarShiftLawTests
         [TimeSpan.Zero, new TimeSpan(9, 0, 0), new TimeSpan(23, 59, 59)];
 
     /// <summary>Every day crossed with every time of day: the labels a
-    /// <c>DateTime</c> receiver actually ranges over.</summary>
-    private static IEnumerable<DateTime> EveryLabel() =>
+    /// <c>LocalDateTime</c> receiver actually ranges over.</summary>
+    private static IEnumerable<System.DateTime> EveryLabel() =>
         EveryDay().SelectMany(day => TimesOfDay.Select(time => day + time));
 
     /// <summary>The day offsets the round trip is measured over — inside a
@@ -73,7 +73,7 @@ public class CalendarShiftLawTests
     /// day: the span is measured from the two dates and the shift keeps the
     /// RECEIVER's time. On a <c>Date</c> there is no time to keep and the law
     /// is <c>a.plusClamping(a.calendarDurationUntil(b))</c> is <c>b</c>. On a
-    /// <c>DateTime</c> the composition lands on <c>b</c>'s date wearing
+    /// <c>LocalDateTime</c> the composition lands on <c>b</c>'s date wearing
     /// <c>a</c>'s clock, and
     /// <see cref="TheRoundTrip_LandsOnTheSecondsDateWearingTheFirstsClock"/> is
     /// the cell that says so.
@@ -114,7 +114,7 @@ public class CalendarShiftLawTests
 
     /// <summary>
     /// The composition of the two halves below, which is the cell neither of
-    /// them covers. A <c>DateTime</c> receiver does NOT round-trip to the
+    /// them covers. A <c>LocalDateTime</c> receiver does NOT round-trip to the
     /// argument: the span carries no clock, so the answer wears the receiver's.
     /// <para>
     /// Pinned as an inequality as well as an equality, so a claim that the
@@ -125,18 +125,18 @@ public class CalendarShiftLawTests
     [Fact]
     public void TheRoundTrip_LandsOnTheSecondsDateWearingTheFirstsClock()
     {
-        var from = new DateTime(2026, 1, 15, 9, 0, 0);
-        var to = new DateTime(2026, 2, 20, 17, 30, 0);
+        var from = new System.DateTime(2026, 1, 15, 9, 0, 0);
+        var to = new System.DateTime(2026, 2, 20, 17, 30, 0);
 
         var back = TrulicCalendar.Clamp(from, TrulicCalendar.Between(from, to));
 
         Assert.NotEqual(to, back);
-        Assert.Equal(new DateTime(2026, 2, 20, 9, 0, 0), back);
+        Assert.Equal(new System.DateTime(2026, 2, 20, 9, 0, 0), back);
 
         // A `Date` receiver carries no time of day, so for it the same
         // composition IS the identity the reference states.
-        var day = new DateTime(2026, 1, 15);
-        var otherDay = new DateTime(2026, 2, 20);
+        var day = new System.DateTime(2026, 1, 15);
+        var otherDay = new System.DateTime(2026, 2, 20);
         Assert.Equal(otherDay, TrulicCalendar.Clamp(day, TrulicCalendar.Between(day, otherDay)));
     }
 
@@ -149,8 +149,8 @@ public class CalendarShiftLawTests
     [Fact]
     public void TheRoundTrip_DoesNotHoldForTheRejectingMember()
     {
-        var from = new DateTime(2026, 1, 31);
-        var to = new DateTime(2026, 2, 28);
+        var from = new System.DateTime(2026, 1, 31);
+        var to = new System.DateTime(2026, 2, 28);
 
         var span = TrulicCalendar.Between(from, to);
         Assert.Equal(CalendarDuration.OfMonths(1), span);
@@ -217,7 +217,7 @@ public class CalendarShiftLawTests
             var total = (from.Year * 12) + (from.Month - 1) + months;
             var year = total / 12;
             var month = (total % 12) + 1;
-            var expected = from.Day > DateTime.DaysInMonth(year, month);
+            var expected = from.Day > System.DateTime.DaysInMonth(year, month);
 
             if (TrulicCalendar.Plus(from, CalendarDuration.OfMonths(months)).IsError != expected)
                 wrong.Add($"{from:yyyy-MM-dd} + {months} months");
@@ -230,12 +230,12 @@ public class CalendarShiftLawTests
 
     /// <summary>
     /// A span carries no time of day, so it moves the label's day and nothing
-    /// else. The <c>DateTime</c> receiver rests on this.
+    /// else. The <c>LocalDateTime</c> receiver rests on this.
     /// </summary>
     [Fact]
     public void AShift_LeavesTheTimeOfDayAlone()
     {
-        var label = new DateTime(2026, 1, 31, 23, 30, 17);
+        var label = new System.DateTime(2026, 1, 31, 23, 30, 17);
         foreach (var months in MonthOffsets)
         {
             var span = CalendarDuration.Of(0, months, 3);
@@ -247,14 +247,14 @@ public class CalendarShiftLawTests
     /// <summary>
     /// A span measured over a time-of-day difference is a span of DAYS: the
     /// clock has no place in a calendar count. Without this, the
-    /// <c>DateTime</c> receiver's <c>calendarDurationUntil</c> could read a
+    /// <c>LocalDateTime</c> receiver's <c>calendarDurationUntil</c> could read a
     /// day that a partial day never completed.
     /// </summary>
     [Fact]
     public void ASpan_IgnoresTheTimeOfDay()
     {
-        var from = new DateTime(2026, 1, 15, 23, 59, 59);
-        var to = new DateTime(2026, 2, 16, 0, 0, 1);
+        var from = new System.DateTime(2026, 1, 15, 23, 59, 59);
+        var to = new System.DateTime(2026, 2, 16, 0, 0, 1);
 
         Assert.Equal(CalendarDuration.Of(0, 1, 1), TrulicCalendar.Between(from, to));
     }
@@ -275,11 +275,11 @@ public class CalendarShiftLawTests
     [InlineData(2024, "2024-02-28", "2024-02-29")]
     public void MonthsApplyBeforeDays(int year, string monthsFirst, string daysFirst)
     {
-        var label = new DateTime(year, 1, 31);
+        var label = new System.DateTime(year, 1, 31);
         var span = CalendarDuration.Of(0, 1, -1);
 
-        Assert.Equal(DateTime.Parse(monthsFirst, Culture), TrulicCalendar.Clamp(label, span));
-        Assert.Equal(DateTime.Parse(daysFirst, Culture), DaysBeforeMonths(label, span));
+        Assert.Equal(System.DateTime.Parse(monthsFirst, Culture), TrulicCalendar.Clamp(label, span));
+        Assert.Equal(System.DateTime.Parse(daysFirst, Culture), DaysBeforeMonths(label, span));
         Assert.NotEqual(monthsFirst, daysFirst);
     }
 
@@ -291,13 +291,13 @@ public class CalendarShiftLawTests
     /// so the claim about the order is a difference between two computed
     /// answers rather than a sentence beside one of them.
     /// </summary>
-    private static DateTime DaysBeforeMonths(DateTime label, CalendarDuration span)
+    private static System.DateTime DaysBeforeMonths(System.DateTime label, CalendarDuration span)
     {
         var moved = label.AddDays(span.Days);
         var total = (moved.Year * 12L) + (moved.Month - 1) + span.Months;
         var year = (int)(total / 12);
         var month = (int)(total - (year * 12L) + 1);
-        return new DateTime(year, month, Math.Min(moved.Day, DateTime.DaysInMonth(year, month)))
+        return new System.DateTime(year, month, Math.Min(moved.Day, System.DateTime.DaysInMonth(year, month)))
             .AddTicks(moved.Ticks % TimeSpan.TicksPerDay);
     }
 
@@ -314,9 +314,9 @@ public class CalendarShiftLawTests
 
         // 31 January: the month shift names 31 February, and 27 February — the
         // day the span asks for — is never reached.
-        Assert.True(TrulicCalendar.Plus(new DateTime(2026, 1, 31), span).IsError);
+        Assert.True(TrulicCalendar.Plus(new System.DateTime(2026, 1, 31), span).IsError);
         Assert.Equal(
-            new DateTime(2026, 2, 27), TrulicCalendar.Clamp(new DateTime(2026, 1, 31), span));
+            new System.DateTime(2026, 2, 27), TrulicCalendar.Clamp(new System.DateTime(2026, 1, 31), span));
 
         var refused = EveryDay().Count(day => TrulicCalendar.Plus(day, span).IsError);
         Assert.True(refused > 0,
@@ -332,14 +332,14 @@ public class CalendarShiftLawTests
     [Fact]
     public void AClampingShift_IsNotAdditive()
     {
-        var start = new DateTime(2023, 1, 29);
+        var start = new System.DateTime(2023, 1, 29);
         Assert.Equal(
-            new DateTime(2023, 3, 28),
+            new System.DateTime(2023, 3, 28),
             TrulicCalendar.Clamp(
                 TrulicCalendar.Clamp(start, CalendarDuration.OfMonths(1)),
                 CalendarDuration.OfMonths(1)));
         Assert.Equal(
-            new DateTime(2023, 3, 29),
+            new System.DateTime(2023, 3, 29),
             TrulicCalendar.Clamp(start, CalendarDuration.OfMonths(2)));
 
         Assert.True(StepwiseDiffersFromDirect() > 0,
@@ -364,10 +364,10 @@ public class CalendarShiftLawTests
     [Fact]
     public void AClampingShift_IsNotInvertible()
     {
-        var start = new DateTime(2023, 1, 29);
+        var start = new System.DateTime(2023, 1, 29);
         var there = TrulicCalendar.Clamp(start, CalendarDuration.OfMonths(1));
         Assert.Equal(
-            new DateTime(2023, 1, 28), TrulicCalendar.Clamp(there, CalendarDuration.OfMonths(-1)));
+            new System.DateTime(2023, 1, 28), TrulicCalendar.Clamp(there, CalendarDuration.OfMonths(-1)));
 
         var lost = EveryLabel().SelectMany(_ => MonthOffsets, (label, months) => (label, months))
             .Count(c => TrulicCalendar.Clamp(
@@ -385,8 +385,8 @@ public class CalendarShiftLawTests
     [Fact]
     public void ASpanBetweenTwoDays_IsNotTheNegationOfTheSpanBack()
     {
-        var from = new DateTime(2023, 1, 1);
-        var to = new DateTime(2022, 11, 2);
+        var from = new System.DateTime(2023, 1, 1);
+        var to = new System.DateTime(2022, 11, 2);
         Assert.Equal(CalendarDuration.Of(0, -1, -29), TrulicCalendar.Between(from, to));
         Assert.Equal(CalendarDuration.Of(0, 1, 30), TrulicCalendar.Between(to, from));
 
@@ -464,16 +464,16 @@ public class CalendarShiftLawTests
     public void AShiftOutsideTheHostRange_ThrowsInThisLanguagesWords()
     {
         var months = Assert.Throws<ArgumentOutOfRangeException>(
-            () => TrulicCalendar.Clamp(new DateTime(9999, 12, 31), CalendarDuration.OfMonths(1)));
+            () => TrulicCalendar.Clamp(new System.DateTime(9999, 12, 31), CalendarDuration.OfMonths(1)));
         Assert.Contains("calendar label", months.Message, StringComparison.Ordinal);
         // The year it left the range at, not the count of months it shifted by.
         Assert.Equal(10000L, months.ActualValue);
 
         Assert.Throws<ArgumentOutOfRangeException>(
-            () => TrulicCalendar.Clamp(new DateTime(1, 1, 1), CalendarDuration.OfMonths(-1)));
+            () => TrulicCalendar.Clamp(new System.DateTime(1, 1, 1), CalendarDuration.OfMonths(-1)));
 
         var days = Assert.Throws<ArgumentOutOfRangeException>(
-            () => TrulicCalendar.Clamp(new DateTime(9999, 12, 31), CalendarDuration.OfDays(1)));
+            () => TrulicCalendar.Clamp(new System.DateTime(9999, 12, 31), CalendarDuration.OfDays(1)));
         Assert.Contains("calendar label", days.Message, StringComparison.Ordinal);
         Assert.Equal(1L, days.ActualValue);
 
@@ -492,7 +492,7 @@ public class CalendarShiftLawTests
     {
         Assert.Throws<OverflowException>(
             () => TrulicCalendar.Clamp(
-                new DateTime(2026, 1, 15), CalendarDuration.OfMonths(long.MaxValue)));
+                new System.DateTime(2026, 1, 15), CalendarDuration.OfMonths(long.MaxValue)));
     }
 
     /// <summary>
@@ -510,6 +510,6 @@ public class CalendarShiftLawTests
     {
         Assert.Throws<ArgumentOutOfRangeException>(
             () => TrulicCalendar.Clamp(
-                new DateTime(year, month, day), CalendarDuration.OfMonths(months)));
+                new System.DateTime(year, month, day), CalendarDuration.OfMonths(months)));
     }
 }

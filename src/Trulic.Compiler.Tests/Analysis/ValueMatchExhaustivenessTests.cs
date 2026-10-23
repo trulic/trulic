@@ -523,23 +523,14 @@ public class ValueMatchExhaustivenessTests
     [Theory]
     // The classes agree on every row here — both numeric — and the subject's
     // host type still cannot hold the value. Each is a Roslyn error in the
-    // emitted switch: CS0031/CS0266 for the integral widths, CS0594 for
-    // decimal's.
-    [InlineData("Byte", "256")]
-    [InlineData("Byte", "-1")]
-    [InlineData("Byte", "1000000")]
+    // emitted switch: CS0031/CS0266 for an `Integer`, CS0594 for a
+    // `Decimal`.
+    [InlineData("Integer", "9223372036854775808")]
     // With SEPARATORS, and out of range: the strip has to happen before the
     // parse or the value is unreadable and the check declines — a silence-only
-    // fixture cannot tell those apart, so this row is the one that pins it.
-    [InlineData("Byte", "1_000_000")]
-    [InlineData("Byte", "0x1_00")]
-    [InlineData("Byte", "0x100")]
-    [InlineData("Byte", "-0x1")]
-    [InlineData("Int32", "2147483648")]
-    [InlineData("Int32", "-2147483649")]
-    [InlineData("Int32", "0xFFFFFFFF")]
-    [InlineData("Int64", "9223372036854775808")]
-    [InlineData("Integer", "9223372036854775808")]
+    // fixture cannot tell those apart, so these rows are the ones that pin it.
+    [InlineData("Integer", "9_223_372_036_854_775_808")]
+    [InlineData("Integer", "0x1_0000_0000_0000_0000")]
     [InlineData("Integer", "-9223372036854775809")]
     [InlineData("Integer", "0xFFFFFFFFFFFFFFFF")]
     // Decimal's bound is representability, not a digit count:
@@ -572,16 +563,12 @@ public class ValueMatchExhaustivenessTests
     // THE SILENCE HALF, at the boundaries — this is a non-overridable error, so
     // an off-by-one here refuses a legal program unsuppressably. Digit
     // separators are legal in both languages and must not read as out of range.
-    [InlineData("Byte", "0")]
-    [InlineData("Byte", "255")]
-    [InlineData("Byte", "0xFF")]
-    [InlineData("Int32", "2147483647")]
-    [InlineData("Int32", "-2147483647")]
-    [InlineData("Int32", "1_000")]
-    [InlineData("Int32", "0xFF_FF")]
-    [InlineData("Int64", "9223372036854775807")]
+    [InlineData("Integer", "9223372036854775807")]
     [InlineData("Integer", "-9223372036854775807")]
-    // An integral literal well inside decimal's range, so the integral widths'
+    [InlineData("Integer", "1_000")]
+    [InlineData("Integer", "0xFF_FF")]
+    [InlineData("Integer", "0x7FFF_FFFF_FFFF_FFFF")]
+    // An integral literal well inside decimal's range, so the `Integer`
     // bounds must not be the ones consulted for a Fractional subject.
     [InlineData("Decimal", "9223372036854775808")]
     // Decimal's own boundary, and the small-scale value that rounds rather than
@@ -608,13 +595,14 @@ public class ValueMatchExhaustivenessTests
     public void WidthIsReadThroughTheAliasTerminal_NotTheAliasName()
     {
         // The range comes from what the terminal LOWERS to, so a refined alias
-        // over Byte is bounded like a Byte — the same route the class takes.
+        // over Integer is bounded like an Integer — the same route the class
+        // takes.
         Assert.Single(TypeMismatches("""
             module Test.Value
-            type Small: Byte
+            type Small: Integer
             pure Pick(v: Small): Integer {
               return match v {
-                256 => 1
+                9223372036854775808 => 1
                 _ => 0
               };
             }
@@ -630,10 +618,10 @@ public class ValueMatchExhaustivenessTests
         // pattern the output does not contain.
         Assert.Empty(TypeMismatches("""
             module Test.Value
-            pure Pick(v: Byte): Integer {
+            pure Pick(v: Integer): Integer {
               return match v {
                 _ => 0
-                256 => 1
+                9223372036854775808 => 1
               };
             }
             """));
@@ -721,7 +709,7 @@ public class ValueMatchExhaustivenessTests
     [InlineData(PayloadUnion, "u: U", "V { N: true }")]
     [InlineData(PayloadUnion, "u: U", "V(true)")]
     [InlineData(PayloadUnion, "u: U", "V { N: \"a\" }")]
-    [InlineData("union U { V(N: Byte), W }", "u: U", "V { N: 256 }")]
+    [InlineData("union U { V(N: Integer), W }", "u: U", "V { N: 9223372036854775808 }")]
     [InlineData("shape Inner { M: Integer }\nunion U { V(N: Inner), W }", "u: U",
         "V { N: Inner { M: true } }")]
     [InlineData("shape S { M: Integer }", "s: S", "S { M: true }")]
@@ -762,7 +750,7 @@ public class ValueMatchExhaustivenessTests
     [InlineData(PayloadUnion, "u: U", "V { N: 1 }")]
     [InlineData(PayloadUnion, "u: U", "V(1)")]
     [InlineData(PayloadUnion, "u: U", "V { N: 0xFF }")]
-    [InlineData("union U { V(N: Byte), W }", "u: U", "V { N: 255 }")]
+    [InlineData("union U { V(N: Integer), W }", "u: U", "V { N: 9223372036854775807 }")]
     [InlineData("shape Inner { M: Integer }\nunion U { V(N: Inner), W }", "u: U",
         "V { N: Inner { M: 1 } }")]
     [InlineData("shape S { M: Integer }", "s: S", "S { M: 1 }")]
@@ -1114,9 +1102,6 @@ public class ValueMatchExhaustivenessTests
     // The silence half, from the same axis: a hex literal IS an integral
     // constant pattern, and each of these compiles today.
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
-    [InlineData("Byte")]
     [InlineData("Decimal")]
     public void HexLiteral_OverAnIntegralSubject_IsSilent(string subjectType)
     {
@@ -1129,93 +1114,6 @@ public class ValueMatchExhaustivenessTests
               };
             }
             """));
-    }
-
-    // -----------------------------------------------------------------------
-    // The subject vocabulary, name by name
-    // -----------------------------------------------------------------------
-
-    [Theory]
-    // `Byte` is one letter from `Bytes` and a different class. `Money` is NOT
-    // here: it has no CsType row, so it declines with the other unmapped names
-    // (see BuiltInScalarClassTests). `Duration` gained a row in #675 and is
-    // Opaque, which admits no literal at all. It belongs with the Opaque names
-    // below, not with a class that admits one literal kind and refuses another.
-    [InlineData("Byte", "true")]
-    [InlineData("Byte", "\"a\"")]
-    public void NewlyClassifiedBuiltIn_RefusesTheWrongLiteral(string subjectType, string literal)
-    {
-        Assert.Single(TypeMismatches($$"""
-            module Test.Value
-            pure Pick(v: {{subjectType}}): Integer {
-              return match v {
-                {{literal}} => 1
-                _ => 2
-              };
-            }
-            """));
-    }
-
-    // Silence is only half a verdict, so this half never stands alone: a name
-    // appears here ONLY if it also appears in
-    // NewlyClassifiedBuiltIn_RefusesTheWrongLiteral, and
-    // TheAdmitAndRefuseHalves_CoverTheSameNames derives that rather than
-    // trusting this comment. Absence of a diagnostic reads the same for
-    // `Compatible` and for `Undetermined`, so an unpaired row here passes
-    // whether the name is classified or declined, and certifies neither.
-    [Theory]
-    [InlineData("Byte", "1")]
-    [InlineData("Byte", "0xFF")]
-    public void NewlyClassifiedBuiltIn_AdmitsTheRightLiteral(string subjectType, string literal)
-    {
-        Assert.Empty(TypeMismatches($$"""
-            module Test.Value
-            pure Pick(v: {{subjectType}}): Integer {
-              return match v {
-                {{literal}} => 1
-                _ => 2
-              };
-            }
-            """));
-    }
-
-    /// <summary>
-    /// The two halves of the classified-name claim name the SAME subjects.
-    /// Derived from the theories' own <c>InlineData</c> rather than compared by
-    /// eye, because the refusing half is what makes the admitting half mean
-    /// anything: on its own, <c>Assert.Empty</c> passes for a declined name as
-    /// readily as for a classified one.
-    /// </summary>
-    [Fact]
-    public void TheAdmitAndRefuseHalves_CoverTheSameNames()
-    {
-        static HashSet<string> Subjects(string method) =>
-            typeof(ValueMatchExhaustivenessTests).GetMethod(method)!
-                .GetCustomAttributes(typeof(InlineDataAttribute), false)
-                .Cast<InlineDataAttribute>()
-                .Select(a => (string)a.GetData(null!).First().First()!)
-                .ToHashSet(StringComparer.Ordinal);
-
-        Assert.Equal(
-            Subjects(nameof(NewlyClassifiedBuiltIn_RefusesTheWrongLiteral)),
-            Subjects(nameof(NewlyClassifiedBuiltIn_AdmitsTheRightLiteral)));
-    }
-
-    [Fact]
-    public void ByteSubject_UnclosedLiteralMatch_ProducesTRULIC2102()
-    {
-        // The residual reads the same terminal, so an unclassified `Byte` would
-        // leave the run-time throw unreported here too.
-        var diag = Assert.Single(Unclosed("""
-            module Test.Value
-            pure Pick(v: Byte): Integer {
-              return match v {
-                1 => 1
-                2 => 2
-              };
-            }
-            """));
-        Assert.Contains("values of Byte", diag.Message, StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------
@@ -1256,7 +1154,7 @@ public class ValueMatchExhaustivenessTests
     // its own program failing to compile.
     [InlineData("Time", "Hour")]
     [InlineData("Instant", "Year")]
-    [InlineData("DateTime", "Year")]
+    [InlineData("LocalDateTime", "Year")]
     [InlineData("Duration", "Days")]
     [InlineData("Uuid", "Variant")]
     [InlineData("Bytes", "Length")]

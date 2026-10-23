@@ -542,8 +542,8 @@
       "Rows": "4c920206bc4998cb"
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills": {
-      "Logic": "53f3ae34141e4e4f",
-      "Rows": "3c09bf1417c8c0e9"
+      "Logic": "1ea8ca244a967da2",
+      "Rows": "d2f6a1e1b10e6c08"
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf": {
       "Logic": "34f099836fd2929b",
@@ -553,53 +553,65 @@
       "Logic": "9b33c93b4b8bd321",
       "Rows": "fcccabd0b888fff4"
     },
-    "Trulic.Compiler.Analysis.ConversionLatticePolicy.NarrowWhenFits": {
-      "Logic": "56ab7097f5fe0b19",
-      "Rows": "900db8ef73d70f9a"
-    },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin": {
-      "Logic": "8ca823f2986f407a",
-      "Rows": "3dce3211945de906"
+      "Logic": "ae50c2cbf2cad78e",
+      "Rows": "789341d77d9d3246",
+      "Accepted": [
+        {
+          "Op": "RelationalSwap",
+          "Edit": "< -> <=",
+          "Occurrence": 1,
+          "Reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf": {
-      "Logic": "459ded3e0a40e255",
-      "Rows": "3c85b95b43ada2a9"
+      "Logic": "26b2fdfa2e209db2",
+      "Rows": "d2459102fdeaac4c"
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Relation": {
-      "Logic": "95ad3c5d7523c90d",
-      "Rows": "ed8106f021339a21"
+      "Logic": "b2e74186c6e0523e",
+      "Rows": "f01e349bce29a3f6"
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep": {
-      "Logic": "8a520a6128507bc4",
-      "Rows": "8ab192932f09d35f"
+      "Logic": "8a1f6eab17385ad7",
+      "Rows": "3167a21bddf04be7",
+      "Accepted": [
+        {
+          "Op": "RelationalSwap",
+          "Edit": "> -> >=",
+          "Occurrence": 1,
+          "Reason": "Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+        }
+      ]
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Step": {
-      "Logic": "3f4a0303f12262b8",
-      "Rows": "8e43e72f9d6662eb"
+      "Logic": "82a7a2c60f50d2f7",
+      "Rows": "a3d28259a8332764"
     },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf": {
-      "Logic": "edaca8d9d8cf4fd5",
-      "Rows": "ed8106f021339a21"
+      "Logic": "93f79be987f1f4b9",
+      "Rows": "f01e349bce29a3f6"
     },
     "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge": {
-      "Logic": "3f79c0cf9fff92f8",
-      "Rows": "5209a6feb7951d00"
+      "Logic": "55855f19d3abec83",
+      "Rows": "4400ca38fb268055"
     },
     "Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment": {
-      "Logic": "10c472f1a5613a4b",
-      "Rows": "5209a6feb7951d00"
+      "Logic": "48458f8f1bca0d88",
+      "Rows": "4400ca38fb268055"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentContract": {
       "Logic": "bccf575fbe4776bb",
-      "Rows": "c3c8e94510bf1ef1"
+      "Rows": "4e7bd1089618fe36"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentLookup": {
       "Logic": "db8df59db85e2f00",
-      "Rows": "b59205aad5740712"
+      "Rows": "74357e36ca527525"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ArgumentsOf": {
-      "Logic": "57dd2a693f6f78b7",
-      "Rows": "b59205aad5740712"
+      "Logic": "d24ccf6298dfbb17",
+      "Rows": "74357e36ca527525"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.CallbackContract": {
       "Logic": "4836d3e81865a85d",
@@ -647,15 +659,15 @@
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultContract": {
       "Logic": "25ca0e9964602b7e",
-      "Rows": "797b1b58ffed81a1"
+      "Rows": "fc03381cb57f8e84"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultLookup": {
       "Logic": "b6657682a0260fa1",
-      "Rows": "05fb131c50c9a9c6"
+      "Rows": "dd30a32defb811c3"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.ResultOf": {
-      "Logic": "b6ce4647703d370b",
-      "Rows": "05fb131c50c9a9c6"
+      "Logic": "f1ca1cb89905904e",
+      "Rows": "dd30a32defb811c3"
     },
     "Trulic.Compiler.Analysis.IntrinsicCallPolicy.SignatureLookup": {
       "Logic": "d710648fdc2ff003",
@@ -666,8 +678,8 @@
       "Rows": "2dc660baed94d3cb"
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType": {
-      "Logic": "925090bd45126aa1",
-      "Rows": "b8b99d43dd5ec760"
+      "Logic": "6d9a5277f7cd5a46",
+      "Rows": "a20fa1e5b3739370"
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern": {
       "Logic": "bbc90aa03e814d48",
@@ -691,7 +703,7 @@
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass": {
       "Logic": "e0923a718b567aba",
-      "Rows": "b7dac1bfaa9bc99d"
+      "Rows": "16a3e9cd376d746b"
     },
     "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths": {
       "Logic": "ce7b3c70431f357a",
@@ -718,72 +730,76 @@
       "Rows": "4d00bdb6fca1f0d7"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts": {
-      "Logic": "1143514e79869ae4",
-      "Rows": "bdcd81ef2c5f1f3e"
+      "Logic": "867c78e9c3826036",
+      "Rows": "d3d26580a01fb3ab"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ArithmeticResult": {
       "Logic": "96fd45cd2bc03b23",
-      "Rows": "34ea1f2b4b3ac3bd"
+      "Rows": "e1ac3555b67c6a78"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric": {
-      "Logic": "4244e5a6b2db81bb",
-      "Rows": "45df6f392f4d7a2f"
+      "Logic": "93b4f11e9ab51fb2",
+      "Rows": "0882e7d05004cb00"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator": {
       "Logic": "cea0dd308b3e190a",
-      "Rows": "a045510b0d00a589"
+      "Rows": "05b692d114fc5102"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult": {
       "Logic": "a388b12edbeb11ac",
-      "Rows": "c16a452faf407a64"
+      "Rows": "0de8565308171e5b"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth": {
-      "Logic": "2085cf0ed58fedca",
-      "Rows": "cd947964489b288b"
+      "Logic": "3aee07e97fa703c2",
+      "Rows": "94cb4c7012fbbd05"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult": {
       "Logic": "56d277cfe810c258",
-      "Rows": "305148ba9847dc7b"
+      "Rows": "05bdbd837b066a12"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline": {
-      "Logic": "b858dafc74966896",
-      "Rows": "591a6f7132362aa8"
-    },
-    "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.PayloadAccepts": {
-      "Logic": "565c8c91b2009c06",
-      "Rows": "1f0ec5598455d712"
+      "Logic": "38b0c52bd59c5240",
+      "Rows": "f25ca996bd3cd80a"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration": {
-      "Logic": "073ac09c28c8fc3a",
-      "Rows": "bebba4b4dbfdb2c6"
+      "Logic": "83ecc0a530a4004b",
+      "Rows": "398e01da171bcff3"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult": {
       "Logic": "8ed9a7e0312dc88c",
-      "Rows": "cfa9d98bc525f627"
+      "Rows": "ea898dd24a217bd4"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult": {
-      "Logic": "d16a8c3545de565c",
-      "Rows": "40a4cf3f3a5495f1"
+      "Logic": "38d467bd15781870",
+      "Rows": "81c74885fc04cb79"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult": {
       "Logic": "9210ab0e2c947820",
       "Rows": "4fefa1695c80cae5"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Widens": {
-      "Logic": "f6347d587f233097",
-      "Rows": "f8ae53294427b105"
+      "Logic": "f6121b867e10f72f",
+      "Rows": "670491498efeb381"
     },
     "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf": {
-      "Logic": "83e48e09520414fb",
-      "Rows": "907aea921468667d"
+      "Logic": "940e15268d27a3a8",
+      "Rows": "92c7ca2cf7db1537"
+    },
+    "Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling": {
+      "Logic": "e7d2dfc7408d9e4e",
+      "Rows": "6c35f63d65b1f273"
+    },
+    "Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice": {
+      "Logic": "5672d96a0389cae4",
+      "Rows": "c31a3799ce8bea10"
     },
     "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType": {
-      "Logic": "dacc4f52da3debd7",
-      "Rows": "7f3c486e1a752f4c"
+      "Logic": "1141c68bc8d68bca",
+      "Rows": "3d05fe0ba101838f"
     },
     "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable": {
-      "Logic": "ceb6041aa6c5bba2",
-      "Rows": "4d41dea9d02a663b"
+      "Logic": "2628133f1bf82bc1",
+      "Rows": "be80195767e440ac"
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride": {
       "Logic": "5d5b7123e11380d8",
@@ -919,15 +935,15 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncoding": {
       "Logic": "de1e1d2f1faee8c0",
-      "Rows": "68c11cd4cf6fe993"
+      "Rows": "3d9339ab9167e718"
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor": {
-      "Logic": "6499caf5bdabcb53",
+      "Logic": "dc7fd0af16506baf",
       "Rows": "28f747d72fc460b2"
     },
     "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality": {
       "Logic": "c798439ae8871582",
-      "Rows": "68c11cd4cf6fe993"
+      "Rows": "3d9339ab9167e718"
     },
     "Trulic.Verification.SmtEncodingPolicy.RefusalCause": {
       "Logic": "3609e4c976217d01",
@@ -943,19 +959,19 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.SmtSort": {
       "Logic": "474f947dd7524af8",
-      "Rows": "a81d7d97ca9a4bb6"
+      "Rows": "bd9ddae0d2382585"
     },
     "Trulic.Verification.SmtEncodingPolicy.SortFamily": {
-      "Logic": "f1a834a2b464ccd1",
-      "Rows": "ba57a4348d477b12"
+      "Logic": "f86767042e7be922",
+      "Rows": "b9e3e431ed26bda6"
     },
     "Trulic.Verification.SmtEncodingPolicy.TypeDeclKind": {
       "Logic": "635b6b9a9255dee7",
       "Rows": "28f747d72fc460b2"
     },
     "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality": {
-      "Logic": "ea0517b00cb6b406",
-      "Rows": "24061e6af13212cd"
+      "Logic": "736035685b5ad357",
+      "Rows": "743b2f0e2a3d86b1"
     },
     "Trulic.Verification.VerificationPolicy.ClaimKind": {
       "Logic": "bc9efc402aff62fb",
@@ -1073,7 +1089,7 @@
           "Op": "RelationalSwap",
           "Edit": ">= -> >",
           "Occurrence": 1,
-          "Reason": "Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. Re-accepted in #744: WorstOf and its rows did not change; the hash moved because a union declaration now carries an optional transitions block."
+          "Reason": "Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand."
         }
       ]
     }

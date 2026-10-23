@@ -194,7 +194,7 @@ pure Rest(xs: List<Integer>): Integer
         // either encoding breaks while both single-member laws above still
         // pass. It holds on BOTH sides of the split point — below it, `take`
         // clamps to the whole list and `drop` yields nothing — so no `where`
-        // narrows it to the easy case; the bound below is about Int64, not
+        // narrows it to the easy case; the bound below is about the Integer range, not
         // about the law. See `Refuses_ArithmeticOnAnUnboundedLength`.
         var r = Discharge(@"
 module Test.Seq
@@ -217,7 +217,7 @@ pure SplitSize(xs: List<Integer>): Integer
     /// <c>seq.len</c> is a mathematical integer with no upper bound. A length
     /// is therefore an unbounded integer intermediate, and ADR-0009 requires
     /// <c>Verified</c> to promise defect-freedom — so the moment a proof does
-    /// ARITHMETIC on a length, the Int64-range obligation cannot be discharged
+    /// ARITHMETIC on a length, the Integer-range obligation cannot be discharged
     /// and the claim refuses. Comparing lengths is unaffected, which is why the
     /// <c>&lt;=</c> laws above need no bound and the partition law does.
     /// </para>
@@ -241,7 +241,7 @@ pure Rest(xs: List<Integer>): Integer
 }
 ");
         AssertRefused(r);
-        Assert.Contains("Int64", r.Detail!, StringComparison.Ordinal);
+        Assert.Contains("Integer", r.Detail!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -249,7 +249,7 @@ pure Rest(xs: List<Integer>): Integer
     {
         // The control for the refusal above: the SAME claim, with the bound the
         // refusal asks for, discharges. That is what makes the refusal a
-        // signpost — the law was always true, and only the Int64 obligation
+        // signpost — the law was always true, and only the Integer-range obligation
         // stood in the way.
         var r = Discharge(@"
 module Test.Seq

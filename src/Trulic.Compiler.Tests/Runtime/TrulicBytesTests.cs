@@ -148,7 +148,7 @@ public class TrulicBytesTests
     [Fact]
     public void Get_InRange_ReturnsSome() =>
         Assert.Equal(
-            Option.Some<byte>(20),
+            Option.Some<long>(20),
             TrulicBytes.From(new byte[] { 10, 20, 30 }).Get(1));
 
     [Theory]

@@ -175,64 +175,7 @@ public class ConjectureSamplerRoundedDivisionTests
 
         Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
         Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Int64 range", result.Detail, System.StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AnOutOfRangeInt32RoundedResult_IsAnArithmeticDefect()
-    {
-        var result = Sample("""
-            module Test.RoundedDivisionInt32Result
-            error RangeError { Outside }
-            type AboveInt32: Decimal
-              check value >= 2147483648.0 && value <= 2147483648.0 rejects RangeError.Outside
-            pure Rounded(a: Decimal): Int32
-              verify "known result" { (0.0) == 0 }
-              verify "bounded" forall (a: AboveInt32) { (a) >= 0 }
-            { return a rounded Floor to 0; }
-            """, caseCount: 50);
-
-        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void NestedInt32ArithmeticInRoundedDivision_UsesItsOperandWidth()
-    {
-        var result = Sample("""
-            module Test.RoundedDivisionInt32Operand
-            pure Rounded(n: Int32): Int32
-              verify "known result" { (1) == 1 }
-              verify "non-negative" forall (n) where n >= 0 { (n) >= 0 }
-            { return (n + 1) / 2 rounded Floor to 0; }
-            """, caseCount: 50);
-
-        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void AnAnnotatedInt32Local_SetsTheRoundedResultWidth()
-    {
-        var result = Sample("""
-            module Test.RoundedDivisionInt32Local
-            error RangeError { Outside }
-            type AboveInt32: Decimal
-              check value >= 2147483648.0 && value <= 2147483648.0 rejects RangeError.Outside
-            pure Rounded(a: Decimal): Integer
-              verify "known result" { (0.0) == 0 }
-              verify "bounded" forall (a: AboveInt32) { (a) >= 0 }
-            {
-              let whole: Int32 = a rounded Floor to 0;
-              return whole;
-            }
-            """, caseCount: 50);
-
-        Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-        Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("Integer range", result.Detail, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -251,24 +194,24 @@ public class ConjectureSamplerRoundedDivisionTests
     }
 
     /// <summary>
-    /// A whole grid over an <c>Int32</c> is an <c>Int32</c> result (#749), so a
-    /// value the grid rounds past the width is the overflow the emitted cast
-    /// throws on.
+    /// A whole grid over an <c>Integer</c> is an <c>Integer</c> result (#749),
+    /// so a value the grid rounds past the 64-bit range is the overflow the
+    /// emitted cast throws on.
     /// </summary>
     [Fact]
-    public void AWholeGridPastTheInt32Range_IsAnArithmeticDefect()
+    public void AWholeGridPastTheIntegerRange_IsAnArithmeticDefect()
     {
         var result = Sample("""
             module Test.RoundedWholeGridOverflow
-            pure Banded(n: Int32): Int32
+            pure Banded(n: Integer): Integer
               verify "known result" { (123) == 120 }
-              verify "non-negative" forall (n) where n >= 2147483640 { (n) >= 0 }
+              verify "non-negative" forall (n) where n >= 9223372036854775800 { (n) >= 0 }
             { return n rounded HalfUp by 10; }
             """, caseCount: 50);
 
         Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
         Assert.Contains("arithmetic overflow", result.Detail, System.StringComparison.Ordinal);
-        Assert.Contains("Int32 range", result.Detail, System.StringComparison.Ordinal);
+        Assert.Contains("Integer range", result.Detail, System.StringComparison.Ordinal);
     }
 
     [Fact]

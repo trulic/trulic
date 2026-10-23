@@ -643,7 +643,7 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     ("Map", "take") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("Map", "drop") == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("Instant", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("DateTime", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("LocalDateTime", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Time", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Duration", "add") == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Map", "contains") == ArgumentLookup.Unknown
@@ -674,7 +674,7 @@ pure ArgumentsOf(kind: String, member: String): ArgumentLookup
     ("Map", "take") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("Map", "drop") => ArgumentLookup.Found([ArgumentContract.Exact("Integer")])
     ("Instant", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
-    ("DateTime", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
+    ("LocalDateTime", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Time", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     ("Duration", "add") => ArgumentLookup.Found([ArgumentContract.Exact("Duration")])
     (_, _) => ArgumentLookup.Unknown
@@ -699,7 +699,7 @@ pure ResultOf(kind: String, member: String): ResultLookup
     ("Map", "containsKey") == ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("Map", "get") == ResultLookup.Found(ResultContract.OptionOfMapValue)
     ("Instant", "add") == ResultLookup.Found(ResultContract.Exact("Instant"))
-    ("DateTime", "add") == ResultLookup.Found(ResultContract.Exact("DateTime"))
+    ("LocalDateTime", "add") == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
     ("Time", "add") == ResultLookup.Found(ResultContract.Exact("Time"))
     ("Duration", "add") == ResultLookup.Found(ResultContract.Exact("Duration"))
     ("Map", "contains") == ResultLookup.Unknown
@@ -715,7 +715,7 @@ pure ResultOf(kind: String, member: String): ResultLookup
     ("Map", "containsKey") => ResultLookup.Found(ResultContract.Exact("Boolean"))
     ("Map", "get") => ResultLookup.Found(ResultContract.OptionOfMapValue)
     ("Instant", "add") => ResultLookup.Found(ResultContract.Exact("Instant"))
-    ("DateTime", "add") => ResultLookup.Found(ResultContract.Exact("DateTime"))
+    ("LocalDateTime", "add") => ResultLookup.Found(ResultContract.Exact("LocalDateTime"))
     ("Time", "add") => ResultLookup.Found(ResultContract.Exact("Time"))
     ("Duration", "add") => ResultLookup.Found(ResultContract.Exact("Duration"))
     (_, _) => ResultLookup.Unknown

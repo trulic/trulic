@@ -15,8 +15,7 @@ namespace Trulic.Compiler.Analysis;
 /// reports dead bounded-integer constraints in <c>check</c> clauses (#372).
 ///
 /// <para>The verification tiers reason over unbounded mathematical ℤ, but
-/// codegen lowers <c>Integer</c>/<c>Int64</c> to <c>long</c> and <c>Int32</c>
-/// to <c>int</c> with checked arithmetic. A constraint like
+/// codegen lowers <c>Integer</c> to <c>long</c> with checked arithmetic. A constraint like
 /// <c>check value &gt; 9223372036854775807 rejects TooSmall</c> therefore looks
 /// satisfiable to the prover yet is dead in the emitted code — no <c>long</c>
 /// can exceed <c>long.MaxValue</c>, so the check rejects every value. This
@@ -117,17 +116,14 @@ public static class IntegerRangeAnalyzer
                 CheckSlotLiterals(row.Result, target, analysis, scope, diagnostics);
             return;
         }
-        if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Int64" or "Int32" } baseType
+        if (slot.Identity is not BoundTypeIdentity.BuiltIn { Name: "Integer" }
             || !TryIntegerLiteral(value, out var literal, out var location))
         {
             return;
         }
 
-        var (lo, hi) = RangeOf(baseType.Name);
-        var judgment = IntegerRangePolicyFunctions.Judge(
-            literal < long.MinValue || literal > long.MaxValue,
-            literal < lo || literal > hi,
-            false);
+        var (lo, hi) = (long.MinValue, long.MaxValue);
+        var judgment = IntegerRangePolicyFunctions.Judge(literal < lo || literal > hi, false);
         if (judgment is RangeJudgment.Variants.Accepted)
             return;
         diagnostics.Add(new Diagnostic(
@@ -224,7 +220,7 @@ public static class IntegerRangeAnalyzer
             value, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (bound is null
             || analysis.ResolveBaseType(bound)?.Base.Identity
-                is not BoundTypeIdentity.BuiltIn { Name: "Integer" or "Int64" or "Int32" } baseType)
+                is not BoundTypeIdentity.BuiltIn { Name: "Integer" } baseType)
         {
             return false;
         }
@@ -257,13 +253,6 @@ public static class IntegerRangeAnalyzer
         return false;
     }
 
-    private static (BigInteger Lo, BigInteger Hi) RangeOf(string typeName) => typeName switch
-    {
-        "Int32" => (int.MinValue, int.MaxValue),
-        // Integer is the 64-bit default; Int64 its explicit spelling.
-        _ => (long.MinValue, long.MaxValue),
-    };
-
     private static string Mirror(string op) => op switch
     {
         ">" => "<",
@@ -282,9 +271,8 @@ public static class IntegerRangeAnalyzer
         string? label,
         bool isCheck)
     {
-        var (lo, hi) = RangeOf(operand.BaseType);
+        var (lo, hi) = (long.MinValue, long.MaxValue);
         var judgment = IntegerRangePolicyFunctions.Judge(
-            literal < long.MinValue || literal > long.MaxValue,
             literal < lo || literal > hi,
             op == ">" && literal == hi || op == "<" && literal == lo);
         if (judgment is RangeJudgment.Variants.Unrepresentable)
@@ -300,17 +288,7 @@ public static class IntegerRangeAnalyzer
 
         if (!isCheck || !operand.IsPath) return;
         var checkRef = label is null ? "check" : $"check '{label}'";
-        if (judgment is RangeJudgment.Variants.OutsideOperandRange)
-        {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.IntegerCheckOutOfRange,
-                $"{checkRef} compares `{operand.Text}` (type `{operand.BaseType}`, range [{lo}, {hi}]) "
-                + $"against `{literal}`, which is outside that range — the comparison is constant "
-                + "in the emitted code and the constraint is dead",
-                DiagnosticSeverity.Warning,
-                literalLocation));
-        }
-        else if (judgment is RangeJudgment.Variants.DeadBoundary)
+        if (judgment is RangeJudgment.Variants.DeadBoundary)
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntegerCheckOutOfRange,

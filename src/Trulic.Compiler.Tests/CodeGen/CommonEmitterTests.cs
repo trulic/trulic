@@ -7,14 +7,12 @@ public class CommonEmitterTests
 {
     [Theory]
     [InlineData("Integer", "long")]
-    [InlineData("Int64", "long")]
-    [InlineData("Int32", "int")]
     [InlineData("Decimal", "decimal")]
     [InlineData("String", "string")]
     [InlineData("Boolean", "bool")]
     [InlineData("Uuid", "global::System.Guid")]
     [InlineData("Instant", "global::System.DateTimeOffset")]
-    [InlineData("DateTime", "global::System.DateTime")]
+    [InlineData("LocalDateTime", "global::System.DateTime")]
     [InlineData("Date", "global::System.DateOnly")]
     [InlineData("Time", "global::System.TimeOnly")]
     [InlineData("Void", "void")]
@@ -308,7 +306,7 @@ public class CommonEmitterTests
         Assert.Equal("[property: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [property: PII] ", fieldForm);
         Assert.Equal("[param: global::Trulic.Runtime.TrulicTagAttribute(\"PII\", Propagates = true)] [param: PII] ", paramForm);
 
-        // Byte-consistent: identical payload, only the attribute target differs.
+        // Identical bytes: the same payload, only the attribute target differs.
         Assert.Equal(fieldForm.Replace("property:", "param:"), paramForm);
     }
 

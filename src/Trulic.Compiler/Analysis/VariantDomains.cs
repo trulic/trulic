@@ -1110,7 +1110,7 @@ internal static class VariantDomains
     /// <para>
     /// This one answers "may I read this bare name as the built-in?". A
     /// function claims the call spelling, so a consumer that lowers
-    /// <c>DateTime("…")</c> to a literal must decline here
+    /// <c>LocalDateTime("…")</c> to a literal must decline here
     /// (<see cref="ScalarLiteralConstructors"/>). The question is CLAIMED or
     /// not, never "which declaration", so an ambiguous name declines too.
     /// </para>

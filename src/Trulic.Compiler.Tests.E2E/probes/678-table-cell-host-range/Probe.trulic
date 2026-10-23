@@ -5,14 +5,14 @@ module Probe.TableCellHostRange
 // analysis error in one cannot mask what the others still let through (#908).
 
 // The classes agree and the column's host type cannot hold the value.
-pure Narrow(b: Byte): Integer
+pure Narrow(b: Integer): Integer
   verify "rows" {
     (1) == 0
     (2) == 0
   }
 {
   return table (b) {
-    (256) => 1
+    (9223372036854775808) => 1
     (_) => 0
   };
 }

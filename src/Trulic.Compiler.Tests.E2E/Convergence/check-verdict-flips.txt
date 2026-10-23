@@ -42,3 +42,11 @@
 + probe:842-call-in-a-decision-table-row-condition	Error TRULIC2158 36:6 # the same, the undivided spelling
 + probe:680-pattern-head-not-the-subject	Error TRULIC2147 26:5 # a destructuring head of another shape than the subject's (#680, #1241); the probe flips from invariant-violation CS8121
 + probe:680-payload-alias-out-of-scope	Error TRULIC2101 23:12 # the field's alias is read in its declaring module, so the literal is checked against its base (#680, #1241); the probe flips from invariant-violation CS0029
++ probe:763-identical-aliases-in-two-scopes-decline	Error TRULIC2076 25:23 # the quotient is checked at the payload slot the Typer reads in the library's scope (#763, #1241); the probe flips from invariant-violation CS1503
++ probe:763-identical-field-aliases-in-two-scopes-decline	Error TRULIC2076 28:26 # the same, at a field (#763, #1241); the probe flips from invariant-violation CS1503
++ probe:763-identical-parameter-aliases-in-two-scopes-decline	Error TRULIC2076 28:15 # the same, at a parameter (#763, #1241); the probe flips from invariant-violation CS1503
++ probe:961-check-clause-argument-narrowing	Error TRULIC2076 22:19 # a byte string member's count is a typed slot in a check clause too (#961, #1241); the probe flips from invariant-violation CS1503
++ probe:989-payload-at-an-alias-over-a-scalar	Error TRULIC2115 14:22 # a text at an alias-over-Decimal payload field is refused (#989, #1241); the probe flips from invariant-violation CS0029
++ probe:794-time-literal-in-pattern-position	Error TRULIC2158 27:5 # a call of a built-in constructor is no constant pattern (#794, #1241); the probe flips from invariant-violation CS0246
++ probe:996-check-condition-is-never-boolean	Error TRULIC2115 13:9 # a check condition is a Boolean slot (#996, #1241); the probe flips from invariant-violation CS0023
++ probe:996-comparison-pattern-over-a-string-subject	Error TRULIC2101 13:5 # a comparison pattern orders numbers (#996, #1241); the probe flips from invariant-violation CS8781

@@ -81,14 +81,14 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.BuiltInInstanceOwner
             shape HostLocal { Hour: Integer }
-            shape Instant { LocalDateTime: HostLocal }
+            shape Instant { UtcDateTime: HostLocal }
             pure Read(i: Instant): Integer
               verify "hour" { (Instant("2026-01-01T00:00:00Z")) == 0 }
-            { return i.LocalDateTime.Hour; }
+            { return i.UtcDateTime.Hour; }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
-        Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'UtcDateTime'", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -97,13 +97,13 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.BuiltInAliasOwner
             shape HostLocal { Hour: Integer }
-            shape Instant { LocalDateTime: HostLocal }
+            shape Instant { UtcDateTime: HostLocal }
             type Wrapped: Instant
-            pure Read(w: Wrapped): Integer { return w.LocalDateTime.Hour; }
+            pure Read(w: Wrapped): Integer { return w.UtcDateTime.Hour; }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);
-        Assert.Contains("'LocalDateTime'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'UtcDateTime'", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.StaticHost
             pure Text(): String { return String.Empty; }
-            pure Now(): DateTime { return DateTime.Now; }
+            pure Now(): LocalDateTime { return LocalDateTime.Now; }
             pure Id(): Uuid { return Uuid.NewGuid(); }
             """);
 
@@ -151,7 +151,7 @@ public class MemberSurfaceAnalyzerTests
         var errors = Analyze("""
             module Test.StaticHostPaths
             pure Text(): String { return String.Empty.Length.text; }
-            pure Now(): Integer { return DateTime.Now.Year; }
+            pure Now(): Integer { return LocalDateTime.Now.Year; }
             pure Id(): Integer { return Uuid.Empty.GetHashCode(); }
             """);
 
@@ -171,10 +171,10 @@ public class MemberSurfaceAnalyzerTests
     {
         var errors = Analyze("""
             module Test.StaticCollision
-            tag DateTime
-            pure Read(): DateTime
-              verify "closed" { () == DateTime("2026-01-01T00:00:00") }
-            { return DateTime.Now; }
+            tag LocalDateTime
+            pure Read(): LocalDateTime
+              verify "closed" { () == LocalDateTime("2026-01-01T00:00:00") }
+            { return LocalDateTime.Now; }
             """);
 
         var error = Assert.Single(errors, d => d.Code == DiagnosticCodes.UndeclaredMember);

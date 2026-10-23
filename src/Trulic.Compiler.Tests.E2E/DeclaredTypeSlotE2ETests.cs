@@ -188,7 +188,7 @@ public class DeclaredTypeSlotE2ETests
             pure SameInstantiation(b: Box<Integer>): Boolean
               verify "same" { (Box.I) == true }
             {
-              return b == Box<Int64> { Payload: 1 };
+              return b == Box<Integer> { Payload: 1 };
             }
 
             pure TakeT(t: Totalled): Integer
@@ -923,12 +923,12 @@ public class DeclaredTypeSlotE2ETests
     public void ALetConstantInATargetedFoldsStep_Runs() =>
         AssertRowsPass("""
             module App
-            pure Id(v: Int32): Int32
+            pure Id(v: Integer): Integer
               verify "i" { (1) == 1 }
             {
               return v;
             }
-            pure F(xs: List<Integer>): List<Int32>
+            pure F(xs: List<Integer>): List<Integer>
               verify "f" { ([7]) == [1] }
               verify "e" { ([]) == [] }
             {
@@ -938,12 +938,12 @@ public class DeclaredTypeSlotE2ETests
             """);
 
     /// <summary>A branching <c>map</c> callback lands at its element under
-    /// a cast, so results of a narrower width, an alias, a <c>Decimal</c>
+    /// a cast, so results of a narrower number, an alias, a <c>Decimal</c>
     /// or an <c>Option</c> fill a list of the element.</summary>
     [Theory]
-    [InlineData("type Unused: Integer", "xs: List<Integer>, a: Int32, b: Int32", "List<Integer>",
+    [InlineData("type Unused: Integer", "xs: List<Integer>, a: Integer, b: Integer", "List<Decimal>",
         "([1, 0], 2, 3) == [2, 3]", "xs.map(x => if (x > 0) { a } else { b })")]
-    [InlineData("type Unused: Integer", "xs: List<Integer>, a: Int32, b: Int32", "List<Integer>",
+    [InlineData("type Unused: Integer", "xs: List<Integer>, a: Integer, b: Integer", "List<Decimal>",
         "([1, 0], 2, 3) == [3, 2]", "xs.map(x => match x {\n    0 => a\n    _ => b\n  })")]
     [InlineData("type Unused: Integer", "xs: List<Integer>", "List<Decimal>",
         "([2, 0]) == [2.0, 0.0]", "xs.map(x => if (x > 0) { x } else { 0 })")]
@@ -1000,7 +1000,7 @@ public class DeclaredTypeSlotE2ETests
         + "trait Totalled {\n  Total: Integer\n}\n"
         + "shape Bill : Totalled {\n  Total: Integer\n  example Ex { Total: 3 }\n}\n"
         + "shape Card : Totalled {\n  Total: Integer\n  example Ex { Total: 4 }\n}\n"
-        + "pure F(p: Boolean, q: Boolean, n: Integer, a: A, b: B, ba: BA, i32: Int32, i: Box<Integer>, i2: Box<Integer>, "
+        + "pure F(p: Boolean, q: Boolean, n: Integer, a: A, b: B, ba: BA, dec: Decimal, i: Box<Integer>, i2: Box<Integer>, "
         + "s: Box<String>, bill: Bill, card: Card, t: Totalled, ob: Option<B>, xs: List<Integer>): Integer\n"
         + "  verify \"v\" { (true, false, 0, A.Ex, B.Ex, BA(B.Ex), 1, Box<Integer> { Payload: 1 }, Box<Integer> { Payload: 2 }, "
         + "Box<String> { Payload: \"s\" }, Bill.Ex, Card.Ex, Bill.Ex, None, [1]) == 0 }\n"
@@ -1013,7 +1013,7 @@ public class DeclaredTypeSlotE2ETests
     /// literal, a <c>Some</c>, a <c>map</c> callback and a <c>match</c>), the
     /// variants of one union, <c>None</c> beside <c>Some</c>, an
     /// <c>Option</c> variable beside a <c>Some</c>, one instantiation, two
-    /// numeric widths, a shape beside a trait it declares, two shapes of one
+    /// numbers, a shape beside a trait it declares, two shapes of one
     /// trait, which join at it (#1241, D4), and a builder of one type.</summary>
     [Theory]
     [InlineData("let v = if (p) { b } else { b };\n  return v.Total - 6;")]
@@ -1027,8 +1027,8 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { None } else { Some(b) };\n  return 0;")]
     [InlineData("let v = if (p) { ob } else { Some(b) };\n  return 0;")]
     [InlineData("let v = if (p) { i } else { i2 };\n  return 0;")]
-    [InlineData("let v = if (p) { i32 } else { n };\n  return 0;")]
-    [InlineData("let v = if (p) { n } else { i32 };\n  return 0;")]
+    [InlineData("let v = if (p) { dec } else { n };\n  return 0;")]
+    [InlineData("let v = if (p) { n } else { dec };\n  return 0;")]
     [InlineData("let v = if (p) { bill } else { t };\n  return 0;")]
     [InlineData("let v = if (p) { t } else { bill };\n  return 0;")]
     [InlineData("let v = if (p) { bill } else { card };\n  return v.Total - v.Total;")]
@@ -1181,7 +1181,7 @@ public class DeclaredTypeSlotE2ETests
     /// only a slot it spells, so a <c>Boolean</c> or a number at a shape
     /// element, a <c>Boolean</c> or a <c>String</c> at an <c>Integer</c>
     /// element and a <c>Some(true)</c> at an <c>Option&lt;B&gt;</c> are
-    /// refused where they stand; an integer literal at an <c>Int32</c>
+    /// refused where they stand; an integer literal at a <c>Decimal</c>
     /// element still fits.</summary>
     [Theory]
     [InlineData("[b].add(if (p) { b } else { true })", "an element of type `B`", "true", "Boolean", "", 39)]
@@ -1196,8 +1196,8 @@ public class DeclaredTypeSlotE2ETests
             (33, column));
 
     [Fact]
-    public void AnIntegerLiteralResultAtAnInt32Element_Runs() =>
-        AssertRowsPass($"{NoSlot}  let v = [i32].add(if (p) {{ 1 }} else {{ i32 }});\n  return v.length() - 2;\n}}\n");
+    public void AnIntegerLiteralResultAtADecimalElement_Runs() =>
+        AssertRowsPass($"{NoSlot}  let v = [dec].add(if (p) {{ 1 }} else {{ dec }});\n  return v.length() - 2;\n}}\n");
 
     private const string TraitList = """
         module App
@@ -1286,7 +1286,7 @@ public class DeclaredTypeSlotE2ETests
     // ------------------------------------- built-in results no slot types (#1216)
 
     private static readonly string BuiltIns = Stored
-        .Replace("texts: List<String>): Integer", "texts: List<String>, oi: Option<Integer>, os: Option<String>, d: Decimal, s1: String, i64: Int64, flag: Boolean, i32s: List<Int32>): Integer", StringComparison.Ordinal)
+        .Replace("texts: List<String>): Integer", "texts: List<String>, oi: Option<Integer>, os: Option<String>, d: Decimal, s1: String, big: Integer, flag: Boolean, decs: List<Decimal>): Integer", StringComparison.Ordinal)
         .Replace("[\"s\"]) == 0 }", "[\"s\"], Some(1), Some(\"s\"), 1.5, \"s\", 2, true, [1]) == 0 }", StringComparison.Ordinal);
 
     private const string AliasesOverBuiltIns =
@@ -1305,29 +1305,29 @@ public class DeclaredTypeSlotE2ETests
         + "Make every branch give one type, or state the type, as `let v: T = …` does.";
 
     /// <summary>Built-in results no slot types that the host joins still
-    /// run: two numeric widths, a literal beside a number, one text type, a
-    /// container beside a builder of a narrower number it converts element by
-    /// element, <c>None</c> or a <c>Some</c> of a literal beside an option,
-    /// two <c>Some</c> of literals that widen to one number, and a
-    /// <c>match</c> of three widths.</summary>
+    /// run: a whole number beside a <c>Decimal</c>, a literal beside a
+    /// number, one text type, a container beside a builder of a number it
+    /// converts element by element, <c>None</c> or a <c>Some</c> of a literal
+    /// beside an option, two <c>Some</c> of literals that widen to one number,
+    /// and a <c>match</c> of three numbers.</summary>
     [Theory]
-    [InlineData("let v = if (p) { i32 } else { n };")]
+    [InlineData("let v = if (p) { big } else { n };")]
     [InlineData("let v = if (p) { n } else { d };")]
-    [InlineData("let v = if (p) { i64 } else { n };")]
+    [InlineData("let v = if (p) { d } else { big };")]
     [InlineData("let v = if (p) { 1 } else { d };")]
     [InlineData("let v = if (p) { s1 } else { \"t\" };")]
     [InlineData("let v = if (p) { ints } else { [2] };")]
-    [InlineData("let v = if (p) { [i32] } else { ints };")]
+    [InlineData("let v = if (p) { [big] } else { ints };")]
     [InlineData("let v = if (p) { [1] } else { [d] };")]
     [InlineData("let v = if (p) { oi } else { None };")]
     [InlineData("let v = if (p) { oi } else { Some(2) };")]
-    [InlineData("let v = if (p) { Some(i32) } else { oi };")]
+    [InlineData("let v = if (p) { Some(big) } else { oi };")]
     [InlineData("let v = if (p) { Some(1) } else { Some(d) };")]
     [InlineData("let v = if (p) { Some(1) } else { Some(2) };")]
     [InlineData("let v = if (p) { Some(\"a\") } else { Some(s1) };")]
     [InlineData("let v = if (p) { Some(1) } else { None };")]
-    [InlineData("let v = if (p) { Some(1) } else { Some(i32) };")]
-    [InlineData("let v = match n {\n    0 => i32\n    1 => n\n    _ => d\n  };")]
+    [InlineData("let v = if (p) { Some(1) } else { Some(big) };")]
+    [InlineData("let v = match n {\n    0 => big\n    1 => n\n    _ => d\n  };")]
     public void BuiltInResultsNoSlotTypesThatTheHostJoins_Run(string body) =>
         AssertRowsPass($"{BuiltIns}  {body}\n  return 0;\n}}\n");
 
@@ -1356,7 +1356,7 @@ public class DeclaredTypeSlotE2ETests
     [InlineData("let v = if (p) { [1] } else { [\"s\"] };", "`if`", "List<Integer>", "List<String>", "Integer", "String", false, 33, 33)]
     [InlineData("let v = if (p) { Some(1) } else { Some(\"s\") };", "`if`", "Option<Integer>", "Option<String>", "Integer", "String", false, 33, 37)]
     [InlineData("let v = if (p) { Some(true) } else { Some(1) };", "`if`", "Option<Boolean>", "Option<Integer>", "Boolean", "Integer", false, 33, 40)]
-    [InlineData("let v = if (p) { ints } else { i32s };", "`if`", "List<Integer>", "List<Int32>", "Integer", "Int32", true, 33, 34)]
+    [InlineData("let v = if (p) { ints } else { decs };", "`if`", "List<Integer>", "List<Decimal>", "Integer", "Decimal", true, 33, 34)]
     public void BuiltInResultsNoSlotTypesWithNoCommonType_AreRefused(
         string body, string kind, string first, string other, string left, string right, bool numeric, int line, int column) =>
         AssertRefused($"{BuiltIns}  {body}\n  return 0;\n}}\n", DiagnosticCodes.ScalarSlotTypeMismatch,
@@ -1386,14 +1386,14 @@ public class DeclaredTypeSlotE2ETests
             $"{pair} is not an equality this language defines. {reason}, and this language defines no conversion between them.",
             (comparison.Contains('\n') ? 35 : 33, column));
 
-    /// <summary>Numbers of other widths among the results beside a number
+    /// <summary>Numbers of the other type among the results beside a number
     /// still run, as each did before: the host joins the results and
     /// compares the join.</summary>
     [Theory]
-    [InlineData("n == (if (p) { n } else { i32 })")]
+    [InlineData("d == (if (p) { d } else { big })")]
     [InlineData("d == (if (p) { d } else { n / 2 })")]
     [InlineData("n == (if (p) { n / 2 rounded Floor to 0 } else { d rounded HalfUp to 0 })")]
-    [InlineData("(if (p) { i32 } else { n / 2 }) != d")]
+    [InlineData("(if (p) { big } else { n / 2 }) != d")]
     public void NumberResultsOfAnEqualityOperandBesideANumber_Run(string comparison) =>
         AssertRowsPass($"{BuiltIns}  return if ({comparison}) {{ 0 }} else {{ 0 }};\n}}\n");
 
@@ -1453,10 +1453,9 @@ public class DeclaredTypeSlotE2ETests
     /// it, alone and inside a list or an option; a stored alias over a list
     /// or an option, and a list of one, beside its base's container;
     /// constant payloads that take part in the join, so a fraction is not
-    /// cut and a whole number past <c>Int32</c> widens the join; one host
-    /// list of two spellings; a stored option of a narrower number, which
-    /// widens its payload, alone and in a list literal; and a <c>Byte</c>
-    /// beside another number, in either order.</summary>
+    /// cut; and a stored option of a whole number beside one of a
+    /// <c>Decimal</c>, which widens its payload, alone and in a list
+    /// literal.</summary>
     [Theory]
     [InlineData("x: IB, y: Box<Integer>", "IB(Box<Integer> { Payload: 1 }), Box<Integer> { Payload: 2 }", "Integer", "1", "2",
         "let v = if (p) { x } else { y };\n  return v.Payload;")]
@@ -1474,44 +1473,32 @@ public class DeclaredTypeSlotE2ETests
         "let v = if (p) { xs } else { ys };\n  return v.length();")]
     [InlineData("xs: Ob, ys: Option<B>", "Ob(Some(BA(B.Ex))), None", "Integer", "6", "0",
         "let v = if (p) { xs } else { ys };\n  return match v {\n    Some(x) => x.Total\n    None => 0\n  };")]
-    [InlineData("i32: Int32", "7", "Decimal", "1.5", "7.0",
-        "let v = if (p) { Some(1.5) } else { Some(i32) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
-    [InlineData("i32: Int32", "7", "Decimal", "7.0", "1.5",
-        "let v = if (p) { Some(i32) } else { Some(1.5) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
-    [InlineData("i32: Int32", "7", "Integer", "2147483648", "7",
-        "let v = if (p) { Some(2147483648) } else { Some(i32) };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
-    [InlineData("i32: Int32", "7", "Integer", "1", "1",
-        "let v = if (p) { [Some(1.5)] } else { [Some(i32)] };\n  return v.length();")]
-    [InlineData("small: Option<Int32>, wide: Option<Integer>", "Some(1), Some(2)", "Integer", "1", "2",
-        "let v = if (p) { small } else { wide };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
-    [InlineData("small: Option<Int32>, wide: Option<Integer>", "Some(1), Some(2)", "Integer", "0", "0",
-        "let v = if (p) { Some(small) } else { Some(wide) };\n  return 0;")]
-    [InlineData("small: Option<Int32>, wide: Option<Integer>", "Some(1), Some(2)", "Integer", "1", "1",
-        "let v = if (p) { [small] } else { [wide] };\n  return v.length();")]
-    [InlineData("small: Option<Int32>, n: Integer", "Some(1), 2", "Integer", "1", "1",
-        "let v = if (p) { [small] } else { [Some(n)] };\n  return v.length();")]
-    [InlineData("a: List<Integer>, b: List<Int64>", "[1], [2, 3]", "Integer", "1", "2",
-        "let v = if (p) { a } else { b };\n  return v.length();")]
-    [InlineData("a: Option<Integer>, b: Option<Int64>", "Some(1), Some(2)", "Integer", "1", "2",
-        "let v = if (p) { a } else { b };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
-    [InlineData("bt: Byte, n: Integer", "7, 300", "Integer", "0", "0", "let v = if (p) { bt } else { n };\n  return 0;")]
-    [InlineData("bt: Byte, n: Integer", "7, 300", "Integer", "0", "0", "let v = if (p) { n } else { bt };\n  return 0;")]
-    [InlineData("bt: Byte, i32: Int32", "7, 300", "Integer", "0", "0", "let v = if (p) { bt } else { i32 };\n  return 0;")]
-    [InlineData("bt: Byte, i32: Int32", "7, 300", "Integer", "0", "0", "let v = if (p) { i32 } else { bt };\n  return 0;")]
-    [InlineData("bt: Byte, d: Decimal", "7, 2.5", "Integer", "0", "0", "let v = if (p) { bt } else { d };\n  return 0;")]
-    [InlineData("bt: Byte, d: Decimal", "7, 2.5", "Integer", "0", "0", "let v = if (p) { d } else { bt };\n  return 0;")]
+    [InlineData("num: Integer", "7", "Decimal", "1.5", "7.0",
+        "let v = if (p) { Some(1.5) } else { Some(num) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
+    [InlineData("num: Integer", "7", "Decimal", "7.0", "1.5",
+        "let v = if (p) { Some(num) } else { Some(1.5) };\n  return match v {\n    Some(x) => x\n    None => 0.0\n  };")]
+    [InlineData("num: Integer", "7", "Integer", "1", "1",
+        "let v = if (p) { [Some(1.5)] } else { [Some(num)] };\n  return v.length();")]
+    [InlineData("whole: Option<Integer>, wide: Option<Decimal>", "Some(1), Some(2)", "Decimal", "1", "2",
+        "let v = if (p) { whole } else { wide };\n  return match v {\n    Some(x) => x\n    None => 0\n  };")]
+    [InlineData("whole: Option<Integer>, wide: Option<Decimal>", "Some(1), Some(2)", "Integer", "0", "0",
+        "let v = if (p) { Some(whole) } else { Some(wide) };\n  return 0;")]
+    [InlineData("whole: Option<Integer>, wide: Option<Decimal>", "Some(1), Some(2)", "Integer", "1", "1",
+        "let v = if (p) { [whole] } else { [wide] };\n  return v.length();")]
+    [InlineData("whole: Option<Integer>, d: Decimal", "Some(1), 2", "Integer", "1", "1",
+        "let v = if (p) { [whole] } else { [Some(d)] };\n  return v.length();")]
     public void AJoinEveryResultLandsAt_RunsWithItsValues(
         string parameters, string values, string returns, string expectedTrue, string expectedFalse, string body) =>
         AssertRowsPass(JoinCell(parameters, values, returns, expectedTrue, expectedFalse, body));
 
-    /// <summary>A builder of a stored list of a narrower number beside one
-    /// of a wider number lands at no one type: the builder lands its parts,
+    /// <summary>A builder of a stored list of whole numbers beside one of
+    /// <c>Decimal</c>s lands at no one type: the builder lands its parts,
     /// but a stored list inside it widens no element, at any depth of
     /// <c>Some</c> and list literal.</summary>
     [Theory]
-    [InlineData("small: List<Int32>, wide: List<Integer>", "[1], [2]", "let v = if (p) { Some(small) } else { Some(wide) };", "Option<List<Int32>>", "Option<List<Integer>>", "Int32", "Integer", 41)]
-    [InlineData("small: List<Int32>, wide: List<Integer>", "[1], [2]", "let v = if (p) { [small] } else { [wide] };", "List<List<Int32>>", "List<List<Integer>>", "Int32", "Integer", 37)]
-    [InlineData("small: List<Int32>, wide: List<Integer>", "[1], [2]", "let v = if (p) { Some([small]) } else { Some([wide]) };", "Option<List<List<Int32>>>", "Option<List<List<Integer>>>", "Int32", "Integer", 43)]
+    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2]", "let v = if (p) { Some(small) } else { Some(wide) };", "Option<List<Integer>>", "Option<List<Decimal>>", "Integer", "Decimal", 41)]
+    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2]", "let v = if (p) { [small] } else { [wide] };", "List<List<Integer>>", "List<List<Decimal>>", "Integer", "Decimal", 37)]
+    [InlineData("small: List<Integer>, wide: List<Decimal>", "[1], [2]", "let v = if (p) { Some([small]) } else { Some([wide]) };", "Option<List<List<Integer>>>", "Option<List<List<Decimal>>>", "Integer", "Decimal", 43)]
     public void ABuilderOfAStoredContainerOfANarrowerNumber_IsRefused(
         string parameters, string values, string body, string first, string other, string left, string right, int column) =>
         AssertRefused(JoinCell(parameters, values, "Integer", "0", "0", $"{body}\n  return 0;"),
@@ -1682,15 +1669,15 @@ public class DeclaredTypeSlotE2ETests
             (15, 19));
 
     /// <summary>A constant at a parameter of an alias declared in another
-    /// module is judged at the width that alias is, where the caller sees
+    /// module is judged at the base that alias is, where the caller sees
     /// no name for it and where the caller declares another alias of that
-    /// name; an in-range constant runs.</summary>
+    /// name, over a base that would hold it; an in-range constant runs.</summary>
     [Theory]
-    [InlineData("", "300", true)]
-    [InlineData("type Count: Integer", "300", true)]
+    [InlineData("", "9223372036854775807 + 1", true)]
+    [InlineData("type Count: Decimal", "9223372036854775807 + 1", true)]
     [InlineData("", "3", false)]
-    [InlineData("type Count: Integer", "3", false)]
-    public void AConstantAtAnAliasOfAnotherModule_IsJudgedAtItsWidth(string own, string argument, bool refused)
+    [InlineData("type Count: Decimal", "3", false)]
+    public void AConstantAtAnAliasOfAnotherModule_IsJudgedAtItsBase(string own, string argument, bool refused)
     {
         var app = $$"""
             module App.Use
@@ -1709,14 +1696,15 @@ public class DeclaredTypeSlotE2ETests
         }
         AssertRefused([LibCounts, app],
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
-            "`300` cannot fill the `Count` slot required here by parameter 'c' of function 'L.Take': "
-            + "`Count` is a `Byte`, which holds 0 to 255. Write a value in that range, or widen the slot to an `Int32`, which holds it.",
+            "`9223372036854775807 + 1` (its value is 9223372036854775808) cannot fill the `Count` slot required here by "
+            + "parameter 'c' of function 'L.Take': `Count` is an `Integer`, which holds -9223372036854775808 to "
+            + "9223372036854775807. Write a value in that range, or widen the slot to a `Decimal`, which holds it.",
             (7, 17));
     }
 
     private const string LibCounts = """
         module Lib.Counts
-        type Count: Byte
+        type Count: Integer
         pure Take(c: Count): Integer
           verify "t" { (Count(1)) == 1 }
         {

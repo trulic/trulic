@@ -29,7 +29,7 @@ namespace Trulic.Verification.Tests.Smt;
 public class ForallBindingTypeTests : IDisposable
 {
     private static readonly long EpochTicks =
-        new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
+        new System.DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).Ticks;
 
     /// <summary>
     /// The assumption side. An `Integer` parameter carries no host range, and a
@@ -40,7 +40,7 @@ public class ForallBindingTypeTests : IDisposable
     [Fact]
     public void ABindingThatNamesATimelineType_DoesNotBoundAnIntegerParameter()
     {
-        var floor = DateTime.MinValue.Ticks - EpochTicks;
+        var floor = System.DateTime.MinValue.Ticks - EpochTicks;
         var source = $$"""
             module Test.BindingWidens
 
@@ -69,9 +69,9 @@ public class ForallBindingTypeTests : IDisposable
     /// <summary>
     /// The obligation side, and the more dangerous direction. The function is
     /// byte-for-byte the unbounded shift this tier refuses. Only the binding is
-    /// re-spelled, and that read the obligation at the whole `Int64`. A capped
+    /// re-spelled, and that read the obligation at the whole 64-bit `Integer` range. A capped
     /// `at` does not cap the WINDOW, so `at + (b - a)` still reaches past
-    /// `DateTime.MaxValue`.
+    /// `System.DateTime.MaxValue`.
     /// <para>
     /// This row is held by the resolver AND by the slot rule in
     /// `ProofRowTypeTests`, so reverting either one alone leaves it green. It
@@ -82,7 +82,7 @@ public class ForallBindingTypeTests : IDisposable
     [Fact]
     public void ABindingThatNamesInteger_DoesNotWidenAnInstantObligation()
     {
-        var ceiling = DateTime.MaxValue.Ticks - EpochTicks;
+        var ceiling = System.DateTime.MaxValue.Ticks - EpochTicks;
         var source = $$"""
             module Test.BindingNarrows
 

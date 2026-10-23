@@ -34,14 +34,14 @@ public class CivilConversionE2ETests
 
         /// The instant a civil label names, refusing a label the zone does not
         /// name exactly one instant for.
-        pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+        pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
           verify "A label a zone names one instant for" {
-            (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
               == Instant("2026-06-11T00:30:00Z")
-            (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.SkippedByDaylightSaving
-            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {
@@ -49,11 +49,11 @@ public class CivilConversionE2ETests
         }
 
         /// The earliest instant a label could name. Total.
-        pure EarliestFor(local: DateTime, zone: Zone): Instant
+        pure EarliestFor(local: LocalDateTime, zone: Zone): Instant
           verify "A stated policy answers for every label" {
-            (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
               == Instant("2026-06-11T00:30:00Z")
-            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               == Instant("2026-10-25T00:30:00Z")
           }
         {
@@ -61,11 +61,11 @@ public class CivilConversionE2ETests
         }
 
         /// The latest instant a label could name. Total.
-        pure LatestFor(local: DateTime, zone: Zone): Instant
+        pure LatestFor(local: LocalDateTime, zone: Zone): Instant
           verify "A stated policy answers for every label" {
-            (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm"))
               == Instant("2026-06-11T00:30:00Z")
-            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               == Instant("2026-10-25T01:30:00Z")
           }
         {
@@ -74,13 +74,13 @@ public class CivilConversionE2ETests
 
         /// The conversion reached through a `let`, so the propagation is
         /// exercised where the value is bound rather than returned.
-        pure MinuteOfDayAt(local: DateTime, zone: Zone): Integer
+        pure MinuteOfDayAt(local: LocalDateTime, zone: Zone): Integer
           rejects DaylightSavingFault
           verify "The label converts and the instant projects back" {
-            (DateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == 150
-            (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-06-11T02:30:00"), Zone.Of("Europe/Stockholm")) == 150
+            (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.SkippedByDaylightSaving
-            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {
@@ -91,16 +91,16 @@ public class CivilConversionE2ETests
 
         /// The same conversion, reached with a zone the caller names — so a
         /// zone that needs no bundled data is one call rather than one rule.
-        pure ConvertIn(local: DateTime, zone: Zone): Instant
+        pure ConvertIn(local: LocalDateTime, zone: Zone): Instant
           rejects DaylightSavingFault
           verify "UTC has no gap and no overlap; a zone with both still does" {
-            (DateTime("2026-03-29T02:30:00"), Zone.Utc)
+            (LocalDateTime("2026-03-29T02:30:00"), Zone.Utc)
               == Instant("2026-03-29T02:30:00Z")
-            (DateTime("2026-10-25T02:30:00"), Zone.Utc)
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Utc)
               == Instant("2026-10-25T02:30:00Z")
-            (DateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-03-29T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.SkippedByDaylightSaving
-            (DateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
+            (LocalDateTime("2026-10-25T02:30:00"), Zone.Of("Europe/Stockholm"))
               rejects DaylightSavingFault.AmbiguousByDaylightSaving
           }
         {
@@ -240,8 +240,8 @@ public class CivilConversionE2ETests
     // Harness
     // -------------------------------------------------------------------------
 
-    private static DateTime Label(string text) =>
-        DateTime.ParseExact(
+    private static System.DateTime Label(string text) =>
+        System.DateTime.ParseExact(
             text, "yyyy-MM-dd'T'HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
 
     private static DateTimeOffset Instant(string text) =>

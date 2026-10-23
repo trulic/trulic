@@ -52,7 +52,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     // edits, so without this an edit to a bound impl file (changing behaviour or
     // adding an impure API) would keep serving the stale warm assembly and skip
     // the purity gate until an unrelated `.trulic` edit or restart.
-    private Dictionary<string, DateTime> _implStamps = new(StringComparer.Ordinal);
+    private Dictionary<string, System.DateTime> _implStamps = new(StringComparer.Ordinal);
 
     private IncrementalDriver(
         List<ModuleSnapshot> modules,
@@ -155,15 +155,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private bool ImplFilesChanged() =>
         _implStamps.Any(kv => ImplStamp(kv.Key) != kv.Value);
 
-    private static DateTime ImplStamp(string path)
+    private static System.DateTime ImplStamp(string path)
     {
         try
         {
-            return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
+            return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : System.DateTime.MinValue;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return DateTime.MinValue;
+            return System.DateTime.MinValue;
         }
     }
 

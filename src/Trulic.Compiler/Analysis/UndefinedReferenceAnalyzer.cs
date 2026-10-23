@@ -1287,6 +1287,19 @@ public static class UndefinedReferenceAnalyzer
             || context.IsTypeName(target.Name))
             return;
 
+        // A foreign spelling as a literal constructor head, `DateTime("…")`,
+        // is the type-position error (#1246): the author meant the built-in,
+        // so the message names the Trulic spelling rather than a near name.
+        if (ForeignTypeSpellings.IsForeign(target.Name))
+        {
+            context.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ForeignTypeSpelling,
+                ForeignTypeSpellings.Message(target.Name),
+                DiagnosticSeverity.Error,
+                target.Location));
+            return;
+        }
+
         var candidates = new List<string>(context.FunctionNames);
         candidates.AddRange(context.VariantNames);
         var suggestion = Suggestions.ClosestKeyword(target.Name, candidates);

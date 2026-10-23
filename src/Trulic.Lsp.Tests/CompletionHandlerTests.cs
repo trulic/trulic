@@ -510,7 +510,7 @@ public class CompletionHandlerTests
         Assert.Contains(completions, c => c.Label == "Integer");
         Assert.Contains(completions, c => c.Label == "Decimal");
         Assert.Contains(completions, c => c.Label == "Boolean");
-        Assert.Contains(completions, c => c.Label == "DateTime");
+        Assert.Contains(completions, c => c.Label == "LocalDateTime");
     }
 
     // --- Edge cases ---

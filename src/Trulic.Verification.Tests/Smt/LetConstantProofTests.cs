@@ -13,7 +13,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// A <c>let</c> over a whole-number constant is an <c>Integer</c> (#1241, D1,
 /// AC5), so the program and the proof read <c>m + 1</c> past
 /// <c>2147483647</c> as the same number: a claim that it stays past
-/// <c>Int32</c> is Verified, and a claim that it wraps is Failed.
+/// 32 bits is Verified, and a claim that it wraps is Failed.
 /// </summary>
 public class LetConstantProofTests
 {
@@ -21,10 +21,10 @@ public class LetConstantProofTests
         module Test.Let
 
         pure Big(n: Integer): Integer
-          verify "past Int32" {
+          verify "past 32 bits" {
             (0) == 2147483648
           }
-          verify "stays past Int32" forall (n: Integer) where n >= 0 && n <= 1000 {
+          verify "stays past 32 bits" forall (n: Integer) where n >= 0 && n <= 1000 {
             (n) > 2147483647
           }
           verify "wraps below zero" forall (n: Integer) where n >= 0 && n <= 1000 {
@@ -57,7 +57,7 @@ public class LetConstantProofTests
     }
 
     [Fact]
-    public void AClaimPastInt32_IsVerified()
+    public void AClaimPast32Bits_IsVerified()
     {
         var result = Discharge("stays past");
         Assert.True(result.Outcome == ProofDischargeEngine.Outcome.Verified, $"{result.Outcome}: {result.Detail}");

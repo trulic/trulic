@@ -15,11 +15,10 @@ internal static class ConversionLattice
 {
     /// <summary>The conversion a value of <paramref name="value"/> takes to
     /// fill a slot of <paramref name="slot"/>, or null where the lattice
-    /// refuses it. <paramref name="node"/> is the value, read for a known
-    /// whole-number constant.</summary>
-    public static Conversion? Between(BoundType value, BoundType slot, AstNode? node, ModuleAnalysis analysis)
+    /// refuses it.</summary>
+    public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
-        var (relation, hops) = Relate(value, slot, node, analysis);
+        var (relation, hops) = Relate(value, slot, analysis);
         var step = Policy.ConversionLatticePolicyFunctions.StepOf(relation);
         return step switch
         {
@@ -28,7 +27,6 @@ internal static class ConversionLattice
             Policy.Step.Variants.ToBase => new Conversion.ToBase(hops),
             Policy.Step.Variants.ToAlias => new Conversion.ToAlias(hops),
             Policy.Step.Variants.ToTrait => new Conversion.ToTrait(slot),
-            Policy.Step.Variants.Narrow => new Conversion.Narrow(BaseName(slot, analysis)),
             _ => null,
         };
     }
@@ -40,7 +38,7 @@ internal static class ConversionLattice
         Policy.ConversionLatticePolicyFunctions.NumericJoin(left, right) is { Length: > 0 } join ? join : null;
 
     private static (Policy.Relation Relation, int Hops) Relate(
-        BoundType value, BoundType slot, AstNode? node, ModuleAnalysis analysis)
+        BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
         if (ModuleAnalysis.SameType(value, slot))
             return (Policy.Relation.SameType, 0);
@@ -63,23 +61,8 @@ internal static class ConversionLattice
         if (value.Identity is not BoundTypeIdentity.BuiltIn { Name: var valueName }
             || slot.Identity is not BoundTypeIdentity.BuiltIn { Name: var slotName })
             return (Policy.Relation.Unrelated, 0);
-        if (node is not null
-            && Policy.ConversionLatticePolicyFunctions.RankOf(valueName) > Policy.ConversionLatticePolicyFunctions.RankOf(slotName)
-            && WholeNumberConstants.Fold(node) is { } constant
-            && ScalarRange(slotName) is { } range)
-        {
-            return (Policy.Relation.WholeNumberConstant(slotName, constant >= range.Min && constant <= range.Max), 0);
-        }
         return (Policy.Relation.Scalars(valueName, slotName), 0);
     }
-
-    private static (System.Numerics.BigInteger Min, System.Numerics.BigInteger Max)? ScalarRange(string name) => name switch
-    {
-        "Byte" => (byte.MinValue, byte.MaxValue),
-        "Int32" => (int.MinValue, int.MaxValue),
-        "Int64" or "Integer" => (long.MinValue, long.MaxValue),
-        _ => null,
-    };
 
     private static string BaseName(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Type.Name ?? type.Type.Name;

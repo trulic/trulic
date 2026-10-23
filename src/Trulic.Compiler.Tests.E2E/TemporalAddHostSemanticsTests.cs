@@ -38,7 +38,7 @@ public class TemporalAddHostSemanticsTests
     {
         "Instant" => ("Instant(\"2026-01-01T00:00:00Z\")",
             DateTimeOffset.Parse("2026-01-01T00:00:00Z", CultureInfo.InvariantCulture)),
-        "DateTime" => ("DateTime(\"2026-01-01T00:00\")",
+        "LocalDateTime" => ("LocalDateTime(\"2026-01-01T00:00\")",
             System.DateTime.Parse("2026-01-01T00:00", CultureInfo.InvariantCulture)),
         "Time" => ("Time(\"23:30:00\")", new TimeOnly(23, 30, 0)),
         _ => (Hour, TimeSpan.FromHours(1)),
@@ -66,7 +66,7 @@ public class TemporalAddHostSemanticsTests
 
     [Fact]
     public void AddingPastTheEndOfTime_ThrowsForADateTime() =>
-        Throws("DateTime", System.DateTime.MaxValue);
+        Throws("LocalDateTime", System.DateTime.MaxValue);
 
     [Fact]
     public void AddingPastTheLongestWindow_ThrowsForADuration() =>

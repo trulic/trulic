@@ -899,6 +899,12 @@ internal static class GateProvenanceAudit
                 "the population is every function the examples, stdlib and snapshot corpora "
                 + "declare, and the two sides are the predicate and the emitted signature",
                 Owner.Filling("examples/, stdlib/ and the snapshot fixtures")),
+            ["ForeignSpellingResidualTests"] = new(
+                Derived, "TheRetiredSpellings_SurviveOnlyWhereAReasonIsWritten",
+                "the files come from git ls-files (CitationIntegrityTests.TrackedFiles), so every "
+                + "tracked file is read, and one that spells a retired name without a row, or at "
+                + "another count than its row, fails",
+                Owner.Filling("every file this repository tracks")),
             ["ForeignModulePrefixE2ETests"] = new(
                 NoClaim, "",
                 "one defect and its legal twin, both executed"),
@@ -976,6 +982,11 @@ internal static class GateProvenanceAudit
                 "named cells for #680, #842 and #880 under #1241: patterns that fit their position "
                 + "asserted running, and a literal of another scalar, a list literal, a head of another "
                 + "shape and a call in a table row each refused at the pattern"),
+            ["ValueSlotFitE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #763, #961, #989 and #996 under #1241: values that convert to their "
+                + "slot asserted running, and a quotient at an imported alias payload, an alias at "
+                + "another alias, a number as a check condition and a text at an alias payload refused"),
             ["MapLiteralInferenceE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D11: a map literal typed by the return, by its entries, by a "
@@ -1152,7 +1163,7 @@ internal static class GateProvenanceAudit
                 Owner.Resolving("Trulic.Compiler.Analysis.NumericNarrowingAnalyzer", "Analyze")),
             ["OptionPayloadLiteralE2ETests"] = new(
                 NoClaim, "",
-                "the element axis is hand-authored (every host-mapped number, Byte, and an "
+                "the element axis is hand-authored (both host-mapped numbers and an "
                 + "alias) and crossed against four hand-authored positions; the refusal cells "
                 + "beside it are InlineData rows and make no claim of their own"),
             ["OutputValidationInventoryTests"] = new(
@@ -1572,6 +1583,10 @@ internal static class GateProvenanceAudit
                 + "reading refuses any flag outside the permitted set, while the compiler config "
                 + "owns the independently asserted whole-project floor",
                 Owner.Filling(".github/workflows/mutation.yml")),
+            ["WorkflowTrulicGateTests"] = new(
+                NoClaim, "",
+                "the two workflows that hold a trulic job, each named and read for its one "
+                + "build and the drift step after it"),
             ["ZoneDataProvenanceTests"] = new(
                 Derived, "TheRuntime_ReachesNoHostZoneData",
                 "the calls come from every method the runtime assembly declares, read from IL, "

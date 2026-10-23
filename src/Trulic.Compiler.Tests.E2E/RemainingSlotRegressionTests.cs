@@ -101,12 +101,9 @@ public sealed class RemainingSlotRegressionTests
     }
 
     [Theory]
-    [InlineData("Int32", "let")]
-    [InlineData("Int32", "return")]
-    [InlineData("Int32", "argument")]
-    [InlineData("Int64", "let")]
-    [InlineData("Int64", "return")]
-    [InlineData("Int64", "argument")]
+    [InlineData("Integer", "let")]
+    [InlineData("Integer", "return")]
+    [InlineData("Integer", "argument")]
     [InlineData("Decimal", "let")]
     [InlineData("Decimal", "return")]
     [InlineData("Decimal", "argument")]
@@ -136,17 +133,16 @@ public sealed class RemainingSlotRegressionTests
     }
 
     [Theory]
-    [InlineData("let x: Int32 = 3000000000;", "3000000000", "Int32", "[-2147483648, 2147483647]")]
-    [InlineData("let x: Int32 = -2147483649;", "-2147483649", "Int32", "[-2147483648, 2147483647]")]
-    [InlineData("let x: Int64 = 9223372036854775808;", "9223372036854775808", "Int64", "[-9223372036854775808, 9223372036854775807]")]
-    [InlineData("return Take(Some(3000000000));", "3000000000", "Int32", "[-2147483648, 2147483647]")]
+    [InlineData("let x: Integer = 9223372036854775808;", "9223372036854775808", "Integer", "[-9223372036854775808, 9223372036854775807]")]
+    [InlineData("let x: Integer = -9223372036854775809;", "-9223372036854775809", "Integer", "[-9223372036854775808, 9223372036854775807]")]
+    [InlineData("return Take(Some(9223372036854775808));", "9223372036854775808", "Integer", "[-9223372036854775808, 9223372036854775807]")]
     public void AnIntegerLiteralOutsideABoundedSlot_IsRefused(
         string statement, string literal, string slot, string range)
     {
         var module = $$"""
             module Probe.RangeSlot
 
-            pure Take(x: Option<Int32>): Boolean { return true; }
+            pure Take(x: Option<Integer>): Boolean { return true; }
 
             pure F(): Boolean
             {
@@ -167,8 +163,8 @@ public sealed class RemainingSlotRegressionTests
         var data = new TheoryData<string, string>();
         foreach (var branch in new[]
                  {
-                     "if (true) { 3000000000 } else { 1 }",
-                     "match true {\n  true => 3000000000\n  false => 1\n}",
+                     "if (true) { 9223372036854775808 } else { 1 }",
+                     "match true {\n  true => 9223372036854775808\n  false => 1\n}",
                  })
         foreach (var envelope in new[] { "direct", "option", "list", "option-list", "list-option" })
             data.Add(branch, envelope);
@@ -194,11 +190,11 @@ public sealed class RemainingSlotRegressionTests
     {
         var (returnType, value) = envelope switch
         {
-            "direct" => ("Int32", branch),
-            "option" => ("Option<Int32>", $"Some({branch})"),
-            "list" => ("List<Int32>", $"[{branch}]"),
-            "option-list" => ("Option<List<Int32>>", $"Some([{branch}])"),
-            "list-option" => ("List<Option<Int32>>", $"[Some({branch})]"),
+            "direct" => ("Integer", branch),
+            "option" => ("Option<Integer>", $"Some({branch})"),
+            "list" => ("List<Integer>", $"[{branch}]"),
+            "option-list" => ("Option<List<Integer>>", $"Some([{branch}])"),
+            "list-option" => ("List<Option<Integer>>", $"[Some({branch})]"),
             _ => throw new ArgumentOutOfRangeException(nameof(envelope)),
         };
         var module = TrulicParser.Parse($$"""
@@ -213,7 +209,7 @@ public sealed class RemainingSlotRegressionTests
         var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange);
         Assert.Equal(
-            "integer literal `3000000000` is outside the runtime range [-2147483648, 2147483647] of the `Int32` slot required here",
+            "integer literal `9223372036854775808` is outside the runtime range [-9223372036854775808, 9223372036854775807] of the `Integer` slot required here",
             diagnostic.Message);
     }
 
@@ -223,10 +219,10 @@ public sealed class RemainingSlotRegressionTests
         var module = TrulicParser.Parse("""
             module Probe.RangeAll
 
-            pure F(): Option<List<Int32>>
+            pure F(): Option<List<Integer>>
               verify "one" { () == Some([1]) }
             {
-              return Some([3000000000, 4000000000]);
+              return Some([9223372036854775808, 9223372036854775809]);
             }
             """);
 
@@ -234,18 +230,17 @@ public sealed class RemainingSlotRegressionTests
             .Where(d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange)
             .ToArray();
         Assert.Equal(2, diagnostics.Length);
-        Assert.Equal([16, 28], diagnostics.Select(d => d.Location.Column).ToArray());
+        Assert.Equal([16, 37], diagnostics.Select(d => d.Location.Column).ToArray());
     }
 
-    public static TheoryData<string, string, string, string, bool> BoundedListBuilderCells()
+    public static TheoryData<string, string, string, bool> BoundedListBuilderCells()
     {
-        var data = new TheoryData<string, string, string, string, bool>();
+        var data = new TheoryData<string, string, string, bool>();
         foreach (var form in new[] { "repeat", "add" })
-        foreach (var width in new[] { "Int32", "Int64" })
         foreach (var envelope in new[] { "direct", "option", "list" })
         foreach (var position in new[] { "let", "return", "argument", "field" })
         foreach (var outside in new[] { false, true })
-            data.Add(form, width, envelope, position, outside);
+            data.Add(form, envelope, position, outside);
         return data;
     }
 
@@ -253,33 +248,25 @@ public sealed class RemainingSlotRegressionTests
     public void TheBoundedListBuilderCube_HasEveryCell()
     {
         var cells = BoundedListBuilderCells();
-        Assert.Equal(96, cells.Count);
+        Assert.Equal(48, cells.Count);
         foreach (var form in new[] { "repeat", "add" })
-            Assert.Equal(48, cells.Count(cell => (string)cell[0] == form));
-        foreach (var width in new[] { "Int32", "Int64" })
-            Assert.Equal(48, cells.Count(cell => (string)cell[1] == width));
+            Assert.Equal(24, cells.Count(cell => (string)cell[0] == form));
         foreach (var envelope in new[] { "direct", "option", "list" })
-            Assert.Equal(32, cells.Count(cell => (string)cell[2] == envelope));
+            Assert.Equal(16, cells.Count(cell => (string)cell[1] == envelope));
         foreach (var position in new[] { "let", "return", "argument", "field" })
-            Assert.Equal(24, cells.Count(cell => (string)cell[3] == position));
-        Assert.Equal(48, cells.Count(cell => (bool)cell[4]));
-        Assert.Equal(48, cells.Count(cell => !(bool)cell[4]));
+            Assert.Equal(12, cells.Count(cell => (string)cell[2] == position));
+        Assert.Equal(24, cells.Count(cell => (bool)cell[3]));
+        Assert.Equal(24, cells.Count(cell => !(bool)cell[3]));
         Assert.Equal(cells.Count, cells.Select(cell => string.Join("/", cell)).Distinct(StringComparer.Ordinal).Count());
     }
 
     [Theory]
     [MemberData(nameof(BoundedListBuilderCells))]
     public void AListBuilderAtABoundedSlot_ChecksEveryElementSource(
-        string form, string width, string envelope, string position, bool outside)
+        string form, string envelope, string position, bool outside)
     {
-        var literal = (width, outside) switch
-        {
-            ("Int32", false) => "2147483647",
-            ("Int32", true) => "3000000000",
-            ("Int64", false) => "9223372036854775807",
-            ("Int64", true) => "9223372036854775808",
-            _ => throw new ArgumentOutOfRangeException(nameof(width)),
-        };
+        const string width = "Integer";
+        var literal = outside ? "9223372036854775808" : "9223372036854775807";
         var builder = form switch
         {
             "repeat" => $"List.Repeat({literal}, 1)",
@@ -333,9 +320,7 @@ public sealed class RemainingSlotRegressionTests
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
-        var range = width == "Int32"
-            ? "[-2147483648, 2147483647]"
-            : "[-9223372036854775808, 9223372036854775807]";
+        const string range = "[-9223372036854775808, 9223372036854775807]";
         Assert.Equal(
             $"integer literal `{literal}` is outside the runtime range {range} of the `{width}` slot required here",
             diagnostic.Message);
@@ -352,10 +337,10 @@ public sealed class RemainingSlotRegressionTests
         const string source = """
             module Probe.BuilderRangeAll
 
-            pure F(): List<Int32>
+            pure F(): List<Integer>
               verify "slot" { () == [1, 2] }
             {
-              return List.Repeat(3000000000, 1).add(4000000000);
+              return List.Repeat(9223372036854775808, 1).add(9223372036854775809);
             }
             """;
 
@@ -363,23 +348,7 @@ public sealed class RemainingSlotRegressionTests
         Assert.Equal(2, diagnostics.Count);
         Assert.All(diagnostics, diagnostic =>
             Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, diagnostic.Code));
-        Assert.Equal([22, 41], diagnostics.Select(diagnostic => diagnostic.Location.Column).ToArray());
-    }
-
-    [Fact]
-    public void AListRepeatCountRemainsAnIntegerInsteadOfAnElement()
-    {
-        const string source = """
-            module Probe.BuilderCount
-
-            pure F(): List<Int32>
-              verify "slot" { () == [1] }
-            {
-              return List.Repeat(1, 3000000000);
-            }
-            """;
-
-        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics);
+        Assert.Equal([22, 50], diagnostics.Select(diagnostic => diagnostic.Location.Column).ToArray());
     }
 
     [Fact]
@@ -388,8 +357,8 @@ public sealed class RemainingSlotRegressionTests
         var library = TrulicParser.Parse("""
             module Probe.BuilderLibrary
 
-            pure Repeat(value: Integer, count: Integer): List<Int32>
-              verify "one" { (3000000000, 1) == [1] }
+            pure Repeat(value: Decimal, count: Integer): List<Integer>
+              verify "one" { (9223372036854775808, 1) == [1] }
             { return [1]; }
             """);
         var application = TrulicParser.Parse("""
@@ -397,10 +366,10 @@ public sealed class RemainingSlotRegressionTests
 
             import Probe.BuilderLibrary as Builders { Repeat }
 
-            pure F(): List<Int32>
+            pure F(): List<Integer>
               verify "slot" { () == [1] }
             {
-              return Builders.Repeat(3000000000, 1);
+              return Builders.Repeat(9223372036854775808, 1);
             }
             """);
 
@@ -413,11 +382,11 @@ public sealed class RemainingSlotRegressionTests
         var module = TrulicParser.Parse("""
             module Probe.BranchBuilderRange
 
-            pure F(o: Option<List<Int32>>): Option<List<Int32>>
+            pure F(o: Option<List<Integer>>): Option<List<Integer>>
               verify "none" { (None) == Some([]) }
             {
               return Some(match o {
-                Some(xs) => xs.add(3000000000)
+                Some(xs) => xs.add(9223372036854775808)
                 None => []
               });
             }
@@ -430,9 +399,8 @@ public sealed class RemainingSlotRegressionTests
     }
 
     [Theory]
-    [InlineData("let x: Int32 = 2147483647;")]
-    [InlineData("let x: Int32 = -2147483648;")]
-    [InlineData("let x: Int64 = 9223372036854775807;")]
+    [InlineData("let x: Integer = 9223372036854775807;")]
+    [InlineData("let x: Integer = -9223372036854775808;")]
     public void AnIntegerLiteralAtABoundedSlotBoundary_IsAccepted(string statement)
     {
         var module = $$"""

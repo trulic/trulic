@@ -95,7 +95,7 @@ public class SemanticAnalysisOwnershipTests
     [InlineData(true, true)]
     public void IntegerRange_PrimedOwnerPreservesForeignAliasesAndCompleteDiagnostics(bool reverse, bool invalid)
     {
-        var shared = TrulicParser.Parse("module Ownership.Shared type Count: Int32 shape Box { Value: Count }");
+        var shared = TrulicParser.Parse("module Ownership.Shared type Count: Integer shape Box { Value: Count }");
         var literal = invalid ? "99999999999999999999999999" : "2";
         var module = TrulicParser.Parse($$"""
             module Ownership.App
@@ -115,7 +115,7 @@ public class SemanticAnalysisOwnershipTests
         var owners = ModuleAnalysisSet.Build(rewritten);
         var owner = owners.For(module);
         Prime(module, rewritten, Tables(scope), owner, reverse);
-        var foreign = AssertForeignAlias(rewritten[0], module, owner, "Int32");
+        var foreign = AssertForeignAlias(rewritten[0], module, owner, "Integer");
         var before = TypeSnapshot(module, owner);
         var fresh = IntegerRangeAnalyzer.Analyze(module, rewritten);
         var reused = IntegerRangeAnalyzer.AnalyzeWithOwner(module, owners);

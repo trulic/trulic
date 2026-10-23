@@ -10,7 +10,7 @@ namespace Trulic.Compiler.Analysis;
 /// ADR-0029). The single owner of that table.
 /// <para>
 /// One projection carries the zone. <c>Instant.in(Zone)</c> gives a
-/// <c>DateTime</c>, and it is total. Every component then hangs off the
+/// <c>LocalDateTime</c>, and it is total. Every component then hangs off the
 /// ZONELESS types, because a <c>Date</c> and a <c>Time</c> carry no zone and
 /// need none. So a rule names its zone one time, not one time for each
 /// component.
@@ -29,7 +29,7 @@ namespace Trulic.Compiler.Analysis;
 /// </para>
 /// <para>
 /// Three members REJECT, and each one has a total sibling beside it.
-/// <c>DateTime.at(Zone)</c> converts a civil label upward to the timeline, and
+/// <c>LocalDateTime.at(Zone)</c> converts a civil label upward to the timeline, and
 /// a label inside a daylight-saving gap or overlap names no single instant
 /// (#797). <c>.plus(CalendarDuration)</c> shifts a calendar label on either
 /// zoneless receiver, and a month shorter than the day the label names has no
@@ -68,7 +68,7 @@ public static class TemporalMembers
     private static readonly Member[] Table =
     [
         // The one projection that takes a zone.
-        new("Instant", "in", "DateTime", 1, "{1}.Project({0})", "Zone"),
+        new("Instant", "in", "LocalDateTime", 1, "{1}.Project({0})", "Zone"),
 
         // A Date is a calendar label already, so none of these takes a zone.
         new("Date", "Year", "Integer", 0, "(long)({0}).Year"),
@@ -114,28 +114,28 @@ public static class TemporalMembers
         new("Time", "Minute", "Integer", 0, "(long)({0}).Minute"),
         new("Time", "Second", "Integer", 0, "(long)({0}).Second"),
 
-        new("DateTime", "Date", "Date", 0, CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
-        new("DateTime", "Time", "Time", 0, CodeGen.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
-        new("DateTime", "startOfDay", "DateTime", 0, "({0}).Date"),
+        new("LocalDateTime", "Date", "Date", 0, CodeGen.EmittedFrameworkTypeNames.DateOnly + ".FromDateTime({0})"),
+        new("LocalDateTime", "Time", "Time", 0, CodeGen.EmittedFrameworkTypeNames.TimeOnly + ".FromDateTime({0})"),
+        new("LocalDateTime", "startOfDay", "LocalDateTime", 0, "({0}).Date"),
 
         // The conversion UP, and the one member that rejects (#797). A label
         // and a zone do not always name one instant, and neither answer the
         // host gives — a throw for the gap, standard time for the overlap — is
         // one the caller stated.
-        new("DateTime", "at", "Instant", 1, "{1}.At({0})", "Zone", "DaylightSavingFault"),
+        new("LocalDateTime", "at", "Instant", 1, "{1}.At({0})", "Zone", "DaylightSavingFault"),
         // The two TOTAL alternatives, for an author who states a policy.
-        new("DateTime", "atEarlier", "Instant", 1, "{1}.AtEarlier({0})", "Zone"),
-        new("DateTime", "atLater", "Instant", 1, "{1}.AtLater({0})", "Zone"),
+        new("LocalDateTime", "atEarlier", "Instant", 1, "{1}.AtEarlier({0})", "Zone"),
+        new("LocalDateTime", "atLater", "Instant", 1, "{1}.AtLater({0})", "Zone"),
 
         // The same calendar shift on the compound label (#798). A span carries
         // no time of day, so the time rides along untouched and the two
         // receivers share one policy.
-        new("DateTime", "plus", "DateTime", 1,
+        new("LocalDateTime", "plus", "LocalDateTime", 1,
             CodeGen.EmittedTypeNames.TrulicCalendar + ".Plus({0}, {1})", "CalendarDuration", "CalendarShiftFault"),
-        new("DateTime", "plusClamping", "DateTime", 1,
+        new("LocalDateTime", "plusClamping", "LocalDateTime", 1,
             CodeGen.EmittedTypeNames.TrulicCalendar + ".Clamp({0}, {1})", "CalendarDuration"),
-        new("DateTime", "calendarDurationUntil", "CalendarDuration", 1,
-            CodeGen.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})", "DateTime"),
+        new("LocalDateTime", "calendarDurationUntil", "CalendarDuration", 1,
+            CodeGen.EmittedTypeNames.TrulicCalendar + ".Between({0}, {1})", "LocalDateTime"),
     ];
 
     private static readonly Dictionary<(string Receiver, string Name), Member> ByKey =

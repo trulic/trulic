@@ -3,7 +3,7 @@ module Probe
 rationale {
   A literal at a `Date`, `Time` or `Uuid` slot lowered to a throw.
 
-  `ScalarLiteralTextRules.Check` refused an `Instant`, a `DateTime` and a
+  `ScalarLiteralTextRules.Check` refused an `Instant`, a `LocalDateTime` and a
   `Duration` text that denoted no such value, and left these three to the host's
   parse. So each spelling below lowered to `DateOnly.Parse("abc")`,
   `TimeOnly.Parse("abc")` or `new Guid("abc")` — an unconditional throw out of a

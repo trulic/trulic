@@ -20,8 +20,8 @@ public sealed class SymbolTable
     /// </summary>
     internal static readonly HashSet<string> BuiltInTypeNames = new()
     {
-        "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
-        "Date", "Time", "Instant", "DateTime", "Uuid", "Duration",
+        "Integer", "Decimal", "String", "Boolean",
+        "Date", "Time", "Instant", "LocalDateTime", "Uuid", "Duration",
         "Bytes", "ExternFault",
         // The locale a case mapping is taken under (#729, ADR-0026). A built-in
         // union: closed by Unicode, so no module declares it.
@@ -37,7 +37,7 @@ public sealed class SymbolTable
         "DayOfWeek",
         // Years, months and days (#798, ADR-0029). A SCALAR, and the half of
         // the duration pair that carries no fixed tick count — so it applies
-        // to `Date` and `DateTime` and never to `Instant`.
+        // to `Date` and `LocalDateTime` and never to `Instant`.
         "CalendarDuration"
     };
 

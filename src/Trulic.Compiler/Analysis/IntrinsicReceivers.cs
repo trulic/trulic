@@ -142,7 +142,7 @@ public static class IntrinsicReceivers
         // table admits it. A `Date` is absent because a calendar day has no such
         // member — `plus` and `plusClamping` shift one, by a `CalendarDuration`.
         ("Instant", ["add"]),
-        ("DateTime", ["add"]),
+        ("LocalDateTime", ["add"]),
         ("Time", ["add"]),
         ("Duration", ["add"]),
     ];
@@ -257,8 +257,8 @@ public static class IntrinsicReceivers
     /// </summary>
     private static readonly string[] CarriesNothing =
     [
-        "Boolean", "Byte", "CalendarDuration", "DayOfWeek", "Decimal",
-        "Int32", "Int64", "Integer", "Locale", "Option", "Result", "Uuid",
+        "Boolean", "CalendarDuration", "DayOfWeek", "Decimal",
+        "Integer", "Locale", "Option", "Result", "Uuid",
         "Zone",
         // A map's entry (#1103) is read through its fields, `Key` and `Value`.
         MapEntry.TypeName,

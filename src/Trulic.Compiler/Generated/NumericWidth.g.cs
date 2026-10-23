@@ -6,9 +6,9 @@ using Trulic.Runtime;
 namespace Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
 
 /// <summary>
-/// How much a numeric slot holds. Int64 and Integer share Wide because they
-/// share a host type, so a widening between them loses nothing. NotNumeric
-/// is every other name, and such a name fits a slot only by identity.
+/// How much a numeric slot holds. Integer is the only whole number
+/// (ADR-0038) and Decimal holds every Integer. NotNumeric is every other
+/// name, and such a name fits a slot only by identity.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record NumericWidth : global::System.IComparable<NumericWidth>
@@ -22,8 +22,7 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
     /// </summary>
     public static class Variants
     {
-        public sealed record Narrow() : NumericWidth;
-        public sealed record Wide() : NumericWidth;
+        public sealed record Whole() : NumericWidth;
         public sealed record Real() : NumericWidth;
         public sealed record NotNumeric() : NumericWidth;
     }
@@ -34,53 +33,44 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
         if (other is null) return 1;
         int leftRank = this switch
         {
-            Variants.Narrow _ => 0,
-            Variants.Wide _ => 1,
-            Variants.Real _ => 2,
-            Variants.NotNumeric _ => 3,
+            Variants.Whole _ => 0,
+            Variants.Real _ => 1,
+            Variants.NotNumeric _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
-            Variants.Narrow _ => 0,
-            Variants.Wide _ => 1,
-            Variants.Real _ => 2,
-            Variants.NotNumeric _ => 3,
+            Variants.Whole _ => 0,
+            Variants.Real _ => 1,
+            Variants.NotNumeric _ => 2,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
-            (Variants.Narrow left, Variants.Narrow right) => CompareVariant0(left, right),
-            (Variants.Wide left, Variants.Wide right) => CompareVariant1(left, right),
-            (Variants.Real left, Variants.Real right) => CompareVariant2(left, right),
-            (Variants.NotNumeric left, Variants.NotNumeric right) => CompareVariant3(left, right),
+            (Variants.Whole left, Variants.Whole right) => CompareVariant0(left, right),
+            (Variants.Real left, Variants.Real right) => CompareVariant1(left, right),
+            (Variants.NotNumeric left, Variants.NotNumeric right) => CompareVariant2(left, right),
             _ => 0
         };
 
-        static int CompareVariant0(Variants.Narrow left, Variants.Narrow right)
+        static int CompareVariant0(Variants.Whole left, Variants.Whole right)
         {
             return 0;
         }
 
-        static int CompareVariant1(Variants.Wide left, Variants.Wide right)
+        static int CompareVariant1(Variants.Real left, Variants.Real right)
         {
             return 0;
         }
 
-        static int CompareVariant2(Variants.Real left, Variants.Real right)
-        {
-            return 0;
-        }
-
-        static int CompareVariant3(Variants.NotNumeric left, Variants.NotNumeric right)
+        static int CompareVariant2(Variants.NotNumeric left, Variants.NotNumeric right)
         {
             return 0;
         }
     }
 
-    public static readonly NumericWidth Narrow = new Variants.Narrow();
-    public static readonly NumericWidth Wide = new Variants.Wide();
+    public static readonly NumericWidth Whole = new Variants.Whole();
     public static readonly NumericWidth Real = new Variants.Real();
     public static readonly NumericWidth NotNumeric = new Variants.NotNumeric();
 
@@ -92,16 +82,12 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Narrow, Wide, Real, NotNumeric" })); return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Whole, Real, NotNumeric" })); return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors); }
         switch (__tag)
         {
-            case "Narrow":
+            case "Whole":
             {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.Narrow);
-            }
-            case "Wide":
-            {
-                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.Wide);
+                return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.Whole);
             }
             case "Real":
             {
@@ -112,7 +98,7 @@ public abstract record NumericWidth : global::System.IComparable<NumericWidth>
                 return global::Trulic.Runtime.ParseResult.Success<NumericWidth>(NumericWidth.NotNumeric);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Narrow, Wide, Real, NotNumeric" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Whole, Real, NotNumeric" }));
                 return global::Trulic.Runtime.ParseResult.Failure<NumericWidth>(errors);
         }
     }

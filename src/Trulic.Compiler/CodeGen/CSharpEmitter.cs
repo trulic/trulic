@@ -132,7 +132,7 @@ public static class CSharpEmitter
         // REWRITTEN module, which is the tree lowered below. So the locations
         // the maps hold are the ones the emitter sees. Both are built where
         // names RESOLVE, because a module may declare a callable named
-        // `DateTime` and own that call.
+        // `LocalDateTime` and own that call.
         var (spellings, operands, timeComponents, timeRejections, bytesMembers, _) =
             Analysis.ScalarLiteralOperands.EmitMaps(module, allModules ?? [module]);
         ExpressionEmitter.SetScalarLiteralSpellings(spellings);
@@ -207,7 +207,7 @@ public static class CSharpEmitter
         // Declared parameter types of every callable in view, so a body call's
         // arguments are coerced to the callee's declared types through the
         // same EmitCoerced path verify inputs use — an all-integer-literal
-        // list against a List<Int32> parameter must pin the declared element
+        // list against a List<Decimal> parameter must pin the declared element
         // width, not EmitList's untargeted long (CS1503). Registered before
         // the entity/transition emission below: transition arrows and
         // projection handlers make the same calls function bodies do. The

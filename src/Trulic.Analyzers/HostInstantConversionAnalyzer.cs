@@ -16,17 +16,17 @@ public sealed class HostInstantConversionAnalyzer : DiagnosticAnalyzer
 
     private static readonly DiagnosticDescriptor Rule = new(
         id: DiagnosticId,
-        title: "A host DateTime carries no offset",
+        title: "A host System.DateTime carries no offset",
         messageFormat:
             "'{0}' on generated '{1}' takes a 'System.DateTimeOffset'. The implicit conversion from "
             + "'System.DateTime' takes the offset from the machine's local time zone, so the instant "
             + "changes with the machine. Pass a 'System.DateTimeOffset'; for a UTC value write "
-            + "'new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc))'.",
+            + "'new System.DateTimeOffset(System.DateTime.SpecifyKind(value, System.DateTimeKind.Utc))'.",
         category: "Trulic",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description:
-            "A Trulic DateTime is a strict UTC point in time. The offset must come from the value, "
+            "A Trulic Instant is a point in time. The offset must come from the value, "
             + "never from the machine.",
         helpLinkUri: "https://github.com/trulic/trulic/issues/724");
 

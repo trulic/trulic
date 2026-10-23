@@ -143,13 +143,13 @@ public class TyperTests
     [InlineData("if (n > 0) { k } else { n }", "Integer")]
     [InlineData("if (n > 0) { k } else { d }", "Decimal")]
     [InlineData("match o { Some(j) => j, None => n }", "Integer")]
-    [InlineData("if (n > 0) { k } else { k }", "Int32")]
+    [InlineData("if (n > 0) { d } else { k }", "Decimal")]
     public void BranchesNoSlotTypes_JoinAtTheWiderNumber(string branch, string joined)
     {
         var result = Analyze($$"""
             module Test.Join
 
-            pure F(n: Integer, k: Int32, d: Decimal, o: Option<Int32>): Integer
+            pure F(n: Integer, k: Integer, d: Decimal, o: Option<Integer>): Integer
             {
               let m = {{branch}};
               return 0;
@@ -226,7 +226,6 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("Int32")]
     [InlineData("Decimal")]
     [InlineData("Integer")]
     public void AConstantFoldSeed_AccumulatesAtTheNumericSlot(string declared)
@@ -253,7 +252,7 @@ public class TyperTests
         var result = Analyze("""
             module Test.Fold
 
-            pure F(xs: List<Int32>): Boolean
+            pure F(xs: List<Integer>): Boolean
             {
               let total = xs.fold(0, acc => x => acc + x);
               return total > 1;
@@ -918,23 +917,23 @@ public class TyperTests
 
     /// <summary>A branch no slot types joins at the least upper bound over
     /// the conversion lattice. The lattice has no step between a
-    /// <c>DateTime</c> and an <c>Instant</c>, so the two have no join, and
+    /// <c>LocalDateTime</c> and an <c>Instant</c>, so the two have no join, and
     /// the refusal names the zone the author must supply (#835, §3.15.1).</summary>
     [Fact]
-    public void ADateTimeBesideAnInstant_HasNoJoin()
+    public void ALocalDateTimeBesideAnInstant_HasNoJoin()
     {
         var error = Assert.Single(Errors("""
             module Test.Zone
 
-            pure F(p: Boolean, local: DateTime, at: Instant): Boolean
-              verify "one" { (true, DateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
+            pure F(p: Boolean, local: LocalDateTime, at: Instant): Boolean
+              verify "one" { (true, LocalDateTime("2026-01-20T12:00:00"), Instant("2026-01-20T12:00:00Z")) == true }
             {
               let picked = if (p) { local } else { at };
               return picked == picked;
             }
             """));
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
-        Assert.Contains("the conversion lattice has no step between a `DateTime` and an `Instant`", error.Message);
+        Assert.Contains("the conversion lattice has no step between a `LocalDateTime` and an `Instant`", error.Message);
         Assert.Contains("`.at(zone)`", error.Message);
     }
 

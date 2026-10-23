@@ -12,16 +12,16 @@ namespace Trulic.Verification.Tests.Smt;
 /// tables its consumers read (#796, ADR-0029).
 /// <para>
 /// The two disagree by construction. <see cref="SmtTypeMapping.TemporalDomain"/>
-/// has no `Duration` row, because a `TimeSpan` spans the whole `Int64` that the
+/// has no `Duration` row, because a `TimeSpan` spans the whole 64-bit range that the
 /// width bound already asserts. `ClassifyTemporalArithmetic` DENOTES a value on
 /// a scale for `Instant` and `Duration` only; since #793 it also answers for
 /// the three civil names, but by refusing, or by ordering two values of one
 /// name to a `Boolean`. Neither of those puts a term on a tick line.
 /// </para>
 /// <para>
-/// A slot rule keyed on the RANGE passed a `DateTime` into an `Instant` slot,
-/// since the two ranges are equal. The arithmetic table then had no `DateTime`
-/// row, the obligation fell back to `Int64`, and an overflowing shift reported
+/// A slot rule keyed on the RANGE passed a `LocalDateTime` into an `Instant` slot,
+/// since the two ranges are equal. The arithmetic table then had no `LocalDateTime`
+/// row, the obligation fell back to the 64-bit `Integer` range, and an overflowing shift reported
 /// `Verified`. These rows fail if either table gains a name the union does not
 /// carry.
 /// </para>
@@ -36,13 +36,13 @@ public class TimelineNameSetTests
     public static TheoryData<string> OffTimelineNames() =>
         new()
         {
-            "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Zone",
+            "Integer", "Decimal", "String", "Boolean", "Zone",
             "CalendarDuration",
             // Off the timeline because it is off the Int sort. C# converts a
             // `System.DateTime` to a `DateTimeOffset` through
             // `TimeZoneInfo.Local`, so the two names never shared a tick line
             // (#831).
-            "DateTime",
+            "LocalDateTime",
         };
 
     [Theory]
@@ -77,10 +77,10 @@ public class TimelineNameSetTests
     /// <para>
     /// The question is the RESULT, not the operand set. `IsTemporalBase` names
     /// the bases the table ANSWERS for, and since #793 that includes `Date`,
-    /// `Time` and `DateTime` — which it answers for by REFUSING every operator
+    /// `Time` and `LocalDateTime` — which it answers for by REFUSING every operator
     /// but ordering, and ordering denotes a `Boolean`. A refusal and a Boolean
     /// both leave the Int sort untouched, so neither needs a timeline rule, and
-    /// `DateTime` stays off the timeline where #831 put it. Its ordering is
+    /// `LocalDateTime` stays off the timeline where #831 put it. Its ordering is
     /// refused one tier down, which
     /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
     /// holds.
@@ -95,10 +95,10 @@ public class TimelineNameSetTests
     /// saying which is the point. The earlier form asked <i>no off-timeline
     /// name may enter <c>IsTemporalBase</c></i>, and it catches a case this one
     /// CANNOT SEE — a name admitted to the predicate while off the timeline,
-    /// which is exactly how <c>DateTime</c> arrived. This form catches a case
+    /// which is exactly how <c>LocalDateTime</c> arrived. This form catches a case
     /// that one could not — a row that PRODUCES a temporal value over an
     /// off-timeline operand, such as a hypothetical
-    /// <c>DateTime + Duration =&gt; DateTime</c>. Neither dominates, and this
+    /// <c>LocalDateTime + Duration =&gt; LocalDateTime</c>. Neither dominates, and this
     /// form also skips a result name outside <c>IsTemporalBase</c> altogether.
     /// </para>
     /// <para>
@@ -106,7 +106,7 @@ public class TimelineNameSetTests
     /// the three civil names — a name is in that predicate so the table is
     /// ASKED, and leaving them out is what let <c>Time - Time</c> reach the
     /// host — so the earlier form had to go or be given an exception list. The
-    /// half it covered is not lost: <c>DateTime</c>'s ordering is refused one
+    /// half it covered is not lost: <c>LocalDateTime</c>'s ordering is refused one
     /// tier down, which
     /// <c>ProofRowTypeTests.AnOrderingOverAnUninterpretedName_NamesTheOrdering</c>
     /// holds.
@@ -187,7 +187,7 @@ public class TimelineNameSetTests
             SymbolTable.AllBuiltInTypeNames(includeErrorTypes: true),
             StringComparer.Ordinal);
 
-        foreach (var name in new[] { "Instant", "Duration", "Date", "Time", "DateTime" })
+        foreach (var name in new[] { "Instant", "Duration", "Date", "Time", "LocalDateTime" })
         {
             Assert.True(offered.Contains(name), $"the derived axis omits `{name}`");
         }

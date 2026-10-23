@@ -623,39 +623,65 @@ Example C# mapping:
 
 | Trulic Type | Example C# Type        | Notes                                              |
 | :---------- | :--------------------- | :------------------------------------------------- |
-| `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
-| `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
-| `Int32`     | `int`                  | 32-bit signed, for interop with external contracts that are 32-bit by definition (wire formats, legacy host APIs). Guarded arithmetic. |
+| `Integer`   | `long`                 | 64-bit signed; the only whole number. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. A narrower range is a `check` clause on an alias (below). |
 | `Decimal`   | `decimal`              | `±c × 10⁻ˢ` with `c < 2⁹⁶` and `s ≤ 28`; overflow throws (§3.1.4). Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `verify … forall` discharge: encoded as Z3 `Real` under a value bound; non-exact division and rounding-bearing ops are statically refused (see #268). |
-| `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points and comparison orders by them (§3.1.2). **Cannot be null.** |
 | `Bytes`     | `Trulic.Runtime.TrulicBytes` | A small binary VALUE — a digest, a key, a salt, a signature, a token. Immutable by construction: the host array is copied once at the boundary, and every read gives a read-only view or a fresh copy (§10.1). Equality is by CONTENT at every position, inside a declared type or as a bare operand of `==` (§3.7.5); there is no ordering (TRULIC2117). No length cap — bound one with an alias `check` when the domain needs it. One literal spelling: a list of byte values in a `Bytes` slot, `[0x00, 0xff]`. `0xDEADBEEF` on its own is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | A calendar day. No time, and no zone.              |
 | `Time`      | `TimeOnly`             | A time of day. No date, and no zone.               |
 | `Instant`   | `DateTimeOffset` (UTC) | One point on the universal timeline. A host value must carry its own offset — see the acceptance rule below. |
-| `DateTime`  | `System.DateTime`, `Kind.Unspecified` | A `Date` and a `Time`. It names no zone, so it is a label rather than a point on the timeline. |
+| `LocalDateTime`  | `System.DateTime`, `Kind.Unspecified` | A `Date` and a `Time`. It names no zone, so it is a label rather than a point on the timeline. |
 | `Duration`  | `TimeSpan`             | A fixed number of ticks — a window, never a calendar span. Two literal spellings, and the arithmetic below. |
-| `CalendarDuration` | `Trulic.Runtime.CalendarDuration` | Years, months and days — a calendar span, never a window. It means something only against a calendar, so it shifts a `Date` and a `DateTime` and never an `Instant`. No literal spelling; three constructors, below. |
+| `CalendarDuration` | `Trulic.Runtime.CalendarDuration` | Years, months and days — a calendar span, never a window. It means something only against a calendar, so it shifts a `Date` and a `LocalDateTime` and never an `Instant`. No literal spelling; three constructors, below. |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
 | `Zone`      | `Trulic.Runtime.Zone`  | Zone rules, from the bundled release. A scalar, not a union — nothing closes the zone set, so no `match` is written over one. Three constructors, below. |
 | `DayOfWeek` | `Trulic.Runtime.DayOfWeek` | The day a `Date` falls on. A built-in closed union of seven variants, matched by variant name. |
 
-An emitted comparison against `Integer`, `Int64`, or `Int32` must use an integer
-literal inside the `Int64` runtime range. `TRULIC2054` refuses a larger or
-smaller literal at its source, including through a typed wrapper, call, or
-alias. A representable literal outside an `Int32` operand's range remains an
-advisory `TRULIC2054` when it makes a `check` dead. Forall rows use
+**Each built-in has exactly one spelling**
+([ADR-0038](adr/0038-one-spelling-per-built-in.md)). A name another language
+uses for a built-in is not an alias of it. In a type position, or as a literal
+constructor head, it is `TRULIC2159`, and the message names the Trulic type to
+write:
+
+| Written | The error says |
+| :------ | :------------- |
+| a whole-number width (`Int64`, `Int32`, `Byte`, `int`, `long`, `short`, `uint`, `ulong`) | write `Integer`; bound it with a `check` clause |
+| `DateTime` | it names no zone; write `LocalDateTime`, or `Instant` for a point in time |
+| `Guid` | write `Uuid` |
+| `string`, `bool`, `decimal` | write `String`, `Boolean`, `Decimal` |
+| `double`, `float` | Trulic has no floating point (ADR-0007); write `Decimal` |
+
+A module that declares a type of one of those names owns it, as any
+declaration does. `trulic compile fix` renames `DateTime`, which was the
+Trulic name before `LocalDateTime`, to `LocalDateTime`, which means what it meant; a width gets no fix, because the
+bound is the author's to state. A host API that takes an `int` or a `byte` gets
+one from the host adapter, which casts where the alias's `check` has already
+bounded the value:
+
+```trulic ignore
+type WireId: Integer
+  check value >= 0 && value <= 2147483647 rejects WireIdOutOfRange("a wire id is 32 bits")
+
+extern Lookup(id: WireId): Option<Customer>
+// generated: public readonly record struct WireId(long Value), whose
+//            constructor runs the check
+// adapter:   repo.Find((int)id.Value)   // safe: the check bounds it
+```
+
+An emitted comparison against an `Integer` must use an integer literal inside
+the 64-bit runtime range. `TRULIC2054` refuses a larger or smaller literal at
+its source, including through a typed wrapper, call, or alias. Forall rows use
 unbounded integers and do not take this emission rule (ADR-0008).
 
 **An instant is not a label.** `Instant` names one point on the timeline, and it
-always knows its offset. `DateTime` names a day and a time of day. A reader
+always knows its offset. `LocalDateTime` names a day and a time of day. A reader
 places it in some zone the value does not carry.
 [ADR-0029](adr/0029-replace-the-time-model-with-instant-and-zone.md) records the
 whole model.
 
 **One projection carries the zone.** `at.in(zone)` takes an `Instant` and gives
-the `DateTime` it reads as in that zone. It is total: every point on the
+the `LocalDateTime` it reads as in that zone. It is total: every point on the
 timeline has one label in every zone.
 
 ```trulic ignore
@@ -681,16 +707,16 @@ the receiver table the same way; neither table restates the other.
 | Receiver | Members |
 | :--- | :--- |
 | `Date` | `.Year` `.Month` `.Day` `.DayOfYear` `.DayOfWeek` `.startOfMonth` `.endOfMonth` `.daysInMonth` `.daysUntil(Date)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(Date)` |
-| `DateTime` | `.Date` `.Time` `.startOfDay` `.at(Zone)` `.atEarlier(Zone)` `.atLater(Zone)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(DateTime)` |
 | `Instant` | `.in(Zone)` |
+| `LocalDateTime` | `.Date` `.Time` `.startOfDay` `.at(Zone)` `.atEarlier(Zone)` `.atLater(Zone)` `.plus(CalendarDuration)` `.plusClamping(CalendarDuration)` `.calendarDurationUntil(LocalDateTime)` |
 | `Time` | `.Hour` `.Minute` `.Second` |
 
 <!-- END GENERATED: temporal-members -->
 
-`.add(Duration)` shifts an `Instant`, a `DateTime`, a `Time` or a `Duration` by
+`.add(Duration)` shifts an `Instant`, a `LocalDateTime`, a `Time` or a `Duration` by
 a fixed window. It lowers to the host's own `Add`, so the host's answer at the
 edges is the answer: a `Time` WRAPS past midnight, and an `Instant`, a
-`DateTime` and a `Duration` THROW when the result leaves the host type's range.
+`LocalDateTime` and a `Duration` THROW when the result leaves the host type's range.
 Neither behaviour is stated by a Trulic rule — no diagnostic refuses the shift
 and no `Rejects` names a fault for it — and `TemporalAddHostSemanticsTests` pins
 what the host does today rather than describing it. Giving the shift an owner is
@@ -710,14 +736,14 @@ of one. So a rule that computes over a component runs and is verified by its
 `verify` rows; Z3 refuses a `forall` claim over one, and the sampler answers it.
 
 A call-spelled member on a receiver the table has no row for is `TRULIC2111`.
-`.in` on a `Date`, a `Time` or a `DateTime` reports it: those types carry no
+`.in` on a `Date`, a `Time` or a `LocalDateTime` reports it: those types carry no
 zone already, so a projection over one names nothing. `.at`, `.atEarlier` and
 `.atLater` on an `Instant`, a `Date` or a `Time` report it too: an instant is on
 the timeline already, and a bare day or a bare clock reading names no label to
 convert. A wrong number of arguments is `TRULIC2112`, and an argument of the
 wrong type is `TRULIC2113`.
 
-**The other conversion REJECTS.** `local.at(zone)` takes a `DateTime` and gives
+**The other conversion REJECTS.** `local.at(zone)` takes a `LocalDateTime` and gives
 the `Instant` it names in that zone. A civil label plus a zone does not always
 name one instant, so unlike the projection down it is not total:
 
@@ -740,14 +766,14 @@ row demonstrating BOTH kinds (§6.6.1):
 module Billing.Windows
 
 /// The instant a billing day starts at, in the customer's zone.
-pure StartOfBillingDay(local: DateTime, zone: Zone): Instant
+pure StartOfBillingDay(local: LocalDateTime, zone: Zone): Instant
   rejects DaylightSavingFault
   verify "a label the zone names one instant for" {
-    (DateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-06-11T02:30"), Zone.Of("Europe/Stockholm"))
       == Instant("2026-06-11T00:30:00Z")
-    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.SkippedByDaylightSaving
-    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
+    (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"))
       rejects DaylightSavingFault.AmbiguousByDaylightSaving
   }
 {
@@ -793,7 +819,7 @@ gives back `l`, with two exceptions.
 
 A rule that must not move its label declares the channel and uses `.at(zone)`.
 
-A `DateTime` still does not fit an `Instant` slot (`TRULIC2115`, below). The
+A `LocalDateTime` still does not fit an `Instant` slot (`TRULIC2115`, below). The
 conversion is a spelling an author writes, never one the compiler supplies: the
 host's implicit conversion reads the machine's zone and moves the value, and a
 stated `Zone` is what makes the conversion honest.
@@ -871,7 +897,7 @@ prints. So the text a value renders to is the text that spells it back.
 | `Instant` | `Instant("2026-01-01T00:00:00Z")` |
 | `Date` | `Date("2026-01-01")` |
 | `Time` | `Time("09:30:00")` |
-| `DateTime` | `DateTime("2026-01-01T09:30")` — a zone here is `TRULIC2109` |
+| `LocalDateTime` | `LocalDateTime("2026-01-01T09:30")` — a zone here is `TRULIC2109` |
 | `Duration` | `Duration("P180D")` |
 
 A bare string literal spells the same value wherever the position states the
@@ -879,33 +905,28 @@ type. That is a field, a `verify` row, an `example` and a call argument. Either
 operand of a comparison states it too. Write the spelling where no position
 does.
 
-**A scalar slot takes its own type, or a wider number.** A slot is any position
-whose type a DECLARATION states: a return, an annotated `let`, a call argument, a
-construction field, an `example` value, a `verify` row input and a transition
-`with` update. A value of some other built-in scalar there is `TRULIC2115`.
+**A scalar slot takes its own type, or a `Decimal` takes a whole number.** A
+slot is any position whose type a DECLARATION states: a return, an annotated
+`let`, a call argument, a construction field, an `example` value, a `verify` row
+input and a transition `with` update. A value of some other built-in scalar
+there is `TRULIC2115`.
 
 | Value | Fits a slot of |
 | :---- | :------------- |
 | any built-in scalar | its own type |
-| `Int32` | `Int64`, `Integer`, `Decimal` |
-| `Int64`, `Integer` | each other, and `Decimal` |
+| `Integer` | `Decimal` |
 
-Nothing else fits, and two cases are worth naming. `Integer` does **not** fit an
-`Int32` slot: narrowing is never implicit here. A count is an `Integer` too, so
-`s.length`, `xs.length()`, `xs.count(p)` and `s.length + 1` at an `Int32` slot
-are `TRULIC2115`; declare the slot `Integer`. Arithmetic is judged where every
-operand is a number: an integer literal takes the other operand's type, and the
-result is the wider operand. A constant past `int`, or one that is
-`-2147483648`, is an `Integer` beside an `Int32`, so `k + 3000000000` and
-`k + (0 - 2147483648)` over an `Int32` `k` are `TRULIC2115` at an `Int32` slot,
-and so is a `let` that states no type over either. A `fold` accumulates at its seed's type, and an
-integer-literal seed takes the slot the fold fills, as the literal would. With
-no slot it is an `Integer`, or a `Decimal` when the callback gives one. A
-decision-table row's result fills the table's slot as a `match` arm's body
-does, so `(Ready(b)) => b` with `b: Int64` at an `Int32` return is
-`TRULIC2115` in both spellings. So
-`xs.fold(0, acc => x => acc + x)` over a `List<Int32>` fits an `Int32` slot, and
-over a `List<Integer>` it is `TRULIC2115` there. `DateTime` does not fit an
+Nothing else fits, and two cases are worth naming. A `Decimal` does **not** fit
+an `Integer` slot: narrowing is never implicit here, so a quotient, a rounded
+places value and a `Decimal` row result at an `Integer` return are
+`TRULIC2115`; declare the value as an `Integer` or widen the slot. Arithmetic
+is judged where every operand is a number: an integer literal takes the other
+operand's type, and the result is the wider operand. A `fold` accumulates at
+its seed's type, and an integer-literal seed takes the slot the fold fills, as
+the literal would. With no slot it is an `Integer`, or a `Decimal` when the
+callback gives one. A decision-table row's result fills the table's slot as a
+`match` arm's body does, so `(Ready(b)) => b` with `b: Decimal` at an `Integer`
+return is `TRULIC2115` in both spellings. `LocalDateTime` does not fit an
 `Instant` slot, and that one is the reason this rule is a soundness floor rather
 than a better error message — the host defines an implicit conversion between
 them that reads the machine's zone, so the value COMPILED and its ticks moved.
@@ -914,36 +935,32 @@ wanted. Going the other way is written out: `.at(zone)` above, or one of its two
 total alternatives. The conversion is never implicit, because the zone is the
 part the value does not carry and the machine must not supply it.
 
-**A whole-number constant is judged by its value (`TRULIC2142`).** A constant
-takes the type of the slot it fills, so its value must fit that width: `256` at
-a `Byte`, `2147483647 + 1` at an `Int32`, and `Some(300)` at an `Option<Byte>`
-are refused, and the refusal names the width that holds the value. A slot of
-an alias over a width is judged at that width, also where another module
-declares the alias: with `type Count: Byte` and `Take(c: Count)` in an imported
-module, `L.Take(300)` is refused, whether or not the caller declares a `Count`
-of its own. A plain
-integer literal at an `Int32`, `Int64` or `Integer` slot, `2147483648` at an
-`Int32`, is `TRULIC2054` instead, which names the slot's range; the literal
-draws one refusal, not both. Constant
-arithmetic (`+`, `-`, `*` and negation over whole numbers) is folded exactly
-and judged as one value, and the emitter spells that value at the slot's width,
-so `2147483647 + 1` at an `Integer` return gives 2147483648 where the host
-folded it at 32 bits before, and `(9223372036854775807 + 1) - 1` gives
-9223372036854775807 where the host overflowed on the way; a `forall` claim reads the
-folded value too, so that intermediate is no overflow site (§3.11). The value of a `let` that states no type is an `Integer`,
-so constant arithmetic past 32 bits binds as one, and a constant past that
-width needs the annotation that holds it, `Decimal`. Beside a `Byte`, `Int32`,
-`Int64` or `Integer` operand of an arithmetic operator or a comparison, constant
-arithmetic past `Int64`, `n + (9223372036854775807 + 1)`, is `TRULIC2142` too,
-because the host computes it at 64 bits; make the other operand a `Decimal`.
-An alias over a width is
-judged at that width: `2147483647 + 1` at a `Count` declared `Int32` is refused,
-and the refusal names both; so is `Some(300)` at an alias over an `Option<Byte>`.
-A `Decimal` slot holds every whole number up to its own range. A list the
-binder types fills only a `List` slot of the same element: a `List<Integer>` at a
-`List<Int32>` slot, or the reverse, is `TRULIC2115`, because a list converts
-none of its elements, also through the `Option` and `List` layers inside it
-(a `List<Option<Int32>>` at a `List<Option<Integer>>`); a list literal, a `List.Repeat`, a constant `map`
+**A whole-number constant is judged by its value (`TRULIC2142`).** An `Integer`
+holds the 64-bit range, and a whole-number constant past it needs a `Decimal`.
+A plain integer literal at an `Integer` slot, `9223372036854775808`, is
+`TRULIC2054`, which names the range; constant arithmetic (`+`, `-`, `*` and
+negation over whole numbers) past it, `9223372036854775807 + 1`, is
+`TRULIC2142`, and the refusal names `Decimal`, which holds the value. Constant
+arithmetic is folded exactly and judged as one value, and the emitter spells
+that value as a `long`, so `2147483647 + 1` gives 2147483648 and
+`(9223372036854775807 + 1) - 1` gives 9223372036854775807 where the host
+overflowed on the way; a `forall` claim reads the folded value too, so that
+intermediate is no overflow site (§3.11). Beside an `Integer` operand of an
+arithmetic operator or a comparison, constant arithmetic past the range,
+`n + (9223372036854775807 + 1)`, is `TRULIC2142` too, because the host computes
+it at 64 bits; make the other operand a `Decimal`. A `Decimal` slot holds every
+whole number up to its own range. An element of a `Bytes` literal is one byte:
+`[0x00, 0xff]` at a `Bytes` slot is a byte string, and `[256]` there is
+`TRULIC2142`, which names 0..255. Each element must be a constant in 0..255,
+a literal or constant arithmetic such as `255 + 0`, so `[n]` over a parameter
+or a `let` is `TRULIC2142` too; build such a value with `Bytes.FromHex` or
+`Bytes.FromString`.
+
+A list the binder types fills only a `List` slot of the same element: a
+`List<Integer>` at a `List<Decimal>` slot, or the reverse, is `TRULIC2115`,
+because a list converts none of its elements, also through the `Option` and
+`List` layers inside it (a `List<Option<Integer>>` at a
+`List<Option<Decimal>>`); a list literal, a `List.Repeat`, a constant `map`
 callback and a `fold` seed take the slot's element instead. A scalar fills no
 `List` slot and a list literal fills no scalar slot, so `xs.map(x => true)` at a
 `List<List<Integer>>` and `xs.map(x => [1])` at a `List<Integer>` are
@@ -951,62 +968,45 @@ callback and a `fold` seed take the slot's element instead. A scalar fills no
 slot, so `xs.map(x => [1])` at a `List<List<Integer>>` runs. A callback whose
 every result takes its type from the slot (a constant, a `Some`, a `None`, a
 list literal), or whose element is an `Option`, lands at the element the same
-way: `xs.map(x => None)` at a `List<Option<Integer>>` runs, and
-`xs.map(x => Some(300))` at a `List<Option<Byte>>` is `TRULIC2142`. An alias
-over a `List` or an `Option` takes the same rules as the list or `Option` it is.
-A `Some` at an `Option` of a list or of an `Option` gives its payload the
-payload type as its slot, so `Some(xs.fold([], acc => x => acc.add(x)))` at an
-`Option<List<Integer>>` runs and `Some([300])` at an `Option<List<Byte>>` is
-`TRULIC2142`.
+way: `xs.map(x => None)` at a `List<Option<Integer>>` runs. An alias over a
+`List` or an `Option` takes the same rules as the list or `Option` it is. A
+`Some` at an `Option` of a list or of an `Option` gives its payload the payload
+type as its slot, so `Some(xs.fold([], acc => x => acc.add(x)))` at an
+`Option<List<Integer>>` runs.
 
 **An `Option` slot judges its payload one layer down (#1147).** An `Option` of
-a number fills an `Option` slot of another number at each position above. The
-slot also reaches each branch of an `if` or a `match` at the slot and each
-element of a list literal in a `List<Option<T>>` slot, so
-`return if (c) { Some(n) } else { None }` converts the `Some` branch. A
-payload the table above fits converts. A whole-number payload that the slot
-cannot always hold also converts: an `Option<Integer>` or an `Option<Int64>`
-fills an `Option<Int32>` slot, the payload narrows at run time, and a value out
-of the `Int32` range throws the overflow defect a guarded operator throws
-(§3.11). `None` passes unchanged. A `Decimal` payload at a whole-number payload
-slot is `TRULIC2115`, because the conversion would drop its fraction. A
-`Some` of a constant is judged as the bare constant is, so `Some(1.5)` at an
-`Option<Int32>` slot is `TRULIC2115` and `Some(-4)` is that `Int32`. An
-`example` value builds when the shape is first read, so an overflow there fails
-every row that reads the shape. A
+an `Integer` fills an `Option<Decimal>` slot at each position above. The slot
+also reaches each branch of an `if` or a `match` at the slot and each element of
+a list literal in a `List<Option<T>>` slot, so
+`return if (c) { Some(n) } else { None }` converts the `Some` branch. `None`
+passes unchanged. A `Decimal` payload at an `Integer` payload slot is
+`TRULIC2115`, because the conversion would drop its fraction. A `Some` of a
+constant is judged as the bare constant is, so `Some(1.5)` at an
+`Option<Integer>` slot is `TRULIC2115`. An `example` value builds when the
+shape is first read, so a failure there fails every row that reads the shape. A
 nested `Option` is judged layer by layer, and any other payload pair of
-built-in scalars is `TRULIC2115` as the bare pair is. A bare `Integer` at an
-`Int32` slot stays `TRULIC2115`: only the payload of an `Option` narrows.
+built-in scalars is `TRULIC2115` as the bare pair is.
 
 ```trulic emit
 module Docs.OptionPayload
 
-pure Narrow(n: Integer): Option<Int32>
-  verify "in range" {
+pure Widen(n: Integer): Option<Decimal>
+  verify "a whole number is a number" {
     (7) == Some(7)
   }
 {
-  let o: Option<Int32> = Some(n);
+  let o: Option<Decimal> = Some(n);
   return o;
 }
 ```
 
 A bare CONSTANT is not this rule's question, because it target-types: `42` at a
-`Decimal` slot is a number, `-42` at an `Int32` slot is that `Int32`, and
-`"2026-01-20"` at a `Date` slot is that day. Only a bare string literal spells
-such a scalar: `"PT" + "1H"` is a `String`, so at a `Duration` slot it is
-`TRULIC2115`. What a constant's TEXT may say is the rule below. An unannotated `let` over a whole-number constant is an
-`Integer`, as the proof reads it, so `let m = 2147483647; return m + 1;` is
-2147483648 (#1211). Its value is known, so a name of it, or `+ - *` over such
-names, fills an `Int32` slot where every value it can take fits, as the constant
-would have: `let n = 1; return n;` at an `Int32` runs, and so does
-`let v = if (p) { 1 } else { 2 }; return v;`. Arithmetic beside a value the
-program does not know is an `Integer`, so `let n = 1; return k + n;` with
-`k: Int32` at an `Int32` is `TRULIC2115`; write `let n: Int32 = 1` there.
-Each step must fit the `Integer` the program computes in, so with
-`let n = 9223372036854775807`, `(n + 1) - n` is an `Integer` and is
-`TRULIC2115` at an `Int32`: its first step overflows before the second brings
-it back.
+`Decimal` slot is a number, and `"2026-01-20"` at a `Date` slot is that day.
+Only a bare string literal spells such a scalar: `"PT" + "1H"` is a `String`, so
+at a `Duration` slot it is `TRULIC2115`. What a constant's TEXT may say is the
+rule below. An unannotated `let` over a whole-number constant is an `Integer`,
+as the proof reads it, so `let m = 2147483647; return m + 1;` is 2147483648
+(#1211).
 
 The rule answers only where both sides ARE a built-in scalar, and an ALIAS is
 not one. An alias-typed slot or an alias-typed value is **not judged by this
@@ -1030,33 +1030,32 @@ an error nothing can suppress, so the rule declines until the resolver is fixed.
 
 **`==` / `!=` take identical declared bases only.** Two operands at an equality
 site must resolve to the same built-in scalar through alias chains. A
-mismatched pair is `TRULIC2116`. §3.1 numeric widenings apply to **slots**, not
-equality: `Integer` and `Int64` stay nominally distinct (§3.1 ABI table) and
-`Integer == Int64`, `Integer == Decimal`, and `Int32 == Integer` are refused —
-widen into one typed slot or annotated `let` first, then compare. `Duration ==
+mismatched pair is `TRULIC2116`. The `Integer`-to-`Decimal` widening above
+applies to **slots**, not equality: `Integer == Decimal` is refused — widen into
+one typed slot or annotated `let` first, then compare. `Duration ==
 Integer` and `Integer == String` are refused the same way; they used to reach
 the author as CS0411 from `TrulicEquality.AreEqual<T>`.
 
 A bare literal is not one of the two operands the rule reads. It TARGET-TYPES
 against the other side, exactly as it does at a declared slot, so `price == 0`
 over a `Decimal` states one amount against another and `n != 0` guards an
-`Int32` divisor. A whole number spells any numeric base and a fractional one
+`Integer` divisor. A whole number spells any numeric base and a fractional one
 spells only `Decimal`, so `count == 1.5` over an `Integer` is still refused. A
 text spells whatever a literal spelling names, which is why
 `d == "180.00:00:00"` over a `Duration` compares two windows. A `Some` payload
-is the same literal one envelope in: `o == Some(0)` over an `Option<Byte>`
-reads the `0` as the element, so it states one byte against another, and
+is the same literal one envelope in: `d.get(0) == Some(0)` over a `Bytes`
+reads the `0` as the `Integer` element `get` gives, and
 `o == Some(1.5)` over an `Option<Integer>` is refused as `Integer == Decimal`
 is. The element is the one the operand declares, through an alias over the
 `Option`; an element that is an alias takes the alias, as a constant takes the
 other operand's type (§3.3), unless the alias carries a `check`: then the
 payload is refused as `a == 0` over an `Adult` is (`TRULIC2094`), because it
 has not passed that check. A payload the element's host type cannot hold,
-`o == Some(300)` over an `Option<Byte>`, is refused (`TRULIC2143`), and so is
-constant arithmetic that folds past it, `o == Some(2147483647 + 1)` over an
-`Option<Int32>`, and
+`o == Some(9223372036854775808)` over an `Option<Integer>`, is refused
+(`TRULIC2143`), and so is constant arithmetic that folds past it,
+`o == Some(9223372036854775807 + 1)`, and
 nothing else is said of it, because the payload is converted to the element,
-where the bare `b == 300` converts nothing and compares two values. A `Some(0)` in a
+where a bare comparison converts nothing and compares two values. A `Some(0)` in a
 slot, a row input or a row expectation, takes the alias the slot declares.
 
 The rule answers only where both sides ARE a governed built-in scalar. An
@@ -1084,7 +1083,7 @@ Alias verification compares the direct base type instead (§6.1.4).
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
 at a stated position, or as a comparison operand. Which code depends on how the
-host would fail. `Instant`, `DateTime` and `Duration` would hand back a value
+host would fail. `Instant`, `LocalDateTime` and `Duration` would hand back a value
 nobody wrote, and carry `TRULIC2105`, `TRULIC2109` and `TRULIC2108`. `Date`,
 `Time` and `Uuid` would THROW — they lower to `DateOnly.Parse`,
 `TimeOnly.Parse` and `new Guid(...)` — so `Date("abc")` is `TRULIC2114`, an
@@ -1113,7 +1112,7 @@ refuses instead of repairing.
 
 `Kind.Unspecified` is what EF Core, Dapper, and `System.Text.Json` hand back. A
 host seam that reads a UTC column into a `System.DateTime` must say so, with one
-call to `DateTime.SpecifyKind(value, DateTimeKind.Utc)`. The refusal is a
+call to `System.DateTime.SpecifyKind(value, DateTimeKind.Utc)`. The refusal is a
 soundness floor: no `trulic.json` key lowers it, because the key would change the
 instant a verified rule computes. The parse codes are listed in
 [`docs/parse-codes.md`](parse-codes.md).
@@ -1136,12 +1135,12 @@ text never stated; calling it a missing zone would advise adding `Z`, which no
 accepted format matches.
 
 `MissingTimeZone` belongs to `Instant` alone. A `Date`, a `Time` or a
-`DateTime` field is not a point on the timeline. So this rule condemns no value
+`LocalDateTime` field is not a point on the timeline. So this rule condemns no value
 there. A `System.DateTime` is accepted under every `Kind`, because reading its
 date or its time part applies no offset. A `System.DateTimeOffset` gives its
 **UTC** date and time. That is the same instant the `Instant` row denotes.
 
-**A zoneless `DateTime` field takes the value an `Instant` field refuses.** A
+**A zoneless `LocalDateTime` field takes the value an `Instant` field refuses.** A
 host `System.DateTime` with `Kind.Unspecified` is exactly what that type
 denotes, so the boundary stores it and drops the `Kind`. It refuses a text that
 states a zone, and it refuses a `System.DateTimeOffset`. Keeping either would
@@ -1151,7 +1150,7 @@ drop an offset the host stated.
 so it must carry its own offset too. `"2026-01-01T00:00:00Z"` and
 `"2026-01-01T02:00:00+02:00"` compile; `"2026-01-01T00:00:00"` and
 `"2026-01-01"` are `TRULIC2105`, and so is any text outside the accepted instant
-formats above. A `DateTime` literal is the mirror. A text that states a zone is
+formats above. A `LocalDateTime` literal is the mirror. A text that states a zone is
 `TRULIC2109`. Write an `Instant` if this is a point in time. Remove the zone only
 if it is a zoneless label; the field then accepts the host `Kind.Unspecified`
 value described above.
@@ -1320,7 +1319,7 @@ left over, both counts carrying one sign. It is the inverse of `plusClamping`
 over a `Date`, and that law is swept rather than stated —
 `a.plusClamping(a.calendarDurationUntil(b))` is `b`.
 
-**Over a `DateTime` the round trip lands on `b`'s DATE wearing `a`'s clock.** A
+**Over a `LocalDateTime` the round trip lands on `b`'s DATE wearing `a`'s clock.** A
 calendar span carries no time of day, so the measurement reads the two dates and
 the shift keeps the receiver's time. The two halves compose to the identity only
 where there is no clock to keep, which is the `Date` receiver. Where the time of
@@ -1384,7 +1383,7 @@ not a business outcome a caller states a policy for.
 
 **Temporal arithmetic.** Ten combinations are defined, and every other operator
 over a temporal operand is `TRULIC2107`. The temporal operands are `Instant`,
-`Duration`, `Date`, `Time`, `DateTime` and `CalendarDuration`. The last of
+`Duration`, `Date`, `Time`, `LocalDateTime` and `CalendarDuration`. The last of
 those defines NOTHING here, ordering included: a calendar span shifts a label
 through a member, and one month and thirty days agree on no date, so no
 comparison of two spans holds for every label they shift.
@@ -1401,11 +1400,11 @@ comparison of two spans holds for every label they shift.
 | `Duration` compared to `Duration` with `<`, `<=`, `>`, `>=` | `Boolean` |
 | `Date` compared to `Date` with `<`, `<=`, `>`, `>=` | `Boolean` |
 | `Time` compared to `Time` with `<`, `<=`, `>`, `>=` | `Boolean` |
-| `DateTime` compared to `DateTime` with `<`, `<=`, `>`, `>=` | `Boolean` |
+| `LocalDateTime` compared to `LocalDateTime` with `<`, `<=`, `>`, `>=` | `Boolean` |
 
 A window scales by a whole count only. The product multiplies TICKS under a
-checked multiply, so it is exact and no `double` is on the path. `Int32` and
-`Int64` are whole counts too, and both orders are one value.
+checked multiply, so it is exact and no `double` is on the path. Both orders
+are one value.
 
 `Duration / Integer`, `Duration * Decimal`, `Duration + Integer`,
 `Duration + Instant`, `Duration - Instant` and `-Duration` are refused.
@@ -1414,7 +1413,7 @@ a fraction needs the host's `double`, which drops ticks past 2^53. Write
 `Instant + Duration` rather than `Duration + Instant`.
 
 **A calendar label is a position, not a quantity.** Ordering is the only
-operator `Date`, `Time` and `DateTime` define, and it holds between two values
+operator `Date`, `Time` and `LocalDateTime` define, and it holds between two values
 of ONE of those names. Everything else over them is `TRULIC2107`:
 
 - `Date - Date` is refused. Write `a.daysUntil(b)`, which counts calendar days
@@ -1423,30 +1422,30 @@ of ONE of those names. Everything else over them is `TRULIC2107`:
   "31 January plus one month" has no tick count. Month and day arithmetic is
   `a.plus(span)` or `a.plusClamping(span)` over a `CalendarDuration`, above.
 - `Date + CalendarDuration` is refused, in either operand order, and so is
-  `DateTime + CalendarDuration`. The span shifts the label through a member
+  `LocalDateTime + CalendarDuration`. The span shifts the label through a member
   because the answer is a policy. `CalendarDuration + CalendarDuration`,
   `CalendarDuration * Integer` and a comparison of two spans are refused for
   the reasons stated above.
-- `Date + Duration`, `Time + Duration` and `DateTime + Duration` are refused, in
+- `Date + Duration`, `Time + Duration` and `LocalDateTime + Duration` are refused, in
   either operand order. A calendar label is not on the timeline, so an exact
   window does not shift it. Add the `Duration` to an `Instant` instead. A
-  `DateTime` reaches one with `.at(zone)` (§3.1); a `Date` and a `Time` name no
+  `LocalDateTime` reaches one with `.at(zone)` (§3.1); a `Date` and a `Time` name no
   label complete enough to convert, so a value of either that has to move needs
   to arrive as an `Instant`.
-- `Time - Time` and `DateTime - DateTime` are refused. A `Time` carries no date
-  and a `DateTime` carries no zone, so the window between two of either is not a
+- `Time - Time` and `LocalDateTime - LocalDateTime` are refused. A `Time` carries no date
+  and a `LocalDateTime` carries no zone, so the window between two of either is not a
   fixed number of ticks. Subtract two `Instant` values for a window.
-- `-Date`, `-Time` and `-DateTime` are refused. A label has no sign to flip.
+- `-Date`, `-Time` and `-LocalDateTime` are refused. A label has no sign to flip.
 - A `Date` against a `Time`, or either against a `Duration`, is refused: they
   share no scale.
 
-`DateTime + Duration` is refused for the same reason, and this is where the sort
+`LocalDateTime + Duration` is refused for the same reason, and this is where the sort
 table in ADR-0029 has to be read carefully. Its `Duration` row promises that
-**timeline** arithmetic discharges, and a `DateTime` is not on the timeline —
+**timeline** arithmetic discharges, and a `LocalDateTime` is not on the timeline —
 #831 took it off, because converting a host `System.DateTime` to a
 `DateTimeOffset` reads `TimeZoneInfo.Local`. So the refusal is right and the
 promise is not broken; the ADR now says which tier each column of that table
-speaks for. Ordering over two `DateTime` values is accepted here and still
+speaks for. Ordering over two `LocalDateTime` values is accepted here and still
 refuses one tier down, at the proof tier, where the name carries an
 uninterpreted sort.
 
@@ -1462,9 +1461,8 @@ differ because the host's do; both are pinned by
 `DurationEmitRuleTests.TemporalOverflow_ThrowsAndNeverWraps`.
 
 **Every other scalar operator is a closed table.** The numeric scalars —
-`Int32`, `Int64`, `Integer` and `Decimal` — carry `+`, `-`, `*`, `/` and
-ordering, in every width pairing; the sum, difference and product take the
-wider operand's name, and `/` is real division (§4.8). A `String` carries `+`
+`Integer` and `Decimal` — carry `+`, `-`, `*`, `/` and ordering, in every
+pairing; the sum, difference and product take the wider operand's name, and `/` is real division (§4.8). A `String` carries `+`
 with another `String` and code-point ordering (§3.1.2), and nothing else — there
 is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 `DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
@@ -1611,7 +1609,7 @@ time zone:
 | Type | `.text` |
 | :--- | :--- |
 | `Instant` | `2026-01-01T00:00:00.0000000+00:00` (ISO 8601, offset zero) |
-| `DateTime` | `2026-01-01T09:30:00` (ISO 8601, no zone) |
+| `LocalDateTime` | `2026-01-01T09:30:00` (ISO 8601, no zone) |
 | `Date` / `Time` | `2026-01-01` / `09:30:00` |
 | `Boolean` | `true` / `false` — Trulic's spelling, not the host's `True` |
 | `Integer` / `Decimal` | `-1234567` / `-1234.5` |
@@ -2163,7 +2161,7 @@ Shapes define invariants via `check` statements that establish domain constraint
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 - **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there: an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
-- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.length()`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list or an option of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since no container converts to one of another element. An alias over a shape, entity, union, enum or error and the declaration it names (or two such aliases) agree at any depth of `Option` and `List` and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; a stored `List<BA>` or `Option<BA>` lands at `List<B>` or `Option<B>` element by element, there and at any slot of the base's container. Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List` or `Option` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`), at any of those positions. Two numeric widths (`Byte` among them) agree as whole values, and so does a `DateTime` beside an `Instant`, through the host conversion that invents a zone (#835). Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[i32]` beside `ints` is a `List<Integer>`; a stored `Option` of a number widens its payload; a stored list converts element by element only through aliases, so two stored lists of different numbers (a `List<Int32>` beside a `List<Integer>`), and a builder of one (`Some(small)` beside `Some(wide)`), have no common type, while a `List<Integer>` and a `List<Int64>` are one host type and agree. A constant takes part by its own type, so `Some(1.5)` beside `Some(i32)` is an `Option<Decimal>` that keeps `1.5`, a whole number past `Int32` widens the join, and `1.5` beside a stored `List<Option<Int32>>` is refused rather than cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does an `Int32`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
+- **Branches no slot types**: Where a slot types an `if`, `match` or `table`, each result is judged at that slot, so two shapes that declare one trait join at a slot of the trait. Where nothing does (the value of a `let` that states no type, an operand of `==` or `!=` beside one that types as nothing, the receiver of an intrinsic member such as `.length()`, and a branch inside a `Some`, a list literal, a `List.Repeat` item or a `map` callback there), the results must share a type (#1216). Two results of different declarations are `TRULIC2147` at the first result that disagrees, naming both types; two instantiations of one generic shape or entity are `TRULIC2146`; and two shapes of one trait are `TRULIC2147` too, until a slot of the trait is stated (`let v: Totalled = if (p) { bill } else { card };`) or a result is a value of the trait: the results are judged as one set, so `bill`, `card` and a `t: Totalled` join at `Totalled` in any order and at any depth of nested `if`. A list or an option of a shape beside one of its trait (`[bill]` beside `[t]`) has no common type, since no container converts to one of another element. An alias over a shape, entity, union, enum or error and the declaration it names (or two such aliases) agree at any depth of `Option` and `List` and join at that declaration, so `let v = if (p) { ba } else { b }` is a `B` and `v.Total` reads; a stored `List<BA>` or `Option<BA>` lands at `List<B>` or `Option<B>` element by element, there and at any slot of the base's container. Built-in results that the host joins to no one type are `TRULIC2115` at the first result that disagrees: two scalar kinds (`if (p) { 1 } else { "s" }`), or a `List` or `Option` of two such kinds (`ints` beside `texts`, `Some(1)` beside `Some("s")`), at any of those positions. An `Integer` beside a `Decimal` agrees as a number, and a `LocalDateTime` beside an `Instant` agrees, through the host conversion that invents a zone (#835). Otherwise the results join at one type that every result lands at, layer by layer, and the compiler lands each one there: a list literal, `Some`, `List.Repeat` or added item lands each part at the element, so `[n]` beside `decs` is a `List<Decimal>`; a stored `Option` of a number widens its payload; a stored list converts element by element only through aliases, so two stored lists of different numbers (a `List<Integer>` beside a `List<Decimal>`), and a builder of one (`Some(ints)` beside `Some(decs)`), have no common type. A constant takes part by its own type, so `Some(1.5)` beside `Some(n)` is an `Option<Decimal>` that keeps `1.5`, and `1.5` beside a stored `List<Option<Integer>>` is refused rather than cut. An alias and its base join at the base at any depth: over a built-in (a `Count` beside an `Integer`, which also widens to a `Decimal`; a `List<Money>` beside a `List<Decimal>`), over an instantiation (`type IB: Box<Integer>` beside a `Box<Integer>`), and over a list or an option itself (`type Bs: List<BA>` beside a `List<B>`). The variants of one union, `None` beside `Some(x)`, an empty list beside a list that types (also as a `let` value), and a shape beside a trait it declares agree as before. An item added to a list that types is that list's element, so each result of a branching item that does not fit it is `TRULIC2132`; a constant result fits only an element it spells, as an integer literal does a `Decimal`. A receiver that a slot types, such as `[if (p) { bill } else { card }].add(t)` returned as a `List<Totalled>`, takes that slot.
 
 ```trulic ignore
 // A canonical shape with strict invariants
@@ -3155,8 +3153,8 @@ not by method-style factories:
   `List.Repeat(0, 4)` is a `List<Integer>`. The seed of a `fold` fills the
   slot the fold fills, so `xs.fold([], acc => x => acc.add(x))` at a
   `List<Integer>` return seeds a `List<Integer>`, and an item the step adds
-  takes the slot's element, so over a `List<Integer>` the same fold at a
-  `List<Int32>` return is `TRULIC2115`. The empty literal `[]` in a
+  takes the slot's element, so over a `List<Decimal>` the same fold at a
+  `List<Integer>` return is `TRULIC2115`. The empty literal `[]` in a
   position no slot types — the value of a `let` that states no type, or the
   seed of a `fold` whose result nothing declares — is `TRULIC2121` in code
   the host compiles; write the typed empty list `List<T> { }` there, as
@@ -3214,10 +3212,10 @@ ordering that gives no payload type at all, such as `None < None`, is
 `TRULIC2126`. A `Some(…)` or `None` beside a value that is no `Option` is
 `TRULIC2126` too. A payload orders when `a < b` over two values of it
 is defined: a number, a `String`, `Instant`, `Duration`, `Date`, `Time` and
-`DateTime`, or an alias of one. Each other ordering of an `Option` is
+`LocalDateTime`, or an alias of one. Each other ordering of an `Option` is
 `TRULIC2126`, and the message names the reason: a payload with no order (such
 as `Bytes`, `Boolean`, `Uuid` or a shape), two different payload types (an
-`Option<Integer>` and an `Option<Int32>`), or an `Option` beside a value that
+`Option<Integer>` and an `Option<Decimal>`), or an `Option` beside a value that
 is no `Option`. Z3 encodes no `Option` order and refuses such a
 claim (§6.9.2). A map key and a `sort` key are a different rule, and an
 `Option` is not one (§3.9.6).
@@ -3346,7 +3344,7 @@ takes and the type it was given: `s.contains(1)` over a `String` is `` `contains
 on a `String` takes a `String` argument, and `1` has type `Integer` ``. A list
 element, a map key and a map value take the receiver's own type arguments,
 and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
-a `List<Int32>` is legal. A string literal at a slot of a scalar that a
+a `List<Decimal>` is legal. A string literal at a slot of a scalar that a
 string literal spells (§3.1) takes that scalar, as it does at a `let`:
 `at.add("PT1H")` adds one hour, and `days.contains("2026-01-20")` over a
 `List<Date>` tests that day (#1115,
@@ -3354,7 +3352,7 @@ string literal spells (§3.1) takes that scalar, as it does at a `let`:
 the scalar. A literal whose text names no value of the scalar, such as
 `at.add("P1M")`, a `String` value, and a `+` of string literals, such as
 `at.add("PT" + "1H")`, stay `TRULIC2132` at that slot.
-`add` over an `Instant`, a `DateTime`, a `Time` or a `Duration` takes a
+`add` over an `Instant`, a `LocalDateTime`, a `Time` or a `Duration` takes a
 `Duration` here; a member of the time table (§3.1), such as `in`, has its
 argument judged by **`TRULIC2113`**. Two receivers have their own codes for the same
 mistake: a `Bytes`
@@ -3470,13 +3468,13 @@ judged over that `Option`.
 
 | Member | Receiver | Meaning |
 | :----- | :------- | :------ |
-| `add` | DateTime / Duration / Instant / List / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
+| `add` | Duration / Instant / List / LocalDateTime / Time | Append an element to a list, returning a new list — a map inserts with `set`; on a time value or a `Duration`, the same value shifted by a `Duration`, lowered to the host's own `Add`, so what happens at the edge of the host type is the host's and no Trulic rule owns it — a `Time` wraps and the other three throw (§3.1) |
 | `all` | List / Map / String | Every element matches a predicate → `Boolean` |
 | `any` | List / Map / String | Some element matches a predicate → `Boolean` |
-| `at` | DateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
-| `atEarlier` | DateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
-| `atLater` | DateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
-| `calendarDurationUntil` | Date / DateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `DateTime` round trip keeps the receiver's clock (ADR-0029) |
+| `at` | LocalDateTime | The instant a civil label names in an explicit `Zone` → `Instant`; REJECTS `SkippedByDaylightSaving` and `AmbiguousByDaylightSaving`, because a gap label never happened and an overlap label happened twice (ADR-0029) |
+| `atEarlier` | LocalDateTime | The EARLIER instant a civil label could name in an explicit `Zone` → `Instant`; total, and equal to `atLater` wherever the label is neither skipped nor ambiguous (ADR-0029) |
+| `atLater` | LocalDateTime | The LATER instant a civil label could name in an explicit `Zone` → `Instant`; total, and the mirror of `atEarlier` (ADR-0029) |
+| `calendarDurationUntil` | Date / LocalDateTime | The span of whole months and left-over days from the receiver to the argument → `CalendarDuration`; the span `plusClamping` takes the receiver to the argument's DATE by — a span carries no time of day, so a `LocalDateTime` round trip keeps the receiver's clock (ADR-0029) |
 | `contains` | Bytes / List / String | Element-membership test (List) / ordinal substring test (String, §3.1.2) / byte-membership test (Bytes) → `Boolean`; a `Map` tests a key with `containsKey` (§3.9.6) |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `count` | List / Map / String | Number of elements matching a predicate → `Integer` |
@@ -3491,17 +3489,17 @@ judged over that `Option`.
 | `flatten` | List | Collapse exactly one level in outer-then-inner order → `List<T>`; terminates by the finite outer and inner lengths |
 | `fold` | List / Map / String | Left fold with a seed → scalar |
 | `forall` | List / Map / String | Alias of `all` |
-| `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Byte>` |
+| `get` | Bytes / List / Map | Look up an index / key / byte position → `Option<T>` / `Option<V>` / `Option<Integer>` (0..255) |
 | `head` | List | First element → `Option<T>` |
-| `in` | Instant | The civil label an instant carries in an explicit `Zone` → `DateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
+| `in` | Instant | The civil label an instant carries in an explicit `Zone` → `LocalDateTime`; total, and the components then hang off `Date` and `Time` (ADR-0029) |
 | `keys` | Map | The keys, in ascending key order → `List<K>`; string keys by code point (§3.1.2) |
 | `last` | List | Final element → `Option<T>`; an empty list returns `None` |
 | `length` | Bytes / List / Map / String | Code-point count (String, §3.1.2) / element count (List) / entry count (Map) / byte count (Bytes) → `Integer`; written `x.length` or `x.length()` |
 | `map` | List / Map | Transform each element → `List<R>` of the results |
 | `max` | List / Map | The first element with the highest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
 | `min` | List / Map | The first element with the lowest key → `Option<T>` over a `List`, an `Option` of an entry over a `Map`; `None` when empty, and the key orders as a `sort` key does (§3.12) |
-| `plus` | Date / DateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
-| `plusClamping` | Date / DateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
+| `plus` | Date / LocalDateTime | The calendar day a `CalendarDuration` shifts the receiver to → the receiver's own type; months first and days after, and it REJECTS `NoSuchDayInMonth` when the shifted month is shorter than the day the receiver names (ADR-0029) |
+| `plusClamping` | Date / LocalDateTime | The same shift with a missing day taken back to the last day the shifted month has → the receiver's own type; total, so 31 January plus one month is 28 or 29 February (ADR-0029) |
 | `reduce` | List / Map / String | Left fold without a seed → an element (an entry over a `Map`) |
 | `remove` | Map | Remove a key from a new map; an absent key returns an equal map and remaining keys keep ascending order |
 | `reverse` | Bytes / List / String | Elements, or bytes, in the opposite order → the receiver's own type (a `String` counted in code points); composes with `sort` for descending rank, which a negated key cannot give a `String` or `Date` |
@@ -3740,9 +3738,8 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   results join at. A result with no type of its own (`None`, `[]`, a list of
   them) is typed again at that join, so the order of the branches does not
   matter.
-- **Numbers join at the wider type.** A `Byte` beside an `Int32` joins at
-  `Int32`, a whole number beside a `Decimal` at `Decimal`; the join reaches
-  through `Option`, `List` and `Map`.
+- **Numbers join at the wider type.** An `Integer` beside a `Decimal` joins
+  at `Decimal`; the join reaches through `Option`, `List` and `Map`.
 - **Callbacks and payloads.** A lambda passed to a collection operation, a
   variant payload and an intrinsic's argument are checked against the slot
   the callee declares.
@@ -3775,18 +3772,16 @@ verified Trulic policy:
 | Step | When |
 |------|------|
 | Identity | The two are one type. |
-| Widen | A number fills a number of a higher rank: `Byte`, then `Int32`, then `Integer`/`Int64`, then `Decimal`. |
+| Widen | An `Integer` fills a `Decimal`. |
 | ToBase | The slot is a type along the value's alias chain. |
 | ToAlias | The slot is an alias over the value's type: the alias checks the value. |
 | ToTrait | The slot is a trait the value's shape or entity declares. |
-| Narrow | A whole-number constant fills a narrower number it fits. |
 | Refused | Nothing above. |
 
-Nothing narrows except a constant that fits, so a conversion never loses a
-value (§3.3.1).
+Nothing narrows, so a conversion never loses a value (§3.3.1).
 
 Branches that no slot types join at the least upper bound of their types
-over this lattice. A `DateTime` beside an `Instant` has no join, since the
+over this lattice. A `LocalDateTime` beside an `Instant` has no join, since the
 lattice has no step between them: the host's conversion would read the
 machine's zone. Such a branch is `TRULIC2115`, and the message names the
 zone to supply with `.at(zone)` or `.in(zone)` (#835).
@@ -3955,6 +3950,16 @@ Each is `TRULIC2147` at the value, and so is `==` between the two. A value
 at an `Option` slot that is not an option is refused too, since nothing
 wraps a value in `Some`: write `Some(…)` around it.
 
+A built-in scalar at a slot of another scalar is checked the same way,
+wherever the slot is: an argument, a payload field, a `check` condition
+(a `Boolean` slot), a byte string member's count. The slot is read in the
+module that declares it, so an imported field typed `Count` means that
+module's `Count`. A `Decimal` at a whole-number slot is `TRULIC2076`,
+since `/` never truncates: round it, `… rounded Floor to 0`. An alias
+converts to its base and never to another alias, so a `Count` at a
+`Money` slot is `TRULIC2147`. Any other value its slot does not hold is
+`TRULIC2115`.
+
 ```trulic fails TRULIC2147
 module Docs.OtherKind
 
@@ -4120,7 +4125,9 @@ variant. Every later reader, the emitter included, takes that answer. So a
 lambda parameter spelled like a capability the function declares is the
 parameter inside the lambda, and a call `Lib.Pricing.Quote(…)` to a
 function of another module is that call, whatever local union declares a
-variant `Pricing.Quote`.
+variant `Pricing.Quote`. The same holds for an import's qualifier:
+`Signal.Ready(…)` through `import Acme.Signal` calls that module's
+`Ready`, even when a local `union Signal` declares a `Ready` variant.
 
 ### 3.15.11 Constructions that name no type
 
@@ -4188,7 +4195,9 @@ and whatever module declares the field's type. A destructuring head that
 names another shape or entity than the subject's is `TRULIC2147`. A
 pattern compares with a constant, so a list literal or a function call in
 a pattern position is `TRULIC2158`; compare with it in a guard instead,
-`_ when … == …`. An arm after an unguarded wildcard never runs and the
+`_ when … == …`. A built-in constructor such as `Instant("…")` is a call
+too, since no time value is a constant. A comparison pattern orders
+numbers, so `> "m"` over a `String` subject is `TRULIC2101`. An arm after an unguarded wildcard never runs and the
 emitter drops it, so nothing in it is checked.
 
 `TyperTests` holds each rule here, both the case it types and the case it
@@ -4719,14 +4728,14 @@ Two limits sit below this grammar, and no rule enforces either. The emitted C# i
 **Input cells are typed against their column.** A cell is a pattern and lowers to a constant or a relational C# pattern, exactly as a `match` arm does, so it answers to the declared type of the column it sits under. Two faults are refused with **`TRULIC2101`** (error, non-overridable): a cell whose literal class the column cannot admit, and an integral cell outside the range of the column host type. It is the same code, the same class table and the same range test §4.7.6's "Literal arms are typed against the subject" states for a `match` arm, with the column in the subject's place. The message names the row, the column and both types:
 
 ```trulic ignore
-table (n, b) {            // n: Integer, b: Byte
+table (n, b) {            // n: Integer, b: Integer
   (true,  1)    => 1      // TRULIC2101 - a Boolean literal can never match an Integer
-  (1,     256)  => 2      // TRULIC2101 - 256 is outside Byte's 0 to 255
+  (1,     9223372036854775808)  => 2   // TRULIC2101 - outside the 64-bit range of an Integer
   (_,     _)    => 0
 }
 ```
 
-A cell takes no target typing. A comparison **expression** reads its string literal as the other operand's type, so `w < "PT24H"` over a `Duration` compares two durations; a cell has no such reading, because `Duration` lowers to a host type with no constant-pattern spelling. So `(< "PT24H")` over a `Duration` column is `TRULIC2101`, exactly as the same arm in a `match` is, and the remedy is a guard or a wildcard. `Date`, `Time`, `Instant`, `DateTime`, `CalendarDuration`, `Uuid` and `Bytes` read the same way.
+A cell takes no target typing. A comparison **expression** reads its string literal as the other operand's type, so `w < "PT24H"` over a `Duration` compares two durations; a cell has no such reading, because `Duration` lowers to a host type with no constant-pattern spelling. So `(< "PT24H")` over a `Duration` column is `TRULIC2101`, exactly as the same arm in a `match` is, and the remedy is a guard or a wildcard. `Date`, `Time`, `Instant`, `LocalDateTime`, `CalendarDuration`, `Uuid` and `Bytes` read the same way.
 
 **A column is a name, so what binds that name decides the type.** The grammar admits one column form, a lower-case name, and a field path is not one: `table (self.Limit)` is a parse error, because a field name starts upper-case and a column does not. So a field value or an event payload field reaches a column by being bound into scope first, through a `let` or a `match` arm. The type then comes from the binder, on the terms §4.7.6 lists for a subject, and a column whose type does not resolve is skipped rather than guessed at. `TableColumnRouteSilenceTests` holds every route a column binds through, and the three a column cannot take. A union-typed column takes its variants as cells, and a literal inside a variant payload is typed by that payload's declared type.
 
@@ -4956,7 +4965,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result. Coverage is read across the **arms that name one variant**, and the two tables below state it per pattern shape and per closure form.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
-- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow, a projection) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Int32`, `Int64`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the range of its integer width, and the magnitude of a `Decimal`. So `_ when n < 3000000000` over an `Int32` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path guard (`if (n > 5) { match n { … } }`) or after a function's first `check` clause (in a later clause or the body), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow, a projection) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the 64-bit range of an `Integer`, and the magnitude of a `Decimal`. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path guard (`if (n > 5) { match n { … } }`) or after a function's first `check` clause (in a later clause or the body), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
 
 Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow, a projection `init` or handler, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler interprets it, so it never reaches the host compiler and carries an emitted fallback for a rule to replace (`#600`).
 
@@ -5064,19 +5073,18 @@ The route deciding the verdict is the part to notice: it means giving a subject 
 | `1` | `Decimal` | accepted — widens |
 | `0xFF` | `Decimal` | accepted — a hexadecimal literal is an integer literal like any other |
 | `1.5` | `Integer` | **`TRULIC2101`** — a decimal literal can never match an integral subject |
-| `1.5` | `Byte` | **`TRULIC2101`** |
 
-So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `DateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
+So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Decimal`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid` and `Bytes` have no CONSTANT-pattern spelling. A C# `case` label needs a compile-time constant, and none of those host types has one. So every literal pattern over one is refused. The message asks for a **guard** (`_ when …`) or a wildcard instead. Their literal SPELLINGS (`Instant("…")` and the rest) are values rather than constants. So a spelling writes a guard, never a pattern.
 
-**A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer`, a `Byte` or a `Decimal` and nowhere else. Measured, per class:
+**A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer` or a `Decimal` and nowhere else. Measured, per class:
 
 | subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
 | :--- | :--- | :--- | :--- | :--- |
 | `Boolean` | compiles | **CS8781** | compiles | compiles |
 | `String` | compiles | **CS8781** | compiles | compiles |
-| `Integer`, `Byte`, … | compiles | compiles | compiles | compiles |
+| `Integer` | compiles | compiles | compiles | compiles |
 | `Decimal` | compiles | compiles | compiles | compiles |
-| `Date`, `Time`, `Instant`, `DateTime`, `Uuid`, `Bytes` | *no constant spelling exists* | **CS9135** | compiles | compiles |
+| `Date`, `Time`, `Instant`, `LocalDateTime`, `Uuid`, `Bytes` | *no constant spelling exists* | **CS9135** | compiles | compiles |
 
 So `TRULIC2101` names a comparison pattern only for the two numeric classes, and a **guard** plus a wildcard everywhere — those two compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
@@ -5301,7 +5309,7 @@ pure SplitEvenly(total: Money, parts: Integer): Money
 
 ### 4.8.4 Narrowing to an Integer is explicit
 
-`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with `rounded <Mode> to 0` (§4.8.5), whose whole-number result is usable as an integer:
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer` return, an integer-annotated `let`, an integer-typed construction field, `example` assignment or transition `with` update, or an integer payload slot named by a call — is a compile-time error (`TRULIC2076`). Convert explicitly with `rounded <Mode> to 0` (§4.8.5), whose whole-number result is usable as an integer:
 
 ```trulic ignore
 // ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
@@ -5411,15 +5419,15 @@ Three spellings are compile errors:
 
 - **A `rounded` term beside `+` or `-` (`TRULIC1012`).** `subtotal + tax rounded HalfUp to 2` rounds only `tax`, and a reader cannot tell whether the author meant that. Parenthesise the part you round: `(subtotal + tax) rounded HalfUp to 2` or `subtotal + (tax rounded HalfUp to 2)`.
 - **A rounded division by a literal `1` (`TRULIC1013`).** `chosen / 1.0 rounded HalfEven to 2` divides by nothing. Write `chosen rounded HalfEven to 2`. A bare `n / 1` is still a division (§4.8.8).
-- **A rounding over a whole number that changes nothing (`TRULIC2155`).** An `Integer`, `Int32`, `Int64` or `Byte` operand has no fraction, so `to N` refuses for every `N`. It already sits on every grid whose step divides 1, so `by 0.05` and `by 1` refuse too. `headcount rounded HalfUp by 10` is legal and typed `Integer`, because a whole grid over a whole number stays whole.
+- **A rounding over a whole number that changes nothing (`TRULIC2155`).** An `Integer` operand has no fraction, so `to N` refuses for every `N`. It already sits on every grid whose step divides 1, so `by 0.05` and `by 1` refuse too. `headcount rounded HalfUp by 10` is legal and typed `Integer`, because a whole grid over a whole number stays whole.
 
 A `rounded` over a value that is not a number, such as a `String`, an enum or a `Duration`, is refused like any other arithmetic over it (`TRULIC2117`, `TRULIC2107`).
 
-Whether the operand is a whole number is read from its shape: a `/` among its terms makes a `Decimal` (`done / total * 100` is a `Decimal`), a rounded whole result is whole, an `if`, `match` or `table` is whole when each result is, and any other part counts by its declared type. A value rounded to a `Decimal` cannot fill an `Integer` or `Int32` slot, a whole result cannot fill a `Byte` slot, and neither fills a slot that holds no number, such as a `Boolean` (`TRULIC2115`). To round a `Decimal` to a whole grid, round it to a whole number first: `(price rounded HalfUp to 0) rounded HalfUp by 10`.
+Whether the operand is a whole number is read from its shape: a `/` among its terms makes a `Decimal` (`done / total * 100` is a `Decimal`), a rounded whole result is whole, an `if`, `match` or `table` is whole when each result is, and any other part counts by its declared type. A value rounded to a `Decimal` cannot fill an `Integer` slot, and neither fills a slot that holds no number, such as a `Boolean` (`TRULIC2115`). To round a `Decimal` to a whole grid, round it to a whole number first: `(price rounded HalfUp to 0) rounded HalfUp by 10`.
 
-A rounded value and a quotient have a type where they stand, by the same reading. A rounded whole result is an `Integer`, and another rounded value or a `/` is a `Decimal`. A value built from one takes its type from it: an unannotated `let`, a list, an option, a callback result and the accumulator of a `fold`. So `let whole = price rounded HalfUp to 0` can be banded later with `whole rounded HalfUp by 10`, `[price rounded HalfUp to 0]` is a `List<Integer>`, and `let half = n / 2` cannot fill an `Integer` slot. A `let` over an `if`, `match` or `table` joins the results as the host joins numbers: `let m = if (p) { count } else { price rounded HalfUp to 0 }` with `count: Int32` is an `Integer`, and a `Decimal` result makes the `let` a `Decimal`.
+A rounded value and a quotient have a type where they stand, by the same reading. A rounded whole result is an `Integer`, and another rounded value or a `/` is a `Decimal`. A value built from one takes its type from it: an unannotated `let`, a list, an option, a callback result and the accumulator of a `fold`. So `let whole = price rounded HalfUp to 0` can be banded later with `whole rounded HalfUp by 10`, `[price rounded HalfUp to 0]` is a `List<Integer>`, and `let half = n / 2` cannot fill an `Integer` slot. A `let` over an `if`, `match` or `table` joins the results as the host joins numbers: `let m = if (p) { count } else { price rounded HalfUp to 0 }` with `count: Integer` is an `Integer`, and a `Decimal` result makes the `let` a `Decimal`.
 
-A whole rounded result that fills an `Int32` slot takes that width, as an integer literal does: at an `Int32` return or argument, in an `Int32` list, and in the step of a `fold` or `reduce` that accumulates an `Int32`. A `let` is no such slot, so to keep a narrower type, annotate it: `let whole: Int32 = price rounded HalfUp to 0`.
+A whole rounded result is an `Integer` wherever it stands: at a return or argument, in a list, and in the step of a `fold` or `reduce`, and a `Decimal` slot takes it as it takes any whole number.
 
 A number compared with a rounded value or a quotient is compared as a number: `price == total rounded HalfUp to 0` and `count == n / 2` compile, though the two sides differ in type. A list or an option built from one compares by its type, so `amounts == [total rounded HalfUp to 0]` needs `amounts: List<Integer>`.
 
@@ -5496,7 +5504,7 @@ The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier state
 
 The input assumption is the TIMELINE's modality, not the integer width's, and the difference is worth knowing. A magnitude outside §3.1.4's range is a value no run can hold, so it restricts the quantified domain on the goal side as well as the defect-freedom side, exactly as ADR-0029's host domains do. An out-of-width `Integer` is a value a run reaches and throws on, so its width bound stays on the defect-freedom side alone. A `Decimal` parameter therefore narrows a goal where an `Integer` parameter does not. The refusal reads the rows of the claim, the enclosing function body, and every function they reach.
 
-**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer`, `Int32` or `Int64` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`. A `rounded` over a value that is not a division refuses too: over a `Decimal` it is not exact under the `Real` encoding, and over a whole number its one legal form, a whole `by` grid, is not encoded.
+**Whole-number division is the exception, and it is exact.** `n / k rounded Floor to 0` over `Integer` operands encodes to Z3's `Int` division. That division rounds toward negative infinity, exactly as the runtime does. The divisor must be a positive whole literal, because Z3's `div` agrees with the floor for a positive divisor only. There is no `%` token; the remainder is `n - (n / k rounded Floor to 0) * k`, and it discharges through the same encoding. Every other rounding mode over a whole number refuses, and so does a scale other than `to 0`. A `rounded` over a value that is not a division refuses too: over a `Decimal` it is not exact under the `Real` encoding, and over a whole number its one legal form, a whole `by` grid, is not encoded.
 
 A Z3 refusal reports `TRULIC3006`, and the sampler then answers the claim (§6.10): `sampled(N)` when every sample holds, `failed` on a counter-example, `refused` when the sampler cannot answer either (ADR-0002, §6.9.3). Refusal is by design, not a missing tier. The soundness gate runs before any solver invocation, and it reads the source rather than a model. Options when Z3 refuses a claim:
 
@@ -6649,7 +6657,7 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 
 ### 6.9.2 Discharge
 
-The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads two pattern forms — a literal and the wildcard — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AForallClaimOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern, and it does not need to: it draws `Integer`, `Int32`, `Int64`, `Decimal` and `Boolean`, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda; Z3 reports such a claim `unverified` with **TRULIC3007**, so the sampler is never asked.
+The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality and ordering, member access (as uninterpreted projections), and conditional expressions. A returning guard clause uses the rest of its block as the false branch, so `if (c) { return a; } return b;` encodes like `if (c) { return a; } else { return b; }`. Function calls are inlined for visible in-module functions, in a `check` clause and a decision-table guard or `let` as well as in a body: the callee gets a fresh lexical frame, its arguments and its return answer to their declared slots, and its own `check` clauses are assumed as facts under the path that reaches the call. A callee whose body this module cannot see — imported, or reached through an extern — is refused because its body is opaque under the encoding, and so is a recursive callee, which is a finite unfolding with no fixed point this tier builds. The exact whole-number division `rounded Floor to 0` states over (§6.9.3) encodes in these positions too, on the same shape and sort test the proof tier applies; every other rounding mode refuses. It reads a `match`: the subject is encoded once, the arms fold into a conditional chain in source order, a literal arm compares against the subject, a wildcard or a variant arm matches, a payload binding reads an uninterpreted accessor, and a `when` guard conjoins to its arm. A union subject keeps its uninterpreted sort — a wider reading is not a wider equality (§3.7.5) — and gains two facts the tier asserts about it: it is one of the union's variants, and it is not two of them. Seven forms the tier does not state are `Refused` with the form named: a nested pattern, a payload slot that is itself a pattern, a block-bodied arm, arms naming two unions, arms that do not close the subject's domain, a match over a rejecting call (the handling form, §4.2), whose subject is an outcome this tier has no sort for, and a union whose effective variant list the binder cannot pin. `RefusalCause.UnencodedMatchExpression` in `src/Trulic.Verification/SmtEncodingPolicy.trulic` carries the same list, and the refusal census counts what the corpus reaches of it. It does **not** read a decision table or a lambda anywhere a claim reaches: a claim whose row, `where` clause or inlined body holds one of those is `Unverified` with **TRULIC3007**, whatever the expression is made of. The sampler's interpreter reads the `match` too, so a claim holding one gets the same answer from both tiers. It reads two pattern forms — a literal and the wildcard — with a `when` guard evaluated after the pattern, and an arm body that is an expression or a block. A guard and a body read the subject by the name its declaration gave it. The one arm-local binding of the subject is the handling form's success binding (§4.2), and neither tier reads that form: the solver refuses it as above, and the interpreter, which reads a rejection as a rejected sample, is `Unverified` with the form named (`RefusalCensusTests.AForallClaimOverTheHandlingForm_RefusesWithTheFormNamed`, `ConjectureSamplerMatchTests.AMatchOverARejectingCall_NamesTheForm`). Neither tier reads a binding arm as a variant arm. It does **not** read a variant pattern, and it does not need to: it draws `Integer`, `Decimal` and `Boolean`, so a sampled claim whose binding is a union is refused at the BINDING with the missing generator named (**TRULIC3008**), one step before the match. A pattern form neither tier reads — a comparison predicate, or a negative literal, which parses as a unary expression rather than a literal — is `Unverified` with the form named. A subject no arm takes is `Unverified` too, and it is not a defect: the emitted program throws there, and the defect set is closed (§3.11). It still reads neither a decision table nor a lambda; Z3 reports such a claim `unverified` with **TRULIC3007**, so the sampler is never asked.
 
 An inlined callee's `check` preconditions are assumed **under the condition that reaches the call**. A `check` is a fact about the arguments the callee accepts, so it holds wherever the callee's value is used and says nothing about a path the call does not lie on. The tier writes that condition — the *guard* — as it descends, and assumes `guard ⇒ check`:
 
@@ -6690,12 +6698,12 @@ The same section's RANGE reaches the defect-freedom side. A `Real` sort is unbou
 
 The time types encode as whole numbers, so timeline arithmetic discharges (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
 
-Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `.DayOfWeek`, `.DayOfYear`, `.startOfMonth`, `.endOfMonth`, `.daysInMonth`, `.Hour`, `.Minute`, `.Second`, `DateTime.Date`, `DateTime.Time`, `.startOfDay` — every zero-argument member of the temporal table in §3.1. Civil conversion is not linear integer arithmetic, so no term over the count the value encodes as gives the component. `daysUntil` is a difference rather than a component and still discharges. A shape's own declared field of the same name is unaffected: the refusal is keyed on the receiver's declared type, not on the member's name.
+Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `.DayOfWeek`, `.DayOfYear`, `.startOfMonth`, `.endOfMonth`, `.daysInMonth`, `.Hour`, `.Minute`, `.Second`, `LocalDateTime.Date`, `LocalDateTime.Time`, `.startOfDay` — every zero-argument member of the temporal table in §3.1. Civil conversion is not linear integer arithmetic, so no term over the count the value encodes as gives the component. `daysUntil` is a difference rather than a component and still discharges. A shape's own declared field of the same name is unaffected: the refusal is keyed on the receiver's declared type, not on the member's name.
 
 | Name | SMT sort | Unit |
 | :--- | :--- | :--- |
 | `Instant` | `Int` | ticks from `1970-01-01T00:00:00Z` |
-| `DateTime` | opaque | equality discharges by value; arithmetic and ordering refuse |
+| `LocalDateTime` | opaque | equality discharges by value; arithmetic and ordering refuse |
 | `Duration` | `Int` | ticks |
 | `Date` | `Int` | days from `1970-01-01` |
 | `Time` | `Int` | ticks from midnight |
@@ -6704,7 +6712,7 @@ Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `
 Each timeline input is assumed inside its host range, on both sides of the discharge (ADR-0029).
 
 - **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on a value that ENTERS the claim — a parameter, a `forall` binding, and a field projection through the bullet below — never on a derived arithmetic term, whose bound is the obligation side's question instead. A `forall` binding usually NAMES a parameter, and then the range comes from that parameter's declared type. A binding may also name none, and it carries a written type instead. Either way the range must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and an `if` whose branches disagree take the same test, with no exception. An `if` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
-- **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against `Int64`: an `Instant` holds far less than an `Int64`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole `Int64` tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through an `if` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
+- **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against the 64-bit `Integer` range: an `Instant` holds far less than an `Integer`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole 64-bit tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through an `if` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.length` non-negative.
 - **A field of refined-alias type carries its `check` clauses the same way.** Every clause along the alias chain of the field's declared type is asserted against the projection, so a claim over `order.Total` with `Total: Money` and `type Money: Decimal check value >= 0.0` is not answered with a negative total. A `forall` binding of an alias type carries them already; the projection is the other place a value of the type enters a proof.
 
@@ -6714,7 +6722,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
 
-`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `DateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier, except an `Option` the language orders (§3.10): analysis reports TRULIC2126 before it creates an obligation, and the tier refuses an `Option` ordering.
+`<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `LocalDateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier, except an `Option` the language orders (§3.10): analysis reports TRULIC2126 before it creates an obligation, and the tier refuses an `Option` ordering.
 
 The refusal says what the TIER can state, not which types the language orders. A `String` ordering is a legal program (§3.1.2) this tier cannot express. A `Boolean`, a `Uuid` and a `Bytes` carry no ordering in the language at all, and neither does a `CalendarDuration`: the language rejects such a program before any obligation exists. A `verify` ROW, with or without `forall`, states a comparison without writing one, so it is lowered to the comparison it states and answered by the same rule its `where` form is. A mismatched equality reports **TRULIC2116**. An ordering reports **TRULIC2117** over a governed scalar pair or **TRULIC2107** over a temporal one. Forall comparands use the scope rules in §6.9.1. The two spellings of one claim therefore get one answer, with one exception: a row's subject takes the type the DECLARATION gives it, while a `where` clause calls the function and reads the callee's return type, which is not the success type for an `extern` or a `rejects`-bearing function. Over one of those, a row is answered and its `where` twin is not.
 
@@ -6722,7 +6730,7 @@ The rules divide by who owns the answer. The language refuses an ordering over
 an orderless scalar with TRULIC2117 or TRULIC2107. It refuses a relational
 operator over an aggregate or container with TRULIC2126. The language grants
 ordering to `String`, aliases over orderable scalars, temporal scalars such
-as `DateTime`, and an `Option` of an orderable payload (§3.10), although this
+as `LocalDateTime`, and an `Option` of an orderable payload (§3.10), although this
 tier can still refuse to encode them. It refuses every `Option` ordering: a
 typed operand has a sort with no order, and `ProofRefusalPredicate` refuses an
 ordering with a `Some(…)` or `None` operand before the encoder runs. Shapes and
@@ -6785,7 +6793,7 @@ bound needs no hint because the code already carries it: a term on the right of
 `&&` is discharged under the left operand, and one on the right of `||` under its
 negation, because both short-circuit (§6.9.2).
 Bounding the claim is the trap made visible, not new friction. The hint names the range
-the term left, so a timeline term reads `Instant`, not `Int64`.
+the term left, so a timeline term reads `Instant`, not `Integer`.
 
 **A claim's own antecedent raises no obligation, because it states the DOMAIN.**
 A quantified claim says which inputs it is about in three positions: the `where`
@@ -7569,7 +7577,7 @@ reported as a success.
 own is an `Integer` (§3.1.1).
 
 **The members a `Bytes` carries.** `.length` gives the byte count; `.get(i)`
-gives an `Option<Byte>`; `.contains(b)` answers membership; `.take(n)`,
+gives an `Option<Integer>` in 0..255; `.contains(b)` answers membership; `.take(n)`,
 `.drop(n)` and `.reverse()` each give a `Bytes` back and are total — a count at
 or below zero and a count past the length both give an answer rather than a
 defect. Each of `i`, `b` and `n` is an `Integer`, and a wider number is

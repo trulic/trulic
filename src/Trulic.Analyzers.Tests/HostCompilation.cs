@@ -39,15 +39,15 @@ internal static class HostCompilation
         }
 
         // The zoneless half of ADR-0029. `MissingTimeZone` narrows to
-        // `Instant`, so a `DateTime` parameter takes a host System.DateTime of
+        // `Instant`, so a `LocalDateTime` parameter takes a host System.DateTime of
         // any Kind. The boundary parser cannot cover the DIRECT call path. So
         // the analyzer's silence here is the only thing that states it.
         shape Opening {
           Id: String
-          Label: DateTime
+          Label: LocalDateTime
         }
 
-        pure OpensBefore(a: DateTime, b: DateTime): Boolean
+        pure OpensBefore(a: LocalDateTime, b: LocalDateTime): Boolean
           verify "earlier is earlier" {
             ("2026-01-01T09:30", "2026-01-01T17:00") == true
           }

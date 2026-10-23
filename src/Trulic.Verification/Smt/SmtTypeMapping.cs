@@ -140,21 +140,21 @@ internal static class SmtTypeMapping
     /// <para>
     /// This is the UNION of two tables that do not agree, and it must stay the
     /// union. <see cref="TemporalDomain"/> names three, because a `Duration`
-    /// spans the whole <c>Int64</c> and needs no row.
+    /// spans the whole <c>Integer</c> and needs no row.
     /// <c>ExpressionTypes.ClassifyTemporalArithmetic</c> DENOTES a value on a
     /// scale for two, `Instant` and `Duration`. It also ANSWERS for the three
     /// civil names, by refusing every operator but ordering and by ordering to
     /// a `Boolean`, and neither of those puts a term on a tick line. A rule
-    /// keyed on the RANGE passed a `DateTime` into an `Instant` slot — the
+    /// keyed on the RANGE passed a `LocalDateTime` into an `Instant` slot — the
     /// ranges looked equal — and the arithmetic table carries no scale row for
-    /// `DateTime`, so the obligation fell back to <c>Int64</c> and an
+    /// `LocalDateTime`, so the obligation fell back to <c>Integer</c> and an
     /// overflowing shift reported `Verified`.
     /// <c>TimelineNamesCoverBothTables</c> pins the union.
     /// </para>
     /// <para>
-    /// `DateTime` is absent, and its absence is the fix for #831 rather than an
+    /// `LocalDateTime` is absent, and its absence is the fix for #831 rather than an
     /// oversight. <c>SmtEncodingPolicy.SortFamily</c> leaves the name on the
-    /// uninterpreted family, so no `DateTime` term reaches integer arithmetic
+    /// uninterpreted family, so no `LocalDateTime` term reaches integer arithmetic
     /// or an ordering. A name off the Int sort needs no timeline rule.
     /// </para>
     /// </summary>
@@ -168,7 +168,7 @@ internal static class SmtTypeMapping
     /// The closed range a timeline value occupies in its own unit (ADR-0029).
     /// Null for a name that carries no timeline domain.
     /// <para>
-    /// A host time value cannot hold every <c>Int64</c>. A <c>Date</c> holds a
+    /// A host time value cannot hold every <c>Integer</c>. A <c>Date</c> holds a
     /// day number between year 1 and year 9999. So a difference of two dates
     /// can never overflow. Without that fact Z3 models the input as unbounded
     /// ℤ. It then finds an overflow no run can reach, and it refuses the
@@ -177,7 +177,7 @@ internal static class SmtTypeMapping
     /// </para>
     /// <para>
     /// <c>Duration</c> is deliberately absent. A <c>TimeSpan</c> spans the
-    /// whole <c>Int64</c> tick range. So its domain IS the width bound the
+    /// whole <c>Integer</c> tick range. So its domain IS the width bound the
     /// encoder asserts already, and a row here would repeat it.
     /// </para>
     /// </summary>
@@ -188,7 +188,7 @@ internal static class SmtTypeMapping
         // `System.DateTime` spans the same tick count, but the count is not the
         // value: C# converts a `System.DateTime` to a `DateTimeOffset` by reading
         // `TimeZoneInfo.Local`, which shifts the ticks and throws at the top of
-        // the range. So `DateTime` carries no row here, and `SortFamily` keeps
+        // the range. So `LocalDateTime` carries no row here, and `SortFamily` keeps
         // the whole name off the Int sort (#831).
         "Instant" => (
             System.DateTime.MinValue.Ticks - UnixEpochTicks,

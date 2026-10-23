@@ -2,10 +2,10 @@ module Probe.OptionPayloadLiteral
 
 type Age: Integer
 
-/// `Some(0)` against an `Option<Byte>` operand: the payload reads as a
-/// `Byte`, so `Option.Some<byte>(0)` meets `Option<byte>`. Unpinned, the
-/// payload took its own `int` and `TrulicEquality.AreEqual<T>` had no `T`
-/// (CS0411).
+/// `Some(0)` against the `Option<Integer>` that `Bytes.get` gives: the
+/// payload reads as an `Integer`, so `Option.Some<long>(0L)` meets
+/// `Option<long>`. Unpinned, the payload took its own `int` and
+/// `TrulicEquality.AreEqual<T>` had no `T` (CS0411).
 pure FirstIsZero(d: Bytes): Boolean
   verify "the first byte is zero" {
     (Bytes.FromHex("00ff")) == true
@@ -36,9 +36,9 @@ pure Pass(o: Option<Age>): Option<Age>
 /// The operand forms the rewrite before emission rebuilds: a UFCS call and
 /// an alias over `Option`. The payload takes the element through both, so
 /// neither loses it (CS0411 when it did).
-type MaybeByte: Option<Byte>
+type MaybeAge: Option<Age>
 
-pure Wrap(b: Byte): Option<Byte>
+pure Wrap(b: Integer): Option<Integer>
   verify "wraps" {
     (0) == Some(0)
   }
@@ -46,7 +46,7 @@ pure Wrap(b: Byte): Option<Byte>
   return Some(b);
 }
 
-pure ViaUfcs(b: Byte): Boolean
+pure ViaUfcs(b: Integer): Boolean
   verify "zero" {
     (0) == true
   }
@@ -54,7 +54,7 @@ pure ViaUfcs(b: Byte): Boolean
   return b.Wrap() == Some(0);
 }
 
-pure ViaAlias(m: MaybeByte): Boolean
+pure ViaAlias(m: MaybeAge): Boolean
   verify "zero" {
     (Some(0)) == true
   }

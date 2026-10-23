@@ -286,7 +286,7 @@ public static class ManifestEmitter
         // Declared parameter types of every VISIBLE callable, so a call NESTED
         // inside a verify input/expected expression coerces its own arguments
         // exactly as the row's top-level inputs are coerced (an
-        // all-integer-literal list against a List<Int32> parameter must pin
+        // all-integer-literal list against a List<Decimal> parameter must pin
         // the declared element width, not EmitList's untargeted long).
         //
         // Through `VisibleDeclarations` — the one visibility walk behind the
@@ -297,7 +297,7 @@ public static class ManifestEmitter
         // co-imported never collide and so never trip TRULIC2003, and the
         // arbitrary winner's parameter types then coerce a row's argument to
         // the wrong shape — measured, `TrulicList.Of<decimal>` against a
-        // `List<Int32>` parameter (CS1503). `CSharpEmitter` already asks this
+        // `List<Decimal>` parameter (CS1503). `CSharpEmitter` already asks this
         // walk for the same question; asking it here makes the two agree by
         // construction instead of by comment.
         ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
@@ -1412,7 +1412,7 @@ public static class ManifestEmitter
             LiteralKind.Decimal => "decimal",
             LiteralKind.Integer => "decimal",
             // A hex literal is a whole number too: boxed, `0xFF` is an `int`
-            // and never equals the `byte` a Byte result boxes as.
+            // and never equals the `long` an Integer result boxes as.
             LiteralKind.HexByte => "decimal",
             LiteralKind.Boolean => "bool",
             // A string literal spells a handful of scalars beside String. The
@@ -1644,7 +1644,7 @@ public static class ManifestEmitter
                 var label = string.Join(".", field.Path);
                 // Resolve the declared field type (walking through nested paths
                 // like Result.Items.length) so string literals coerce correctly
-                // into DateTime/Uuid/etc. — matches what the equality check
+                // into LocalDateTime/Uuid/etc. — matches what the equality check
                 // does at the top level.
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
                 var expectation = ExpectationOf(

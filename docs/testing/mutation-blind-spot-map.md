@@ -229,7 +229,7 @@ derived and its judgement half says so.
 false.** Mutating `Between` to keep the time of day *is* killed by
 `CalendarShiftLawTests.ASpan_IgnoresTheTimeOfDay`, so the line reports as
 covered — while "the round trip is the inverse of `plusClamping`" was false for
-every `DateTime` receiver with a non-midnight clock. Both halves were measured;
+every `LocalDateTime` receiver with a non-midnight clock. Both halves were measured;
 their composition was not. This is the entry that matters most, because it is
 the case where a *high* score is actively misleading rather than merely
 incomplete.
@@ -264,12 +264,14 @@ Its workflow answers to these triggers:
 <!-- derived:gate-triggers end -->
 
 Trigger keys are not the whole story, and the two qualifications are worth
-knowing before reading "per pull request" as universal: both `push` and
-`pull_request` are branch-filtered to `main` in `dotnet-tests.yml`, so a push to
-a feature branch runs nothing and the pull request from it is what gates; and
-the `suites` job that carries the step is guarded `if:
-github.event.pull_request.draft == false`, so a draft pull request runs no
-mutation gate either. Neither qualification is derived here — the trigger keys
+knowing before reading "per pull request" as universal: `push` is
+branch-filtered to `main` in `dotnet-tests.yml`, so a push to a feature branch
+runs nothing and the pull request from it is what gates; and the `trulic` job
+that carries the step is guarded `if: github.event.pull_request.draft == false`,
+so a draft pull request runs no mutation gate either. The job builds with
+`--update-baseline` and then diffs `mutation-baseline.json`, so a pull request
+that changes a declaration's logic or rows without committing a new baseline
+fails too. Neither qualification is derived here — the trigger keys
 are, and the rest is in `dotnet-tests.yml`.
 
 ## Native mutation: what it cannot derive

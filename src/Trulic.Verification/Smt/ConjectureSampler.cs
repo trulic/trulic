@@ -389,8 +389,7 @@ public sealed class ConjectureSampler
         // and the seed-reproducibility contract would be observable
         // only up to half its bits.
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var widthMap = SamplerWidthMap.Build(enclosingFunction, conjecture, bindings, functionsByName, analysis);
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, widthMap, handlingForms);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, handlingForms);
         // A refined alias narrows the type, so the base type's extremes are all
         // excluded and the alias's OWN bounds become the boundary. They are
         // read off the `check` clauses the binding already carries.
@@ -740,16 +739,6 @@ public sealed class ConjectureSampler
         catch (OverflowException) { throw new InterpreterUnknownException($"value {value} is outside the Decimal range"); }
     }
 
-    private static (BigInteger Min, BigInteger Max) WidthBounds(SmtExprEncoder.IntWidth width) =>
-        width == SmtExprEncoder.IntWidth.Bits32
-            ? (int.MinValue, int.MaxValue)
-            // Unset (a conjecture with no integer binding, or a mixed-width one)
-            // resolves to the 64-bit Integer default.
-            : ((BigInteger)long.MinValue, long.MaxValue);
-
-    private static string WidthName(SmtExprEncoder.IntWidth width) =>
-        width == SmtExprEncoder.IntWidth.Bits32 ? "Int32" : "Int64";
-
     /// <summary>
     /// What a generator needs to know about one sampled type: the range it
     /// occupies, its unit step, the smallest magnitude it can hold, and how a
@@ -789,8 +778,6 @@ public sealed class ConjectureSampler
         new Dictionary<string, Generator>(StringComparer.Ordinal)
         {
             ["Integer"] = WholeNumber(long.MinValue, long.MaxValue),
-            ["Int64"] = WholeNumber(long.MinValue, long.MaxValue),
-            ["Int32"] = WholeNumber(int.MinValue, int.MaxValue),
             // The range is the CONTRACT's (#910): §3.1.4 states the magnitude a
             // `Decimal` holds, and the generator samples that statement rather
             // than a host constant.
@@ -1170,8 +1157,7 @@ public sealed class ConjectureSampler
         try
         {
             callable ??= analysis.FunctionsByName;
-            var widthMap = SamplerWidthMap.Build(function, scope, bindings, callable, analysis);
-            var interpreter = new Interpreter(function, callable, widthMap, handlingForms: null);
+            var interpreter = new Interpreter(function, callable, handlingForms: null);
             var env = new Dictionary<string, object>(arguments, StringComparer.Ordinal);
             foreach (var check in function.Checks)
             {
@@ -1200,11 +1186,6 @@ public sealed class ConjectureSampler
     {
         private readonly FunctionDecl _enclosing;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
-        // Per-operation runtime width (ADR-0009): each integer `+ - *` (and
-        // unary `-`) node is range-checked against ITS OWN operands' width, so
-        // a mixed-width signature or an aliased Int32 never widens an operation
-        // and hides its overflow.
-        private readonly SamplerWidthMap _widthMap;
         // The handling forms of a tree read as written, by match location;
         // null when the tree is the rewritten one, whose matches carry them.
         private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
@@ -1212,12 +1193,10 @@ public sealed class ConjectureSampler
         public Interpreter(
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            SamplerWidthMap widthMap,
             IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;
-            _widthMap = widthMap;
             _handlingForms = handlingForms;
         }
 
@@ -1349,7 +1328,7 @@ public sealed class ConjectureSampler
         /// <see cref="SmtExprEncoder"/>'s <c>PatternPredicate</c> reads a third
         /// form — a union variant, bare or destructuring a payload — which this
         /// tier does not, and cannot: <see cref="Draw"/> generates Integer,
-        /// Int32, Int64, Decimal and Boolean and nothing else, so no union
+        /// Decimal and Boolean and nothing else, so no union
         /// value exists for a subject to hold. A conjecture whose BINDING is a
         /// union is refused before the interpreter runs, with
         /// <see cref="Decline.BindingDomain"/> naming the missing generator; a
@@ -1485,9 +1464,9 @@ public sealed class ConjectureSampler
 
             switch (b.Operator)
             {
-                case "+": return Add(b, left, right);
-                case "-": return Sub(b, left, right);
-                case "*": return Mul(b, left, right);
+                case "+": return Add(left, right);
+                case "-": return Sub(left, right);
+                case "*": return Mul(left, right);
                 case "/": return Div(left, right);  // may raise a division-by-zero defect
                 case "==": return ValueEquals(left, right);
                 case "!=": return !ValueEquals(left, right);
@@ -1520,7 +1499,7 @@ public sealed class ConjectureSampler
                 {
                     var snapped = Trulic.Runtime.TrulicMath.RoundToIncrement(
                         quotient, ToDecimal(Eval(rounded.Increment, env)), mode);
-                    return whole ? GuardOverflow(rounded, new BigInteger(snapped)) : snapped;
+                    return whole ? GuardOverflow(new BigInteger(snapped)) : snapped;
                 }
                 catch (ArgumentOutOfRangeException escaped)
                     when (escaped.ParamName == "value")
@@ -1534,7 +1513,7 @@ public sealed class ConjectureSampler
             var value = Trulic.Runtime.TrulicMath.Round(
                 quotient, rounded.DecimalPlaces, mode);
             return whole
-                ? GuardOverflow(rounded, new BigInteger(value))
+                ? GuardOverflow(new BigInteger(value))
                 : value;
         }
 
@@ -1543,7 +1522,7 @@ public sealed class ConjectureSampler
             var v = Eval(u.Operand, env);
             return u.Operator switch
             {
-                "-" => Neg(u, v),
+                "-" => Neg(v),
                 "!" or "not" => v is bool bb ? !bb : throw new InterpreterUnknownException("non-bool !"),
                 _ => throw new InterpreterUnknownException($"unary `{u.Operator}`"),
             };
@@ -1653,23 +1632,23 @@ public sealed class ConjectureSampler
         // treated as a true mathematical property. Decimal operands stay decimal.
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Add(AstNode node, object a, object b)
+        private static object Add(object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba + bb);
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba + bb);
             return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x + y);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Sub(AstNode node, object a, object b)
+        private static object Sub(object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba - bb);
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba - bb);
             return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x - y);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Mul(AstNode node, object a, object b)
+        private static object Mul(object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba * bb);
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba * bb);
             return GuardDecimal(ToDecimal(a), ToDecimal(b), static (x, y) => x * y);
         }
         private static decimal Div(object a, object b)
@@ -1684,9 +1663,9 @@ public sealed class ConjectureSampler
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Neg(UnaryExpr node, object v)
+        private static object Neg(object v)
         {
-            if (v is BigInteger bi) return GuardOverflow(node, -bi);
+            if (v is BigInteger bi) return GuardOverflow(-bi);
             if (v is decimal d) return -d;  // negation of a representable Decimal is representable
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
         }
@@ -1705,16 +1684,14 @@ public sealed class ConjectureSampler
             }
         }
 
-        // Range-check an integer arithmetic result against the node's runtime
-        // width (ADR-0009).
-        private BigInteger GuardOverflow(AstNode node, BigInteger result)
+        // Range-check an integer arithmetic result against the `long` every
+        // `Integer` runs at (ADR-0009, ADR-0038).
+        private static BigInteger GuardOverflow(BigInteger result)
         {
-            var width = _widthMap.WidthOf(node);
-            var (min, max) = WidthBounds(width);
-            if (result < min || result > max)
+            if (result < long.MinValue || result > long.MaxValue)
             {
                 throw new DefectException(DefectKind.ArithmeticOverflow,
-                    $"result {result} exceeds the {WidthName(width)} range");
+                    $"result {result} exceeds the Integer range");
             }
             return result;
         }

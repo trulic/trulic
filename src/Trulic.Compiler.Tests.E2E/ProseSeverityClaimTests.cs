@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -441,12 +441,14 @@ public class ProseSeverityClaimTests
         // getting-started and at its code (#922).
         // 134 and 135 are TRULIC3019's warning severity for a `public extern`
         // without a `because` clause, stated in §4.1's extern rules and in ADR-0005 (#1046).
-        // 136 is TRULIC2157's error severity for a value the typing pass
-        // cannot type, stated in §3.15.2 (#1241). 136 -> 135 in #744: §3.6.1
-        // states TRULIC2020 and TRULIC2026 as errors in one item (2026 was a
-        // warning), and the benefits list whose guardrail item restated
-        // TRULIC2092 left with the retired keyword; item 12 still states it.
-        Assert.Equal(135, harvest.Claims.Count());
+        // 136 is TRULIC2142's error severity, stated with the one range left
+        // once the widths went (#1246). 137 is TRULIC2157's error severity for
+        // a value the typing pass cannot type, stated in §3.15.2 (#1241).
+        // 137 -> 136 in #744: §3.6.1 states TRULIC2020 and TRULIC2026 as
+        // errors in one item (2026 was a warning), and the benefits list whose
+        // guardrail item restated TRULIC2092 left with the retired keyword;
+        // item 12 still states it.
+        Assert.Equal(136, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now.
         Assert.Equal(18, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }

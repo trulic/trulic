@@ -129,14 +129,15 @@ public readonly struct TrulicBytes : IEquatable<TrulicBytes>, IFormattable
     public byte this[long index] => Content[CheckIndex(index)];
 
     /// <summary>
-    /// The byte at <paramref name="index"/>, or None when the index is outside
-    /// <c>[0, Length)</c>. The same verb and the same failure mode as
+    /// The byte at <paramref name="index"/> as a Trulic <c>Integer</c> in
+    /// <c>[0, 255]</c>, or None when the index is outside <c>[0, Length)</c>.
+    /// The same verb and the same failure mode as
     /// <see cref="TrulicList{T}.Get"/>.
     /// </summary>
-    public Option<byte> Get(long index) =>
+    public Option<long> Get(long index) =>
         index >= 0 && index < Length
-            ? Option.Some(Content[(int)index])
-            : Option.None<byte>();
+            ? Option.Some((long)Content[(int)index])
+            : Option.None<long>();
 
     /// <summary>
     /// Whether the value holds <paramref name="value"/>. The parameter is a

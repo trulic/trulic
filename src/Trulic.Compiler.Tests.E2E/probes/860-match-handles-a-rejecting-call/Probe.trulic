@@ -42,17 +42,17 @@ pure PredecessorOr(n: Integer, fallback: Integer): Integer
 }
 
 /// The same shape one tier on: the civil conversion, match-handled.
-pure MomentOr(local: DateTime, zone: Zone, fallback: Instant): Instant
+pure MomentOr(local: LocalDateTime, zone: Zone, fallback: Instant): Instant
   verify "a skipped label reaches its own arm" {
-    (DateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"),
+    (LocalDateTime("2026-03-29T02:30"), Zone.Of("Europe/Stockholm"),
      Instant("2020-01-01T00:00:00Z")) == Instant("2020-01-01T00:00:00Z")
   }
   verify "an ambiguous label reaches its own arm" {
-    (DateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"),
+    (LocalDateTime("2026-10-25T02:30"), Zone.Of("Europe/Stockholm"),
      Instant("2020-01-01T00:00:00Z")) == Instant("2020-01-01T00:00:00Z")
   }
   verify "a label with one instant reaches the binding arm" {
-    (DateTime("2026-06-01T12:00"), Zone.Of("Europe/Stockholm"),
+    (LocalDateTime("2026-06-01T12:00"), Zone.Of("Europe/Stockholm"),
      Instant("2020-01-01T00:00:00Z")) == Instant("2026-06-01T10:00:00Z")
   }
 {

@@ -14,11 +14,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>EmitList</c> pins an untargeted all-integer-literal list to
 /// <c>TrulicList.Of&lt;long&gt;(…)</c> — right for every <c>Integer</c>
 /// position, and wrong for a call handing that literal to a
-/// <c>List&lt;Int32&gt;</c> parameter: <c>EmitCall</c> emitted arguments
+/// <c>List&lt;Decimal&gt;</c> parameter: <c>EmitCall</c> emitted arguments
 /// through the untargeted <c>Emit</c>, so <c>Count([1, 2])</c> against
-/// <c>Count(xs: List&lt;Int32&gt;)</c> produced <c>TrulicList&lt;long&gt;</c>
-/// against <c>TrulicList&lt;int&gt;</c> — CS1503 on an analysis-clean program
-/// that compiled before the pin. The fix routes call arguments through the
+/// <c>Count(xs: List&lt;Decimal&gt;)</c> produced <c>TrulicList&lt;long&gt;</c>
+/// against <c>TrulicList&lt;decimal&gt;</c> — CS1503 on an analysis-clean
+/// program. (The first case found was a narrower whole-number width, which
+/// the language no longer has, #1246.) The fix routes call arguments through the
 /// SAME <c>EmitCoerced</c> targeted path the verify-row inputs and construct
 /// fields use, with the callee's declared parameter type as the target.
 /// </para>
@@ -26,7 +27,7 @@ namespace Trulic.Compiler.Tests.E2E;
 public class CallArgumentCoercionE2ETests
 {
     [Fact]
-    public void BodyCall_IntegerLiteralList_AgainstInt32ListParameter_CompilesAndExecutes()
+    public void BodyCall_IntegerLiteralList_AgainstIntegerListParameter_CompilesAndExecutes()
     {
         // The regression: [1, 2] in a BODY call. The same literal in the verify
         // row is targeted (EmitCoerced against the declared parameter) and
@@ -34,7 +35,7 @@ public class CallArgumentCoercionE2ETests
         var result = ExecuteTotal("""
             module Test.CallWidth
 
-            pure Count(xs: List<Int32>): Integer
+            pure Count(xs: List<Integer>): Integer
               verify "counts" {
                 ([1, 2]) == 2
               }
