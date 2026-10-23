@@ -299,6 +299,18 @@ public sealed record Order(
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Order>(new Order(Id, Status, Total)) : global::Trulic.Runtime.ParseResult.Failure<Order>(errors);
     }
+
+    /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
+    public abstract record Command
+    {
+        private Command() { }
+
+        /// <summary>The <c>Confirm</c> transition.</summary>
+        public sealed record Confirm() : Command;
+
+        /// <summary>The <c>Pay</c> transition.</summary>
+        public sealed record Pay() : Command;
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -328,23 +340,11 @@ public static class OrderTransitions
 
     public static bool IsTerminal(Order self) => self.Status is OrderStatus.Variants.Paid;
 
-    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
-    public abstract record Command
-    {
-        private Command() { }
-
-        /// <summary>The <c>Confirm</c> transition.</summary>
-        public sealed record Confirm() : Command;
-
-        /// <summary>The <c>Pay</c> transition.</summary>
-        public sealed record Pay() : Command;
-    }
-
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Command command) => command switch
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command) => command switch
     {
-        Command.Confirm => Confirm(self),
-        Command.Pay => Pay(self),
+        Order.Command.Confirm => Confirm(self),
+        Order.Command.Pay => Pay(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 

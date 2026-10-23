@@ -535,6 +535,18 @@ public sealed record Crate(
         }
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Crate>(new Crate(Stage, V, Body)) : global::Trulic.Runtime.ParseResult.Failure<Crate>(errors);
     }
+
+    /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>
+    public abstract record Command
+    {
+        private Command() { }
+
+        /// <summary>The <c>Seal</c> transition.</summary>
+        public sealed record Seal() : Command;
+
+        /// <summary>The <c>Guarded</c> transition.</summary>
+        public sealed record Guarded() : Command;
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -585,23 +597,11 @@ public static class CrateTransitions
 
     public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 
-    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
-    public abstract record Command
-    {
-        private Command() { }
-
-        /// <summary>The <c>Seal</c> transition.</summary>
-        public sealed record Seal() : Command;
-
-        /// <summary>The <c>Guarded</c> transition.</summary>
-        public sealed record Guarded() : Command;
-    }
-
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
-    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Crate self, Command command) => command switch
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Crate self, Crate.Command command) => command switch
     {
-        Command.Seal => Seal(self),
-        Command.Guarded => Guarded(self),
+        Crate.Command.Seal => Seal(self),
+        Crate.Command.Guarded => Guarded(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 

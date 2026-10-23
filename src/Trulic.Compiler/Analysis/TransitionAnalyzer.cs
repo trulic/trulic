@@ -257,6 +257,7 @@ public static class TransitionAnalyzer
 
         diagnostics.AddRange(RetiredSpellings(transitions));
         diagnostics.AddRange(GeneratedMemberNames(declKind, declName, transitions));
+        diagnostics.AddRange(CommandUnionFieldNames(declKind, declName, typeParams, fields, transitions));
         diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
         diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
 
@@ -702,6 +703,31 @@ public static class TransitionAnalyzer
                     "which the block generates beside its entries; rename the transition",
                 DiagnosticSeverity.Error,
                 entry.Location);
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2058 (#744): a shape's or an entity's field named <c>Command</c>
+    /// where the block generates the nested command union on that type
+    /// (<c>Order.Command</c>), so the field's property and the union would
+    /// share one name.
+    /// </summary>
+    private static IEnumerable<Diagnostic> CommandUnionFieldNames(
+        string declKind, string declName, IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions)
+    {
+        if (!TransitionOwnership.GeneratesCommands(transitions, typeParams))
+            yield break;
+        foreach (var field in fields)
+        {
+            if (!string.Equals(field.Name, TransitionOwnership.CommandUnion, StringComparison.Ordinal))
+                continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.ReservedVariantsHolderName,
+                $"{declKind} '{declName}' declares a field named '{field.Name}'; its transitions block generates " +
+                    $"the nested `{TransitionOwnership.CommandUnion}` union (`{declName}.{TransitionOwnership.CommandUnion}`) — rename the field",
+                DiagnosticSeverity.Error,
+                field.Location);
         }
     }
 

@@ -75,8 +75,11 @@ public class TransitionHostApiExecutionTests
 
         public object Call(string name, params object[] args) => Method(name)!.Invoke(null, args)!;
 
+        /// <summary>The nested command union, which lives on the type the block governs (#744 Q5).</summary>
+        public Type Commands => Owner.GetNestedType("Command")!;
+
         public object Command(string entry, params object[] args) =>
-            Activator.CreateInstance(Transitions.GetNestedType("Command")!.GetNestedType(entry)!, args)!;
+            Activator.CreateInstance(Commands.GetNestedType(entry)!, args)!;
     }
 
     private static object Property(object value, string name) =>
@@ -141,7 +144,9 @@ public class TransitionHostApiExecutionTests
         var fail = machine.Command("Fail", machine.Variant("FailureReason", "Permanent"), 4L);
         Assert.Equal(4L, Property(fail, "Attempts"));
         Assert.Equal(["Fail", "MarkForReview", "Retry", "Succeed"],
-            machine.Transitions.GetNestedType("Command")!.GetNestedTypes().Select(t => t.Name).Order());
+            machine.Commands.GetNestedTypes().Select(t => t.Name).Order());
+        // The command union is the state type's, not the transitions class's.
+        Assert.Null(machine.Transitions.GetNestedType("Command"));
     }
 
     [Fact]
@@ -150,7 +155,7 @@ public class TransitionHostApiExecutionTests
         var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
         object Replay(params object[] commands)
         {
-            var list = Array.CreateInstance(machine.Transitions.GetNestedType("Command")!, commands.Length);
+            var list = Array.CreateInstance(machine.Commands, commands.Length);
             for (var i = 0; i < commands.Length; i++) list.SetValue(commands[i], i);
             return machine.Call("Replay", list);
         }
@@ -165,6 +170,77 @@ public class TransitionHostApiExecutionTests
         var stopped = Replay(machine.Command("MarkForReview"), machine.Command("Retry"), machine.Command("Succeed"));
         Assert.False((bool)Property(stopped, "IsOk"));
         Assert.Equal("NotAllowed(DeletionCandidate, Retry)", Property(stopped, "Error").ToString());
+    }
+
+    private const string Created = """
+        module Probe.Created
+
+        error OpenError {
+          TooSmall
+        }
+
+        union Account {
+          Open
+          Frozen
+          Closed
+
+          transitions {
+            Start(deposit: Integer) {
+              init => Open when deposit >= 10
+              otherwise rejects OpenError.TooSmall
+            }
+            Freeze: Open => Frozen
+            Close: [Open, Frozen] => Closed
+
+            verify "life" {
+              Start(10) == Open
+              Start(5) rejects OpenError.TooSmall
+              Freeze(Open) == Frozen
+              Close(Frozen) == Closed
+              Close(Closed) rejects NotAllowed
+            }
+          }
+        }
+        """;
+
+    private static object ReplayOf(Machine machine, params object[] commands)
+    {
+        var list = Array.CreateInstance(machine.Commands, commands.Length);
+        for (var i = 0; i < commands.Length; i++) list.SetValue(commands[i], i);
+        return machine.Call("Replay", list);
+    }
+
+    [Fact]
+    public void ACreationEntry_JoinsTheCommandUnion_AndReplayStartsFromIt()
+    {
+        var machine = new Machine(Compile(Created), "Probe.Created", "Account");
+
+        Assert.Equal(["Close", "Freeze", "Start"], machine.Commands.GetNestedTypes().Select(t => t.Name).Order());
+        var closed = ReplayOf(machine, machine.Command("Start", 10L), machine.Command("Freeze"), machine.Command("Close"));
+        Assert.Equal(machine.State("Closed"), Property(closed, "Value"));
+
+        // The creation entry's own rejection stops the fold.
+        var small = ReplayOf(machine, machine.Command("Start", 5L), machine.Command("Freeze"));
+        Assert.False((bool)Property(small, "IsOk"));
+        Assert.Equal("TooSmall", Property(Property(small, "Error"), "RejectedError").GetType().Name);
+    }
+
+    [Fact]
+    public void Replay_WhoseFirstCommandDoesNotCreate_IsNotAllowed_WithNoState()
+    {
+        var machine = new Machine(Compile(Created), "Probe.Created", "Account");
+
+        var first = ReplayOf(machine, machine.Command("Freeze"));
+        Assert.False((bool)Property(first, "IsOk"));
+        Assert.Equal("NotAllowed(, Freeze)", Property(first, "Error").ToString());
+
+        // Nothing was created: the fold never left `init`.
+        var empty = ReplayOf(machine);
+        Assert.Equal("NotAllowed(, init)", Property(empty, "Error").ToString());
+
+        // A second creation command meets a state and is not allowed there.
+        var twice = ReplayOf(machine, machine.Command("Start", 10L), machine.Command("Start", 20L));
+        Assert.Equal("NotAllowed(Open, Start)", Property(twice, "Error").ToString());
     }
 
     [Fact]

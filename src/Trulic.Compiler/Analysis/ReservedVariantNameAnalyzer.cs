@@ -5,8 +5,9 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Reserves the variant name <c>Variants</c> (#402), and on a status-column
-/// union the names of its generated <c>Name</c> and <c>Parse</c> (#744). Codegen nests each
+/// Reserves the variant name <c>Variants</c> (#402), on a status-column
+/// union the names of its generated <c>Name</c> and <c>Parse</c> (#744), and
+/// on a union whose block generates it the nested <c>Command</c> (#744). Codegen nests each
 /// variant's backing record inside a <c>static class Variants</c> holder and
 /// emits a same-named public factory member per variant, so a variant literally
 /// named <c>Variants</c> would collide with that holder (a duplicate
@@ -54,8 +55,23 @@ public static class ReservedVariantNameAnalyzer
                     continue;
             }
 
+            // The command union (#744) nests in the union it governs.
+            var commandUnion = decl is UnionDecl { Transitions: { } block } host
+                && TransitionOwnership.GeneratesCommands(block, host.TypeParams);
+
             foreach (var variant in variants)
             {
+                if (commandUnion
+                    && string.Equals(variant.Name, TransitionOwnership.CommandUnion, System.StringComparison.Ordinal))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ReservedVariantsHolderName,
+                        $"union '{owner}' declares a variant named '{variant.Name}'; its transitions block generates " +
+                        $"the nested `{TransitionOwnership.CommandUnion}` union (`{owner}.{TransitionOwnership.CommandUnion}`) — rename the variant",
+                        DiagnosticSeverity.Error,
+                        variant.Location));
+                }
+
                 if (statusColumn
                     && TransitionOwnership.StatusColumnMembers.Contains(variant.Name, System.StringComparer.Ordinal))
                 {

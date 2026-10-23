@@ -123,4 +123,86 @@ public class TransitionHostApiNameTests
             }
             """));
     }
+    [Fact]
+    public void AVariantNamedCommand_IsTRULIC2058_WhereTheUnionsBlockGeneratesTheCommandUnion()
+    {
+        // The command union nests in the union (`Step.Command`), beside the
+        // variants' factory members.
+        var error = Assert.Single(Errors("""
+            module Test.Names
+
+            union Step {
+              Start
+              Command(Value: Integer)
+
+              transitions {
+                Go: Start => Command(1)
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.ReservedVariantsHolderName, error.Code);
+        Assert.Equal(
+            "union 'Step' declares a variant named 'Command'; its transitions block generates the nested `Command` union (`Step.Command`) — rename the variant",
+            error.Message);
+        Assert.Equal(new SourceLocation(5, 3), error.Location);
+    }
+
+    [Theory]
+    [InlineData("shape")]
+    [InlineData("entity")]
+    public void AFieldNamedCommand_IsTRULIC2058_WhereTheBlockGeneratesTheCommandUnion(string kind)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Names
+
+            union Step {
+              Start
+              Done
+            }
+
+            {{kind}} Job {
+              Id: Integer
+              Command: String
+              State: Step
+
+              transitions on State {
+                Go: Start => Done
+              }
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.ReservedVariantsHolderName, error.Code);
+        Assert.Equal(
+            $"{kind} 'Job' declares a field named 'Command'; its transitions block generates the nested `Command` union (`Job.Command`) — rename the field",
+            error.Message);
+        Assert.Equal(new SourceLocation(10, 3), error.Location);
+    }
+
+    [Fact]
+    public void ANameCommand_IsSilent_WhereNoCommandUnionIsGenerated()
+    {
+        // A generic block, and a type with no block, generate no command union.
+        Assert.Empty(Errors("""
+            module Test.Names
+
+            union Plain {
+              Start
+              Command(Value: Integer)
+            }
+
+            union Box<T> {
+              Empty
+              Command(Value: T)
+
+              transitions {
+                Fill(value: T): Empty => Command(value)
+              }
+            }
+
+            shape Job {
+              Command: String
+            }
+            """));
+    }
 }
