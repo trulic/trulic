@@ -1889,9 +1889,11 @@ public static class DiagnosticCodes
     /// annotation that names another type or another arity is the same
     /// refusal. A construction <c>Box { … }</c> infers its type arguments
     /// instead (#1241, D2), and one nothing pins is TRULIC2157. A verify row
-    /// of a generic union's own <c>transitions</c> block (#744) is the same
-    /// refusal: a union value spells no type arguments, so the manifest
-    /// cannot name the instantiation the row runs (CS0305/CS0411).
+    /// of a generic union's own <c>transitions</c> block (#744) runs the
+    /// instantiation its values pin (<c>Fill(Empty, 1)</c> is
+    /// <c>Box&lt;Integer&gt;</c>); a row nothing pins (<c>Make() rejects
+    /// NotAllowed</c>) is this refusal at the row, since the manifest could
+    /// not name the instantiation (CS0305/CS0411).
     /// </summary>
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 
