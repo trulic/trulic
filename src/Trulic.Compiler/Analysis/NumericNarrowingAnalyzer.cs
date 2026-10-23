@@ -300,7 +300,7 @@ public static class NumericNarrowingAnalyzer
                         && fields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
                         && !NamesAVariantOfTheSlot(assignment.Value, field.Type, analysis))
                     {
-                        ReportIfKindsDiffer(
+                        CheckPayloadValue(
                             assignment.Value, field.Type, ctx, $"field '{field.Name}' of '{construct.Type.Name}'");
                     }
                 }
@@ -312,11 +312,21 @@ public static class NumericNarrowingAnalyzer
                 && payload.Count == call.Arguments.Count:
                 for (var i = 0; i < payload.Count; i++)
                     if (!NamesAVariantOfTheSlot(call.Arguments[i], payload[i].Type, analysis))
-                        ReportIfKindsDiffer(
+                        CheckPayloadValue(
                         call.Arguments[i], payload[i].Type, ctx,
                         $"field '{payload[i].Name}' of '{TrulicExpressionFormatterName(target)}'");
                 break;
         }
+    }
+
+    /// <summary>A value that branches is each of its results, checked as a
+    /// body's value is; a constant RejectionRowAnalyzer reads.</summary>
+    private static void CheckPayloadValue(AstNode value, TypeRef field, Context ctx, string source)
+    {
+        if (ResultFlow.Branches(value))
+            CheckValue(value, field, ctx, source);
+        else
+            ReportIfKindsDiffer(value, field, ctx, source);
     }
 
     /// <summary>A bare head the slot's union declares is that variant in a

@@ -283,6 +283,9 @@ public class ProjectWideWorkPlacementTests
         Assert.Equal(
             new[]
             {
+                // The bare-construction resolution (#1241, D14) runs the
+                // analysis rewrite as the bare-variant one does.
+                "BareConstructions.Resolve",
                 "CSharpEmitter.BuildCrossModuleFunctionContext",
                 "CSharpEmitter.Emit",
                 "CSharpEmitter.EmitCore",

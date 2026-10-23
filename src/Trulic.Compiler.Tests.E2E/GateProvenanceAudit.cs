@@ -962,6 +962,30 @@ internal static class GateProvenanceAudit
                 "named cells for #1241: a declared value at a built-in slot and back, a value that "
                 + "is not an option at an `Option` slot and `==` between a declared and a built-in "
                 + "value refused, and the spellings the slot states asserted running"),
+            ["BareConstructionE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D14: a `{ … }` built at a verify row, a return, an argument, a "
+                + "field, an annotated `let`, a `Some` and a `match` arm, and at an imported slot, "
+                + "asserted running, and one no slot types and one at a union slot refused at the brace"),
+            ["PatternFitE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #680, #842 and #880 under #1241: patterns that fit their position "
+                + "asserted running, and a literal of another scalar, a list literal, a head of another "
+                + "shape and a call in a table row each refused at the pattern"),
+            ["MapLiteralInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D11: a map literal typed by the return, by its entries, by a "
+                + "later `set` and by a verify row's parameter, asserted running, and keys of two "
+                + "types and an unpinned empty map refused with the spelling to write"),
+            ["ForallBindingInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D12: a `forall` binding typed by a row input, asserted "
+                + "typed with no error, two rows that give two types refused naming both sites, "
+                + "and a binding nothing pins refused naming the annotation"),
+            ["StringLiteralNotRetypedE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D13: a string literal where the position states `Date`, "
+                + "asserted running, and a `let` over a literal used as a date refused"),
             ["BranchTraitJoinE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D4: two shapes of one trait joined at the trait and a later "

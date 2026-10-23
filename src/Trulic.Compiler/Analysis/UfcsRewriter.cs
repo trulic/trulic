@@ -160,6 +160,12 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<SourceLocation, BareVariantValue>? _bareVariantValues;
 
+    /// <summary>The type each <c>{ Field: … }</c> takes from its slot, as the
+    /// module spells it (<see cref="BareConstructions"/>). Resolved and passed
+    /// in as <see cref="_bareVariantValues"/> is.</summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<SourceLocation, string>? _bareConstructions;
+
     /// <summary>
     /// Constrained type aliases visible to the module, mapped to their declared
     /// base type. A decision table's input variable (or a <c>match</c> subject,
@@ -445,13 +451,19 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, string>? declaringNamespaces = null,
         bool csharpEmission = false,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
-        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null)
+        IReadOnlyDictionary<SourceLocation, BareVariantValue>? bareVariantValues = null,
+        IReadOnlyDictionary<SourceLocation, string>? bareConstructions = null)
     {
         // Resolved before this rewrite's thread state is set: the resolution
         // runs the analysis rewrite itself. The analysis path passes its own.
-        _bareVariantValues = bareVariantValues ?? (symbols is null
+        var bareVariants = bareVariantValues ?? (symbols is null
             ? TypeChecker.BareVariantValues(module, allModules, moduleLookup, calleeEmits)
             : null);
+        var bareConstructs = bareConstructions ?? (symbols is null
+            ? BareConstructions.Resolve(module, allModules, moduleLookup, calleeEmits, bareVariants)
+            : null);
+        _bareVariantValues = bareVariants;
+        _bareConstructions = bareConstructs;
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _declaringNamespaces = declaringNamespaces;
@@ -488,6 +500,7 @@ internal static class UfcsRewriter
             _moduleAnalysis = null;
             _handlingScope = null;
             _bareVariantValues = null;
+            _bareConstructions = null;
             _barePayloadVariants = null;
         }
     }
@@ -1818,6 +1831,10 @@ internal static class UfcsRewriter
             }
             case ListExpr list:
                 return list with { Elements = list.Elements.Select(e => RewriteExpr(e, scope, functionsByName, typeFieldsByName)).ToList() };
+            case ConstructExpr { Bare: true, Type.Name.Length: 0 } bare
+                when _bareConstructions is not null && _bareConstructions.TryGetValue(bare.Location, out var named):
+                return RewriteExpr(
+                    bare with { Type = bare.Type with { Name = named } }, scope, functionsByName, typeFieldsByName);
             case ConstructExpr construct
                 when HiddenVariantConstruction(construct) is { } positional:
                 return RewriteExpr(positional, scope, functionsByName, typeFieldsByName);

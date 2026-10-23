@@ -3228,7 +3228,8 @@ not by method-style factories:
   extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
   `Result` value.
 - `Map<K, V>` — the `Map<K, V> { key: value }` literal. The empty form seeds a
-  `fold` (§3.9.6).
+  `fold` (§3.9.6). The type arguments may be left to the typing pass, as in
+  `Map { "a": 1 }` (§3.15.7).
 - A user-declared generic shape or entity — the construction may spell its
   type arguments, `Page<Product> { ... }`, or leave them to the typing pass,
   which takes them from the slot, the fields or a later use (§3.15). In a body,
@@ -3818,6 +3819,8 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   nothing pins, as in `Page { Item: None }`, is `TRULIC2157` at the
   construction, naming the parameter and the spelling to write,
   `Page<…> { … }`.
+- **Constructions that name no type.** `{ Amount: 10, Currency: "SEK" }`
+  builds the shape or entity of the slot it fills (§3.15.11).
 
 ### 3.15.1 The conversion lattice
 
@@ -4097,6 +4100,152 @@ pure Pick(p: Boolean, n: Integer): Integer
   return n;
 }
 ```
+
+### 3.15.7 Map literals
+
+A map literal that spells no type arguments takes them as `[]` takes its
+element: from the slot it fills, from its entries, or from a later use of
+the `let` it is bound to. `Map { "a": 3, "b": 7 }` is a
+`Map<String, Integer>`, the same literal at a `Map<String, Decimal>` slot
+is one of those, and `let empty = Map { };` takes the types of the first
+`empty.set(sku, qty)` that uses it. The word `Map` stays, so a block of
+fields is never read as a map.
+
+```trulic emit
+module Docs.MapLiteral
+
+pure Has(k: String): Boolean
+  verify "a key it holds" {
+    ("a") == true
+  }
+{
+  let prices = Map { "a": 3, "b": 7 };
+  return prices.containsKey(k);
+}
+```
+
+Keys or values with no common type are one `TRULIC2157` at the literal,
+naming both types; so is an empty map that nothing pins. Write the type
+arguments, as `Map<String, Integer> { … }`, or use the map where a slot
+states its type.
+
+```trulic fails TRULIC2157
+module Docs.MapKeys
+
+pure Bad(): Integer
+  verify "zero" {
+    () == 0
+  }
+{
+  // error TRULIC2157: the keys of this map are `String` and `Integer`
+  let bad = Map { "a": 1, 2: 3 };
+  return 0;
+}
+```
+
+### 3.15.8 `forall` bindings typed by their rows
+
+A `forall` binding that names a parameter has that parameter's type, and
+one that writes a type has it. A binding that does neither takes its type
+from its uses in the block's rows and its `where` clause, as a `let` takes
+its type from its uses (§3.15.3): a row input at a parameter, an argument
+of a call, the other operand of `==` or `!=`. A binding is one unknown
+across every row of its block. In `forall (k) { (k) == k + k }` on a
+function `Twice(n: Integer)`, `k` is an `Integer`, because it is the
+input at `n`.
+
+Uses at two types are one `TRULIC2157` at the binding, naming both sites.
+A binding nothing pins is `TRULIC3009`, which names the annotation to
+write: `forall (k: Integer)`.
+
+### 3.15.9 String literals keep their type
+
+A string literal spells a scalar only where its position states the type:
+a `Date` slot, a `let start: Date = "2026-01-20"`, a verify row's input
+at a `Date` parameter. A `let` that states no type is a `String`, and a
+later use as a date does not make it one: `let start = "2026-01-20";
+return start.plusClamping(…);` is `TRULIC2111` at the member, since
+`plusClamping` is defined on a `Date` and `start` is a `String`. Write
+`Date("2026-01-20")`, or state the `let`'s type.
+
+### 3.15.10 Names resolve once
+
+The typing pass also records what every name resolves to: a parameter, a
+`let`, a lambda parameter, an arm binding, a capability, a declaration or a
+variant. Every later reader, the emitter included, takes that answer. So a
+lambda parameter spelled like a capability the function declares is the
+parameter inside the lambda, and a call `Lib.Pricing.Quote(…)` to a
+function of another module is that call, whatever local union declares a
+variant `Pricing.Quote`.
+
+### 3.15.11 Constructions that name no type
+
+A `{ Field: … }` with no type before the brace builds the shape or entity
+its position states: a return, an argument, a field, a `let` that names its
+type, a verify row's input, a `Some` at a slot, or a branch at one. With
+`shape Money { Amount: Decimal  Currency: String }`,
+`Total({ Amount: 10, Currency: "SEK" })` builds a `Money` because `Total`
+takes one. A later use does not decide it, so `let m = { … };` is
+`TRULIC2157` at the brace, naming the shape to write when one visible shape
+declares the fields. At a slot of a union the case must be named, as
+`Done { At: t }`, so a bare `{ … }` there is `TRULIC2157` too.
+
+```trulic emit
+module Docs.BareConstruction
+
+shape Money {
+  Amount: Decimal
+  Currency: String
+}
+
+pure Total(m: Money): Decimal
+  verify "a row builds a Money" {
+    ({ Amount: 10, Currency: "SEK" }) == 10
+  }
+{
+  return m.Amount;
+}
+
+pure Pay(n: Decimal): Decimal
+  verify "an argument builds a Money" {
+    (3) == 3
+  }
+{
+  return Total({ Amount: n, Currency: "SEK" });
+}
+```
+
+```trulic fails TRULIC2157
+module Docs.BareLet
+
+shape Money {
+  Amount: Decimal
+  Currency: String
+}
+
+pure Amount(n: Decimal): Decimal
+  verify "three" {
+    (3) == 3
+  }
+{
+  // error TRULIC2157: nothing here states the type that `{ … }` builds
+  let m = { Amount: n, Currency: "SEK" };
+  return n;
+}
+```
+
+### 3.15.12 Patterns are checked against their position
+
+A pattern takes the type of the position it matches: the subject at the
+top of an arm, a field's type inside `V { N: … }`, the payload of an
+`Option` inside `Some(…)`, a column inside a decision-table row. A literal
+of another scalar there can never match and is `TRULIC2101`, at any depth
+and whatever module declares the field's type. A destructuring head that
+names another shape or entity than the subject's is `TRULIC2147`. A
+pattern compares with a constant, so a list literal or a function call in
+a pattern position is `TRULIC2158`; compare with it in a guard instead,
+`_ when … == …`. An arm after an unguarded wildcard never runs and the
+emitter drops it, so nothing in it is checked.
 
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.

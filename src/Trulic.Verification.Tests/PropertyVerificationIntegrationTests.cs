@@ -323,6 +323,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ProofRefusedNonExactOperation);
     }
 
+    /// <summary>A binding that names no parameter and that no row pins
+    /// (#1241, D12): <c>typo</c> is read only by a comparison.</summary>
     [Fact]
     public void Forall_Binding_With_Bogus_Name_Reports_TRULIC3009()
     {
@@ -331,8 +333,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
             pure One(n: Integer): Integer
               verify "concrete" { (1) == 1 }
-              verify "bogus binding" forall (typo) {
-                (typo) == typo
+              verify "bogus binding" forall (typo) where typo > 0 {
+                (1) == 1
               }
             { return n; }
             """);
@@ -341,6 +343,29 @@ public class PropertyVerificationIntegrationTests : IDisposable
 
         Assert.Contains(run.Diagnostics,
             d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForallBindingUnresolved);
+    }
+
+    /// <summary>A binding that names no parameter takes its type from the
+    /// row input it fills (#1241, D12), and the claim is proved over it.</summary>
+    [Fact]
+    public void Forall_Binding_Typed_By_Its_Row_Is_Verified()
+    {
+        WriteSource("test.trulic", """
+            module Test.B
+
+            pure Twice(n: Integer): Integer
+              verify "concrete" { (1) == 2 }
+              verify "doubling adds" forall (k) where k >= -1000000000 && k <= 1000000000 {
+                (k) == k + k
+              }
+            { return n + n; }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        var claim = run.Results.Single(r => r.EntryName.Contains("doubling_adds", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, claim.State);
     }
 
     /// <summary>

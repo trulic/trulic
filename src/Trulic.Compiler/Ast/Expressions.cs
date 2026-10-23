@@ -281,6 +281,14 @@ public record ConstructExpr(
     /// reads through such a wrap and through no other construct.
     /// </summary>
     public bool OptionAliasWrap { get; init; }
+
+    /// <summary>
+    /// True when the source wrote no type before the brace
+    /// (<c>{ Amount: 10 }</c>, #1241 D14). The type is the shape its slot
+    /// states; the rewrite writes it in as <see cref="Type"/>, and until then
+    /// the name is empty.
+    /// </summary>
+    public bool Bare { get; init; }
 }
 
 // ---------------------------------------------------------------------------

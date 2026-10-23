@@ -159,8 +159,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A <c>verify … forall</c> binding refers to a name that is
-    /// not a parameter of the enclosing function and is missing the
-    /// <c>:&lt;Type&gt;</c> annotation needed to infer its domain.
+    /// not a parameter of the enclosing function, is missing the
+    /// <c>:&lt;Type&gt;</c> annotation, and is used nowhere in its rows at a
+    /// slot that would type it (#1241, D12).
     /// </summary>
     public const string ForallBindingUnresolved = "TRULIC3009";
 
