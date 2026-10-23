@@ -776,6 +776,10 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one union machine and one field machine, driven through the generated Can, "
                 + "Command, Apply, Replay, Name and Parse members, with refused commands as the control"),
+            ["LifecycleAcceptanceTests"] = new(
+                NoClaim, "",
+                "one probe, the #744 lifecycle, counted and analysed, and its rendered page pinned "
+                + "against a committed golden"),
             ["TransitionCapabilityThreadingTests"] = new(
                 StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
                 "the regression axes are hand-kept; the class states that a new call form "
