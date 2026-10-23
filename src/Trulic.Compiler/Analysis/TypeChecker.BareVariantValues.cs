@@ -412,6 +412,12 @@ public sealed partial class TypeChecker
                 if (owners is null)
                     continue;
                 _judgedBareVariants.Add(key);
+                // The one visible union that declares it is its union (#1241, D3).
+                if (owners.Count == 1)
+                {
+                    _bareVariantValues[key] = new BareVariantValue(name, owners[0]);
+                    continue;
+                }
                 ReportBareVariantWithoutUnion(site.Node, name, owners);
             }
         }

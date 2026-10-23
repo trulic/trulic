@@ -185,12 +185,10 @@ public class RejectsRowSpellingE2ETests
     /// the same owner, with the same message. The emitter holds no separate
     /// oracle deciding which pairs it will compare.
     /// <para>
-    /// The pair is measured here rather than asserted: the ROW and a BODY
-    /// construction over the identical value and slot both fail to lower, so
-    /// the row is not special-cased in either direction. Making the pair LOWER
-    /// is the coercion owner's (#970 for <c>Option</c>, #969 for an alias
-    /// chain); making analysis refuse it first is #842. This test
-    /// fails the day either lands, which is when the pair should be revisited.
+    /// The ROW and a BODY construction over the identical value and slot are
+    /// both refused by analysis, with one code and one reason (#842, #1118,
+    /// #1241): a text is not an option, and nothing wraps it in <c>Some</c>.
+    /// Both failed to lower in the host before.
     /// </para>
     /// <para>
     /// It replaces a pin asserting that the row declined and the module still
@@ -240,17 +238,19 @@ public class RejectsRowSpellingE2ETests
             }
             """;
 
-        var rowFailure = Assert.Throws<Xunit.Sdk.TrueException>(() => CompileManifest(row));
-        var constructionFailure =
-            Assert.Throws<Xunit.Sdk.TrueException>(() => CompileManifest(construction));
+        var rowError = Assert.Single(Errors(row));
+        var constructionError = Assert.Single(Errors(construction));
 
-        Assert.Contains(
-            "Cannot implicitly convert type 'string' to 'Trulic.Runtime.Option<string>'",
-            rowFailure.Message);
-        Assert.Contains(
-            "cannot convert from 'string' to 'Trulic.Runtime.Option<string>'",
-            constructionFailure.Message);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticCodes.ScalarSlotTypeMismatch, rowError.Code);
+        Assert.Equal(rowError.Code, constructionError.Code);
+        const string Reason = "`String` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.";
+        Assert.EndsWith(Reason, rowError.Message, StringComparison.Ordinal);
+        Assert.EndsWith(Reason, constructionError.Message, StringComparison.Ordinal);
     }
+
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(string source) =>
+        [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)];
 
     /// <summary>
     /// A member of ANOTHER visible error type is a claim the call can never

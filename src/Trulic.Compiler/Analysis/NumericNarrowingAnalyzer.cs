@@ -267,11 +267,68 @@ public static class NumericNarrowingAnalyzer
             {
                 if (assertion.Expected.EqualityValue is { } expected)
                     TargetExpectedLists(expected, func.ReturnType, ctx);
+                if (assertion.Expected.RejectsValue is { } rejected)
+                    CheckRejectedPayload(rejected, ctx);
             }
         }
         foreach (var block in func.ForallBlocks)
             CheckAssertionInputs(block.Assertions, func, ctx with { Surface = Surface.Forall });
     }
+
+    /// <summary>
+    /// A <c>rejects</c> expectation's payload values fill the member's fields
+    /// as a construction's do (#1118, #1241). The constants are
+    /// <see cref="RejectionRowAnalyzer"/>'s; a value of another kind, such as
+    /// a variant at an <c>Integer</c> field or a text at an
+    /// <c>Option&lt;String&gt;</c> one, is refused here, as it is in a body.
+    /// </summary>
+    private static void CheckRejectedPayload(AstNode rejected, Context ctx)
+    {
+        if (ctx.Analysis is not { } analysis)
+            return;
+        switch (rejected)
+        {
+            case ConstructExpr construct
+                when (analysis.ConstructFields(construct.Type)
+                      ?? (analysis.Typed.TypeOf(construct) is { } owner
+                          ? analysis.VariantDomainOf(owner, analysis.VariantInjectionScope())
+                              ?.PayloadOf(construct.Type.Name.Split('.')[^1])
+                          : null)) is { } fields:
+                foreach (var assignment in construct.Assignments)
+                {
+                    if (assignment.Path.Count == 1
+                        && fields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                        && !NamesAVariantOfTheSlot(assignment.Value, field.Type, analysis))
+                    {
+                        ReportIfKindsDiffer(
+                            assignment.Value, field.Type, ctx, $"field '{field.Name}' of '{construct.Type.Name}'");
+                    }
+                }
+                break;
+            case CallExpr { Target: var target } call
+                when analysis.Typed.SymbolOf(target) is Binding.Symbol.Variant variant
+                && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
+                    is { } payload
+                && payload.Count == call.Arguments.Count:
+                for (var i = 0; i < payload.Count; i++)
+                    if (!NamesAVariantOfTheSlot(call.Arguments[i], payload[i].Type, analysis))
+                        ReportIfKindsDiffer(
+                        call.Arguments[i], payload[i].Type, ctx,
+                        $"field '{payload[i].Name}' of '{TrulicExpressionFormatterName(target)}'");
+                break;
+        }
+    }
+
+    /// <summary>A bare head the slot's union declares is that variant in a
+    /// <c>rejects</c> payload, whatever function shares its name (#989): the
+    /// row lowers it so.</summary>
+    private static bool NamesAVariantOfTheSlot(AstNode value, TypeRef slot, ModuleAnalysis analysis) =>
+        TypeChecker.BareVariantSpelling(value) is { } name
+        && analysis.BindType(slot) is { } slotType
+        && analysis.VariantDomainOf(slotType, analysis.VariantInjectionScope())?.Declares(name) == true;
+
+    private static string TrulicExpressionFormatterName(AstNode target) =>
+        CodeGen.TrulicExpressionFormatter.Format(target);
 
     /// <summary>Names the slot the way the sibling rule names it
     /// (<c>TypeChecker.CheckVerifyRowInputs</c>), so an author who greps the
@@ -1195,6 +1252,14 @@ public static class NumericNarrowingAnalyzer
             CheckValue(annotatedLet.Value, letType, ctx);
         if (node is LetStatement { TypeAnnotation: null } inferredLet)
             ReportIfInferredLetConstantOutsideRange(inferredLet, ctx);
+        // A `let` a use in the body typed is judged at that type, as an
+        // annotation would be (#1241).
+        if (node is LetStatement { TypeAnnotation: null } pinnedLet
+            && ctx.Analysis?.Typed.PinOf(pinnedLet) is { } pin
+            && ctx.CheckedLets.Add(pinnedLet))
+        {
+            CheckValue(pinnedLet.Value, pin.Type, ctx, "the use that types it");
+        }
         if (node is CallExpr untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
             && ConstantCallbackOf(untargetedMap) is { } untargetedBody)
         {
@@ -1490,7 +1555,7 @@ public static class NumericNarrowingAnalyzer
     /// </summary>
     private static void ReportUntypedEmptyList(ListExpr list, Context ctx)
     {
-        if (ctx.Surface != Surface.Executable)
+        if (ctx.Surface != Surface.Executable || TypedByAUse(list, ctx))
             return;
         // An empty list beside a result that types as a list joins at that
         // result's type (ExpressionEmitter.UntargetedJoinOf, #1216).
@@ -1520,6 +1585,15 @@ public static class NumericNarrowingAnalyzer
         });
     }
 
+    /// <summary>Whether the typing pass gave the value its type from a later
+    /// use (<c>let tags = [];</c> then <c>tags.add(name)</c>, #1241 D1), or
+    /// reported uses that give it two types.</summary>
+    private static bool TypedByAUse(AstNode value, Context ctx) =>
+        ctx.Analysis is { } analysis
+        && (analysis.Typed.UsedAtTwoTypes(value)
+            || analysis.Typed.IsPinnedValue(value)
+            || ctx.InferredLetLeaves.TryGetValue(value, out var initializer) && analysis.Typed.IsPinnedValue(initializer));
+
     private static void RecordIfUntypedNone(AstNode value, bool seed, Context ctx)
     {
         var leaves = ResultFlow.Leaves(value).ToList();
@@ -1536,7 +1610,7 @@ public static class NumericNarrowingAnalyzer
     /// <see cref="ReportUntypedEmptyList"/>.</summary>
     private static void ReportUntypedNone(AstNode none, bool seed, Context ctx)
     {
-        if (ctx.Surface != Surface.Executable)
+        if (ctx.Surface != Surface.Executable || TypedByAUse(none, ctx))
             return;
         var position = seed
             ? "the seed of a `fold` whose result no declared `Option` type targets"
@@ -1565,7 +1639,7 @@ public static class NumericNarrowingAnalyzer
             return;
         IEnumerable<AstNode> roots = node switch
         {
-            LetStatement { TypeAnnotation: null, Value: var value } => [value],
+            LetStatement { TypeAnnotation: null, Value: var value } let when analysis.Typed.PinOf(let) is null => [value],
             BinaryExpr { Operator: "==" or "!=" } equality
                 when TypesAsNothing(equality.Left, ctx) && TypesAsNothing(equality.Right, ctx) =>
                 [equality.Left, equality.Right],
@@ -2061,6 +2135,8 @@ public static class NumericNarrowingAnalyzer
             return;
         if (ReportIfDeclarationsDiffer(value, requiredType, ctx, source))
             return;
+        if (ReportIfKindsDiffer(value, requiredType, ctx, source))
+            return;
 
         // The DECLARED names, never their resolved bases. Unfolding an alias
         // here reads `ModuleAnalysis.BaseTypeName`, which answers in the
@@ -2306,6 +2382,70 @@ public static class NumericNarrowingAnalyzer
             (valueName, slotName) = (QualifiedName(valueType), QualifiedName(slotType));
         ReportDeclarationsDiffer(value, valueName, slotName, mismatch, source, ctx);
         return true;
+    }
+
+    /// <summary>
+    /// A declared value at a built-in slot, or a built-in value at a declared
+    /// slot (#1241): a <c>Status</c> where an <c>Integer</c> is required, an
+    /// <c>Integer</c> where a <c>P</c> is, a <c>P</c> where a
+    /// <c>List&lt;Integer&gt;</c> is. A value that is not an option at an
+    /// <c>Option</c> slot is the same refusal: nothing wraps it in
+    /// <c>Some</c>. The host converts none of them, so each reached it as
+    /// CS0029. A type parameter and an untyped value decline. True when the
+    /// value was refused.
+    /// </summary>
+    private static bool ReportIfKindsDiffer(
+        AstNode value, TypeRef requiredType, Context ctx, string? source)
+    {
+        var analysis = ctx.Analysis!;
+        if (analysis.BindType(requiredType) is not { } slotType)
+            return false;
+        if (Binding.ExpressionTypes.Read(
+                Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is { } valueType)
+        {
+            if (DeclaredTypeFit.KindClash(valueType, slotType, analysis) is not { } clash)
+                return false;
+            ReportKindClash(value, valueType, requiredType.Format(), clash, source, ctx);
+            return true;
+        }
+        var refused = false;
+        foreach (var result in ResultSites.At(
+                     Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
+        {
+            if (ReferenceEquals(result.Node, Unwrap(value))
+                || result.Type is not { } resultType
+                || DeclaredTypeFit.KindClash(resultType, result.Slot, analysis) is not { } clash)
+            {
+                continue;
+            }
+            ReportKindClash(result.Node, resultType, result.Slot.Type.Format(), clash, source, ctx);
+            refused = true;
+        }
+        return refused;
+    }
+
+    private static void ReportKindClash(
+        AstNode value, BoundType valueType, string slotName, DeclaredTypeFit.Clash clash, string? source, Context ctx)
+    {
+        var where = source is null ? "here" : $"here by {source}";
+        var valueName = valueType.Type.Format();
+        var declared = ctx.Analysis!.ResolveBaseType(valueType)?.Base is { } valueBase
+            && DeclaredTypeFit.IsDeclaredKind(valueBase, ctx.Analysis);
+        var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: ";
+        // Each code is raised by name, so the prose gate reads its severity.
+        ctx.Diagnostics.Add(clash == DeclaredTypeFit.Clash.NotAnOption
+            ? new Diagnostic(
+                declared ? DiagnosticCodes.DeclaredTypeMismatch : DiagnosticCodes.ScalarSlotTypeMismatch,
+                lead + $"`{valueName}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.",
+                DiagnosticSeverity.Error,
+                value.Location)
+            : new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                lead + $"one is a declared type and the other is built in, and neither converts to the other. "
+                + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
+                DiagnosticSeverity.Error,
+                value.Location));
     }
 
     /// <summary>A type written with each declared layer named by its module.</summary>

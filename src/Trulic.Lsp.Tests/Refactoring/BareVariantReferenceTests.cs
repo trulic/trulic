@@ -131,11 +131,17 @@ public class BareVariantReferenceTests
         Assert.Equal("Nothing", occurrence.Key.Name);
     }
 
-    [Fact]
-    public void ABareVariantNoSlotResolves_IsNoReference()
+    /// <summary>A bare variant no slot types takes the one visible union
+    /// that declares it (#1241, D3), so it is a reference of that variant.
+    /// Two unions that declare it leave it unresolved (TRULIC2133): no
+    /// reference.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ABareVariantNoSlotTypes_IsAReferenceOnlyOfItsOneUnion(bool twoUnions)
     {
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument("file:///lib.trulic", """
+        workspace.OpenDocument("file:///lib.trulic", $$"""
             module Bare.Loose
 
             union Holder {
@@ -148,11 +154,20 @@ public class BareVariantReferenceTests
               let x = Nothing;
               return n;
             }
+            {{(twoUnions ? "union Other {\n  Nothing\n}" : "")}}
             """);
 
         var graph = workspace.GetSymbolGraph();
 
-        Assert.Empty(graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Bare.Loose", "Holder", "Nothing")));
-        Assert.Null(graph.FindOccurrenceAt("file:///lib.trulic", 10, 11));
+        var references = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Bare.Loose", "Holder", "Nothing"));
+        if (twoUnions)
+        {
+            Assert.Empty(references);
+            Assert.Null(graph.FindOccurrenceAt("file:///lib.trulic", 10, 11));
+            return;
+        }
+        var reference = Assert.Single(references);
+        Assert.Equal((10, 11), (reference.Span.Line, reference.Span.Column));
+        Assert.Equal(SymbolKind.Variant, graph.FindOccurrenceAt("file:///lib.trulic", 10, 11)?.Key.Kind);
     }
 }

@@ -941,6 +941,32 @@ internal static class GateProvenanceAudit
                 "named cells for #1241 D2: a generic union's variant at a return, on a verify "
                 + "row's expected side, as a row input, with its arguments written and with only "
                 + "a payload, asserted running, and an unpinned variant and a wrong arity refused"),
+            ["GenericConstructionInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D2: a generic shape's construction typed by the return, by "
+                + "its fields and by a later use, asserted running, and an unpinned construction "
+                + "refused with the spelling to write"),
+            ["WholeBodyLetInferenceE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D1: an empty list typed by an `add`, `None`, a chained `let` "
+                + "and a generic variant typed by a later use, and a `let` over a whole-number "
+                + "constant typed `Integer`, asserted running, and two uses at two types and an "
+                + "unpinned hole refused"),
+            ["BareVariantOneUnionE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D3: a bare variant with no slot taking its one visible union, "
+                + "asserted running, two visible unions refused naming both, and the variant at an "
+                + "`Integer` slot refused"),
+            ["DeclaredBesideBuiltInSlotE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241: a declared value at a built-in slot and back, a value that "
+                + "is not an option at an `Option` slot and `==` between a declared and a built-in "
+                + "value refused, and the spellings the slot states asserted running"),
+            ["BranchTraitJoinE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D4: two shapes of one trait joined at the trait and a later "
+                + "use picking one of two traits, asserted running, and two shared traits with no "
+                + "use refused naming both"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "

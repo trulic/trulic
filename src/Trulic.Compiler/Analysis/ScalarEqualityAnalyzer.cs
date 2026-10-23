@@ -326,9 +326,22 @@ public static class ScalarEqualityAnalyzer
         BoundType left, BoundType right, string op, SourceLocation location,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        if (DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
-            return;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
+        if (DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        {
+            // A declared value beside a built-in one (#1241): the host's
+            // equality helper takes one type, and neither converts.
+            if (DeclaredBesideBuiltIn(left, right, analysis) || DeclaredBesideBuiltIn(right, left, analysis))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeclaredTypeMismatch,
+                    $"`{leftText} {op} {rightText}` is not an equality this language defines: one is a declared "
+                    + "type and the other is built in, and neither converts to the other. Compare two values of one type.",
+                    DiagnosticSeverity.Error,
+                    location));
+            }
+            return;
+        }
         var (code, remedy) = mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
             ? (DiagnosticCodes.GenericTypeArgumentMismatch, "Compare two values of one instantiation.")
             : (DiagnosticCodes.DeclaredTypeMismatch, "Compare two values of one type.");
@@ -339,6 +352,15 @@ public static class ScalarEqualityAnalyzer
             DiagnosticSeverity.Error,
             location));
     }
+
+    /// <summary>A declared value beside a built-in one; a trait value is
+    /// <see cref="TraitEqualityAnalyzer"/>'s.</summary>
+    private static bool DeclaredBesideBuiltIn(BoundType declared, BoundType builtIn, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(declared)?.Base is { } declaredBase
+        && DeclaredTypeFit.IsDeclaredKind(declaredBase, analysis)
+        && analysis.DeclarationOf(declaredBase)?.Declaration is not TraitDecl
+        && analysis.ResolveBaseType(builtIn)?.Base is { } builtInBase
+        && DeclaredTypeFit.IsJudgedBuiltIn(builtInBase);
 
     /// <summary>
     /// The <c>Some(&lt;constant&gt;)</c> payload of <paramref name="node"/>

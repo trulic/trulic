@@ -356,10 +356,20 @@ internal sealed class Typer
                 if (!env.ContainsKey(name))
                     env = env.SetItem(name, new Symbol.Parameter(name));
         _root = root.Node;
-        var walker = new Walker(this, sites, returnSlot, rowOwner, names,
-            _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null);
-        using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
-            walker.Root(root.Node, env);
+        // A `let` whose value only a later use can type (`let tags = [];`
+        // then `tags.add(name)`) is typed again with that use's type as its
+        // slot, so the whole body is one unit (#1241, D1). A few rounds
+        // reach a chain of such lets.
+        var pins = new Dictionary<LetStatement, BoundType>(ByReference.Instance);
+        Walker walker;
+        for (var round = 0; ; round++)
+        {
+            walker = new Walker(this, sites, returnSlot, rowOwner, names,
+                _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
+            using (ExpressionTypes.KnownTypes(_typed.RecordedTypeOf))
+                walker.Root(root.Node, env);
+            if (round == 3 || !walker.PinUnfinishedLets(root.Node, pins)) break;
+        }
         foreach (var (node, message, code) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node);
     }
@@ -410,8 +420,78 @@ internal sealed class Typer
     private sealed class Walker(
         Typer typer, SiteIndex sites, BoundType? returnSlot, FunctionDecl? rowOwner,
         Dictionary<string, BoundType?>? rootNames,
-        (string Name, BoundType Union, string Variant)? eventBinding)
+        (string Name, BoundType Union, string Variant)? eventBinding,
+        IReadOnlyDictionary<LetStatement, BoundType> pins)
     {
+        /// <summary>The slot each value was checked against.</summary>
+        private readonly Dictionary<AstNode, BoundType> _expectedAt = new(ByReference.Instance);
+
+        /// <summary>Lets that state no type and whose value has none of its own.</summary>
+        private readonly List<LetStatement> _unfinishedLets = [];
+
+        /// <summary>
+        /// Pins each unfinished <c>let</c> at the one type its uses give: a
+        /// slot a use fills, an item a use adds (<c>tags.add(name)</c>), or
+        /// the other operand of an equality. Uses that give two types are one
+        /// hole at the value that names both sites. Answers whether a new
+        /// pin was found, so the root is typed again.
+        /// </summary>
+        public bool PinUnfinishedLets(AstNode root, Dictionary<LetStatement, BoundType> pins)
+        {
+            if (_unfinishedLets.Count == 0) return false;
+            var uses = new Dictionary<LetStatement, List<(AstNode Site, BoundType Type)>>(ByReference.Instance);
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
+            {
+                if (node is IdentifierExpr && _typed.SymbolOf(node) is Symbol.Let { Statement: var let }
+                    && _unfinishedLets.Any(candidate => ReferenceEquals(candidate, let))
+                    && UseType(node, parent, grandparent) is { } type)
+                {
+                    if (!uses.TryGetValue(let, out var list)) uses[let] = list = [];
+                    list.Add((node, type));
+                }
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
+            }
+            Visit(root, null, null);
+            var found = false;
+            foreach (var let in _unfinishedLets)
+            {
+                if (!uses.TryGetValue(let, out var list)) continue;
+                var distinct = new List<(AstNode Site, BoundType Type)>();
+                foreach (var use in list)
+                    if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
+                        distinct.Add(use);
+                if (distinct.Count == 1)
+                {
+                    pins[let] = distinct[0].Type;
+                    found = true;
+                    continue;
+                }
+                _typed.RecordUsedAtTwoTypes(let.Value);
+                var at = _holes.FindIndex(hole => ReferenceEquals(hole.Node, let.Value));
+                if (at >= 0) Retract(at, at + 1);
+                Hole(let.Value, $"`{TrulicExpressionFormatter.Format(let.Value)}` is used as "
+                    + string.Join(" and as ", distinct.Take(2).Select(use =>
+                        $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
+                    + $", which are not one type. State it: `let {let.Name}: … = …`");
+            }
+            return found;
+        }
+
+        /// <summary>The type a use of a name states for it, or null.</summary>
+        private BoundType? UseType(AstNode use, AstNode? parent, AstNode? grandparent)
+        {
+            if (_expectedAt.TryGetValue(use, out var slot) && !Unfinished(slot)) return slot;
+            if (parent is MemberAccessExpr { MemberName: "add" } member && ReferenceEquals(member.Object, use)
+                && grandparent is CallExpr { Arguments: [var item] } call && ReferenceEquals(call.Target, member)
+                && _typed.TypeOf(item) is { } element && !Unfinished(element))
+                return _analysis.BuiltInType("List", [element], use.Location);
+            if (parent is BinaryExpr { Operator: "==" or "!=" } equality
+                && _typed.TypeOf(ReferenceEquals(equality.Left, use) ? equality.Right : equality.Left) is { } other
+                && !Unfinished(other))
+                return other;
+            return null;
+        }
+
         private readonly ModuleAnalysis _analysis = typer._analysis;
         private readonly TypedModule _typed = typer._typed;
         private BoundSite? _current;
@@ -610,8 +690,12 @@ internal sealed class Typer
                         if (annotation is null)
                             Hole(let.TypeAnnotation, $"the type `{let.TypeAnnotation.Name}` names nothing here");
                     }
-                    var value = Value(let.Value, env, annotation);
-                    _typed.RecordType(let, annotation ?? value);
+                    var pin = annotation is null && pins.TryGetValue(let, out var pinned) ? pinned : null;
+                    if (pin is not null) _typed.RecordPin(let, pin);
+                    var value = Value(let.Value, env, annotation ?? pin);
+                    _typed.RecordType(let, annotation ?? value ?? pin);
+                    if (annotation is null && pin is null && (value is null || Unfinished(value)))
+                        _unfinishedLets.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
                     return;
                 }
@@ -664,6 +748,7 @@ internal sealed class Typer
             }
             var outer = _current;
             _current = sites.Find(node) ?? _current;
+            if (expected is not null) _expectedAt[node] = expected;
             try
             {
                 var named = true;
@@ -678,9 +763,26 @@ internal sealed class Typer
                     else
                         named = false;
                 }
-                var type = node is ConstructExpr ? Synthesize(node, expected) : null;
-                Children(node, env, type, expected);
-                type ??= Synthesize(node, expected);
+                BoundType? type;
+                if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+                {
+                    // The slot's instance, when the slot is one of this
+                    // declaration; else the one the fields pin.
+                    if (expected is not null && SameDeclaration(generic.Owner, expected)
+                        && expected.TypeArguments.Count == generic.Parameters.Count)
+                    {
+                        type = _analysis.Relocate(expected, open.Location);
+                        Children(node, env, type, expected);
+                    }
+                    else
+                        type = InstantiatedConstruct(open, generic, env, expected);
+                }
+                else
+                {
+                    type = node is ConstructExpr ? Synthesize(node, expected) : null;
+                    Children(node, env, type, expected);
+                    type ??= Synthesize(node, expected);
+                }
                 // A bare variant at a slot whose union does not declare it is
                 // TRULIC2099's refusal; it is Error here, so no rule refuses
                 // it a second time.
@@ -714,6 +816,85 @@ internal sealed class Typer
                 _current = outer;
             }
         }
+
+        /// <summary>A construction of a generic shape or entity that spells
+        /// no type arguments: its declaration and type parameters. Null for
+        /// any other node.</summary>
+        private (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner)? OpenGeneric(
+            ConstructExpr construct)
+        {
+            if (construct.Type.TypeArgs.Count > 0
+                || construct.Assignments.Count > 0 && construct.Assignments[0].IsMapEntry
+                || _analysis.ConstructType(construct.Type) is not { } owner
+                || _analysis.DeclarationOf(owner) is not { Arity: > 0 } declaration)
+            {
+                return null;
+            }
+            return declaration.Declaration switch
+            {
+                ShapeDecl shape => (declaration.Module.Name, shape.Name, shape.TypeParams, owner),
+                EntityDecl entity => (declaration.Module.Name, entity.Name, entity.TypeParams, owner),
+                _ => null,
+            };
+        }
+
+        /// <summary>
+        /// The instance of a generic shape or entity a construction builds
+        /// (#1241, D2): the one its fields' values pin. The fields are walked
+        /// first against no slot; once every type parameter is pinned they are
+        /// walked again against the instance's fields, so a <c>None</c> or a
+        /// <c>[]</c> beside them takes its type there. A type parameter
+        /// nothing pins is a hole at the construction that names it and the
+        /// spelling to write, and what its fields could not type follows from
+        /// it. A later use of a <c>let</c> over the construction pins it as a
+        /// slot does.
+        /// </summary>
+        private BoundType? InstantiatedConstruct(
+            ConstructExpr construct,
+            (string Module, string Name, IReadOnlyList<string> Parameters, BoundType Owner) generic,
+            ImmutableDictionary<string, Symbol> env,
+            BoundType? expected)
+        {
+            var start = _holes.Count;
+            Children(construct, env, null, expected);
+            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            var fields = _analysis.ConstructFields(construct.Type);
+            foreach (var assignment in construct.Assignments)
+            {
+                if (assignment.Path.Count == 1
+                    && fields?.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field
+                    && _analysis.BindType(field.Type) is { } fieldType
+                    && _typed.TypeOf(assignment.Value) is { } value)
+                {
+                    ModuleAnalysis.BindTypeParameters(fieldType, value, generic.Module, generic.Name, bindings);
+                }
+            }
+            // A field walked against its declared type types a hole as the
+            // parameter itself (`None` at `Option<T>`), which pins nothing.
+            foreach (var parameter in bindings.Where(binding => MentionsAParameter(binding.Value)).Select(binding => binding.Key).ToList())
+                bindings.Remove(parameter);
+            for (var i = start; i < _holes.Count; i++)
+                _followers.Add(_holes[i].Node);
+            Retract(start, _holes.Count);
+            if (generic.Parameters.All(bindings.ContainsKey))
+            {
+                var instance = _analysis.Relocate(
+                    generic.Owner with { TypeArguments = [.. generic.Parameters.Select(parameter => bindings[parameter])] },
+                    construct.Location);
+                Children(construct, env, instance, expected);
+                return instance;
+            }
+            var missing = generic.Parameters.Where(parameter => !bindings.ContainsKey(parameter)).ToList();
+            _unpinnedVariants[construct] =
+                $"cannot infer {string.Join(" and ", missing.Select(parameter => $"`{parameter}`"))} of `{generic.Name}` "
+                + $"for `{construct.Type.Name} {{ … }}`: nothing here pins it. "
+                + $"Write `{construct.Type.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
+                + "or use the value where a slot states its type";
+            return null;
+        }
+
+        private static bool MentionsAParameter(BoundType type) =>
+            type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsAParameter);
 
         /// <summary>The variant of a generic union that a value or a
         /// construction names; null for any other node.</summary>
@@ -1194,10 +1375,13 @@ internal sealed class Typer
         }
 
         /// <summary>A type that still spells a type parameter, or a generic
-        /// union without its type arguments.</summary>
+        /// union, shape or entity without its type arguments.</summary>
         private bool Unfinished(BoundType type) =>
             MentionsTypeParameter(type)
-            || type.TypeArguments.Count == 0 && _analysis.GenericUnionOf(type) is not null;
+            || type.TypeArguments.Count == 0
+               && (_analysis.GenericUnionOf(type) is not null
+                   || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
+                      && _analysis.DeclarationOf(resolved) is { Arity: > 0, Declaration: ShapeDecl or EntityDecl });
 
         private static bool MentionsTypeParameter(BoundType type) =>
             type.Identity is BoundTypeIdentity.TypeParameter || type.TypeArguments.Any(MentionsTypeParameter);
@@ -2012,6 +2196,22 @@ internal sealed class Typer
         return new Symbol.Variant(resolved.Base, parts[1]);
     }
 
+    /// <summary>The variant of the union a value's type names or wraps, at
+    /// any depth: <c>Status.Ready</c> on a parameter <c>Status</c> of type
+    /// <c>Option&lt;Status&gt;</c> is a variant of <c>Status</c>, not of the
+    /// option.</summary>
+    private Symbol.Variant? WrappedVariant(IReadOnlyList<string> parts, BoundType type, int depth)
+    {
+        if (depth > 8)
+            return null;
+        if (SlotVariant(parts, type) is { } variant)
+            return variant;
+        foreach (var argument in (_analysis.ResolveBaseType(type)?.Base ?? type).TypeArguments)
+            if (WrappedVariant(parts, argument, depth + 1) is { } inner)
+                return inner;
+        return null;
+    }
+
     /// <summary>The static reading of <c>Head.Member</c> on a value whose
     /// name spells its type (Color Color): a variant of the type's union, or
     /// a built-in value or constructor of the type.</summary>
@@ -2023,7 +2223,7 @@ internal sealed class Typer
         switch (ColorColorCalls.StaticReading(parts[0], parts[1], headType, _analysis))
         {
             case ColorColorCalls.StaticMember.Variant when _analysis.BindType(headType) is { } owner:
-                return SlotVariant(parts, owner) ?? new Symbol.Variant(_analysis.ResolveBaseType(owner)?.Base ?? owner, parts[1]);
+                return WrappedVariant(parts, owner, 0) ?? new Symbol.Variant(_analysis.ResolveBaseType(owner)?.Base ?? owner, parts[1]);
             case ColorColorCalls.StaticMember.Value or ColorColorCalls.StaticMember.Constructor:
                 return new Symbol.BuiltIn(parts[0] + "." + parts[1]);
             default:
