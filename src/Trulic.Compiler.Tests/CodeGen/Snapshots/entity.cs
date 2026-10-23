@@ -188,6 +188,24 @@ public abstract record OrderStatus : global::System.IComparable<OrderStatus>
                 return global::Trulic.Runtime.ParseResult.Failure<OrderStatus>(errors);
         }
     }
+
+    /// <summary>The state's name, as a status column stores it.</summary>
+    public string Name => this switch
+    {
+        Variants.Draft => "Draft",
+        Variants.Confirmed => "Confirmed",
+        Variants.Paid => "Paid",
+        _ => throw new global::System.InvalidOperationException(),
+    };
+
+    /// <summary>The state <paramref name="name"/> names, as a status column stores it.</summary>
+    public static global::Trulic.Runtime.ParseResult<OrderStatus> Parse(string name) => name switch
+    {
+        "Draft" => global::Trulic.Runtime.ParseResult.Success<OrderStatus>(Draft),
+        "Confirmed" => global::Trulic.Runtime.ParseResult.Success<OrderStatus>(Confirmed),
+        "Paid" => global::Trulic.Runtime.ParseResult.Success<OrderStatus>(Paid),
+        _ => global::Trulic.Runtime.ParseResult.Failure<OrderStatus>(new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> { new global::Trulic.Runtime.ParseError("", "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Draft, Confirmed, Paid" }) }),
+    };
 }
 
 // ==========================================================================
@@ -295,6 +313,8 @@ public static class OrderTransitions
         };
     }
 
+    public static bool CanConfirm(Order self) => Confirm(self).IsOk;
+
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
     {
         return self.Status switch
@@ -304,7 +324,29 @@ public static class OrderTransitions
         };
     }
 
+    public static bool CanPay(Order self) => Pay(self).IsOk;
+
     public static bool IsTerminal(Order self) => self.Status is OrderStatus.Variants.Paid;
+
+    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
+    public abstract record Command
+    {
+        private Command() { }
+
+        /// <summary>The <c>Confirm</c> transition.</summary>
+        public sealed record Confirm() : Command;
+
+        /// <summary>The <c>Pay</c> transition.</summary>
+        public sealed record Pay() : Command;
+    }
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Command command) => command switch
+    {
+        Command.Confirm => Confirm(self),
+        Command.Pay => Pay(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };
 
 }
 

@@ -12,10 +12,41 @@ public static class UnionEmitter
         UnionDecl decl,
         bool isDomainEvent = false,
         ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null)
+        IReadOnlyDictionary<string, string>? docCrefs = null,
+        bool statusColumn = false)
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        if (statusColumn)
+            parsers = (parsers is null ? "" : parsers + "\n") + EmitStatusColumn(decl);
         return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs);
+    }
+
+    /// <summary>
+    /// A status column's members (#744): <c>Name</c>, the state's name, and
+    /// <c>Parse(string)</c>, the state a name reads as, for a payload-free
+    /// union a graph governs (<see cref="Analysis.TransitionOwnership.IsStatusColumn"/>).
+    /// </summary>
+    private static string EmitStatusColumn(UnionDecl decl)
+    {
+        var name = decl.Name;
+        var available = string.Join(", ", decl.Variants.Select(v => v.Name));
+        var sb = new StringBuilder();
+        sb.AppendLine("    /// <summary>The state's name, as a status column stores it.</summary>");
+        sb.AppendLine("    public string Name => this switch");
+        sb.AppendLine("    {");
+        foreach (var variant in decl.Variants)
+            sb.AppendLine($"        Variants.{variant.Name} => \"{variant.Name}\",");
+        sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
+        sb.AppendLine("    };");
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>The state <paramref name=\"name\"/> names, as a status column stores it.</summary>");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{name}> Parse(string name) => name switch");
+        sb.AppendLine("    {");
+        foreach (var variant in decl.Variants)
+            sb.AppendLine($"        \"{variant.Name}\" => {EmittedTypeNames.ParseResult}.Success<{name}>({variant.Name}),");
+        sb.AppendLine($"        _ => {EmittedTypeNames.ParseResult}.Failure<{name}>(new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> {{ new {EmittedTypeNames.ParseError}(\"\", \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = \"{available}\" }}) }}),");
+        sb.AppendLine("    };");
+        return sb.ToString();
     }
 
     public static string EmitError(ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)

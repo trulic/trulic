@@ -86,6 +86,22 @@ public abstract record Phase : global::System.IComparable<Phase>
                 return global::Trulic.Runtime.ParseResult.Failure<Phase>(errors);
         }
     }
+
+    /// <summary>The state's name, as a status column stores it.</summary>
+    public string Name => this switch
+    {
+        Variants.Open => "Open",
+        Variants.Closed => "Closed",
+        _ => throw new global::System.InvalidOperationException(),
+    };
+
+    /// <summary>The state <paramref name="name"/> names, as a status column stores it.</summary>
+    public static global::Trulic.Runtime.ParseResult<Phase> Parse(string name) => name switch
+    {
+        "Open" => global::Trulic.Runtime.ParseResult.Success<Phase>(Open),
+        "Closed" => global::Trulic.Runtime.ParseResult.Success<Phase>(Closed),
+        _ => global::Trulic.Runtime.ParseResult.Failure<Phase>(new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> { new global::Trulic.Runtime.ParseError("", "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Open, Closed" }) }),
+    };
 }
 
 // ==========================================================================
@@ -543,6 +559,8 @@ public static class CrateTransitions
         };
     }
 
+    public static bool CanSeal(Crate self) => Seal(self).IsOk;
+
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Guarded(Crate self)
     {
         return self.Stage switch
@@ -563,7 +581,29 @@ public static class CrateTransitions
         };
     }
 
+    public static bool CanGuarded(Crate self) => Guarded(self).IsOk;
+
     public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
+
+    /// <summary>A command of this block: one record per transition, with its parameters.</summary>
+    public abstract record Command
+    {
+        private Command() { }
+
+        /// <summary>The <c>Seal</c> transition.</summary>
+        public sealed record Seal() : Command;
+
+        /// <summary>The <c>Guarded</c> transition.</summary>
+        public sealed record Guarded() : Command;
+    }
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Crate self, Command command) => command switch
+    {
+        Command.Seal => Seal(self),
+        Command.Guarded => Guarded(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };
 
 }
 

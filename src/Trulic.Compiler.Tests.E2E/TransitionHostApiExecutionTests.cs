@@ -1,0 +1,287 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The host API a <c>transitions</c> block generates (#744), compiled through
+/// Roslyn and RUN: a <c>Can&lt;Command&gt;</c> question per transition, the
+/// nested <c>Command</c> union, <c>Apply(state, command)</c>,
+/// <c>Replay(commands)</c> from <c>init</c>, and a status column's
+/// <c>Parse(string)</c> and <c>Name</c>. A stateless machine is driven from a
+/// queue of commands, as a host that owns the status column drives it.
+/// </summary>
+public class TransitionHostApiExecutionTests
+{
+    private const string Lifecycle = """
+        module Probe.HostApi
+
+        union FailureReason {
+          Transient
+          Permanent
+        }
+
+        union DeletionStatus {
+          NotAttempted
+          DeletionCandidate
+          Deleted
+          Failed
+          NeedsManualDeletion
+
+          transitions {
+            init NotAttempted
+            MarkForReview: NotAttempted => DeletionCandidate
+            Succeed: DeletionCandidate => Deleted
+            Fail(reason: FailureReason, attempts: Integer) {
+              DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3
+              DeletionCandidate => Failed
+            }
+            Retry: Failed => DeletionCandidate
+
+            verify "path" {
+              MarkForReview(NotAttempted) == DeletionCandidate
+              Succeed(DeletionCandidate) == Deleted
+              Fail(DeletionCandidate, FailureReason.Permanent, 1) == NeedsManualDeletion
+              Fail(DeletionCandidate, FailureReason.Transient, 1) == Failed
+              Retry(Failed) == DeletionCandidate
+              Succeed(NotAttempted) rejects NotAllowed
+            }
+          }
+        }
+        """;
+
+    private static readonly string[] States =
+        ["NotAttempted", "DeletionCandidate", "Deleted", "Failed", "NeedsManualDeletion"];
+
+    private sealed class Machine(Assembly assembly, string module, string owner)
+    {
+        public Type Owner { get; } = assembly.GetType($"{module}.{owner}")!;
+        public Type Transitions { get; } = assembly.GetType($"{module}.{owner}Transitions")!;
+
+        public object State(string name) =>
+            Owner.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        public object Variant(string union, string name) =>
+            Owner.Assembly.GetType($"{Owner.Namespace}.{union}")!
+                .GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        public MethodInfo? Method(string name) =>
+            Transitions.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+
+        public object Call(string name, params object[] args) => Method(name)!.Invoke(null, args)!;
+
+        public object Command(string entry, params object[] args) =>
+            Activator.CreateInstance(Transitions.GetNestedType("Command")!.GetNestedType(entry)!, args)!;
+    }
+
+    private static object Property(object value, string name) =>
+        value.GetType().GetProperty(name)!.GetValue(value)!;
+
+    [Fact]
+    public void Can_AnswersWhetherTheEntryWouldSucceed_ForEveryState()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        bool Can(string entry, params object[] args) => (bool)machine.Call("Can" + entry, args);
+
+        Assert.Equal(
+            [true, false, false, false, false],
+            States.Select(s => Can("MarkForReview", machine.State(s))));
+        Assert.Equal(
+            [false, true, false, false, false],
+            States.Select(s => Can("Succeed", machine.State(s))));
+        Assert.Equal(
+            [false, false, false, true, false],
+            States.Select(s => Can("Retry", machine.State(s))));
+        var permanent = machine.Variant("FailureReason", "Permanent");
+        Assert.Equal(
+            [false, true, false, false, false],
+            States.Select(s => Can("Fail", machine.State(s), permanent, 1L)));
+        // Each question agrees with its entry on every state.
+        foreach (var state in States)
+        {
+            Assert.Equal(
+                (bool)Property(machine.Call("Succeed", machine.State(state)), "IsOk"),
+                Can("Succeed", machine.State(state)));
+        }
+    }
+
+    [Fact]
+    public void AQueueOfCommands_DrivesTheMachine_ThroughApply()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        var queue = new Queue<object>([
+            machine.Command("MarkForReview"),
+            machine.Command("Fail", machine.Variant("FailureReason", "Transient"), 1L),
+            machine.Command("Retry"),
+            machine.Command("Succeed"),
+        ]);
+
+        var state = machine.State("NotAttempted");
+        var visited = new List<string>();
+        while (queue.Count > 0)
+        {
+            var result = machine.Call("Apply", state, queue.Dequeue());
+            Assert.True((bool)Property(result, "IsOk"));
+            state = Property(result, "Value");
+            visited.Add(state.GetType().Name);
+        }
+        Assert.Equal(["DeletionCandidate", "Failed", "DeletionCandidate", "Deleted"], visited);
+
+        // A command the state does not list is the entry's own refusal.
+        var refused = machine.Call("Apply", machine.State("NotAttempted"), machine.Command("Succeed"));
+        Assert.False((bool)Property(refused, "IsOk"));
+        Assert.Equal("NotAllowed(NotAttempted, Succeed)", Property(refused, "Error").ToString());
+
+        // A command record carries the transition's parameters by name.
+        var fail = machine.Command("Fail", machine.Variant("FailureReason", "Permanent"), 4L);
+        Assert.Equal(4L, Property(fail, "Attempts"));
+        Assert.Equal(["Fail", "MarkForReview", "Retry", "Succeed"],
+            machine.Transitions.GetNestedType("Command")!.GetNestedTypes().Select(t => t.Name).Order());
+    }
+
+    [Fact]
+    public void Replay_FoldsFromInit_AndStopsAtTheFirstRejection()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        object Replay(params object[] commands)
+        {
+            var list = Array.CreateInstance(machine.Transitions.GetNestedType("Command")!, commands.Length);
+            for (var i = 0; i < commands.Length; i++) list.SetValue(commands[i], i);
+            return machine.Call("Replay", list);
+        }
+
+        var empty = Replay();
+        Assert.Equal(machine.State("NotAttempted"), Property(empty, "Value"));
+
+        var deleted = Replay(machine.Command("MarkForReview"), machine.Command("Succeed"));
+        Assert.Equal(machine.State("Deleted"), Property(deleted, "Value"));
+
+        // The second command is refused, so the third is never applied.
+        var stopped = Replay(machine.Command("MarkForReview"), machine.Command("Retry"), machine.Command("Succeed"));
+        Assert.False((bool)Property(stopped, "IsOk"));
+        Assert.Equal("NotAllowed(DeletionCandidate, Retry)", Property(stopped, "Error").ToString());
+    }
+
+    [Fact]
+    public void AStatusColumn_RoundTrips_ThroughNameAndParse()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        var parse = machine.Owner.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(string)])!;
+
+        foreach (var name in States)
+        {
+            var state = machine.State(name);
+            Assert.Equal(name, Property(state, "Name"));
+            var parsed = parse.Invoke(null, [name])!;
+            Assert.True((bool)Property(parsed, "IsSuccess"));
+            Assert.Equal(state, Property(parsed, "Value"));
+        }
+
+        var unknown = parse.Invoke(null, ["Archived"])!;
+        Assert.False((bool)Property(unknown, "IsSuccess"));
+        var error = Assert.Single((IEnumerable<ParseError>)Property(unknown, "Errors"));
+        Assert.Equal("UnknownUnionTag", error.Code);
+    }
+
+    [Fact]
+    public void WithoutInit_NoReplayIsGenerated_ButApplyIs()
+    {
+        var machine = new Machine(Compile("""
+            module Probe.NoInit
+
+            union Light {
+              Red
+              Green
+
+              transitions {
+                Go: Red => Green
+                Stop: Green => Red
+              }
+            }
+            """), "Probe.NoInit", "Light");
+
+        Assert.Null(machine.Method("Replay"));
+        Assert.NotNull(machine.Method("Apply"));
+        Assert.Equal(machine.State("Green"), Property(machine.Call("Apply", machine.State("Red"), machine.Command("Go")), "Value"));
+    }
+
+    [Fact]
+    public void AFieldMachine_AsksWithItsChecks_AndAppliesCommandsToTheRecord()
+    {
+        var assembly = Compile("""
+            module Probe.FieldHost
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer): Draft => Paid
+                  check amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: amount }
+                Ship: Paid => Shipped
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 4) rejects OrderError.WrongAmount
+                }
+              }
+            }
+            """);
+        var machine = new Machine(assembly, "Probe.FieldHost", "Order");
+        var status = assembly.GetType("Probe.FieldHost.OrderStatus")!;
+        object Status(string name) => status.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var order = Activator.CreateInstance(machine.Owner, Status("Draft"), 5L, 0L)!;
+
+        // `Can` is true exactly when the entry succeeds: the check counts.
+        Assert.True((bool)machine.Call("CanPay", order, 5L));
+        Assert.False((bool)machine.Call("CanPay", order, 4L));
+        Assert.False((bool)machine.Call("CanShip", order));
+
+        var paid = Property(machine.Call("Apply", order, machine.Command("Pay", 5L)), "Value");
+        Assert.Equal(Status("Paid"), Property(paid, "Status"));
+        Assert.Equal(5L, Property(paid, "PaidAmount"));
+
+        // A field machine has no seed for a whole record, so no `Replay`.
+        Assert.Null(machine.Method("Replay"));
+        // The governed union is a status column.
+        Assert.Equal("Paid", Property(Status("Paid"), "Name"));
+    }
+
+    private static Assembly Compile(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Probe.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "TransitionHostApi_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "transition host API");
+        return Assembly.Load(pe.ToArray());
+    }
+}

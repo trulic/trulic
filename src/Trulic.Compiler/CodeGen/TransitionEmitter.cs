@@ -136,7 +136,136 @@ public static class TransitionEmitter
         }
 
         EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
+
+        // The command union, `Apply` and `Replay` (#744) close over the
+        // declaring type, so a generic owner keeps only its entries and
+        // questions: its type arguments are the host's to name per call.
+        if (typeParams.Count == 0)
+        {
+            var state = StateOf(declName, fields, statusField);
+            var channel = ChannelTypeOf(trans, state.Type);
+            var commands = trans.Entries.Where(e => !e.IsCreation).ToList();
+            EmitCommandUnion(sb, commands, context);
+            EmitApply(sb, declName, channel, commands, trans.Capabilities, context);
+            if (statusField is null && trans.InitState is { } init)
+                EmitReplay(sb, declName, channel, init, trans.Capabilities);
+        }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// <c>Can&lt;Entry&gt;</c> (#744): whether the entry succeeds for the same
+    /// arguments, so a check that rejects answers false as the entry does.
+    /// </summary>
+    private static void EmitCan(
+        StringBuilder sb, TransitionEntry entry, string typeParamList, string paramStr,
+        IReadOnlyList<string> capabilities)
+    {
+        var args = new List<string>();
+        if (!entry.IsCreation) args.Add("self");
+        args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
+        args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        sb.AppendLine($"    public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {entry.Name}{typeParamList}({string.Join(", ", args)}).IsOk;");
+        sb.AppendLine();
+    }
+
+    private static string CanName(string entry) => TransitionOwnership.CanName(entry);
+
+    private const string CommandUnion = TransitionOwnership.CommandUnion;
+
+    /// <summary>
+    /// The property a command record carries for a transition parameter: the
+    /// parameter's name in Pascal case, or as written when that would take
+    /// the record's own name (CS0542).
+    /// </summary>
+    private static string CommandField(TransitionEntry entry, ParamDecl parameter)
+    {
+        var pascal = CommonEmitter.ToPascalCase(parameter.Name);
+        return string.Equals(pascal, entry.Name, StringComparison.Ordinal)
+            ? CommonEmitter.EscapeCSharpIdentifier(parameter.Name)
+            : pascal;
+    }
+
+    /// <summary>
+    /// <c>Command</c> (#744): one record per transition that takes a state,
+    /// carrying the transition's parameters, for a host that queues or
+    /// stores commands and applies them later.
+    /// </summary>
+    private static void EmitCommandUnion(StringBuilder sb, List<TransitionEntry> commands, EmitContext? context)
+    {
+        if (commands.Count == 0) return;
+        sb.AppendLine("    /// <summary>A command of this block: one record per transition, with its parameters.</summary>");
+        sb.AppendLine($"    public abstract record {CommandUnion}");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        private {CommandUnion}() {{ }}");
+        foreach (var entry in commands)
+        {
+            var fields = string.Join(", ", entry.Params.Select(p =>
+                $"{CommonEmitter.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
+            sb.AppendLine();
+            sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
+            sb.AppendLine($"        public sealed record {entry.Name}({fields}) : {CommandUnion};");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// <c>Apply(state, command)</c> (#744): runs the transition the command
+    /// names, with its result, so a refused command is the entry's own
+    /// rejection.
+    /// </summary>
+    private static void EmitApply(
+        StringBuilder sb, string selfType, string channel, List<TransitionEntry> commands,
+        IReadOnlyList<string> capabilities, EmitContext? context)
+    {
+        if (commands.Count == 0) return;
+        var parameters = new List<string> { $"{selfType} self", $"{CommandUnion} command" };
+        parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+        var capabilityArgs = capabilities.Select(CommonEmitter.CapabilityReference).ToList();
+        sb.AppendLine("    /// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
+        sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {channel}> Apply({string.Join(", ", parameters)}) => command switch");
+        sb.AppendLine("    {");
+        foreach (var entry in commands)
+        {
+            var args = new List<string> { "self" };
+            args.AddRange(entry.Params.Select(p => $"__command.{CommandField(entry, p)}"));
+            args.AddRange(capabilityArgs);
+            var binder = entry.Params.Count == 0 ? "" : " __command";
+            sb.AppendLine($"        {CommandUnion}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
+        }
+        sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(command)),");
+        sb.AppendLine("    };");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// <c>Replay(commands)</c> (#744): applies the commands in order from the
+    /// block's <c>init</c> state and stops at the first rejection. Only a
+    /// union block with a declared <c>init</c> has a whole state to start
+    /// from.
+    /// </summary>
+    private static void EmitReplay(
+        StringBuilder sb, string selfType, string channel, string init, IReadOnlyList<string> capabilities)
+    {
+        var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{CommandUnion}> commands" };
+        parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+        var applyArgs = new List<string> { "__state", "__command" };
+        applyArgs.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        var result = $"{EmittedTypeNames.Result}<{selfType}, {channel}>";
+        sb.AppendLine($"    /// <summary>Applies <paramref name=\"commands\"/> in order from <c>{init}</c>; the first rejection is the result.</summary>");
+        sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        {selfType} __state = {selfType}.{init};");
+        sb.AppendLine($"        foreach ({CommandUnion} __command in commands)");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            {result} __next = Apply({string.Join(", ", applyArgs)});");
+        sb.AppendLine("            if (!__next.IsOk) return __next;");
+        sb.AppendLine("            __state = __next.Value;");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{selfType}, {channel}>(__state);");
+        sb.AppendLine("    }");
+        sb.AppendLine();
     }
 
     /// <summary>The C# type of the state a block governs (#744): the union
@@ -330,6 +459,7 @@ public static class TransitionEmitter
             EmitCreationChain(sb, entry, fields, state, selfType, errorType);
             sb.AppendLine("    }");
             sb.AppendLine();
+            EmitCan(sb, entry, typeParamList, paramStr, capabilities);
             return;
         }
 
@@ -374,6 +504,7 @@ public static class TransitionEmitter
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
+        EmitCan(sb, entry, typeParamList, paramStr, capabilities);
     }
 
     /// <summary>

@@ -256,6 +256,7 @@ public static class TransitionAnalyzer
             return diagnostics;
 
         diagnostics.AddRange(RetiredSpellings(transitions));
+        diagnostics.AddRange(GeneratedMemberNames(declKind, declName, transitions));
         diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
         diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
 
@@ -680,6 +681,40 @@ public static class TransitionAnalyzer
                 $"compile — rename the parameter{orDeclare}",
                 DiagnosticSeverity.Error,
                 p.Location);
+        }
+    }
+
+    /// <summary>
+    /// A transition named after a member the block generates beside its
+    /// entries (#744): <c>IsTerminal</c>, <c>Apply</c>, <c>Replay</c>, the
+    /// nested <c>Command</c> union, or another transition's <c>Can</c>
+    /// question. The two would share one name in the generated class.
+    /// </summary>
+    private static IEnumerable<Diagnostic> GeneratedMemberNames(
+        string declKind, string declName, TransitionsBlock transitions)
+    {
+        var generated = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["IsTerminal"] = "`IsTerminal(state)`",
+            ["Apply"] = "`Apply(state, command)`",
+            ["Replay"] = "`Replay(commands)`",
+            [TransitionOwnership.CommandUnion] = "the nested `Command` union",
+        };
+        foreach (var entry in transitions.Entries)
+        {
+            var question = TransitionOwnership.CanName(entry.Name);
+            if (!generated.ContainsKey(question))
+                generated[question] = $"`{question}`, the question of `{entry.Name}`";
+        }
+        foreach (var entry in transitions.Entries)
+        {
+            if (!generated.TryGetValue(entry.Name, out var member)) continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"Transition '{declName}.{entry.Name}' in {declKind} '{declName}' takes the name of {member}, " +
+                    "which the block generates beside its entries; rename the transition",
+                DiagnosticSeverity.Error,
+                entry.Location);
         }
     }
 

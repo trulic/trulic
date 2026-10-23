@@ -334,10 +334,13 @@ public static class CSharpEmitter
 
         // Emit unions, each with its own transitions class when it declares
         // a graph (#744).
+        var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
-            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs);
+            var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
+            var body = UnionEmitter.EmitUnion(
+                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, statusColumn);
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);

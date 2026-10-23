@@ -111,8 +111,9 @@ public sealed class SemanticAnalyzer
         // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
         // nests each variant's backing record in a 'Variants' holder, so a
         // user variant of that name would collide in the generated C#.
+        var governedUnions = TransitionOwnership.Governors(modules).Keys.ToList();
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module, governedUnions));
 
         // Phase 0.25: validate optional check-clause labels (#210, TRULIC2074/
         // TRULIC2075) — uniqueness within the containing declaration and label
