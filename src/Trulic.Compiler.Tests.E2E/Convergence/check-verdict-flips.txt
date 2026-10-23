@@ -23,7 +23,7 @@
 + bad:trans-never-missing-arrow	Error TRULIC1001 9:18 # the same parse error at the rewritten line
 - bad:trans-never-missing-target	Error TRULIC1001 8:23 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar
 + bad:trans-never-missing-target	Error TRULIC1001 9:20 # the same parse error at the rewritten line
-- bad:forall-on-transition-verify	Error TRULIC1001 17:18 # #744 PR2 allows `verify ... forall` in a transitions block, so the sample now holds what is still refused there: a claim block whose rows call two transitions
+- bad:forall-on-transition-verify	Error TRULIC1001 17:18 # #744 PR1 rewrites the sample's machine as a union transitions block (10:18 there), and #744 PR2 allows `verify ... forall` in a transitions block, so the sample now holds what is still refused there: a claim block whose rows call two transitions
 + bad:forall-on-transition-verify	Error TRULIC1001 14:7 # the same: the error is at the head of the row that calls the second transition
 - probe:994-a-rejecting-call-in-an-arrow	Warning TRULIC3003 39:1 # #744 PR1 no longer injects a member into a union a transition rejects with, so `Bad` has no member `Risky` leaves unused
 + probe:989-injected-member-named-in-its-declaring-module	Error TRULIC3004 13:17 # #744 PR1 retargets the probe: the row rejects `NotAllowed`, the transition refusal, which is no member of `E` (the probe's expected status is TRULIC3004)
