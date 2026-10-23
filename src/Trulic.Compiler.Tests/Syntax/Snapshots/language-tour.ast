@@ -309,6 +309,7 @@ ModuleDecl @1:1-197:3
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            LentFrom: <null>
           [1] TransitionEntry @103:5-105:6
             Name: "Pay"
             Params: []
@@ -332,6 +333,7 @@ ModuleDecl @1:1-197:3
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            LentFrom: <null>
         Never: [1]
           [0] NeverTransitionEntry @107:5-107:59
             SourceVariants: ["Paid"]

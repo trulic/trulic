@@ -207,6 +207,48 @@ public class TransitionCoverageDocsTests
     }
 
     [Fact]
+    public void ADecoratingBlock_OverAUnionThatOverloadsATransition_ShowsEveryOverload()
+    {
+        // Codex E2: two transitions of the union share the name `Go`. The
+        // shape's page, its diagram and docs.json show both, each with its
+        // own arrow, rather than failing on the shared name.
+        var source = TrulicParser.Parse("""
+            module Test.Lamp
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+              }
+            }
+
+            shape Lamp {
+              State: Light
+
+              transitions on State { }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([source]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var shape = md[md.IndexOf("### `Lamp`", StringComparison.Ordinal)..];
+        Assert.Contains("Off -->|\"Go\"| On", shape, StringComparison.Ordinal);
+        Assert.Contains("Off -->|\"Go\"| Dim", shape, StringComparison.Ordinal);
+
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        var lamp = json.RootElement.GetProperty("modules")[0].GetProperty("shapes")
+            .EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Lamp");
+        Assert.Equal(["On", "Dim"],
+            lamp.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray()
+                .Select(edge => edge.GetProperty("to").GetString()));
+    }
+
+    [Fact]
     public void ABlockWithNoEntry_HasNoInitRow()
     {
         var md = Markdown("""

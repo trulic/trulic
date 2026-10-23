@@ -510,13 +510,14 @@ internal sealed class DocumentSymbolWalker
         {
             var locals = new Dictionary<string, BoundType?>(entityLocals);
             // A clauses-only transition (#744, Q5) reads the union's
-            // parameters before its own.
+            // parameters before its own: those of every overload it names.
             if (entry.Clauses is not null && unionTypeName is not null
                 && TransitionOwnership.UnionNamed(_module, unionTypeName, _moduleLookup) is { } held
-                && held.Union.Transitions?.Entries.FirstOrDefault(e => e.Name == entry.Name) is { } declared)
+                && held.Union.Transitions is { } graph)
             {
-                foreach (var param in declared.Params)
-                    locals[param.Name] = _analysis.BindType(param.Type);
+                foreach (var declared in graph.Entries.Where(e => e.Name == entry.Name && !e.IsCreation))
+                    foreach (var param in declared.Params)
+                        locals.TryAdd(param.Name, _analysis.BindType(param.Type));
             }
             foreach (var param in entry.Params)
             {

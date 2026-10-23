@@ -398,6 +398,14 @@ public record TransitionEntry(
     /// arrows; <see cref="Arrows"/> is empty when it is set.
     /// </summary>
     public TransitionArrow? Clauses { get; init; }
+
+    /// <summary>
+    /// On a decorating block's transition (#744, Q5): the index, in its
+    /// union's block's <see cref="TransitionsBlock.Entries"/>, of the
+    /// transition it takes, which links each overload of a name to its own.
+    /// Set by <c>TransitionDecoration.Expand</c>; null on every other entry.
+    /// </summary>
+    public int? LentFrom { get; init; }
 }
 
 public record TransitionArrow(

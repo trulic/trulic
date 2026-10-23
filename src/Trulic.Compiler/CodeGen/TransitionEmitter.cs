@@ -614,8 +614,11 @@ public static class TransitionEmitter
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
         string selfType, string errorType, UnionDecl stateUnion, TransitionsBlock unionBlock)
     {
+        // A generic union's entries are generic methods: the shape calls the
+        // one at the instance its field holds (`BoxTransitions.Fill<long>`).
         var generic = state.Type.IndexOf('<');
         var unionTransitions = (generic < 0 ? state.Type : state.Type[..generic]) + "Transitions";
+        var instance = generic < 0 ? "" : state.Type[generic..];
         var args = new List<string> { state.Read };
         args.AddRange(entry.Params.Take(TransitionDecoration.LentParameterCount(entry, stateUnion))
             .Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
@@ -624,7 +627,7 @@ public static class TransitionEmitter
         var passedOn = string.Equals(unionChannel, errorType, StringComparison.Ordinal)
             ? "__moved.Error"
             : $"new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")";
-        sb.AppendLine($"        {EmittedTypeNames.Result}<{state.Type}, {unionChannel}> __moved = {unionTransitions}.{entry.Name}({string.Join(", ", args)});");
+        sb.AppendLine($"        {EmittedTypeNames.Result}<{state.Type}, {unionChannel}> __moved = {unionTransitions}.{entry.Name}{instance}({string.Join(", ", args)});");
         sb.AppendLine($"        if (!__moved.IsOk) return {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({passedOn});");
         // Every arrow carries the shape's clauses alike.
         var own = entry.Arrows[0];

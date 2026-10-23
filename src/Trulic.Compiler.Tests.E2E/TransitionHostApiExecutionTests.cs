@@ -613,6 +613,97 @@ public class TransitionHostApiExecutionTests
         Assert.False((bool)machine.Call("CanShip", order, 1L));
     }
 
+    [Fact]
+    public void AShapeDecoratingAGenericUnionInstance_TakesTheInstancesParameterTypes()
+    {
+        // Codex E1: `Content: Box<Integer>` decorates `Box<T>`. The union's
+        // `v: T` is `v: Integer` on the shape, and the shape's entry calls
+        // the union's entry at that instance.
+        var assembly = Compile("""
+            module Probe.GenericDecorated
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Make: init => Empty
+                Fill(v: T): Empty => Full(v)
+                Clear: Full => Empty
+              }
+            }
+
+            shape Crate {
+              Content: Box<Integer>
+              Count: Integer
+
+              transitions on Content {
+                Fill(n: Integer)
+                  with { Count: n }
+
+                verify "fill" {
+                  Fill(Crate { Content: Box.Empty, Count: 0 }, 7, 1) is { Count: 1 }
+                }
+              }
+            }
+            """);
+        Assert.All(EmittedManifest.EntriesIn(assembly), entry =>
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+        });
+
+        var crate = assembly.GetType("Probe.GenericDecorated.Crate")!;
+        var fill = assembly.GetType("Probe.GenericDecorated.CrateTransitions")!
+            .GetMethod("Fill", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal([crate, typeof(long), typeof(long)], fill.GetParameters().Select(p => p.ParameterType));
+
+        var make = assembly.GetType("Probe.GenericDecorated.BoxTransitions")!
+            .GetMethod("Make", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(typeof(long));
+        var empty = Property(make.Invoke(null, [])!, "Value");
+        var filled = Property(fill.Invoke(null, [Activator.CreateInstance(crate, empty, 0L)!, 7L, 2L])!, "Value");
+        Assert.Equal(2L, Property(filled, "Count"));
+        Assert.Equal(7L, Property(Property(filled, "Content"), "V"));
+    }
+
+    [Fact]
+    public void ADecoratingShape_OverAnOverloadedTransition_CallsTheOverloadItTakes()
+    {
+        // Codex E4: the union's `Go(x)` comes before `Go(x, y)`. The shape's
+        // two-parameter `Go` passes both on, to the union's `Go(x, y)`.
+        var assembly = Compile("""
+            module Probe.Overloaded
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+              }
+            }
+
+            shape Lamp {
+              State: Light
+
+              transitions on State { }
+            }
+            """);
+        var lamp = new Machine(assembly, "Probe.Overloaded", "Lamp");
+        var light = new Machine(assembly, "Probe.Overloaded", "Light");
+        var off = Activator.CreateInstance(lamp.Owner, light.State("Off"))!;
+        object Go(params object[] args) =>
+            Property(lamp.Transitions.GetMethod("Go", [lamp.Owner, .. args.Select(a => a.GetType())])!
+                .Invoke(null, [off, .. args])!, "Value");
+
+        Assert.Equal(light.State("On"), Property(Go(1L), "State"));
+        Assert.Equal(light.State("Dim"), Property(Go(1L, 2L), "State"));
+    }
+
     private static Assembly CompileModules(params string[] sources)
     {
         var modules = sources.Select(source => TrulicParser.Parse(source)).ToList();

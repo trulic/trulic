@@ -114,8 +114,10 @@ public static class TransitionDecoration
                 "keep one shape's or entity's block over the union, and move these clauses there");
             yield break;
         }
+        // A name may be overloaded: the shape's clauses for it decorate
+        // every overload, so each check below reads them all.
         var transitions = graph.Entries.GroupBy(e => e.Name, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
         if (block.InitState is not null)
             yield return Error(DiagnosticCodes.DuplicateDeclaration,
                 $"`init` in the `transitions on {block.TargetField}` block of {owner}: union '{union.Name}' declares its graph, entry included, in its own `transitions` block, so this block adds clauses only",
@@ -154,7 +156,7 @@ public static class TransitionDecoration
                     entry.Location);
                 continue;
             }
-            if (declared.IsCreation)
+            if (declared.All(overload => overload.IsCreation))
             {
                 yield return Error(DiagnosticCodes.CreationArrowNotAllowed,
                     $"transition '{entry.Name}' of union '{union.Name}' enters from `init`, and a shape's or an entity's block holds no creation transition; "
@@ -162,7 +164,7 @@ public static class TransitionDecoration
                     entry.Location);
                 continue;
             }
-            foreach (var parameter in entry.Params.Where(p => declared.Params.Any(q => q.Name == p.Name)))
+            foreach (var parameter in entry.Params.Where(p => declared.Any(overload => !overload.IsCreation && overload.Params.Any(q => q.Name == p.Name))))
                 yield return Error(DiagnosticCodes.DuplicateDeclaration,
                     $"parameter '{parameter.Name}' of transition '{entry.Name}' is already a parameter of the transition in union '{union.Name}'; "
                         + "the shape's parameters follow the union's, so each name is taken once",
@@ -309,9 +311,16 @@ public static class TransitionDecoration
                     LentErrorUnion = TransitionRejections.BlockErrorType(union.Transitions),
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
+                    // Each transition of the union, overloads apart, linked
+                    // to its own by index. The shape's clauses name a
+                    // transition, so they decorate every overload of it.
                     Entries = [.. union.Transitions.Entries
-                        .Where(entry => !entry.IsCreation)
-                        .Select(entry => Inherit(entry, block.Entries.FirstOrDefault(e => e.Name == entry.Name && e.Clauses is not null)))],
+                        .Select((entry, at) => (Entry: entry, At: at))
+                        .Where(lent => !lent.Entry.IsCreation)
+                        .Select(lent => Inherit(
+                            lent.Entry, lent.At,
+                            block.Entries.FirstOrDefault(e => e.Name == lent.Entry.Name && e.Clauses is not null),
+                            InstanceArguments(union, governor.Host, block)))],
                 };
                 replacements[governor.Host] = governor.Host switch
                 {
@@ -345,7 +354,8 @@ public static class TransitionDecoration
     /// through the union's entry (<c>TransitionEmitter</c>), and the docs
     /// show them (<see cref="Displayed"/>).
     /// </summary>
-    private static TransitionEntry Inherit(TransitionEntry declared, TransitionEntry? decoration)
+    private static TransitionEntry Inherit(
+        TransitionEntry declared, int at, TransitionEntry? decoration, IReadOnlyDictionary<string, TypeRef> instance)
     {
         var clauses = decoration?.Clauses;
         var arrows = declared.Arrows
@@ -365,19 +375,60 @@ public static class TransitionDecoration
             .ToList();
         return new TransitionEntry(
             declared.Name,
-            [.. declared.Params.Select(AstClone.Deep), .. decoration?.Params ?? []],
+            [.. declared.Params.Select(p => AstClone.Deep(p) with { Type = Substitute(p.Type, instance) }), .. decoration?.Params ?? []],
             arrows,
             decoration?.Location ?? declared.Location)
         {
             Doc = decoration?.Doc ?? declared.Doc,
             End = decoration?.End ?? declared.End,
+            LentFrom = at,
         };
+    }
+
+    /// <summary>
+    /// The type arguments of the union instance the governed field holds,
+    /// by the union's type parameter: <c>{ T: Integer }</c> for a field
+    /// <c>Box&lt;Integer&gt;</c> over <c>union Box&lt;T&gt;</c>. Empty for a
+    /// union with no type parameters, or a field that does not spell them.
+    /// </summary>
+    private static Dictionary<string, TypeRef> InstanceArguments(UnionDecl union, AstNode host, TransitionsBlock block)
+    {
+        var fields = host switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => [],
+        };
+        var held = fields.FirstOrDefault(f => f.Name == block.TargetField)?.Type;
+        if (union.TypeParams.Count == 0 || held is null || held.TypeArgs.Count != union.TypeParams.Count)
+            return new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        return union.TypeParams.Zip(held.TypeArgs, (name, argument) => (name, argument))
+            .ToDictionary(pair => pair.name, pair => pair.argument, StringComparer.Ordinal);
+    }
+
+    /// <summary><paramref name="type"/> with each type parameter of the
+    /// union replaced by the instance's argument for it.</summary>
+    private static TypeRef Substitute(TypeRef type, IReadOnlyDictionary<string, TypeRef> instance)
+    {
+        if (instance.Count == 0)
+            return type;
+        if (type.TypeArgs.Count == 0 && instance.TryGetValue(type.Name, out var argument))
+            return AstClone.Deep(argument) with { Location = type.Location };
+        return type with { TypeArgs = [.. type.TypeArgs.Select(t => Substitute(t, instance))] };
     }
 
     /// <summary>The number of parameters a decorating block's entry takes
     /// from its union's transition, which come first.</summary>
     public static int LentParameterCount(TransitionEntry entry, UnionDecl stateUnion) =>
-        stateUnion.Transitions?.Entries.FirstOrDefault(e => e.Name == entry.Name && !e.IsCreation)?.Params.Count ?? 0;
+        LentEntry(entry, stateUnion)?.Params.Count ?? 0;
+
+    /// <summary>The union's transition a decorating block's
+    /// <paramref name="entry"/> takes (<see cref="TransitionEntry.LentFrom"/>),
+    /// or null for an entry that takes none.</summary>
+    public static TransitionEntry? LentEntry(TransitionEntry entry, UnionDecl stateUnion) =>
+        entry.LentFrom is { } at && stateUnion.Transitions?.Entries is { } entries && at < entries.Count
+            ? entries[at]
+            : null;
 
     /// <summary>
     /// The block the docs and the editor show for <paramref name="block"/>:
@@ -391,17 +442,21 @@ public static class TransitionDecoration
     {
         if (!Decorates(block) || stateUnion?.Transitions is not { } own || ReferenceEquals(own, block))
             return block;
-        var shapeEntries = block.Entries.ToDictionary(e => e.Name, StringComparer.Ordinal);
+        // Each of the shape's transitions by the union's transition it
+        // takes, so overloads of one name stay apart and in order.
+        var shapeEntries = block.Entries.Where(e => e.LentFrom is not null)
+            .ToDictionary(e => e.LentFrom!.Value);
         var entries = new List<TransitionEntry>();
-        foreach (var declared in own.Entries)
+        for (var at = 0; at < own.Entries.Count; at++)
         {
+            var declared = own.Entries[at];
             if (declared.IsCreation)
             {
                 if (creation)
                     entries.Add(declared);
                 continue;
             }
-            if (!shapeEntries.TryGetValue(declared.Name, out var entry))
+            if (!shapeEntries.TryGetValue(at, out var entry))
                 continue;
             entries.Add(entry with
             {
