@@ -135,6 +135,43 @@ public class TransitionCoverageDocsTests
     }
 
     [Fact]
+    public void ADecoratingBlocksPage_SaysWhichUnionItDecorates_AndThatItsParametersComeFirst()
+    {
+        // #744 F8: the shape's rows pass the union's arguments first.
+        var md = DocumentationMarkdownEmitter.Emit(TransitionDecoration.Expand([TrulicParser.Parse("""
+            module Test.Decorated
+
+            union OrderStatus {
+              Draft
+              Paid
+
+              transitions {
+                Pay(reference: Integer): Draft => Paid
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  with { PaidAmount: amount }
+              }
+            }
+            """)])[0], config: null, externTaint: null, out _);
+        var shape = md[md.IndexOf("### `Order`", StringComparison.Ordinal)..];
+        Assert.Contains(
+            "**Decorates:** the transitions of union `OrderStatus`, which declares the graph. "
+                + "Each transition takes the union's parameters first, then this block's own.\n\n",
+            shape,
+            StringComparison.Ordinal);
+        Assert.True(shape.IndexOf("**Decorates:**", StringComparison.Ordinal) < shape.IndexOf("**Commands by state:**", StringComparison.Ordinal));
+        // The union's own page does not say it.
+        Assert.DoesNotContain("**Decorates:**", md[..md.IndexOf("### `Order`", StringComparison.Ordinal)], StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ABlockWithNoEntry_HasNoInitRow()
     {
         var md = Markdown("""

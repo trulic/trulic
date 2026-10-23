@@ -42,6 +42,34 @@ internal static class AstClone
         return clone;
     }
 
+    /// <summary>
+    /// The nodes of <paramref name="node"/> paired with the nodes at the same
+    /// place in <paramref name="copy"/>, a <see cref="Deep"/> copy of the
+    /// same subtree: the roots first, then their children in property order.
+    /// </summary>
+    public static IEnumerable<(AstNode Node, AstNode Copy)> Correspondence(AstNode node, AstNode copy)
+    {
+        yield return (node, copy);
+        if (node.GetType() != copy.GetType())
+            yield break;
+        foreach (var property in Properties(node.GetType()))
+        {
+            switch (property.GetValue(node), property.GetValue(copy))
+            {
+                case (AstNode child, AstNode childCopy):
+                    foreach (var pair in Correspondence(child, childCopy))
+                        yield return pair;
+                    break;
+                case (IList list, IList listCopy) when list.Count == listCopy.Count:
+                    for (var i = 0; i < list.Count; i++)
+                        if (list[i] is AstNode item && listCopy[i] is AstNode itemCopy)
+                            foreach (var pair in Correspondence(item, itemCopy))
+                                yield return pair;
+                    break;
+            }
+        }
+    }
+
     private static IEnumerable<PropertyInfo> Properties(Type type) =>
         type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0

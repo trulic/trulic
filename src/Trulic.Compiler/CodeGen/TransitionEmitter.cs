@@ -332,7 +332,11 @@ public static class TransitionEmitter
             var binder = entry.Params.Count == 0 ? "" : " __create";
             sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
         }
-        sb.AppendLine($"                    _ => {NotAllowed("__command.GetType().Name")},");
+        // A command that does not create meets no state yet: not allowed,
+        // under its own name, spelled per command as Apply spells it.
+        foreach (var entry in commands.Where(e => !e.IsCreation))
+            sb.AppendLine($"                    {commandType}.{entry.Name} => {NotAllowed($"\"{entry.Name}\"")},");
+        sb.AppendLine($"                    _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(commands)),");
         sb.AppendLine("                };");
         sb.AppendLine("            if (!__next.IsOk) return __next;");
         sb.AppendLine("            __state = __next.Value;");

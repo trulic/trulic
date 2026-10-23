@@ -1160,6 +1160,7 @@ public static class DocumentationMarkdownEmitter
         // declares nothing but a `verify` still owns a claim the rollup folds
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
+        WriteDecorates(sb, transitions, statusUnion);
         WriteCoverageMatrix(sb, transitions, statusUnion, targetDeclaration, verificationStatus);
         if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
             WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
@@ -1168,6 +1169,19 @@ public static class DocumentationMarkdownEmitter
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
+    }
+
+    /// <summary>
+    /// The line a decorating block's page opens with (#744, Q5): the graph is
+    /// the union's, and each transition takes the union's parameters before
+    /// the block's own, as the rows below pass them.
+    /// </summary>
+    private static void WriteDecorates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
+    {
+        if (!TransitionDecoration.Decorates(transitions))
+            return;
+        sb.Append("**Decorates:** the transitions of union `").Append(statusUnion.Name)
+          .Append("`, which declares the graph. Each transition takes the union's parameters first, then this block's own.\n\n");
     }
 
     /// <summary>

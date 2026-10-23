@@ -56,6 +56,7 @@ internal static class MutationVariantGenerator
         {
             ctx.SubjectKind = SubjectKindOf(declaration);
             var inherited = InheritedRoots(declaration);
+            ctx.Copies = ClauseCopies(declaration);
             foreach (var root in CodeRootEnumerator.Enumerate(module, declaration))
             {
                 if (inherited.Contains(root.Node)) continue;
@@ -85,8 +86,9 @@ internal static class MutationVariantGenerator
     /// <summary>
     /// The roots a decorating block (#744, Q5) takes from its field's union:
     /// the union's guards, checks, targets and updates are the union's
-    /// mutation sites, and the shape's own clauses are mutated once, on the
-    /// first arrow of the transition, which every arrow repeats.
+    /// mutation sites, and the shape's own clauses are mutated once, at the
+    /// first arrow of the transition, with every copy edited alike
+    /// (<see cref="ClauseCopies"/>).
     /// </summary>
     private static HashSet<AstNode> InheritedRoots(AstNode declaration)
     {
@@ -118,6 +120,51 @@ internal static class MutationVariantGenerator
             }
         }
         return roots;
+    }
+
+    /// <summary>
+    /// Each node of a decorating block's own clauses on the first arrow of a
+    /// transition (#744, Q5), with the same node on every other arrow of it:
+    /// the block's clause is one clause, so the variant that edits it edits
+    /// every copy, and a row through any arrow of the transition tells it
+    /// apart.
+    /// </summary>
+    private static Dictionary<AstNode, List<AstNode>> ClauseCopies(AstNode declaration)
+    {
+        var copies = new Dictionary<AstNode, List<AstNode>>(ByReference.Instance);
+        var block = declaration switch
+        {
+            ShapeDecl shape => shape.Transitions,
+            EntityDecl entity => entity.Transitions,
+            _ => null,
+        };
+        foreach (var entry in block?.Entries ?? [])
+        {
+            if (entry.Arrows.Count < 2 || !entry.Arrows.Any(arrow => arrow.Inherited)) continue;
+            var first = entry.Arrows[0];
+            foreach (var other in entry.Arrows.Skip(1))
+            {
+                var own = TransitionDecoration.OwnChecks(first).Zip(TransitionDecoration.OwnChecks(other), (check, copy) => (check, copy));
+                foreach (var (check, copy) in own)
+                {
+                    Pair(check.Condition, copy.Condition);
+                    Pair(check.RejectsExpr, copy.RejectsExpr);
+                }
+                foreach (var (update, copy) in TransitionDecoration.OwnWithUpdates(first).Zip(TransitionDecoration.OwnWithUpdates(other), (update, copy) => (update, copy)))
+                    Pair(update.Value, copy.Value);
+            }
+        }
+        return copies;
+
+        void Pair(AstNode node, AstNode copy)
+        {
+            foreach (var (original, counterpart) in AstClone.Correspondence(node, copy))
+            {
+                if (!copies.TryGetValue(original, out var list))
+                    copies[original] = list = [];
+                list.Add(counterpart);
+            }
+        }
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>
@@ -828,6 +875,11 @@ internal static class MutationVariantGenerator
         string original, string replacementText, SourceLocation location, SourceLocation? end)
     {
         var rewritten = MutationRewriter.ReplaceInModule(ctx.Module, target, replacement);
+        // A decorating block's clause stands on every arrow of its
+        // transition: the edit lands on each copy.
+        if (ctx.Copies.TryGetValue(target, out var copies))
+            foreach (var copy in copies)
+                rewritten = rewritten is null ? null : MutationRewriter.ReplaceInModule(rewritten, copy, AstClone.Deep(replacement));
         if (rewritten is null) return; // not in an executable position — decline
         ctx.Results.Add(new MutationVariant(
             rewritten, targetFqn, op, location, end, original, replacementText,
@@ -867,6 +919,9 @@ internal static class MutationVariantGenerator
     private sealed class Context
     {
         public MutationSubjectKind SubjectKind { get; set; }
+
+        /// <summary>The copies of the current declaration's decorating clauses (<see cref="ClauseCopies"/>).</summary>
+        public Dictionary<AstNode, List<AstNode>> Copies { get; set; } = new(ByReference.Instance);
 
         public Context(
             ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,

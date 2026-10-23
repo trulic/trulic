@@ -190,8 +190,26 @@ public class TransitionDecorationTests
     {
         var source = Order(Clauses).Replace("Pay: Draft => Paid", "Pay(amount: Integer): Draft => Paid", StringComparison.Ordinal)
             .Replace("Pay(Draft) is Paid", "Pay(Draft, 1) is Paid", StringComparison.Ordinal);
-        var hit = Assert.Single(Errors(source), d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        // F6: the refused block is left out, so the clash is the only error.
+        var hit = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, hit.Code);
         Assert.StartsWith("parameter 'amount' of transition 'Pay' is already a parameter", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnArrowInADecoratingBlock_WithRows_RaisesNoFollowOnError()
+    {
+        // F6: a block Check refuses is not expanded, so its rows are not
+        // read against a machine the block never declared.
+        var hit = Assert.Single(Errors(Order("""
+                Refund: Paid => Draft
+
+                verify "refund" {
+                  Refund(Order { Status: OrderStatus.Paid, Total: 5, PaidAmount: 5 }) is { Status: OrderStatus.Draft }
+                }
+            """)));
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, hit.Code);
+        Assert.StartsWith("transition 'Refund' in the `transitions on Status` block of shape 'Order' declares an arrow", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -288,6 +306,182 @@ public class TransitionDecorationTests
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([relational.Module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
     }
+    private const string LifecycleModule = """
+        module Cross.Lifecycle
+
+        error StampError {
+          BadStamp
+          WrongAmount
+        }
+
+        union Stamp {
+          Inked
+          Blank
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Shipped
+
+          transitions {
+            Pay(at: Integer, stamp: Stamp): Draft => Paid
+              check at > 0 rejects StampError.BadStamp
+            Ship: Paid => Shipped
+
+            verify "lifecycle" {
+              Pay(Draft, 1, Stamp.Inked) is Paid
+              Pay(Draft, 0, Stamp.Inked) rejects StampError.BadStamp
+              Ship(Paid) is Shipped
+            }
+          }
+        }
+        """;
+
+    private static string OrderModule(string imports) => $$"""
+        module Cross.Order
+
+        import Cross.Lifecycle { {{imports}} }
+
+        shape Order {
+          Status: OrderStatus
+          Total: Integer
+          PaidAmount: Integer
+
+          transitions on Status {
+            Pay(amount: Integer)
+              with { PaidAmount: amount }
+
+            verify "pay" {
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 1, Stamp.Inked, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("OrderStatus, Stamp", "StampError", "`rejects StampError.BadStamp`")]
+    [InlineData("OrderStatus, StampError", "Stamp", "parameter 'stamp'")]
+    public void AnInheritedClause_NamingATypeTheShapesModuleDoesNotSee_IsTRULIC2001_AtTheDecoratingBlock(
+        string imports, string missing, string clause)
+    {
+        // F1: the union's clauses are read again on the shape, in the shape's
+        // module. A name they use that the shape's module does not import is
+        // reported once, in the shape's module, at its decorating block, and
+        // nothing is reported at the union's positions under the shape's file.
+        var order = OrderModule(imports);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(LifecycleModule), TrulicParser.Parse(order)]);
+        var errors = analysis.ModuleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
+
+        var hit = Assert.Single(errors);
+        Assert.Equal("Cross.Order", hit.ModuleName);
+        Assert.Equal(DiagnosticCodes.UndefinedType, hit.Diagnostic.Code);
+        Assert.Equal(Array.FindIndex(order.Split('\n'), line => line.Contains("transitions on Status", StringComparison.Ordinal)) + 1,
+            hit.Diagnostic.Location.Line);
+        Assert.Equal(
+            "the `transitions on Status` block of shape 'Order' takes over transition 'Pay' of union 'OrderStatus', "
+                + $"whose {clause} names '{missing}' of module 'Cross.Lifecycle'; module 'Cross.Order' does not import it, "
+                + "so the union's clauses cannot be read here",
+            hit.Diagnostic.Message);
+        Assert.Equal($"import it: `import Cross.Lifecycle {{ {missing} }}`", hit.Diagnostic.Help);
+    }
+
+    [Fact]
+    public void ADecoratingBlock_InAnotherModule_AnalysesClean_WhenItImportsWhatTheUnionsClausesName()
+    {
+        var analysis = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(LifecycleModule), TrulicParser.Parse(OrderModule("OrderStatus, Stamp, StampError"))]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ADecoratingBlock_RejectingAnotherErrorUnionThanItsUnion_IsTRULIC2056_NamingTheUnions()
+    {
+        // F2: one error channel per block. The union's transitions reject
+        // StampError, so the shape's clauses may not reject OrderError.
+        var source = Order(Clauses)
+            .Replace("error OrderError {", "error StampError {\n  BadStamp\n}\n\nerror OrderError {", StringComparison.Ordinal)
+            .Replace("Pay: Draft => Paid", "Pay(at: Integer): Draft => Paid\n      check at > 0 rejects StampError.BadStamp", StringComparison.Ordinal)
+            .Replace("Pay(Draft) is Paid", "Pay(Draft, 1) is Paid\n      Pay(Draft, 0) rejects StampError.BadStamp", StringComparison.Ordinal)
+            .Replace("Pay(Order.Fresh, 5)", "Pay(Order.Fresh, 1, 5)", StringComparison.Ordinal)
+            .Replace("Pay(Order.Fresh, 4)", "Pay(Order.Fresh, 1, 4)", StringComparison.Ordinal);
+
+        var hit = Assert.Single(Errors(source));
+        Assert.Equal(DiagnosticCodes.MixedTransitionRejectionUnions, hit.Code);
+        Assert.Equal(
+            "the `transitions on Status` block of shape 'Order' rejects OrderError, but union 'OrderStatus' rejects StampError "
+                + "in the transitions the block takes over; a transition block rejects a single error union, so its helpers "
+                + "share one typed error channel",
+            hit.Message);
+        Assert.Equal(Array.FindIndex(source.Split('\n'), line => line.Contains("check amount == Total", StringComparison.Ordinal)) + 1,
+            hit.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("init Draft")]
+    [InlineData("Open: init => Draft")]
+    public void ADecoratingBlock_HasItsUnionsEntry_SoItsFinalStatesAreTheUnions(string entry)
+    {
+        // F5: `Found` is entered by an arrow but no route from the entry
+        // reaches it, so it is not final on the union, and not on the shape.
+        var source = $$"""
+            module Test.Entry
+
+            union OrderStatus {
+              Draft
+              Paid
+              Lost
+              Found
+
+              transitions {
+                {{entry}}
+                Pay: Draft => Paid
+                Recover: Lost => Found
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+
+              transitions on Status { }
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        // The union reports its unreachable states; the shape, whose graph
+        // is the union's, does not repeat them.
+        Assert.All(analysis.Diagnostics.Where(d => d.Code == DiagnosticCodes.UnreachableState),
+            d => Assert.Contains("union 'OrderStatus'", d.Message, StringComparison.Ordinal));
+
+        var declarations = analysis.Modules[0].Declarations;
+        var union = declarations.OfType<UnionDecl>().Single();
+        var shape = declarations.OfType<ShapeDecl>().Single().Transitions!;
+        Assert.Equal(["Paid"], TransitionGraph.Of(union.Transitions!, union).FinalStates);
+        Assert.Equal(["Paid"], TransitionGraph.Of(shape, union).FinalStates);
+        Assert.Equal(["Draft"], TransitionGraph.Of(shape, union).StartStates);
+    }
+
+    [Fact]
+    public void AClauseOnATwoArrowTransition_IsMutatedOnEveryArrow()
+    {
+        // F3: the shape's `check` stands on both arrows of `Pay`; the one
+        // variant that edits it edits both copies.
+        var source = Order(Clauses)
+            .Replace("Pay: Draft => Paid", "Pay(at: Integer) {\n      Draft => Shipped when at > 9\n      Draft => Paid\n    }", StringComparison.Ordinal)
+            .Replace("Pay(Draft) is Paid", "Pay(Draft, 10) is Shipped\n      Pay(Draft, 1) is Paid", StringComparison.Ordinal)
+            .Replace("Pay(Order.Fresh, 5)", "Pay(Order.Fresh, 1, 5)", StringComparison.Ordinal)
+            .Replace("Pay(Order.Fresh, 4)", "Pay(Order.Fresh, 1, 4)", StringComparison.Ordinal);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var variants = MutationVariantGenerator.Generate(analysis.Modules[0], analysis.Modules);
+        var relational = Assert.Single(variants, v => v.TargetFqn == "Test.Decorated.Order" && v.Op == MutationOp.RelationalSwap);
+        var pay = relational.Module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Entries[0];
+        Assert.Equal(2, pay.Arrows.Count);
+        Assert.All(pay.Arrows, arrow =>
+            Assert.NotEqual("==", Assert.IsType<BinaryExpr>(arrow.Checks[arrow.InheritedChecks].Condition).Operator));
+    }
+
     private static IReadOnlyList<Diagnostic> Hints(string source) =>
         [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Code == DiagnosticCodes.UngovernedGraphField)];

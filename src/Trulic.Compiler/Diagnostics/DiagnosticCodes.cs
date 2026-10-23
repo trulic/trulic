@@ -2100,7 +2100,11 @@ public static class DiagnosticCodes
     /// update can set the field to any state (TRULIC2092 guards only a
     /// governed field). A block that names no transition governs the field
     /// with every transition of the union. Silent once another shape
-    /// decorates the union, since a union is decorated once.
+    /// decorates the union, since a union is decorated once, for a union
+    /// whose graph a shape declares, and for a field that holds the union
+    /// inside another type (<c>Option&lt;X&gt;</c>, <c>List&lt;X&gt;</c>). An Info
+    /// diagnostic: the editor shows it, and <c>trulic compile</c>, which
+    /// prints no Info diagnostics, does not.
     /// </summary>
     public const string UngovernedGraphField = "TRULIC2164";
 

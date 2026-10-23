@@ -143,12 +143,21 @@ public sealed class TransitionGraph
         return seen;
     }
 
-    /// <summary>Builds the graph of <paramref name="block"/> over the states of <paramref name="stateUnion"/>.</summary>
+    /// <summary>Builds the graph of <paramref name="block"/> over the states of
+    /// <paramref name="stateUnion"/>. A decorating block's graph is its
+    /// union's (#744, Q5), so the union's creation transitions, which the
+    /// shape does not take over, still make its entry.</summary>
     public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) =>
-        Of(block, stateUnion.Variants.Select(v => v.Name).ToList());
+        Of(block, stateUnion.Variants.Select(v => v.Name).ToList(),
+            TransitionDecoration.Decorates(block) && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
+                ? own.Entries.Where(entry => entry.IsCreation)
+                : []);
 
     /// <summary>Builds the graph of <paramref name="block"/> over <paramref name="states"/>.</summary>
-    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states)
+    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, []);
+
+    private static TransitionGraph Of(
+        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation)
     {
         var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         void Add(string from, string to)
@@ -165,7 +174,7 @@ public sealed class TransitionGraph
         var creationTargets = new List<string>();
         var unplaced = new List<TransitionArrow>();
         var kept = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in block.Entries)
+        foreach (var entry in block.Entries.Concat(lentCreation))
         {
             foreach (var arrow in entry.Arrows)
             {

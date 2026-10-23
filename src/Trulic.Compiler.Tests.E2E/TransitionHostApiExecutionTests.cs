@@ -437,6 +437,104 @@ public class TransitionHostApiExecutionTests
         Assert.Null(machine.Method("Replay"));
     }
 
+    [Fact]
+    public void TheIssuesExample_ShapeClausesRejectTheShapesErrorUnion_WhenTheUnionRejectsNothing()
+    {
+        // #744 F2, the issue's example (with Decimal for Money): the union owns the graph and rejects
+        // nothing; the shape's clauses reject its own error union. Its rows
+        // run.
+        const string source = """
+            module Probe.IssueExample
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                Ship: Paid => Shipped
+
+                verify "lifecycle" {
+                  Pay(Draft) is Paid
+                  Ship(Paid) is Shipped
+                }
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Decimal
+              PaidAmount: Decimal
+
+              transitions on Status {
+                Pay(amount: Decimal)
+                  check amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: amount }
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5.00, PaidAmount: 0.00 }, 5.00) is { Status: OrderStatus.Paid, PaidAmount: 5.00 }
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5.00, PaidAmount: 0.00 }, 4.00) rejects OrderError.WrongAmount
+                }
+              }
+            }
+            """;
+        var rows = RunRows(source);
+        Assert.Equal(["lifecycle", "pay"], rows.Select(row => row.Block).Distinct().Order());
+        Assert.All(rows, row => Assert.True(row.Passed, row.Block));
+    }
+
+    [Fact]
+    public void TheDecoratingShape_AnswersIsTerminal_AsItsUnionDoes()
+    {
+        // #744 F5: `Found` is entered, but no route from `init` reaches it.
+        var assembly = Compile("""
+            module Probe.Terminal
+
+            union OrderStatus {
+              Draft
+              Paid
+              Lost
+              Found
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                Recover: Lost => Found
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+
+              transitions on Status { }
+            }
+            """);
+        var union = new Machine(assembly, "Probe.Terminal", "OrderStatus");
+        var shape = new Machine(assembly, "Probe.Terminal", "Order");
+        bool ShapeIsTerminal(string state) =>
+            (bool)shape.Call("IsTerminal", Activator.CreateInstance(shape.Owner, union.State(state))!);
+        foreach (var state in new[] { "Draft", "Paid", "Lost", "Found" })
+            Assert.Equal((bool)union.Call("IsTerminal", union.State(state)), ShapeIsTerminal(state));
+        Assert.False(ShapeIsTerminal("Found"));
+        Assert.True(ShapeIsTerminal("Paid"));
+    }
+
+    private static List<(string Block, bool Passed)> RunRows(string source) =>
+        EmittedManifest.EntriesIn(Compile(source))
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Block, context.Outcome == VerifyOutcome.Pass);
+            })
+            .ToList();
+
     private static Assembly Compile(string source)
     {
         var module = TrulicParser.Parse(source);
