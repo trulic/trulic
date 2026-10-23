@@ -183,6 +183,44 @@ public class MermaidEmitterTests
     }
 
     [Fact]
+    public void GuardedOverloadsOverOneArrow_KeepTheirDistinctLabels()
+    {
+        // One edge per source, target and label: the same guard twice is
+        // one edge, two guards are two.
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Light {
+              Off
+              On
+
+              transitions {
+                Go(x: Integer) {
+                  Off => On when x > 0
+                  otherwise rejects LightError.Dark
+                }
+                Go(x: Integer, y: Integer) {
+                  Off => On when x > 0
+                  Off => On when y > x
+                  otherwise rejects LightError.Dark
+                }
+              }
+            }
+
+            error LightError {
+              Dark
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        var edges = Diagram(MermaidEmitter.Emit(union)).Split('\n')
+            .Where(line => line.Contains("-->", StringComparison.Ordinal))
+            .ToList();
+        Assert.Equal(2, edges.Count);
+        Assert.Single(edges, edge => edge.Contains("Go when x #gt; 0", StringComparison.Ordinal));
+        Assert.Single(edges, edge => edge.Contains("Go when y #gt; x", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void TransitionWithCheck_LabelsTheEdgeWithItsCommand()
     {
         var (shape, union) = ParseShapeAndUnion("""

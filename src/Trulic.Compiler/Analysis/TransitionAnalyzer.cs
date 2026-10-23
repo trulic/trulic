@@ -193,33 +193,11 @@ public static class TransitionAnalyzer
                 };
                 continue;
             }
-            static int Takes(TransitionEntry overload) => (overload.IsCreation ? 0 : 1) + overload.Params.Count;
-            if (named.Any(overload => Takes(overload) == call.Arguments.Count))
-                continue;
-            if (named.Count > 1)
-            {
-                var counts = named.Select(Takes).Distinct().OrderBy(n => n).ToList();
-                yield return new Diagnostic(
-                    DiagnosticCodes.FunctionCallArity,
-                    $"'{target.Name}' takes {string.Join(" or ", counts)} arguments, one for the state and one for each parameter of an overload, "
-                        + $"and this row passes {call.Arguments.Count}.",
-                    DiagnosticSeverity.Error,
-                    call.Location);
-                continue;
-            }
-            var entry = named[0];
-            var takes = Takes(entry);
-            var what = entry.IsCreation
-                ? Count(entry.Params.Count, "parameter")
-                : entry.Params.Count == 0 ? "the state" : $"the state and {Count(entry.Params.Count, "parameter")}";
-            yield return new Diagnostic(
-                DiagnosticCodes.FunctionCallArity,
-                $"'{entry.Name}' takes {Count(takes, "argument")} ({what}), and this row passes {call.Arguments.Count}.",
-                DiagnosticSeverity.Error,
-                call.Location);
+            // The count a verify row takes, without capabilities: a claim
+            // on a block that uses them is not encoded.
+            if (RowArity(transitions, target.Name, call, capabilities: false) is { } wrong)
+                yield return wrong;
         }
-
-        static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
     }
 
     /// <summary>
