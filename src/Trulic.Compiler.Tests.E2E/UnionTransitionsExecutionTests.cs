@@ -303,6 +303,44 @@ public class UnionTransitionsExecutionTests
         Assert.Equal([("put", true)], RunRows(source));
     }
 
+    [Fact]
+    public void ARowThroughAnOverloadedTransition_RunsTheOverloadItsArgumentsSelect()
+    {
+        // `Go(x)` comes before `Go(x, y)`, and the block uses `Moment`. A row
+        // `Go(Off, 1, 2)` selects `Go(x, y)` by its arguments: its third
+        // argument is `y`, not the first overload's `Moment`.
+        var source = """
+            module Probe.Overloaded
+
+            error LightError {
+              Low
+            }
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                using [Moment]
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+                  check y > x rejects LightError.Low
+
+                verify "go" {
+                  Go(Off, 1) is On
+                  Go(Off, 1, 2) is Dim
+                  Go(Off, 2, 1) rejects LightError.Low
+                }
+              }
+            }
+            """;
+        Assert.Equal([("go", true), ("go", true), ("go", true)], RunRows(source));
+        Assert.Equal(
+            [("go", true), ("go", false), ("go", true)],
+            RunRows(source.Replace("Go(Off, 1, 2) is Dim", "Go(Off, 1, 2) is On", StringComparison.Ordinal)));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source)
     {
         var assembly = Compile(source);
