@@ -95,6 +95,25 @@ public class SlotObligationTests
     private static bool CompileCheckRefuses(Term term, string slot) =>
         NarrowsIntoAnIntegerSlot(term, slot) || SlotRuleRefuses(term, slot);
 
+    /// <summary>
+    /// The typing pass's slot check at a call argument (#1241): it reads an
+    /// alias binding at its base, so `y: Money` (a `Decimal`) at an
+    /// `Integer` parameter is refused there too. A row input stays with the
+    /// row rule, which <see cref="SlotRuleRefuses"/> reads.
+    /// </summary>
+    private static bool CallArgumentRefuses(Term term, string slot)
+    {
+        var declared = string.Equals(term.Spelling, BoundName(term.Binding), StringComparison.Ordinal)
+            ? DeclaredType(term.Binding)
+            : null;
+        var baseName = declared == "Money" ? "Decimal" : declared;
+        var slotBase = slot == "Money" ? "Decimal" : slot;
+        return CompileCheckRefuses(term, slot)
+            || baseName is not null
+               && ScalarSlotFit.Governs(baseName, slotBase)
+               && !ScalarSlotFit.Accepts(baseName, slotBase);
+    }
+
     private static string BoundName(string binding) => binding.Split(':')[0].Trim();
 
     private static string DeclaredType(string binding) => binding.Split(':')[1].Trim();
@@ -518,7 +537,7 @@ pure Caller(m: Integer): Integer
 {{
   return m;
 }}
-", CompileCheckRefuses(TermForSpelling(term), slot));
+", CallArgumentRefuses(TermForSpelling(term), slot));
         AssertCell(termName, slot, r);
     }
 
