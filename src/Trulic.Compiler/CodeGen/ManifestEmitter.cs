@@ -1071,9 +1071,6 @@ public static class ManifestEmitter
         return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
-    private static bool GenericUnionHost(ModuleDecl module, string declName) =>
-        module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeParams.Count > 0 && u.Transitions is not null);
-
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
@@ -1133,8 +1130,7 @@ public static class ManifestEmitter
         var stateCs = TransitionEmitter.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
         // A generic union's row names the instantiation its values pin
         // (#744, C5): a creation entry takes no state to infer it from.
-        var typeArguments = ExpressionEmitter.TypeArgumentsOf(call) is { Count: > 0 } pinned
-            && GenericUnionHost(module, declName)
+        var typeArguments = ExpressionEmitter.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
             ? $"<{string.Join(", ", pinned)}>"
             : "";
         var callExpr = new RowCall(

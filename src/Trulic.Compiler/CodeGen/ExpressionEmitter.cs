@@ -814,20 +814,22 @@ public static partial class ExpressionEmitter
     /// has one (<c>TypedTableTotalityTests</c>); a node the emitter builds
     /// itself may not, and the local is then left to C#, which the
     /// no-inference gate (<c>EmittedCodeInferenceGateTests</c>) reports.</summary>
-    /// <summary>The emitted type arguments of <paramref name="node"/>'s
-    /// type, as the table holds it; empty when it has none or is untyped.</summary>
-    internal static IReadOnlyList<string> TypeArgumentsOf(AstNode node) =>
-        _typeAnalysis?.Typed.TypeOf(node) is { TypeArguments.Count: > 0 } bound
-            && !bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
-            ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
-            : [];
-
     internal static string EmittedTypeOf(AstNode node) =>
         _typeAnalysis?.Typed.TypeOf(node) is { } bound
             ? CommonEmitter.ResolveType(bound)
             : SourceTypeOf(node) is { } source
                 ? CommonEmitter.ResolveType(source)
                 : "var";
+
+    /// <summary>The emitted type arguments of <paramref name="node"/>'s type
+    /// when the table types it as an instantiation of a generic union (#744,
+    /// C5); empty when it has none, is untyped or is another declaration.</summary>
+    internal static IReadOnlyList<string> UnionTypeArgumentsOf(AstNode node) =>
+        _typeAnalysis?.Typed.TypeOf(node) is { TypeArguments.Count: > 0 } bound
+            && !bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
+            && _typeAnalysis.DeclarationOf(bound)?.Declaration is UnionDecl
+            ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
+            : [];
 
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered
     /// at <paramref name="target"/>: its type fills the slot, or is the same
