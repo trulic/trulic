@@ -409,6 +409,17 @@ public class GuardedArrowTests
     }
 
     [Fact]
+    public void OnAFieldMachine_AWithOverARecord_KeepsTheGovernedFieldOfItsBase()
+    {
+        // The outer `with` leaves `Status` alone, so the row ends in the
+        // state its base sets.
+        Assert.Empty(Coded(Door("""
+                  Bump(Door.Open1, 5) == Door { Status: Phase.Locked, Count: 1 } with { Count: 2 }
+                  Bump(Door.Open1, 1) == (Door.Open1 with { Status: Phase.Shut }) with { Count: 1 }
+            """), DiagnosticCodes.MissingHappyPathVerification));
+    }
+
+    [Fact]
     public void AnUnchangedArrowFromSeveralStates_OwesARowFromEachState()
     {
         var entries = """

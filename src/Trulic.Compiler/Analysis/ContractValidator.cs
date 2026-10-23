@@ -318,30 +318,33 @@ public sealed class ContractValidator
     /// or the governed field's value in a shape row's pattern
     /// (<c>is { Status: Paid }</c>), or the governed field a shape row's
     /// record literal or <c>with</c> sets (<c>== Door { Status: Locked, … }</c>,
-    /// <c>== d with { Status: Shut }</c>). Null when the row names no state.
+    /// <c>== d with { Status: Shut }</c>); a <c>with</c> that leaves the field
+    /// alone ends where its base does. Null when the row names no state.
     /// </summary>
     private static string? RowTarget(VerifyExpectation expected, string? targetField)
     {
         if (expected.EqualityValue is { } value)
-        {
-            if (targetField is null)
-                return ExtractVariantName(value);
-            var assignments = value switch
-            {
-                ConstructExpr construct => construct.Assignments,
-                WithExpr with => with.Assignments.OfType<FieldAssignment>(),
-                _ => [],
-            };
-            return assignments.FirstOrDefault(a => a.Path is [var set] && set == targetField) is { } assignment
-                ? ExtractVariantName(assignment.Value)
-                : null;
-        }
+            return targetField is null ? ExtractVariantName(value) : GovernedState(value, targetField);
         if (targetField is null || expected.PatternItems is null)
             return null;
         foreach (var item in expected.PatternItems)
             if (item.Field is { Path: [var field], Value: var fieldValue } && field == targetField)
                 return ExtractVariantName(fieldValue);
         return null;
+    }
+
+    /// <summary>The state a record literal or <c>with</c> sets the governed field to.</summary>
+    private static string? GovernedState(AstNode value, string targetField)
+    {
+        var assignments = value switch
+        {
+            ConstructExpr construct => construct.Assignments,
+            WithExpr with => with.Assignments.OfType<FieldAssignment>(),
+            _ => [],
+        };
+        if (assignments.FirstOrDefault(a => a.Path is [var set] && set == targetField) is { } assignment)
+            return ExtractVariantName(assignment.Value);
+        return value is WithExpr { Base: var inner } ? GovernedState(inner, targetField) : null;
     }
 
     /// <summary>
