@@ -166,6 +166,71 @@ public static class TransitionAnalyzer
     /// The union resolves under its written qualifier or bare, as an import
     /// binds both. A bare target is TRULIC3004's.
     /// </summary>
+    /// <summary>
+    /// A transition verify row (#744) passes the state (none for a creation
+    /// transition), one argument for each parameter, then any of the block's
+    /// capabilities; with an overloaded name, a count one of the overloads
+    /// takes. Another count would surface as a C# error in the generated
+    /// manifest, so it is TRULIC2128 at the row, naming the counts the
+    /// transition takes. A row whose name the block does not declare is left
+    /// to the reports that already name it.
+    /// </summary>
+    private static IEnumerable<Diagnostic> VerifyRowCalls(TransitionsBlock transitions)
+    {
+        foreach (var row in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
+        {
+            if (Binding.RowInputSlots.TransitionRowHead(row) is not { Target: IdentifierExpr target } call)
+                continue;
+            if (RowArity(transitions, target.Name, call, capabilities: true) is { } wrong)
+                yield return wrong;
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2128 for a transition row whose positional count no transition
+    /// named <paramref name="name"/> takes, or null when one takes it or none
+    /// is named. A transition takes the state (none for a creation one) and
+    /// its parameters, then, where <paramref name="capabilities"/> allows, up
+    /// to the block's capabilities.
+    /// </summary>
+    internal static Diagnostic? RowArity(TransitionsBlock transitions, string name, CallExpr call, bool capabilities)
+    {
+        var named = transitions.Entries
+            .Where(e => string.Equals(e.Name, name, StringComparison.Ordinal))
+            .ToList();
+        if (named.Count == 0)
+            return null;
+        var passed = call.Arguments.Count(a => a is not FieldAssignment);
+        var extra = capabilities ? transitions.Capabilities.Count : 0;
+        static int Least(TransitionEntry entry) => (entry.IsCreation ? 0 : 1) + entry.Params.Count;
+        var counts = named
+            .SelectMany(entry => Enumerable.Range(Least(entry), extra + 1))
+            .Distinct()
+            .OrderBy(n => n)
+            .ToList();
+        if (counts.Contains(passed))
+            return null;
+        string message;
+        if (counts.Count == 1)
+        {
+            var entry = named[0];
+            var what = entry.IsCreation
+                ? Count(entry.Params.Count, "parameter")
+                : entry.Params.Count == 0 ? "the state" : $"the state and {Count(entry.Params.Count, "parameter")}";
+            message = $"'{name}' takes {Count(counts[0], "argument")} ({what}), and this row passes {passed}.";
+        }
+        else
+        {
+            var parts = (named.Count > 1 ? "one for each parameter of an overload" : "one for each parameter")
+                + (extra > 0 ? ", then the block's capabilities" : "");
+            var state = named.All(e => e.IsCreation) ? "" : "the state first, ";
+            message = $"'{name}' takes {string.Join(" or ", counts)} arguments, {state}{parts}, and this row passes {passed}.";
+        }
+        return new Diagnostic(DiagnosticCodes.FunctionCallArity, message, DiagnosticSeverity.Error, call.Location);
+
+        static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+    }
+
     private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
         string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols)
     {
@@ -228,6 +293,7 @@ public static class TransitionAnalyzer
         }
 
         diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols));
+        diagnostics.AddRange(VerifyRowCalls(transitions));
 
         foreach (var unionName in rejectionUnions)
         {

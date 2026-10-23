@@ -155,6 +155,34 @@ public class MermaidEmitterTests
     }
 
     [Fact]
+    public void OverloadsOfANameOverOneArrow_DrawOneEdge()
+    {
+        // `Go(x)` and `Go(x, y)` both take `Off => On`: one edge, not two.
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Light {
+              Off
+              On
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => On
+                Stop: On => Off
+              }
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Off\n" +
+            "    On\n" +
+            "    Off -->|\"Go\"| On\n" +
+            "    On -->|\"Stop\"| Off\n",
+            Diagram(MermaidEmitter.Emit(union)));
+    }
+
+    [Fact]
     public void TransitionWithCheck_LabelsTheEdgeWithItsCommand()
     {
         var (shape, union) = ParseShapeAndUnion("""
