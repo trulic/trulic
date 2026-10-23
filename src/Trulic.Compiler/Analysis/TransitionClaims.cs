@@ -25,14 +25,24 @@ public static class TransitionClaims
         row.Inputs is [CallExpr { Target: IdentifierExpr target }] ? target.Name : null;
 
     /// <summary>The transition a claim block is about: the one its rows call
-    /// (the parser holds a block to one), or null when it names none the block
-    /// declares.</summary>
+    /// (the parser holds a block to one name). Where the name is overloaded,
+    /// the overload the rows' arguments select, as for a verify row
+    /// (<see cref="Binding.RowInputSlots.ResolveEntry(TransitionsBlock, CallExpr)"/>).
+    /// Null when the rows name no transition the block declares, or select
+    /// no single one.</summary>
     public static TransitionEntry? EntryOf(ForallBlock block, TransitionsBlock transitions)
     {
-        var name = block.Assertions.Select(RowEntryName).FirstOrDefault(n => n is not null);
-        return name is null
-            ? null
-            : transitions.Entries.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.Ordinal));
+        TransitionEntry? found = null;
+        foreach (var row in block.Assertions)
+        {
+            if (row.Inputs is not [CallExpr { Target: IdentifierExpr } call])
+                continue;
+            var entry = Binding.RowInputSlots.ResolveEntry(transitions, call);
+            if (entry is null || (found is not null && !ReferenceEquals(found, entry)))
+                return null;
+            found = entry;
+        }
+        return found;
     }
 
     /// <summary>

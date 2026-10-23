@@ -174,6 +174,45 @@ public class TransitionClaimTests
     }
 
     [Fact]
+    public void ClaimsOnTwoOverloadsOfAName_AreEachAboutTheirOwn()
+    {
+        // `Go(x)` comes before `Go(x, y)`. Each claim is proven against the
+        // overload its rows call, and a false claim on the second fails.
+        var output = Run("""
+            module Test.Claims
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+
+                verify "go" {
+                  Go(Off, 1) is On
+                  Go(Off, 1, 2) is Dim
+                }
+                verify "one argument turns on" forall (state, x) {
+                  Go(state, x) == On
+                }
+                verify "two arguments dim" forall (state, x, y) {
+                  Go(state, x, y) == Dim
+                }
+                verify "two arguments turn on" forall (state, x, y) {
+                  Go(state, x, y) == On
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Light_one_argument_turns_on").State);
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Light_two_arguments_dim").State);
+        Assert.Equal(VerificationState.Failed, Claim(output, "forall_Light_two_arguments_turn_on").State);
+    }
+
+    [Fact]
     public void AnArrowIntoAPayloadState_IsRefusedWithItsReason_NotProven()
     {
         var output = Run("""
