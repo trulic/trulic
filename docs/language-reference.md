@@ -2339,6 +2339,22 @@ The language has no terminal-state syntax. A final state is one that an arrow or
 
 **Retired spellings:** `trulic compile fix` rewrites the earlier spellings. The retired keyword becomes `never` (one line per claim), a row that named the retired injected member reads `rejects NotAllowed`, `Name()` loses its parentheses, an empty `with { }` is dropped, and a block that holds one arrow becomes the one-line form. Until the fix runs, analysis reports each old spelling (`TRULIC2160`).
 
+**Generated host API:** a block generates a static class `<Type>Transitions` that holds, for each transition:
+
+- the entry, `Pay(state, params…)`, which returns the new state or the block's rejection (a creation transition takes no state);
+- `CanPay(state, params…)`, a `Boolean` that is true exactly when the entry succeeds for the same arguments, so a `check` that does not hold answers false as the entry does;
+
+and, for the block as a whole:
+
+- `IsTerminal(state)`, true for the final states;
+- `Command`, a nested record union with one record per transition that takes a state, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands;
+- `Apply(state, command)`, which runs the transition the command names and returns what that entry returns;
+- `Replay(commands)`, on a union block with a declared `init State` only: it applies the commands in order from `init` and stops at the first rejection. A block without a declared `init` has no `Replay` and no start node.
+
+A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, or `Can` followed by another transition's name) is `TRULIC2104`.
+
+A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`.
+
 **Host Usage (Illustrative):**
 
 ```csharp
