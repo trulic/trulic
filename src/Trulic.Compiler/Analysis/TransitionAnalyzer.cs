@@ -201,11 +201,6 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// A qualified rejection target whose union names nothing in scope (#713).
-    /// The union resolves under its written qualifier or bare, as an import
-    /// binds both. A bare target is TRULIC3004's.
-    /// </summary>
-    /// <summary>
     /// A transition verify row (#744) passes the state (none for a creation
     /// transition), one argument for each parameter, then any of the block's
     /// capabilities; with an overloaded name, a count one of the overloads
@@ -270,6 +265,11 @@ public static class TransitionAnalyzer
         static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
     }
 
+    /// <summary>
+    /// A qualified rejection target whose union names nothing in scope (#713).
+    /// The union resolves under its written qualifier or bare, as an import
+    /// binds both. A bare target is TRULIC3004's.
+    /// </summary>
     private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
         string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols)
     {
