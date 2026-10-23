@@ -4765,4 +4765,58 @@ public class TransitionAnalyzerTests
             [("Light", "Light"), ("x", "Decimal"), ("y", "Integer")],
             slots.Select(slot => (slot.Name, slot.Type.Name)));
     }
+
+    private const string Overloaded = """
+        module Test.Overloaded
+
+        union Light {
+          Off
+          On
+          Dim
+
+          transitions {
+            {{using}}
+            Go(x: Integer): Off => On
+            {{second}}
+
+            verify "go" {
+              {{row}}
+            }
+          }
+        }
+        """;
+
+    private static List<Diagnostic> RowErrors(string row, string second = "", string usingLine = "") =>
+        [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(Overloaded
+                .Replace("{{row}}", row, StringComparison.Ordinal)
+                .Replace("{{second}}", second, StringComparison.Ordinal)
+                .Replace("{{using}}", usingLine, StringComparison.Ordinal))]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)];
+
+    [Theory]
+    [InlineData("Go(Off, 1, 2) is On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 3.")]
+    [InlineData("Go(Off) is On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 1.")]
+    [InlineData("Go(Off, 1, 2, 3) is On", "Go(x: Integer, y: Integer): Off => Dim", "",
+        "'Go' takes 2 or 3 arguments, the state first, one for each parameter of an overload, and this row passes 4.")]
+    [InlineData("Go(Off, 1, 2, 3) is On", "", "using [Moment]",
+        "'Go' takes 2 or 3 arguments, the state first, one for each parameter, then the block's capabilities, and this row passes 4.")]
+    public void AVerifyRowPassingACountTheTransitionDoesNotTake_IsTRULIC2128_AtTheRow(
+        string row, string second, string usingLine, string message)
+    {
+        // A wrong count used to reach the C# compiler as TRULIC0001 in the
+        // generated manifest.
+        // (A positional the block's capability takes may also misfit it,
+        // which TRULIC2115 reports beside.)
+        var error = Assert.Single(RowErrors(row, second, usingLine), d => d.Code == DiagnosticCodes.FunctionCallArity);
+        Assert.Equal(message, error.Message);
+    }
+
+    [Theory]
+    [InlineData("Go(Off, 1) is On", "", "")]
+    [InlineData("Go(Off, 1, 2) is Dim", "Go(x: Integer, y: Integer): Off => Dim", "")]
+    [InlineData("Go(Off, 1) is On", "", "using [Moment]")]
+    public void AVerifyRowPassingACountTheTransitionTakes_IsSilent(string row, string second, string usingLine)
+    {
+        Assert.Empty(RowErrors(row, second, usingLine));
+    }
 }

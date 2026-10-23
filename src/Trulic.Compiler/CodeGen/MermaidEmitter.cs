@@ -108,6 +108,9 @@ public static class MermaidEmitter
             edgeIndex++;
         }
 
+        // Overloads of one name over the same arrow draw it once: one edge
+        // per source, target and label (#744).
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
         {
             foreach (var arrow in entry.Arrows)
@@ -128,7 +131,10 @@ public static class MermaidEmitter
                     if (validate && source != StartNode)
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
-                    sb.AppendLine($"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}");
+                    var edge = $"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}";
+                    if (!drawn.Add(edge))
+                        continue;
+                    sb.AppendLine(edge);
                     edgeIndex++;
                 }
             }
