@@ -89,6 +89,61 @@ internal static class DeclaredTypeFit
             : null;
     }
 
+    /// <summary>How a value and a slot of different kinds disagree
+    /// (#1241).</summary>
+    internal enum Clash
+    {
+        /// <summary>One is a declared type and the other built in.</summary>
+        DeclaredBesideBuiltIn,
+
+        /// <summary>A value that is not an option, at an <c>Option</c> slot
+        /// whose payload it would fill.</summary>
+        NotAnOption,
+    }
+
+    /// <summary>
+    /// The disagreement of a value and a slot of different kinds: a declared
+    /// type (a shape, an entity, a union, an enum, an error or a trait)
+    /// beside a built-in scalar or container, or a value that is not an
+    /// option at an <c>Option</c> slot. Null when the kinds agree, or a side
+    /// is a type parameter or no type this rule reads.
+    /// </summary>
+    public static Clash? KindClash(BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
+            || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
+        {
+            return null;
+        }
+        var valueDeclared = IsDeclaredKind(valueBase, analysis);
+        var slotDeclared = IsDeclaredKind(slotBase, analysis);
+        var valueBuiltIn = IsJudgedBuiltIn(valueBase);
+        var slotBuiltIn = IsJudgedBuiltIn(slotBase);
+        if (slotBase is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+            && (valueDeclared || valueBuiltIn)
+            && valueBase.Identity is not BoundTypeIdentity.BuiltIn { Name: "Option" }
+            && analysis.ValueFitsSlot(value, payload))
+        {
+            return Clash.NotAnOption;
+        }
+        return valueDeclared && slotBuiltIn || valueBuiltIn && slotDeclared
+            ? Clash.DeclaredBesideBuiltIn
+            : null;
+    }
+
+    /// <summary>Whether a resolved type is a shape, entity, union, enum,
+    /// error or trait. A declaration under a built-in's name is refused where
+    /// it is declared (TRULIC2003), so it judges no value here.</summary>
+    public static bool IsDeclaredKind(BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.Declared { Name: var name }
+        && !SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
+        && analysis.DeclarationOf(type)?.Declaration is ShapeDecl or EntityDecl or UnionDecl or EnumDecl or ErrorDecl or TraitDecl;
+
+    /// <summary>A built-in scalar the ABI maps, or a built-in container.</summary>
+    public static bool IsJudgedBuiltIn(BoundType type) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
+        && (ScalarSlotFit.Governs(name, name) || name is "List" or "Option" or "Map" or "Set");
+
     /// <summary>A type's identity with its arguments, the whole bound type
     /// without its source location.</summary>
     private static string Key(BoundType type) =>

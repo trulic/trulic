@@ -3228,10 +3228,12 @@ not by method-style factories:
   `Result` value.
 - `Map<K, V>` — the `Map<K, V> { key: value }` literal. The empty form seeds a
   `fold` (§3.9.6).
-- A user-declared generic shape or entity — the construction spells its type
-  arguments: `Page<Product> { ... }`. Nothing infers them, so `Page { ... }` is
-  `TRULIC2145` in every position the host compiles: a body, a verify row, an
-  example value, and inside another construction. A value of one instantiation
+- A user-declared generic shape or entity — the construction may spell its
+  type arguments, `Page<Product> { ... }`, or leave them to the typing pass,
+  which takes them from the slot, the fields or a later use (§3.15). In a body,
+  a verify row, an example value and inside another construction alike,
+  `Page { ... }` is the instance its slot or fields give it; one that nothing
+  pins is `TRULIC2157` at the construction. A value of one instantiation
   fills no slot of another: a `Page<Product>` at a `Page<Order>` slot is
   `TRULIC2146`, and so is a `Some(Page<Product> { ... })` at an
   `Option<Page<Order>>` slot and an `==` between a `Page<Product>` and a
@@ -3806,6 +3808,15 @@ pure Pick(c: Boolean, n: Integer): Option<Integer>
   union, as `Box<Integer>.Empty` or `Box<Integer>.Full(2)`. A variant that
   nothing pins is `TRULIC2157` at the variant, naming the parameter and the
   spelling to write.
+- **Constructions of a generic shape or entity** take their type arguments
+  the same way: from the slot, from their fields' values, or from a later
+  use of the `let` they are bound to (§3.15.3). With
+  `shape Page<T> { Item: T }`, `return Page { Item: p }` in a function that
+  returns `Page<Product>` is a `Page<Product>`, and so is
+  `let page = Page { Item: p }` with `p: Product`. A type argument that
+  nothing pins, as in `Page { Item: None }`, is `TRULIC2157` at the
+  construction, naming the parameter and the spelling to write,
+  `Page<…> { … }`.
 
 ### 3.15.1 The conversion lattice
 
@@ -3913,6 +3924,179 @@ A pattern that names no field, such as `Uuid { }`, reads no member and is not
 refused. Issue #1249 tracks letting a field pattern read a scalar's members
 with Trulic's meaning.
 
+### 3.15.3 Let bindings typed by their uses
+
+A `let` over a whole-number constant is an `Integer` (#1211), so
+`let m = 2147483647; let big = m + 1;` is `2147483648` in the program and in
+the proof alike. A `let` over any other value takes the type of its value.
+
+A value with a hole in its type, the element of `[]`, the payload of
+`None`, or the type argument of a generic variant, takes the one type the
+uses of the `let` in the body give it, as the unification of [3] does
+within one body. A use gives a type as a slot it fills, as the item an
+`add` appends, or as the other operand of `==` or `!=`:
+
+```trulic emit
+module Docs.LetUses
+
+pure Tags(name: String): List<String>
+  verify "one tag" {
+    ("a") == ["a"]
+  }
+{
+  let tags = [];
+  return tags.add(name);
+}
+```
+
+Uses that give two types are one `TRULIC2157` at the value, naming both
+sites. A `let` that no use pins gets what its value gets on its own,
+such as `TRULIC2121` for `[]`. Writing the type, as
+`let tags: List<String> = []`, is always legal.
+
+```trulic fails TRULIC2157
+module Docs.LetTwoUses
+
+pure Two(name: String, n: Integer): Integer
+  verify "zero" {
+    ("a", 1) == 0
+  }
+{
+  // error TRULIC2157: `[]` is used as `List<String>` and as `List<Integer>`
+  let tags = [];
+  let a = tags.add(name);
+  let b = tags.add(n);
+  return 0;
+}
+```
+
+### 3.15.4 A bare variant with no slot
+
+A variant written without its union takes the union of the slot it fills
+(§3.5). Where no slot gives one, as in an unannotated `let`, it takes the
+one visible union that declares it, and is then a value of that union:
+
+```trulic emit
+module Docs.BareVariantOneUnion
+
+union Status {
+  Pending
+  Done
+}
+
+pure Waiting(): Boolean
+  verify "waiting" {
+    () == true
+  }
+{
+  let s = Pending;
+  return s == Status.Pending;
+}
+```
+
+Two visible unions that declare it are `TRULIC2133`, which names both. An
+import can make working code an error this way, but never give it another
+meaning.
+
+### 3.15.5 Values of another kind
+
+A value of a declared type (a shape, an entity, a union, an enum, an
+error or a trait) fills no slot of a built-in type, and a built-in value
+fills no slot of a declared type: the lattice has no step between them.
+Each is `TRULIC2147` at the value, and so is `==` between the two. A value
+at an `Option` slot that is not an option is refused too, since nothing
+wraps a value in `Some`: write `Some(…)` around it.
+
+```trulic fails TRULIC2147
+module Docs.OtherKind
+
+union Status {
+  Pending
+  Done
+}
+
+pure Code(): Integer
+  verify "one" {
+    () == 1
+  }
+{
+  // error TRULIC2147: a `Status` cannot fill the `Integer` slot
+  return Status.Pending;
+}
+```
+
+### 3.15.6 Branches of two shapes
+
+Branches that no slot types join at the least upper bound of their results
+over the lattice (§3.15.1). Two shapes or entities join at the one trait
+both declare, and the value is then a value of that trait:
+
+```trulic emit
+module Docs.TraitJoin
+
+trait Totalled {
+  Total: Integer
+}
+
+shape Bill : Totalled {
+  Total: Integer
+}
+
+shape Card : Totalled {
+  Total: Integer
+}
+
+pure Pick(p: Boolean, n: Integer): Integer
+  verify "a bill" {
+    (true, 3) == 3
+  }
+  verify "a card" {
+    (false, 3) == 4
+  }
+{
+  let v = if (p) { Bill { Total: n } } else { Card { Total: n + 1 } };
+  return v.Total;
+}
+```
+
+A later use of the `let` at a slot picks the type before any join, as
+§3.15.3 states. Two traits that both declare, and nothing that picks one,
+are `TRULIC2147` at the branch, naming each; so is a pair with no trait in
+common. Write the type, as `let v: Totalled = …`, or use `v` where a slot
+states it.
+
+```trulic fails TRULIC2147
+module Docs.TwoTraits
+
+trait Totalled {
+  Total: Integer
+}
+
+trait Named {
+  Name: String
+}
+
+shape Bill : Totalled, Named {
+  Total: Integer
+  Name: String
+}
+
+shape Card : Totalled, Named {
+  Total: Integer
+  Name: String
+}
+
+pure Pick(p: Boolean, n: Integer): Integer
+  verify "a bill" {
+    (true, 3) == 3
+  }
+{
+  // error TRULIC2147: they share the traits `Totalled` and `Named`
+  let v = if (p) { Bill { Total: n, Name: "b" } } else { Card { Total: n, Name: "c" } };
+  return n;
+}
+```
+
 `TyperTests` holds each rule here, both the case it types and the case it
 refuses.
 
@@ -3922,6 +4106,8 @@ refuses.
    Programming Languages and Systems 22(1), 2000.
 2. J. Dunfield and N. Krishnaswami. *Bidirectional Typing.* ACM Computing
    Surveys 54(5), 2021.
+3. L. Damas and R. Milner. *Principal Type-Schemes for Functional
+   Programs.* POPL 1982.
 
 ## 4. Functions & Execution Model
 

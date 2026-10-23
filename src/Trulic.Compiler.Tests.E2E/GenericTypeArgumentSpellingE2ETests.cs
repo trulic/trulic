@@ -6,9 +6,10 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// A value of a generic shape or entity spells its type arguments where it is
-/// built (#700): an example after its name, a construction after its type.
-/// An unspelled one is <c>TRULIC2145</c>, a spelled example's fields are judged
+/// An example of a generic shape or entity spells its type arguments after
+/// its name (#700); a construction may spell them after its type, or take
+/// them from its slot (#1241, D2). An unspelled example is
+/// <c>TRULIC2145</c>, a spelled example's fields are judged
 /// at the substituted types, and <c>Box.One</c> is the instantiation it spells,
 /// so a slot of another instantiation is <c>TRULIC2146</c>. A legal cell
 /// compiles and its rows pass; a refused cell pins the one Trulic diagnostic.
@@ -104,40 +105,14 @@ public class GenericTypeArgumentSpellingE2ETests
     public void AnExampleAnnotationOfAnotherTypeOrArity_IsRefused(string declarations, string message) =>
         AssertRefused("module Test.Spelling\n" + declarations, DiagnosticCodes.GenericTypeArgumentsNotSpelled, message, (5, 16));
 
-    private const string UnspelledConstruction =
-        "A construction of the generic shape `Box<T>` does not spell its type arguments. "
-        + "Write `Box<...> { ... }`, with one type argument for each type parameter.";
-
+    /// <summary>A construction that spells no type arguments takes them
+    /// from its slot (#1241, D2): a return, a verify row's input, and a field
+    /// of an example. Each was TRULIC2145; each now compiles and its rows
+    /// pass. <c>GenericConstructionInferenceE2ETests</c> holds the
+    /// construction nothing pins.</summary>
     [Fact]
-    public void AConstructionWithoutTypeArgumentsInABody_IsRefused() =>
-        AssertRefused($$"""
-            module Test.Spelling
-            {{Box}}
-            pure Make(): Box<Integer>
-              verify "made" { () is { Label: "b" } }
-            {
-              return Box { Payload: 2, Label: "b" };
-            }
-            """,
-            DiagnosticCodes.GenericTypeArgumentsNotSpelled, UnspelledConstruction, (14, 10));
-
-    [Fact]
-    public void AConstructionWithoutTypeArgumentsInAVerifyRow_IsRefused() =>
-        AssertRefused($$"""
-            module Test.Spelling
-            {{Box}}
-            pure Lab(b: Box<Integer>): String
-              verify "a row" { (Box { Payload: 2, Label: "b" }) == "b" }
-            {
-              return b.Label;
-            }
-            """,
-            DiagnosticCodes.GenericTypeArgumentsNotSpelled, UnspelledConstruction, (12, 21));
-
-    /// <summary>Nested inside another construction, in an example value.</summary>
-    [Fact]
-    public void AConstructionWithoutTypeArgumentsInsideAnExample_IsRefused() =>
-        AssertRefused($$"""
+    public void AConstructionWithoutTypeArguments_TakesThemFromItsSlot() =>
+        AssertRowsPass($$"""
             module Test.Spelling
             {{Box}}
             shape Holder {
@@ -147,8 +122,22 @@ public class GenericTypeArgumentSpellingE2ETests
                 Inner: Box { Payload: 1, Label: "n" }
               }
             }
-            """,
-            DiagnosticCodes.GenericTypeArgumentsNotSpelled, UnspelledConstruction, (15, 12));
+            pure Make(): Box<Integer>
+              verify "made" { () is { Label: "b" } }
+            {
+              return Box { Payload: 2, Label: "b" };
+            }
+            pure Lab(b: Box<Integer>): String
+              verify "a row" { (Box { Payload: 2, Label: "b" }) == "b" }
+            {
+              return b.Label;
+            }
+            pure Held(): Integer
+              verify "held" { () == 1 }
+            {
+              return Holder.Held.Inner.Payload;
+            }
+            """);
 
     /// <summary>A spelled example's field takes the substituted type, as the
     /// spelled construction's does.</summary>

@@ -22,6 +22,9 @@ ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body
 ForeignVariantPatternAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges arm and row patterns; an arm-body wrapper holds none
 ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges arm and row patterns; an if holds none
+GenericTypeArgumentSpellingAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is ModuleAnalysis's binding of a construction's head; the rule judges whether a construction names an alias, and the walk enters every operand through EvaluatedChildren
+GenericTypeArgumentSpellingAnalyzer | ExpressionEmitter.Emit | MemberAccessExpr QualifiedIdentifierExpr | the read is ModuleAnalysis's binding of a construction's head; the rule judges whether a construction names an alias, and the walk enters every operand through EvaluatedChildren
+GenericTypeArgumentSpellingAnalyzer | ManifestEmitter.RootSubjectMembers | IdentifierExpr QualifiedIdentifierExpr | the read is ModuleAnalysis's binding of a construction's head; the rule judges whether a construction names an alias, and the walk enters every operand through EvaluatedChildren
 GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges a match arm's when guard; an arm-body wrapper has none
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none

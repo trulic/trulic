@@ -394,13 +394,34 @@ internal static class TypingCorpus
                      .Append(Path.Combine(root, "README.md")))
         {
             var relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            foreach (var snippet in DocSnippetExtractor.Extract(relative, File.ReadAllText(file)))
-            {
-                if (snippet.IsIgnored) continue;
-                programs[$"doc:{relative}#{snippet.BlockIndex}"] =
-                    [($"{relative}#{snippet.BlockIndex}.trulic", DocSnippetChecker.Prepare(snippet.Code))];
-            }
+            foreach (var (key, snippet) in DocKeys(relative, File.ReadAllText(file)))
+                programs[$"doc:{relative}#{key}"] =
+                    [($"{relative}#{key}.trulic", DocSnippetChecker.Prepare(snippet.Code))];
         }
         return programs;
+    }
+
+    /// <summary>
+    /// Each checked snippet of a document, named by the module it declares
+    /// (<c>Docs.Inference</c>), with <c>~2</c>, <c>~3</c> after a name the
+    /// document declares again. A block's position in the file would rename
+    /// every later block when one is added above it; the module name stays.
+    /// A block that declares no module is named by a hash of its text.
+    /// </summary>
+    internal static IEnumerable<(string Key, DocSnippet Snippet)> DocKeys(string relative, string markdown)
+    {
+        var seen = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var snippet in DocSnippetExtractor.Extract(relative, markdown))
+        {
+            if (snippet.IsIgnored) continue;
+            var module = System.Text.RegularExpressions.Regex.Match(
+                snippet.Code, @"^\s*module\s+([A-Za-z_][\w.]*)", System.Text.RegularExpressions.RegexOptions.Multiline);
+            var name = module.Success
+                ? module.Groups[1].Value
+                : "block-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+                    System.Text.Encoding.UTF8.GetBytes(snippet.Code)))[..8].ToLowerInvariant();
+            var count = seen[name] = seen.TryGetValue(name, out var before) ? before + 1 : 1;
+            yield return (count == 1 ? name : $"{name}~{count}", snippet);
+        }
     }
 }

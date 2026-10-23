@@ -3,6 +3,17 @@
 - probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2157 33:5 # the let over the rejecting call is read from the table (Integer), so the arm rule for a bare name over a subject with no variants answers; the hole stays quiet beside it
 + probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2100 33:5 # the same: TRULIC2100 names the cause the hole stood for
 - probe:763-a-subject-typed-by-an-imported-field	Error TRULIC2076 29:11 # the let over `h.S` is the library's `Sig`, read in its declaring module (#763, #856), so `Ready`'s `Amount` is a Decimal and `4 / 1` fills it; the emitter reads the same table and the host compiles
+- probe:784-empty-list-fold-seed	Error TRULIC2121 28:14 # D1: the `let seed = []` is typed by its use as the seed of a fold whose result the return types (#1241); the probe flips to clean
++ doc:docs/language-reference.md#Docs.LetTwoUses	Error TRULIC2157 9:14 # a new reference block (§3.15.3) that demonstrates two uses at two types
++ doc:docs/language-reference.md#Docs.OtherKind	Error TRULIC2147 14:10 # a new reference block (§3.15.5) that demonstrates a declared value at a built-in slot
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 15:23 # the row's input is a match whose results are numbers at the `Signal` parameter; a declared slot takes no built-in value (#1241), and the host refused it too
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 16:12 # the same row, its second result
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 21:23 # the same row in the spelled-out control
++ probe:839-untyped-forall-binding-inherits-its-type	Error TRULIC2147 22:12 # the same row in the spelled-out control, its second result
+- probe:989-bare-head-at-a-foreign-slot	Error TRULIC2133 17:27 # D3: `Flat` takes its one visible union `Code` (#1241), which is no `Integer`
++ probe:989-bare-head-at-a-foreign-slot	Error TRULIC2147 17:27 # D3: a `Code` at the `Integer` field of a rejects payload
++ probe:989-payload-at-a-generic-slot	Error TRULIC2115 12:31 # a text at the `Option<String>` field of a rejects payload is refused as in a body (#1118, #1241); the probe flips from invariant-violation
++ doc:docs/language-reference.md#Docs.TwoTraits	Error TRULIC2147 27:58 # D4: the reference demonstrates two shared traits with nothing that picks one (#1241)
 // #744 (the transitions block and its guarded arrows) merged this baseline in after it was captured. The three
 // trans-never-* samples are main's samples of the retired ban keyword, renamed after `never` and rewritten in the
 // new grammar by #744 PR1; their baseline keys are renamed to match, and the moved lines are the flips below.
@@ -20,13 +31,3 @@
 + probe:743-transition-verify-rejects-unresolved	Error TRULIC2007 29:25 # the same: TRULIC2007 at the same place (the probe's expected status)
 + probe:1122-bare-self-in-a-union-arrow	Error TRULIC2002 13:41 # a new probe of #744 PR1: `self` names nothing in a union machine's arrow
 + probe:996-check-condition-is-never-boolean	Error TRULIC2004 12:9 # a new probe of #744 PR2: a `check` condition must be a Boolean, TRULIC2004 at the condition
-- doc:docs/usage-guide.md#32	Warning TRULIC2047 12:3 # #744 PR1 adds a usage-guide snippet ahead of this one, so this snippet and the next are numbered one higher; this verdict is #33's now
-- doc:docs/usage-guide.md#32	Warning TRULIC2047 5:1 # the same
-- doc:docs/usage-guide.md#32	Warning TRULIC2047 9:3 # the same
-+ doc:docs/usage-guide.md#33	Warning TRULIC2047 12:3 # the same: the verdict that was #32's
-+ doc:docs/usage-guide.md#33	Warning TRULIC2047 5:1 # the same
-+ doc:docs/usage-guide.md#33	Warning TRULIC2047 9:3 # the same
-- doc:docs/usage-guide.md#33	Warning TRULIC2047 5:32 # the same: this verdict is #34's now
-- doc:docs/usage-guide.md#33	Warning TRULIC2047 7:52 # the same
-+ doc:docs/usage-guide.md#34	Warning TRULIC2047 5:32 # the same: the verdict that was #33's
-+ doc:docs/usage-guide.md#34	Warning TRULIC2047 7:52 # the same

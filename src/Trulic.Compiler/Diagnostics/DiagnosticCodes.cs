@@ -1560,6 +1560,10 @@ public static class DiagnosticCodes
     /// base. The declared pairs are TRULIC2147 and TRULIC2146.
     /// </para>
     /// <para>
+    /// A built-in value that is not an option at an <c>Option</c> slot is the
+    /// same refusal (#1241): nothing wraps it in <c>Some</c>.
+    /// </para>
+    /// <para>
     /// Hard error, band-2 non-overridable.
     /// </para>
     /// </summary>
@@ -1894,15 +1898,14 @@ public static class DiagnosticCodes
     public const string TraitConformanceNotDeclared = "TRULIC2144";
 
     /// <summary>
-    /// A value of a generic shape or entity built without its type arguments
-    /// (#700): an <c>example</c> with no <c>: Box&lt;Integer&gt;</c> after its
-    /// name, or a construction <c>Box { … }</c> in any lowered position. An
-    /// example's annotation that names another type or another arity is the
-    /// same refusal. Nothing infers type arguments, so the host saw the bare
-    /// generic name (CS0305). A verify row of a generic union's own
-    /// <c>transitions</c> block (#744) is the same refusal: a union value
-    /// spells no type arguments, so the manifest cannot name the
-    /// instantiation the row runs (CS0305/CS0411).
+    /// An <c>example</c> of a generic shape or entity with no
+    /// <c>: Box&lt;Integer&gt;</c> after its name (#700). An example's
+    /// annotation that names another type or another arity is the same
+    /// refusal. A construction <c>Box { … }</c> infers its type arguments
+    /// instead (#1241, D2), and one nothing pins is TRULIC2157. A verify row
+    /// of a generic union's own <c>transitions</c> block (#744) is the same
+    /// refusal: a union value spells no type arguments, so the manifest
+    /// cannot name the instantiation the row runs (CS0305/CS0411).
     /// </summary>
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 
@@ -1931,7 +1934,10 @@ public static class DiagnosticCodes
     /// an intrinsic member's receiver, and inside a <c>Some</c>, a list
     /// builder or a <c>map</c> callback there) that are different
     /// declarations are the same refusal (#1216): the host found no type for
-    /// the branch (CS0173).
+    /// the branch (CS0173). A declared value at a built-in slot, a built-in
+    /// value at a declared slot, and <c>==</c> between the two are the same
+    /// refusal (#1241), as is a declared value that is not an option at an
+    /// <c>Option</c> slot; the host saw CS0029 or CS1503.
     /// </summary>
     public const string DeclaredTypeMismatch = "TRULIC2147";
 

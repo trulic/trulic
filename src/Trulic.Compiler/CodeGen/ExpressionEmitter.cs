@@ -6160,7 +6160,17 @@ public static partial class ExpressionEmitter
                     + $"({string.Join(", ", ordered)})";
         }
 
-        var typeName = resolvedConstruct is not null && ctor.Type.Name.Contains('.')
+        // A generic construction that spells no type arguments builds the
+        // instance the typing pass inferred (#1241, D2).
+        var inferred = ctor.Type.TypeArgs.Count == 0
+            && resolvedConstruct is not null
+            && _typeAnalysis?.Typed.TypeOf(ctor) is { TypeArguments.Count: > 0 } instance
+            && instance.Identity == resolvedConstruct.Identity
+                ? instance
+                : null;
+        var typeName = inferred is not null
+            ? CommonEmitter.SpellBoundType(inferred, BoundTypeNamespace)
+            : resolvedConstruct is not null && ctor.Type.Name.Contains('.')
             ? CommonEmitter.SpellBoundType(resolvedConstruct, BoundTypeNamespace)
             : CommonEmitter.ResolveType(ctor.Type);
 
