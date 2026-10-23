@@ -172,6 +172,41 @@ public class TransitionCoverageDocsTests
     }
 
     [Fact]
+    public void ADecoratingBlocksDiagram_StartsWhereItsUnionsCreationTransitionEnters()
+    {
+        // Recheck point 2: the shape's page says it starts as `Open`, so its
+        // diagram draws the start node and the edge into `Open` too.
+        var md = DocumentationMarkdownEmitter.Emit(TransitionDecoration.Expand([TrulicParser.Parse("""
+            module Test.Wallet
+
+            union Account {
+              Open
+              Frozen
+              Closed
+
+              transitions {
+                Start: init => Open
+                Freeze: Open => Frozen
+                Close: [Open, Frozen] => Closed
+              }
+            }
+
+            shape Wallet {
+              State: Account
+              Balance: Integer
+
+              transitions on State { }
+            }
+            """)])[0], config: null, externTaint: null, out _);
+        var shape = md[md.IndexOf("### `Wallet`", StringComparison.Ordinal)..];
+        Assert.Contains("**Starts as:** `Open`", shape, StringComparison.Ordinal);
+        var diagram = shape[shape.IndexOf("```mermaid", StringComparison.Ordinal)..];
+        diagram = diagram[..diagram.IndexOf("```\n", 10, StringComparison.Ordinal)];
+        Assert.Contains("__start((\" \"))", diagram, StringComparison.Ordinal);
+        Assert.Contains("__start -->|\"Start\"| Open", diagram, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ABlockWithNoEntry_HasNoInitRow()
     {
         var md = Markdown("""

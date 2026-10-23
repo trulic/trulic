@@ -193,10 +193,10 @@ public sealed class ContractValidator
 
         foreach (var entry in transitions.Entries)
         {
-            // An inherited arrow (#744, Q5) owes its union's clauses in the
-            // union's block: the shape owes rows for its own clauses only.
-            var hasGuard = entry.Arrows.Any(a => TransitionDecoration.OwnChecks(a).Any());
-            var hasWith = entry.Arrows.Any(a => TransitionDecoration.OwnWithUpdates(a).Any());
+            // An inherited arrow (#744, Q5) carries the shape's own clauses
+            // only: the union's are owed, and held, in the union's block.
+            var hasGuard = entry.Arrows.Any(a => a.Checks.Count > 0);
+            var hasWith = entry.Arrows.Any(a => a.WithUpdates.Count > 0);
             // A `when` chain (#744) chooses between arrows by data, so each
             // arrow is behavior a row must pin down.
             var chained = !Inherits(entry) && (TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null);
@@ -364,7 +364,7 @@ public sealed class ContractValidator
         var seen = new HashSet<string>();
         foreach (var arrow in entry.Arrows)
         {
-            foreach (var check in TransitionDecoration.OwnChecks(arrow))
+            foreach (var check in arrow.Checks)
             {
                 var name = ExtractVariantName(check.RejectsExpr);
                 if (name is not null && seen.Add(name))

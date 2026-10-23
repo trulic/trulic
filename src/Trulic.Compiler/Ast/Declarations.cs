@@ -342,6 +342,15 @@ public record TransitionsBlock(
     /// shape. Set by <c>TransitionDecoration.Expand</c>.
     /// </summary>
     public bool Decorated { get; init; }
+
+    /// <summary>
+    /// On a shape's or an entity's block that decorates a union's graph (#744,
+    /// Q5): the error union the union's block rejects, which the shape's
+    /// entries pass on from the union's, so the block's channel carries it.
+    /// Null when the union's block rejects nothing, and on every other block.
+    /// Set by <c>TransitionDecoration.Expand</c>.
+    /// </summary>
+    public string? LentErrorUnion { get; init; }
 }
 
 public record TransitionEntry(
@@ -434,23 +443,14 @@ public record TransitionArrow(
 
     /// <summary>
     /// True for an arrow a decorating shape block takes from its field's
-    /// union (#744, Q5): the union's block owns it, so its rows, its chain
-    /// claims and its mutations are the union's, not the shape's.
+    /// union (#744, Q5): its sources and its target only. The union's guard,
+    /// checks and <c>otherwise</c> stay in the union's block, which binds,
+    /// proves and mutates them in its own module, and the shape's entry runs
+    /// them through the union's entry. <see cref="Checks"/>,
+    /// <see cref="WithUpdates"/> and <see cref="Fulfills"/> are the shape's
+    /// own clauses.
     /// </summary>
     public bool Inherited { get; init; }
-
-    /// <summary>
-    /// How many of <see cref="Checks"/>, from the first, an
-    /// <see cref="Inherited"/> arrow takes from the union; the rest are the
-    /// shape's own clauses.
-    /// </summary>
-    public int InheritedChecks { get; init; }
-
-    /// <summary>
-    /// How many of <see cref="WithUpdates"/>, from the first, an
-    /// <see cref="Inherited"/> arrow takes from the union.
-    /// </summary>
-    public int InheritedWithUpdates { get; init; }
 }
 
 /// <summary>

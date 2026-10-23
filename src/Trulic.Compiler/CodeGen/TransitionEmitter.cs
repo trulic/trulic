@@ -127,7 +127,7 @@ public static class TransitionEmitter
             {
                 EmitTransitionMethod(
                     sb, selfType, typeParamList, fields, state, errorType,
-                    entry, trans.Capabilities, renames, context, trans.Decorated);
+                    entry, trans.Capabilities, renames, context, trans.Decorated, stateUnion);
             }
             finally
             {
@@ -493,7 +493,8 @@ public static class TransitionEmitter
         IReadOnlyList<string> capabilities,
         IReadOnlyDictionary<string, string> renames,
         EmitContext? context,
-        bool decorated = false)
+        bool decorated = false,
+        UnionDecl? stateUnion = null)
     {
         // A creation transition (`Start: init => X`, union blocks only) takes
         // no state: it enters its target from nothing.
@@ -545,6 +546,16 @@ public static class TransitionEmitter
             return;
         }
 
+        if (state.Field is not null && stateUnion?.Transitions is { } unionBlock
+            && entry.Arrows.Any(arrow => arrow.Inherited))
+        {
+            EmitDecoratingEntry(sb, entry, fields, state, selfType, errorType, stateUnion, unionBlock);
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            EmitCan(sb, entry, typeParamList, paramStr, capabilities);
+            return;
+        }
+
         sb.AppendLine($"        return {state.Read} switch");
         sb.AppendLine("        {");
 
@@ -590,6 +601,39 @@ public static class TransitionEmitter
     }
 
     /// <summary>
+    /// The body of a decorating block's entry (#744, Q5): the union's own
+    /// entry moves the governed field, with the union's guards, checks and
+    /// <c>otherwise</c> read where they were written, and passes on its
+    /// rejection; then the shape's own checks, each arrow's alike, and the
+    /// new state with the shape's own <c>with</c> updates. The block's
+    /// channel is the union's when the union rejects (one error union per
+    /// block), so a rejection passes through; otherwise the union can only
+    /// say <c>NotAllowed</c>, which the shape says in its own channel.
+    /// </summary>
+    private static void EmitDecoratingEntry(
+        StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
+        string selfType, string errorType, UnionDecl stateUnion, TransitionsBlock unionBlock)
+    {
+        var generic = state.Type.IndexOf('<');
+        var unionTransitions = (generic < 0 ? state.Type : state.Type[..generic]) + "Transitions";
+        var args = new List<string> { state.Read };
+        args.AddRange(entry.Params.Take(TransitionDecoration.LentParameterCount(entry, stateUnion))
+            .Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
+        args.AddRange(unionBlock.Capabilities.Select(CommonEmitter.CapabilityReference));
+        var unionChannel = ChannelTypeOf(unionBlock, state.Type);
+        var passedOn = string.Equals(unionChannel, errorType, StringComparison.Ordinal)
+            ? "__moved.Error"
+            : $"new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")";
+        sb.AppendLine($"        {EmittedTypeNames.Result}<{state.Type}, {unionChannel}> __moved = {unionTransitions}.{entry.Name}({string.Join(", ", args)});");
+        sb.AppendLine($"        if (!__moved.IsOk) return {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({passedOn});");
+        // Every arrow carries the shape's clauses alike.
+        var own = entry.Arrows[0];
+        sb.Append("        return ");
+        EmitOutcome(sb, own, Success(own, fields, state, selfType, movedTo: "__moved.Value"), selfType, errorType, "        ");
+        sb.AppendLine(";");
+    }
+
+    /// <summary>
     /// A creation transition's chain (#744): it takes no state, so its guards
     /// read as a ternary chain, first match wins. The chain closes on an
     /// unguarded arrow or on <c>otherwise rejects</c>; the analyzer refuses
@@ -627,13 +671,19 @@ public static class TransitionEmitter
     /// The value an arrow that passes its checks produces: the target state
     /// (the whole value on a union block, the governed field and the
     /// <c>with</c> updates on a shape block), or the current value for
-    /// <c>unchanged</c>.
+    /// <c>unchanged</c>. <paramref name="movedTo"/> is the state a decorating
+    /// entry's union already moved to.
     /// </summary>
     private static string Success(
-        TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType)
+        TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
+        string? movedTo = null)
     {
         var updates = new List<string>();
-        if (arrow.TargetVariant is { } targetVariant)
+        if (movedTo is not null)
+        {
+            updates.Add($"{state.Field} = {movedTo}");
+        }
+        else if (arrow.TargetVariant is { } targetVariant)
         {
             // Qualify the target variant with the union type so the generated
             // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).

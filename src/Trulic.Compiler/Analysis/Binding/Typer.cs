@@ -408,8 +408,9 @@ internal sealed class Typer
                     Condition(guard, "a `when` guard");
                     Self(guard, owner);
                 }
-                // `=> unchanged` (#744) names no target.
-                if (arrow.TargetVariant is { } target)
+                // `=> unchanged` (#744) names no target. An inherited
+                // arrow's target is the union's, bound in the union's module.
+                if (!arrow.Inherited && arrow.TargetVariant is { } target)
                 {
                     Slot(target, state);
                     Self(target, owner);

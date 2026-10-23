@@ -70,7 +70,7 @@ public static class SubjectKeywordAnalyzer
         {
             foreach (var arrow in transitions.Entries.SelectMany(entry => entry.Arrows))
             {
-                Flag(arrow.TargetVariant, false, diagnostics);
+                Flag(arrow.Inherited ? null : arrow.TargetVariant, false, diagnostics);
                 Flag(arrow.Guard, false, diagnostics);
                 foreach (var chk in arrow.Checks) { Flag(chk.Condition, false, diagnostics); Flag(chk.RejectsExpr, false, diagnostics); }
                 foreach (var upd in arrow.WithUpdates) Flag(upd, false, diagnostics);

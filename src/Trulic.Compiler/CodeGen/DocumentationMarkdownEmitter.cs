@@ -1161,11 +1161,14 @@ public static class DocumentationMarkdownEmitter
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
         WriteDecorates(sb, transitions, statusUnion);
-        WriteCoverageMatrix(sb, transitions, statusUnion, targetDeclaration, verificationStatus);
+        // A decorating block shows its union's arrows with its own clauses
+        // after the union's (#744, Q5).
+        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
+        WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus);
         if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
             WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
 
-        WriteTransitionFulfills(sb, transitions, config, diagnostics);
+        WriteTransitionFulfills(sb, shown, config, diagnostics);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);

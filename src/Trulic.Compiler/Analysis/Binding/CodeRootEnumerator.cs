@@ -267,7 +267,8 @@ internal static class CodeRootEnumerator
                 // so a payload-carrying target (`Active => Closed(table (amount) {…})`)
                 // lowers executable code in the payload — root it so it is analyzed,
                 // not silently shipped.
-                if (arrow.TargetVariant is { } targetVariant)
+                // An inherited arrow's target is the union's root (#744, Q5).
+                if (!arrow.Inherited && arrow.TargetVariant is { } targetVariant)
                     yield return new CodeRoot(targetVariant, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
                 foreach (var update in arrow.WithUpdates)

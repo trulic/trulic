@@ -125,8 +125,10 @@ public class TransitionDecorationTests
         var arrow = Assert.Single(pay.Arrows);
         Assert.True(arrow.Inherited);
         Assert.Equal(["Draft"], arrow.SourceVariants);
+        // The union's arrow as its sources and target: no guard, and the
+        // shape's own check only.
+        Assert.Null(arrow.Guard);
         Assert.Single(arrow.Checks);
-        Assert.Equal(0, arrow.InheritedChecks);
         Assert.Equal(["PaidAmount"], arrow.WithUpdates.Select(w => w.Path[0]));
         Assert.Empty(block.Entries[1].Params);
 
@@ -302,7 +304,7 @@ public class TransitionDecorationTests
 
         // The edit lands on the shape's clause, and the mutant analyses again.
         var arrow = relational.Module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Entries[0].Arrows[0];
-        Assert.NotEqual("==", Assert.IsType<BinaryExpr>(arrow.Checks[arrow.InheritedChecks].Condition).Operator);
+        Assert.NotEqual("==", Assert.IsType<BinaryExpr>(arrow.Checks[0].Condition).Operator);
         Assert.DoesNotContain(SemanticAnalyzer.Analyze([relational.Module]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error);
     }
@@ -365,10 +367,11 @@ public class TransitionDecorationTests
     public void AnInheritedClause_NamingATypeTheShapesModuleDoesNotSee_IsTRULIC2001_AtTheDecoratingBlock(
         string imports, string missing, string clause)
     {
-        // F1: the union's clauses are read again on the shape, in the shape's
-        // module. A name they use that the shape's module does not import is
-        // reported once, in the shape's module, at its decorating block, and
-        // nothing is reported at the union's positions under the shape's file.
+        // F1: the shape's entries take the union's parameters and pass on
+        // its rejections, so their types are named in the shape's module. A
+        // type the shape's module does not import is reported once, in the
+        // shape's module, at its decorating block, and nothing is reported at
+        // the union's positions under the shape's file.
         var order = OrderModule(imports);
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(LifecycleModule), TrulicParser.Parse(order)]);
         var errors = analysis.ModuleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error).ToList();
@@ -381,9 +384,89 @@ public class TransitionDecorationTests
         Assert.Equal(
             "the `transitions on Status` block of shape 'Order' takes over transition 'Pay' of union 'OrderStatus', "
                 + $"whose {clause} names '{missing}' of module 'Cross.Lifecycle'; module 'Cross.Order' does not import it, "
-                + "so the union's clauses cannot be read here",
+                + "and the shape's entries name it",
             hit.Diagnostic.Message);
         Assert.Equal($"import it: `import Cross.Lifecycle {{ {missing} }}`", hit.Diagnostic.Help);
+    }
+
+    [Theory]
+    [InlineData("Big(at)")]
+    [InlineData("SizeOf(at) == Large")]
+    public void AnInheritedGuard_NamingWhatOnlyTheUnionsModuleSees_IsNotReadAgainOnTheShape(string guard)
+    {
+        // Recheck F1 (probe G): the union's guard calls a function of its
+        // own module, or compares with a bare variant of a union only its
+        // module sees. The shape's module imports the state union only, and
+        // the shape's entry runs the union's arrows through the union's own
+        // entry, so nothing of the guard is read in the shape's module.
+        var lifecycle = $$"""
+            module Cross.Lifecycle
+
+            union Size {
+              Small
+              Large
+            }
+
+            pure Big(n: Integer): Boolean
+              verify "big" {
+                (10) == true
+                (9) == false
+              }
+            {
+              return n > 9;
+            }
+
+            pure SizeOf(n: Integer): Size
+              verify "size" {
+                (10) == Size.Large
+                (9) == Size.Small
+              }
+            {
+              return if (n > 9) { Large } else { Small };
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+
+              transitions {
+                Pay(at: Integer) {
+                  Draft => Shipped when {{guard}}
+                  Draft => Paid
+                }
+                Ship: Paid => Shipped
+
+                verify "lifecycle" {
+                  Pay(Draft, 10) is Shipped
+                  Pay(Draft, 1) is Paid
+                  Ship(Paid) is Shipped
+                }
+              }
+            }
+            """;
+        var order = """
+            module Cross.Order
+
+            import Cross.Lifecycle { OrderStatus }
+
+            shape Order {
+              Status: OrderStatus
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  with { PaidAmount: amount }
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, PaidAmount: 0 }, 1, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+                  Pay(Order { Status: OrderStatus.Draft, PaidAmount: 0 }, 10, 5) is { Status: OrderStatus.Shipped, PaidAmount: 5 }
+                }
+              }
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(lifecycle), TrulicParser.Parse(order)]);
+        Assert.DoesNotContain(analysis.ModuleDiagnostics, d => d.Diagnostic.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]
@@ -479,7 +562,7 @@ public class TransitionDecorationTests
         var pay = relational.Module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Entries[0];
         Assert.Equal(2, pay.Arrows.Count);
         Assert.All(pay.Arrows, arrow =>
-            Assert.NotEqual("==", Assert.IsType<BinaryExpr>(arrow.Checks[arrow.InheritedChecks].Condition).Operator));
+            Assert.NotEqual("==", Assert.IsType<BinaryExpr>(arrow.Checks[0].Condition).Operator));
     }
 
     private static IReadOnlyList<Diagnostic> Hints(string source) =>

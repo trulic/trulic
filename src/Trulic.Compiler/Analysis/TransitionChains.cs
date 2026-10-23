@@ -61,6 +61,10 @@ internal static class TransitionChains
     {
         foreach (var entry in transitions.Entries)
         {
+            // A decorating block's entry runs its union's chains, which the
+            // union's block answers for (#744, Q5).
+            if (entry.Arrows.Any(arrow => arrow.Inherited))
+                continue;
             var open = OpenSources(entry);
             if (entry.OtherwiseRejects is null)
             {

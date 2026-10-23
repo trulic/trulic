@@ -84,11 +84,11 @@ internal static class MutationVariantGenerator
     }
 
     /// <summary>
-    /// The roots a decorating block (#744, Q5) takes from its field's union:
-    /// the union's guards, checks, targets and updates are the union's
-    /// mutation sites, and the shape's own clauses are mutated once, at the
-    /// first arrow of the transition, with every copy edited alike
-    /// (<see cref="ClauseCopies"/>).
+    /// The roots of a decorating block (#744, Q5) that are not the shape's to
+    /// mutate: an inherited arrow's target is the union's (its guards and
+    /// checks are not on the shape at all), and the shape's own clauses are
+    /// mutated once, at the first arrow of the transition, with every copy
+    /// edited alike (<see cref="ClauseCopies"/>).
     /// </summary>
     private static HashSet<AstNode> InheritedRoots(AstNode declaration)
     {
@@ -102,21 +102,18 @@ internal static class MutationVariantGenerator
         foreach (var entry in block?.Entries ?? [])
         {
             if (!entry.Arrows.Any(arrow => arrow.Inherited)) continue;
-            if (entry.OtherwiseRejects is { } otherwise) roots.Add(otherwise);
             for (var a = 0; a < entry.Arrows.Count; a++)
             {
                 var arrow = entry.Arrows[a];
-                if (arrow.Guard is { } guard) roots.Add(guard);
                 if (arrow.TargetVariant is { } target) roots.Add(target);
-                for (var c = 0; c < arrow.Checks.Count; c++)
-                    if (a > 0 || c < arrow.InheritedChecks)
-                    {
-                        roots.Add(arrow.Checks[c].Condition);
-                        roots.Add(arrow.Checks[c].RejectsExpr);
-                    }
-                for (var w = 0; w < arrow.WithUpdates.Count; w++)
-                    if (a > 0 || w < arrow.InheritedWithUpdates)
-                        roots.Add(arrow.WithUpdates[w].Value);
+                if (a == 0) continue;
+                foreach (var check in arrow.Checks)
+                {
+                    roots.Add(check.Condition);
+                    roots.Add(check.RejectsExpr);
+                }
+                foreach (var update in arrow.WithUpdates)
+                    roots.Add(update.Value);
             }
         }
         return roots;
@@ -144,13 +141,13 @@ internal static class MutationVariantGenerator
             var first = entry.Arrows[0];
             foreach (var other in entry.Arrows.Skip(1))
             {
-                var own = TransitionDecoration.OwnChecks(first).Zip(TransitionDecoration.OwnChecks(other), (check, copy) => (check, copy));
+                var own = first.Checks.Zip(other.Checks, (check, copy) => (check, copy));
                 foreach (var (check, copy) in own)
                 {
                     Pair(check.Condition, copy.Condition);
                     Pair(check.RejectsExpr, copy.RejectsExpr);
                 }
-                foreach (var (update, copy) in TransitionDecoration.OwnWithUpdates(first).Zip(TransitionDecoration.OwnWithUpdates(other), (update, copy) => (update, copy)))
+                foreach (var (update, copy) in first.WithUpdates.Zip(other.WithUpdates, (update, copy) => (update, copy)))
                     Pair(update.Value, copy.Value);
             }
         }

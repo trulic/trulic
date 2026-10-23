@@ -75,7 +75,7 @@ public static class GuardCapabilityAnalyzer
                 yield return otherwise;
             foreach (var arrow in entry.Arrows)
             {
-                if (arrow.TargetVariant is { } target)
+                if (!arrow.Inherited && arrow.TargetVariant is { } target)
                     yield return target;
                 if (arrow.Guard is { } guard)
                     yield return guard;

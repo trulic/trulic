@@ -452,7 +452,8 @@ public static class TransitionAnalyzer
                 foreach (var source in arrow.SourceVariants)
                     CheckVariantDeclared(source, arrow.Location);
 
-                if (arrow.TargetVariant is not { } target)
+                // An inherited arrow's target is the union's, checked there.
+                if (arrow.Inherited || arrow.TargetVariant is not { } target)
                     continue;
                 var targetName = ExtractPatternVariantName(target);
                 if (targetName is not null)

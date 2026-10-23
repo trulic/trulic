@@ -22,10 +22,13 @@ internal static class TransitionRejections
     internal const string NotAllowed = "NotAllowed";
 
     /// <summary>The distinct domain error union names a block's arrows reject,
-    /// in declaration order. Empty when the block rejects nothing.</summary>
+    /// in declaration order, after the union's a decorating block passes on
+    /// (<see cref="TransitionsBlock.LentErrorUnion"/>). Empty when the block
+    /// rejects nothing.</summary>
     internal static IReadOnlyList<string> BlockErrorUnions(TransitionsBlock block)
     {
-        var unions = new List<string>();
+        // A decorating block passes on its union's channel (#744, Q5).
+        var unions = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
         foreach (var payload in RejectionPayloads(block))
         {
             var union = ErrorUnionOf(payload);

@@ -14,10 +14,12 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="Expand"/> rewrites it into the field machine every later pass
 /// reads: one transition per non-creation transition of the union, its
 /// parameters the union's followed by the shape's, its arrows the union's
-/// (copies, marked <see cref="TransitionArrow.Inherited"/>) with the shape's
-/// clauses after the union's own. The union's block is marked
-/// <see cref="TransitionsBlock.Decorated"/>: it keeps the questions and the
-/// shape holds the producers.
+/// sources and targets (marked <see cref="TransitionArrow.Inherited"/>), each
+/// with the shape's own clauses. The union's guards, checks and
+/// <c>otherwise</c> stay in the union's block, bound in the union's module;
+/// the shape's entry calls the union's for the move and then applies its own
+/// clauses. The union's block is marked <see cref="TransitionsBlock.Decorated"/>:
+/// it keeps the questions and the shape holds the producers.
 /// </para>
 /// </summary>
 public static class TransitionDecoration
@@ -168,12 +170,13 @@ public static class TransitionDecoration
                     "rename the shape's parameter");
         }
 
-        // The union's clauses are read again on the shape, in the shape's
-        // module: each type they take or reject must name there what it
-        // names in the union's module.
-        var lent = graph.Entries.Where(e => !e.IsCreation).ToList();
+        // The shape's entries take the union's parameters and pass on the
+        // union's rejections, so the shape's module spells their types: each
+        // must name there what it names in the union's module. (The union's
+        // guards and checks are not read on the shape: its entry runs them
+        // through the union's.)
         var reported = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (entry, what, typeName) in LentTypeNames(lent))
+        foreach (var (entry, what, typeName) in LentTypeNames(graph.Entries))
         {
             var simple = typeName.Contains('.') ? typeName[(typeName.LastIndexOf('.') + 1)..] : typeName;
             if (VariantDomains.TypeDeclaringModule(governor.UnionModule, simple, lookup) is not { } declaring)
@@ -185,21 +188,16 @@ public static class TransitionDecoration
                 $"the `transitions on {block.TargetField}` block of {owner} takes over transition '{entry.Name}' of union '{union.Name}', "
                     + $"whose {what} names '{simple}' of module '{declaring.Name}'; "
                     + (seenThere is null
-                        ? $"module '{governor.Module.Name}' does not import it, so the union's clauses cannot be read here"
+                        ? $"module '{governor.Module.Name}' does not import it, and the shape's entries name it"
                         : $"in module '{governor.Module.Name}' '{simple}' is the one module '{seenThere.Name}' declares"),
                 block.Location,
                 $"import it: `import {declaring.Name} {{ {simple} }}`");
         }
 
-        // One error channel per block: the shape's clauses reject the error
-        // union the union's transitions reject, when they reject one.
-        var inherited = lent
-            .SelectMany(e => e.Arrows.SelectMany(a => a.Checks.Select(c => c.RejectsExpr))
-                .Concat(e.OtherwiseRejects is { } otherwise ? [otherwise] : []))
-            .Select(TransitionRejections.ErrorUnionOf)
-            .OfType<string>()
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        // One error channel per block: the shape's entries pass on the
+        // union's, so the shape's clauses reject the error union the union's
+        // block rejects, when it rejects one.
+        var inherited = TransitionRejections.BlockErrorUnions(graph);
         if (inherited.Count == 1)
         {
             foreach (var check in block.Entries.SelectMany(e => e.Clauses?.Checks ?? []))
@@ -217,17 +215,20 @@ public static class TransitionDecoration
         }
     }
 
-    /// <summary>The type names the union's transitions take (a parameter's
-    /// type and its arguments) and reject, with the clause that names each.</summary>
+    /// <summary>The type names the shape's entries take from the union's
+    /// block: a parameter's type and its arguments (creation transitions
+    /// excepted, which the shape does not take) and the error union of each
+    /// rejection, with the clause that names each.</summary>
     private static IEnumerable<(TransitionEntry Entry, string What, string TypeName)> LentTypeNames(
         IReadOnlyList<TransitionEntry> entries)
     {
         static IEnumerable<string> Names(TypeRef type) => type.TypeArgs.SelectMany(Names).Prepend(type.Name);
         foreach (var entry in entries)
         {
-            foreach (var parameter in entry.Params)
-                foreach (var name in Names(parameter.Type))
-                    yield return (entry, $"parameter '{parameter.Name}'", name);
+            if (!entry.IsCreation)
+                foreach (var parameter in entry.Params)
+                    foreach (var name in Names(parameter.Type))
+                        yield return (entry, $"parameter '{parameter.Name}'", name);
             var payloads = entry.Arrows.SelectMany(a => a.Checks.Select(c => c.RejectsExpr))
                 .Concat(entry.OtherwiseRejects is { } otherwise ? [otherwise] : []);
             foreach (var payload in payloads)
@@ -305,6 +306,7 @@ public static class TransitionDecoration
                     // The union's entry, so the shape's graph has the union's
                     // final states (Replay stays the union's).
                     InitState = union.Transitions.InitState,
+                    LentErrorUnion = TransitionRejections.BlockErrorType(union.Transitions),
                     Never = [],
                     Capabilities = [.. union.Transitions.Capabilities.Concat(block.Capabilities).Distinct(StringComparer.Ordinal)],
                     Entries = [.. union.Transitions.Entries
@@ -334,24 +336,31 @@ public static class TransitionDecoration
     public static bool Decorates(TransitionsBlock block) =>
         block.Entries.Any(entry => entry.Arrows.Any(arrow => arrow.Inherited));
 
-    /// <summary>One transition of the union with the shape's clauses for it, if any.</summary>
+    /// <summary>
+    /// One transition of the union with the shape's clauses for it, if any:
+    /// the union's parameters then the shape's, and the union's arrows as
+    /// their sources and targets only, each carrying the shape's clauses.
+    /// The union's guards, checks and <c>otherwise</c> stay in the union's
+    /// block, read in the union's module; the shape's entry runs them
+    /// through the union's entry (<c>TransitionEmitter</c>), and the docs
+    /// show them (<see cref="Displayed"/>).
+    /// </summary>
     private static TransitionEntry Inherit(TransitionEntry declared, TransitionEntry? decoration)
     {
         var clauses = decoration?.Clauses;
         var arrows = declared.Arrows
-            .Select(arrow =>
+            .Select(arrow => new TransitionArrow(
+                arrow.SourceVariants,
+                arrow.TargetVariant is { } target ? AstClone.Deep(target) : null,
+                [.. (clauses?.Checks ?? []).Select(AstClone.Deep)],
+                [.. (clauses?.WithUpdates ?? []).Select(AstClone.Deep)],
+                clauses?.Fulfills ?? [],
+                arrow.Location)
             {
-                var copy = AstClone.Deep(arrow);
-                return copy with
-                {
-                    Checks = [.. copy.Checks, .. (clauses?.Checks ?? []).Select(AstClone.Deep)],
-                    WithUpdates = [.. copy.WithUpdates, .. (clauses?.WithUpdates ?? []).Select(AstClone.Deep)],
-                    Fulfills = [.. copy.Fulfills, .. clauses?.Fulfills ?? []],
-                    WithTrailingComma = clauses?.WithTrailingComma ?? false,
-                    Inherited = true,
-                    InheritedChecks = arrow.Checks.Count,
-                    InheritedWithUpdates = arrow.WithUpdates.Count,
-                };
+                End = arrow.End,
+                FromInit = arrow.FromInit,
+                WithTrailingComma = clauses?.WithTrailingComma ?? false,
+                Inherited = true,
             })
             .ToList();
         return new TransitionEntry(
@@ -361,21 +370,56 @@ public static class TransitionDecoration
             decoration?.Location ?? declared.Location)
         {
             Doc = decoration?.Doc ?? declared.Doc,
-            OtherwiseRejects = declared.OtherwiseRejects is { } otherwise ? AstClone.Deep(otherwise) : null,
-            OtherwiseLocation = declared.OtherwiseLocation,
             End = decoration?.End ?? declared.End,
         };
     }
 
-    /// <summary>The <c>check</c> clauses the block that holds the arrow wrote:
-    /// all of them, or those after the union's on an inherited arrow. (A
-    /// method, not a property: the reflection walks read every property of a
-    /// node as its children.)</summary>
-    public static IEnumerable<CheckClause> OwnChecks(TransitionArrow arrow) => arrow.Checks.Skip(arrow.InheritedChecks);
+    /// <summary>The number of parameters a decorating block's entry takes
+    /// from its union's transition, which come first.</summary>
+    public static int LentParameterCount(TransitionEntry entry, UnionDecl stateUnion) =>
+        stateUnion.Transitions?.Entries.FirstOrDefault(e => e.Name == entry.Name && !e.IsCreation)?.Params.Count ?? 0;
 
-    /// <summary>The <c>with</c> updates the block that holds the arrow wrote.</summary>
-    public static IEnumerable<FieldAssignment> OwnWithUpdates(TransitionArrow arrow) =>
-        arrow.WithUpdates.Skip(arrow.InheritedWithUpdates);
+    /// <summary>
+    /// The block the docs and the editor show for <paramref name="block"/>:
+    /// itself, or for a decorating block the union's graph with the shape's
+    /// clauses after the union's on each arrow, as one machine reads it.
+    /// With <paramref name="creation"/> the union's creation transitions are
+    /// kept too, so a diagram starts where they enter. For display only:
+    /// no pass binds or emits it.
+    /// </summary>
+    public static TransitionsBlock Displayed(TransitionsBlock block, UnionDecl? stateUnion, bool creation = false)
+    {
+        if (!Decorates(block) || stateUnion?.Transitions is not { } own || ReferenceEquals(own, block))
+            return block;
+        var shapeEntries = block.Entries.ToDictionary(e => e.Name, StringComparer.Ordinal);
+        var entries = new List<TransitionEntry>();
+        foreach (var declared in own.Entries)
+        {
+            if (declared.IsCreation)
+            {
+                if (creation)
+                    entries.Add(declared);
+                continue;
+            }
+            if (!shapeEntries.TryGetValue(declared.Name, out var entry))
+                continue;
+            entries.Add(entry with
+            {
+                Arrows = [.. declared.Arrows.Select((arrow, index) =>
+                    index < entry.Arrows.Count && entry.Arrows[index] is var mine
+                        ? arrow with
+                        {
+                            Checks = [.. arrow.Checks, .. mine.Checks],
+                            WithUpdates = mine.WithUpdates,
+                            Fulfills = [.. arrow.Fulfills, .. mine.Fulfills],
+                        }
+                        : arrow)],
+                OtherwiseRejects = declared.OtherwiseRejects,
+                OtherwiseLocation = declared.OtherwiseLocation,
+            });
+        }
+        return block with { Entries = entries };
+    }
 
     private static string KindOf(AstNode host) => host is EntityDecl ? "entity" : "shape";
 

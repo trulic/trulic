@@ -88,6 +88,10 @@ internal static class TransitionClaimFunctions
 
         if (transitions.Capabilities.Count > 0)
             return Refuse("a transition of a block that uses capabilities is not encoded");
+        // A decorating block's transition (#744, Q5) runs its union's guards
+        // and checks through the union's entry, bound in the union's module.
+        if (entry.Arrows.Any(arrow => arrow.Inherited))
+            return Refuse($"`{entry.Name}` runs the guards and checks of its union's transition, which this tier does not encode on the shape");
 
         // The union the state ranges over: the host for a union's block, the
         // governed field's type for a shape's or an entity's.

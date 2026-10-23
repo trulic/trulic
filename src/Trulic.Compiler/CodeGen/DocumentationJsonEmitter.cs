@@ -929,7 +929,9 @@ public static class DocumentationJsonEmitter
         if (transitions.Entries.Count == 0 || states.Count == 0)
             return;
         w.WriteStartArray("transitionCoverage");
-        foreach (var cell in TransitionCoverage.Cells(transitions, states, targetDeclaration, verificationStatus))
+        // A decorating block's cells are its union's chains (#744, Q5).
+        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
+        foreach (var cell in TransitionCoverage.Cells(shown, states, targetDeclaration, verificationStatus))
         {
             w.WriteStartObject();
             w.WriteString("state", cell.State);
@@ -993,9 +995,11 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
-        // Transitions
+        // Transitions. A decorating block's edges are its union's arrows,
+        // with its own clauses after the union's (#744, Q5).
+        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
         w.WriteStartArray("transitions");
-        foreach (var entry in transitions.Entries)
+        foreach (var entry in shown.Entries)
         {
             foreach (var arrow in entry.Arrows)
             {
@@ -1043,7 +1047,7 @@ public static class DocumentationJsonEmitter
 
         // `otherwise rejects` (#744): the rejection a listed source takes when
         // no guard of its chain holds. Omitted when no transition has one.
-        var fallthrough = transitions.Entries
+        var fallthrough = shown.Entries
             .Where(entry => entry.OtherwiseRejects is not null)
             .SelectMany(entry => TransitionChains.OpenSources(entry).Select(source => (Entry: entry, Source: source)))
             .ToList();

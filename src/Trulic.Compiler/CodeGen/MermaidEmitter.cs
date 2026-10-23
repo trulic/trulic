@@ -70,6 +70,10 @@ public static class MermaidEmitter
         if (transitions is null)
             return new MermaidResult(string.Empty, []);
 
+        // A decorating block draws its union's graph, from where the union's
+        // creation transitions enter, as TransitionGraph.Of reads it (#744, Q5).
+        transitions = Analysis.TransitionDecoration.Displayed(transitions, statusUnion, creation: true);
+
         if (transitions.Entries.Count == 0 && transitions.Never.Count == 0)
             return new MermaidResult(string.Empty, []);
 

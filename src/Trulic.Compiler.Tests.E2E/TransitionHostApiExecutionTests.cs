@@ -525,6 +525,116 @@ public class TransitionHostApiExecutionTests
         Assert.True(ShapeIsTerminal("Paid"));
     }
 
+    [Fact]
+    public void ADecoratingShapeInAnotherModule_RunsTheUnionsGuard_ThroughTheUnionsEntry()
+    {
+        // Recheck F1, probe G: the union's guard calls `Big`, a function of
+        // the union's module the shape's module does not import. The shape's
+        // entry asks the union's internal entry for the move, then applies
+        // its own clauses; its rows, and a row through the union's own
+        // `rejects`, run.
+        var assembly = CompileModules(
+            """
+            module Cross.Lifecycle
+
+            error StampError {
+              BadStamp
+            }
+
+            pure Big(n: Integer): Boolean
+              verify "big" {
+                (10) == true
+                (9) == false
+              }
+            {
+              return n > 9;
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+
+              transitions {
+                Pay(at: Integer) {
+                  Draft => Shipped when Big(at)
+                  Draft => Paid
+                }
+                Ship(at: Integer): Paid => Shipped
+                  check at > 0 rejects StampError.BadStamp
+
+                verify "lifecycle" {
+                  Pay(Draft, 10) is Shipped
+                  Pay(Draft, 1) is Paid
+                  Ship(Paid, 1) is Shipped
+                  Ship(Paid, 0) rejects StampError.BadStamp
+                }
+              }
+            }
+            """,
+            """
+            module Cross.Order
+
+            import Cross.Lifecycle { OrderStatus, StampError }
+
+            shape Order {
+              Status: OrderStatus
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  with { PaidAmount: amount }
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, PaidAmount: 0 }, 1, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+                  Pay(Order { Status: OrderStatus.Draft, PaidAmount: 0 }, 10, 5) is { Status: OrderStatus.Shipped, PaidAmount: 5 }
+                  Ship(Order { Status: OrderStatus.Paid, PaidAmount: 5 }, 0) rejects StampError.BadStamp
+                  Ship(Order { Status: OrderStatus.Draft, PaidAmount: 5 }, 1) rejects NotAllowed
+                }
+              }
+            }
+            """);
+        var rows = EmittedManifest.EntriesIn(assembly)
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Block, Passed: context.Outcome == VerifyOutcome.Pass);
+            })
+            .ToList();
+        Assert.Contains(rows, row => row.Block == "pay");
+        Assert.All(rows, row => Assert.True(row.Passed, row.Block));
+
+        var machine = new Machine(assembly, "Cross.Order", "Order");
+        var status = new Machine(assembly, "Cross.Lifecycle", "OrderStatus");
+        var order = Activator.CreateInstance(machine.Owner, status.State("Draft"), 0L)!;
+        Assert.Equal(status.State("Shipped"), Property(Property(machine.Call("Pay", order, 10L, 5L), "Value"), "Status"));
+        Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
+        Assert.False((bool)machine.Call("CanShip", order, 1L));
+    }
+
+    private static Assembly CompileModules(params string[] sources)
+    {
+        var modules = sources.Select(source => TrulicParser.Parse(source)).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code} {d.Location.Line},{d.Location.Column}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, [.. modules.Select((m, i) => $"Module{i}.trulic")], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "TransitionHostApi_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "transition host API");
+        return Assembly.Load(pe.ToArray());
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>
