@@ -137,6 +137,15 @@ Total: 20.00
 Items: [LineItem.Standard]
 ```
 
+**Commands by state:**
+
+| State | `Confirm` | `Pay` |
+| --- | --- | --- |
+| `Draft` | → `Confirmed` | not allowed |
+| `Confirmed` | not allowed | → `Paid` |
+| `Paid` | not allowed | not allowed |
+| `Cancelled` | not allowed | not allowed |
+
 **State transitions:**
 
 **Uses capabilities:** `Moment`
