@@ -151,7 +151,7 @@ public class SymbolTableTests
     [InlineData("Boolean")]
     [InlineData("Uuid")]
     [InlineData("Instant")]
-    [InlineData("DateTime")]
+    [InlineData("LocalDateTime")]
     [InlineData("Bytes")]
     public void ResolveType_BuiltInTypes_ReturnsNonNull(string typeName)
     {

@@ -9,13 +9,13 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Arithmetic over the three CIVIL time names — <c>Date</c>, <c>Time</c> and
-/// <c>DateTime</c> — is refused under TRULIC2107, the code that already refuses
+/// <c>LocalDateTime</c> — is refused under TRULIC2107, the code that already refuses
 /// it over <c>Instant</c> and <c>Duration</c> (#793 item 2, #835).
 /// <para>
 /// The worst cell is <c>Time - Time</c>, and it is worst because the host
 /// ACCEPTS it. The host's <c>TimeOnly - TimeOnly</c> yields a <c>TimeSpan</c>,
 /// so the subtraction succeeds into a type §3.1 never names and no Trulic rule
-/// governs. <c>DateTime - DateTime</c> is the same cell one name over. The
+/// governs. <c>LocalDateTime - LocalDateTime</c> is the same cell one name over. The
 /// other three refusals replace a host diagnostic naming a C# type the source
 /// never spelled; these two replace SILENCE, which is why they are pinned by
 /// the refusal AND by the value the host form produces.
@@ -42,7 +42,7 @@ public class CivilTemporalArithmeticTests
     /// </summary>
     [Theory]
     [InlineData("Time", "\"12:00:00\"")]
-    [InlineData("DateTime", "\"2026-01-20T12:00\"")]
+    [InlineData("LocalDateTime", "\"2026-01-20T12:00\"")]
     public void SubtractingTwoOfOneCivilName_WasAcceptedIntoAnUnnamedType_AndIsNowRefused(
         string type, string sample)
     {
@@ -87,24 +87,24 @@ public class CivilTemporalArithmeticTests
     [InlineData("a: Integer, b: Date", "a + b", "CalendarDuration", "Instant")]
     [InlineData("a: Date, b: Integer", "a - b", "CalendarDuration", "Instant")]
     [InlineData("a: Time, b: Time", "a - b", "Instant", "Date,daysUntil")]
-    [InlineData("a: DateTime, b: DateTime", "a - b", "Instant", "daysUntil")]
+    [InlineData("a: LocalDateTime, b: LocalDateTime", "a - b", "Instant", "daysUntil")]
     // The likeliest thing an ADR-0029 migrant writes, in both operand orders.
-    [InlineData("a: DateTime, d: Duration", "a + d", "Instant", "daysUntil,`Date`")]
-    [InlineData("a: DateTime, d: Duration", "a - d", "Instant", "daysUntil,`Date`")]
+    [InlineData("a: LocalDateTime, d: Duration", "a + d", "Instant", "daysUntil,`Date`")]
+    [InlineData("a: LocalDateTime, d: Duration", "a - d", "Instant", "daysUntil,`Date`")]
     [InlineData("a: Date, d: Duration", "a + d", "Instant", "daysUntil")]
     [InlineData("a: Time, d: Duration", "a - d", "Instant", "daysUntil,`Date`")]
-    [InlineData("d: Duration, a: DateTime", "d + a", "Instant", "daysUntil,`Date`")]
+    [InlineData("d: Duration, a: LocalDateTime", "d + a", "Instant", "daysUntil,`Date`")]
     // A civil label against a bare number, and against another position.
     [InlineData("a: Time, n: Integer", "a + n", "Time", "daysUntil,CalendarDuration,`Date`")]
-    [InlineData("a: DateTime, n: Integer", "a * n", "Duration", "daysUntil,`Date`")]
+    [InlineData("a: LocalDateTime, n: Integer", "a * n", "Duration", "daysUntil,`Date`")]
     [InlineData("a: Date, b: Time", "a + b", "Instant", "daysUntil,CalendarDuration")]
-    [InlineData("a: DateTime, b: Instant", "a - b", "Instant", "daysUntil,`Date`")]
+    [InlineData("a: LocalDateTime, b: Instant", "a - b", "Instant", "daysUntil,`Date`")]
     // A calendar span written as an operand. `+` has room for one answer and
     // "31 January plus one month" has two, so the span shifts through a member
     // and the refusal names both members (#798).
     [InlineData("a: Date, s: CalendarDuration", "a + s", "a.plus(span)", "daysUntil,Instant")]
     [InlineData("a: Date, s: CalendarDuration", "a - s", "a.plusClamping(span)", "daysUntil")]
-    [InlineData("a: DateTime, s: CalendarDuration", "a + s", "a.plus(span)", "daysUntil")]
+    [InlineData("a: LocalDateTime, s: CalendarDuration", "a + s", "a.plus(span)", "daysUntil")]
     [InlineData("s: CalendarDuration, a: Date", "s + a", "a.plusClamping(span)", "daysUntil")]
     // A `Time` carries no calendar, so its refusal must not name a shift.
     [InlineData("t: Time, s: CalendarDuration", "t + s", "Time", "plus,daysUntil")]
@@ -148,7 +148,7 @@ public class CivilTemporalArithmeticTests
     [Theory]
     [InlineData("Date")]
     [InlineData("Time")]
-    [InlineData("DateTime")]
+    [InlineData("LocalDateTime")]
     public void NegatingACivilTimeValue_IsRefused(string type)
     {
         var source = $$"""
@@ -183,13 +183,13 @@ public class CivilTemporalArithmeticTests
 
         // Ordering over two values of one civil name. The cell next door to
         // `a - b`, and the one ADR-0029 puts Date and Time on the timeline for.
-        foreach (var type in new[] { "Date", "Time", "DateTime" })
+        foreach (var type in new[] { "Date", "Time", "LocalDateTime" })
         foreach (var op in new[] { "<", "<=", ">", ">=" })
             data.Add($"order-{type}{op}", $"a: {type}, b: {type}", $"a {op} b");
 
         // Equality is not this table's question at all: it lowers through one
         // generic equality for every type.
-        foreach (var type in new[] { "Date", "Time", "DateTime" })
+        foreach (var type in new[] { "Date", "Time", "LocalDateTime" })
         {
             data.Add($"equal-{type}", $"a: {type}, b: {type}", "a == b");
             data.Add($"unequal-{type}", $"a: {type}, b: {type}", "a != b");
@@ -203,7 +203,7 @@ public class CivilTemporalArithmeticTests
         // the advice unfollowable.
         data.Add("plusClamping-date", "a: Date, s: CalendarDuration",
             "a.plusClamping(s) >= a.plusClamping(s)");
-        data.Add("plusClamping-datetime", "a: DateTime, s: CalendarDuration",
+        data.Add("plusClamping-datetime", "a: LocalDateTime, s: CalendarDuration",
             "a.plusClamping(s) >= a.plusClamping(s)");
         data.Add("calendarDurationUntil", "a: Date, b: Date",
             "a.calendarDurationUntil(b) == a.calendarDurationUntil(b)");
@@ -223,8 +223,8 @@ public class CivilTemporalArithmeticTests
         // `startOfMonth` is a `Date`, so this crosses the new operand type with
         // a feed that is not a parameter.
         data.Add("member-result-order", "a: Date, b: Date", "a.startOfMonth <= b.endOfMonth");
-        data.Add("datetime-part-order", "a: DateTime, b: DateTime", "a.Date < b.Date");
-        data.Add("datetime-time-order", "a: DateTime, b: DateTime", "a.Time >= b.Time");
+        data.Add("datetime-part-order", "a: LocalDateTime, b: LocalDateTime", "a.Date < b.Date");
+        data.Add("datetime-time-order", "a: LocalDateTime, b: LocalDateTime", "a.Time >= b.Time");
 
         // The rows that were already defined, unchanged. Widening the operand
         // set must not move a row the language had.
@@ -271,7 +271,7 @@ public class CivilTemporalArithmeticTests
     // The two members the calendar-span refusals name. `plus` rejects, so it
     // is run by `TheRejectingRemedy_Compiles` below rather than here.
     [InlineData("a: Date, s: CalendarDuration", "a.plusClamping(s)", "Date", "\"2026-02-20\"")]
-    [InlineData("a: DateTime, s: CalendarDuration", "a.plusClamping(s)", "DateTime",
+    [InlineData("a: LocalDateTime, s: CalendarDuration", "a.plusClamping(s)", "LocalDateTime",
         "\"2026-02-20T12:00\"")]
     [InlineData("a: Date, b: Date", "a.calendarDurationUntil(b)", "CalendarDuration",
         "CalendarDuration.Days(0)")]
@@ -302,7 +302,7 @@ public class CivilTemporalArithmeticTests
     /// </summary>
     [Theory]
     [InlineData("Date", "\"2026-01-20\"", "\"2026-01-31\"", "\"2026-02-20\"")]
-    [InlineData("DateTime", "\"2026-01-20T12:00\"", "\"2026-01-31T12:00\"", "\"2026-02-20T12:00\"")]
+    [InlineData("LocalDateTime", "\"2026-01-20T12:00\"", "\"2026-01-31T12:00\"", "\"2026-02-20T12:00\"")]
     public void TheRejectingRemedy_Compiles(
         string label, string shifts, string missing, string shifted)
     {
@@ -366,7 +366,7 @@ public class CivilTemporalArithmeticTests
     [Theory]
     [InlineData("n: Integer, d: Date", "n < d")]
     [InlineData("n: Integer, t: Time", "n >= t")]
-    [InlineData("n: Integer, dt: DateTime", "dt < n")]
+    [InlineData("n: Integer, dt: LocalDateTime", "dt < n")]
     public void ACivilOrderingAgainstANonTemporalName_IsRefusedBeforeTheProofTier(
         string parameters, string condition)
     {
@@ -392,7 +392,7 @@ public class CivilTemporalArithmeticTests
         "Integer" => "42",
         "Date" => "\"2026-01-20\"",
         "Time" => "\"12:00:00\"",
-        "DateTime" => "\"2026-01-20T12:00\"",
+        "LocalDateTime" => "\"2026-01-20T12:00\"",
         "Instant" => "\"2026-01-20T12:00:00Z\"",
         "Duration" => "\"180.00:00:00\"",
         "CalendarDuration" => "CalendarDuration.Months(1)",

@@ -596,7 +596,7 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// </summary>
     /// <remarks>
     /// <para>The decline is at the BINDING, not at the match: the sampler
-    /// generates Integer, Int32, Int64, Decimal and Boolean, so a union binding
+    /// generates Integer, Decimal and Boolean, so a union binding
     /// is refused with the missing generator named
     /// (<c>ConjectureSampler.Decline.BindingDomain</c>, reported as
     /// <c>DischargeDeferred</c>). Naming the binding rather than the form is

@@ -141,7 +141,7 @@ public class GuardedArmExhaustivenessTests
     /// </summary>
     [Theory]
     [InlineData("", "n: Integer", "_ when n >= 0 => 1\n    _ when n < 0 => 0")]
-    [InlineData("", "n: Int32", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
+    [InlineData("type Count: Integer", "n: Count", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
     [InlineData("", "n: Decimal", "_ when n >= 0.0 => 1\n    _ when n < 0.0 => 0")]
     [InlineData("", "n: Integer", "1 => 1\n    _ when n > 5 => 9")]
     // a guard that reads another name of number or Boolean type
@@ -786,19 +786,19 @@ public class GuardedArmExhaustivenessTests
 
     private const string WideLib = """
         module Alpha.Wide
-        type Base: Int64
+        type Base: Integer
         type Public: Base
         """;
 
     /// <summary>
     /// #605: the proof reads an alias chain hop by hop by bare name. A local
     /// <c>Base</c> beside an imported <c>type Public: Base</c> would make it
-    /// read <c>Public</c> as an <c>Int32</c>, so TRULIC2097 keeps the match;
+    /// read <c>Public</c> as a <c>Decimal</c>, so TRULIC2097 keeps the match;
     /// without the local name the chain reads as declared and the match is
     /// left to the proof.
     /// </summary>
     [Theory]
-    [InlineData("type Base: Int32", true)]
+    [InlineData("type Base: Decimal", true)]
     [InlineData("", false)]
     public void GuardedMatch_OverAnImportedAlias_IsLeftToTheProof_OnlyWhereItsChainReadsAsDeclared(
         string local, bool kept)

@@ -27,14 +27,6 @@ public sealed class IntegerRangeE2ETests
               return v < -9223372036854775807 || v == 9223372036854775807;
             }
 
-            pure IntBounds(v: Int32): Boolean
-              verify "minimum" { (-2147483648) == true }
-              verify "near minimum" { (-2147483647) == false }
-              verify "maximum" { (2147483647) == true }
-            {
-              return v < -2147483647 || v == 2147483647;
-            }
-
             pure DecimalRange(v: Decimal): Boolean
               verify "inside" { (1.0) == true }
             {
@@ -71,8 +63,6 @@ public sealed class IntegerRangeE2ETests
         var flags = BindingFlags.Public | BindingFlags.Static;
         Assert.Equal(true, functions!.GetMethod("LongBounds", flags)!.Invoke(null, [long.MinValue]));
         Assert.Equal(true, functions.GetMethod("LongBounds", flags)!.Invoke(null, [long.MaxValue]));
-        Assert.Equal(true, functions.GetMethod("IntBounds", flags)!.Invoke(null, [int.MinValue]));
-        Assert.Equal(true, functions.GetMethod("IntBounds", flags)!.Invoke(null, [int.MaxValue]));
         Assert.Equal(true, functions.GetMethod("Total", flags)!.Invoke(null, Array.Empty<object>()));
     }
 }

@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// The literal spelling every scalar with a string form carries:
 /// <c>Instant("2026-01-01T00:00:00Z")</c>, <c>Date("2026-01-01")</c>,
-/// <c>Time("09:30:00")</c>, <c>DateTime("2026-01-01T09:30")</c>,
+/// <c>Time("09:30:00")</c>, <c>LocalDateTime("2026-01-01T09:30")</c>,
 /// <c>Duration("P180D")</c> and <c>Uuid("…")</c> (ADR-0029).
 /// <para>
 /// Each spelling matches what <c>.text</c> prints. So the text a value renders
@@ -40,7 +40,7 @@ public static class ScalarLiteralConstructors
     /// </para>
     /// <para>
     /// A DECLARATION of the same name WINS, of any kind. A module may declare
-    /// <c>pure DateTime(t: String): String</c>, and reading that call as a
+    /// <c>pure LocalDateTime(t: String): String</c>, and reading that call as a
     /// literal refuses a legal program. The error is non-overridable, so the
     /// decline is not optional.
     /// </para>

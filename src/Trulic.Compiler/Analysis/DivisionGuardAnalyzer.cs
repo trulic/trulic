@@ -375,7 +375,7 @@ public static class DivisionGuardAnalyzer
 
         /// <summary>
         /// A divisor whose declared type at THIS division is a governed
-        /// non-numeric scalar — the civil / temporal grid's `b: DateTime` and
+        /// non-numeric scalar — the civil / temporal grid's `b: LocalDateTime` and
         /// friends. Aliases and untyped expressions decline (keep requiring a
         /// guard), and so does a name the binder rebinds here to a type it
         /// could not resolve.

@@ -2,7 +2,7 @@ namespace Trulic.Compiler.Ast;
 
 /// <summary>
 /// Reference to a type, possibly with generic arguments.
-/// Examples: Integer, List&lt;Order&gt;, Result&lt;T, E&gt;, Option&lt;DateTime&gt;.
+/// Examples: Integer, List&lt;Order&gt;, Result&lt;T, E&gt;, Option&lt;LocalDateTime&gt;.
 /// </summary>
 public record TypeRef(
     string Name,
@@ -42,7 +42,7 @@ public record TypeRef(
 
     /// <summary>
     /// Renders this <see cref="TypeRef"/> in Trulic-native syntax, including any
-    /// generic arguments. Examples: <c>Integer</c>, <c>Option&lt;DateTime&gt;</c>,
+    /// generic arguments. Examples: <c>Integer</c>, <c>Option&lt;LocalDateTime&gt;</c>,
     /// <c>Result&lt;Order, OrderError&gt;</c>, <c>List&lt;Map&lt;String, Integer&gt;&gt;</c>.
     /// Used by the documentation emitters so the artifact preserves the full
     /// parameterized type shape instead of truncating to the base name.

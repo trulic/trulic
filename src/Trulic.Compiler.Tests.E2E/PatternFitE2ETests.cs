@@ -110,6 +110,28 @@ public class PatternFitE2ETests
         Assert.Equal((12, 5), (error.Location.Line, error.Location.Column));
     }
 
+    [Theory]
+    [InlineData("name: String", "\"z\"", "> \"m\" => 1", DiagnosticCodes.LiteralPatternTypeMismatch,
+        "a comparison pattern orders numbers, and the subject is `String`")]
+    [InlineData("v: Instant", "Instant(\"2026-01-01T00:00:00Z\")", "Instant(\"2026-01-01T00:00:00Z\") => 1",
+        DiagnosticCodes.PatternOperandNotConstant, "a pattern compares with a constant")]
+    public void APatternTheHostCannotMatch_IsOneErrorAtIt(string parameter, string input, string arm, string code, string message)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Test.Fit
+            pure Pick({{parameter}}): Integer
+              verify "other" { ({{input}}) == 1 }
+            {
+              return match {{parameter.Split(':')[0]}} {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(code, error.Code);
+        Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void ACallInATableRow_IsOneErrorAtTheCall()
     {

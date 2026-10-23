@@ -6244,9 +6244,6 @@
               "name": "ToTrait"
             },
             {
-              "name": "Narrow"
-            },
-            {
               "name": "Refused"
             }
           ]
@@ -6286,20 +6283,6 @@
               "docs": "The slot is a trait the value's shape or entity declares."
             },
             {
-              "name": "WholeNumberConstant",
-              "docs": "The value is a whole-number constant. Fits is whether it fits the\nslot's width.",
-              "fields": [
-                {
-                  "name": "Slot",
-                  "type": "String"
-                },
-                {
-                  "name": "Fits",
-                  "type": "Boolean"
-                }
-              ]
-            },
-            {
               "name": "Unrelated",
               "docs": "Nothing above."
             }
@@ -6331,13 +6314,13 @@
       "functions": [
         {
           "name": "RankOf",
-          "docs": "The rank of a numeric scalar on the lattice: Byte, then Int32, then\nInteger and Int64 on one rank (one host type), then Decimal. Zero for a\nname that is not a number.",
+          "docs": "The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero\nfor a name that is not a number.",
           "kind": "pure",
           "returns": "Integer",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -6354,7 +6337,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Byte\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6363,38 +6346,11 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "2"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "3"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Decimal\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "4"
+                    "value": "2"
                   }
                 },
                 {
@@ -6412,7 +6368,7 @@
         },
         {
           "name": "ScalarStep",
-          "docs": "The step a built-in scalar takes to fill a slot of another. A number\nwidens to every number of a higher rank: a Byte to an Int32, an Int32 to\nan Integer or an Int64, a whole number to a Decimal. Integer and Int64\nshare a rank, so each fills the other as it is. Every other pair of\ndistinct names is refused.",
+          "docs": "The step a built-in scalar takes to fill a slot of another. An Integer\nwidens to a Decimal; every other pair of distinct names is refused.",
           "kind": "pure",
           "returns": "Step",
           "obligations": {
@@ -6439,8 +6395,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Int32\""
+                    "\"Integer\"",
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6460,111 +6416,11 @@
                 {
                   "inputs": [
                     "\"Integer\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Identity"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Identity"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
                     "\"Decimal\""
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Widen"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
                   }
                 },
                 {
@@ -6579,18 +6435,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"String\"",
-                    "\"Int32\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6599,7 +6445,7 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"String\""
                   ],
                   "expected": {
@@ -6609,7 +6455,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\"",
+                    "\"LocalDateTime\"",
                     "\"Instant\""
                   ],
                   "expected": {
@@ -6633,7 +6479,7 @@
         },
         {
           "name": "StepOf",
-          "docs": "The step a value takes to fill a slot, by how the two relate. A known\nwhole-number constant narrows to a slot it fits (D1), and is refused at\none it does not fit.",
+          "docs": "The step a value takes to fill a slot, by how the two relate.",
           "kind": "pure",
           "returns": "Step",
           "obligations": {
@@ -6665,7 +6511,7 @@
                 },
                 {
                   "inputs": [
-                    "Relation.Scalars { Value: \"Int32\", Slot: \"Integer\" }"
+                    "Relation.Scalars { Value: \"Integer\", Slot: \"Decimal\" }"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6674,7 +6520,7 @@
                 },
                 {
                   "inputs": [
-                    "Relation.Scalars { Value: \"Integer\", Slot: \"Int32\" }"
+                    "Relation.Scalars { Value: \"Decimal\", Slot: \"Integer\" }"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6710,70 +6556,7 @@
                 },
                 {
                   "inputs": [
-                    "Relation.WholeNumberConstant { Slot: \"Int32\", Fits: true }"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Narrow"
-                  }
-                },
-                {
-                  "inputs": [
-                    "Relation.WholeNumberConstant { Slot: \"Int32\", Fits: false }"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
-                  }
-                },
-                {
-                  "inputs": [
                     "Relation.Unrelated"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Refused"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "NarrowWhenFits",
-          "docs": "Narrow where the constant fits, refused where it does not.",
-          "kind": "pure",
-          "returns": "Step",
-          "obligations": {
-            "summary": "Happy paths 1/1",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "fits",
-              "type": "Boolean"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "constant narrowing",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "Step.Narrow"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -6854,15 +6637,6 @@
                 },
                 {
                   "inputs": [
-                    "Step.Narrow"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
                     "Step.Refused"
                   ],
                   "expected": {
@@ -6876,7 +6650,7 @@
         },
         {
           "name": "NumericJoin",
-          "docs": "The name two numbers join at: the one of the higher rank, whichever side\nit is on (#1120). Integer beside Int64 is the left one, as the two are one\nhost type. An empty name is no join.",
+          "docs": "The name two numbers join at: the one of the higher rank, whichever side\nit is on (#1120). An empty name is no join.",
           "kind": "pure",
           "returns": "String",
           "obligations": {
@@ -6903,17 +6677,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int32\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"Integer\""
                   ],
                   "expected": {
@@ -6924,56 +6688,6 @@
                 {
                   "inputs": [
                     "\"Integer\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Integer\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Integer\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -6993,38 +6707,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Byte\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Byte\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int32\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"Int64\""
-                  }
-                },
-                {
-                  "inputs": [
                     "\"String\"",
-                    "\"Int32\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -7033,7 +6717,7 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"String\""
                   ],
                   "expected": {
@@ -7120,7 +6804,20 @@
         }
       ],
       "projections": [],
-      "trust": []
+      "trust": [
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "NumericJoin",
+          "subject": "RelationalSwap < -> <= #1",
+          "reason": "Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches."
+        },
+        {
+          "kind": "acceptedSurvivor",
+          "declaration": "ScalarStep",
+          "subject": "RelationalSwap > -> >= #1",
+          "reason": "Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+        }
+      ]
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy",
@@ -7141,9 +6838,6 @@
               "name": "Unrepresentable"
             },
             {
-              "name": "OutsideOperandRange"
-            },
-            {
               "name": "DeadBoundary"
             }
           ]
@@ -7156,22 +6850,19 @@
       "functions": [
         {
           "name": "Judge",
+          "docs": "One range: Integer is the only whole number and runs as a long\n(ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a\nrepresentable literal can only make a boundary comparison dead.",
           "kind": "pure",
           "returns": "RangeJudgment",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
             "rejections": [],
             "missing": []
           },
           "params": [
             {
               "name": "outsideHostRange",
-              "type": "Boolean"
-            },
-            {
-              "name": "outsideOperandRange",
               "type": "Boolean"
             },
             {
@@ -7187,7 +6878,6 @@
                 {
                   "inputs": [
                     "false",
-                    "false",
                     "false"
                   ],
                   "expected": {
@@ -7198,7 +6888,6 @@
                 {
                   "inputs": [
                     "false",
-                    "false",
                     "true"
                   ],
                   "expected": {
@@ -7208,51 +6897,6 @@
                 },
                 {
                   "inputs": [
-                    "false",
-                    "true",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "RangeJudgment.OutsideOperandRange"
-                  }
-                },
-                {
-                  "inputs": [
-                    "false",
-                    "true",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "RangeJudgment.OutsideOperandRange"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "false",
-                    "false"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "RangeJudgment.Unrepresentable"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
-                    "false",
-                    "true"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "RangeJudgment.Unrepresentable"
-                  }
-                },
-                {
-                  "inputs": [
-                    "true",
                     "true",
                     "false"
                   ],
@@ -7263,7 +6907,6 @@
                 },
                 {
                   "inputs": [
-                    "true",
                     "true",
                     "true"
                   ],
@@ -8317,7 +7960,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\"",
+                    "\"LocalDateTime\"",
                     "\"add\""
                   ],
                   "expected": {
@@ -8488,12 +8131,12 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\"",
+                    "\"LocalDateTime\"",
                     "\"add\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "ResultLookup.Found(ResultContract.Exact(\"DateTime\"))"
+                    "value": "ResultLookup.Found(ResultContract.Exact(\"LocalDateTime\"))"
                   }
                 },
                 {
@@ -8555,7 +8198,7 @@
       "unions": [
         {
           "name": "ScalarClass",
-          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration,\nCalendarDuration, Uuid\nand Bytes. They are open domains a match must still close, and domains no\nliteral pattern can ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, or any\nuser-declared name.",
+          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nCONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,\nCalendarDuration, Uuid\nand Bytes. They are open domains a match must still close, and domains no\nliteral pattern can ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, or any\nuser-declared name.",
           "variants": [
             {
               "name": "Bool"
@@ -8615,7 +8258,7 @@
       "functions": [
         {
           "name": "ClassOfType",
-          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Byte is Integral because CsType emits\n`Byte` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter\napart and a different class.\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST: every name outside the built-in\nscalar vocabulary falls through to Unclassified rather than being\nenumerated as a decline.\n\nEach row is READ from what the name lowers to, and specifically from\nCsType, the only table this policy consults because it is the one that\ndecides what the emitter writes. Integer is Integral because CsType\nemits `long` and a numeric constant pattern against it compiles; Date is\nOpaque because CsType emits DateOnly, which has no constant-pattern\nspelling, and so is Bytes (TrulicBytes).\n\nExternFault is an error record, not a scalar, and\nCalendarShiftFault is a closed error union of rejection kinds.\nDuration left this block when it gained its row. It emits TimeSpan,\nwhich has no constant-pattern spelling, so it is Opaque with Date and\nTime, and CalendarDuration joins them for the same reason.\n\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "returns": "ScalarClass",
           "obligations": {
@@ -8648,33 +8291,6 @@
                 {
                   "inputs": [
                     "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Integral"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Integral"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Integral"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -8728,7 +8344,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\""
+                    "\"LocalDateTime\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -8936,7 +8552,7 @@
         },
         {
           "name": "ClassifyLiteralPattern",
-          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\nScalarClassCrossProductTests derives the axis from the union's own\nvariants and pins the per-outcome counts.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
+          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample: a partial\nlisting cannot notice a catch-all row moving a bucket.\nScalarClassCrossProductTests derives the axis from the union's own\nvariants and pins the per-outcome counts.\n\nCompatible means the CLASSES agree, not that the arm will match. A\nliteral outside the subject's host range is a second question with a\nsecond answer, rather than per-width classes squaring this table.",
           "kind": "pure",
           "returns": "LiteralPatternFit",
           "obligations": {
@@ -9793,13 +9409,10 @@
       "unions": [
         {
           "name": "NumericWidth",
-          "docs": "How much a numeric slot holds. Int64 and Integer share Wide because they\nshare a host type, so a widening between them loses nothing. NotNumeric\nis every other name, and such a name fits a slot only by identity.",
+          "docs": "How much a numeric slot holds. Integer is the only whole number\n(ADR-0038) and Decimal holds every Integer. NotNumeric is every other\nname, and such a name fits a slot only by identity.",
           "variants": [
             {
-              "name": "Narrow"
-            },
-            {
-              "name": "Wide"
+              "name": "Whole"
             },
             {
               "name": "Real"
@@ -9839,9 +9452,9 @@
           "kind": "pure",
           "returns": "NumericWidth",
           "obligations": {
-            "summary": "Happy paths 2/2",
-            "happyPaths": 2,
-            "requiredHappyPaths": 2,
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
             "rejections": [],
             "missing": []
           },
@@ -9858,29 +9471,11 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "NumericWidth.Narrow"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "NumericWidth.Wide"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "NumericWidth.Wide"
+                    "value": "NumericWidth.Whole"
                   }
                 },
                 {
@@ -9890,15 +9485,6 @@
                   "expected": {
                     "kind": "equality",
                     "value": "NumericWidth.Real"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "NumericWidth.NotNumeric"
                   }
                 },
                 {
@@ -9948,24 +9534,6 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Integer\""
                   ],
                   "expected": {
@@ -9980,15 +9548,6 @@
                   "expected": {
                     "kind": "equality",
                     "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
                   }
                 },
                 {
@@ -10033,8 +9592,8 @@
               "assertions": [
                 {
                   "inputs": [
-                    "NumericWidth.Narrow",
-                    "NumericWidth.Narrow"
+                    "NumericWidth.Whole",
+                    "NumericWidth.Whole"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10043,17 +9602,7 @@
                 },
                 {
                   "inputs": [
-                    "NumericWidth.Narrow",
-                    "NumericWidth.Wide"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.Narrow",
+                    "NumericWidth.Whole",
                     "NumericWidth.Real"
                   ],
                   "expected": {
@@ -10063,47 +9612,7 @@
                 },
                 {
                   "inputs": [
-                    "NumericWidth.Narrow",
-                    "NumericWidth.NotNumeric"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.Wide",
-                    "NumericWidth.Narrow"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.Wide",
-                    "NumericWidth.Wide"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.Wide",
-                    "NumericWidth.Real"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.Wide",
+                    "NumericWidth.Whole",
                     "NumericWidth.NotNumeric"
                   ],
                   "expected": {
@@ -10114,17 +9623,7 @@
                 {
                   "inputs": [
                     "NumericWidth.Real",
-                    "NumericWidth.Narrow"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.Real",
-                    "NumericWidth.Wide"
+                    "NumericWidth.Whole"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10154,17 +9653,7 @@
                 {
                   "inputs": [
                     "NumericWidth.NotNumeric",
-                    "NumericWidth.Narrow"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "NumericWidth.NotNumeric",
-                    "NumericWidth.Wide"
+                    "NumericWidth.Whole"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10197,7 +9686,7 @@
         },
         {
           "name": "Accepts",
-          "docs": "Whether a value of one governed scalar fills a slot declared as another\n(#835, TRULIC2115). Identical names fit, and a number fits a slot at or\nabove its width. The caller asks whether the pair is governed first, so\nfalse here for an ungoverned pair is not a refusal.",
+          "docs": "Whether a value of one governed scalar fills a slot declared as another\n(#835, TRULIC2115). Identical names fit, and an Integer fits a Decimal\nslot. The caller asks whether the pair is governed first, so false here\nfor an ungoverned pair is not a refusal.",
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
@@ -10224,37 +9713,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"Int32\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
+                    "\"Integer\"",
                     "\"Integer\""
                   ],
                   "expected": {
@@ -10265,21 +9724,11 @@
                 {
                   "inputs": [
                     "\"Integer\"",
-                    "\"Int64\""
+                    "\"Decimal\""
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
                   }
                 },
                 {
@@ -10304,7 +9753,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\"",
+                    "\"LocalDateTime\"",
                     "\"Instant\""
                   ],
                   "expected": {
@@ -10314,159 +9763,8 @@
                 },
                 {
                   "inputs": [
-                    "\"Byte\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "PayloadAccepts",
-          "docs": "Whether an Option payload of one governed scalar fills an Option payload\nslot of another (#1147). A pair Accepts admits fills it unchanged. A\nwhole-number narrowing fills it too, because the payload converts at run\ntime and a value out of the slot's range fails as an overflow does\n(section 3.11). A Decimal payload never narrows, because the conversion\nwould drop its fraction.",
-          "kind": "pure",
-          "returns": "Boolean",
-          "obligations": {
-            "summary": "Happy paths 1/1",
-            "happyPaths": 1,
-            "requiredHappyPaths": 1,
-            "rejections": [],
-            "missing": []
-          },
-          "params": [
-            {
-              "name": "valueBase",
-              "type": "String"
-            },
-            {
-              "name": "slotBase",
-              "type": "String"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "payload fit",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "\"Int32\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Decimal\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Decimal\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Decimal\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Integer\"",
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\"",
-                    "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "false"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"String\"",
-                    "\"String\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"String\"",
-                    "\"Uuid\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10560,7 +9858,7 @@
         },
         {
           "name": "NumericResult",
-          "docs": "What an operator over two numeric scalars denotes (#882). Every width\npairing carries +, -, *, / and ordering, because the host widens the\nnarrower operand and section 3.1 says the same. / is real division and\ndenotes a Decimal whatever the operands (section 4.8). A sum, difference\nor product over a Decimal is a Decimal, and otherwise takes the left\noperand's name.",
+          "docs": "What an operator over two numeric scalars denotes (#882). Every pairing\ncarries +, -, *, / and ordering, because the host widens an Integer\nbeside a Decimal and section 3.1 says the same. / is real division and\ndenotes a Decimal whatever the operands (section 4.8). A sum, difference\nor product over a Decimal is a Decimal, and otherwise an Integer.",
           "kind": "pure",
           "returns": "ArithmeticResult",
           "obligations": {
@@ -10592,8 +9890,8 @@
                 {
                   "inputs": [
                     "\"/\"",
-                    "\"Int32\"",
-                    "\"Int32\""
+                    "\"Integer\"",
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10603,19 +9901,19 @@
                 {
                   "inputs": [
                     "\"+\"",
-                    "\"Int32\"",
-                    "\"Int64\""
+                    "\"Integer\"",
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Int32\")"
+                    "value": "ArithmeticResult.Denotes(\"Integer\")"
                   }
                 },
                 {
                   "inputs": [
                     "\"-\"",
                     "\"Integer\"",
-                    "\"Int32\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10625,12 +9923,12 @@
                 {
                   "inputs": [
                     "\"*\"",
-                    "\"Int64\"",
-                    "\"Int64\""
+                    "\"Integer\"",
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Int64\")"
+                    "value": "ArithmeticResult.Denotes(\"Integer\")"
                   }
                 },
                 {
@@ -10658,7 +9956,7 @@
                 {
                   "inputs": [
                     "\"*\"",
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -10669,7 +9967,7 @@
                 {
                   "inputs": [
                     "\"<\"",
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -10733,7 +10031,7 @@
                 {
                   "inputs": [
                     "\"Decimal\"",
-                    "\"Int32\""
+                    "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -10742,7 +10040,7 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -10752,12 +10050,12 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\"",
+                    "\"Integer\"",
                     "\"Integer\""
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Int32\")"
+                    "value": "ArithmeticResult.Denotes(\"Integer\")"
                   }
                 }
               ]
@@ -10942,7 +10240,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\""
+                    "\"LocalDateTime\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -11071,51 +10369,7 @@
                 {
                   "inputs": [
                     "\"*\"",
-                    "\"Duration\"",
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Duration\")"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"*\"",
-                    "\"Duration\"",
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Duration\")"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"*\"",
                     "\"Integer\"",
-                    "\"Duration\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Duration\")"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"*\"",
-                    "\"Int32\"",
-                    "\"Duration\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Duration\")"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"*\"",
-                    "\"Int64\"",
                     "\"Duration\""
                   ],
                   "expected": {
@@ -11293,24 +10547,6 @@
                 },
                 {
                   "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Duration\")"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ArithmeticResult.Denotes(\"Duration\")"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -11336,9 +10572,309 @@
       "trust": []
     },
     {
+      "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy",
+      "isExtern": false,
+      "rationale": "Each built-in has exactly one spelling (ADR-0038). A name another\nlanguage uses for a built-in is not an alias: in a type position it is\nTRULIC2159, and the message names the Trulic type to write. The width\nspellings name Integer and a check clause, because Integer is the only\nwhole number and a bound is the author's to state. DateTime names\nLocalDateTime, the zoneless label, or Instant, the point in time. A\nname outside this table is no foreign spelling and resolves, or not, as\nany other name. Compiled into Trulic.Compiler through the checked-in\nbootstrap snapshot (ADR-0018).",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ForeignSpellingAdvice",
+          "docs": "The advice the pointing error gives for a foreign spelling of a\nbuilt-in. Empty for a name that is no known foreign spelling.",
+          "kind": "pure",
+          "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 4/4",
+            "happyPaths": 4,
+            "requiredHappyPaths": 4,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "whole-number spellings",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"int\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"long\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"short\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"uint\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"ulong\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Integer`; bound it with a `check` clause\""
+                  }
+                }
+              ]
+            },
+            {
+              "name": "the other spellings",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"it names no zone; write `LocalDateTime`, or `Instant` for a point in time\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Guid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Uuid`\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"string\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `String`\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"bool\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Boolean`\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"write `Decimal`\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"double\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Trulic has no floating point (ADR-0007); write `Decimal`\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"float\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Trulic has no floating point (ADR-0007); write `Decimal`\""
+                  }
+                }
+              ]
+            },
+            {
+              "name": "names that are no foreign spelling",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"LocalDateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Invoice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "FixedSpelling",
+          "docs": "The spelling `trulic compile fix` writes in place of a foreign one.\nOnly DateTime has one: it was a Trulic name, and LocalDateTime means\nwhat it meant. Int64, Int32 and Byte were Trulic names too, but the\nbound a check clause states is the author's. The other spellings never\ncompiled, so no source needs them migrated.",
+          "kind": "pure",
+          "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "the one rename",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"LocalDateTime\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Guid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"LocalDateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"\""
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": [],
+      "trust": []
+    },
+    {
       "name": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
       "isExtern": false,
-      "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. DayOfWeek and Zone state their namespace: System carries a\ntype named DayOfWeek, and every emitted file uses both namespaces.\nInteger is the 64-bit default with Int64 its explicit-width\nspelling and Int32 the narrow option; Instant carries an offset by\ndesign (DateTimeOffset), and DateTime carries none (System.DateTime\nwith Kind.Unspecified); Duration is a fixed number of ticks\n(TimeSpan), so it names a window and never a calendar span, and\nCalendarDuration is the other half of that pair; an\nunmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
+      "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. DayOfWeek and Zone state their namespace: System carries a\ntype named DayOfWeek, and every emitted file uses both namespaces.\nInteger is the only whole number and emits as long at every slot\n(ADR-0038); Instant carries an offset by design (DateTimeOffset), and\nLocalDateTime carries none (System.DateTime with Kind.Unspecified);\nDuration is a fixed number of ticks (TimeSpan), so it names a window\nand never a calendar span, and CalendarDuration is the other half of\nthat pair; an unmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0018).",
       "imports": [],
       "tags": [],
       "types": [],
@@ -11379,24 +10915,6 @@
                   "expected": {
                     "kind": "equality",
                     "value": "\"long\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"long\""
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "\"int\""
                   }
                 },
                 {
@@ -11446,7 +10964,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\""
+                    "\"LocalDateTime\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -11553,9 +11071,9 @@
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
-            "summary": "Happy paths 4/4",
-            "happyPaths": 4,
-            "requiredHappyPaths": 4,
+            "summary": "Happy paths 3/3",
+            "happyPaths": 3,
+            "requiredHappyPaths": 3,
             "rejections": [],
             "missing": []
           },
@@ -11573,24 +11091,6 @@
                 {
                   "inputs": [
                     "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -11626,15 +11126,6 @@
                 },
                 {
                   "inputs": [
-                    "\"Byte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "true"
-                  }
-                },
-                {
-                  "inputs": [
                     "\"Uuid\""
                   ],
                   "expected": {
@@ -11653,7 +11144,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\""
+                    "\"LocalDateTime\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -15864,7 +15355,7 @@
       "functions": [
         {
           "name": "SortFamily",
-          "docs": "Sort family for a Trulic type name.\n\nFour timeline names carry an integer count. So timeline arithmetic is\nlinear integer arithmetic, and it discharges (ADR-0029). `Instant` counts\nticks from the epoch. `Duration` counts ticks. `Date` counts days from the\nepoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`\nfall to the default arm. Month work and zone work are not linear integer\narithmetic.\n\n`DateTime` falls to the default arm too, and that is deliberate. A\n`DateTime` counts ticks, so an earlier revision gave it an `IntSort` row.\nC# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That\nconversion reads `TimeZoneInfo.Local`. It shifts the value by the machine\noffset, and it throws at the top of the range. So the two names do not\nshare one tick line. A proof that mixed them reported `Verified` and was\nfalse on a machine in another zone (#831). No rule refuses a `DateTime` in\nan `Instant` position yet, so this function leaves the whole name on the\nuninterpreted family. Equality over it still holds, because an element of an\nuninterpreted sort carries its own value. Arithmetic and ordering refuse.\n\nEach row here is named, not derived from the scalar ABI table. The ABI\nanswers which host type carries a value. This function answers whether the\nencoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.",
+          "docs": "Sort family for a Trulic type name.\n\nFour timeline names carry an integer count. So timeline arithmetic is\nlinear integer arithmetic, and it discharges (ADR-0029). `Instant` counts\nticks from the epoch. `Duration` counts ticks. `Date` counts days from the\nepoch day. `Time` counts ticks from midnight. `CalendarDuration` and `Zone`\nfall to the default arm. Month work and zone work are not linear integer\narithmetic.\n\n`LocalDateTime` falls to the default arm too, and that is deliberate. A\n`LocalDateTime` counts ticks, so an earlier revision gave it an `IntSort` row.\nC# converts a `System.DateTime` to a `DateTimeOffset` implicitly. That\nconversion reads `TimeZoneInfo.Local`. It shifts the value by the machine\noffset, and it throws at the top of the range. So the two names do not\nshare one tick line. A proof that mixed them reported `Verified` and was\nfalse on a machine in another zone (#831). TRULIC2115 now refuses a\n`LocalDateTime` in an `Instant` slot, and this function still leaves the\nwhole name on the uninterpreted family. Equality over it still holds, because an element of an\nuninterpreted sort carries its own value. Arithmetic and ordering refuse.\n\nEach row here is named, not derived from the scalar ABI table. The ABI\nanswers which host type carries a value. This function answers whether the\nencoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.",
           "kind": "pure",
           "returns": "SmtSort",
           "obligations": {
@@ -15888,24 +15379,6 @@
                 {
                   "inputs": [
                     "\"Integer\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "SmtSort.IntSort"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int32\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "SmtSort.IntSort"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Int64\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -16052,7 +15525,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\""
+                    "\"LocalDateTime\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -16240,7 +15713,7 @@
                 },
                 {
                   "inputs": [
-                    "\"DateTime\""
+                    "\"LocalDateTime\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -16250,15 +15723,6 @@
                 {
                   "inputs": [
                     "\"Duration\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "EqualityEncoding.ByValue"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Byte\""
                   ],
                   "expected": {
                     "kind": "equality",

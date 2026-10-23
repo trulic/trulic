@@ -27,7 +27,7 @@ public class ZoneTests
     {
         var at = new DateTimeOffset(2026, 3, 29, 1, 0, 0, TimeSpan.Zero);
 
-        Assert.Equal(new DateTime(2026, 3, 29, 1, 0, 0), Zone.Utc.Project(at));
+        Assert.Equal(new System.DateTime(2026, 3, 29, 1, 0, 0), Zone.Utc.Project(at));
         Assert.Equal(DateTimeKind.Unspecified, Zone.Utc.Project(at).Kind);
     }
 
@@ -46,7 +46,7 @@ public class ZoneTests
 
         Assert.Equal(id, zone.Id);
         Assert.Equal(
-            DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            System.DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
             zone.Project(at));
         Assert.Equal(TimeSpan.FromMinutes((hours * 60) + minutes), zone.OffsetAt(at));
     }
@@ -138,8 +138,8 @@ public class ZoneTests
     {
         var zone = Zone.Of(id)!;
 
-        Assert.Equal(DateTime.MaxValue.Date, zone.Project(DateTimeOffset.MaxValue).Date);
-        Assert.Equal(DateTime.MinValue.Date, zone.Project(DateTimeOffset.MinValue).Date);
+        Assert.Equal(System.DateTime.MaxValue.Date, zone.Project(DateTimeOffset.MaxValue).Date);
+        Assert.Equal(System.DateTime.MinValue.Date, zone.Project(DateTimeOffset.MinValue).Date);
     }
 
     /// <summary>
@@ -160,8 +160,8 @@ public class ZoneTests
             var late = DateTimeOffset.MaxValue.AddHours(-hour);
             var early = DateTimeOffset.MinValue.AddHours(hour);
 
-            Assert.InRange(zone.Project(late), DateTime.MinValue, DateTime.MaxValue);
-            Assert.InRange(zone.Project(early), DateTime.MinValue, DateTime.MaxValue);
+            Assert.InRange(zone.Project(late), System.DateTime.MinValue, System.DateTime.MaxValue);
+            Assert.InRange(zone.Project(early), System.DateTime.MinValue, System.DateTime.MaxValue);
         }
     }
 
@@ -176,7 +176,7 @@ public class ZoneTests
         var zone = Zone.FixedOffset(14, 0);
         var at = new DateTimeOffset(9999, 12, 30, 0, 0, 0, TimeSpan.Zero);
 
-        Assert.Equal(new DateTime(9999, 12, 30, 14, 0, 0), zone.Project(at));
+        Assert.Equal(new System.DateTime(9999, 12, 30, 14, 0, 0), zone.Project(at));
     }
 
     /// <summary>A zero part carries no sign, so it pairs with either.</summary>
@@ -276,7 +276,7 @@ public class ZoneTests
         var at = DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(
-            DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            System.DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
             zone!.Project(at));
     }
 
@@ -294,7 +294,7 @@ public class ZoneTests
         var at = DateTimeOffset.Parse(instant, System.Globalization.CultureInfo.InvariantCulture);
 
         Assert.Equal(
-            DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
+            System.DateTime.Parse(expected, System.Globalization.CultureInfo.InvariantCulture),
             Zone.Of("Europe/Stockholm")!.Project(at));
     }
 

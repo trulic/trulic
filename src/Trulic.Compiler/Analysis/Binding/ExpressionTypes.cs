@@ -198,7 +198,7 @@ internal static class ExpressionTypes
                 LiteralKind.Integer => analysis.BuiltInType("Integer", literal.Location),
                 LiteralKind.Decimal => analysis.BuiltInType("Decimal", literal.Location),
                 LiteralKind.Boolean => analysis.BuiltInType("Boolean", literal.Location),
-                LiteralKind.HexByte => analysis.BuiltInType("Byte", literal.Location),
+                LiteralKind.HexByte => analysis.BuiltInType("Integer", literal.Location),
                 _ => null,
             };
 
@@ -277,7 +277,7 @@ internal static class ExpressionTypes
                     binary.Left, scope, types, boundTypes, analysis, binders);
                 var right = Read(
                     binary.Right, scope, types, boundTypes, analysis, binders);
-                return SumResult(binary, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
+                return SumResult(binary.Operator, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
                     is { } operationResult
                     ? analysis.BuiltInType(operationResult, binary.Location)
                     : null;
@@ -305,8 +305,6 @@ internal static class ExpressionTypes
                 var operand = Read(
                     unary.Operand, scope, types, boundTypes, analysis, binders);
                 var operandBase = BuiltInBaseName(operand, analysis);
-                if (operandBase == "Byte")
-                    return analysis.BuiltInType("Int32", unary.Location);
                 return operandBase is not null
                        && ScalarSlotFit.IsNumeric(operandBase)
                     ? analysis.BuiltInType(operandBase, unary.Location)
@@ -335,7 +333,7 @@ internal static class ExpressionTypes
 
         // `Some(e)` is an `Option` of the type of `e` (#1131). A constant
         // payload gives none: it takes its type from where it is read, as
-        // `Some(4)` beside an `Option<Int32>` does.
+        // `Some(4)` beside an `Option<Decimal>` does.
         if (node is SomeExpr some
             && !NumericNarrowingAnalyzer.IsConstant(some.Value)
             && Read(some.Value, scope, types, boundTypes, analysis, binders) is { } payload)
@@ -1411,8 +1409,6 @@ internal static class ExpressionTypes
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var (leftBase, rightBase) = OperandBaseTypes(b, scope, analysis);
-                if (ByteArithmetic(b, leftBase, rightBase) is { } promoted)
-                    return Synthesised(promoted, analysis);
                 var temporal = ClassifyTemporalArithmetic(b.Operator, leftBase, rightBase);
                 if (temporal.IsTemporal)
                     return Synthesised(temporal.Result, analysis);
@@ -1424,14 +1420,6 @@ internal static class ExpressionTypes
                 {
                     return null;
                 }
-                // A constant the emitter spells as a `long` makes the host's
-                // arithmetic beside an `Int32` a `long`: `k + 3000000000` and
-                // `k + (0 - 2147483648)` are Integers, whatever the literal
-                // target-types to.
-                if (LongConstantBesideInt32(b, leftBase, rightBase))
-                    return Synthesised("Integer", analysis);
-                if (WiderWholeNumber(b, leftBase, rightBase) is { } wider)
-                    return Synthesised(wider, analysis);
                 if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
                 if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
                 return Synthesised(leftBase ?? rightBase, analysis);
@@ -1439,8 +1427,6 @@ internal static class ExpressionTypes
             case UnaryExpr { Operator: "-" } neg:
             {
                 var operandBase = BaseTypeOf(neg.Operand, scope, analysis);
-                if (operandBase == "Byte")
-                    return Synthesised("Int32", analysis);
                 // A negated instant or window is refused (TRULIC2107), and so
                 // is a negated governed non-number (TRULIC2117), so the binder
                 // must not type either: `-d` denotes nothing this language
@@ -1812,73 +1798,16 @@ internal static class ExpressionTypes
     // over an Integer operand. A declared Decimal-backed alias reaches this as
     // Decimal regardless of its own domain name.
     /// <summary>
-    /// Whether <paramref name="node"/> is arithmetic between an <c>Int32</c>
-    /// and a whole-number constant the emitter spells as a <c>long</c>
-    /// (<see cref="WholeNumberConstants.SpelledAsLong"/>): the host's result is
-    /// a <c>long</c>, so <c>k + 3000000000</c> and <c>k + (0 - 2147483648)</c>
-    /// are Integers, whatever the literal target-types to.
-    /// </summary>
-    private static bool LongConstantBesideInt32(BinaryExpr node, string? leftBase, string? rightBase) =>
-        (leftBase == "Int32" || rightBase == "Int32")
-        && WholeNumberConstants.HasALongConstantOperand(node);
-
-    /// <summary>
-    /// The wider of two whole-number operands of <c>+ - *</c>, as the host
-    /// computes it: <c>k + n</c> with <c>k: Int32</c> and <c>n: Integer</c>
-    /// is an <c>Integer</c> whichever side it is on. Null where an operand is
-    /// a constant, which takes the other operand's type, or where either is
-    /// no whole number.
-    /// </summary>
-    private static string? WiderWholeNumber(BinaryExpr node, string? leftBase, string? rightBase) =>
-        leftBase is "Int32" or "Int64" or "Integer"
-        && rightBase is "Int32" or "Int64" or "Integer"
-        && WholeNumberConstants.Fold(node.Left) is null
-        && WholeNumberConstants.Fold(node.Right) is null
-            ? ScalarSlotFit.Accepts(leftBase, rightBase) ? rightBase : leftBase
-            : null;
-
-    /// <summary>
-    /// The type of <c>+ - *</c> over a <c>Byte</c>, as the host computes it, or
-    /// null when no operand is a <c>Byte</c>. The host promotes a <c>byte</c>
-    /// to an <c>int</c> in every arithmetic operator, so <c>b + 1</c>,
-    /// <c>b + c</c> and <c>-b</c> are <c>Int32</c>s; a constant takes that
-    /// <c>Int32</c> unless the emitter spells it as a <c>long</c>, and a wider
-    /// number widens the result as it does beside an <c>Int32</c>.
-    /// </summary>
-    private static string? ByteArithmetic(BinaryExpr node, string? leftBase, string? rightBase)
-    {
-        if (leftBase != "Byte" && rightBase != "Byte")
-            return null;
-        var (otherBase, other) = leftBase == "Byte" ? (rightBase, node.Right) : (leftBase, node.Left);
-        if (otherBase == "Byte")
-            return "Int32";
-        if (WholeNumberConstants.Fold(other) is not null)
-            return WholeNumberConstants.SpelledAsLong(other) ? "Integer" : "Int32";
-        if (otherBase is null || !ScalarSlotFit.IsNumeric(otherBase))
-            return null;
-        return ScalarSlotFit.Accepts("Int32", otherBase) ? otherBase : "Int32";
-    }
-
-    /// <summary>
     /// The built-in <c>+ - *</c> over two operand bases denotes, as the host
-    /// computes it: a <c>Byte</c> promoted, a temporal shift, the scalar
-    /// table's result, widened past an <c>Int32</c> by a constant spelled as a
-    /// <c>long</c> or by a wider whole number. Null for a refused or untyped
-    /// pair.
+    /// computes it: a temporal shift, or the scalar table's result. Null for a
+    /// refused or untyped pair.
     /// </summary>
-    private static string? SumResult(BinaryExpr binary, string? leftBase, string? rightBase)
+    private static string? SumResult(string op, string? leftBase, string? rightBase)
     {
-        if (ByteArithmetic(binary, leftBase, rightBase) is { } promoted)
-            return promoted;
-        var temporal = ClassifyTemporalArithmetic(binary.Operator, leftBase, rightBase);
-        var operationResult = temporal.IsTemporal
+        var temporal = ClassifyTemporalArithmetic(op, leftBase, rightBase);
+        return temporal.IsTemporal
             ? temporal.Result
-            : ClassifyScalarArithmetic(binary.Operator, leftBase, rightBase).Result;
-        if (operationResult is not null && LongConstantBesideInt32(binary, leftBase, rightBase))
-            return "Integer";
-        if (operationResult is not null && WiderWholeNumber(binary, leftBase, rightBase) is { } wider)
-            return wider;
-        return operationResult;
+            : ClassifyScalarArithmetic(op, leftBase, rightBase).Result;
     }
 
     private static bool IsRealBase(string? baseType) =>
@@ -1920,7 +1849,7 @@ internal static class ExpressionTypes
     /// </para>
     /// </summary>
     public static bool IsTemporalBase(string? baseType) =>
-        baseType is "Instant" or "Duration" or "Date" or "Time" or "DateTime"
+        baseType is "Instant" or "Duration" or "Date" or "Time" or "LocalDateTime"
             or "CalendarDuration";
 
     /// <summary>
@@ -2085,7 +2014,7 @@ internal static class ExpressionTypes
             if (Read(other, scope, types, boundTypes, analysis, binders) is not { } bound)
                 return null;
             // One `Option` layer per `Some`, so `Some(Some(0))` reads the
-            // element of an `Option<Option<Byte>>`.
+            // element of an `Option<Option<Integer>>`.
             var element = bound;
             for (var layer = 0; layer < some.Depth; layer++)
             {
@@ -2131,6 +2060,29 @@ internal static class ExpressionTypes
         return literal is null ? null : (literal, some.Value, 1);
     }
 
+    /// <summary>
+    /// A bare hexadecimal operand beside a number is that number: it is a
+    /// whole number written in another base, so it spells any number as a
+    /// decimal one does, and it keeps its own spelling at emission
+    /// (<c>0xFF</c> beside a <c>decimal</c> is legal C#, where <c>0xFFm</c> is
+    /// not). It is no <see cref="AsNumericLiteral"/> for that reason, and this
+    /// is where an equality reads it.
+    /// </summary>
+    private static (string? Left, string? Right) HexOperandBesideANumber(
+        BinaryExpr node, string? left, string? right)
+    {
+        if (!ScalarLiteralOperands.IsTargetTypingOperator(node.Operator))
+            return (left, right);
+        if (IsHexOperand(node.Left) && right is not null && ScalarSlotFit.IsNumeric(right))
+            return (right, right);
+        if (IsHexOperand(node.Right) && left is not null && ScalarSlotFit.IsNumeric(left))
+            return (left, left);
+        return (left, right);
+
+        static bool IsHexOperand(AstNode side) => side is LiteralExpr { Kind: LiteralKind.HexByte }
+            or UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.HexByte } };
+    }
+
     /// <summary>The base a literal denotes on its own, where it spells no slot.</summary>
     private static string OwnBase(LiteralExpr literal) => literal.Kind switch
     {
@@ -2150,12 +2102,7 @@ internal static class ExpressionTypes
         literal.Kind switch
         {
             LiteralKind.String => ScalarLiteralConstructors.Names.Contains(slotBase),
-            // `Byte` is outside the numeric width ranks, which order the slots
-            // a number WIDENS into; a constant does not widen, and a `Byte`
-            // slot takes a whole number or a hexadecimal literal.
-            LiteralKind.Integer or LiteralKind.HexByte =>
-                ScalarSlotFit.IsNumeric(slotBase)
-                || string.Equals(slotBase, "Byte", System.StringComparison.Ordinal),
+            LiteralKind.Integer or LiteralKind.HexByte => ScalarSlotFit.IsNumeric(slotBase),
             LiteralKind.Decimal =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             _ => false,
@@ -2223,7 +2170,7 @@ internal static class ExpressionTypes
         var left = BaseTypeOf(node.Left, scope, analysis);
         var right = BaseTypeOf(node.Right, scope, analysis);
         if (TargetTypedLiteralOperand(node, scope, analysis) is not { } hit)
-            return (left, right);
+            return HexOperandBesideANumber(node, left, right);
         return SideHostsLiteral(node.Left, hit.Literal)
             ? (hit.TypeName, right)
             : (left, hit.TypeName);
@@ -2297,7 +2244,7 @@ internal static class ExpressionTypes
     /// multiply, so no <c>double</c> appears and no tick is lost (#796).
     /// </para>
     /// <para>
-    /// The three CIVIL names — <c>Date</c>, <c>Time</c> and <c>DateTime</c> —
+    /// The three CIVIL names — <c>Date</c>, <c>Time</c> and <c>LocalDateTime</c> —
     /// define ORDERING over two values of one name and nothing else. A day
     /// count is spelled <c>Date.daysUntil(Date)</c>, and shifting a calendar
     /// label is spelled <c>Date.plus(CalendarDuration)</c> or
@@ -2372,12 +2319,12 @@ internal static class ExpressionTypes
     /// the SINGLE owner of it. The binder declines to type a refused pair from
     /// it, and the analyzer refuses from it, so the two cannot disagree.
     /// <para>
-    /// The numeric scalars — <c>Int32</c>, <c>Int64</c>, <c>Integer</c> and
-    /// <c>Decimal</c> — carry <c>+</c>, <c>-</c>, <c>*</c>, <c>/</c> and
-    /// ordering, in every width pairing: the host widens the narrower operand
-    /// and §3.1 says the same. <c>/</c> is real division and denotes a
-    /// <c>Decimal</c> whatever the operands (§4.8). The sum, difference and
-    /// product take the left operand's name, <c>Decimal</c> winning.
+    /// The numeric scalars — <c>Integer</c> and <c>Decimal</c> — carry
+    /// <c>+</c>, <c>-</c>, <c>*</c>, <c>/</c> and ordering in every pairing:
+    /// the host widens an <c>Integer</c> beside a <c>Decimal</c> and §3.1
+    /// says the same. <c>/</c> is real division and denotes a <c>Decimal</c>
+    /// whatever the operands (§4.8). The sum, difference and product are a
+    /// <c>Decimal</c> over a <c>Decimal</c>, and an <c>Integer</c> otherwise.
     /// </para>
     /// <para>
     /// A <c>String</c> carries <c>+</c> with another <c>String</c> and
@@ -2695,15 +2642,13 @@ internal static class ExpressionTypes
             {
                 var left = ArithmeticResult(binary.Left, baseOf);
                 var right = ArithmeticResult(binary.Right, baseOf);
-                return left is null || right is null ? null : SumResult(binary, left, right);
+                return left is null || right is null ? null : SumResult(binary.Operator, left, right);
             }
             case UnaryExpr { Operator: "-" } negation:
-                return ArithmeticResult(negation.Operand, baseOf) switch
-                {
-                    "Byte" => "Int32",
-                    { } negated when ScalarSlotFit.IsNumeric(negated) => negated,
-                    _ => null,
-                };
+                return ArithmeticResult(negation.Operand, baseOf) is { } negated
+                       && ScalarSlotFit.IsNumeric(negated)
+                    ? negated
+                    : null;
             default:
                 return baseOf(node);
         }
@@ -2716,10 +2661,9 @@ internal static class ExpressionTypes
     /// <summary>
     /// The type the host gives a branch whose results have
     /// <paramref name="types"/>: their one type, or for numbers the one type
-    /// every result widens to (§3.1), as C# joins an <c>int</c> and a
-    /// <c>long</c> at a <c>long</c>. A <c>Byte</c> beside another number is
-    /// an <c>Int32</c> to the host. Null where no one type takes them all,
-    /// and where two do (an <c>Integer</c> beside an <c>Int64</c>).
+    /// every result widens to (§3.1), as C# joins a <c>long</c> and a
+    /// <c>decimal</c> at a <c>decimal</c>. Null where no one type takes them
+    /// all.
     /// </summary>
     private static string? HostJoin(List<string> types)
     {
@@ -2729,7 +2673,7 @@ internal static class ExpressionTypes
             return types[0];
         if (!types.All(IsNumber))
             return null;
-        var widened = types.Select(type => type == "Byte" ? "Int32" : type).Distinct().ToList();
+        var widened = types.Distinct().ToList();
         var joins = widened.Where(candidate => widened.All(type => ScalarSlotFit.Accepts(type, candidate))).ToList();
         return joins.Count == 1 ? joins[0] : null;
     }

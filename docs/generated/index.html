@@ -63,6 +63,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy">Trulic.Compiler.Analysis.MatchPatternPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy">Trulic.Compiler.Analysis.ObligationPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy">Trulic.Compiler.Analysis.ScalarArithmeticPolicy</a></li>
+<li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy">Trulic.Compiler.Analysis.TypeSpellingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.CodeGen.TypeMappingPolicy">Trulic.Compiler.CodeGen.TypeMappingPolicy</a></li>
 <li><a href="#m-Trulic.Compiler.Config.ConfigSeverityPolicy">Trulic.Compiler.Config.ConfigSeverityPolicy</a></li>
 <li><a href="#m-Trulic.Lsp.LspPolicy">Trulic.Lsp.LspPolicy</a></li>
@@ -129,6 +130,7 @@ blockquote { margin: 0; padding: 0 16px; border-left: 3px solid var(--line); col
 <li><a href="#m-Trulic.Compiler.Analysis.MatchPatternPolicy"><code>MatchPatternPolicy</code></a> <em>[verified]</em> — Whether a match arm's literal pattern can ever match its subject.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ObligationPolicy"><code>ObligationPolicy</code></a> <em>[verified]</em> — Single source of truth for the verification-obligation arithmetic (#42): how many distinct happy-path execution traces a function's verify rows must collectively exercise, combining the TCC axis with the decision table axis, and how a function's happy-path row count is judged against that requirement.</li>
 <li><a href="#m-Trulic.Compiler.Analysis.ScalarArithmeticPolicy"><code>ScalarArithmeticPolicy</code></a> <em>[verified]</em> — Which built-in scalar fills which slot, and what an operator over two built-in scalars denotes.</li>
+<li><a href="#m-Trulic.Compiler.Analysis.TypeSpellingPolicy"><code>TypeSpellingPolicy</code></a> <em>[verified]</em> — Each built-in has exactly one spelling (ADR-0038).</li>
 </ul>
 <h3><code>Trulic.Verification</code></h3>
 <ul>
@@ -2519,7 +2521,6 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>ToBase</code></strong></li>
 <li><strong><code>ToAlias</code></strong></li>
 <li><strong><code>ToTrait</code></strong></li>
-<li><strong><code>Narrow</code></strong></li>
 <li><strong><code>Refused</code></strong></li>
 </ul>
 </div>
@@ -2532,7 +2533,6 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>AlongAliasChain</code></strong> — The slot is a type along the value's alias chain.</li>
 <li><strong><code>IntoAliasChain</code></strong> — The value is a type along the slot's alias chain: the alias checks it.</li>
 <li><strong><code>DeclaredTrait</code></strong> — The slot is a trait the value's shape or entity declares.</li>
-<li><strong><code>WholeNumberConstant</code>(Slot: String, Fits: Boolean)</strong> — The value is a whole-number constant. Fits is whether it fits the slot's width.</li>
 <li><strong><code>Unrelated</code></strong> — Nothing above.</li>
 </ul>
 </div>
@@ -2548,54 +2548,36 @@ positive statement that no step exists, not "unknown".</p>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf" data-name="rankof">
 <h3><code>pure RankOf(name: String): Integer</code></h3>
-<p>The rank of a numeric scalar on the lattice: Byte, then Int32, then
-Integer and Int64 on one rank (one host type), then Decimal. Zero for a
-name that is not a number.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p>The rank of a numeric scalar on the lattice: Integer, then Decimal. Zero
+for a name that is not a number.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric ranks</strong> <em>[verified]</em>
 <ul>
-<li><code>"Byte"</code> == 1</li>
-<li><code>"Int32"</code> == 2</li>
-<li><code>"Int64"</code> == 3</li>
-<li><code>"Integer"</code> == 3</li>
-<li><code>"Decimal"</code> == 4</li>
+<li><code>"Integer"</code> == 1</li>
+<li><code>"Decimal"</code> == 2</li>
 <li><code>"String"</code> == 0</li>
 </ul>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep" data-name="scalarstep">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep" data-name="scalarstep" data-trust="acceptedsurvivor">
 <h3><code>pure ScalarStep(value: String, slot: String): Step</code></h3>
-<p>The step a built-in scalar takes to fill a slot of another. A number
-widens to every number of a higher rank: a Byte to an Int32, an Int32 to
-an Integer or an Int64, a whole number to a Decimal. Integer and Int64
-share a rank, so each fills the other as it is. Every other pair of
-distinct names is refused.</p>
+<p>The step a built-in scalar takes to fill a slot of another. An Integer
+widens to a Decimal; every other pair of distinct names is refused.</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>scalar steps</strong> <em>[verified]</em>
 <ul>
-<li><code>("Int32", "Int32")</code> == Step.Identity</li>
+<li><code>("Integer", "Integer")</code> == Step.Identity</li>
 <li><code>("String", "String")</code> == Step.Identity</li>
-<li><code>("Integer", "Int64")</code> == Step.Identity</li>
-<li><code>("Int64", "Integer")</code> == Step.Identity</li>
-<li><code>("Byte", "Int32")</code> == Step.Widen</li>
-<li><code>("Byte", "Integer")</code> == Step.Widen</li>
-<li><code>("Byte", "Decimal")</code> == Step.Widen</li>
-<li><code>("Int32", "Integer")</code> == Step.Widen</li>
-<li><code>("Int32", "Int64")</code> == Step.Widen</li>
-<li><code>("Int32", "Decimal")</code> == Step.Widen</li>
 <li><code>("Integer", "Decimal")</code> == Step.Widen</li>
-<li><code>("Int64", "Decimal")</code> == Step.Widen</li>
-<li><code>("Integer", "Int32")</code> == Step.Refused</li>
 <li><code>("Decimal", "Integer")</code> == Step.Refused</li>
-<li><code>("Int32", "Byte")</code> == Step.Refused</li>
-<li><code>("String", "Int32")</code> == Step.Refused</li>
-<li><code>("Int32", "String")</code> == Step.Refused</li>
-<li><code>("DateTime", "Instant")</code> == Step.Refused</li>
+<li><code>("String", "Integer")</code> == Step.Refused</li>
+<li><code>("Integer", "String")</code> == Step.Refused</li>
+<li><code>("LocalDateTime", "Instant")</code> == Step.Refused</li>
 <li><code>("String", "Uuid")</code> == Step.Refused</li>
 </ul>
 </li>
@@ -2603,37 +2585,19 @@ distinct names is refused.</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf" data-name="stepof">
 <h3><code>pure StepOf(relation: Relation): Step</code></h3>
-<p>The step a value takes to fill a slot, by how the two relate. A known
-whole-number constant narrows to a slot it fits (D1), and is refused at
-one it does not fit.</p>
+<p>The step a value takes to fill a slot, by how the two relate.</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>steps</strong> <em>[verified]</em>
 <ul>
 <li><code>Relation.SameType</code> == Step.Identity</li>
-<li><code>Relation.Scalars { Value: "Int32", Slot: "Integer" }</code> == Step.Widen</li>
-<li><code>Relation.Scalars { Value: "Integer", Slot: "Int32" }</code> == Step.Refused</li>
+<li><code>Relation.Scalars { Value: "Integer", Slot: "Decimal" }</code> == Step.Widen</li>
+<li><code>Relation.Scalars { Value: "Decimal", Slot: "Integer" }</code> == Step.Refused</li>
 <li><code>Relation.AlongAliasChain</code> == Step.ToBase</li>
 <li><code>Relation.IntoAliasChain</code> == Step.ToAlias</li>
 <li><code>Relation.DeclaredTrait</code> == Step.ToTrait</li>
-<li><code>Relation.WholeNumberConstant { Slot: "Int32", Fits: true }</code> == Step.Narrow</li>
-<li><code>Relation.WholeNumberConstant { Slot: "Int32", Fits: false }</code> == Step.Refused</li>
 <li><code>Relation.Unrelated</code> == Step.Refused</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NarrowWhenFits" data-name="narrowwhenfits">
-<h3><code>pure NarrowWhenFits(fits: Boolean): Step</code></h3>
-<p>Narrow where the constant fits, refused where it does not.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>constant narrowing</strong> <em>[verified]</em>
-<ul>
-<li><code>true</code> == Step.Narrow</li>
-<li><code>false</code> == Step.Refused</li>
 </ul>
 </li>
 </ul>
@@ -2651,36 +2615,25 @@ one it does not fit.</p>
 <li><code>Step.ToBase</code> == true</li>
 <li><code>Step.ToAlias</code> == true</li>
 <li><code>Step.ToTrait</code> == true</li>
-<li><code>Step.Narrow</code> == true</li>
 <li><code>Step.Refused</code> == false</li>
 </ul>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin" data-name="numericjoin">
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin" data-name="numericjoin" data-trust="acceptedsurvivor">
 <h3><code>pure NumericJoin(left: String, right: String): String</code></h3>
 <p>The name two numbers join at: the one of the higher rank, whichever side
-it is on (#1120). Integer beside Int64 is the left one, as the two are one
-host type. An empty name is no join.</p>
+it is on (#1120). An empty name is no join.</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric joins</strong> <em>[verified]</em>
 <ul>
-<li><code>("Int32", "Int32")</code> == "Int32"</li>
-<li><code>("Int32", "Integer")</code> == "Integer"</li>
-<li><code>("Integer", "Int32")</code> == "Integer"</li>
-<li><code>("Int32", "Int64")</code> == "Int64"</li>
-<li><code>("Int64", "Int32")</code> == "Int64"</li>
-<li><code>("Integer", "Int64")</code> == "Integer"</li>
-<li><code>("Int64", "Integer")</code> == "Int64"</li>
-<li><code>("Int32", "Decimal")</code> == "Decimal"</li>
+<li><code>("Integer", "Integer")</code> == "Integer"</li>
+<li><code>("Integer", "Decimal")</code> == "Decimal"</li>
 <li><code>("Decimal", "Integer")</code> == "Decimal"</li>
-<li><code>("Byte", "Byte")</code> == "Byte"</li>
-<li><code>("Byte", "Int32")</code> == "Int32"</li>
-<li><code>("Int64", "Byte")</code> == "Int64"</li>
-<li><code>("String", "Int32")</code> == ""</li>
-<li><code>("Int32", "String")</code> == ""</li>
+<li><code>("String", "Integer")</code> == ""</li>
+<li><code>("Integer", "String")</code> == ""</li>
 <li><code>("String", "String")</code> == "String"</li>
 </ul>
 </li>
@@ -2705,7 +2658,15 @@ that names each candidate.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<p>No trust entries.</p>
+<table>
+<thead>
+<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches.</td></tr>
+<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
+</tbody>
+</table>
 </section>
 <section id="m-Trulic.Compiler.Analysis.IntegerRangePolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.IntegerRangePolicy</h1>
@@ -2721,26 +2682,24 @@ retains advisory diagnostics for representable dead constraints.</p>
 <ul>
 <li><strong><code>Accepted</code></strong></li>
 <li><strong><code>Unrepresentable</code></strong></li>
-<li><strong><code>OutsideOperandRange</code></strong></li>
 <li><strong><code>DeadBoundary</code></strong></li>
 </ul>
 </div>
 <h2>Functions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.IntegerRangePolicy.Judge" data-name="judge">
-<h3><code>pure Judge(outsideHostRange: Boolean, outsideOperandRange: Boolean, deadBoundary: Boolean): RangeJudgment</code></h3>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
+<h3><code>pure Judge(outsideHostRange: Boolean, deadBoundary: Boolean): RangeJudgment</code></h3>
+<p>One range: Integer is the only whole number and runs as a long
+(ADR-0008, ADR-0038), so a literal past it is unrepresentable, and a
+representable literal can only make a boundary comparison dead.</p>
+<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Range outcomes</strong> <em>[verified]</em>
 <ul>
-<li><code>(false, false, false)</code> == RangeJudgment.Accepted</li>
-<li><code>(false, false, true)</code> == RangeJudgment.DeadBoundary</li>
-<li><code>(false, true, false)</code> == RangeJudgment.OutsideOperandRange</li>
-<li><code>(false, true, true)</code> == RangeJudgment.OutsideOperandRange</li>
-<li><code>(true, false, false)</code> == RangeJudgment.Unrepresentable</li>
-<li><code>(true, false, true)</code> == RangeJudgment.Unrepresentable</li>
-<li><code>(true, true, false)</code> == RangeJudgment.Unrepresentable</li>
-<li><code>(true, true, true)</code> == RangeJudgment.Unrepresentable</li>
+<li><code>(false, false)</code> == RangeJudgment.Accepted</li>
+<li><code>(false, true)</code> == RangeJudgment.DeadBoundary</li>
+<li><code>(true, false)</code> == RangeJudgment.Unrepresentable</li>
+<li><code>(true, true)</code> == RangeJudgment.Unrepresentable</li>
 </ul>
 </li>
 </ul>
@@ -3003,7 +2962,7 @@ kind does not carry, or one whose argument is a callback, is Unknown.</p>
 <li><code>("Map", "take")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
 <li><code>("Map", "drop")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Integer")])</li>
 <li><code>("Instant", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
-<li><code>("DateTime", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
+<li><code>("LocalDateTime", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
 <li><code>("Time", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
 <li><code>("Duration", "add")</code> == ArgumentLookup.Found([ArgumentContract.Exact("Duration")])</li>
 <li><code>("Map", "contains")</code> == ArgumentLookup.Unknown</li>
@@ -3031,7 +2990,7 @@ collection operation states one. A member a kind does not carry is Unknown.</p>
 <li><code>("Map", "containsKey")</code> == ResultLookup.Found(ResultContract.Exact("Boolean"))</li>
 <li><code>("Map", "get")</code> == ResultLookup.Found(ResultContract.OptionOfMapValue)</li>
 <li><code>("Instant", "add")</code> == ResultLookup.Found(ResultContract.Exact("Instant"))</li>
-<li><code>("DateTime", "add")</code> == ResultLookup.Found(ResultContract.Exact("DateTime"))</li>
+<li><code>("LocalDateTime", "add")</code> == ResultLookup.Found(ResultContract.Exact("LocalDateTime"))</li>
 <li><code>("Time", "add")</code> == ResultLookup.Found(ResultContract.Exact("Time"))</li>
 <li><code>("Duration", "add")</code> == ResultLookup.Found(ResultContract.Exact("Duration"))</li>
 <li><code>("Map", "contains")</code> == ResultLookup.Unknown</li>
@@ -3062,7 +3021,7 @@ Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).</p>
 <h3><code>ScalarClass</code></h3>
 <p>The scalar class a literal pattern or a subject type belongs to.
 Opaque is the built-in scalar family with a known lowering and no
-CONSTANT-PATTERN spelling: Date, Time, Instant, DateTime, Duration,
+CONSTANT-PATTERN spelling: Date, Time, Instant, LocalDateTime, Duration,
 CalendarDuration, Uuid
 and Bytes. They are open domains a match must still close, and domains no
 literal pattern can ever hit. Unclassified is the decline: outside the closed
@@ -3112,11 +3071,10 @@ scalar vocabulary falls through to Unclassified rather than being
 enumerated as a decline.</p>
 <p>Each row is READ from what the name lowers to, and specifically from
 CsType, the only table this policy consults because it is the one that
-decides what the emitter writes. Byte is Integral because CsType emits
-<code>Byte</code> and a numeric constant pattern against it compiles; Date is
+decides what the emitter writes. Integer is Integral because CsType
+emits <code>long</code> and a numeric constant pattern against it compiles; Date is
 Opaque because CsType emits DateOnly, which has no constant-pattern
-spelling. Bytes (TrulicBytes) and Byte (the 8-bit scalar) are one letter
-apart and a different class.</p>
+spelling, and so is Bytes (TrulicBytes).</p>
 <p>ExternFault is an error record, not a scalar, and
 CalendarShiftFault is a closed error union of rejection kinds.
 Duration left this block when it gained its row. It emits TimeSpan,
@@ -3132,15 +3090,12 @@ through unnoticed.</p>
 <ul>
 <li><code>"Boolean"</code> == ScalarClass.Bool</li>
 <li><code>"Integer"</code> == ScalarClass.Integral</li>
-<li><code>"Int64"</code> == ScalarClass.Integral</li>
-<li><code>"Int32"</code> == ScalarClass.Integral</li>
-<li><code>"Byte"</code> == ScalarClass.Integral</li>
 <li><code>"Decimal"</code> == ScalarClass.Fractional</li>
 <li><code>"String"</code> == ScalarClass.Text</li>
 <li><code>"Date"</code> == ScalarClass.Opaque</li>
 <li><code>"Time"</code> == ScalarClass.Opaque</li>
 <li><code>"Instant"</code> == ScalarClass.Opaque</li>
-<li><code>"DateTime"</code> == ScalarClass.Opaque</li>
+<li><code>"LocalDateTime"</code> == ScalarClass.Opaque</li>
 <li><code>"Uuid"</code> == ScalarClass.Opaque</li>
 <li><code>"Bytes"</code> == ScalarClass.Opaque</li>
 <li><code>"Duration"</code> == ScalarClass.Opaque</li>
@@ -3190,7 +3145,7 @@ the decline is total on both axes, so widening the vocabulary can only
 turn declines into answers, never flip an answer. An Integral literal
 over a Fractional subject is Compatible: <code>match d { 1 =&gt; … }</code> over a
 Decimal is a legal constant pattern. An Opaque subject admits no literal
-at all: Date, Time, Instant, DateTime, Duration, Uuid and Bytes have no
+at all: Date, Time, Instant, LocalDateTime, Duration, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.</p>
 <p>The verify block below is the WHOLE 6x6 cross, not a sample: a partial
@@ -3423,12 +3378,11 @@ checked-in bootstrap snapshot (ADR-0018).</p>
 <h2>Unions</h2>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericWidth" data-name="numericwidth">
 <h3><code>NumericWidth</code></h3>
-<p>How much a numeric slot holds. Int64 and Integer share Wide because they
-share a host type, so a widening between them loses nothing. NotNumeric
-is every other name, and such a name fits a slot only by identity.</p>
+<p>How much a numeric slot holds. Integer is the only whole number
+(ADR-0038) and Decimal holds every Integer. NotNumeric is every other
+name, and such a name fits a slot only by identity.</p>
 <ul>
-<li><strong><code>Narrow</code></strong></li>
-<li><strong><code>Wide</code></strong></li>
+<li><strong><code>Whole</code></strong></li>
 <li><strong><code>Real</code></strong></li>
 <li><strong><code>NotNumeric</code></strong></li>
 </ul>
@@ -3447,16 +3401,13 @@ statement that no value of any type is denoted, not "unknown".</p>
 <h3><code>pure WidthOf(name: String): NumericWidth</code></h3>
 <p>The width of a numeric scalar name, and the single owner of which names
 are numbers.</p>
-<p><strong>Obligations:</strong> Happy paths 2/2</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric widths</strong> <em>[verified]</em>
 <ul>
-<li><code>"Int32"</code> == NumericWidth.Narrow</li>
-<li><code>"Int64"</code> == NumericWidth.Wide</li>
-<li><code>"Integer"</code> == NumericWidth.Wide</li>
+<li><code>"Integer"</code> == NumericWidth.Whole</li>
 <li><code>"Decimal"</code> == NumericWidth.Real</li>
-<li><code>"Byte"</code> == NumericWidth.NotNumeric</li>
 <li><code>"String"</code> == NumericWidth.NotNumeric</li>
 <li><code>"Duration"</code> == NumericWidth.NotNumeric</li>
 </ul>
@@ -3471,11 +3422,8 @@ are numbers.</p>
 <ul>
 <li><strong>numeric names</strong> <em>[verified]</em>
 <ul>
-<li><code>"Int32"</code> == true</li>
-<li><code>"Int64"</code> == true</li>
 <li><code>"Integer"</code> == true</li>
 <li><code>"Decimal"</code> == true</li>
-<li><code>"Byte"</code> == false</li>
 <li><code>"Boolean"</code> == false</li>
 </ul>
 </li>
@@ -3490,20 +3438,13 @@ width. A name that is not a number widens to nothing.</p>
 <ul>
 <li><strong>width order</strong> <em>[verified]</em>
 <ul>
-<li><code>(NumericWidth.Narrow, NumericWidth.Narrow)</code> == true</li>
-<li><code>(NumericWidth.Narrow, NumericWidth.Wide)</code> == true</li>
-<li><code>(NumericWidth.Narrow, NumericWidth.Real)</code> == true</li>
-<li><code>(NumericWidth.Narrow, NumericWidth.NotNumeric)</code> == false</li>
-<li><code>(NumericWidth.Wide, NumericWidth.Narrow)</code> == false</li>
-<li><code>(NumericWidth.Wide, NumericWidth.Wide)</code> == true</li>
-<li><code>(NumericWidth.Wide, NumericWidth.Real)</code> == true</li>
-<li><code>(NumericWidth.Wide, NumericWidth.NotNumeric)</code> == false</li>
-<li><code>(NumericWidth.Real, NumericWidth.Narrow)</code> == false</li>
-<li><code>(NumericWidth.Real, NumericWidth.Wide)</code> == false</li>
+<li><code>(NumericWidth.Whole, NumericWidth.Whole)</code> == true</li>
+<li><code>(NumericWidth.Whole, NumericWidth.Real)</code> == true</li>
+<li><code>(NumericWidth.Whole, NumericWidth.NotNumeric)</code> == false</li>
+<li><code>(NumericWidth.Real, NumericWidth.Whole)</code> == false</li>
 <li><code>(NumericWidth.Real, NumericWidth.Real)</code> == true</li>
 <li><code>(NumericWidth.Real, NumericWidth.NotNumeric)</code> == false</li>
-<li><code>(NumericWidth.NotNumeric, NumericWidth.Narrow)</code> == false</li>
-<li><code>(NumericWidth.NotNumeric, NumericWidth.Wide)</code> == false</li>
+<li><code>(NumericWidth.NotNumeric, NumericWidth.Whole)</code> == false</li>
 <li><code>(NumericWidth.NotNumeric, NumericWidth.Real)</code> == false</li>
 <li><code>(NumericWidth.NotNumeric, NumericWidth.NotNumeric)</code> == false</li>
 </ul>
@@ -3513,53 +3454,20 @@ width. A name that is not a number widens to nothing.</p>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts" data-name="accepts">
 <h3><code>pure Accepts(valueBase: String, slotBase: String): Boolean</code></h3>
 <p>Whether a value of one governed scalar fills a slot declared as another
-(#835, TRULIC2115). Identical names fit, and a number fits a slot at or
-above its width. The caller asks whether the pair is governed first, so
-false here for an ungoverned pair is not a refusal.</p>
+(#835, TRULIC2115). Identical names fit, and an Integer fits a Decimal
+slot. The caller asks whether the pair is governed first, so false here
+for an ungoverned pair is not a refusal.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>slot fit</strong> <em>[verified]</em>
 <ul>
-<li><code>("Int32", "Int32")</code> == true</li>
-<li><code>("Int32", "Int64")</code> == true</li>
-<li><code>("Int32", "Decimal")</code> == true</li>
-<li><code>("Int64", "Integer")</code> == true</li>
-<li><code>("Integer", "Int64")</code> == true</li>
-<li><code>("Integer", "Int32")</code> == false</li>
+<li><code>("Integer", "Integer")</code> == true</li>
+<li><code>("Integer", "Decimal")</code> == true</li>
 <li><code>("Decimal", "Integer")</code> == false</li>
 <li><code>("Instant", "Instant")</code> == true</li>
-<li><code>("DateTime", "Instant")</code> == false</li>
-<li><code>("Byte", "Int32")</code> == false</li>
-<li><code>("Int32", "Byte")</code> == false</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.PayloadAccepts" data-name="payloadaccepts">
-<h3><code>pure PayloadAccepts(valueBase: String, slotBase: String): Boolean</code></h3>
-<p>Whether an Option payload of one governed scalar fills an Option payload
-slot of another (#1147). A pair Accepts admits fills it unchanged. A
-whole-number narrowing fills it too, because the payload converts at run
-time and a value out of the slot's range fails as an overflow does
-(section 3.11). A Decimal payload never narrows, because the conversion
-would drop its fraction.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>payload fit</strong> <em>[verified]</em>
-<ul>
-<li><code>("Int32", "Int64")</code> == true</li>
-<li><code>("Integer", "Int32")</code> == true</li>
-<li><code>("Int64", "Int32")</code> == true</li>
-<li><code>("Decimal", "Int32")</code> == false</li>
-<li><code>("Decimal", "Integer")</code> == false</li>
-<li><code>("Decimal", "Decimal")</code> == true</li>
-<li><code>("Integer", "Decimal")</code> == true</li>
-<li><code>("Integer", "Byte")</code> == false</li>
-<li><code>("Byte", "Integer")</code> == false</li>
-<li><code>("String", "String")</code> == true</li>
-<li><code>("String", "Uuid")</code> == false</li>
+<li><code>("LocalDateTime", "Instant")</code> == false</li>
+<li><code>("String", "Integer")</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -3585,25 +3493,24 @@ analyzers that read them and the row rule ask one set (#908).</p>
 </div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult" data-name="numericresult">
 <h3><code>pure NumericResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
-<p>What an operator over two numeric scalars denotes (#882). Every width
-pairing carries +, -, *, / and ordering, because the host widens the
-narrower operand and section 3.1 says the same. / is real division and
+<p>What an operator over two numeric scalars denotes (#882). Every pairing
+carries +, -, *, / and ordering, because the host widens an Integer
+beside a Decimal and section 3.1 says the same. / is real division and
 denotes a Decimal whatever the operands (section 4.8). A sum, difference
-or product over a Decimal is a Decimal, and otherwise takes the left
-operand's name.</p>
+or product over a Decimal is a Decimal, and otherwise an Integer.</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>numeric arithmetic</strong> <em>[verified]</em>
 <ul>
-<li><code>("/", "Int32", "Int32")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("+", "Int32", "Int64")</code> == ArithmeticResult.Denotes("Int32")</li>
-<li><code>("-", "Integer", "Int32")</code> == ArithmeticResult.Denotes("Integer")</li>
-<li><code>("*", "Int64", "Int64")</code> == ArithmeticResult.Denotes("Int64")</li>
+<li><code>("/", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>("+", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><code>("-", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
+<li><code>("*", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
 <li><code>("+", "Decimal", "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
 <li><code>("-", "Integer", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("*", "Int32", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("&lt;", "Int32", "Decimal")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>("*", "Integer", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>("&lt;", "Integer", "Decimal")</code> == ArithmeticResult.Denotes("Boolean")</li>
 <li><code>("&gt;=", "Integer", "Integer")</code> == ArithmeticResult.Denotes("Boolean")</li>
 <li><code>("%", "Integer", "Integer")</code> == ArithmeticResult.Refused</li>
 </ul>
@@ -3618,9 +3525,9 @@ operand's name.</p>
 <ul>
 <li><strong>sum result</strong> <em>[verified]</em>
 <ul>
-<li><code>("Decimal", "Int32")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("Int32", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
-<li><code>("Int32", "Integer")</code> == ArithmeticResult.Denotes("Int32")</li>
+<li><code>("Decimal", "Integer")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>("Integer", "Decimal")</code> == ArithmeticResult.Denotes("Decimal")</li>
+<li><code>("Integer", "Integer")</code> == ArithmeticResult.Denotes("Integer")</li>
 </ul>
 </li>
 </ul>
@@ -3672,7 +3579,7 @@ no date (#798).</p>
 <li><code>"Duration"</code> == true</li>
 <li><code>"Date"</code> == true</li>
 <li><code>"Time"</code> == true</li>
-<li><code>"DateTime"</code> == true</li>
+<li><code>"LocalDateTime"</code> == true</li>
 <li><code>"CalendarDuration"</code> == false</li>
 <li><code>"Integer"</code> == false</li>
 </ul>
@@ -3698,11 +3605,7 @@ Duration / Integer would round with no rounding mode named.</p>
 <li><code>("-", "Duration", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
 <li><code>("-", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Duration")</li>
 <li><code>("*", "Duration", "Integer")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("*", "Duration", "Int32")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("*", "Duration", "Int64")</code> == ArithmeticResult.Denotes("Duration")</li>
 <li><code>("*", "Integer", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("*", "Int32", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>("*", "Int64", "Duration")</code> == ArithmeticResult.Denotes("Duration")</li>
 <li><code>("&lt;", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
 <li><code>("&gt;=", "Date", "Date")</code> == ArithmeticResult.Denotes("Boolean")</li>
 <li><code>("&lt;", "Date", "Time")</code> == ArithmeticResult.Refused</li>
@@ -3729,10 +3632,87 @@ round, and the language names no rounding mode there.</p>
 <li><strong>duration factor</strong> <em>[verified]</em>
 <ul>
 <li><code>"Integer"</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>"Int32"</code> == ArithmeticResult.Denotes("Duration")</li>
-<li><code>"Int64"</code> == ArithmeticResult.Denotes("Duration")</li>
 <li><code>"Decimal"</code> == ArithmeticResult.Refused</li>
 <li><code>"Duration"</code> == ArithmeticResult.Refused</li>
+</ul>
+</li>
+</ul>
+</div>
+<h2>Trust</h2>
+<p>No trust entries.</p>
+</section>
+<section id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy" class="page module">
+<h1>Module: Trulic.Compiler.Analysis.TypeSpellingPolicy</h1>
+<h2>Rationale</h2>
+<blockquote>
+<p>Each built-in has exactly one spelling (ADR-0038). A name another
+language uses for a built-in is not an alias: in a type position it is
+TRULIC2159, and the message names the Trulic type to write. The width
+spellings name Integer and a check clause, because Integer is the only
+whole number and a bound is the author's to state. DateTime names
+LocalDateTime, the zoneless label, or Instant, the point in time. A
+name outside this table is no foreign spelling and resolves, or not, as
+any other name. Compiled into Trulic.Compiler through the checked-in
+bootstrap snapshot (ADR-0018).</p>
+</blockquote>
+<h2>Functions</h2>
+<div class="decl" id="d-Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice" data-name="foreignspellingadvice">
+<h3><code>pure ForeignSpellingAdvice(name: String): String</code></h3>
+<p>The advice the pointing error gives for a foreign spelling of a
+built-in. Empty for a name that is no known foreign spelling.</p>
+<p><strong>Obligations:</strong> Happy paths 4/4</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>whole-number spellings</strong> <em>[verified]</em>
+<ul>
+<li><code>"Int64"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"Int32"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"Byte"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"int"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"long"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"short"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"uint"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+<li><code>"ulong"</code> == "write <code>Integer</code>; bound it with a <code>check</code> clause"</li>
+</ul>
+</li>
+<li><strong>the other spellings</strong> <em>[verified]</em>
+<ul>
+<li><code>"DateTime"</code> == "it names no zone; write <code>LocalDateTime</code>, or <code>Instant</code> for a point in time"</li>
+<li><code>"Guid"</code> == "write <code>Uuid</code>"</li>
+<li><code>"string"</code> == "write <code>String</code>"</li>
+<li><code>"bool"</code> == "write <code>Boolean</code>"</li>
+<li><code>"decimal"</code> == "write <code>Decimal</code>"</li>
+<li><code>"double"</code> == "Trulic has no floating point (ADR-0007); write <code>Decimal</code>"</li>
+<li><code>"float"</code> == "Trulic has no floating point (ADR-0007); write <code>Decimal</code>"</li>
+</ul>
+</li>
+<li><strong>names that are no foreign spelling</strong> <em>[verified]</em>
+<ul>
+<li><code>"Integer"</code> == ""</li>
+<li><code>"LocalDateTime"</code> == ""</li>
+<li><code>"Uuid"</code> == ""</li>
+<li><code>"Bytes"</code> == ""</li>
+<li><code>"Invoice"</code> == ""</li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling" data-name="fixedspelling">
+<h3><code>pure FixedSpelling(name: String): String</code></h3>
+<p>The spelling <code>trulic compile fix</code> writes in place of a foreign one.
+Only DateTime has one: it was a Trulic name, and LocalDateTime means
+what it meant. Int64, Int32 and Byte were Trulic names too, but the
+bound a check clause states is the author's. The other spellings never
+compiled, so no source needs them migrated.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>the one rename</strong> <em>[verified]</em>
+<ul>
+<li><code>"DateTime"</code> == "LocalDateTime"</li>
+<li><code>"Int32"</code> == ""</li>
+<li><code>"Guid"</code> == ""</li>
+<li><code>"LocalDateTime"</code> == ""</li>
 </ul>
 </li>
 </ul>
@@ -3747,13 +3727,12 @@ round, and the language names no rounding mode there.</p>
 <p>The ABI contract for scalar types: which C# type each Trulic scalar
 emits as. DayOfWeek and Zone state their namespace: System carries a
 type named DayOfWeek, and every emitted file uses both namespaces.
-Integer is the 64-bit default with Int64 its explicit-width
-spelling and Int32 the narrow option; Instant carries an offset by
-design (DateTimeOffset), and DateTime carries none (System.DateTime
-with Kind.Unspecified); Duration is a fixed number of ticks
-(TimeSpan), so it names a window and never a calendar span, and
-CalendarDuration is the other half of that pair; an
-unmapped name passes through unchanged —
+Integer is the only whole number and emits as long at every slot
+(ADR-0038); Instant carries an offset by design (DateTimeOffset), and
+LocalDateTime carries none (System.DateTime with Kind.Unspecified);
+Duration is a fixed number of ticks (TimeSpan), so it names a window
+and never a calendar span, and CalendarDuration is the other half of
+that pair; an unmapped name passes through unchanged —
 it names a user-declared shape, entity, union, or alias. Generic
 composition (Option, Result, List, Map) and trait-interface renaming
 stay in the emitter; this table decides only the scalar vocabulary.
@@ -3770,14 +3749,12 @@ snapshot (ADR-0018).</p>
 <li><strong>Scalar ABI mapping</strong> <em>[verified]</em>
 <ul>
 <li><code>"Integer"</code> == "long"</li>
-<li><code>"Int64"</code> == "long"</li>
-<li><code>"Int32"</code> == "int"</li>
 <li><code>"Decimal"</code> == "decimal"</li>
 <li><code>"String"</code> == "string"</li>
 <li><code>"Boolean"</code> == "bool"</li>
 <li><code>"Uuid"</code> == "Guid"</li>
 <li><code>"Instant"</code> == "DateTimeOffset"</li>
-<li><code>"DateTime"</code> == "System.DateTime"</li>
+<li><code>"LocalDateTime"</code> == "System.DateTime"</li>
 <li><code>"Date"</code> == "DateOnly"</li>
 <li><code>"Time"</code> == "TimeOnly"</li>
 <li><code>"Duration"</code> == "TimeSpan"</li>
@@ -3796,21 +3773,18 @@ snapshot (ADR-0018).</p>
 <h3><code>pure IsOrderable(name: String): Boolean</code></h3>
 <p>Whether the runtime type for a built-in scalar implements IComparable.
 Bytes stays orderless although its host wrapper could gain unrelated members.</p>
-<p><strong>Obligations:</strong> Happy paths 4/4</p>
+<p><strong>Obligations:</strong> Happy paths 3/3</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>orderable runtime scalars</strong> <em>[verified]</em>
 <ul>
 <li><code>"Integer"</code> == true</li>
-<li><code>"Int64"</code> == true</li>
-<li><code>"Int32"</code> == true</li>
 <li><code>"Decimal"</code> == true</li>
 <li><code>"String"</code> == true</li>
 <li><code>"Boolean"</code> == true</li>
-<li><code>"Byte"</code> == true</li>
 <li><code>"Uuid"</code> == true</li>
 <li><code>"Instant"</code> == true</li>
-<li><code>"DateTime"</code> == true</li>
+<li><code>"LocalDateTime"</code> == true</li>
 <li><code>"Date"</code> == true</li>
 <li><code>"Time"</code> == true</li>
 <li><code>"Duration"</code> == true</li>
@@ -5037,15 +5011,15 @@ ticks from the epoch. <code>Duration</code> counts ticks. <code>Date</code> coun
 epoch day. <code>Time</code> counts ticks from midnight. <code>CalendarDuration</code> and <code>Zone</code>
 fall to the default arm. Month work and zone work are not linear integer
 arithmetic.</p>
-<p><code>DateTime</code> falls to the default arm too, and that is deliberate. A
-<code>DateTime</code> counts ticks, so an earlier revision gave it an <code>IntSort</code> row.
+<p><code>LocalDateTime</code> falls to the default arm too, and that is deliberate. A
+<code>LocalDateTime</code> counts ticks, so an earlier revision gave it an <code>IntSort</code> row.
 C# converts a <code>System.DateTime</code> to a <code>DateTimeOffset</code> implicitly. That
 conversion reads <code>TimeZoneInfo.Local</code>. It shifts the value by the machine
 offset, and it throws at the top of the range. So the two names do not
 share one tick line. A proof that mixed them reported <code>Verified</code> and was
-false on a machine in another zone (#831). No rule refuses a <code>DateTime</code> in
-an <code>Instant</code> position yet, so this function leaves the whole name on the
-uninterpreted family. Equality over it still holds, because an element of an
+false on a machine in another zone (#831). TRULIC2115 now refuses a
+<code>LocalDateTime</code> in an <code>Instant</code> slot, and this function still leaves the
+whole name on the uninterpreted family. Equality over it still holds, because an element of an
 uninterpreted sort carries its own value. Arithmetic and ordering refuse.</p>
 <p>Each row here is named, not derived from the scalar ABI table. The ABI
 answers which host type carries a value. This function answers whether the
@@ -5056,8 +5030,6 @@ encoder has arithmetic for it. <code>Zone</code> holds an ABI row and no arithme
 <li><strong>Sort classification</strong> <em>[verified]</em>
 <ul>
 <li><code>"Integer"</code> == SmtSort.IntSort</li>
-<li><code>"Int32"</code> == SmtSort.IntSort</li>
-<li><code>"Int64"</code> == SmtSort.IntSort</li>
 <li><code>"Boolean"</code> == SmtSort.BoolSort</li>
 <li><code>"Decimal"</code> == SmtSort.RealSort</li>
 <li><code>"String"</code> == SmtSort.Uninterpreted</li>
@@ -5080,7 +5052,7 @@ encoder has arithmetic for it. <code>Zone</code> holds an ABI row and no arithme
 <li><code>"CalendarDuration"</code> == SmtSort.Uninterpreted</li>
 <li><code>"Zone"</code> == SmtSort.Uninterpreted</li>
 <li><code>"DayOfWeek"</code> == SmtSort.Uninterpreted</li>
-<li><code>"DateTime"</code> == SmtSort.Uninterpreted</li>
+<li><code>"LocalDateTime"</code> == SmtSort.Uninterpreted</li>
 </ul>
 </li>
 </ul>
@@ -5128,9 +5100,8 @@ else falls to its sort family.</p>
 <li><code>"Date"</code> == EqualityEncoding.ByValue</li>
 <li><code>"Time"</code> == EqualityEncoding.ByValue</li>
 <li><code>"Instant"</code> == EqualityEncoding.ByValue</li>
-<li><code>"DateTime"</code> == EqualityEncoding.ByValue</li>
+<li><code>"LocalDateTime"</code> == EqualityEncoding.ByValue</li>
 <li><code>"Duration"</code> == EqualityEncoding.ByValue</li>
-<li><code>"Byte"</code> == EqualityEncoding.ByValue</li>
 <li><code>"Bytes"</code> == EqualityEncoding.ByValue</li>
 <li><code>"Zone"</code> == EqualityEncoding.ByValue</li>
 <li><code>"CalendarDuration"</code> == EqualityEncoding.ByValue</li>
@@ -5770,6 +5741,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 </tbody>
 </table>
@@ -5783,6 +5756,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 </thead>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 </tbody>
 </table>
@@ -5881,14 +5856,13 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability"><code>DeclaredCapability</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.SlotType"><code>SlotType</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.CapabilityPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType"><code>IsCapabilityOnlyType</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf"><code>RankOf</code></a></td><td>Happy paths 2/2</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf"><code>RankOf</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf"><code>StepOf</code></a></td><td>Happy paths 2/2</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NarrowWhenFits"><code>NarrowWhenFits</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills"><code>Fills</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf"><code>JoinOf</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"><code>Judge</code></a></td><td>Happy paths 4/4</td></tr>
+<tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"><code>Judge</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"><code>Lookup</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"><code>CollectionOperationOf</code></a></td><td>Happy paths 7/7</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.IsCollatedSort"><code>IsCollatedSort</code></a></td><td>Happy paths 1/1</td></tr>
@@ -5902,11 +5876,10 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"><code>TccScaledTraces</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"><code>JudgeHappyPaths</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"><code>WidthOf</code></a></td><td>Happy paths 2/2</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf"><code>WidthOf</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric"><code>IsNumeric</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Widens"><code>Widens</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.Accepts"><code>Accepts</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.PayloadAccepts"><code>PayloadAccepts</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator"><code>IsOrderingOperator</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult"><code>NumericResult</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult"><code>SumResult</code></a></td><td>Happy paths 1/1</td></tr>
@@ -5915,8 +5888,10 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"><code>OrdersOnTimeline</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td>Happy paths 5/5</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"><code>ScaledDuration</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"><code>ForeignSpellingAdvice</code></a></td><td>Happy paths 4/4</td></tr>
+<tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"><code>FixedSpelling</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"><code>CsType</code></a></td><td>Happy paths 5/5</td></tr>
-<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"><code>IsOrderable</code></a></td><td>Happy paths 4/4</td></tr>
+<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"><code>IsOrderable</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"><code>ParseSeverityToken</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"><code>RenderSeverity</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"><code>ApplyOverride</code></a></td><td>Happy paths 1/1</td></tr>

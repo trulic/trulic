@@ -164,6 +164,7 @@ TRULIC2155	RoundedWholeNumberNoOp
 TRULIC2156	DuplicateVerifyLabel
 TRULIC2157	TypeNotInferred
 TRULIC2158	PatternOperandNotConstant
+TRULIC2159	ForeignTypeSpelling
 TRULIC2160	RetiredTransitionSpelling
 TRULIC2161	InitDeclaredAndUsed
 TRULIC2162	NeverHoldsButRouteExists

@@ -2636,18 +2636,6 @@ public static class TransitionAnalyzer
 
         switch (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal))
         {
-            case "Byte":
-            {
-                var outside = OutsideIntegerBounds(byte.MinValue, byte.MaxValue);
-                range = described;
-                return outside;
-            }
-            case "int":
-            {
-                var outside = OutsideIntegerBounds(int.MinValue, int.MaxValue);
-                range = described;
-                return outside;
-            }
             case "long":
             {
                 var outside = OutsideIntegerBounds(long.MinValue, long.MaxValue);

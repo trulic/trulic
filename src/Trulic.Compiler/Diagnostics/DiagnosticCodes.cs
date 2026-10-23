@@ -577,9 +577,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// A tag declares a field whose type cannot be a C# attribute argument
     /// (#502). Tags lower to attributes, and attribute arguments are limited
-    /// to compile-time constants — <c>String</c>, <c>Integer</c>/<c>Int64</c>,
-    /// <c>Int32</c>, and <c>Boolean</c> work; <c>Decimal</c>, <c>Uuid</c>,
-    /// <c>DateTime</c>, lists, and other types do not (CS0181).
+    /// to compile-time constants — <c>String</c>, <c>Integer</c> and
+    /// <c>Boolean</c> work; <c>Decimal</c>, <c>Uuid</c>,
+    /// <c>LocalDateTime</c>, lists, and other types do not (CS0181).
     /// </summary>
     public const string UnsupportedTagFieldType = "TRULIC2063";
 
@@ -715,7 +715,7 @@ public static class DiagnosticCodes
     /// <summary>
     /// A division result (always <c>Decimal</c>, to preserve fractional results)
     /// flows into a position that requires an integer type — the enclosing
-    /// function's <c>Integer</c>/<c>Int64</c>/<c>Int32</c> return type, an
+    /// function's <c>Integer</c> return type, an
     /// integer-annotated <c>let</c> binding, or an integer-typed field in a
     /// construction (#531). Trulic's <c>/</c> never silently truncates, so the
     /// narrowing is refused here rather than emitted as uncompilable C#
@@ -1167,10 +1167,11 @@ public static class DiagnosticCodes
     /// the dogfooded <c>MatchPatternPolicy</c> table, which declines whenever
     /// either is outside its closed vocabulary — so widening that vocabulary can
     /// only turn a decline into an answer. It also fires when the classes agree
-    /// but the host type cannot hold the value (<c>256</c> over a <c>Byte</c>).
+    /// but the host type cannot hold the value (<c>9223372036854775808</c> over
+    /// an <c>Integer</c>).
     /// </para>
     /// <para>
-    /// <c>Date</c>, <c>Time</c>, <c>DateTime</c>, <c>Uuid</c> and <c>Bytes</c>
+    /// <c>Date</c>, <c>Time</c>, <c>LocalDateTime</c>, <c>Uuid</c> and <c>Bytes</c>
     /// are NOT declines: they classify as <c>Opaque</c> and every literal over
     /// one is refused, with advice naming a guard or a wildcard — a relational
     /// pattern over such a subject is itself CS9135.
@@ -1387,10 +1388,10 @@ public static class DiagnosticCodes
     public const string DurationLiteralNotADuration = "TRULIC2108";
 
     /// <summary>
-    /// A string literal in a <c>DateTime</c> position is outside the accepted
+    /// A string literal in a <c>LocalDateTime</c> position is outside the accepted
     /// zoneless texts (ADR-0029).
     /// <para>
-    /// A <c>DateTime</c> is a <c>Date</c> and a <c>Time</c>, and it holds no
+    /// A <c>LocalDateTime</c> is a <c>Date</c> and a <c>Time</c>, and it holds no
     /// zone. It lowers to <c>System.DateTime</c> with
     /// <c>DateTimeKind.Unspecified</c>.
     /// </para>
@@ -1439,7 +1440,7 @@ public static class DiagnosticCodes
     /// for (#795, #796, ADR-0029).
     /// <para>
     /// <c>.in(zone)</c> takes a point on the timeline and gives it a civil label
-    /// in one zone. A <c>Date</c>, a <c>Time</c> and a <c>DateTime</c> carry no
+    /// in one zone. A <c>Date</c>, a <c>Time</c> and a <c>LocalDateTime</c> carry no
     /// zone already, so a projection over one names nothing.
     /// <c>.daysUntil(date)</c> counts calendar days, so only a <c>Date</c>
     /// carries it.
@@ -1525,14 +1526,14 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// One pair reached NO diagnostic, and it is the reason this rule is a
-    /// soundness floor rather than a message improvement. A <c>DateTime</c> in
+    /// soundness floor rather than a message improvement. A <c>LocalDateTime</c> in
     /// an <c>Instant</c> slot COMPILED: the host defines an implicit
-    /// <c>DateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
+    /// <c>System.DateTime</c>-to-<c>DateTimeOffset</c> conversion that reads
     /// <c>TimeZoneInfo.Local</c>, so the value silently gained the machine's
     /// offset and its ticks moved. The conversion ADR-0029 designs is
-    /// <c>DateTime.at(Zone)</c>, which takes a zone and may reject, and #797
+    /// <c>LocalDateTime.at(Zone)</c>, which takes a zone and may reject, and #797
     /// landed it in <see cref="Analysis.TemporalMembers"/> — so the remedy now
-    /// names it and its two total alternatives. #831 took <c>DateTime</c> off
+    /// names it and its two total alternatives. #831 took <c>LocalDateTime</c> off
     /// the SMT <c>IntSort</c> family for the same reason the host conversion is
     /// refused here, and that stands: a STATED zone is what makes the
     /// conversion honest, not the conversion existing.
@@ -1551,7 +1552,7 @@ public static class DiagnosticCodes
     /// no one type: two scalar kinds (<c>1</c> beside <c>"s"</c>, a literal
     /// here, since no slot target-types it), or a <c>List</c> or
     /// <c>Option</c> of two such kinds, at the first result that disagrees.
-    /// Two numbers join as before, as do a <c>DateTime</c> and an
+    /// Two numbers join as before, as do a <c>LocalDateTime</c> and an
     /// <c>Instant</c> as whole values; otherwise the results join only at a
     /// type every result lands at, layer by layer, as the emitter lands it
     /// (<c>BranchResultAgreement.JoinOf</c>, which both read): a builder lands
@@ -1873,17 +1874,19 @@ public static class DiagnosticCodes
     public const string EffectfulCallInCheckClause = "TRULIC2141";
 
     /// <summary>
-    /// A whole-number constant, folded exactly, whose value the width of the
-    /// slot it fills cannot hold (#1035), except a plain integer literal at an
-    /// <c>Int32</c>, <c>Int64</c> or <c>Integer</c> slot, which is TRULIC2054's.
-    /// The refusal names the width that holds the value.
+    /// A whole-number constant, folded exactly, past the 64-bit range an
+    /// <c>Integer</c> holds (#1035), which needs a <c>Decimal</c>; except a
+    /// plain integer literal at an <c>Integer</c> slot, which is TRULIC2054's.
+    /// An element of a <c>Bytes</c> literal outside 0..255 is the same
+    /// refusal, naming that range (#1246).
     /// </summary>
     public const string WholeNumberConstantOutsideSlotRange = "TRULIC2142";
 
     /// <summary>
     /// A <c>Some(&lt;constant&gt;)</c> compared with an <c>Option</c> whose
     /// element's host type cannot hold the constant (#1160, after #970):
-    /// <c>o == Some(300)</c> over an <c>Option&lt;Byte&gt;</c>, in a body
+    /// <c>o == Some(9223372036854775808)</c> over an
+    /// <c>Option&lt;Integer&gt;</c>, in a body
     /// comparison or a claim-row expectation. The payload is converted to
     /// the element, which the host refuses (CS1503); the bare
     /// <c>b == 300</c> converts nothing and compares two values.
@@ -1916,8 +1919,7 @@ public static class DiagnosticCodes
     /// A value of one instantiation of a generic shape or entity at a slot of
     /// another (#700): a <c>Box&lt;Integer&gt;</c> where a
     /// <c>Box&lt;String&gt;</c> is required. A generic type is invariant in
-    /// the host, so the value reached it as CS1503. Type arguments that lower
-    /// to one host type, such as <c>Integer</c> and <c>Int64</c>, agree. Two
+    /// the host, so the value reached it as CS1503. Two
     /// results of one branch no slot types that are two such instantiations
     /// are the same refusal (#1216).
     /// </summary>
@@ -2039,6 +2041,18 @@ public static class DiagnosticCodes
     /// <c>w when w &gt; limits.Heavy =&gt; …</c> is written <c>_ when …</c> today.
     /// </summary>
     public const string PatternOperandNotConstant = "TRULIC2158";
+
+    /// <summary>
+    /// A known foreign spelling of a built-in in a type position (#1246,
+    /// ADR-0038): <c>Int32</c>, <c>long</c>, <c>DateTime</c>, <c>Guid</c>,
+    /// <c>double</c> and the rest of the table in
+    /// <c>TypeSpellingPolicy.trulic</c>. Each built-in has exactly one
+    /// spelling, and the message names the Trulic type to write.
+    /// <c>trulic compile fix</c> renames <c>DateTime</c> to
+    /// <c>LocalDateTime</c>; a width spelling gets no fix, because the bound a
+    /// <c>check</c> clause states is the author's.
+    /// </summary>
+    public const string ForeignTypeSpelling = "TRULIC2159";
 
     /// <summary>
     /// A retired <c>transitions</c> spelling (#744): the keyword <c>never</c>

@@ -1,10 +1,17 @@
 ---
 status: accepted (verification half extended by ADR-0009)
 date: 2026-06-17
-amended: 2026-10-21
+amended: 2026-10-22
 ---
 
 # Bounded runtime integers, unbounded verification integers
+
+> **Amendment 2026-10-22 (#1246).** `Integer` is the only whole number
+> ([ADR-0038](0038-one-spelling-per-built-in.md)). The `Int64` and `Int32`
+> sentences below are superseded: `Int64`, `Int32` and `Byte` are no longer
+> Trulic types, and each is `TRULIC2159` in a type position. Every `Integer`
+> lowers to `long`, and a narrower range is a `check` clause. The split this ADR
+> records, a 64-bit run-time model and an unbounded proof model, stands.
 
 > **Amendment 2026-10-21 (#922).** The `proof` and `conjecture` keywords are
 > removed. A universal claim has one spelling, `verify "label" forall (…) [where

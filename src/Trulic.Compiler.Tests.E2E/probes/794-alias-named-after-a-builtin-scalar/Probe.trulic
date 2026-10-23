@@ -1,7 +1,7 @@
 module Probe.AliasNamedAfterABuiltinScalar
 
 // PRE-EXISTING, and measured while reviewing #794. It reproduces byte for byte
-// at ae95279b with `type DateTime: String`, which was the built-in scalar name
+// at ae95279b with `type LocalDateTime: String`, which was the built-in scalar name
 // before this tier renamed it.
 //
 // TRULIC2003 now rejects a declaration that shadows a built-in TYPE name.

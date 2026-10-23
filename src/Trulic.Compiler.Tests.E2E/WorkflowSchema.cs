@@ -201,7 +201,7 @@ internal static class WorkflowSchema
 
     /// <summary>Days between the day the copy was fetched and today, UTC.</summary>
     public static int AgeInDays() =>
-        DateOnly.FromDateTime(DateTime.UtcNow).DayNumber
+        DateOnly.FromDateTime(System.DateTime.UtcNow).DayNumber
         - DateOnly.ParseExact(FetchedOn, "yyyy-MM-dd").DayNumber;
 
     /// <summary>

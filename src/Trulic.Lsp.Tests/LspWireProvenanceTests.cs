@@ -146,8 +146,8 @@ public class LspWireProvenanceTests
     /// to fail here is a server that never gets there.</summary>
     private static async Task WaitForAsync(Func<bool> condition)
     {
-        var deadline = DateTime.UtcNow + Budget;
-        while (!condition() && DateTime.UtcNow < deadline)
+        var deadline = System.DateTime.UtcNow + Budget;
+        while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(20);
         Assert.True(condition(), "The server did not reach the expected state within the budget.");
     }
@@ -155,8 +155,8 @@ public class LspWireProvenanceTests
     private static async Task<string> ReadUntilAsync(PipeReader reader, string marker)
     {
         var sb = new StringBuilder();
-        var deadline = DateTime.UtcNow + Budget;
-        while (!sb.ToString().Contains(marker, StringComparison.Ordinal) && DateTime.UtcNow < deadline)
+        var deadline = System.DateTime.UtcNow + Budget;
+        while (!sb.ToString().Contains(marker, StringComparison.Ordinal) && System.DateTime.UtcNow < deadline)
             sb.Append(await DrainAsync(reader));
         var text = sb.ToString();
         Assert.Contains(marker, text, StringComparison.Ordinal);

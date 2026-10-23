@@ -51,7 +51,7 @@ public class ExternModuleAnalyzerTests
             extern module Standard.Sample impl "Sample.impl.cs"
 
             error HashError {
-              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+              WeakSalt(ActualLength: Integer, MinimumLength: Integer)
             }
 
             public extern Derive(password: String, salt: Bytes): String
@@ -74,7 +74,7 @@ public class ExternModuleAnalyzerTests
             extern module Standard.Sample impl "Sample.impl.cs"
 
             error HashError {
-              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+              WeakSalt(ActualLength: Integer, MinimumLength: Integer)
             }
 
             public extern Derive(password: String, salt: Bytes): Result<String, HashError>

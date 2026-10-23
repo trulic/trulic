@@ -467,8 +467,8 @@ public class VerificationSchedulerTests
 
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(15);
-        while (!condition() && DateTime.UtcNow < deadline)
+        var deadline = System.DateTime.UtcNow.AddSeconds(15);
+        while (!condition() && System.DateTime.UtcNow < deadline)
             await Task.Delay(25);
         Assert.True(condition(), "condition not met before timeout");
     }

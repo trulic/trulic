@@ -18,16 +18,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 22,
+            Line: 20,
             Column: 5,
             Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
+            LogicHash: 6162436229656472707UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, false, false);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, false);
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Accepted;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -48,16 +48,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 23,
+            Line: 21,
             Column: 5,
             Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
+            LogicHash: 6162436229656472707UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, false, true);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, true);
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.DeadBoundary;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
@@ -78,18 +78,18 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 24,
+            Line: 22,
             Column: 5,
             Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
+            LogicHash: 6162436229656472707UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, true, false);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, false);
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.OutsideOperandRange;
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
                         ctx.Pass();
                     else
@@ -108,136 +108,16 @@ internal static class __TrulicVerificationManifest
         new global::Trulic.Runtime.Verification.VerifyEntry(
             Name: "Judge_Range_outcomes_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 25,
+            Line: 23,
             Column: 5,
             Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
+            LogicHash: 6162436229656472707UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(false, true, true);
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.OutsideOperandRange;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Judge_Range_outcomes_Case5",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 26,
-            Column: 5,
-            Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, false, false);
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Judge_Range_outcomes_Case6",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 27,
-            Column: 5,
-            Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, false, true);
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Judge_Range_outcomes_Case7",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 28,
-            Column: 5,
-            Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, true, false);
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "Judge_Range_outcomes_Case8",
-            SourceFile: "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic",
-            Line: 29,
-            Column: 5,
-            Block: "Range outcomes",
-            LogicHash: 4573898894546539256UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, true, true);
+                    global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __result = global::Trulic.Compiler.Analysis.IntegerRangePolicy.IntegerRangePolicyFunctions.Judge(true, true);
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __actual = __result;
                     global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment __expected = global::Trulic.Compiler.Analysis.IntegerRangePolicy.RangeJudgment.Unrepresentable;
                     if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))

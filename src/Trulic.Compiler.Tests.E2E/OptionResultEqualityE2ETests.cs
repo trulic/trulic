@@ -76,7 +76,7 @@ public sealed class OptionResultEqualityE2ETests
     /// fails here; each kind is one more way for that to occur.
     /// </summary>
     internal static readonly string[] Elements =
-        ["Integer", "Int32", "Decimal", "String", "Date", "Qty", "Option<Integer>", "P", "Color", "List<Int32>"];
+        ["Integer", "Decimal", "String", "Date", "Qty", "Option<Integer>", "P", "Color", "List<Integer>"];
 
     /// <summary>The declarations the element kinds name.</summary>
     private const string Declarations = """
@@ -96,13 +96,13 @@ public sealed class OptionResultEqualityE2ETests
     /// names the same value in a verify row.</summary>
     private static (string Payload, string Value) Literal(string element) => element switch
     {
-        "Integer" or "Int32" or "Decimal" or "Qty" or "Byte" => ("4", "4"),
+        "Integer" or "Decimal" or "Qty" => ("4", "4"),
         "String" => ("\"a\"", "\"a\""),
         "Date" => ("\"2026-01-20\"", "Date(\"2026-01-20\")"),
         "Option<Integer>" => ("Some(4)", "Some(4)"),
         "P" => ("P { X: 4 }", "P { X: 4 }"),
         "Color" => ("Color.Red", "Color.Red"),
-        "List<Int32>" => ("[4]", "[4]"),
+        "List<Integer>" => ("[4]", "[4]"),
         _ => throw new ArgumentOutOfRangeException(nameof(element), element),
     };
 
@@ -128,7 +128,7 @@ public sealed class OptionResultEqualityE2ETests
     }
 
     private static string[] ElementsOf(string kind) =>
-        kind == IntrinsicReceivers.Bytes ? ["Byte"] : Elements;
+        kind == IntrinsicReceivers.Bytes ? ["Integer"] : Elements;
 
     public static TheoryData<string, string, string> Instantiations()
     {
@@ -220,7 +220,6 @@ public sealed class OptionResultEqualityE2ETests
     /// the other payload.</summary>
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
     [InlineData("Decimal")]
     public void SomeOfAValue_ComparedWithSomeOfAConstant_CompilesAndRuns(string type) =>
         BuiltInHeadE2ETests.AssertEveryRowPasses(2, $$"""
@@ -243,7 +242,7 @@ public sealed class OptionResultEqualityE2ETests
     [InlineData("Integer", "4")]
     [InlineData("Qty", "4")]
     [InlineData("Option<Integer>", "Some(4)")]
-    [InlineData("List<Int32>", "[4]")]
+    [InlineData("List<Integer>", "[4]")]
     public void AnAliasOverAnOption_ComparedWithSome_CompilesAndRuns(string element, string payload) =>
         BuiltInHeadE2ETests.AssertEveryRowPasses(3, $$"""
             module Probe.AliasOverOption
@@ -360,13 +359,11 @@ public sealed class OptionResultEqualityE2ETests
     /// <summary>
     /// <c>Some(e)</c> of an arithmetic payload lowers at the element type the
     /// binder gives it, so a <c>let</c> of it compares with <c>Some(4)</c>
-    /// (#1144 review). Over an <c>Int32</c> the host would infer
-    /// <c>Option&lt;int&gt;</c> from the payload.
+    /// (#1144 review). Over a <c>Decimal</c> the host would infer
+    /// <c>Option&lt;long&gt;</c> from the integer constant.
     /// </summary>
     [Theory]
     [InlineData("Integer")]
-    [InlineData("Int32")]
-    [InlineData("Int64")]
     [InlineData("Decimal")]
     public void SomeOfAnArithmeticPayload_BoundByALet_ComparesAndRuns(string type) =>
         BuiltInHeadE2ETests.AssertEveryRowPasses(2, $$"""

@@ -403,7 +403,7 @@ public static class IntrinsicCallAnalyzer
                              call.Arguments[i], slot, site.Scope, site.Types, site.BoundTypes, analysis))
                 {
                     // A constant fits only a slot it spells, as a whole
-                    // argument does (an integer literal at an `Int32`).
+                    // argument does (an integer literal at a `Decimal`).
                     var resultNode = result.Node is ExprStatement { Expression: var inner } ? inner : result.Node;
                     var resultSlot = result.Slot;
                     // A `Some` of a constant types as nothing on its own, so

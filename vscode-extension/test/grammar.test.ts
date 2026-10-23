@@ -185,13 +185,13 @@ describe("grammar coverage (drift regression)", () => {
     expect(typeTexts).toContain("Bytes");
   });
 
-  // ADR-0029: `Instant` names the timeline point, and `DateTime` names a
-  // zoneless `Date` and `Time`. `Zone` names the rules a projection is taken
+  // ADR-0029: `Instant` names the timeline point, and `LocalDateTime`
+  // (ADR-0038) names a zoneless `Date` and `Time`. `Zone` names the rules a projection is taken
   // under, `DayOfWeek` the day a `Date` falls on, and `CalendarDuration` a
   // span of years, months and days. All are primitives, so all highlight.
   it.each([
     "Instant",
-    "DateTime",
+    "LocalDateTime",
     "Date",
     "Time",
     "Duration",
@@ -207,6 +207,20 @@ describe("grammar coverage (drift regression)", () => {
         .filter((t) => t.scopes.includes("support.type.primitive.trulic"))
         .map((t) => t.text.trim());
       expect(typeTexts).toContain(name);
+    },
+  );
+
+  // ADR-0038: each built-in has one spelling. A retired or foreign
+  // spelling is no primitive, so it does not highlight as one.
+  it.each(["Int64", "Int32", "Byte", "DateTime", "Guid"])(
+    "does not highlight the foreign spelling '%s' as a primitive type",
+    (name) => {
+      const lines = tokenize(`x: ${name}`);
+      const typeTexts = lines
+        .flat()
+        .filter((t) => t.scopes.includes("support.type.primitive.trulic"))
+        .map((t) => t.text.trim());
+      expect(typeTexts).not.toContain(name);
     },
   );
 

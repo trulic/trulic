@@ -92,12 +92,12 @@ public class EmitterCorrectnessTests
     [Fact]
     public void IntegerLiteral_WithinIntRange_StaysBare()
     {
-        // Small literals stay width-adaptive: they widen to long implicitly
-        // in an Integer context and still fit an Int32 context.
+        // Small literals stay bare: they widen to long implicitly in an
+        // Integer context.
         var code = Emit("""
             module Test.Lit
 
-            pure Small(x: Int32): Int32 {
+            pure Small(x: Integer): Integer {
               return x + 1;
             }
             """);
@@ -383,38 +383,6 @@ public class EmitterCorrectnessTests
     // =========================================================================
     // #359 — `rounded … to 0` respects the typed result context
     // =========================================================================
-
-    [Fact]
-    public void RoundedToZero_InInt32ReturnContext_CastsToInt()
-    {
-        var code = Emit("""
-            module Test.Rounding
-
-            pure Pages(x: Int32, y: Int32): Int32 {
-              return x / y rounded Ceiling to 0;
-            }
-            """);
-
-        Assert.Contains("(int)global::Trulic.Runtime.TrulicMath.Round", code);
-        Assert.DoesNotContain("(long)global::Trulic.Runtime.TrulicMath.Round", code);
-    }
-
-    [Fact]
-    public void RoundedToZero_InAnnotatedInt32Let_CastsToInt()
-    {
-        // The let annotation is the typed context — even inside a function
-        // whose own return width is 64-bit.
-        var code = Emit("""
-            module Test.Rounding
-
-            pure Pages(x: Int32, y: Int32): Integer {
-              let pages: Int32 = x / y rounded Ceiling to 0;
-              return pages;
-            }
-            """);
-
-        Assert.Contains("int pages = (int)global::Trulic.Runtime.TrulicMath.Round", code);
-    }
 
     [Fact]
     public void RoundedToZero_InIntegerContext_KeepsLongCast()

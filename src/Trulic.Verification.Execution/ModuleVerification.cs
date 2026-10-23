@@ -113,7 +113,7 @@ public enum VerificationFailureReason
     /// outcome is <c>Refused</c> carrying this reason. Covers a non-exact
     /// <c>Decimal</c> operation, a construct the translator has no case for,
     /// and an ORDERING the tier cannot state — over a sort it cannot order (a
-    /// <c>String</c>, a <c>DateTime</c>, a shape, an entity, a list or a map),
+    /// <c>String</c>, a <c>LocalDateTime</c>, a shape, an entity, a list or a map),
     /// over a pair with no common sort, or over two timeline names that
     /// disagree (#908).
     /// <para>
@@ -145,7 +145,7 @@ public enum VerificationFailureReason
     /// </para>
     /// <para>
     /// A decline that is neither an ordering nor an <c>==</c> carries this
-    /// reason too — <c>DateTime</c> arithmetic, a projection the tier cannot
+    /// reason too — <c>LocalDateTime</c> arithmetic, a projection the tier cannot
     /// model such as a civil component of a date (ADR-0029), a slot whose
     /// written term names a different timeline, a member whose receiver does
     /// not encode as a sequence. Each is a construct the tier cannot state,

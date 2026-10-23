@@ -15,7 +15,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// The time TYPE SET after ADR-0029. <c>Instant</c> names the timeline point.
-/// <c>DateTime</c> names a <c>Date</c> and a <c>Time</c> with no zone.
+/// <c>LocalDateTime</c> names a <c>Date</c> and a <c>Time</c> with no zone.
 /// <c>ZonedDate</c> is withdrawn.
 /// <para>
 /// Every claim here goes through <see cref="InvariantClassifier"/>, or through
@@ -40,7 +40,7 @@ public class TimeTypeSetTests
     [InlineData("Instant", "2026-01-01T00:00:00Z", "2026-01-01T00:00:00.0000000+00:00")]
     [InlineData("Date", "2026-01-01", "2026-01-01")]
     [InlineData("Time", "09:30:00", "09:30:00")]
-    [InlineData("DateTime", "2026-01-01T09:30", "2026-01-01T09:30:00")]
+    [InlineData("LocalDateTime", "2026-01-01T09:30", "2026-01-01T09:30:00")]
     [InlineData("Duration", "P180D", "180.00:00:00")]
     public void EachLiteralSpelling_RendersTheValueItNames(string type, string text, string rendered)
     {
@@ -72,7 +72,7 @@ public class TimeTypeSetTests
     [InlineData("Instant", "2026-01-01T00:00:00.0000000+00:00")]
     [InlineData("Date", "2026-01-01")]
     [InlineData("Time", "09:30:00")]
-    [InlineData("DateTime", "2026-01-01T09:30:00")]
+    [InlineData("LocalDateTime", "2026-01-01T09:30:00")]
     [InlineData("Duration", "180.00:00:00")]
     public void TheRenderedText_SpellsTheSameValueBack(string type, string rendered)
     {
@@ -104,13 +104,13 @@ public class TimeTypeSetTests
     // An Instant needs its zone; a zoneless text is TRULIC2105 (ADR-0022).
     [InlineData("Instant", "2026-01-01T00:00:00Z", null)]
     [InlineData("Instant", "2026-01-01T09:30", DiagnosticCodes.InstantLiteralWithoutOffset)]
-    // A DateTime holds no zone; a zoned text is TRULIC2109 (ADR-0029).
-    [InlineData("DateTime", "2026-01-01T09:30", null)]
-    [InlineData("DateTime", "2026-01-01T00:00:00Z", DiagnosticCodes.ZonedDateTimeLiteral)]
-    [InlineData("DateTime", "2026-01-01T09:30:00+02:00", DiagnosticCodes.ZonedDateTimeLiteral)]
+    // A LocalDateTime holds no zone; a zoned text is TRULIC2109 (ADR-0029).
+    [InlineData("LocalDateTime", "2026-01-01T09:30", null)]
+    [InlineData("LocalDateTime", "2026-01-01T00:00:00Z", DiagnosticCodes.ZonedDateTimeLiteral)]
+    [InlineData("LocalDateTime", "2026-01-01T09:30:00+02:00", DiagnosticCodes.ZonedDateTimeLiteral)]
     // Neither refusal is only about the zone. A text that names no date and
     // time at all reaches the same code with the other explanation.
-    [InlineData("DateTime", "not a date", DiagnosticCodes.ZonedDateTimeLiteral)]
+    [InlineData("LocalDateTime", "not a date", DiagnosticCodes.ZonedDateTimeLiteral)]
     [InlineData("Instant", "not a date", DiagnosticCodes.InstantLiteralWithoutOffset)]
     public void ALiteralSpelling_IsRefusedExactlyWhenItsZoneDisagreesWithItsType(
         string type, string text, string? expectedCode)
@@ -152,14 +152,14 @@ public class TimeTypeSetTests
     {
         var spelled = Codes("""
             module Test.Both
-            pure Value(): DateTime { return DateTime("2026-01-01T00:00:00Z"); }
+            pure Value(): LocalDateTime { return LocalDateTime("2026-01-01T00:00:00Z"); }
             """);
         var declared = Codes("""
             module Test.Both
             shape S {
-              Label: DateTime
+              Label: LocalDateTime
             }
-            pure Value(s: S): DateTime {
+            pure Value(s: S): LocalDateTime {
               return s.Label;
             }
             pure Bad(): S {
@@ -178,7 +178,7 @@ public class TimeTypeSetTests
     /// for both would send half its readers to the wrong fix.
     /// </summary>
     [Theory]
-    [InlineData("DateTime", "2026-01-01T00:00:00Z", "not a date", "remove the 'Z'")]
+    [InlineData("LocalDateTime", "2026-01-01T00:00:00Z", "not a date", "remove the 'Z'")]
     [InlineData("Instant", "2026-01-01T09:30", "not a date", "add 'Z'")]
     public void EachRefusal_NamesWhichOfTheTwoQuestionsFailed(
         string type, string wellFormed, string nonsense, string wellFormedRemedy)
@@ -227,7 +227,7 @@ public class TimeTypeSetTests
     // -------------------------------------------------------------------------
 
     /// <summary>
-    /// The refusal names <c>Instant</c>, never <c>DateTime</c>. A message that
+    /// The refusal names <c>Instant</c>, never <c>LocalDateTime</c>. A message that
     /// kept the old name would send an author to the wrong type. Those values
     /// do not order against a window at all.
     /// </summary>
@@ -243,13 +243,13 @@ public class TimeTypeSetTests
 
         Assert.Contains("`Instant >= Duration`", hit.Message, StringComparison.Ordinal);
         Assert.Contains("Compare two `Instant` values", hit.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("`DateTime`", hit.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("`LocalDateTime`", hit.Message, StringComparison.Ordinal);
         Assert.Equal(2, hit.Location.Line);
     }
 
     /// <summary>
     /// The remedy names the types the author WROTE, in the order they were
-    /// written. A zoneless <c>DateTime</c> reaches this table against a
+    /// written. A zoneless <c>LocalDateTime</c> reaches this table against a
     /// <c>Duration</c>, and no instant is written there. A remedy that named
     /// one would send the author to a type the source never mentions.
     /// <para>
@@ -258,15 +258,15 @@ public class TimeTypeSetTests
     /// </para>
     /// <para>
     /// The first two rows read left-then-right because #793 made <c>Date</c>
-    /// and <c>DateTime</c> temporal bases: both operands are temporal now, so
+    /// and <c>LocalDateTime</c> temporal bases: both operands are temporal now, so
     /// the remedy offers BOTH names rather than only the one the old predicate
     /// recognised.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a: DateTime, b: Duration", "a >= b", "A `DateTime` and a `Duration`", "Instant")]
+    [InlineData("a: LocalDateTime, b: Duration", "a >= b", "A `LocalDateTime` and a `Duration`", "Instant")]
     [InlineData("a: Date, b: Duration", "a < b", "A `Date` and a `Duration`", "Instant")]
-    [InlineData("a: Instant, b: Duration", "a >= b", "An `Instant` and a `Duration`", "DateTime")]
+    [InlineData("a: Instant, b: Duration", "a >= b", "An `Instant` and a `Duration`", "LocalDateTime")]
     public void TheComparisonRemedy_NamesTheOperandsTheAuthorWrote(
         string parameters, string body, string expectedPhrase, string absentType)
     {
@@ -289,15 +289,15 @@ public class TimeTypeSetTests
     }
 
     /// <summary>
-    /// A zoneless <c>DateTime</c> takes NO arithmetic, so
-    /// <c>DateTime + Duration</c> is refused. #793 settled this against
+    /// A zoneless <c>LocalDateTime</c> takes NO arithmetic, so
+    /// <c>LocalDateTime + Duration</c> is refused. #793 settled this against
     /// ADR-0029's sort table rather than leaving #796–#798 to rediscover it:
     /// the <c>Duration</c> row promises that TIMELINE arithmetic discharges,
-    /// and a <c>DateTime</c> is not on the timeline (#831), so the promise does
-    /// not reach the pair and the <c>DateTime</c> row's "arithmetic refuses"
+    /// and a <c>LocalDateTime</c> is not on the timeline (#831), so the promise does
+    /// not reach the pair and the <c>LocalDateTime</c> row's "arithmetic refuses"
     /// stands. The ADR says which tier each column of that table speaks for.
     /// <para>
-    /// Ordering is a different answer, and it stays clean. <c>DateTime</c> IS
+    /// Ordering is a different answer, and it stays clean. <c>LocalDateTime</c> IS
     /// a temporal base, and <c>ClassifyTemporalArithmetic</c> carries a defined
     /// row for two values of one civil name. The rule reaches this expression
     /// and permits it. The proof tier still refuses the same ordering, which
@@ -306,10 +306,10 @@ public class TimeTypeSetTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("a: DateTime, b: Duration", "a + b", true)]
-    [InlineData("a: DateTime, b: Duration", "a - b", true)]
-    [InlineData("a: DateTime, b: DateTime", "a < b", false)]
-    [InlineData("a: DateTime, b: DateTime", "a >= b", false)]
+    [InlineData("a: LocalDateTime, b: Duration", "a + b", true)]
+    [InlineData("a: LocalDateTime, b: Duration", "a - b", true)]
+    [InlineData("a: LocalDateTime, b: LocalDateTime", "a < b", false)]
+    [InlineData("a: LocalDateTime, b: LocalDateTime", "a >= b", false)]
     public void ZonelessArithmetic_IsRefusedAndOrderingIsNot(
         string parameters, string body, bool refused)
     {
@@ -345,7 +345,7 @@ public class TimeTypeSetTests
     [InlineData("Duration", "<", "\"180.00:00:00\"", false)]
     [InlineData("Instant", ">=", "\"2026-01-01T00:00:00Z\"", true)]
     [InlineData("Instant", "<", "\"2026-01-01T00:00:00Z\"", false)]
-    [InlineData("DateTime", ">=", "\"2026-01-01T09:30\"", true)]
+    [InlineData("LocalDateTime", ">=", "\"2026-01-01T09:30\"", true)]
     [InlineData("Date", ">=", "\"2026-01-01\"", true)]
     [InlineData("Time", ">=", "\"09:30:00\"", true)]
     [InlineData("Duration", "==", "\"180.00:00:00\"", true)]
@@ -409,7 +409,7 @@ public class TimeTypeSetTests
     [Theory]
     [InlineData("Duration", "P1M", DiagnosticCodes.DurationLiteralNotADuration)]
     [InlineData("Instant", "2026-01-01T09:30", DiagnosticCodes.InstantLiteralWithoutOffset)]
-    [InlineData("DateTime", "2026-01-01T09:30:00Z", DiagnosticCodes.ZonedDateTimeLiteral)]
+    [InlineData("LocalDateTime", "2026-01-01T09:30:00Z", DiagnosticCodes.ZonedDateTimeLiteral)]
     public void ALiteralOperandWithBadText_KeepsItsOwnRefusal(string type, string text, string code)
     {
         var body = $"return v >= \"{text}\";";
@@ -452,10 +452,10 @@ public class TimeTypeSetTests
     // Two string literals name no type to read, so the operand rule declines.
     [InlineData("pure F(): Boolean { return \"2026-01-01T00:00:00Z\" == \"2026-01-01T09:30\"; }")]
     // A zoneless text in a zoneless position is the accepted case.
-    [InlineData("pure F(): DateTime { return DateTime(\"2026-01-01T09:30\"); }")]
-    [InlineData("pure F(a: DateTime): Boolean { return a >= \"2026-01-01T09:30\"; }")]
+    [InlineData("pure F(): LocalDateTime { return LocalDateTime(\"2026-01-01T09:30\"); }")]
+    [InlineData("pure F(a: LocalDateTime): Boolean { return a >= \"2026-01-01T09:30\"; }")]
     // A user declaration of the same name owns that call.
-    [InlineData("pure DateTime(t: String): String { return t; }\npure F(): String { return DateTime(\"2026-01-01T00:00:00Z\"); }")]
+    [InlineData("pure LocalDateTime(t: String): String { return t; }\npure F(): String { return LocalDateTime(\"2026-01-01T00:00:00Z\"); }")]
     public void TheNewRules_StaySilentOnLegalPrograms(string body)
     {
         Assert.Empty(Codes("module Test.Silence\n" + body));
@@ -491,14 +491,14 @@ public class TimeTypeSetTests
         var lib = TrulicParser.Parse("""
             module Test.Lib
             pure Instant(t: String): String { return t; }
-            pure DateTime(t: String): String { return t; }
+            pure LocalDateTime(t: String): String { return t; }
             pure Duration(t: String): String { return t; }
             """);
         var caller = TrulicParser.Parse($$"""
             module Test.Caller
             import Test.Lib as L
             pure UseInstant(): String { return {{qualifier}}.Instant("nope"); }
-            pure UseDateTime(): String { return {{qualifier}}.DateTime("nope"); }
+            pure UseLocalDateTime(): String { return {{qualifier}}.LocalDateTime("nope"); }
             pure UseDuration(): String { return {{qualifier}}.Duration("nope"); }
             """);
 
@@ -755,7 +755,7 @@ public class TimeTypeSetTests
     public static TheoryData<string, string> DeclarationCells()
     {
         var data = new TheoryData<string, string>();
-        foreach (var type in new[] { "Instant", "DateTime", "Duration" })
+        foreach (var type in new[] { "Instant", "LocalDateTime", "Duration" })
         {
             foreach (var kind in DeclarationFixtures.Keys.OrderBy(k => k, StringComparer.Ordinal))
                 data.Add(type, kind);
@@ -772,7 +772,7 @@ public class TimeTypeSetTests
     /// </summary>
     [Theory]
     [InlineData("Instant")]
-    [InlineData("DateTime")]
+    [InlineData("LocalDateTime")]
     [InlineData("Duration")]
     public void AnExternDeclarationOfAScalarsName_OwnsTheCall(string type)
     {
@@ -810,7 +810,7 @@ public class TimeTypeSetTests
     /// </summary>
     [Theory]
     [InlineData("Instant", "2026-01-01T00:00:00Z")]
-    [InlineData("DateTime", "2026-01-01T09:30")]
+    [InlineData("LocalDateTime", "2026-01-01T09:30")]
     [InlineData("Duration", "P180D")]
     public void ADeclaredCallee_IsStillCalledInTheEmittedCode(string type, string text)
     {

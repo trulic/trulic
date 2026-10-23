@@ -785,7 +785,7 @@ internal sealed class SmtEncoder : IDisposable
     }
 
     // The numeral has to share the term's sort: Z3 coerces an Int against a
-    // Real, but the Decimal bounds do not fit an Int64 and `MkInt` reads a
+    // Real, but the Decimal bounds do not fit a `long` and `MkInt` reads a
     // string rather than a number for the same reason. The text comes from
     // `SmtExprEncoder.Numeral`, which owns the rendering for both sorts.
     private (ArithExpr Min, ArithExpr Max, string Name) BoundsFor(
@@ -1083,10 +1083,8 @@ internal sealed class SmtEncoder : IDisposable
             var inputSlot = _analysis.BaseTypeName(Function.Params[i].Type);
             var inputExpr = Encode(assertion.Inputs[i], env, inputSlot);
             // The body computes with the parameter as its DECLARED type, so seed
-            // that width onto the bound argument (ADR-0009). Without this a literal
-            // row input like `(2147483647)` for an `Int32` param stays Unset →
-            // 64-bit, and `n + 1` in the body misses the Int32 overflow the
-            // generated `checked int` throws on — a false Verified.
+            // that width onto the bound argument (ADR-0009): a literal row input
+            // carries no width of its own.
             // The SLOT owns the host range, and a row may write any expression
             // into it. A `verify` row is emitted, so Roslyn rejects a row that
             // fills a `long` slot with a `DateTimeOffset`. A `verify … forall` row is
@@ -1371,8 +1369,8 @@ internal sealed class SmtEncoder : IDisposable
     //
     // The test is the NAME, because the consumers read the name.
     // `ClassifyTemporalArithmetic` denotes a value on a scale for `Instant`
-    // and `Duration` only. A `DateTime` written into an `Instant` slot kept its
-    // own name and found no scale row, so the obligation fell back to `Int64`
+    // and `Duration` only. A `LocalDateTime` written into an `Instant` slot kept its
+    // own name and found no scale row, so the obligation fell back to `Integer`
     // and an overflowing shift reported `Verified`. The two RANGES are equal,
     // so a rule keyed on the range passed it.
     //
@@ -1638,7 +1636,7 @@ internal sealed class SmtEncoder : IDisposable
 
             // `seq.len` is a mathematical integer with no upper bound, so a
             // length is an UNBOUNDED intermediate. Comparing two lengths is
-            // free; doing arithmetic on one meets ADR-0009's Int64-range
+            // free; doing arithmetic on one meets ADR-0009's Integer-range
             // obligation and refuses until the proof bounds it with a `where`
             // clause or a `check` precondition. That is the existing mechanism
             // for any unbounded intermediate, not a rule this member invents —
@@ -1671,7 +1669,7 @@ internal sealed class SmtEncoder : IDisposable
             // ADR-0029). A `Date` encodes as a day number. So the count of
             // days between two of them is their difference. It carries no
             // overflow obligation. A day number runs from year 1 to year 9999.
-            // No difference of two of them leaves the `Int64` range.
+            // No difference of two of them leaves the `Integer` range.
             case "daysUntil" when arguments.Count == 1:
                 return _ctx.MkSub(
                     AsInteger(arguments[0], env, "daysUntil"),
@@ -1854,7 +1852,7 @@ internal sealed class SmtEncoder : IDisposable
     // for the whole proof, and both directions were unsound. `forall (n:
     // Instant)` over an `Integer` parameter assumed the `Instant` host range on
     // a value that has none, so a false claim Verified. `forall (at: Integer)`
-    // over an `Instant` parameter widened the obligation back to `Int64`, so an
+    // over an `Instant` parameter widened the obligation back to `Integer`, so an
     // unbounded shift Verified — the same defect this tier refuses when the
     // binding is written without a type.
     //
@@ -1885,8 +1883,8 @@ internal sealed class SmtEncoder : IDisposable
     /// The one seam where a term enters a declared slot (#838): refuse when the
     /// term cannot carry the slot's obligations, then seed the slot's runtime
     /// width so the arithmetic reading it is checked at that width (ADR-0009).
-    /// The width resolves through the alias chain, so <c>type Count: Int32</c>
-    /// carries the 32-bit bound. Returns it for the callers that also bound the
+    /// The width resolves through the alias chain, so <c>type Count: Integer</c>
+    /// carries the <c>Integer</c> bound. Returns it for the callers that also bound the
     /// slot's own runtime range. The rule is about this encoder's reading
     /// ability, not about what the language permits — the analyzer owns
     /// legality.
@@ -2052,7 +2050,7 @@ internal class EncoderRefusalException : EncoderUnknownException
 /// <c>EqualityInexpressible</c>, which
 /// <c>docs/spec/verification-result.CHANGELOG.md</c> writes for an equality
 /// position. Discriminating by exception TYPE leaves every sibling refusal on
-/// the reason it already had: <c>DateTime</c> arithmetic, and every OPERAND the
+/// the reason it already had: <c>LocalDateTime</c> arithmetic, and every OPERAND the
 /// encoder cannot state, which refuses before any operator is read.
 /// </summary>
 internal sealed class EncoderOrderingRefusalException : EncoderRefusalException

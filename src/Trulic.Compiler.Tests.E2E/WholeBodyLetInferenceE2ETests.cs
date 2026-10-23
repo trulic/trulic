@@ -77,7 +77,7 @@ public class WholeBodyLetInferenceE2ETests
         const string Source = """
             module Test.Let
             pure Big(): Integer
-              verify "past Int32" { () == 2147483648 }
+              verify "past 32 bits" { () == 2147483648 }
             {
               let m = 2147483647;
               let big = m + 1;

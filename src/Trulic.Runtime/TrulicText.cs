@@ -108,7 +108,7 @@ public static class TrulicText
     /// </summary>
     private static string? FormatFor(object value) => value switch
     {
-        DateTime => "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        System.DateTime => "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
         Guid => "d",
         // `c` is the invariant round-trip spelling, and one of the two
         // Duration literal spellings. The text parses back to the same value

@@ -47,8 +47,6 @@ public class ExplicitTextProjectionTests
         shape Row {
           S: String
           N: Integer
-          W: Int32
-          L: Int64
           D: Decimal
           B: Boolean
           U: Uuid
@@ -60,8 +58,6 @@ public class ExplicitTextProjectionTests
           example Sample {
             S: "abc"
             N: -1234567
-            W: -42
-            L: -42
             D: -1234.5
             B: true
             U: "00000000-0000-0000-0000-000000000001"
@@ -79,14 +75,6 @@ public class ExplicitTextProjectionTests
         pure TextOfInteger(r: Row): String
           verify "n" { (Row.Sample) == "-1234567" }
         { return r.N.text; }
-
-        pure TextOfInt32(r: Row): String
-          verify "w" { (Row.Sample) == "-42" }
-        { return r.W.text; }
-
-        pure TextOfInt64(r: Row): String
-          verify "l" { (Row.Sample) == "-42" }
-        { return r.L.text; }
 
         pure TextOfDecimal(r: Row): String
           verify "d" { (Row.Sample) == "-1234.5" }
@@ -123,8 +111,6 @@ public class ExplicitTextProjectionTests
     {
         { "TextOfString", "abc" },
         { "TextOfInteger", "-1234567" },
-        { "TextOfInt32", "-42" },
-        { "TextOfInt64", "-42" },
         { "TextOfDecimal", "-1234.5" },
         { "TextOfBoolean", "true" },
         { "TextOfUuid", "00000000-0000-0000-0000-000000000001" },
@@ -172,7 +158,7 @@ public class ExplicitTextProjectionTests
     {
         object[] varied =
         [
-            -1234567L, -42, -1234.5m,
+            -1234567L, -1234.5m,
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
             new DateOnly(2026, 1, 1), new TimeOnly(9, 30),
         ];
@@ -304,7 +290,7 @@ public class ExplicitTextProjectionTests
     {
         var row = Compiled.GetType("Test.Text.Row")!;
         var withNullText = Activator.CreateInstance(row,
-            null, -1234567L, -42, -42L, -1234.5m, true,
+            null, -1234567L, -1234.5m, true,
             Guid.Parse("00000000-0000-0000-0000-000000000001"),
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
             new DateOnly(2026, 1, 1), new TimeOnly(9, 30),
@@ -349,7 +335,7 @@ public class ExplicitTextProjectionTests
     {
         var row = Compiled.GetType("Test.Text.Row")!;
         return Activator.CreateInstance(row,
-            "abc", -1234567L, -42, -42L, -1234.5m, true,
+            "abc", -1234567L, -1234.5m, true,
             Guid.Parse("00000000-0000-0000-0000-000000000001"),
             new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero),
             new DateOnly(2026, 1, 1), new TimeOnly(9, 30),
@@ -360,8 +346,6 @@ public class ExplicitTextProjectionTests
     {
         ["S"] = "abc",
         ["N"] = -1234567L,
-        ["W"] = -42,
-        ["L"] = -42L,
         ["D"] = -1234.5m,
         ["B"] = true,
         ["U"] = "00000000-0000-0000-0000-000000000001",

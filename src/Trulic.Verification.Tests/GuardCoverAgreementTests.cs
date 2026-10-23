@@ -131,7 +131,7 @@ public class GuardCoverAgreementTests : IDisposable
             }
             """ },
         { "integer-arithmetic", false, """
-            pure F(k: Int32): Integer
+            pure F(k: Integer): Integer
               verify "five" { (5) == 1 }
             {
               return match k {
@@ -150,8 +150,8 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
-        { "int32-connectives", true, """
-            pure F(k: Int32): Integer
+        { "integer-connectives", true, """
+            pure F(k: Integer): Integer
               verify "signs" {
                 (5) == 1
                 (-5) == 0
@@ -335,12 +335,12 @@ public class GuardCoverAgreementTests : IDisposable
               };
             }
             """ },
-        { "int32-width", true, """
-            pure F(k: Int32): Integer
+        { "integer-width", true, """
+            pure F(k: Integer): Integer
               verify "one" { (1) == 1 }
             {
               return match k {
-                _ when k < 3000000000 => 1
+                _ when k <= 9223372036854775807 => 1
               };
             }
             """ },
@@ -534,8 +534,8 @@ public class GuardCoverAgreementTests : IDisposable
     /// The proof reads what bounds the guarded names, so its answer is the run's
     /// answer. The #605 repro is total because the alias check holds the subject
     /// to 1 or 2; widen the check to 3 and the same arms miss 3 when <c>p</c> is
-    /// false. An <c>Int32</c> is always below 3000000000, and an <c>Int64</c>
-    /// is not.
+    /// false. An <c>Integer</c> is always at or below 9223372036854775807, and
+    /// not always below 3000000000.
     /// </summary>
     [Theory]
     [InlineData("issue-605", "type Small: Integer\n  check value >= 1 && value <= 2 rejects RE.Bad", "Small", true)]
@@ -561,17 +561,17 @@ public class GuardCoverAgreementTests : IDisposable
     }
 
     [Theory]
-    [InlineData("int32-width", "Int32", true)]
-    [InlineData("int64-width", "Int64", false)]
-    public void TheProofReadsTheIntegerWidth(string name, string subjectType, bool total)
+    [InlineData("integer-below-three-billion", "k < 3000000000", false)]
+    [InlineData("integer-at-or-below-the-maximum", "k <= 9223372036854775807", true)]
+    public void TheProofReadsTheIntegerWidth(string name, string guard, bool total)
     {
         var source = $$"""
             module Agree.Width
-            pure F(k: {{subjectType}}): Integer
+            pure F(k: Integer): Integer
               verify "one" { (1) == 1 }
             {
               return match k {
-                _ when k < 3000000000 => 1
+                _ when {{guard}} => 1
               };
             }
             """;
