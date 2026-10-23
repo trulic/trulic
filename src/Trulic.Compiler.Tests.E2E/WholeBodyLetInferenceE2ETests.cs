@@ -128,4 +128,50 @@ public class WholeBodyLetInferenceE2ETests
             """));
         Assert.Equal(DiagnosticCodes.ListLiteralNeedsElementType, error.Code);
     }
+
+    /// <summary>A chain of lets, each pinned only by the next, is reached
+    /// whatever its length: the rounds run until no use pins a new one
+    /// (Codex P2, review N3).</summary>
+    [Fact]
+    public void ALongChainOfLets_TakesTheTypeItsLastUseGives() =>
+        AssertRowsPass("""
+            module Test.Let
+            pure Chain(name: String): List<String>
+              verify "one tag" { ("a") == ["a"] }
+            {
+              let a = [];
+              let b = a;
+              let c = b;
+              let d = c;
+              let e = d;
+              let f = e;
+              let g = f;
+              return g.add(name);
+            }
+            """);
+
+    /// <summary>At the end of a long chain, two uses that give two types
+    /// are still the one error that names both sites.</summary>
+    [Fact]
+    public void ALongChainWhoseUsesDisagree_IsOneErrorThatNamesBothSites()
+    {
+        var error = Assert.Single(Errors("""
+            module Test.Let
+            pure Chain(name: String, n: Integer): Integer
+              verify "zero" { ("a", 1) == 0 }
+            {
+              let a = [];
+              let b = a;
+              let c = b;
+              let d = c;
+              let e = d;
+              let f = e;
+              let x = f.add(name);
+              let y = f.add(n);
+              return 0;
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.TypeNotInferred, error.Code);
+        Assert.Contains("is used as `List<String>` at 11:11 and as `List<Integer>` at 12:11", error.Message);
+    }
 }

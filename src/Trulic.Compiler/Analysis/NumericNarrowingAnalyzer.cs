@@ -143,7 +143,7 @@ public static class NumericNarrowingAnalyzer
             {
                 foreach (var assertion in block.Assertions)
                 {
-                    if (RowInputSlots.TransitionRowHead(assertion) is not { } head)
+                    if (assertion.TransitionHead() is not { } head)
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.
                     // The head is call-shaped and is not a call, but that is a
@@ -157,8 +157,8 @@ public static class NumericNarrowingAnalyzer
                     // entity: `amount` is a parameter of `Pay`, and `Order`
                     // declares no such thing for an author to find.
                     var entryName = ((IdentifierExpr)head.Target).Name;
-                    foreach (var slot in RowInputSlots.OfTransition(assertion, declName, transitions))
-                        CheckValue(slot.Input, slot.Type, ctx,
+                    foreach (var slot in DeclaredRowSlots(assertion, ctx))
+                        CheckValue(slot.Input, slot.Declared!, ctx,
                             SourceOf(slot, $"transition '{entryName}'"));
                 }
             }
@@ -179,8 +179,8 @@ public static class NumericNarrowingAnalyzer
                 case TypeAliasDecl alias:
                     foreach (var assertion in alias.VerifyBlocks.SelectMany(b => b.Assertions))
                     {
-                        foreach (var slot in RowInputSlots.Of(assertion, alias))
-                            CheckValue(slot.Input, slot.Type, ctx, $"input of type alias '{alias.Name}'");
+                        foreach (var slot in DeclaredRowSlots(assertion, ctx))
+                            CheckValue(slot.Input, slot.Declared!, ctx, $"input of type alias '{alias.Name}'");
                         if (assertion.Expected.EqualityValue is { } expected)
                             CheckValue(expected, alias.BaseType, ctx,
                                 $"expected value of type alias '{alias.Name}'");
@@ -251,9 +251,10 @@ public static class NumericNarrowingAnalyzer
     /// <c>long</c>; a <c>forall</c> row is not lowered at all, so the
     /// narrowing reached the encoder untyped (#838, #839).
     /// <para>
-    /// The pairing itself is <see cref="RowInputSlots"/>'s, not re-derived
-    /// here: it is not the raw index, and getting it wrong pairs a leading
-    /// capability with the first parameter. Every slot the owner yields is
+    /// The pairing itself is the typing pass's, read from the table
+    /// (<see cref="TypedModule.RowSlotsOf"/>), not re-derived here: it is not
+    /// the raw index, and getting it wrong pairs a leading capability with the
+    /// first parameter. Every slot the table holds is
     /// checked, capability slots included — the rule keys on the slot's
     /// DECLARED TYPE, so a capability that is one day numeric joins it rather
     /// than sitting in an unchecked position.
@@ -349,24 +350,29 @@ public static class NumericNarrowingAnalyzer
     /// message finds the declaration that actually carries the slot. A
     /// transition row's owner is the ENTRY, not the entity the block hangs
     /// off.</summary>
-    private static string SourceOf(RowInputSlot slot, string ownerPhrase) => slot.Kind switch
+    private static string SourceOf(RowSlot slot, string ownerPhrase) => slot.Kind switch
     {
-        RowInputSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
+        RowSlotKind.Capability => $"capability '{slot.Name}' of {ownerPhrase}",
         // Not reachable today: a receiver's declared type is a shape or entity
         // name, which never classifies as an integer, so this rule returns
         // before naming the slot. It is stated because the KIND is part of the
         // owner's answer — a consumer that does reach it must not be told the
         // receiver is a parameter the entry declares.
-        RowInputSlotKind.Receiver => $"the receiver of {ownerPhrase}",
+        RowSlotKind.Receiver => $"the receiver of {ownerPhrase}",
         _ => $"parameter '{slot.Name}' of {ownerPhrase}",
     };
+
+    /// <summary>The slots the typing pass bound a row's inputs to that
+    /// declare a type (<see cref="TypedModule.RowSlotsOf"/>).</summary>
+    private static IEnumerable<RowSlot> DeclaredRowSlots(VerifyAssertion assertion, Context ctx) =>
+        ctx.Analysis?.Typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null) ?? [];
 
     private static void CheckAssertionInputs(
         IReadOnlyList<VerifyAssertion> assertions, FunctionDecl func, Context ctx)
     {
         foreach (var assertion in assertions)
-            foreach (var slot in RowInputSlots.Of(assertion, func))
-                CheckValue(slot.Input, slot.Type, ctx, SourceOf(slot, $"function '{func.Name}'"));
+            foreach (var slot in DeclaredRowSlots(assertion, ctx))
+                CheckValue(slot.Input, slot.Declared!, ctx, SourceOf(slot, $"function '{func.Name}'"));
     }
 
     /// <summary>
@@ -1004,8 +1010,8 @@ public static class NumericNarrowingAnalyzer
     /// alias the author wrote and the width it is.</summary>
     private static string HoldsLead(string spelled, string width) =>
         string.Equals(spelled, width, System.StringComparison.Ordinal)
-            ? ScalarSlotFit.Describe(width)
-            : $"`{spelled}` is {ScalarSlotFit.Describe(width)}, which";
+            ? TypeProse.Describe(width)
+            : $"`{spelled}` is {TypeProse.Describe(width)}, which";
 
     /// <summary>The payload of an <c>Option</c> slot, spelled directly or
     /// through an alias over the <c>Option</c>; null for any other slot.</summary>
@@ -1040,7 +1046,7 @@ public static class NumericNarrowingAnalyzer
         {
             return null;
         }
-        return (width, $"`{slot.Name}` is an `{option.Type.Format()}`, and {ScalarSlotFit.Describe(width)}");
+        return (width, $"`{slot.Name}` is an `{option.Type.Format()}`, and {TypeProse.Describe(width)}");
     }
 
     /// <summary>The untargeted sibling: the value of a <c>let</c> that states
@@ -1059,7 +1065,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var leaf in ResultFlow.Leaves(let.Value))
         {
             ReportConstantOutsideRange(
-                leaf, "Integer", ScalarSlotFit.Describe("Integer"), leaf, "Integer",
+                leaf, "Integer", TypeProse.Describe("Integer"), leaf, "Integer",
                 "here by a `let` that states no type, which binds a whole number as an `Integer`", ctx,
                 widen: "annotate the `let` as");
         }
@@ -1081,7 +1087,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var leaf in leaves)
         {
             ReportConstantOutsideRange(
-                leaf, "Integer", ScalarSlotFit.Describe("Integer"), leaf, "Integer",
+                leaf, "Integer", TypeProse.Describe("Integer"), leaf, "Integer",
                 "here by a `map` callback that no declared list reaches, which gives a whole number as an `Integer`",
                 ctx, widen: "fill a declared `List` whose element is");
         }
@@ -1113,9 +1119,9 @@ public static class NumericNarrowingAnalyzer
         {
             return;
         }
-        var beside = $"by `{operation.Operator}` beside {ScalarSlotFit.ArticleFor(otherWidth)} `{otherWidth}` operand";
+        var beside = $"by `{operation.Operator}` beside {TypeProse.ArticleFor(otherWidth)} `{otherWidth}` operand";
         ReportConstantOutsideRange(
-            constant, "Integer", ScalarSlotFit.Describe("Integer"), constant, "Integer",
+            constant, "Integer", TypeProse.Describe("Integer"), constant, "Integer",
             beside,
             ctx,
             widen: "make the other operand");
@@ -1134,7 +1140,7 @@ public static class NumericNarrowingAnalyzer
         var spelled = CodeGen.TrulicExpressionFormatter.Format(at);
         var folded = WholeNumberConstants.IsArithmetic(constant) ? $" (its value is {value})" : string.Empty;
         var remedy = NarrowestHolderOf(value) is { } holder
-            ? $"Write a value in that range, or {widen} {ScalarSlotFit.Describe(holder)}, which holds it"
+            ? $"Write a value in that range, or {widen} {TypeProse.Describe(holder)}, which holds it"
             : "Write a value in that range; no built-in number holds this one";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.WholeNumberConstantOutsideSlotRange,
@@ -1706,8 +1712,9 @@ public static class NumericNarrowingAnalyzer
     }
 
     /// <summary>
-    /// A branch no slot types whose results have no common type (#1216,
-    /// <see cref="BranchResultAgreement"/>): the value of an unannotated
+    /// A branch no slot types whose results have no common type (#1216): the
+    /// typing pass records the first result that disagrees
+    /// (<see cref="TypedModule.DisagreementsBelow"/>), for the value of an unannotated
     /// <c>let</c>, an operand of <c>==</c> or <c>!=</c> beside one that types
     /// as nothing and the receiver of an intrinsic member, and a branch
     /// inside a <c>Some</c>, a list literal, a <c>List.Repeat</c>, an
@@ -1732,13 +1739,51 @@ public static class NumericNarrowingAnalyzer
         };
         foreach (var root in roots)
         {
-            foreach (var disagreement in BranchResultAgreement.Of(
-                         root, ctx.ScopeAt(root), ctx.TypesAt(root), ctx.BoundTypesAt(root), analysis))
+            foreach (var disagreement in analysis.Typed.DisagreementsBelow(root))
             {
                 if (ctx.DisagreeingBranches.Add(disagreement.Branch))
-                    ctx.Diagnostics.Add(BranchResultAgreement.Diagnose(disagreement));
+                    ctx.Diagnostics.Add(Diagnose(disagreement));
             }
         }
+    }
+
+    /// <summary>The refusal of one disagreement the typing pass records, at
+    /// the result that disagrees. Each code is raised by name, so the prose
+    /// gate reads its severity.</summary>
+    private static Diagnostic Diagnose(BranchDisagreement disagreement)
+    {
+        var (earlier, other) = (disagreement.Earlier.Type.Format(), disagreement.Other.Type.Format());
+        var reason = disagreement.Mismatch switch
+        {
+            null => disagreement.BuiltInReason ?? "neither converts to the other",
+            { Kind: ConversionLattice.Misfit.TypeArguments } =>
+                "their type arguments differ, and a generic type converts to no other instantiation of itself",
+            _ when disagreement.Traits.Count > 1 =>
+                $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
+                + "and nothing here picks one",
+            var mismatch => TypeProse.Reason(mismatch, "their"),
+        };
+        var kind = disagreement.Branch switch
+        {
+            IfExpr => "`if`",
+            MatchExpr => "`match`",
+            TableExpr => "`table`",
+            _ => "block",
+        };
+        var message = $"The branches of this {kind} give `{earlier}` and `{other}`, which have no common type: "
+            + reason + ". Nothing here states the type the value fills. "
+            + "Make every branch give one type, or state the type, as `let v: T = …` does.";
+        // Built-in types are the scalar slot rule's; declarations are the
+        // declared slot rule's.
+        return disagreement.Mismatch switch
+        {
+            null => new Diagnostic(
+                DiagnosticCodes.ScalarSlotTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+            { Kind: ConversionLattice.Misfit.TypeArguments } => new Diagnostic(
+                DiagnosticCodes.GenericTypeArgumentMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+            _ => new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch, message, DiagnosticSeverity.Error, disagreement.Result.Location),
+        };
     }
 
     /// <summary>Whether an operand types as nothing as a whole, so the other
@@ -1798,7 +1843,7 @@ public static class NumericNarrowingAnalyzer
             .GroupBy(type => type.Type.Format(), System.StringComparer.Ordinal)
             .Select(group => group.First())
             .Where(target => composition.ElementTypes.All(
-                source => analysis.ConversionFrom(source, target) is not null))
+                source => analysis.ValueFitsSlot(source, target)))
             .Select(target => $"`List<{target.Type.Format()}>`")
             .ToList();
         var remedy = choices.Count > 0
@@ -2043,7 +2088,7 @@ public static class NumericNarrowingAnalyzer
     /// whether that slot is the built-in.
     /// </summary>
     public static bool IsTheBuiltInItself(string typeName, VisibleAliases aliases) =>
-        ScalarSlotFit.Governs(typeName, typeName) && !aliases.Shadows(typeName);
+        ConversionLattice.Governs(typeName, typeName) && !aliases.Shadows(typeName);
 
     /// <summary>
     /// The alias names a module can SPELL: its own, plus the ones each import
@@ -2150,7 +2195,7 @@ public static class NumericNarrowingAnalyzer
             // spells only a `Decimal`: `1.50` in an `Integer` slot is a value the
             // slot cannot hold, which is this rule's question rather than a
             // target-typing.
-            LiteralExpr { Kind: LiteralKind.Integer } => ScalarSlotFit.IsNumeric(slotBase),
+            LiteralExpr { Kind: LiteralKind.Integer } => ConversionLattice.IsNumeric(slotBase),
             LiteralExpr { Kind: LiteralKind.Decimal } =>
                 string.Equals(slotBase, "Decimal", System.StringComparison.Ordinal),
             LiteralExpr { Kind: LiteralKind.Boolean } =>
@@ -2175,7 +2220,7 @@ public static class NumericNarrowingAnalyzer
     /// <c>OperandTypeGridTests.EverySiteTheSlotOwnerWalks_IsCoveredByAPosition</c>
     /// holds by reading the site kinds out of its IL.
     /// <para>
-    /// The table is <see cref="ScalarSlotFit"/>, and there is no third answer:
+    /// The table is <see cref="Binding.ConversionLattice"/>, and there is no third answer:
     /// both the value's declared type and the slot's must BE a governed
     /// built-in scalar, not merely resolve to one. An ALIAS-typed slot declines
     /// — see <see cref="IsTheBuiltInItself"/> for why unfolding one here cannot
@@ -2253,12 +2298,12 @@ public static class NumericNarrowingAnalyzer
         // neither, so the type is the one the emitter writes
         // (the typed table): an `Integer` for a whole
         // rounded result, else a `Decimal`.
-        if (!ScalarSlotFit.IsNumeric(slotName)
+        if (!ConversionLattice.IsNumeric(slotName)
             && !Binding.ResultFlow.Branches(Unwrap(value))
             && Binding.ExpressionTypes.HoldsDivisionOrRounding(value))
         {
             if (TableBase(value, Scopes.At(value, ctx), ctx) is { } given
-                && ScalarSlotFit.Governs(given, slotName) && !ScalarSlotFit.Accepts(given, slotName))
+                && ConversionLattice.Governs(given, slotName) && !ConversionLattice.Accepts(given, slotName))
             {
                 ReportSlotMismatch(value, given, slotName, source, ctx);
             }
@@ -2279,7 +2324,7 @@ public static class NumericNarrowingAnalyzer
             var suffix = Rounding.Suffix(rounded);
             if (whole == true)
                 return;
-            if (ScalarSlotFit.Governs("Decimal", slotName) && !ScalarSlotFit.Accepts("Decimal", slotName))
+            if (ConversionLattice.Governs("Decimal", slotName) && !ConversionLattice.Accepts("Decimal", slotName))
             {
                 var remedy = whole is null
                     ? $"`{suffix}` over a value this module cannot type gives a `Decimal`. "
@@ -2295,7 +2340,7 @@ public static class NumericNarrowingAnalyzer
             return;
         }
         string? declared;
-        if (ScalarSlotFit.IsNumeric(slotName)
+        if (ConversionLattice.IsNumeric(slotName)
             && Binding.ExpressionTypes.FoldCallbackAtSlot(
                 Unwrap(value), slotName, ctx.ScopeAt(value), ctx.TypesAt(value),
                 ctx.BoundTypesAt(value), ctx.Analysis, ctx.BindersAt(value)) is { } callback)
@@ -2315,9 +2360,9 @@ public static class NumericNarrowingAnalyzer
         if (declared is null || !IsTheBuiltInItself(declared, ctx))
             return;
 
-        if (!ScalarSlotFit.Governs(declared, slotName))
+        if (!ConversionLattice.Governs(declared, slotName))
             return;
-        if (ScalarSlotFit.Accepts(declared, slotName))
+        if (ConversionLattice.Accepts(declared, slotName))
             return;
 
         ReportSlotMismatch(value, declared, slotName, source, ctx);
@@ -2374,7 +2419,7 @@ public static class NumericNarrowingAnalyzer
     /// A value of one declared type at a slot of another (#1198,
     /// <c>TRULIC2147</c>), or of one instantiation of a generic shape or
     /// entity at a slot of another (#700, <c>TRULIC2146</c>), judged by
-    /// <see cref="DeclaredTypeFit"/>: the host converts neither, so the value
+    /// <see cref="Binding.ConversionLattice.Judge"/>: the host converts neither, so the value
     /// reached it as CS1503. True when the value was refused.
     /// </summary>
     private static bool ReportIfDeclarationsDiffer(
@@ -2386,7 +2431,7 @@ public static class NumericNarrowingAnalyzer
         if (Binding.ExpressionTypes.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
-            || DeclaredTypeFit.Judge(valueType, slotType, analysis) is not { } mismatch)
+            || ConversionLattice.Judge(valueType, slotType, analysis) is not { } mismatch)
         {
             // A `Some` whose payload branches, directly, inside another `Some`
             // or inside a list builder, types as nothing as a whole, so each
@@ -2398,7 +2443,7 @@ public static class NumericNarrowingAnalyzer
                              Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
                 {
                     if (result.Type is { } resultType
-                        && DeclaredTypeFit.Judge(resultType, result.Slot, analysis) is { } resultMismatch
+                        && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } resultMismatch
                         && !IsAForeignVariant(result.Node, resultType, resultMismatch, result.Scope, ctx))
                     {
                         ReportDeclarationsDiffer(
@@ -2441,7 +2486,7 @@ public static class NumericNarrowingAnalyzer
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is { } valueType)
         {
-            if (DeclaredTypeFit.KindClash(valueType, slotType, analysis) is not { } clash)
+            if (ConversionLattice.KindClash(valueType, slotType, analysis) is not { } clash)
                 return false;
             ReportKindClash(value, valueType, requiredType.Format(), clash, source, ctx);
             return true;
@@ -2452,7 +2497,7 @@ public static class NumericNarrowingAnalyzer
         {
             if (ReferenceEquals(result.Node, Unwrap(value))
                 || result.Type is not { } resultType
-                || DeclaredTypeFit.KindClash(resultType, result.Slot, analysis) is not { } clash)
+                || ConversionLattice.KindClash(resultType, result.Slot, analysis) is not { } clash)
             {
                 continue;
             }
@@ -2463,15 +2508,15 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportKindClash(
-        AstNode value, BoundType valueType, string slotName, DeclaredTypeFit.Clash clash, string? source, Context ctx)
+        AstNode value, BoundType valueType, string slotName, ConversionLattice.Clash clash, string? source, Context ctx)
     {
         var where = source is null ? "here" : $"here by {source}";
         var valueName = valueType.Type.Format();
         var declared = ctx.Analysis!.ResolveBaseType(valueType)?.Base is { } valueBase
-            && DeclaredTypeFit.IsDeclaredKind(valueBase, ctx.Analysis);
+            && ConversionLattice.IsDeclaredKind(valueBase, ctx.Analysis);
         var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: ";
         // Each code is raised by name, so the prose gate reads its severity.
-        ctx.Diagnostics.Add(clash == DeclaredTypeFit.Clash.NotAnOption
+        ctx.Diagnostics.Add(clash == ConversionLattice.Clash.NotAnOption
             ? new Diagnostic(
                 declared ? DiagnosticCodes.DeclaredTypeMismatch : DiagnosticCodes.ScalarSlotTypeMismatch,
                 lead + $"`{valueName}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.",
@@ -2518,7 +2563,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var result in ResultSites.At(step.Body, accumulator, step.Scope, step.Types, step.BoundTypes, analysis))
         {
             if (result.Type is { } resultType
-                && DeclaredTypeFit.Judge(resultType, result.Slot, analysis) is { } mismatch)
+                && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } mismatch)
             {
                 ReportDeclarationsDiffer(
                     result.Node, resultType.Type.Format(), result.Slot.Type.Format(), mismatch, "the seed of 'fold'", ctx);
@@ -2570,13 +2615,13 @@ public static class NumericNarrowingAnalyzer
     }
 
     private static void ReportDeclarationsDiffer(
-        AstNode value, string valueName, string slotName, DeclaredTypeFit.Mismatch mismatch, string? source, Context ctx)
+        AstNode value, string valueName, string slotName, ConversionLattice.Mismatch mismatch, string? source, Context ctx)
     {
         var where = source is null ? "here" : $"here by {source}";
         var lead = $"A value of type `{valueName}` cannot fill the `{slotName}` slot required {where}: "
-            + DeclaredTypeFit.Reason(mismatch, "its") + ". ";
+            + TypeProse.Reason(mismatch, "its") + ". ";
         // Each code is raised by name, so the prose gate reads its severity.
-        ctx.Diagnostics.Add(mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
+        ctx.Diagnostics.Add(mismatch.Kind == ConversionLattice.Misfit.TypeArguments
             ? new Diagnostic(
                 DiagnosticCodes.GenericTypeArgumentMismatch,
                 lead + $"Build the value as a `{slotName}`, or declare the slot as `{valueName}`.",
@@ -2600,7 +2645,7 @@ public static class NumericNarrowingAnalyzer
     /// name (<c>L.Pick()</c> beside <c>enum Color { Pick }</c>) is a call and
     /// reports here.</summary>
     private static bool IsAForeignVariant(
-        AstNode value, BoundType valueType, DeclaredTypeFit.Mismatch mismatch,
+        AstNode value, BoundType valueType, ConversionLattice.Mismatch mismatch,
         IReadOnlyDictionary<string, string> scope, Context ctx)
     {
         if (value is SomeExpr { Value: var payload }
@@ -2621,9 +2666,9 @@ public static class NumericNarrowingAnalyzer
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"{ScalarSlotFit.Describe(declared)} cannot fill the `{slotName}` "
+            $"{TypeProse.Describe(declared)} cannot fill the `{slotName}` "
             + $"slot required {where}: "
-            + (remedy ?? ScalarSlotFit.Remedy(declared, slotName)) + ".",
+            + (remedy ?? TypeProse.Remedy(declared, slotName)) + ".",
             DiagnosticSeverity.Error,
             value.Location));
     }
@@ -2640,7 +2685,7 @@ public static class NumericNarrowingAnalyzer
     private static string? AggregateValue(AstNode value, TypeRef slot, Context ctx) =>
         ctx.Analysis!.BindType(slot) is { } slotType
         && ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: var slotBase }
-        && ScalarSlotFit.Governs(slotBase, slotBase)
+        && ConversionLattice.Governs(slotBase, slotBase)
         // Only a list literal takes a scalar slot's type: a byte list literal
         // is a `Bytes` (`probes/722-byte-list-literal-argument`).
         && !(Unwrap(value) is ListExpr && slotBase == "Bytes")
@@ -2699,14 +2744,14 @@ public static class NumericNarrowingAnalyzer
         if (ctx.Analysis!.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" }
             && ctx.Analysis!.ResolveBaseType(valueType)?.Base is
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar }, TypeArguments.Count: 0 }
-            && ScalarSlotFit.Governs(scalar, scalar))
+            && ConversionLattice.Governs(scalar, scalar))
         {
             ctx.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ScalarSlotTypeMismatch,
-                $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
-                + $"`{slotType.Type.Format()}` slot required {where}: {ScalarSlotFit.Describe(scalar)} is not a list, "
+                $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+                + $"`{slotType.Type.Format()}` slot required {where}: {TypeProse.Describe(scalar)} is not a list, "
                 + "and this language defines no conversion between them. Write a list, or declare the slot as "
-                + $"{ScalarSlotFit.Describe(valueType.Type.Format())}.",
+                + $"{TypeProse.Describe(valueType.Type.Format())}.",
                 DiagnosticSeverity.Error,
                 value.Location));
             return;
@@ -2714,7 +2759,7 @@ public static class NumericNarrowingAnalyzer
         if (StoredListScalars(valueType, slotType, ctx) is not var (valueBase, slotBase)
             || !IsTheBuiltInItself(valueBase, ctx)
             || !IsTheBuiltInItself(slotBase, ctx)
-            || !ScalarSlotFit.Governs(valueBase, slotBase)
+            || !ConversionLattice.Governs(valueBase, slotBase)
             || string.Equals(valueBase, slotBase, System.StringComparison.Ordinal))
         {
             return;
@@ -2722,9 +2767,9 @@ public static class NumericNarrowingAnalyzer
         var slotList = ctx.Analysis!.ResolveBaseType(slotType)?.Base.Type.Format() ?? slotType.Type.Format();
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+            $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
             + $"`{slotType.Type.Format()}` slot required {where}: a list converts none of its "
-            + $"elements, and {ScalarSlotFit.Describe(valueBase)} element is not {ScalarSlotFit.Describe(slotBase)} one. "
+            + $"elements, and {TypeProse.Describe(valueBase)} element is not {TypeProse.Describe(slotBase)} one. "
             + $"Declare the value as a `{slotList}` (a `let` takes an annotation), "
             + $"or declare the slot as a `{valueType.Type.Format()}`.",
             DiagnosticSeverity.Error,
@@ -2767,7 +2812,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// The slot rule one <c>Option</c> layer down (#1147): a value of an
     /// <c>Option</c> of one built-in scalar at an <c>Option</c> slot of another
-    /// is judged by <see cref="ScalarSlotFit.Accepts"/>, layer by layer
+    /// is judged by <see cref="ConversionLattice.Accepts"/>, layer by layer
     /// through nested <c>Option</c> types. An alias on either side declines,
     /// as the scalar rule does.
     /// </summary>
@@ -2787,7 +2832,7 @@ public static class NumericNarrowingAnalyzer
                 DiagnosticCodes.ScalarSlotTypeMismatch,
                 $"`{CodeGen.TrulicExpressionFormatter.Format(some)}` cannot fill the "
                 + $"`{slotType.Type.Format()}` slot required {where}: "
-                + ScalarSlotFit.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
+                + TypeProse.PayloadRemedy(mismatch.ValueBase, mismatch.SlotBase) + ".",
                 DiagnosticSeverity.Error,
                 value.Location));
             return;
@@ -2811,15 +2856,15 @@ public static class NumericNarrowingAnalyzer
         {
             if (IsTheBuiltInItself(listValueBase, ctx)
                 && IsTheBuiltInItself(listSlotBase, ctx)
-                && ScalarSlotFit.Governs(listValueBase, listSlotBase)
+                && ConversionLattice.Governs(listValueBase, listSlotBase)
                 && !string.Equals(listValueBase, listSlotBase, System.StringComparison.Ordinal))
             {
                 ctx.Diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ScalarSlotTypeMismatch,
-                    $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+                    $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
                     + $"`{slotType.Type.Format()}` slot required {where}: a list converts none of its "
-                    + $"elements, and {ScalarSlotFit.Describe(listValueBase)} element is not "
-                    + $"{ScalarSlotFit.Describe(listSlotBase)} one. Declare the value as "
+                    + $"elements, and {TypeProse.Describe(listValueBase)} element is not "
+                    + $"{TypeProse.Describe(listSlotBase)} one. Declare the value as "
                     + $"`{slotType.Type.Format()}` (a `let` takes an annotation), "
                     + $"or declare the slot as `{valueType.Type.Format()}`.",
                     DiagnosticSeverity.Error,
@@ -2831,16 +2876,16 @@ public static class NumericNarrowingAnalyzer
             || slotPayload is not { Identity: BoundTypeIdentity.BuiltIn { Name: var slotBase }, TypeArguments.Count: 0 }
             || !IsTheBuiltInItself(valueBase, ctx)
             || !IsTheBuiltInItself(slotBase, ctx)
-            || ScalarSlotFit.Accepts(valueBase, slotBase))
+            || ConversionLattice.Accepts(valueBase, slotBase))
         {
             return;
         }
 
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ScalarSlotTypeMismatch,
-            $"{ScalarSlotFit.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
+            $"{TypeProse.DescribeCapitalised(valueType.Type.Format())} cannot fill the "
             + $"`{slotType.Type.Format()}` slot required {where}: "
-            + ScalarSlotFit.PayloadRemedy(valueBase, slotBase) + ".",
+            + TypeProse.PayloadRemedy(valueBase, slotBase) + ".",
             DiagnosticSeverity.Error,
             value.Location));
     }
@@ -2865,7 +2910,7 @@ public static class NumericNarrowingAnalyzer
         {
             return null;
         }
-        return ValueType(some.Value, scopes, ctx) is { } valueBase && ScalarSlotFit.Governs(valueBase, slotBase)
+        return ValueType(some.Value, scopes, ctx) is { } valueBase && ConversionLattice.Governs(valueBase, slotBase)
             ? (valueBase, slotBase)
             : null;
     }
@@ -2967,8 +3012,8 @@ public static class NumericNarrowingAnalyzer
                         return left == "String" && right == "String" && binary.Operator == "+" ? "String" : null;
                     if (left == Literal) return right;
                     if (right == Literal) return left;
-                    return ScalarSlotFit.Accepts(left, right) ? right
-                        : ScalarSlotFit.Accepts(right, left) ? left
+                    return ConversionLattice.Accepts(left, right) ? right
+                        : ConversionLattice.Accepts(right, left) ? left
                         : null;
                 }
                 default:
@@ -2976,7 +3021,7 @@ public static class NumericNarrowingAnalyzer
                     var declared = Binding.ExpressionTypes.TypeNameOf(
                             operand, scopes.Scope, ctx.Analysis!)
                         ?? IntrinsicResultType(operand, scopes, ctx);
-                    if (declared is null || !ScalarSlotFit.IsNumeric(declared)
+                    if (declared is null || !ConversionLattice.IsNumeric(declared)
                         || !IsTheBuiltInItself(declared, ctx))
                         return null;
                     return declared;
@@ -3019,7 +3064,7 @@ public static class NumericNarrowingAnalyzer
     /// <summary>
     /// The type the emitter's <c>var</c> gives an unannotated <c>let</c> over
     /// a branch of plain numbers the binder leaves untyped: the host joins
-    /// the results as whole values (<see cref="BranchResultAgreement.JoinOf"/>),
+    /// the results as whole values (the typing pass's join, <see cref="TypedModule.JoinAt"/>),
     /// at the widest, and a whole-number constant is an <c>Integer</c>; a
     /// branch of constants alone is the <c>long</c> the emitter writes
     /// (<see cref="WholeNumberConstants.AllResultsFold"/>). So
@@ -3045,7 +3090,7 @@ public static class NumericNarrowingAnalyzer
             var type = LeafType(leaf);
             if (type is not ("Integer" or "Decimal"))
                 return null;
-            if (widest is null || !ScalarSlotFit.Accepts(type, widest))
+            if (widest is null || !ConversionLattice.Accepts(type, widest))
                 widest = type;
         }
         return widest;

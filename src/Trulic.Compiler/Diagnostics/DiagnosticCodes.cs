@@ -1526,7 +1526,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// The rule answers only where BOTH sides resolve to a built-in scalar the
-    /// ABI maps (<c>ScalarSlotFit.Governs</c>). Anything else — a shape, a
+    /// ABI maps (<c>ConversionLattice.Governs</c>). Anything else — a shape, a
     /// union, a generic, a name with no ABI row — declines, because over-fire
     /// is the expensive failure for a non-overridable error. A bare literal
     /// declines too: it TARGET-TYPES to the slot, so its own type is not the
@@ -1541,7 +1541,7 @@ public static class DiagnosticCodes
     /// Two numbers join as before, as do a <c>LocalDateTime</c> and an
     /// <c>Instant</c> as whole values; otherwise the results join only at a
     /// type every result lands at, layer by layer, as the emitter lands it
-    /// (<c>BranchResultAgreement.JoinOf</c>, which both read): a builder lands
+    /// (the typing pass's join, <c>TypedModule.JoinAt</c>, which both read): a builder lands
     /// its parts, a stored option of a number widens its payload, and a
     /// stored list converts only through aliases, so two stored containers of
     /// different numbers do not join. An alias over a built-in joins its
@@ -1561,7 +1561,7 @@ public static class DiagnosticCodes
     /// <c>==</c> / <c>!=</c> over two different governed scalars (#789),
     /// incompatible container elements, or <c>None</c> outside an
     /// <c>Option</c> position. Scalar policy:
-    /// <see cref="Analysis.ScalarSlotFit.EqualityAccepts"/> (identical bases
+    /// <see cref="Analysis.Binding.ConversionLattice.EqualityAccepts"/> (identical bases
     /// only). Hard error, band-2 non-overridable.
     /// </summary>
     public const string MismatchedScalarEquality = "TRULIC2116";

@@ -447,7 +447,7 @@ public static class ForeignVariantPatternAnalyzer
             : ($"has type '{type}'", $"a value of type '{type}'");
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.LiteralPatternTypeMismatch,
-            $"Pattern '{literal.RawValue}' is {ScalarSlotFit.ArticleFor(literal.Kind.ToString()) ?? "a"} {literal.Kind} literal, and {position} {subjectType}, "
+            $"Pattern '{literal.RawValue}' is {TypeProse.ArticleFor(literal.Kind.ToString()) ?? "a"} {literal.Kind} literal, and {position} {subjectType}, "
             + $"which no literal spells, so the {(where == Site.MatchArm ? "arm" : "row")} can never match. "
             + $"A pattern over {over} is {remedy}; compare with a value in an `if` instead.",
             DiagnosticSeverity.Error,

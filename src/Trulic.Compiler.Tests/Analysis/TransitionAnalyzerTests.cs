@@ -103,7 +103,7 @@ public class TransitionAnalyzerTests
             d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
         Assert.Equal(
-            "A verify row of union 'Pair<A, B>' cannot name the instantiation it runs: nothing in `SetL(Pair.Empty, 1)` pins `B`; "
+            "A verify row of union 'Pair<A, B>' cannot name the instantiation it runs: nothing in `SetL(Empty, 1)` pins `B`; "
             + "pass a value of `B` to a parameter typed by it, or start from a state whose payload holds one",
             hit.Message);
         Assert.Equal(new SourceLocation(14, 7), hit.Location);
@@ -4760,10 +4760,10 @@ public class TransitionAnalyzerTests
         var light = module.Declarations.OfType<UnionDecl>().Single();
         var row = light.Transitions!.VerifyBlocks.Single().Assertions.Single();
 
-        var slots = Trulic.Compiler.Analysis.Binding.RowInputSlots.OfTransition(row, "Light", light.Transitions).ToList();
+        var slots = ModuleAnalysis.Build(module, [module]).Typed.RowSlotsOf(row);
         Assert.Equal(
             [("Light", "Light"), ("x", "Decimal"), ("y", "Integer")],
-            slots.Select(slot => (slot.Name, slot.Type.Name)));
+            slots.Select(slot => (slot.Name, slot.Declared!.Name)));
     }
 
     private const string Overloaded = """

@@ -694,7 +694,7 @@ internal static class GateProvenanceAudit
             ["ListSlotElementGridTests"] = new(
                 StatedUnowned, "TheGrid_CrossesEveryAxis",
                 "the numeric element types come from HostMappedScalarNames filtered by "
-                + "ScalarSlotFit.IsNumeric; the spelling, position, slot and other element axes are "
+                + "ConversionLattice.IsNumeric; the spelling, position, slot and other element axes are "
                 + "hand-kept, and the class states that a member the language adds is not crossed "
                 + "until an axis names it"),
             ["AliasEqualityGridTests"] = new(
@@ -703,7 +703,7 @@ internal static class GateProvenanceAudit
                 + "that its closure test pins the size of each axis"),
             ["OptionTypingGridTests"] = new(
                 StatedUnowned, "TheWrittenTables_CoverTheDerivedAxes",
-                "the numeric pairs come from HostMappedScalarNames filtered by ScalarSlotFit.IsNumeric and "
+                "the numeric pairs come from HostMappedScalarNames filtered by ConversionLattice.IsNumeric and "
                 + "the ordering payloads from HostMappedScalarNames, each crossed with a written table; the "
                 + "positions, pattern forms and operand spellings are hand-kept, and the class states that a "
                 + "member the language adds is not crossed until an axis names it"),
@@ -1302,7 +1302,7 @@ internal static class GateProvenanceAudit
                 + "so the row reports Unverified rather than a pass"),
             ["RoundedResultSlotGridTests"] = new(
                 StatedUnowned, "ARoundedOrDividedValue_FitsASlotExactlyWhereTheHostAccepts",
-                "the slot axis is ScalarSlotFit.GovernedNames, but the value and position axes "
+                "the slot axis is ConversionLattice.ScalarNames, but the value and position axes "
                 + "are hand-kept: the value kinds are read off the rounding and division rules, "
                 + "and nothing enumerates them. The class says so beside the axes, and says what "
                 + "a missing kind costs: a value form the slot rules type differently is never "
@@ -1357,15 +1357,15 @@ internal static class GateProvenanceAudit
                 + "TemporalArithmeticGridTests, whose axis this one copies"),
             ["ScalarEqualityAnalyzerTests"] = new(
                 Derived, "EqualityAccepts_IsIdentityOfBaseNamesOnly",
-                "the pair axis is every pair of ScalarSlotFit.GovernedNames, crossed against the "
+                "the pair axis is every pair of ConversionLattice.ScalarNames, crossed against the "
                 + "owner's own answer. The refusal and silence cases beside it are InlineData "
                 + "rows and make no claim of their own",
-                Owner.Resolving("Trulic.Compiler.Analysis.ScalarSlotFit", "GovernedNames")),
+                Owner.Resolving("Trulic.Compiler.Analysis.Binding.ConversionLattice", "ScalarNames")),
             ["ScalarSlotFitTests"] = new(
                 Closed, "TheWrittenSlotTable_IsExactlyWhatTheFitOwnerAccepts",
-                "the written pair table is compared against ScalarSlotFit.AcceptedPairs, and the "
+                "the written pair table is compared against ConversionLattice.AcceptedPairs, and the "
                 + "numeric names against the slots a whole-number constant target-types to",
-                Owner.Resolving("Trulic.Compiler.Analysis.ScalarSlotFit", "AcceptedPairs")),
+                Owner.Resolving("Trulic.Compiler.Analysis.Binding.ConversionLattice", "AcceptedPairs")),
             ["ShadowedAliasTerminalE2ETests"] = new(
                 NoClaim, "",
                 "one module shape, with the hazard executed on the fixture that emits"),

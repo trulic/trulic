@@ -117,7 +117,7 @@ public static class TrustReport
                 {
                     if (input is FieldAssignment named)
                         provided.Add(named.Path[0]);
-                    else if (RowInputSlots.PositionalSlot(function, position++) is { Kind: RowInputSlotKind.Capability } slot)
+                    else if (Typer.PositionalRowSlot(function, position++) is { Kind: RowSlotKind.Capability } slot)
                         provided.Add(slot.Name);
                 }
                 foreach (var capability in function.Capabilities)

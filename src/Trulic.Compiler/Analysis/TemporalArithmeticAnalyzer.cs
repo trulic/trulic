@@ -135,7 +135,7 @@ public static class TemporalArithmeticAnalyzer
         }
 
         diagnostics.Add(Refuse(
-            ScalarSlotFit.Operation(node.Operator, left!, right!), Remedy(node.Operator, left!, right!), node.Location));
+            TypeProse.Operation(node.Operator, left!, right!), Remedy(node.Operator, left!, right!), node.Location));
     }
 
     /// <summary>
@@ -219,7 +219,7 @@ public static class TemporalArithmeticAnalyzer
     private static Diagnostic Refuse(string operation, string remedy, SourceLocation location) =>
         new(
             DiagnosticCodes.UndefinedTemporalArithmetic,
-            $"{operation} is not an operation this language defines. {ScalarSlotFit.Capitalised(remedy)}.",
+            $"{operation} is not an operation this language defines. {TypeProse.Capitalised(remedy)}.",
             DiagnosticSeverity.Error,
             location);
 
@@ -267,7 +267,7 @@ public static class TemporalArithmeticAnalyzer
         // civil ones below, so a pair carrying a span gets the span's advice
         // rather than the label's.
         ("+" or "-", "Date" or "LocalDateTime", "CalendarDuration") =>
-            ScalarSlotFit.DescribeCapitalised(left) + " shifts by " + CalendarShiftAdvice,
+            TypeProse.DescribeCapitalised(left) + " shifts by " + CalendarShiftAdvice,
         ("+" or "-", "CalendarDuration", "Date" or "LocalDateTime") =>
             "The label carries the shift, not the other way round — a `" + right + "` shifts by "
             + CalendarShiftAdvice,
@@ -278,7 +278,7 @@ public static class TemporalArithmeticAnalyzer
             when left is "CalendarDuration" || right is "CalendarDuration" =>
             CalendarSpanRemedy(op, left, right),
         ("*" or "/" or "%", _, _) when IsCivil(left) || IsCivil(right) =>
-            $"{ScalarSlotFit.DescribeCapitalised(CivilOf(left, right))} is a "
+            $"{TypeProse.DescribeCapitalised(CivilOf(left, right))} is a "
             + "position rather than a quantity, and a position does not scale. Scale a "
             + "`Duration` by a whole count instead",
         ("+" or "-", _, _) when IsCivil(left) || IsCivil(right) =>
@@ -337,7 +337,7 @@ public static class TemporalArithmeticAnalyzer
                 + "date. State the span you mean with `CalendarDuration.Of(years, months, days)`";
         }
         return $"A `CalendarDuration` is a span of calendar months and days, and "
-            + $"{ScalarSlotFit.Describe(other)} is not something it combines with. A span shifts a "
+            + $"{TypeProse.Describe(other)} is not something it combines with. A span shifts a "
             + "calendar label, through `a.plus(span)` or `a.plusClamping(span)`";
     }
 
@@ -376,29 +376,29 @@ public static class TemporalArithmeticAnalyzer
                         + "Add the `Duration` to an `Instant` instead — this language defines no "
                         + "conversion up from a `Date`. Month and day arithmetic is "
                         + "`a.plus(span)` or `a.plusClamping(span)` over a `CalendarDuration`"
-                    : $"{ScalarSlotFit.DescribeCapitalised(civil)} is not on the timeline, so an "
+                    : $"{TypeProse.DescribeCapitalised(civil)} is not on the timeline, so an "
                         + "exact window does not shift it. Add the `Duration` to an `Instant` "
                         + $"instead — this language defines no conversion up from a `{civil}`";
         }
         if (IsCivil(other) || string.Equals(other, "Instant", System.StringComparison.Ordinal))
         {
-            return $"{ScalarSlotFit.DescribeCapitalised(civil)} and {ScalarSlotFit.Describe(other)} "
+            return $"{TypeProse.DescribeCapitalised(civil)} and {TypeProse.Describe(other)} "
                 + "are positions rather than quantities, and this language defines no arithmetic "
                 + "over two of them. Subtract two `Instant` values for the window between two "
                 + "points on the timeline";
         }
-        if (ScalarSlotFit.IsNumeric(other))
+        if (ConversionLattice.IsNumeric(other))
         {
             return string.Equals(civil, "Date", System.StringComparison.Ordinal)
                 ? "A `Date` does not shift by a bare number — \"31 January plus one month\" has "
                     + "no day count. Count days between two `Date` values with `a.daysUntil(b)`; "
                     + "shifting one is `a.plus(span)` or `a.plusClamping(span)` over a "
                     + "`CalendarDuration`"
-                : $"{ScalarSlotFit.DescribeCapitalised(civil)} does not shift by a bare number, "
+                : $"{TypeProse.DescribeCapitalised(civil)} does not shift by a bare number, "
                     + "and this language defines no operation over the two";
         }
-        return $"{ScalarSlotFit.DescribeCapitalised(civil)} is a calendar label and "
-            + $"{ScalarSlotFit.Describe(other)} is not a quantity it shifts by. This language defines "
+        return $"{TypeProse.DescribeCapitalised(civil)} is a calendar label and "
+            + $"{TypeProse.Describe(other)} is not a quantity it shifts by. This language defines "
             + "no operation over the two";
     }
 
@@ -418,12 +418,12 @@ public static class TemporalArithmeticAnalyzer
         var leftTemporal = ExpressionTypes.IsTemporalBase(left);
         if (leftTemporal && ExpressionTypes.IsTemporalBase(right))
         {
-            return $"{ScalarSlotFit.DescribeCapitalised(left)} and {ScalarSlotFit.Describe(right)} are "
+            return $"{TypeProse.DescribeCapitalised(left)} and {TypeProse.Describe(right)} are "
                 + $"not on one scale. Compare two `{left}` values, or two `{right}` values";
         }
         var temporal = leftTemporal ? left : right;
         var other = leftTemporal ? right : left;
-        return $"{ScalarSlotFit.DescribeCapitalised(temporal)} and {ScalarSlotFit.Describe(other)} "
+        return $"{TypeProse.DescribeCapitalised(temporal)} and {TypeProse.Describe(other)} "
             + $"are not on one scale. Compare two `{temporal}` values";
     }
 

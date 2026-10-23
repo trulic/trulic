@@ -204,13 +204,13 @@ public sealed class IntrinsicArgumentTypeTests
             IntrinsicArgumentKind.MapKey => $"a key of type `{expected}`{position}",
             IntrinsicArgumentKind.MapValue => $"a value of type `{expected}`{position}",
             IntrinsicArgumentKind.Element => $"an element of type `{expected}`{position}",
-            _ => $"{ScalarSlotFit.Describe(expected)} argument{position}",
+            _ => $"{TypeProse.Describe(expected)} argument{position}",
         };
         // A malformed bare literal of a scalar that a string literal spells:
         // the text is the reason, so the text rule's sentence replaces the type.
         return wrong == $"\"{MalformedText(expected)}\"" && LiteralScalars.Contains(expected)
-            ? $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}. {MalformedSentence(expected, member)}"
-            : $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.";
+            ? $"`{member}` on {TypeProse.Describe(kind)} takes {requirement}. {MalformedSentence(expected, member)}"
+            : $"`{member}` on {TypeProse.Describe(kind)} takes {requirement}, and `{wrong}` has type `{wrongType}`.";
     }
 
     public static TheoryData<string, string, string, int, int> MismatchCells()
@@ -295,7 +295,7 @@ public sealed class IntrinsicArgumentTypeTests
 
         Assert.Equal(DiagnosticCodes.IntrinsicCallTypeMismatch, diagnostic.Code);
         Assert.Equal(
-            $"`{member}` on {ScalarSlotFit.Describe(kind)} takes {arguments.Count} "
+            $"`{member}` on {TypeProse.Describe(kind)} takes {arguments.Count} "
             + $"{(arguments.Count == 1 ? "argument" : "arguments")}, and this call passes {count}.",
             diagnostic.Message);
         Assert.Equal(5, diagnostic.Location.Line);

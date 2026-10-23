@@ -121,9 +121,11 @@ internal static class IntrinsicOperations
             argument, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)).ToList();
         var conversions = slots.Select((slot, i) =>
             slot is null || i >= argumentTypes.Count || argumentTypes[i] is not { } value ? null
-            : analysis.ConversionFrom(value, slot)
+            : ConversionLattice.Spelling(
+                  analysis.Typed.ConversionChecked(arguments[i], value, slot)
+                  ?? ConversionLattice.Between(value, slot, analysis), value, slot, analysis)
               ?? (IntrinsicCallSignatures.ConstantSpellsSlot(arguments[i], slot, analysis)
-                  ? analysis.ConversionFrom(slot, slot)
+                  ? ConversionLattice.Spelling(Conversion.None.Instance, slot, slot, analysis)
                   : null)).ToList();
         return new Attempt(
             member, arguments, called, named, signature, collection,

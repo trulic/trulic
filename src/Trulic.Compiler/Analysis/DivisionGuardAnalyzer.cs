@@ -410,8 +410,8 @@ public static class DivisionGuardAnalyzer
         private static bool IsGovernedNonNumeric(string? name) =>
             ExpressionTypes.IsAggregateName(name)
             || name is not null
-               && ScalarSlotFit.Governs(name, name)
-               && !ScalarSlotFit.IsNumeric(name);
+               && ConversionLattice.Governs(name, name)
+               && !ConversionLattice.IsNumeric(name);
     }
 
     // -------------------------------------------------------------------------

@@ -2,14 +2,14 @@
 
 ## Rationale
 
-> Which built-in scalar fills which slot, and what an operator over two
-> built-in scalars denotes. ScalarSlotFit and ExpressionTypes keep the
-> questions they share with the rest of the compiler (which names are
-> governed, which are temporal, which are aggregates) and ask this policy
-> for the answer once a pair is known to be its business. The prose of
-> every refusal stays in C#; this module decides only whether a pair fits
-> and which type it denotes. Compiled into Trulic.Compiler through the
-> checked-in bootstrap snapshot (ADR-0018).
+> What an operator over two built-in scalars denotes, and which names are
+> numbers. Which scalar fills which slot is the conversion lattice's
+> (ConversionLatticePolicy), which the typing pass reads. ExpressionTypes
+> keeps the questions it shares with the rest of the compiler (which names
+> are temporal, which are aggregates) and asks this policy for the answer
+> once a pair is known to be its business. The prose of every refusal stays
+> in C#; this module decides only which type an operator denotes. Compiled
+> into Trulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).
 
 ## Unions
 
@@ -60,45 +60,6 @@ Whether the name is one of the numeric scalars.
   - `"Integer"` == true
   - `"Decimal"` == true
   - `"Boolean"` == false
-
-### `pure Widens(value: NumericWidth, slot: NumericWidth): Boolean`
-
-Whether a value of one width fits a slot of another: at or above its own
-width. A name that is not a number widens to nothing.
-
-**Obligations:** Happy paths 2/2
-
-**Verified behaviors:**
-
-- **width order** _[verified]_
-  - `(NumericWidth.Whole, NumericWidth.Whole)` == true
-  - `(NumericWidth.Whole, NumericWidth.Real)` == true
-  - `(NumericWidth.Whole, NumericWidth.NotNumeric)` == false
-  - `(NumericWidth.Real, NumericWidth.Whole)` == false
-  - `(NumericWidth.Real, NumericWidth.Real)` == true
-  - `(NumericWidth.Real, NumericWidth.NotNumeric)` == false
-  - `(NumericWidth.NotNumeric, NumericWidth.Whole)` == false
-  - `(NumericWidth.NotNumeric, NumericWidth.Real)` == false
-  - `(NumericWidth.NotNumeric, NumericWidth.NotNumeric)` == false
-
-### `pure Accepts(valueBase: String, slotBase: String): Boolean`
-
-Whether a value of one governed scalar fills a slot declared as another
-(#835, TRULIC2115). Identical names fit, and an Integer fits a Decimal
-slot. The caller asks whether the pair is governed first, so false here
-for an ungoverned pair is not a refusal.
-
-**Obligations:** Happy paths 1/1
-
-**Verified behaviors:**
-
-- **slot fit** _[verified]_
-  - `("Integer", "Integer")` == true
-  - `("Integer", "Decimal")` == true
-  - `("Decimal", "Integer")` == false
-  - `("Instant", "Instant")` == true
-  - `("LocalDateTime", "Instant")` == false
-  - `("String", "Integer")` == false
 
 ### `pure IsOrderingOperator(op: String): Boolean`
 

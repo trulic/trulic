@@ -1,64 +1,17 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using Trulic.Compiler.CodeGen;
-using Policy = Trulic.Compiler.Analysis.ScalarArithmeticPolicy;
+using Trulic.Compiler.Analysis.Binding;
 
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Whether a value of one built-in scalar may fill a slot declared as another —
-/// the single owner of that question (#835, TRULIC2115).
-/// <para>
-/// Two rules and no third. Identical base names fit. An <c>Integer</c> fits a
-/// <c>Decimal</c> slot. Everything else the rule governs is refused, and
-/// refusing is the point: before this, a scalar slot asked nothing, so an
-/// unaccepted pair reached the host compiler and 8,440 of
-/// <c>OperandTypeGridTests</c>' cells were a raw CS error naming a C# type the
-/// source never spelled.
-/// </para>
-/// <para>
-/// The dangerous pair is the one the host ACCEPTS.
-/// <c>LocalDateTime</c>-to-<c>Instant</c> compiled through an implicit conversion
-/// that reads <c>TimeZoneInfo.Local</c>, so the ticks moved by the machine's
-/// offset and nothing said so. A rule that only improved error messages would
-/// have left it.
-/// </para>
+/// The prose of a type refusal: how a type is named in a sentence, and the
+/// remedy a refusal offers. Whether a value fills a slot is the conversion
+/// lattice's answer (<see cref="ConversionLattice"/>), which the typing pass
+/// reads; this class only words it.
 /// </summary>
-public static class ScalarSlotFit
+public static class TypeProse
 {
-    /// <summary>
-    /// The names this rule answers for: the built-in vocabulary the scalar ABI
-    /// maps to a different host type, read from the emitter's own table rather
-    /// than listed here. A name with no ABI row lowers to itself and cannot be
-    /// reasoned about as a scalar; a shape, a union, a generic parameter and a
-    /// collection are not here at all.
-    /// </summary>
-    private static readonly HashSet<string> Governed =
-        new(CommonEmitter.HostMappedScalarNames, StringComparer.Ordinal);
-
-    /// <summary>The names above, for a gate that needs the whole set rather
-    /// than one question.</summary>
-    public static IReadOnlyCollection<string> GovernedNames => Governed;
-
-    /// <summary>
-    /// Whether the pair is this rule's business. Both sides must POSITIVELY
-    /// resolve to a governed name; an unresolvable type declines, because
-    /// over-fire is the expensive failure for a rule no configuration can
-    /// suppress.
-    /// </summary>
-    public static bool Governs(string? valueBase, string? slotBase) =>
-        valueBase is not null && slotBase is not null
-        && Governed.Contains(valueBase) && Governed.Contains(slotBase);
-
-    /// <summary>
-    /// Whether <paramref name="valueBase"/> fits a <paramref name="slotBase"/>
-    /// slot. Ask <see cref="Governs"/> first — this answers false for a pair
-    /// the rule does not govern, which is not the same as refusing it.
-    /// </summary>
-    public static bool Accepts(string valueBase, string slotBase) =>
-        Policy.ScalarArithmeticPolicyFunctions.Accepts(valueBase, slotBase);
-
     /// <summary>
     /// Why an <c>Option</c> payload pair is refused, completing "… cannot fill
     /// the `Option&lt;T&gt;` slot: ". A <c>Decimal</c> payload names the payload
@@ -66,26 +19,10 @@ public static class ScalarSlotFit
     /// the declaration to change (#1147).
     /// </summary>
     public static string PayloadRemedy(string valueBase, string slotBase) =>
-        string.Equals(valueBase, "Decimal", StringComparison.Ordinal) && IsNumeric(slotBase)
+        string.Equals(valueBase, "Decimal", StringComparison.Ordinal) && ConversionLattice.IsNumeric(slotBase)
             ? $"a `Decimal` payload would lose its fraction in {Describe(slotBase)} payload. "
               + $"Declare the payload as {Describe(slotBase)}, or widen the slot"
             : Remedy(valueBase, slotBase);
-
-    /// <summary>
-    /// Whether two governed scalar bases may meet at <c>==</c> / <c>!=</c>
-    /// (#789). Identical declared base names only (after alias peel). §3.1
-    /// numeric widening applies to <see cref="Accepts">slots</see>, not
-    /// equality — so <c>Integer</c>↔<c>Decimal</c> is refused. Ask <see cref="Governs"/> first.
-    /// </summary>
-    public static bool EqualityAccepts(string leftBase, string rightBase) =>
-        string.Equals(leftBase, rightBase, StringComparison.Ordinal);
-
-    /// <summary>
-    /// Whether the name is one of the numeric scalars, as
-    /// <see cref="Policy.ScalarArithmeticPolicyFunctions.IsNumeric"/> decides.
-    /// </summary>
-    public static bool IsNumeric(string baseType) =>
-        Policy.ScalarArithmeticPolicyFunctions.IsNumeric(baseType);
 
     /// <summary>
     /// Why the pair is refused, completing "… cannot fill a `T` slot: ". A
@@ -109,7 +46,7 @@ public static class ScalarSlotFit
             $"{Describe(valueBase)} and {Describe(slotBase)} denote different "
             + "things, and this language "
             + "defines no conversion between them",
-        _ when IsNumeric(valueBase) && IsNumeric(slotBase) =>
+        _ when ConversionLattice.IsNumeric(valueBase) && ConversionLattice.IsNumeric(slotBase) =>
             $"{Describe(valueBase)} holds values {Describe(slotBase)} cannot. "
             + "Narrowing is never implicit "
             + $"here — declare the value as {Describe(slotBase)} (a `let` takes an annotation), or widen "
@@ -135,7 +72,7 @@ public static class ScalarSlotFit
     /// </para>
     /// </summary>
     public static string EqualityRemedy(string leftBase, string rightBase) =>
-        IsNumeric(leftBase) && IsNumeric(rightBase)
+        ConversionLattice.IsNumeric(leftBase) && ConversionLattice.IsNumeric(rightBase)
             ? $"{Describe(leftBase)} and {Describe(rightBase)} are different declared types, "
               + "and this language compares only identical ones. The numeric widening applies "
               + "where a value fills a slot, not at an equality. Bring both sides to one type "
@@ -221,25 +158,15 @@ public static class ScalarSlotFit
             ["Zone"] = "a",
         };
 
-    /// <summary>
-    /// Every accepted pair over the governed names, for a gate that needs the
-    /// whole relation rather than one question. Derived from the two rules, so
-    /// a rule change moves this with it.
-    /// </summary>
-    public static IEnumerable<(string Value, string Slot)> AcceptedPairs() =>
-        from value in Governed
-        from slot in Governed
-        where Accepts(value, slot)
-        select (value, slot);
-
-    /// <summary>
-    /// Every pair <see cref="EqualityAccepts"/> admits, the equality-site
-    /// counterpart of <see cref="AcceptedPairs"/>. Derived from the rule, so a
-    /// rule change moves this with it.
-    /// </summary>
-    public static IEnumerable<(string Left, string Right)> EqualityAcceptedPairs() =>
-        from left in Governed
-        from right in Governed
-        where EqualityAccepts(left, right)
-        select (left, right);
+    /// <summary>Why two declarations disagree, as one clause;
+    /// <paramref name="owner"/> names whose type arguments differ.</summary>
+    internal static string Reason(ConversionLattice.Mismatch mismatch, string owner)
+    {
+        if (mismatch.Kind == ConversionLattice.Misfit.TypeArguments)
+            return $"{owner} type arguments differ, and a generic type converts to no other instantiation of itself";
+        var (value, slot) = mismatch.Names();
+        return mismatch.ValueIsATrait
+            ? $"`{value}` is a trait, and a trait value converts to no type that declares it"
+            : $"`{value}` and `{slot}` are different declarations, and a declared type converts to no other";
+    }
 }
