@@ -4732,4 +4732,37 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
     }
+
+    [Fact]
+    public void ARowThroughAnOverloadedTransition_IsTypedByTheOverloadItsArgumentsSelect()
+    {
+        // `Go(x: Integer)` comes before `Go(x: Decimal, y: Integer)`: the row
+        // `Go(Off, 1.5, 2)` has three positionals, which only the second
+        // overload takes, so its slots are that overload's.
+        var module = TrulicParser.Parse("""
+            module Test.Overloaded
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Decimal, y: Integer): Off => Dim
+
+                verify "go" {
+                  Go(Off, 1.5, 2) is Dim
+                }
+              }
+            }
+            """);
+        var light = module.Declarations.OfType<UnionDecl>().Single();
+        var row = light.Transitions!.VerifyBlocks.Single().Assertions.Single();
+
+        var slots = Trulic.Compiler.Analysis.Binding.RowInputSlots.OfTransition(row, "Light", light.Transitions).ToList();
+        Assert.Equal(
+            [("Light", "Light"), ("x", "Decimal"), ("y", "Integer")],
+            slots.Select(slot => (slot.Name, slot.Type.Name)));
+    }
 }

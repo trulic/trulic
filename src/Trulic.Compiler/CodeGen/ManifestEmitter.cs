@@ -1083,7 +1083,10 @@ public static class ManifestEmitter
         // emitter's transition test method shape.
         var call = (CallExpr)assertion.Inputs[0];
         var transitionName = ((IdentifierExpr)call.Target).Name;
-        var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
+        // The entry the row's arguments select among overloads of the name
+        // (#744); one arity's overloads stay the host's to resolve.
+        var entry = RowInputSlots.ResolveEntry(transitions, call)
+            ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
         // A generic union's row lowers a slot built over the union's
         // parameters (`xs: List<T>`) at the instantiation its values pin
