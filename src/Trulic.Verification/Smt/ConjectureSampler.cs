@@ -352,8 +352,10 @@ public sealed class ConjectureSampler
         var bindings = new List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)>();
         foreach (var b in DrawnBindings(conjecture, enclosingFunction))
         {
+            // A binding its uses type (#1241, D12) reads the typing pass.
             var typeRef = b.Type ?? enclosingFunction.Params
-                .FirstOrDefault(p => p.Name == b.Name)?.Type;
+                .FirstOrDefault(p => p.Name == b.Name)?.Type
+                ?? analysis.Typed.TypeOf(b)?.Type;
             if (typeRef is null)
             {
                 return new Result(Outcome.Refused,

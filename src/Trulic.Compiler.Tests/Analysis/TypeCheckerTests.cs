@@ -1577,7 +1577,7 @@ public class TypeCheckerTests
     [InlineData("Uuid { }", "Uuid")]
     [InlineData("Option<Integer> { }", "Option")]
     [InlineData("List<Integer> { Count: 1 }", "List")]
-    [InlineData("Map { }", "Map")]
+    [InlineData("Map { Count: 1 }", "Map")]
     public void AConstructionOfABuiltIn_IsRefused(string construction, string name)
     {
         var diagnostics = CheckParsed($$"""
@@ -1597,6 +1597,9 @@ public class TypeCheckerTests
     [InlineData("List<Integer> { }")]
     [InlineData("Map<String, Integer> { }")]
     [InlineData("Map<String, Integer> { \"a\": 1 }")]
+    // The type arguments the typing pass infers (#1241, D11).
+    [InlineData("Map { }")]
+    [InlineData("Map { \"a\": 1 }")]
     public void ACollectionLiteral_IsNotRefused(string construction)
     {
         var diagnostics = CheckParsed($$"""

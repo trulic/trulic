@@ -113,6 +113,30 @@ public class FormatterTests
     }
 
     [Fact]
+    public void BareConstruction_RoundTripsWithoutAType()
+    {
+        // #1241, D14: `{ … }` names no type, and the format writes none.
+        const string src = """
+            module M
+
+            shape Point {
+              X: Integer
+            }
+
+            pure Origin(x: Integer): Point
+              verify "origin" {
+                (0) == Point { X: 0 }
+              }
+            {
+              return { X: x };
+            }
+
+            """;
+        Assert.Equal(src, Fmt(src));
+        Assert.Equal(src, Fmt(src.Replace("return { X: x };", "return {X:x};", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void Imports_AreSortedByModulePath_AndTypeListsAlphabetized()
     {
         var src = "module M\nimport B.Two { Zeta, Alpha }\nimport A.One\n";

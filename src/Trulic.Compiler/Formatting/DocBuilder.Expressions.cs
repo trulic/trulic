@@ -74,7 +74,7 @@ internal sealed partial class DocBuilder
         MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, NeedsParenthesesAsPostfixTarget(m.Object) || AbsorbsAFollowingDot(m.Object)), T("." + m.MemberName)),
         IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, NeedsParenthesesAsPostfixTarget(ix.Collection)), T("["), Expr(ix.Index), T("]")),
         WithExpr w => Doc.Concat(ParenIf(w.Base, Prec(w.Base) < LogicalOrLevel), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
-        ConstructExpr ce => Doc.Concat(T(ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
+        ConstructExpr ce => Doc.Concat(T(ce.Type.Name.Length == 0 ? "" : ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
         SomeExpr s => Doc.Concat(T("Some("), Expr(s.Value), T(")")),
         NoneExpr => T("None"),
         IfExpr ife => Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch), T(" } else { "), Expr(ife.ElseBranch), T(" }")),

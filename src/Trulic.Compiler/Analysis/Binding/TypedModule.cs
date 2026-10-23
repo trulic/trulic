@@ -258,6 +258,9 @@ internal sealed class TypedModule
 
     internal void ReportHole(Diagnostic diagnostic, AstNode root) => _holes.Add((diagnostic, root));
 
+    /// <summary>Drops the holes of one root before it is typed again.</summary>
+    internal void RetractHoles(AstNode root) => _holes.RemoveAll(hole => ReferenceEquals(hole.Root, root));
+
     /// <summary>A node's place in the source: a reader that holds a rewritten
     /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the
     /// entry through it.</summary>

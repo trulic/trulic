@@ -117,7 +117,8 @@ public class UnionTransitionsExecutionTests
     {
         // A creation entry of a generic union takes no state, so nothing in
         // its arguments fixes `T`: the entry is a generic method and the host
-        // names the instantiation. A verify row cannot (TRULIC2145).
+        // names the instantiation. A verify row names it only through a value that pins `T`
+        // (TRULIC2145 otherwise; see AGenericUnionsRows_WhoseValuesPinT_RunAtThatInstantiation).
         var assembly = Compile("""
             module Probe.GenericMachine
 
@@ -145,6 +146,38 @@ public class UnionTransitionsExecutionTests
         var filled = Call("Fill", empty, 7L);
         Assert.True((bool)Property(filled, "IsOk"));
         Assert.Equal(7L, Property(Property(filled, "Value"), "V"));
+    }
+
+    [Fact]
+    public void AGenericUnionsRows_WhoseValuesPinT_RunAtThatInstantiation()
+    {
+        // #744 C5 (option A): `1` at `v: T` pins `T = Integer`, so the row
+        // calls `BoxTransitions.Fill<long>(Box<long>.Empty, 1)` and compares
+        // with `Box<long>.Full(1)`. A wrong expectation fails, so the passes
+        // are verdicts.
+        const string generic = """
+            module Probe.GenericRows
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Make: init => Empty
+                Fill(v: T): Empty => Full(v)
+
+                verify "fill" {
+                  Fill(Empty, 1) is Full(1)
+                  Fill(Box.Empty, 2) == Box.Full(2)
+                  Fill(Full(3), 4) rejects NotAllowed
+                }
+              }
+            }
+            """;
+        Assert.Equal([("fill", true), ("fill", true), ("fill", true)], RunRows(generic));
+        Assert.Equal(
+            [("fill", false), ("fill", true), ("fill", true)],
+            RunRows(generic.Replace("Fill(Empty, 1) is Full(1)", "Fill(Empty, 1) is Full(5)", StringComparison.Ordinal)));
     }
 
     private static List<(string Block, bool Passed)> RunRows(string source)

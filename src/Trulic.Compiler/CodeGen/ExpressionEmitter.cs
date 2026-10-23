@@ -821,6 +821,16 @@ public static partial class ExpressionEmitter
                 ? CommonEmitter.ResolveType(source)
                 : "var";
 
+    /// <summary>The emitted type arguments of <paramref name="node"/>'s type
+    /// when the table types it as an instantiation of a generic union (#744,
+    /// C5); empty when it has none, is untyped or is another declaration.</summary>
+    internal static IReadOnlyList<string> UnionTypeArgumentsOf(AstNode node) =>
+        _typeAnalysis?.Typed.TypeOf(node) is { TypeArguments.Count: > 0 } bound
+            && !bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
+            && _typeAnalysis.DeclarationOf(bound)?.Declaration is UnionDecl
+            ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
+            : [];
+
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered
     /// at <paramref name="target"/>: its type fills the slot, or is the same
     /// kind of built-in (a list literal at a list of another width). True
@@ -959,7 +969,7 @@ public static partial class ExpressionEmitter
                 }
 
                 if (value is CallExpr call
-                    && _variantCalls?.IsVariantConstruction(call.Target) == true)
+                    && IsVariantConstruction(call.Target))
                 {
                     var emittedTarget = EmitCallTarget(call.Target);
                     if (ResolveVariantFactory(emittedTarget) is { } factory
@@ -1289,7 +1299,7 @@ public static partial class ExpressionEmitter
         // removed. The owner separates the two by target SHAPE — qualified
         // `Signal.Read(…)` is the construction, bare `Read(…)` under a
         // same-named function is not.
-        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
+        if (IsVariantConstruction(target))
             return System.Array.Empty<string>();
 
         var available = _enclosingCapabilities;
@@ -1315,6 +1325,13 @@ public static partial class ExpressionEmitter
     /// </summary>
     [System.ThreadStatic]
     private static Analysis.VariantConstructionAnalyzer.VariantCallResolver? _variantCalls;
+
+    /// <summary>Whether a call target constructs a variant: what the typing
+    /// pass resolves the whole target to (#733, D15), or the owner's
+    /// resolver where the table records no symbol for it.</summary>
+    private static bool IsVariantConstruction(AstNode target) =>
+        (_typeAnalysis is { } analysis ? Analysis.VariantConstructionAnalyzer.NamesAVariant(target, analysis) : null)
+            ?? _variantCalls?.IsVariantConstruction(target) is true;
 
     /// <summary>
     /// Registers one module's variant scope — <paramref name="scope"/> is the
@@ -2940,7 +2957,7 @@ public static partial class ExpressionEmitter
             return null;
         if (IsIntrinsicallyLowered(call))
             return null;
-        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
+        if (IsVariantConstruction(target))
             return null;
         if (_calleeParams is not null)
             return _calleeParams.ContainsKey(name) ? name : null;
@@ -3234,7 +3251,14 @@ public static partial class ExpressionEmitter
         return $"{receiver}.{CommonEmitter.EscapeCSharpIdentifier(member)}";
     }
 
-    private static string EmitIdentifier(IdentifierExpr id) => EmitName(id.Name);
+    /// <summary>A name the typing pass binds to a value (a lambda parameter,
+    /// a <c>let</c>, an arm binding) is that value, even where it is spelled
+    /// like a capability the body declares (#1123, D15).</summary>
+    private static string EmitIdentifier(IdentifierExpr id) =>
+        _typeAnalysis?.Typed.SymbolOf(id) is Analysis.Binding.Symbol.LambdaParam
+            or Analysis.Binding.Symbol.Let or Analysis.Binding.Symbol.ArmBinder
+            ? CommonEmitter.EscapeCSharpIdentifier(id.Name)
+            : EmitName(id.Name);
 
     /// <summary>A name that denotes a value: standing alone, or as the head
     /// of a value-headed path.</summary>
@@ -4950,8 +4974,7 @@ public static partial class ExpressionEmitter
         };
         if (calleeName is not null)
         {
-            if (_variantCalls is not null
-                && _variantCalls.IsVariantConstruction(call.Target)
+            if (IsVariantConstruction(call.Target)
                 && ResolveVariantFactory(target) is { } factory)
             {
                 args = string.Join(", ", call.Arguments.Select((argument, index) =>
@@ -4974,7 +4997,7 @@ public static partial class ExpressionEmitter
             // over — the receiver IS params[0].
             if (_calleeParams is not null
                 && _calleeParams.TryGetValue(calleeName, out var declaredParams)
-                && !(_variantCalls is not null && _variantCalls.IsVariantConstruction(call.Target)))
+                && !IsVariantConstruction(call.Target))
             {
                 var offset = call.Target is MemberAccessExpr ? 1 : 0;
                 args = string.Join(", ", call.Arguments.Select((a, i) =>
@@ -6182,17 +6205,17 @@ public static partial class ExpressionEmitter
         // the written order does not reach the value.
         if (ctor.Assignments.Count > 0 && ctor.Assignments[0].IsMapEntry)
         {
-            var keyType = ctor.Type.TypeArgs.Count == 2
-                ? CommonEmitter.MapType(ctor.Type.TypeArgs[0].Name)
-                : null;
-            var valueType = ctor.Type.TypeArgs.Count == 2
-                ? CommonEmitter.MapType(ctor.Type.TypeArgs[1].Name)
-                : null;
+            // The written arguments, or the ones the typing pass inferred.
+            IReadOnlyList<TypeRef>? arguments = ctor.Type.TypeArgs.Count == 2
+                ? ctor.Type.TypeArgs
+                : inferred is { TypeArguments: [var inferredKey, var inferredValue] }
+                    ? [inferredKey.Type, inferredValue.Type]
+                    : null;
             var built = new StringBuilder($"new {typeName}()");
             foreach (var entry in ctor.Assignments)
             {
-                var key = keyType is null ? Emit(entry.Key!) : emitValue(entry.Key!, ctor.Type.TypeArgs[0]);
-                var value = valueType is null ? Emit(entry.Value) : emitValue(entry.Value, ctor.Type.TypeArgs[1]);
+                var key = arguments is null ? Emit(entry.Key!) : emitValue(entry.Key!, arguments[0]);
+                var value = arguments is null ? Emit(entry.Value) : emitValue(entry.Value, arguments[1]);
                 built.Append($".Set({key}, {value})");
             }
             return built.ToString();

@@ -342,22 +342,9 @@ public static class TransitionAnalyzer
             diagnostics.AddRange(
                 CapturedEmittedTypeNames(
                     declKind, declName, typeParams, hostUnion.Name, stateSource, transitions, declLocation));
-            // A row of a generic union's block calls an entry whose type
-            // parameters no row value can fix: a union value spells no type
-            // arguments, and a creation entry takes no state at all (#744).
-            // The host would see the bare generic name (CS0305).
-            if (hostUnion.TypeParams.Count > 0)
-                foreach (var block in transitions.VerifyBlocks)
-                    foreach (var assertion in block.Assertions)
-                        diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.GenericTypeArgumentsNotSpelled,
-                            $"A verify row of union '{hostUnion.Name}<{string.Join(", ", hostUnion.TypeParams)}>' " +
-                                "cannot name the instantiation it runs: a union value spells no type arguments",
-                            DiagnosticSeverity.Error,
-                            assertion.Location)
-                        {
-                            Help = "verify the transitions on a non-generic union, or call the entries from the host with explicit type arguments",
-                        });
+            // A row of a generic union's block runs the instantiation its
+            // values pin (#744, C5); a row nothing pins is the Typer's
+            // TRULIC2145, at the row.
             // A union's own block moves the union value; there is no host
             // record whose fields a `with` could set (#744).
             foreach (var entry in transitions.Entries)

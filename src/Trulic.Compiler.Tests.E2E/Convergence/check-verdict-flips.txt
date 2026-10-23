@@ -31,3 +31,15 @@
 + probe:743-transition-verify-rejects-unresolved	Error TRULIC2007 29:25 # the same: TRULIC2007 at the same place (the probe's expected status)
 + probe:1122-bare-self-in-a-union-arrow	Error TRULIC2002 13:41 # a new probe of #744 PR1: `self` names nothing in a union machine's arrow
 + probe:996-check-condition-is-never-boolean	Error TRULIC2004 12:9 # a new probe of #744 PR2: a `check` condition must be a Boolean, TRULIC2004 at the condition
++ doc:docs/language-reference.md#Docs.MapKeys	Error TRULIC2157 9:13 # D11: the reference demonstrates map keys with no common type (#1241)
++ probe:952-a-row-expectation-names-an-input	Error TRULIC2002 9:18 # a new probe for #952: the expectation names an input, refused at the name (#1241, D15)
++ doc:docs/language-reference.md#Docs.BareLet	Error TRULIC2157 14:11 # D14: the reference demonstrates a bare construction no slot types (#1241)
++ probe:880-a-list-literal-sub-pattern	Error TRULIC2158 25:18 # a list literal is no pattern; the typing pass refuses it at the pattern (#880, #1241); the probe flips from invariant-violation CS0426
++ probe:680-a-literal-in-a-nested-option-payload	Error TRULIC2101 17:17 # the literal in a nested Some is checked against the field's payload type (#680, #1241); the probe flips from invariant-violation CS0029
++ probe:1118-a-non-constant-rejects-payload-value	Error TRULIC2115 19:14 # each result of a branching rejects payload value is checked against its field (#1118, #1241); the probe flips from invariant-violation CS0029
++ probe:990-alias-bound-payload-literal	Error TRULIC2101 26:13 # a literal at a payload field typed by an alias is checked against the alias's base (#644, #1241); the probe flips from invariant-violation CS0029
++ probe:990-alias-bound-payload-literal	Error TRULIC2101 27:13 # the same, its second arm
++ probe:842-call-in-a-decision-table-row-condition	Error TRULIC2158 26:6 # a call in a table row is no pattern; refused at the call (#842, #880, #1241); the probe flips from invariant-violation CS0246
++ probe:842-call-in-a-decision-table-row-condition	Error TRULIC2158 36:6 # the same, the undivided spelling
++ probe:680-pattern-head-not-the-subject	Error TRULIC2147 26:5 # a destructuring head of another shape than the subject's (#680, #1241); the probe flips from invariant-violation CS8121
++ probe:680-payload-alias-out-of-scope	Error TRULIC2101 23:12 # the field's alias is read in its declaring module, so the literal is checked against its base (#680, #1241); the probe flips from invariant-violation CS0029
