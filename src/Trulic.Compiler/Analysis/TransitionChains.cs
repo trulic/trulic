@@ -95,9 +95,9 @@ internal static class TransitionChains
 
             foreach (var arrow in entry.Arrows)
             {
-                // Unguarded creation arrows are TRULIC2163's, which names them all.
+                // A creation chain closed before its last arrow is TRULIC2163's.
                 var dead = SourcesOf(arrow)
-                    .Where(source => ArmShadowed(entry, arrow, source) && (source != Init || IsGuarded(entry)))
+                    .Where(source => source != Init && ArmShadowed(entry, arrow, source))
                     .ToList();
                 if (dead.Count == 0)
                     continue;

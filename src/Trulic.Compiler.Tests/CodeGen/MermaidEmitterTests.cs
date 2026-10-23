@@ -483,4 +483,39 @@ public class MermaidEmitterTests
         // become single spaces.
         Assert.Contains("    Active -.->|\"never: a b c\"| Draft\n", Diagram(result));
     }
+
+    [Fact]
+    public void AGuardedEdge_EscapesThePipesAndAnglesOfItsCondition()
+    {
+        // `|` closes a Mermaid edge label even inside quotes, so `||` in a
+        // guard must become `#124;#124;` (#744 N2).
+        var (shape, union) = ParseShapeAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Failed
+              Manual
+            }
+
+            shape Job {
+              Status: Status
+              Attempts: Integer
+              transitions on Status {
+                Fail(permanent: Boolean) {
+                  Draft => Manual when permanent || Attempts >= 3
+                  Draft => Failed
+                }
+                never Manual => Draft because "manual | final"
+              }
+            }
+            """);
+        var result = MermaidEmitter.Emit(shape, union);
+
+        Assert.Contains(
+            "    Draft -->|\"Fail when permanent #124;#124; Attempts #gt;= 3\"| Manual\n",
+            Diagram(result));
+        Assert.Contains("    Manual -.->|\"never: manual #124; final\"| Draft\n", Diagram(result));
+        Assert.DoesNotContain("||", Diagram(result).Replace("-->|", "").Replace("\"|", ""));
+    }
 }

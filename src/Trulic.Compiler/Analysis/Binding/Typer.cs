@@ -799,7 +799,7 @@ internal sealed class Typer
                     return;
                 case IfStatement conditional:
                 {
-                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
                     var then = env;
                     Statement(conditional.ThenBlock, ref then, null);
                     if (conditional.ElseBlock is not null)
@@ -1595,8 +1595,9 @@ internal sealed class Typer
                 {
                     if (binary.Operator is "&&" or "||" or "and" or "or")
                     {
-                        Value(binary.Left, env, Boolean(binary.Left));
-                        Value(binary.Right, env, Boolean(binary.Right));
+                        var operand = $"an operand of `{binary.Operator}`";
+                        Value(binary.Left, env, Condition(binary.Left, operand));
+                        Value(binary.Right, env, Condition(binary.Right, operand));
                         return;
                     }
                     // Two lists of constants compare at their joined type
@@ -1634,11 +1635,12 @@ internal sealed class Typer
                     return;
                 }
                 case UnaryExpr unary:
-                    Value(unary.Operand, env, unary.Operator is "not" or "!" ? Boolean(unary.Operand) : null);
+                    Value(unary.Operand, env,
+                        unary.Operator is "not" or "!" ? Condition(unary.Operand, $"the operand of `{unary.Operator}`") : null);
                     return;
                 case IfExpr conditional:
                 {
-                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
                     var mark = _holes.Count;
                     BoundType? then, otherwise;
                     if (expected is null && HoleShaped(conditional.ThenBranch) && !HoleShaped(conditional.ElseBranch))
@@ -2164,6 +2166,16 @@ internal sealed class Typer
             node is LiteralExpr { Kind: not LiteralKind.None } literal ? LiteralType(literal, null) : null;
 
         private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+        /// <summary>The <c>Boolean</c> slot of a condition inside a body: an
+        /// <c>if</c> condition, or an operand of <c>&amp;&amp;</c>,
+        /// <c>||</c> or <c>!</c>. A value of another type there is TRULIC2004
+        /// at the condition, by the rule a <c>check</c> condition has (#744).</summary>
+        private BoundType Condition(AstNode node, string clause)
+        {
+            typer._conditions[node] = clause;
+            return Boolean(node);
+        }
 
         /// <summary>Type argument <paramref name="index"/> of a built-in
         /// container <paramref name="slot"/> is, through any alias over it.</summary>

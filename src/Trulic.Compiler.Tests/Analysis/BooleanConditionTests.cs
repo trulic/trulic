@@ -129,4 +129,76 @@ public class BooleanConditionTests
             }
             """));
     }
+
+    [Fact]
+    public void AnIfConditionOverAnInteger_IsTRULIC2004_AtTheCondition()
+    {
+        // The statement and the expression form share the slot (#744 N4).
+        var mismatches = Mismatches("""
+            module Test.Conditions
+
+            pure Pick(n: Integer): Integer
+              verify "p" {
+                (1) == 1
+              }
+            {
+              if (n) {
+                return 1;
+              }
+              return if (n) { 2 } else { 0 };
+            }
+            """);
+        Assert.Equal(
+            [
+                (new SourceLocation(8, 7), "An `if` condition must be a `Boolean`, but `n` has the type `Integer`"),
+                (new SourceLocation(11, 14), "An `if` condition must be a `Boolean`, but `n` has the type `Integer`"),
+            ],
+            mismatches.Select(d => (d.Location, d.Message)).OrderBy(p => p.Location.Line));
+    }
+
+    [Fact]
+    public void AnOperandOfABooleanOperatorOverAnInteger_IsTRULIC2004_AtTheOperand()
+    {
+        var mismatches = Mismatches("""
+            module Test.Conditions
+
+            pure Both(n: Integer, m: Integer): Boolean
+              verify "b" {
+                (1, 1) == true
+              }
+            {
+              let a = n && true;
+              let b = false || m;
+              return !n;
+            }
+            """);
+        Assert.Equal(
+            [
+                (new SourceLocation(8, 11), "An operand of `&&` must be a `Boolean`, but `n` has the type `Integer`"),
+                (new SourceLocation(9, 20), "An operand of `||` must be a `Boolean`, but `m` has the type `Integer`"),
+                (new SourceLocation(10, 11), "The operand of `!` must be a `Boolean`, but `n` has the type `Integer`"),
+            ],
+            mismatches.Select(d => (d.Location, d.Message)).OrderBy(p => p.Location.Line));
+    }
+
+    [Fact]
+    public void BooleanIfConditionsAndOperands_AreSilent()
+    {
+        Assert.Empty(Mismatches("""
+            module Test.Conditions
+
+            type Flag: Boolean
+
+            pure Pick(n: Integer, flag: Flag): Integer
+              verify "p" {
+                (1, true) == 1
+              }
+            {
+              if (n > 0 && flag) {
+                return 1;
+              }
+              return if (!flag || n < 0) { 2 } else { 0 };
+            }
+            """));
+    }
 }

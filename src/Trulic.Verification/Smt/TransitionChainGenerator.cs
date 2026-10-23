@@ -29,9 +29,12 @@ namespace Trulic.Verification.Smt;
 /// The inputs are the transition's parameters and the host's fields, each a
 /// free value of its declared type, ranging over what its type admits (the
 /// alias checks and the representable width). A union-typed input ranges over
-/// its effective variants. The host's own invariants are not asserted: that
-/// widens the search, so it can report a spurious witness but never hide a
-/// shadowed arrow.
+/// its effective variants. On a shape or an entity the record is one the host
+/// admits, so the chain assumes the host's own <c>check</c> invariants, and
+/// the governed field holds the chain's source state: a guard that
+/// contradicts either is a shadowed arrow, not a reachable one (#744). A host
+/// check the encoder cannot state is left out, which only widens the search;
+/// a parameter that shadows a field drops the assumptions over that field.
 /// </para>
 /// <para>
 /// When the encoder cannot state a guard (a date, a string beyond equality),
@@ -47,18 +50,27 @@ internal static class TransitionChainGenerator
         var subjects = new List<ModuleVcSubject>();
         foreach (var declaration in module.Declarations)
         {
-            var (host, kind, fields, block) = declaration switch
+            var (host, kind, fields, checks, block) = declaration switch
             {
-                ShapeDecl s => (s.Name, "shape", s.Fields, s.Transitions),
-                EntityDecl e => (e.Name, "entity", e.Fields, e.Transitions),
-                UnionDecl u => (u.Name, "union", (IReadOnlyList<FieldDecl>)[], u.Transitions),
-                _ => (null, null, null, null),
+                ShapeDecl s => (s.Name, "shape", s.Fields, s.Checks, s.Transitions),
+                EntityDecl e => (e.Name, "entity", e.Fields, e.Checks, e.Transitions),
+                UnionDecl u => (u.Name, "union", (IReadOnlyList<FieldDecl>)[], (IReadOnlyList<CheckClause>)[], u.Transitions),
+                _ => (null, null, null, null, null),
             };
             if (host is null || block is null) continue;
             foreach (var entry in block.Entries)
             {
                 if (!TransitionChains.IsGuarded(entry)) continue;
                 var inputs = Inputs(fields!, entry);
+                var shadowed = entry.Params.Select(p => p.Name).ToHashSet(System.StringComparer.Ordinal);
+                var invariants = checks!
+                    .Where(check => !Names(check.Condition).Any(shadowed.Contains))
+                    .Select(check => check.Condition)
+                    .ToList();
+                var governed = block.TargetField is { } field && !shadowed.Contains(field)
+                    && fields!.Any(f => f.Name == field)
+                    ? field
+                    : null;
                 var target = $"{module.Name}.{host}.{entry.Name}";
                 var context = $"transition '{entry.Name}' in {kind} '{host}'";
                 var uncertified = new UncertifiedOnce(entry, context);
@@ -69,6 +81,8 @@ internal static class TransitionChainGenerator
                         .ToList();
                     if (chain.All(arrow => arrow.Guard is null)) continue;
                     var from = source == TransitionChains.Init ? "`init`" : $"'{source}'";
+                    var hostFacts = new HostFacts(
+                        invariants, source == TransitionChains.Init ? null : governed, source);
                     for (var i = 0; i < chain.Count; i++)
                     {
                         var index = i;
@@ -82,7 +96,7 @@ internal static class TransitionChainGenerator
                             Claim: ModuleVcClaim.TransitionArrowReachability,
                             Tier: VcTier.Fast,
                             Discharge: (s, ctx) => Discharge(
-                                s, analysis, inputs, chain.Take(index).ToList(), arrow.Guard, ctx.Diagnostics,
+                                s, analysis, inputs, hostFacts, chain.Take(index).ToList(), arrow.Guard, ctx.Diagnostics,
                                 uncertified,
                                 onSat: (_, _) => null,
                                 onUnsat: () =>
@@ -103,7 +117,7 @@ internal static class TransitionChainGenerator
                         Claim: ModuleVcClaim.TransitionFallthrough,
                         Tier: VcTier.Fast,
                         Discharge: (s, ctx) => Discharge(
-                            s, analysis, inputs, chain, guard: null, ctx.Diagnostics, uncertified,
+                            s, analysis, inputs, hostFacts, chain, guard: null, ctx.Diagnostics, uncertified,
                             onSat: (rendered, _) =>
                                 $"{context} falls through to `otherwise rejects {rejects}` from {from}"
                                 + (rendered.Length == 0 ? "" : $", e.g. {rendered}"),
@@ -127,16 +141,23 @@ internal static class TransitionChainGenerator
         return inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
     }
 
+    /// <summary>What a shape's or an entity's record brings to a chain: the
+    /// host's <c>check</c> conditions, and the governed field (null on a union
+    /// or a creation chain), which holds <paramref name="Source"/>.</summary>
+    private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source);
+
     /// <summary>
     /// Asks whether some input takes the position after <paramref name="priors"/>:
     /// every prior guard false and <paramref name="guard"/> (true when null)
-    /// holding. SAT is <c>Verified</c>; <paramref name="onSat"/> may name the
-    /// witness. UNSAT is <c>Failed</c>, named by <paramref name="onUnsat"/>.
+    /// holding, over a record <paramref name="host"/> admits. SAT is
+    /// <c>Verified</c>; <paramref name="onSat"/> may name the witness. UNSAT
+    /// is <c>Failed</c>, named by <paramref name="onUnsat"/>.
     /// </summary>
     private static VerificationResult Discharge(
         ModuleVcSubject subject,
         ModuleAnalysis analysis,
         IReadOnlyList<(string Name, string TypeName)> inputs,
+        HostFacts host,
         IReadOnlyList<TransitionArrow> priors,
         AstNode? guard,
         List<Diagnostic> diagnostics,
@@ -167,6 +188,29 @@ internal static class TransitionChainGenerator
                     solver.Assert(range);
                 if (variants is not null)
                     encoder.AssertVariantDomain(term, baseType, variants);
+            }
+
+            // The record is one the host admits: its governed field holds
+            // the chain's state, and its checks hold.
+            if (host.GovernedField is { } governed
+                && consts.FirstOrDefault(c => c.Name == governed) is { Variants: not null } state
+                && state.Variants.Any(v => v.Name == host.Source))
+            {
+                solver.Assert((BoolExpr)ctx.MkApp(
+                    encoder.RecogniserFor(state.Const, state.TypeName, host.Source), state.Const));
+            }
+            foreach (var invariant in host.Invariants)
+            {
+                try
+                {
+                    solver.Assert(Encode(encoder, invariant, env));
+                }
+                catch (System.Exception)
+                {
+                    // An invariant the encoder cannot state, for whatever
+                    // reason, is left out: the search is wider, never
+                    // narrower, and the chain's own guards are judged below.
+                }
             }
 
             foreach (var prior in priors)
