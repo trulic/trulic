@@ -167,7 +167,7 @@ shape Account {
     public void CollectSubjects_NullBaseTypeName_DoesNotThrow_EnumeratesBackground()
     {
         // A null base-type name (a malformed TypeRef reaching the
-        // enumerator) must not throw — ResolveBaseTypeName would fault on a null
+        // enumerator) must not throw — BaseTypeName would fault on a null
         // dictionary key, and CollectSubjects runs UNGUARDED on the async
         // discharge lane. It falls to the conservative Background sort instead.
         // Built entirely by `with` on a parsed alias (no AST constructor calls),

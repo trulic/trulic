@@ -423,7 +423,7 @@ public class MatchEncodingTests
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis));
 
-        var sort = SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(alias.BaseType.Name));
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
         var check = encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
 
@@ -473,7 +473,7 @@ public class MatchEncodingTests
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis));
 
-        var sort = SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(alias.BaseType.Name));
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
         encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
 
@@ -525,7 +525,7 @@ public class MatchEncodingTests
             ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis),
             analysis.MemberAliasChecks, new MatchVariantModel(analysis));
 
-        var sort = SmtTypeMapping.SortFor(ctx, analysis.ResolveBaseTypeName(alias.BaseType.Name));
+        var sort = SmtTypeMapping.SortFor(ctx, analysis.BaseTypeName(alias.BaseType));
         var env = new Dictionary<string, Expr> { ["value"] = ctx.MkConst("value", sort) };
         encoder.EncodeBool(Assert.Single(alias.Checks).Condition, env);
 

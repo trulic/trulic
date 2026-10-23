@@ -340,7 +340,7 @@ public static class TemporalMembers
                     AstNode receiver = i == 1
                         ? new IdentifierExpr(path.Parts[0], path.Location)
                         : new QualifiedIdentifierExpr([.. path.Parts.Take(i)], path.Location);
-                    var type = ExpressionTypes.ResolveBoundType(
+                    var type = ExpressionTypes.Read(
                         receiver, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
                     if (type is null) continue;
                     var resolved = analysis.ResolveBaseType(type);

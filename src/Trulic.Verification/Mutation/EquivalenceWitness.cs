@@ -72,7 +72,7 @@ internal static class EquivalenceWitness
             return new ConjectureSampler.RecordValue(typeName, values);
         }
         return witness.Kind == WitnessKind.Primitive
-            ? Read(witness.PrimitiveValue, analysis.ResolveBaseTypeName(typeName))
+            ? Read(witness.PrimitiveValue, analysis.BaseTypeName(typeName))
             : null;
     }
 
@@ -223,7 +223,7 @@ internal static class EquivalenceWitness
     };
 
     private static object? Zero(string typeName, ModuleAnalysis analysis) =>
-        analysis.ResolveBaseTypeName(typeName) switch
+        analysis.BaseTypeName(typeName) switch
         {
             var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
             "Decimal" => 0m,
@@ -251,7 +251,7 @@ internal static class EquivalenceWitness
     private static string? Literal(object value, string typeName, ModuleAnalysis analysis)
     {
         if (value is not ConjectureSampler.RecordValue record)
-            return Literal(value, analysis.ResolveBaseTypeName(typeName));
+            return Literal(value, analysis.BaseTypeName(typeName));
         if (analysis.AggregateEqualityFor(record.TypeName) is not { } declared) return null;
         var fields = new List<string>();
         foreach (var (name, type) in declared.FieldSignature)

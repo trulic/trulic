@@ -726,7 +726,7 @@ public class ScalarSlotFitTests
     /// <summary>
     /// The second measured over-fire: an ARITHMETIC value. The binder's answer
     /// for one is a widening GUESS, not a declared type — with one operand
-    /// untypeable, <c>ResolveDeclaredType</c> falls back to
+    /// untypeable, <c>TypeNameOf</c> falls back to
     /// <c>leftBase ?? rightBase</c>. So an instant shifted by a window, where
     /// the instant arrives through an if-expression the binder does not type,
     /// answers <c>Duration</c>; an <c>Instant</c> return would be refused on a
@@ -761,7 +761,7 @@ public class ScalarSlotFitTests
     /// leaves. An ALIAS-typed slot is not checked, so a `Sku` (a `String`) in a
     /// `Quantity` (an `Integer`) slot still reaches the host.
     /// <para>
-    /// The rule cannot unfold an alias to decide. <c>ResolveBaseTypeName</c>
+    /// The rule cannot unfold an alias to decide. <c>BaseTypeName</c>
     /// answers in the CONSUMING module's scope, and a chain whose intermediate
     /// link is shadowed by an unrelated same-named alias there resolves to the
     /// wrong primitive — <c>probes/602-alias-chain-intermediate-collision</c>

@@ -519,12 +519,12 @@ public static class CommonEmitter
             ? ResolveTypeName(name)
             : ResolveDeclaredTypeName(moduleName, name);
 
-    internal static string ResolveBoundType(
+    internal static string SpellBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace)
         => RenderBoundType(type, declaringNamespace, qualifyCurrentModule: true, qualifyUserHead: null);
 
-    internal static string ResolveBoundType(
+    internal static string SpellBoundType(
         Analysis.BoundType type,
         Func<string, string?> declaringNamespace,
         Func<string, string?>? substituteTypeParameter)

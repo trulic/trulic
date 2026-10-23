@@ -100,6 +100,7 @@ public class BindingWalkConvergenceTests
             ["ProjectionDecl"] = "projection init/handlers are lifted by CodeRootEnumerator",
             ["WhenHandler"] = "handler body is lifted by CodeRootEnumerator",
             ["TypeRef"] = "type structure only; can never host walker-rooted code",
+            ["QualifiedIdentifierExpr"] = "a dotted name; its head type arguments (`Box<Integer>.Empty`) are type structure only",
         };
 
     public static IEnumerable<object[]> Walkers()
@@ -357,6 +358,7 @@ public class BindingWalkConvergenceTests
             ["MemberAccessExpr"] = "member read in pattern position (`limits.Heavy`) — computes, never binds",
             // The corpus driver is probes/880-a-list-literal-sub-pattern.
             ["ListExpr"] = "list literal in pattern position (`Items: [Color.Red]`) — not a pattern form (#880); the emitter writes a construction, never binds",
+            ["QualifiedIdentifierExpr"] = "a qualified variant or constant (`Status.Draft`) — names a value, never binds",
         };
 
     private static IEnumerable<AstNode> Descend(AstNode node)

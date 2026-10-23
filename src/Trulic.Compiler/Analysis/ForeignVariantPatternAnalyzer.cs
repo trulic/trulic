@@ -47,7 +47,7 @@ namespace Trulic.Compiler.Analysis;
 /// SCOPE — the load-bearing restriction inherited from #587/#598: a pattern is
 /// judged only against a subject whose union is <b>positively</b> determined
 /// from its declared type, resolved by the binder
-/// (<see cref="ExpressionTypes.ResolveBoundType"/>) over the scope and owned
+/// (<see cref="ExpressionTypes.Read"/>) over the scope and owned
 /// type facts <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
 /// parameter, or an arm payload binding is honoured rather than shadowed by the
 /// root's parameter of the same name — and a call result types by the callee's
@@ -316,7 +316,7 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         VariantDomains.InjectionScope injectionScope) =>
         !MayReject(subjectExpr, site.Scope, symbols, functions, conversions)
-        && ExpressionTypes.ResolveBoundType(
+        && ExpressionTypes.Read(
             subjectExpr, site.Scope, site.Types, site.BoundTypes, analysis) is { } bound
             ? DeclaredTypeSubjects.ResolveBound(bound, analysis, injectionScope)
             : null;
@@ -586,7 +586,7 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>
     /// The union a subject expression denotes, or null when it does not
     /// positively type to one. Typing is the binder's
-    /// (<see cref="ExpressionTypes.ResolveBoundType"/>); turning its resolved
+    /// (<see cref="ExpressionTypes.Read"/>); turning its resolved
     /// identity into a variant domain is <c>ModuleAnalysis.VariantDomainOf</c>'s,
     /// so the effective error variants (with the extern faults) are the
     /// same set the exhaustiveness tier sees.
@@ -636,7 +636,7 @@ public static class ForeignVariantPatternAnalyzer
         string consumingModule,
         VariantDomains.InjectionScope injectionScope)
     {
-        var bound = ExpressionTypes.ResolveBoundType(
+        var bound = ExpressionTypes.Read(
             subject, scope, types, boundTypes, analysis);
         if (bound is not null)
         {

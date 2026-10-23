@@ -53,7 +53,7 @@ internal static class ColorColorCalls
     {
         if (analysis.BindType(headType) is not { } bound) return false;
         var access = new MemberAccessExpr(new IdentifierExpr(head, headType.Location), member, headType.Location);
-        return ExpressionTypes.ResolveBoundType(
+        return ExpressionTypes.Read(
             access,
             new Dictionary<string, string>(StringComparer.Ordinal) { [head] = headType.Name },
             new Dictionary<string, TypeRef>(StringComparer.Ordinal) { [head] = headType },

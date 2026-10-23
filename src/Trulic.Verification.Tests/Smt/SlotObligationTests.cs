@@ -331,7 +331,7 @@ pure F(p: Integer): Integer
     /// The refusal must not name the WRITTEN value's type. <c>Decimal</c> and
     /// <c>Money</c> share one Z3 sort, so a type read back off the term is a
     /// guess wrong for one of them, and the term that reaches this refusal is a
-    /// division, which <c>ExpressionTypes.ResolveDeclaredType</c> leaves
+    /// division, which <c>ExpressionTypes.TypeNameOf</c> leaves
     /// untyped by design — neither side can supply the name.
     /// </summary>
     [Theory]

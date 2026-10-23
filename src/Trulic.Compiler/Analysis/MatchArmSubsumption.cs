@@ -43,7 +43,7 @@ internal static class MatchArmSubsumption
         if (ExpressionTypes.PeelValueAccess(match.Subject, site.Scope, analysis) is not IdentifierExpr subject)
             return null;
         if (!site.Scope.TryGetValue(subject.Name, out var declaredTypeName)) return null;
-        var typeName = analysis.ResolveBaseTypeName(declaredTypeName);
+        var typeName = analysis.BaseTypeName(declaredTypeName);
         var variants = analysis.EffectiveVariantsOf(typeName);
         // The proof reads an alias chain hop by hop by bare name, so each hop
         // must name here the declaration the author's chain names.
@@ -129,7 +129,7 @@ internal static class MatchArmSubsumption
         var inScope = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal);
         foreach (var entry in site.Scope)
         {
-            inScope[entry.Key] = analysis.ResolveBaseTypeName(entry.Value) switch
+            inScope[entry.Key] = analysis.BaseTypeName(entry.Value) switch
             {
                 "Integer" or "Int32" or "Int64" or "Decimal" => GuardSort.Number,
                 "Boolean" => GuardSort.Boolean,
@@ -145,7 +145,7 @@ internal static class MatchArmSubsumption
         foreach (var name in GuardCoverOtherNames(match, subject, site).Prepend(subject.Name))
         {
             var declared = name == subject.Name ? subject.DeclaredTypeName : site.Scope[name];
-            if (analysis.ResolveBaseTypeName(declared) != declared && !analysis.AliasChainReadsAsDeclared(declared))
+            if (analysis.BaseTypeName(declared) != declared && !analysis.AliasChainReadsAsDeclared(declared))
                 return $"the alias chain of `{declared}` does not read as declared in this module";
             var value = new Dictionary<string, GuardSort>(System.StringComparer.Ordinal)
             {

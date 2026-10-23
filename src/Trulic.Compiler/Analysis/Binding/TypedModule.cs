@@ -187,6 +187,32 @@ internal sealed class TypedModule
     /// question, by reference only, so it is never found by place.</summary>
     internal void RecordTransient(AstNode node, BoundType type) => _types[node] = type;
 
+    private readonly HashSet<AstNode> _usedAtTwoTypes = new(ByReference.Instance);
+
+    /// <summary>A value whose uses give it two types, reported at the value
+    /// by the typing pass (#1241, D1).</summary>
+    internal void RecordUsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Add(value);
+
+    internal bool UsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Contains(value);
+
+    private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
+
+    /// <summary>An unannotated <c>let</c> whose value took its type from a
+    /// use in the body (#1241, D1, D4): the slot rules judge the value at it
+    /// as at an annotation.</summary>
+    internal void RecordPin(LetStatement let, BoundType type)
+    {
+        _pins[let] = type;
+        _pinnedValues.Add(let.Value);
+    }
+
+    private readonly HashSet<AstNode> _pinnedValues = new(ByReference.Instance);
+
+    /// <summary>Whether a value is that of a <c>let</c> a use typed.</summary>
+    internal bool IsPinnedValue(AstNode value) => _pinnedValues.Contains(value);
+
+    internal BoundType? PinOf(LetStatement let) => _pins.TryGetValue(let, out var type) ? type : null;
+
     internal void ForgetTransient(AstNode node) => _types.Remove(node);
 
     internal void RecordConversion(AstNode node, Conversion conversion)

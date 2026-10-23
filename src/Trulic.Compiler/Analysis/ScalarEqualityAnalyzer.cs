@@ -246,13 +246,14 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        var left = ExpressionTypes.ResolveBoundType(
+        var left = ExpressionTypes.Read(
             node.Left, scope, site.Types, site.BoundTypes, analysis, site.Binders);
-        var right = ExpressionTypes.ResolveBoundType(
+        var right = ExpressionTypes.Read(
             node.Right, scope, site.Types, site.BoundTypes, analysis, site.Binders);
         if (left is not null && right is not null)
         {
-            ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics);
+            if (!ForeignBareVariant(node.Left, right, analysis) && !ForeignBareVariant(node.Right, left, analysis))
+                ReportIfDeclarationsDiffer(left, right, node.Operator, node.Location, analysis, diagnostics);
             return;
         }
         if ((left ?? right) is not { } typed)
@@ -313,13 +314,34 @@ public static class ScalarEqualityAnalyzer
         CheckPair(leftBase, rightBase, op, location, null, null, analysis, diagnostics);
     }
 
+    /// <summary>A bare variant beside a union that does not declare it is
+    /// the foreign-variant refusal (TRULIC2099), not a second one here.</summary>
+    private static bool ForeignBareVariant(AstNode operand, BoundType other, ModuleAnalysis analysis) =>
+        (operand is CallExpr { Target: IdentifierExpr target } ? target : operand) is IdentifierExpr name
+        && analysis.Typed.SymbolOf(name) is Symbol.Variant variant
+        && analysis.VariantDomainOf(other, analysis.VariantInjectionScope()) is { } domain
+        && !domain.Declares(variant.Name);
+
     private static void ReportIfDeclarationsDiffer(
         BoundType left, BoundType right, string op, SourceLocation location,
         ModuleAnalysis analysis, List<Diagnostic> diagnostics)
     {
-        if (DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
-            return;
         var (leftText, rightText) = (left.Type.Format(), right.Type.Format());
+        if (DeclaredTypeFit.Judge(left, right, analysis) is not { ValueIsATrait: false } mismatch)
+        {
+            // A declared value beside a built-in one (#1241): the host's
+            // equality helper takes one type, and neither converts.
+            if (DeclaredBesideBuiltIn(left, right, analysis) || DeclaredBesideBuiltIn(right, left, analysis))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeclaredTypeMismatch,
+                    $"`{leftText} {op} {rightText}` is not an equality this language defines: one is a declared "
+                    + "type and the other is built in, and neither converts to the other. Compare two values of one type.",
+                    DiagnosticSeverity.Error,
+                    location));
+            }
+            return;
+        }
         var (code, remedy) = mismatch.Kind == DeclaredTypeFit.Misfit.TypeArguments
             ? (DiagnosticCodes.GenericTypeArgumentMismatch, "Compare two values of one instantiation.")
             : (DiagnosticCodes.DeclaredTypeMismatch, "Compare two values of one type.");
@@ -330,6 +352,15 @@ public static class ScalarEqualityAnalyzer
             DiagnosticSeverity.Error,
             location));
     }
+
+    /// <summary>A declared value beside a built-in one; a trait value is
+    /// <see cref="TraitEqualityAnalyzer"/>'s.</summary>
+    private static bool DeclaredBesideBuiltIn(BoundType declared, BoundType builtIn, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(declared)?.Base is { } declaredBase
+        && DeclaredTypeFit.IsDeclaredKind(declaredBase, analysis)
+        && analysis.DeclarationOf(declaredBase)?.Declaration is not TraitDecl
+        && analysis.ResolveBaseType(builtIn)?.Base is { } builtInBase
+        && DeclaredTypeFit.IsJudgedBuiltIn(builtInBase);
 
     /// <summary>
     /// The <c>Some(&lt;constant&gt;)</c> payload of <paramref name="node"/>
@@ -374,7 +405,7 @@ public static class ScalarEqualityAnalyzer
         if (some is null || other is null
             || ArithmeticPayload(some) is not var (payload, depth)
             || WholeNumberConstants.Fold(payload) is not { } value
-            || ExpressionTypes.ResolveBoundType(
+            || ExpressionTypes.Read(
                 other, scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } compared)
         {
             return null;
@@ -439,7 +470,7 @@ public static class ScalarEqualityAnalyzer
         ModuleAnalysis analysis,
         List<Diagnostic> diagnostics)
     {
-        BoundType? TypeOf(AstNode operand) => ExpressionTypes.ResolveBoundType(
+        BoundType? TypeOf(AstNode operand) => ExpressionTypes.Read(
             operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
 
         var left = TypeOf(node.Left);
@@ -629,6 +660,10 @@ public static class ScalarEqualityAnalyzer
     private static ContainerTypeMismatch? ContainerMismatch(
         BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null)
     {
+        // One type has one equality; this also ends the walk through a
+        // recursive alias (`type A: Option<A>`).
+        if (ModuleAnalysis.SameType(left, right))
+            return null;
         var l = analysis.ResolveBaseType(left)?.Base;
         var r = analysis.ResolveBaseType(right)?.Base;
         if (l is null || r is null)
@@ -724,7 +759,7 @@ public static class ScalarEqualityAnalyzer
             node.Location));
 
         string? AliasName(AstNode operand) =>
-            ExpressionTypes.ResolveBoundType(
+            ExpressionTypes.Read(
                 operand, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is
             { Identity: BoundTypeIdentity.Declared } bound
             && ExpressionTypes.NameHere(bound, operand, analysis) is { } name

@@ -72,7 +72,7 @@ public static class TaintAnalyzer
         foreach (var site in BoundSites.Collect(root, analysis, node => node is WithExpr))
         {
             var update = (WithExpr)site.Node;
-            var target = ExpressionTypes.ResolveBoundType(
+            var target = ExpressionTypes.Read(
                 update.Base, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
             if (target?.Identity is BoundTypeIdentity.Declared declared)
                 ctx.UpdateTargets[(update.Location, update.End)] = (declared.ModuleName, declared.Name);
@@ -983,7 +983,7 @@ public static class TaintAnalyzer
         switch (subject)
         {
             case IdentifierExpr id:
-                return ResolveDeclaredType(id.Name, func, ctx, locals);
+                return DeclaredTypeOf(id.Name, func, ctx, locals);
 
             // A call subject has the resolved callee's declared return type,
             // bound in the module that declares the callee.
@@ -998,7 +998,7 @@ public static class TaintAnalyzer
             // `C.Mark.Spot { Where: w }`, has the union its owner binds, as the
             // binder types it, unless a local takes the qualifier's name.
             case CallExpr or ConstructExpr when ctx.Analysis is { } analysis:
-                return ExpressionTypes.ResolveBoundType(
+                return ExpressionTypes.Read(
                     subject, NoNames, NoTypes, null, analysis,
                     LeadingName(subject) is { } lead
                     && (locals.IsBound(lead) || func.Params.Any(p => p.Name == lead))
@@ -1963,7 +1963,7 @@ public static class TaintAnalyzer
     /// parameters: a bound local resolves to its own annotation (null when
     /// unannotated — conservative path), never the shadowed parameter's type.
     /// </summary>
-    private static BoundType? ResolveDeclaredType(
+    private static BoundType? DeclaredTypeOf(
         string name, FunctionDecl func, TaintContext ctx, LocalScope locals) =>
         locals.IsBound(name)
             ? locals.GetDeclaredType(name)

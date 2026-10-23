@@ -115,17 +115,20 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BookingNow",
         "docs/language-reference.md#Docs.AliasVerification",
         "docs/language-reference.md#Docs.BareVariant",
+        "docs/language-reference.md#Docs.BareVariantOneUnion",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.GenericExample",
         "docs/language-reference.md#Docs.HandlingForm",
         "docs/language-reference.md#Docs.Inference",
+        "docs/language-reference.md#Docs.LetUses",
         "docs/language-reference.md#Docs.MapEntries",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
         "docs/language-reference.md#Docs.Traceability",
+        "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.UnionMachine",
     ];
 
@@ -166,7 +169,10 @@ public class DocsSnippetsCompilationTests
     [
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.HostMemberPattern",
+        "docs/language-reference.md#Docs.LetTwoUses",
+        "docs/language-reference.md#Docs.OtherKind",
         "docs/language-reference.md#Docs.PatternOperand",
+        "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
         // The audit's three band-2 refusals were demonstrations until #988
         // accepted all three programs. Their blocks are now checked as CLEAN
@@ -328,6 +334,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.BookingNow", 3),
         ("docs/language-reference.md#Docs.AliasVerification", 2),
         ("docs/language-reference.md#Docs.BareVariant", 4),
+        ("docs/language-reference.md#Docs.BareVariantOneUnion", 1),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
         // §4.8.7's two measured division figures: the reference states them as
         // rows a run produces rather than as prose nothing re-takes.
@@ -335,12 +342,14 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.GenericExample", 1),
         ("docs/language-reference.md#Docs.HandlingForm", 6),
         ("docs/language-reference.md#Docs.Inference", 3),
+        ("docs/language-reference.md#Docs.LetUses", 1),
         ("docs/language-reference.md#Docs.MapEntries", 2),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
         ("docs/language-reference.md#Docs.Traceability", 4),
+        ("docs/language-reference.md#Docs.TraitJoin", 2),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
     ];
@@ -543,12 +552,12 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(27, ignored);
-        Assert.Equal(5, demonstratesFailure);
+        Assert.Equal(8, demonstratesFailure);
         Assert.Equal(0, optedOut);
         // 18 -> 19 and 50 -> 51 with #744: the usage guide's union machine
-        // (§8) is checked.
+        // (§8) is checked; 51 -> 54 with #1241's three new blocks.
         Assert.Equal(19, checkedOnly);
-        Assert.Equal(51, unexecuted.Count);
+        Assert.Equal(54, unexecuted.Count);
     }
 
     /// <summary>

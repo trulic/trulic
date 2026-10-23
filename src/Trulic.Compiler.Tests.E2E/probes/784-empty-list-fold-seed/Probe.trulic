@@ -20,8 +20,8 @@ pure EmptySeed(xs: List<Integer>): List<Integer>
   return xs.fold([], acc => x => acc.add(x));
 }
 
-/// An unannotated binding. There is no declared type to consult, so the
-/// literal is refused in Trulic vocabulary (TRULIC2121), naming `List<T> { }`.
+/// An unannotated binding. Its use as the seed of a fold whose result the
+/// return types gives the literal its type (#1241, D1), so it is clean.
 pure EmptyLet(xs: List<Integer>): List<Integer>
   verify "folds every element in" { ([1]) == [1] }
 {

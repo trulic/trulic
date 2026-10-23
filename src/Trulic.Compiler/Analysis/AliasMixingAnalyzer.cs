@@ -25,7 +25,7 @@ namespace Trulic.Compiler.Analysis;
 /// also hands synthesized rows to <see cref="CheckComparison"/> according to
 /// <see cref="ClaimRowComparison.DispatchesAliasOwner"/>. Scope/shadowing comes from
 /// <see cref="BoundSites"/>, operand types from
-/// <see cref="ExpressionTypes.ResolveDeclaredType"/>, and alias chains from
+/// <see cref="ExpressionTypes.TypeNameOf"/>, and alias chains from
 /// <see cref="ModuleAnalysis"/>. An operand the binder cannot type — a call
 /// result, a lambda parameter, an explicit <c>.Value</c> unwrap — stays
 /// SILENT (honest refusal, no false positives); the full expression-level

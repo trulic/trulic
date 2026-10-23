@@ -37,6 +37,12 @@ internal static class AstDump
         foreach (var prop in Properties(node.GetType()))
         {
             var value = prop.GetValue(node);
+            // Type arguments on a variant's union are rendered only where
+            // written (`Box<Integer>.Empty`), so a plain dotted name dumps as
+            // it did before the spelling existed.
+            if (node is QualifiedIdentifierExpr && prop.Name == nameof(QualifiedIdentifierExpr.HeadTypeArguments)
+                && value is ICollection { Count: 0 })
+                continue;
             RenderProperty(prop.Name, value, sb, indent + 1, includeSpans);
         }
     }

@@ -94,7 +94,7 @@ internal static class RejectionProducibility
         var assumptions = new List<BoolExpr>();
         foreach (var param in fn.Params)
         {
-            var baseName = analysis.ResolveBaseTypeName(param.Type.Name);
+            var baseName = analysis.BaseTypeName(param.Type);
             var sort = SmtTypeMapping.SortFor(ctx, baseName);
             var c = ctx.MkConst(ctx.MkSymbol(param.Name), sort);
             env[param.Name] = c;

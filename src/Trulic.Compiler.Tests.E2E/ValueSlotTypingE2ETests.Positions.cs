@@ -88,6 +88,7 @@ public partial class ValueSlotTypingE2ETests
         ["ProjectionDecl.InitBlock"] = Statements,
         ["ProjectionDecl.Rejects"] = TypeSpelling,
         ["ProjectionDecl.VerifyBlocks"] = Rows,
+        ["QualifiedIdentifierExpr.HeadTypeArguments"] = TypeSpelling,
         ["RejectStatement.Error"] = "a rejected error: its payload positions are CallExpr.Arguments, and the owner does not compare the error against the declared `rejects` type",
         ["RoundedExpr.Increment"] = Operand,
         ["RoundedExpr.Operand"] = Operand,

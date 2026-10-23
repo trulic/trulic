@@ -151,7 +151,7 @@ public class ProofRowTypeTests : IDisposable
     }
 
     /// <summary>
-    /// The alias spelling of the same route. `ResolveBaseTypeName` collapses
+    /// The alias spelling of the same route. `BaseTypeName` collapses
     /// the alias, so the refusal reads the host range and not the written name.
     /// </summary>
     [Fact]

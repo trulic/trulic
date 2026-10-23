@@ -330,6 +330,7 @@ position/alias/trait-impl | rejected [TRULIC2151]
 position/alias/transition-parameter | clean
 position/alias/union-transition-parameter | clean
 position/alias/variant-payload | clean
+position/alias/variant-type-arguments | clean
 position/built-in/alias-base | clean
 position/built-in/construction | rejected [TRULIC2152]
 position/built-in/container-element | clean
@@ -353,6 +354,7 @@ position/built-in/trait-impl | rejected [TRULIC2151]
 position/built-in/transition-parameter | clean
 position/built-in/union-transition-parameter | clean
 position/built-in/variant-payload | clean
+position/built-in/variant-type-arguments | clean
 position/entity/alias-base | clean
 position/entity/construction | clean
 position/entity/container-element | clean
@@ -376,6 +378,7 @@ position/entity/trait-impl | rejected [TRULIC2151]
 position/entity/transition-parameter | clean
 position/entity/union-transition-parameter | clean
 position/entity/variant-payload | clean
+position/entity/variant-type-arguments | clean
 position/enum/alias-base | clean
 position/enum/construction | rejected [TRULIC2152]
 position/enum/container-element | clean
@@ -399,6 +402,7 @@ position/enum/trait-impl | rejected [TRULIC2151]
 position/enum/transition-parameter | clean
 position/enum/union-transition-parameter | clean
 position/enum/variant-payload | clean
+position/enum/variant-type-arguments | clean
 position/error/alias-base | clean
 position/error/construction | rejected [TRULIC2152]
 position/error/container-element | clean
@@ -422,6 +426,7 @@ position/error/trait-impl | rejected [TRULIC2151]
 position/error/transition-parameter | clean
 position/error/union-transition-parameter | clean
 position/error/variant-payload | clean
+position/error/variant-type-arguments | clean
 position/shape/alias-base | clean
 position/shape/construction | clean
 position/shape/container-element | clean
@@ -445,6 +450,7 @@ position/shape/trait-impl | rejected [TRULIC2151]
 position/shape/transition-parameter | clean
 position/shape/union-transition-parameter | clean
 position/shape/variant-payload | clean
+position/shape/variant-type-arguments | clean
 position/tag/alias-base | rejected [TRULIC2150]
 position/tag/construction | rejected [TRULIC2150]
 position/tag/container-element | rejected [TRULIC2150]
@@ -468,6 +474,7 @@ position/tag/trait-impl | rejected [TRULIC2150]
 position/tag/transition-parameter | rejected [TRULIC2150]
 position/tag/union-transition-parameter | rejected [TRULIC2150]
 position/tag/variant-payload | rejected [TRULIC2150]
+position/tag/variant-type-arguments | rejected [TRULIC2150]
 position/trait/alias-base | rejected [TRULIC2154]
 position/trait/construction | rejected [TRULIC2152]
 position/trait/container-element | clean
@@ -491,6 +498,7 @@ position/trait/trait-impl | clean
 position/trait/transition-parameter | clean
 position/trait/union-transition-parameter | clean
 position/trait/variant-payload | clean
+position/trait/variant-type-arguments | clean
 position/undeclared/alias-base | rejected [TRULIC2001]
 position/undeclared/construction | rejected [TRULIC2001]
 position/undeclared/container-element | rejected [TRULIC2001]
@@ -514,6 +522,7 @@ position/undeclared/trait-impl | rejected [TRULIC2001]
 position/undeclared/transition-parameter | rejected [TRULIC2001]
 position/undeclared/union-transition-parameter | rejected [TRULIC2001]
 position/undeclared/variant-payload | rejected [TRULIC2001]
+position/undeclared/variant-type-arguments | rejected [TRULIC2001]
 position/union/alias-base | clean
 position/union/construction | rejected [TRULIC2152]
 position/union/container-element | clean
@@ -537,6 +546,7 @@ position/union/trait-impl | rejected [TRULIC2151]
 position/union/transition-parameter | clean
 position/union/union-transition-parameter | clean
 position/union/variant-payload | clean
+position/union/variant-type-arguments | clean
 receiver/alias/bound-value | clean
 receiver/alias/call-result | clean
 receiver/alias/constructor-path | clean

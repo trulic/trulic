@@ -369,6 +369,65 @@ public class TyperTests
         Assert.Equal("Integer", typed.TypeOf(call)?.Type.Name);
     }
 
+    /// <summary>An alias beside its base joins at the base (§3.7.5), so an
+    /// <c>if</c> of a <c>Count</c> and an <c>Integer</c> is an
+    /// <c>Integer</c> and its comparison with a constant is legal; the alias
+    /// beside a constant on its own is still TRULIC2094.</summary>
+    [Theory]
+    [InlineData("(if (p) { c } else { n }) == 3", "Integer", false)]
+    [InlineData("(if (p) { c } else { c }) == 3", "Count", true)]
+    public void AnAliasBesideItsBase_JoinsAtTheBase(string comparison, string join, bool refused)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Join
+            type Count: Integer
+            pure F(c: Count, n: Integer, p: Boolean): Boolean
+              verify "v" { (Count(3), 3, true) == true }
+            {
+              return {{comparison}};
+            }
+            """);
+        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var body = module.Declarations.OfType<FunctionDecl>().Single().Body!;
+        var equality = (BinaryExpr)((ReturnStatement)body.Statements[0]).Value!;
+
+        Assert.Equal(join, typed.TypeOf(equality.Left)?.Type.Name);
+        Assert.Equal(refused, SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Any(d => d.Code == DiagnosticCodes.AliasBaseComparison));
+    }
+
+    [Theory]
+    [InlineData("evt.Items.last", "Option", "Integer")]
+    [InlineData("evt.Items", "List", "Integer")]
+    public void AnEventPayloadField_KeepsItsElement(string read, string type, string element)
+    {
+        // A name-keyed reading of the field gives `List` with no element,
+        // which is no type a value has.
+        var module = TrulicParser.Parse($$"""
+            module Test.Payload
+
+            union Event {
+              Added(Items: List<Integer>)
+            }
+            shape State {
+              Final: Option<Integer>
+            }
+            projection State handles Event {
+              init { Final: None }
+              when Added(evt) {
+                let r = {{read}};
+                return state;
+              }
+            }
+            """);
+        var typed = ModuleAnalysis.Build(module, [module]).Typed;
+        var handler = module.Declarations.OfType<ProjectionDecl>().Single().Handlers.Single();
+        var value = ((LetStatement)handler.Body.Statements[0]).Value;
+
+        Assert.Equal(type, typed.TypeOf(value)?.Type.Name);
+        Assert.Equal(element, Assert.Single(typed.TypeOf(value)!.TypeArguments).Type.Name);
+    }
+
     [Theory]
     [InlineData("Door<Integer> { Payload: 1, Status: DoorState.Open }")]
     [InlineData("Door.Opened")]

@@ -32,7 +32,12 @@ internal static class BranchResultAgreement
     /// common type with an earlier result of type <paramref name="Earlier"/>.</summary>
     internal sealed record Disagreement(
         AstNode Branch, AstNode Result, BoundType Earlier, BoundType Other, DeclaredTypeFit.Mismatch? Mismatch,
-        string? BuiltInReason = null);
+        string? BuiltInReason = null)
+    {
+        /// <summary>The traits both results declare, when two or more do and
+        /// so none is the join (#1241, D4).</summary>
+        public IReadOnlyList<BoundType> Traits { get; init; } = [];
+    }
 
     /// <summary>
     /// Each branch below <paramref name="value"/> (the value itself, or one
@@ -80,7 +85,10 @@ internal static class BranchResultAgreement
                         .Select(j => (Earlier: landed[j], Mismatch: Clash(landed[j], landed[i], analysis)))
                         .FirstOrDefault(pair => pair.Mismatch is not null) is { Mismatch: { } mismatch } clash)
                 {
-                    found.Add(new Disagreement(branch, group[i].Node, clash.Earlier, landed[i], mismatch));
+                    found.Add(new Disagreement(branch, group[i].Node, clash.Earlier, landed[i], mismatch)
+                    {
+                        Traits = join.Traits.Count > 1 ? join.Traits : [],
+                    });
                     reported = true;
                     break;
                 }
@@ -137,7 +145,12 @@ internal static class BranchResultAgreement
     /// numbers). <see cref="Unknown"/> when a result types as nothing and is
     /// no builder, so nothing here judges it.</summary>
     internal sealed record BranchJoin(
-        bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results);
+        bool Agrees, BoundType? Type, bool Unknown, IReadOnlyList<(AstNode Leaf, BoundType Type)> Results)
+    {
+        /// <summary>The traits every result declares, where the results do
+        /// not join: two or more, and nothing picks one.</summary>
+        public IReadOnlyList<BoundType> Traits { get; init; } = [];
+    }
 
     /// <summary>
     /// Whether the results of <paramref name="branch"/> join, and at what
@@ -189,8 +202,15 @@ internal static class BranchResultAgreement
         var candidates = new List<BoundType>();
         if (ExpressionTypes.CommonType(typed, analysis) is { } common)
             candidates.Add(common);
-        candidates.AddRange(typed);
+        // An alias and its base join at the base (§3.7.5), so the bases are
+        // tried before the results' own types.
         candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
+        candidates.AddRange(typed);
+        // Shapes and entities with no common type join at the one trait they
+        // all declare (#1241, D4), after every type above.
+        var traits = SharedTraits(typed, analysis);
+        if (traits.Count == 1)
+            candidates.Add(traits[0]);
         foreach (var candidate in candidates)
         {
             if (typed.All(type => Fills(type, candidate, analysis))
@@ -203,7 +223,33 @@ internal static class BranchResultAgreement
                     read);
             }
         }
-        return new BranchJoin(false, null, unknown, read);
+        return new BranchJoin(false, null, unknown, read) { Traits = traits };
+    }
+
+    /// <summary>The traits every result's shape or entity declares, in the
+    /// order the first declares them. Empty when a result is no shape or
+    /// entity.</summary>
+    internal static IReadOnlyList<BoundType> SharedTraits(IReadOnlyList<BoundType> types, ModuleAnalysis analysis)
+    {
+        List<BoundType>? shared = null;
+        foreach (var type in types)
+        {
+            var declared = analysis.ResolvedDeclarationOf(type)?.Declaration switch
+            {
+                ShapeDecl shape => shape.TraitImpls,
+                EntityDecl entity => entity.TraitImpls,
+                _ => null,
+            };
+            if (declared is null)
+                return [];
+            var bound = declared.Select(analysis.BindType).OfType<BoundType>().ToList();
+            shared = shared is null
+                ? bound
+                : shared.Where(trait => bound.Any(other => ReferenceEquals(
+                    analysis.ResolvedDeclarationOf(other)?.Declaration,
+                    analysis.ResolvedDeclarationOf(trait)?.Declaration))).ToList();
+        }
+        return shared ?? [];
     }
 
     /// <summary>The type a builder that types as nothing on its own gives,
@@ -407,7 +453,7 @@ internal static class BranchResultAgreement
         foreach (var site in BoundSites.CollectUnder(value, scope, types, boundTypes, analysis, _ => true))
             sites[Unwrap(site.Node)] = site;
         return node => sites.TryGetValue(Unwrap(node), out var site)
-            ? ExpressionTypes.ResolveBoundType(Unwrap(node), site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
+            ? ExpressionTypes.Read(Unwrap(node), site.Scope, site.Types, site.BoundTypes, analysis, site.Binders)
             : null;
     }
 
@@ -535,6 +581,9 @@ internal static class BranchResultAgreement
             null => disagreement.BuiltInReason ?? "neither converts to the other",
             { Kind: DeclaredTypeFit.Misfit.TypeArguments } =>
                 "their type arguments differ, and a generic type converts to no other instantiation of itself",
+            _ when disagreement.Traits.Count > 1 =>
+                $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
+                + "and nothing here picks one",
             var mismatch => DeclaredTypeFit.Reason(mismatch, "their"),
         };
         var message = $"The branches of this {KindOf(disagreement.Branch)} give `{earlier}` and `{other}`, which have no common type: "

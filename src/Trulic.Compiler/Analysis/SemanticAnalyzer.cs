@@ -294,8 +294,9 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 
-        // Phase 3.1: a value of a generic shape or entity spells its type
-        // arguments where it is built (#700, TRULIC2145).
+        // Phase 3.1: an example of a generic shape or entity spells its type
+        // arguments (#700, TRULIC2145), and a construction names no alias
+        // (TRULIC2148).
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 GenericTypeArgumentSpellingAnalyzer.Analyze(module, analyses.For(module)));
