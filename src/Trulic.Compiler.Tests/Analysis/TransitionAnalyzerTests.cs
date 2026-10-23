@@ -7,38 +7,68 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    private static string GenericBox(string row) => $$"""
+        module Test.GenericUnion
+
+        union Box<T> {
+          Empty
+          Full(V: T)
+
+          transitions {
+            Make: init => Empty
+            Fill(v: T): Empty => Full(v)
+
+            verify "rows" {
+              {{row}}
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("Fill(Empty, 1) is Full(1)")]
+    [InlineData("Fill(Empty, 1) == Full(1)")]
+    [InlineData("Fill(Box.Empty, 1) == Box.Full(1)")]
+    [InlineData("Fill(Full(2), 1) rejects NotAllowed")]
+    public void GenericUnionBlock_ARowWhoseValuesPinT_AnalysesClean(string row)
+    {
+        // #744 C5 (option A): `1` at the slot `v: T` pins `T = Integer`, so
+        // the row runs `Box<Integer>` and the state and the expected value
+        // are read at that instance (#1241 D2 inference).
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
     [Theory]
     [InlineData("Make() == Box.Empty")]
-    [InlineData("Fill(Box.Empty, 1) == Box.Full(1)")]
-    public void GenericUnionBlock_VerifyRow_Produces_TRULIC2145(string row)
+    [InlineData("Make() is Empty")]
+    [InlineData("Make() rejects NotAllowed")]
+    public void GenericUnionBlock_ARowNothingPins_KeepsALocatedRefusal(string row)
     {
-        // #744: no row value spells the union's type arguments, and a creation
-        // entry takes no state, so the manifest would call `Make()` with
-        // nothing to fix `T`.
-        var module = TrulicParser.Parse($$"""
-            module Test.GenericUnion
-
-            union Box<T> {
-              Empty
-              Full(V: T)
-
-              transitions {
-                Make: init => Empty
-                Fill(v: T): Empty => Full(v)
-
-                verify "rows" {
-                  {{row}}
-                }
-              }
-            }
-            """);
+        // A creation entry takes no state and `Make` no argument, so nothing
+        // in the row fixes `T`: the row stays refused, at the row, and the
+        // message says what would fix it.
         var hit = Assert.Single(
-            SemanticAnalyzer.Analyze([module]).Diagnostics,
-            d => d.Code == DiagnosticCodes.GenericTypeArgumentsNotSpelled);
-        Assert.Equal(
-            "A verify row of union 'Box<T>' cannot name the instantiation it runs: a union value spells no type arguments",
-            hit.Message);
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Contains(hit.Code, new[] { DiagnosticCodes.TypeNotInferred, DiagnosticCodes.GenericTypeArgumentsNotSpelled });
+        Assert.Contains("`T`", hit.Message, StringComparison.Ordinal);
         Assert.Equal(12, hit.Location.Line);
+    }
+
+    [Fact]
+    public void GenericUnionBlock_ARowNothingPins_IsTRULIC2145_WhenNoValueInItIsUnpinned()
+    {
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox("Make() rejects NotAllowed"))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.Equal(
+            "A verify row of union 'Box<T>' cannot name the instantiation it runs: nothing in `Make()` pins `T`; "
+            + "pass a value of `T` to a parameter typed by it",
+            hit.Message);
+        Assert.Equal(new SourceLocation(12, 7), hit.Location);
     }
 
     [Fact]

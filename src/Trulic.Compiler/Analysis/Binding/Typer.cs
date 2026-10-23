@@ -25,6 +25,10 @@ internal sealed class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _bodies = new(ByReference.Instance);
     private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
+
+    /// <summary>The expected values of generic union rows nothing pins
+    /// (#744, C5): the row's TRULIC2145 is their cause.</summary>
+    private readonly HashSet<AstNode> _unpinnedRowValues = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _assignmentOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
@@ -52,6 +56,14 @@ internal sealed class Typer
         node is MatchExpr { Handling: not null } || AstWalk.Children(node).Any(Marked);
     private readonly Dictionary<AstNode, Dictionary<string, BoundType?>> _rootNames = new(ByReference.Instance);
 
+    /// <summary>The roots of each <c>forall</c> block with a binding that
+    /// states no type and names no parameter, the types each use of such a
+    /// binding gives, and the type it is fixed at (#1241, D12).</summary>
+    private readonly Dictionary<AstNode, (FunctionDecl Function, ForallBlock Block)> _forallRoots = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, List<(AstNode Site, BoundType Type)>> _bindingUses = new(ByReference.Instance);
+    private readonly Dictionary<AstNode, BoundType> _bindingTypes = new(ByReference.Instance);
+    private bool _bindingsPinned;
+
     /// <summary>The projections no shape of their name gives a state type,
     /// and the first root that reads a member of that state: the missing
     /// shape is the one cause, reported once at the projection.</summary>
@@ -68,7 +80,17 @@ internal sealed class Typer
 
     /// <summary>The head a transition verify row synthesizes: the entry it
     /// runs, the shape or entity it runs on, and the slot of each argument.</summary>
-    private sealed record TransitionHead(BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots);
+    private sealed record TransitionHead(BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots)
+    {
+        /// <summary>A generic union's block (#744, C5): the state over the
+        /// union's own parameters (<c>Box&lt;T&gt;</c>), whose instantiation
+        /// the row's values pin; null for every other block.</summary>
+        public BoundType? Generic { get; init; }
+
+        /// <summary>The row's expectation, read at the instantiation the
+        /// arguments pin.</summary>
+        public VerifyExpectation? Expected { get; init; }
+    }
 
     private Typer(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -82,6 +104,87 @@ internal sealed class Typer
             foreach (var declaration in visible.Declarations)
                 _declaringModules[declaration] = visible.Name;
         CollectRootSlots();
+        CollectOpenForallBindings();
+    }
+
+    /// <summary>The roots of every <c>forall</c> block that binds a name
+    /// with no type of its own: its <c>where</c> clause and each row.</summary>
+    private void CollectOpenForallBindings()
+    {
+        foreach (var function in _module.Declarations.OfType<FunctionDecl>())
+            foreach (var block in function.ForallBlocks)
+            {
+                if (!block.Bindings.Any(binding => OpenBinding(function, binding))) continue;
+                if (block.Where is not null) _forallRoots[block.Where] = (function, block);
+                foreach (var assertion in block.Assertions)
+                {
+                    foreach (var input in assertion.Inputs) _forallRoots[input] = (function, block);
+                    var expected = assertion.Expected;
+                    if (expected.EqualityValue is not null) _forallRoots[expected.EqualityValue] = (function, block);
+                    if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
+                    foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
+                    foreach (var item in expected.PatternItems ?? [])
+                    {
+                        if (item.Field is not null) _forallRoots[item.Field] = (function, block);
+                        if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
+                    }
+                }
+            }
+    }
+
+    /// <summary>A use of a <c>forall</c> binding that no use typed: the
+    /// binding is the hole, reported once there (D12).</summary>
+    private bool UntypedBindingUse(AstNode node) =>
+        node is IdentifierExpr id && _typed.SymbolOf(id) is Symbol.Parameter
+        && _root is not null && _forallRoots.TryGetValue(_root, out var forall)
+        && forall.Block.Bindings.Any(binding => string.Equals(binding.Name, id.Name, StringComparison.Ordinal)
+            && OpenBinding(forall.Function, binding) && !_bindingTypes.ContainsKey(binding));
+
+    /// <summary>A <c>forall</c> binding that states no type and names no
+    /// parameter, so its uses type it.</summary>
+    internal static bool OpenBinding(FunctionDecl function, ForallBinding binding) =>
+        binding.Type is null
+        && !function.Params.Any(parameter => string.Equals(parameter.Name, binding.Name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// Fixes each open <c>forall</c> binding at the one type its uses give
+    /// across every row and the <c>where</c> clause of its block (#1241,
+    /// D12), as a hole is fixed across one body. Uses that give two types
+    /// are one hole at the binding that names both sites. Answers whether a
+    /// binding was fixed, so the block's roots are typed again with it.
+    /// </summary>
+    private bool PinForallBindings()
+    {
+        _bindingsPinned = true;
+        foreach (var pair in _bindingUses)
+        {
+            var binding = (ForallBinding)pair.Key;
+            var uses = pair.Value;
+            var distinct = new List<(AstNode Site, BoundType Type)>();
+            foreach (var use in uses)
+                if (!distinct.Any(seen => ModuleAnalysis.SameType(seen.Type, use.Type)))
+                    distinct.Add(use);
+            if (distinct.Count == 1)
+            {
+                _bindingTypes[binding] = distinct[0].Type;
+                continue;
+            }
+            _typed.RecordUsedAtTwoTypes(binding);
+            _typed.ReportHole(TypeNotInferred(binding,
+                $"`{binding.Name}` is used as " + string.Join(" and as ", distinct.Take(2).Select(use =>
+                    $"`{use.Type.Type.Format()}` at {use.Site.Location.Line}:{use.Site.Location.Column}"))
+                + $", which are not one type. State it: `forall ({binding.Name}: …)`"), binding);
+        }
+        if (_bindingTypes.Count == 0) return false;
+        foreach (var pair in _forallRoots)
+            foreach (var binding in pair.Value.Block.Bindings)
+                if (_bindingTypes.TryGetValue(binding, out var type))
+                {
+                    if (!_rootNames.TryGetValue(pair.Key, out var names))
+                        _rootNames[pair.Key] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+                    names[binding.Name] = type;
+                }
+        return true;
     }
 
     /// <summary>The slot each root of a declaration fills: a verify row's
@@ -333,10 +436,24 @@ internal sealed class Typer
         {
             if (RowInputSlots.TransitionRowHead(assertion) is { Target: IdentifierExpr target } head)
             {
+                // A generic union's row (#744, C5) reads its state and a
+                // parameter typed `T` over the union's own parameters, so
+                // the values the row passes pin the instantiation.
+                var generic = transitions.TargetField is null && state is { TypeArguments.Count: > 0 }
+                    && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
+                    ? state
+                    : null;
                 var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
                 foreach (var slot in RowInputSlots.OfTransition(assertion, name, transitions))
-                    slots[slot.Input] = _analysis.BindType(slot.Type);
-                _transitionHeads[head] = new TransitionHead(owner, target.Name, slots);
+                    slots[slot.Input] = generic is null ? _analysis.BindType(slot.Type)
+                        : slot.Kind == RowInputSlotKind.Receiver ? generic
+                        : generic.TypeArguments.FirstOrDefault(a => a.Type.Name == slot.Type.Name && slot.Type.TypeArgs.Count == 0)
+                          ?? _analysis.BindType(slot.Type);
+                _transitionHeads[head] = new TransitionHead(owner, target.Name, slots)
+                {
+                    Generic = generic,
+                    Expected = assertion.Expected,
+                };
             }
             Expectation(assertion.Expected, owner, null, transitionRow: true);
         }
@@ -381,8 +498,15 @@ internal sealed class Typer
     public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis)
     {
         var typer = new Typer(module, analysis);
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        foreach (var root in roots)
             typer.TypeRoot(root);
+        if (typer.PinForallBindings())
+            foreach (var root in roots.Where(root => typer._forallRoots.ContainsKey(root.Node)))
+            {
+                typer._typed.RetractHoles(root.Node);
+                typer.TypeRoot(root);
+            }
         typer.TypeForallBindings();
         foreach (var (projection, root) in typer._shapelessReads)
             typer._typed.ReportHole(TypeNotInferred(projection,
@@ -435,6 +559,17 @@ internal sealed class Typer
         }
         foreach (var (node, message, code) in walker.Causes())
             _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), root.Node);
+        if (!_bindingsPinned && _forallRoots.TryGetValue(root.Node, out var forall))
+        {
+            var open = forall.Block.Bindings.Where(binding => OpenBinding(forall.Function, binding)).ToList();
+            var openNames = new HashSet<string>(open.Select(binding => binding.Name), StringComparer.Ordinal);
+            foreach (var (name, site, type) in walker.ParameterUses(root.Node, openNames))
+            {
+                var binding = open.Last(candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal));
+                if (!_bindingUses.TryGetValue(binding, out var uses)) _bindingUses[binding] = uses = [];
+                uses.Add((site, type));
+            }
+        }
     }
 
     private static Diagnostic TypeNotInferred(AstNode node, string message) =>
@@ -458,9 +593,13 @@ internal sealed class Typer
 
     private void TypeForallBinding(ForallBinding binding, TypeRef? declared)
     {
-        var bound = declared is null ? null : _analysis.BindType(declared);
+        // A binding with no type of its own takes the one its uses give
+        // (D12); nothing pinning it is TRULIC3009.
+        var bound = declared is null
+            ? _bindingTypes.TryGetValue(binding, out var inferred) ? inferred : null
+            : _analysis.BindType(declared);
         _typed.RecordType(binding, bound);
-        if (bound is null)
+        if (bound is null && declared is not null)
             _typed.ReportHole(TypeNotInferred(binding, $"the type of `{binding.Name}` cannot be inferred here"), binding);
         if (binding.Type is not null)
             _typed.RecordType(binding.Type, _analysis.BindType(binding.Type));
@@ -549,6 +688,22 @@ internal sealed class Typer
             return found;
         }
 
+        /// <summary>The types the uses of <paramref name="names"/> give in
+        /// this root, read as a <c>let</c>'s uses are (#1241, D12).</summary>
+        public List<(string Name, AstNode Site, BoundType Type)> ParameterUses(AstNode root, HashSet<string> names)
+        {
+            var found = new List<(string, AstNode, BoundType)>();
+            void Visit(AstNode node, AstNode? parent, AstNode? grandparent)
+            {
+                if (node is IdentifierExpr id && names.Contains(id.Name) && _typed.SymbolOf(node) is Symbol.Parameter
+                    && UseType(node, parent, grandparent) is { } type)
+                    found.Add((id.Name, node, type));
+                foreach (var child in AstWalk.Children(node)) Visit(child, node, parent);
+            }
+            Visit(root, null, null);
+            return found;
+        }
+
         /// <summary>The type a use of a name states for it, or null.</summary>
         private BoundType? UseType(AstNode use, AstNode? parent, AstNode? grandparent)
         {
@@ -557,6 +712,11 @@ internal sealed class Typer
                 && grandparent is CallExpr { Arguments: [var item] } call && ReferenceEquals(call.Target, member)
                 && _typed.TypeOf(item) is { } element && !Unfinished(element))
                 return _analysis.BuiltInType("List", [element], use.Location);
+            if (parent is MemberAccessExpr { MemberName: "set" } setter && ReferenceEquals(setter.Object, use)
+                && grandparent is CallExpr { Arguments: [var key, var value] } setCall && ReferenceEquals(setCall.Target, setter)
+                && _typed.TypeOf(key) is { } keyType && !Unfinished(keyType)
+                && _typed.TypeOf(value) is { } valueType && !Unfinished(valueType))
+                return _analysis.BuiltInType("Map", [keyType, valueType], use.Location);
             if (parent is BinaryExpr { Operator: "==" or "!=" } equality
                 && _typed.TypeOf(ReferenceEquals(equality.Left, use) ? equality.Right : equality.Left) is { } other
                 && !Unfinished(other))
@@ -780,7 +940,8 @@ internal sealed class Typer
                     if (pin is not null) _typed.RecordPin(let, pin);
                     var value = Value(let.Value, env, annotation ?? pin);
                     _typed.RecordType(let, annotation ?? value ?? pin);
-                    if (annotation is null && pin is null && (value is null || Unfinished(value)))
+                    if (annotation is null && pin is null && (value is null || Unfinished(value))
+                        && let.Value is not ConstructExpr { Bare: true })
                         _unfinishedLets.Add(let);
                     env = env.SetItem(let.Name, new Symbol.Let(let.Name, let));
                     return;
@@ -799,7 +960,7 @@ internal sealed class Typer
                     return;
                 case IfStatement conditional:
                 {
-                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
                     var then = env;
                     Statement(conditional.ThenBlock, ref then, null);
                     if (conditional.ElseBlock is not null)
@@ -850,7 +1011,9 @@ internal sealed class Typer
                         named = false;
                 }
                 BoundType? type;
-                if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
+                if (node is ConstructExpr { Bare: true, Type.Name.Length: 0 } bare)
+                    type = BareConstruct(bare, env, expected);
+                else if (node is ConstructExpr open && OpenGeneric(open) is { } generic)
                 {
                     // The slot's instance, when the slot is one of this
                     // declaration; else the one the fields pin.
@@ -863,6 +1026,8 @@ internal sealed class Typer
                     else
                         type = InstantiatedConstruct(open, generic, env, expected);
                 }
+                else if (node is ConstructExpr map && OpenMap(map))
+                    type = InferredMap(map, env, expected);
                 else
                 {
                     type = node is ConstructExpr ? Synthesize(node, expected) : null;
@@ -884,9 +1049,10 @@ internal sealed class Typer
                         ? null
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
-                    Hole(node, typer._rejectionTargets.Contains(node) ? null : unpinned);
+                    Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
                 else if (type is null)
-                    Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node) || ReadsShapelessState(node) ? null
+                    Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
+                        || ReadsShapelessState(node) || typer.UntypedBindingUse(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
                         : node is IfExpr ? "the branches of this `if` share no type"
                         : node is MatchExpr ? "the arms of this `match` share no type"
@@ -923,6 +1089,44 @@ internal sealed class Typer
                 EntityDecl entity => (declaration.Module.Name, entity.Name, entity.TypeParams, owner),
                 _ => null,
             };
+        }
+
+        /// <summary>
+        /// <c>{ Field: … }</c> (#1241, D14): the shape or entity its slot
+        /// states. A union slot names no case, and no slot names no type, so
+        /// each is a hole at the brace that names the spelling to write. A
+        /// later use does not type it.
+        /// </summary>
+        private BoundType? BareConstruct(ConstructExpr construct, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: ShapeDecl or EntityDecl })
+            {
+                var built = _analysis.Relocate(expected, construct.Location);
+                Children(construct, env, built, expected);
+                return built;
+            }
+            Children(construct, env, null, expected);
+            var written = construct.Assignments.Where(assignment => assignment.Path.Count > 0)
+                .Select(assignment => assignment.Path[0]).Distinct(StringComparer.Ordinal).ToList();
+            if (expected is not null && _analysis.DeclarationOf(expected) is { Declaration: UnionDecl union }
+                && _analysis.VariantDomainOf(expected, typer.InjectionScope) is { } domain)
+            {
+                var cases = domain.EffectiveVariants
+                    .Where(variant => written.All(field => variant.Fields.Any(declared => declared.Name == field)))
+                    .Select(variant => variant.Name).ToList();
+                _unpinnedVariants[construct] =
+                    $"`{{ … }}` at a slot of the union `{union.Name}` must name its case: write "
+                    + (cases.Count == 1 ? $"`{cases[0]} {{ … }}`" : "the case before the brace, `Case { … }`");
+                return null;
+            }
+            var shapes = _analysis.ShapesDeclaring(written);
+            _unpinnedVariants[construct] =
+                (expected is null
+                    ? "nothing here states the type that `{ … }` builds"
+                    : $"`{{ … }}` builds a shape or an entity, and this slot is `{expected.Type.Format()}`")
+                + ": write "
+                + (shapes.Count == 1 ? $"`{shapes[0]} {{ … }}`" : "the type before the brace, `Name { … }`");
+            return null;
         }
 
         /// <summary>
@@ -978,6 +1182,62 @@ internal sealed class Typer
                 + $"Write `{construct.Type.Name}<{string.Join(", ", generic.Parameters.Select(_ => "…"))}> {{ … }}`, "
                 + "or use the value where a slot states its type";
             return null;
+        }
+
+        /// <summary><c>Map { … }</c>: a map literal that spells no type
+        /// arguments (#1241, D11).</summary>
+        private static bool OpenMap(ConstructExpr construct) =>
+            construct.Type is { Name: "Map", TypeArgs.Count: 0 }
+            && construct.Assignments.All(assignment => assignment.IsMapEntry);
+
+        /// <summary>
+        /// The instance a map literal that spells no type arguments builds:
+        /// the slot's map, or else the join of its keys and of its values.
+        /// An empty map that no slot types waits for a use of its <c>let</c>
+        /// (<see cref="UseType"/>); keys or values with no common type are
+        /// one hole at the literal.
+        /// </summary>
+        private BoundType? InferredMap(ConstructExpr map, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (expected is not null
+                && _analysis.ResolveBaseType(expected)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments.Count: 2 } slot)
+            {
+                var pinned = _analysis.Relocate(slot, map.Location);
+                Children(map, env, pinned, expected);
+                return pinned;
+            }
+            Children(map, env, null, expected);
+            const string Remedy = "or use the map where a slot states its type";
+            if (map.Assignments.Count == 0)
+            {
+                _unpinnedVariants[map] =
+                    "cannot infer the key and value types of `Map { }`: nothing here pins them. "
+                    + "Write `Map<…, …> { }`, " + Remedy;
+                return null;
+            }
+            var keys = map.Assignments.Select(assignment => (AstNode)assignment.Key!).ToList();
+            var values = map.Assignments.Select(assignment => assignment.Value).ToList();
+            // A key or a value with no type is its own hole.
+            if (keys.Concat(values).Any(part => _typed.TypeOf(part) is null))
+                return null;
+            var key = Results(keys, map);
+            var value = Results(values, map);
+            if (key is null || value is null)
+            {
+                var (what, parts) = key is null ? ("keys", keys) : ("values", values);
+                var distinct = new List<BoundType>();
+                foreach (var part in parts)
+                    if (_typed.TypeOf(part) is { } partType && !distinct.Any(seen => ModuleAnalysis.SameType(seen, partType)))
+                        distinct.Add(partType);
+                _unpinnedVariants[map] =
+                    $"the {what} of this map are {string.Join(" and ", distinct.Take(2).Select(type => $"`{type.Type.Format()}`"))}, "
+                    + "which have no common type. Write `Map<…, …> { … }`, " + Remedy;
+                return null;
+            }
+            var instance = _analysis.BuiltInType("Map", [key, value], map.Location);
+            Children(map, env, instance, expected);
+            return instance;
         }
 
         private static bool MentionsAParameter(BoundType type) =>
@@ -1462,9 +1722,11 @@ internal sealed class Typer
         }
 
         /// <summary>A type that still spells a type parameter, or a generic
-        /// union, shape or entity without its type arguments.</summary>
+        /// union, shape, entity or built-in container without its type
+        /// arguments.</summary>
         private bool Unfinished(BoundType type) =>
             MentionsTypeParameter(type)
+            || ExpressionTypes.OpenContainer(type)
             || type.TypeArguments.Count == 0
                && (_analysis.GenericUnionOf(type) is not null
                    || _analysis.ResolveBaseType(type)?.Base is { TypeArguments.Count: 0 } resolved
@@ -1538,6 +1800,13 @@ internal sealed class Typer
                 case CallExpr call:
                 {
                     _callTargets.Add(call.Target);
+                    if (typer._transitionHeads.TryGetValue(call, out var genericRow)
+                        && genericRow.Generic is { } generic && call.Target is IdentifierExpr genericEntry)
+                    {
+                        _typed.RecordSymbol(genericEntry, new Symbol.Transition(genericRow.Owner, genericRow.Entry));
+                        GenericRow(call, genericRow, generic, env);
+                        return;
+                    }
                     if (typer._transitionHeads.TryGetValue(call, out var transition) && call.Target is IdentifierExpr entry)
                         _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
                     else
@@ -1595,8 +1864,9 @@ internal sealed class Typer
                 {
                     if (binary.Operator is "&&" or "||" or "and" or "or")
                     {
-                        Value(binary.Left, env, Boolean(binary.Left));
-                        Value(binary.Right, env, Boolean(binary.Right));
+                        var operand = $"an operand of `{binary.Operator}`";
+                        Value(binary.Left, env, Condition(binary.Left, operand));
+                        Value(binary.Right, env, Condition(binary.Right, operand));
                         return;
                     }
                     // Two lists of constants compare at their joined type
@@ -1634,11 +1904,12 @@ internal sealed class Typer
                     return;
                 }
                 case UnaryExpr unary:
-                    Value(unary.Operand, env, unary.Operator is "not" or "!" ? Boolean(unary.Operand) : null);
+                    Value(unary.Operand, env,
+                        unary.Operator is "not" or "!" ? Condition(unary.Operand, $"the operand of `{unary.Operator}`") : null);
                     return;
                 case IfExpr conditional:
                 {
-                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
                     var mark = _holes.Count;
                     BoundType? then, otherwise;
                     if (expected is null && HoleShaped(conditional.ThenBranch) && !HoleShaped(conditional.ElseBranch))
@@ -1746,6 +2017,81 @@ internal sealed class Typer
                     Value(target, env, null);
                     return;
             }
+        }
+
+        /// <summary>
+        /// A row of a generic union's block (#744, C5). The arguments at a
+        /// slot typed by the union's parameters are typed first, on their own,
+        /// and pin them (<c>1</c> at <c>v: T</c> is <c>T = Integer</c>); the
+        /// state is then read at that instantiation, or pins it itself
+        /// (<c>Full(3)</c>). The expectation is read at the same instance. A
+        /// row nothing pins is TRULIC2145 at the row, since no instantiation
+        /// can be named for the host to run.
+        /// </summary>
+        private void GenericRow(
+            CallExpr call, TransitionHead head, BoundType generic, ImmutableDictionary<string, Symbol> env)
+        {
+            var parameters = generic.TypeArguments
+                .Select(a => (BoundTypeIdentity.TypeParameter)a.Identity)
+                .ToList();
+            var (module, declaration) = (parameters[0].ModuleName, parameters[0].DeclarationName);
+            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            BoundType? Instance() => parameters.All(p => bindings.ContainsKey(p.Name))
+                ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name])] }
+                : null;
+
+            AstNode? receiver = null;
+            foreach (var argument in call.Arguments)
+            {
+                var slot = head.Slots.TryGetValue(argument, out var declared) ? declared : null;
+                if (slot is not null && ReferenceEquals(slot, generic))
+                {
+                    receiver = argument;
+                    continue;
+                }
+                if (slot is null || !MentionsTypeParameter(slot))
+                {
+                    Value(argument, env, slot);
+                    continue;
+                }
+                if (Instance() is { } known)
+                {
+                    Value(argument, env, _analysis.Instantiated(slot, known));
+                    continue;
+                }
+                if (Value(argument, env, null) is { } actual)
+                    ModuleAnalysis.BindTypeParameters(slot, actual, module, declaration, bindings);
+            }
+            if (receiver is not null)
+            {
+                if (Instance() is { } known)
+                    Value(receiver, env, known);
+                else if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
+                    ModuleAnalysis.BindTypeParameters(generic, actual, module, declaration, bindings);
+            }
+
+            if (Instance() is { } instance)
+            {
+                if (head.Expected?.EqualityValue is { } value)
+                    typer._rootSlots[value] = instance;
+                foreach (var item in head.Expected?.PatternItems ?? [])
+                    if (item.Field is not null)
+                        typer._assignmentOwners[item.Field] = instance;
+                return;
+            }
+            // Nothing pins the instantiation: the row is refused here, and a
+            // variant of its expectation that only the row could pin says
+            // nothing more.
+            if (head.Expected?.EqualityValue is { } unpinned)
+                typer._unpinnedRowValues.Add(unpinned);
+            var missing = parameters.Where(p => !bindings.ContainsKey(p.Name)).Select(p => $"`{p.Name}`").ToList();
+            var written = string.Join(" and ", missing);
+            Hole(call,
+                $"A verify row of union '{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
+                    + $"the instantiation it runs: nothing in `{TrulicExpressionFormatter.Format(call)}` pins {written}; "
+                    + $"pass a value of {written} to a parameter typed by it"
+                    + (receiver is null ? "" : ", or start from a state whose payload holds one"),
+                DiagnosticCodes.GenericTypeArgumentsNotSpelled);
         }
 
         private List<BoundType?>? CallSlots(CallExpr call, BoundType? expected)
@@ -1911,8 +2257,12 @@ internal sealed class Typer
                 _typed.RecordType(match.Subject, _analysis.BuiltInType("Result", [subject, calleeErrors], match.Subject.Location));
             var holeSlot = expected;
             var untyped = new List<(AstNode, ImmutableDictionary<string, Symbol>, int, int)>();
+            var live = new HashSet<AstNode>(
+                MatchArmSubsumption.LiveArms(match, subject is not null && IsBuiltIn(subject, "Boolean")).Select(entry => (AstNode)entry.Arm),
+                ByReference.Instance);
             foreach (var arm in match.Arms.OrderBy(arm => HoleShaped(arm.Body)))
             {
+                _deadArm = !live.Contains(arm);
                 if (expected is null && HoleShaped(arm.Body))
                     holeSlot ??= Results(match.Arms.Select(a => a.Body).Where(body => !HoleShaped(body)), match);
                 var binders = new HashSet<AstNode>(
@@ -1934,6 +2284,7 @@ internal sealed class Typer
                 if (Value(arm.Body, armEnv, HoleShaped(arm.Body) ? holeSlot : expected) is null)
                     untyped.Add((arm.Body, armEnv, start, _holes.Count));
             }
+            _deadArm = false;
             RetryAtJoin(untyped, match.Arms.Select(arm => arm.Body), match, expected);
         }
 
@@ -1985,6 +2336,11 @@ internal sealed class Typer
 
         private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;
 
+        /// <summary>Whether the arm being typed is one the emitter drops
+        /// (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, bool)"/>): a
+        /// pattern there that cannot match has no host error to replace.</summary>
+        private bool _deadArm;
+
         private void Pattern(AstNode pattern, BoundType? subject, ISet<AstNode> binders, BoundSite? bodySite)
         {
             switch (pattern)
@@ -2020,8 +2376,20 @@ internal sealed class Typer
                     _typed.RecordType(literal, literalType);
                     if (literalType is null)
                         Hole(literal, $"the type of `{TrulicExpressionFormatter.Format(literal)}` cannot be inferred here");
+                    else if (!_deadArm && ScalarMisfit(literalType, subject, literal))
+                        Hole(literal, $"the pattern `{TrulicExpressionFormatter.Format(literal)}` is `{literalType.Type.Format()}`, "
+                            + $"and the position it matches is `{subject!.Type.Format()}`, so it can never match",
+                            DiagnosticCodes.LiteralPatternTypeMismatch);
                     return;
                 }
+                case ListExpr:
+                    Operand(pattern, subject);
+                    return;
+                case CallExpr { Target: IdentifierExpr callee } called
+                    when _analysis.FunctionsByName.ContainsKey(callee.Name)
+                         && typer.ResolvePattern(callee, subject) is Symbol.Declaration:
+                    Operand(called, subject);
+                    return;
                 case NoneExpr:
                     _typed.RecordType(pattern, subject);
                     return;
@@ -2053,14 +2421,22 @@ internal sealed class Typer
                     return;
                 case ConstructExpr construct:
                 {
+                    // A variant of the subject's union is that variant,
+                    // whatever shape shares its name.
+                    var asVariant = typer.ResolvePattern(
+                        construct.Type.Name.Contains('.')
+                            ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                            : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
+                        subject) as Symbol.Variant;
                     var variantHead = _analysis.ConstructType(construct.Type) is null
-                        ? typer.ResolvePattern(
-                            construct.Type.Name.Contains('.')
-                                ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
-                                : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
-                            subject) as Symbol.Variant
+                        || asVariant is not null && subject is not null
+                           && _analysis.VariantDomainOf(subject, typer.InjectionScope)?.Declares(asVariant.Name) == true
+                           && ModuleAnalysis.SameType(asVariant.Owner, _analysis.ResolveBaseType(subject)?.Base ?? subject)
+                        ? asVariant
                         : null;
                     var owner = variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
+                    var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
+                    var fieldsStart = _holes.Count;
                     var fields = variantHead is not null
                         ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
                         : _analysis.ConstructFields(construct.Type);
@@ -2093,6 +2469,17 @@ internal sealed class Typer
                                 DiagnosticCodes.UndeclaredMember);
                         }
                     }
+                    if (headMisfit)
+                    {
+                        // The head is the one cause: its fields are not the
+                        // subject's, so what they cannot type follows from it.
+                        for (var i = fieldsStart; i < _holes.Count; i++)
+                            _followers.Add(_holes[i].Node);
+                        Retract(fieldsStart, _holes.Count);
+                        Hole(construct.Type, $"the arm head `{construct.Type.Name}` is not the subject's type "
+                            + $"`{subject!.Type.Format()}`, so it can never match",
+                            DiagnosticCodes.DeclaredTypeMismatch);
+                    }
                     _typed.RecordType(construct.Type, owner);
                     _typed.RecordType(construct, owner);
                     return;
@@ -2104,6 +2491,24 @@ internal sealed class Typer
                     return;
             }
         }
+
+        /// <summary>A literal of one built-in scalar at a position of another
+        /// that it neither spells nor widens to (#680): a pattern that can
+        /// never match.</summary>
+        private bool ScalarMisfit(BoundType literal, BoundType? subject, AstNode node) =>
+            subject is not null && !ReferenceEquals(literal, subject)
+            && _analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 }
+            && literal.Identity is BoundTypeIdentity.BuiltIn
+            && ConversionLattice.Between(literal, subject, node, _analysis) is null;
+
+        /// <summary>A destructuring head that names a shape or entity the
+        /// subject, another shape or entity, can never be (#680).</summary>
+        private bool HeadMisfit(BoundType? head, BoundType? subject) =>
+            head is not null && subject is not null
+            && _analysis.DeclarationOf(head) is { Declaration: ShapeDecl or EntityDecl }
+            && _analysis.ResolveBaseType(subject)?.Base is { } resolved
+            && _analysis.DeclarationOf(resolved) is { Declaration: ShapeDecl or EntityDecl }
+            && head.Identity != resolved.Identity;
 
         /// <summary>A value a pattern compares the subject with. It is typed
         /// as a value, and it must be a constant: the host matches a constant
@@ -2164,6 +2569,16 @@ internal sealed class Typer
             node is LiteralExpr { Kind: not LiteralKind.None } literal ? LiteralType(literal, null) : null;
 
         private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+        /// <summary>The <c>Boolean</c> slot of a condition inside a body: an
+        /// <c>if</c> condition, or an operand of <c>&amp;&amp;</c>,
+        /// <c>||</c> or <c>!</c>. A value of another type there is TRULIC2004
+        /// at the condition, by the rule a <c>check</c> condition has (#744).</summary>
+        private BoundType Condition(AstNode node, string clause)
+        {
+            typer._conditions[node] = clause;
+            return Boolean(node);
+        }
 
         /// <summary>Type argument <paramref name="index"/> of a built-in
         /// container <paramref name="slot"/> is, through any alias over it.</summary>

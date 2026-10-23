@@ -167,17 +167,39 @@ internal static class TotalityWalk
         var errors = diagnostics.Where(d => d.Severity == CompilerSeverity.Error).ToList();
         var gaps = new List<TotalityGap>();
         var walker = new Walker(module.Name, typed, errors, gaps);
+        var claimBinders = ClaimBinders(module);
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             walker.Root = root.Node;
+            walker.Binders = claimBinders.TryGetValue(root.Node, out var binders) ? binders : null;
             walker.Visit(root.Node, Role.Value);
         }
         walker.Root = null;
+        walker.Binders = null;
         foreach (var decl in module.Declarations.OfType<FunctionDecl>())
             foreach (var block in decl.ForallBlocks)
                 foreach (var binding in block.Bindings)
                     walker.RequireType(binding, "forall-binding");
         return gaps;
+    }
+
+    /// <summary>The bindings of the <c>forall</c> block each of its roots
+    /// (the <c>where</c> clause, a row's inputs and expectation) reads: a
+    /// binding its uses cannot type is the hole, reported at the binding
+    /// once (#1241, D12).</summary>
+    private static Dictionary<AstNode, IReadOnlyList<ForallBinding>> ClaimBinders(ModuleDecl module)
+    {
+        var binders = new Dictionary<AstNode, IReadOnlyList<ForallBinding>>(ReferenceEqualityComparer.Instance);
+        foreach (var block in module.Declarations.OfType<FunctionDecl>().SelectMany(function => function.ForallBlocks))
+        {
+            if (block.Where is not null) binders[block.Where] = block.Bindings;
+            foreach (var assertion in block.Assertions)
+            {
+                foreach (var input in assertion.Inputs) binders[input] = block.Bindings;
+                if (assertion.Expected.EqualityValue is { } value) binders[value] = block.Bindings;
+            }
+        }
+        return binders;
     }
 
     private enum Role { Value, Callee, Pattern }
@@ -189,6 +211,10 @@ internal static class TotalityWalk
         /// diagnostic at the node or at a node of the same root it depends on,
         /// which the pass reports once rather than at every node it reaches.</summary>
         public AstNode? Root { get; set; }
+
+        /// <summary>The <c>forall</c> bindings the root reads, when it is a
+        /// claim's row or <c>where</c> clause.</summary>
+        public IReadOnlyList<ForallBinding>? Binders { get; set; }
 
         public void Visit(AstNode node, Role role)
         {
@@ -328,7 +354,8 @@ internal static class TotalityWalk
         }
 
         private bool ErrorAt(AstNode node) =>
-            ErrorWithin(node) || Root is { End: not null } root && ErrorWithin(root);
+            ErrorWithin(node) || Root is { End: not null } root && ErrorWithin(root)
+            || node is IdentifierExpr { Name: var name } && Binders?.Any(binder => binder.Name == name && ErrorWithin(binder)) == true;
 
         private bool ErrorWithin(AstNode node)
         {

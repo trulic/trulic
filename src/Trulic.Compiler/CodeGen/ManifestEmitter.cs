@@ -1143,8 +1143,13 @@ public static class ManifestEmitter
             ? typed
             : CommonEmitter.ResolveTypeName(declName);
         var stateCs = TransitionEmitter.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
+        // A generic union's row names the instantiation its values pin
+        // (#744, C5): a creation entry takes no state to infer it from.
+        var typeArguments = ExpressionEmitter.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
+            ? $"<{string.Join(", ", pinned)}>"
+            : "";
         var callExpr = new RowCall(
-            $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})",
+            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})",
             $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>");
 
         var expected = assertion.Expected;

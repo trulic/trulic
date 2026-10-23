@@ -1875,6 +1875,39 @@ internal sealed class ModuleAnalysis
         };
     }
 
+    /// <summary>The shapes and entities visible here that declare each of
+    /// <paramref name="fields"/>, as this module spells them: what a
+    /// <c>{ … }</c> no slot types could have meant (#1241, D14).</summary>
+    internal List<string> ShapesDeclaring(IReadOnlyCollection<string> fields)
+    {
+        var found = new List<string>();
+        void Add(ModuleDecl owner, string? qualifier, IReadOnlyList<string> listed)
+        {
+            foreach (var declaration in owner.Declarations)
+            {
+                var (name, declared) = declaration switch
+                {
+                    ShapeDecl shape => (shape.Name, shape.Fields),
+                    EntityDecl entity => (entity.Name, entity.Fields),
+                    _ => (null, null),
+                };
+                if (name is null || declared is null
+                    || listed.Count > 0 && !listed.Contains(name)
+                    || !fields.All(field => declared.Any(candidate => candidate.Name == field)))
+                {
+                    continue;
+                }
+                var spelled = qualifier is null ? name : $"{qualifier}.{name}";
+                if (!found.Contains(spelled)) found.Add(spelled);
+            }
+        }
+        Add(_module, null, []);
+        foreach (var import in _module.Imports)
+            if (_moduleLookup.TryGetValue(import.ModulePath, out var imported) && !ReferenceEquals(imported, _module))
+                Add(imported, import.Alias, import.TypeList);
+        return found;
+    }
+
     public BoundTypeDeclaration? ResolvedDeclarationOf(BoundType type) =>
         ResolveBaseType(type) is { Base: var baseType }
             ? DeclarationOf(baseType)

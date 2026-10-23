@@ -1864,7 +1864,8 @@ internal sealed class SmtEncoder : IDisposable
     {
         var match = Function.Params.FirstOrDefault(p => p.Name == binding.Name);
         if (match is not null) return match.Type;
-        return binding.Type;
+        // A binding its uses type (#1241, D12) reads the typing pass.
+        return binding.Type ?? _analysis.Typed.TypeOf(binding)?.Type;
     }
 
     private Sort SortForType(TypeRef typeRef)

@@ -206,7 +206,9 @@ public sealed class ContractValidator
             if (chained)
             {
                 // One row per arrow with a distinct target: a row whose result
-                // is the arrow's target state. `unchanged` ends where it began.
+                // is the arrow's target state. `unchanged` ends where it began,
+                // so an `unchanged` arrow from several states owes a row ending
+                // in each of them its arms can take.
                 var owed = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var arrow in entry.Arrows)
                 {
@@ -214,19 +216,21 @@ public sealed class ContractValidator
                         continue;
                     var ends = arrow.TargetVariant is { } target
                         ? ExtractVariantName(target) is { } name ? [name] : []
-                        : arrow.SourceVariants;
-                    if (ends.Count == 0 || ends.Any(tally.Targets.Contains) || !owed.Add(string.Join("|", ends)))
-                        continue;
-                    var spelled = arrow.TargetVariant is null ? "unchanged" : ends[0];
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.MissingHappyPathVerification,
-                        $"Transition '{declName}.{entry.Name}' has no verify row that ends in '{spelled}': " +
-                            "a guarded transition owes a row for each arrow with a distinct target",
-                        DiagnosticSeverity.Error,
-                        arrow.Location)
+                        : arrow.SourceVariants.Where(source => !TransitionChains.ArmShadowed(entry, arrow, source)).ToList();
+                    foreach (var end in ends)
                     {
-                        Help = $"add a row whose result is '{spelled}' for inputs that take this arrow",
-                    });
+                        if (tally.Targets.Contains(end) || !owed.Add(end))
+                            continue;
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.MissingHappyPathVerification,
+                            $"Transition '{declName}.{entry.Name}' has no verify row that ends in '{end}': " +
+                                "a guarded transition owes a row for each arrow with a distinct target",
+                            DiagnosticSeverity.Error,
+                            arrow.Location)
+                        {
+                            Help = $"add a row whose result is '{end}' for inputs that take this arrow",
+                        });
+                    }
                 }
             }
             else if (tally.HappyPathCount == 0)
@@ -312,18 +316,35 @@ public sealed class ContractValidator
     /// The state a happy-path transition row ends in: the result itself on a
     /// union block (<c>Fail(Candidate, Permanent, 1) is NeedsManualDeletion</c>),
     /// or the governed field's value in a shape row's pattern
-    /// (<c>is { Status: Paid }</c>). Null when the row names no state.
+    /// (<c>is { Status: Paid }</c>), or the governed field a shape row's
+    /// record literal or <c>with</c> sets (<c>== Door { Status: Locked, … }</c>,
+    /// <c>== d with { Status: Shut }</c>); a <c>with</c> that leaves the field
+    /// alone ends where its base does. Null when the row names no state.
     /// </summary>
     private static string? RowTarget(VerifyExpectation expected, string? targetField)
     {
         if (expected.EqualityValue is { } value)
-            return targetField is null ? ExtractVariantName(value) : null;
+            return targetField is null ? ExtractVariantName(value) : GovernedState(value, targetField);
         if (targetField is null || expected.PatternItems is null)
             return null;
         foreach (var item in expected.PatternItems)
             if (item.Field is { Path: [var field], Value: var fieldValue } && field == targetField)
                 return ExtractVariantName(fieldValue);
         return null;
+    }
+
+    /// <summary>The state a record literal or <c>with</c> sets the governed field to.</summary>
+    private static string? GovernedState(AstNode value, string targetField)
+    {
+        var assignments = value switch
+        {
+            ConstructExpr construct => construct.Assignments,
+            WithExpr with => with.Assignments.OfType<FieldAssignment>(),
+            _ => [],
+        };
+        if (assignments.FirstOrDefault(a => a.Path is [var set] && set == targetField) is { } assignment)
+            return ExtractVariantName(assignment.Value);
+        return value is WithExpr { Base: var inner } ? GovernedState(inner, targetField) : null;
     }
 
     /// <summary>

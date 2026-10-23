@@ -171,8 +171,9 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A <c>verify … forall</c> binding refers to a name that is
-    /// not a parameter of the enclosing function and is missing the
-    /// <c>:&lt;Type&gt;</c> annotation needed to infer its domain.
+    /// not a parameter of the enclosing function, is missing the
+    /// <c>:&lt;Type&gt;</c> annotation, and is used nowhere in its rows at a
+    /// slot that would type it (#1241, D12).
     /// </summary>
     public const string ForallBindingUnresolved = "TRULIC3009";
 
@@ -1903,9 +1904,11 @@ public static class DiagnosticCodes
     /// annotation that names another type or another arity is the same
     /// refusal. A construction <c>Box { … }</c> infers its type arguments
     /// instead (#1241, D2), and one nothing pins is TRULIC2157. A verify row
-    /// of a generic union's own <c>transitions</c> block (#744) is the same
-    /// refusal: a union value spells no type arguments, so the manifest
-    /// cannot name the instantiation the row runs (CS0305/CS0411).
+    /// of a generic union's own <c>transitions</c> block (#744) runs the
+    /// instantiation its values pin (<c>Fill(Empty, 1)</c> is
+    /// <c>Box&lt;Integer&gt;</c>); a row nothing pins (<c>Make() rejects
+    /// NotAllowed</c>) is this refusal at the row, since the manifest could
+    /// not name the instantiation (CS0305/CS0411).
     /// </summary>
     public const string GenericTypeArgumentsNotSpelled = "TRULIC2145";
 

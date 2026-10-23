@@ -100,10 +100,21 @@ public sealed class ArrowMutationRunnerTests : IDisposable
                 [MutationOp.ArrowReorder] = 1,
             },
             arrowEdits.GroupBy(v => v.Variant.Op).ToDictionary(g => g.Key, g => g.Count()));
-        Assert.All(arrowEdits, v => Assert.True(
-            v.Outcome is MutationVariantOutcome.DistinguishedByRowFailure
-                or MutationVariantOutcome.DistinguishedByAnalysis,
-            $"{v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome}"));
+        // Each target swap, pinned to the gate that tells it apart (#744 N5).
+        // A swap that leaves a guarded chain with a target no row ends in is
+        // refused before it runs (TRULIC3001, the row the chain owes); a swap
+        // the owed rows already cover runs and fails a row.
+        Assert.Equal(
+            """
+            Candidate => Manual when reason == Permanent || attempts >= 3 -> Candidate => Deleted when reason == Permanent || attempts >= 3: DistinguishedByAnalysis
+            Candidate => Failed -> Candidate => Manual: DistinguishedByRowFailure
+            Failed => Candidate when attempts < 3 -> Failed => Failed when attempts < 3: DistinguishedByAnalysis
+            Candidate => Deleted -> Candidate => Candidate: DistinguishedByRowFailure
+            """,
+            string.Join("\n", arrowEdits
+                .Where(v => v.Variant.Op == MutationOp.ArrowTargetSwap)
+                .Select(v => $"{v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome}")),
+            ignoreLineEndingDifferences: true);
 
         // The reorder and the dropped guard run: the rows, not the type system,
         // catch them.
@@ -148,5 +159,50 @@ public sealed class ArrowMutationRunnerTests : IDisposable
                 "ArrowTargetSwap Candidate => Failed when attempts == 0 -> Candidate => Manual when attempts == 0",
             ],
             survivors);
+    }
+
+    [Fact]
+    public void AGuardEditOnlyATransitionClaimSees_IsDistinguishedByTheProofTier()
+    {
+        // The rows sit off the boundary of `attempts >= 3`, and the block's
+        // forall claim pins `attempts == 3`. `>=` to `>` passes every row, so
+        // only a rerun of the transition claim tells it apart (#744 D4).
+        var path = Path.Combine(_tempDir, "claimed.trulic");
+        File.WriteAllText(path, """
+            module Probe.ArrowClaim
+
+            union Job {
+              Candidate
+              Failed
+
+              transitions {
+                Fail(attempts: Integer) {
+                  Candidate => Failed when attempts >= 3
+                  Candidate => Candidate
+                }
+
+                verify "fail" {
+                  Fail(Candidate, 5) == Failed
+                  Fail(Candidate, 0) == Candidate
+                }
+                verify "three attempts fail" forall (state, attempts) where attempts == 3 {
+                  Fail(state, attempts) == Failed
+                }
+              }
+            }
+            """);
+        var baseline = MutationBaseline.Run([path]);
+        Assert.True(baseline.IsOk, baseline.IsError ? baseline.Error.ToString() : "");
+        Assert.Contains(baseline.Value.Results, r =>
+            r.EntryName == "forall_Job_three_attempts_fail" && r.State == Trulic.Verification.VerificationState.Verified);
+
+        using var runner = new MutationRunner();
+        static MutationVariantResult Swap(MutationRunReport report) => Assert.Single(report.Variants,
+            v => v.Variant.Op == MutationOp.RelationalSwap && v.Variant.Original == ">=" && v.Variant.Replacement == ">");
+
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, Swap(runner.Run(baseline.Value)).Outcome);
+        Assert.Equal(
+            MutationVariantOutcome.DistinguishedByProof,
+            Swap(runner.Run(baseline.Value, new MutationRunOptions { IncludeProofTier = true })).Outcome);
     }
 }

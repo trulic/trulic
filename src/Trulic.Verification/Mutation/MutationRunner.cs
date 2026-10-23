@@ -518,7 +518,11 @@ internal sealed class MutationRunner : IMutationRunner
         MutationVariant variant,
         CancellationToken cancellationToken)
     {
-        if (variant.SubjectKind != MutationSubjectKind.Function) return false;
+        // A function's claims, or a transitions block's (#744): those are
+        // grouped under the block's host, which is the mutated declaration.
+        if (variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.Union
+            or MutationSubjectKind.Shape or MutationSubjectKind.Entity))
+            return false;
         var targetName = SimpleName(variant.TargetFqn);
         var baselineProofs = baseline.Results
             .Where(r => r.State == VerificationState.Verified
@@ -589,24 +593,33 @@ internal sealed class MutationRunner : IMutationRunner
             ? VerificationState.Refused
             : rerun.State;
 
-    /// <summary>The module with only the target function's forall claims
-    /// kept, so the dispatcher's discharge scope IS the forall tier's
-    /// contract.</summary>
+    /// <summary>The module with only the target's forall claims kept, so
+    /// the dispatcher's discharge scope IS the forall tier's contract. The
+    /// target is a function, or the union, shape or entity whose transitions
+    /// block states the claims (#744).</summary>
     private static ModuleDecl ScopeForallClaimsToTarget(ModuleDecl module, string targetName)
     {
         var declarations = new List<AstNode>(module.Declarations.Count);
         foreach (var decl in module.Declarations)
         {
-            declarations.Add(decl is FunctionDecl fn
-                ? fn with
-                {
-                    ForallBlocks = string.Equals(fn.Name, targetName, StringComparison.Ordinal)
-                        ? fn.ForallBlocks
-                        : Array.Empty<ForallBlock>(),
-                }
-                : decl);
+            declarations.Add(decl switch
+            {
+                FunctionDecl fn => fn with { ForallBlocks = Keep(fn.Name, fn.ForallBlocks) },
+                UnionDecl { Transitions: { } block } union => union with { Transitions = Scope(union.Name, block) },
+                ShapeDecl { Transitions: { } block } shape => shape with { Transitions = Scope(shape.Name, block) },
+                EntityDecl { Transitions: { } block } entity => entity with { Transitions = Scope(entity.Name, block) },
+                _ => decl,
+            });
         }
         return module with { Declarations = declarations };
+
+        IReadOnlyList<ForallBlock> Keep(string name, IReadOnlyList<ForallBlock> blocks) =>
+            string.Equals(name, targetName, StringComparison.Ordinal) ? blocks : Array.Empty<ForallBlock>();
+
+        TransitionsBlock Scope(string host, TransitionsBlock block) =>
+            block.ForallBlocks.Count == 0 || string.Equals(host, targetName, StringComparison.Ordinal)
+                ? block
+                : block with { ForallBlocks = Array.Empty<ForallBlock>() };
     }
 
     private static MutationVariantResult Finish(

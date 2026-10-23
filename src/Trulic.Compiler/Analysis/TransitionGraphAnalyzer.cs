@@ -141,17 +141,23 @@ public static class TransitionGraphAnalyzer
                     Help = $"split '{entry.Name}' into a creation transition and a transition from states",
                 });
             }
-            else if (creation.Count > 1 && !TransitionChains.IsGuarded(entry))
+            else if (creation.FindIndex(arrow => arrow.Guard is null) is var closing
+                     && closing >= 0 && closing < creation.Count - 1)
             {
                 // The entry takes no state to choose between arrows by, so
-                // several creation arrows need `when` guards to read as one
-                // chain (#744); without a guard the second is never taken.
+                // several creation arrows read as one chain only when guarded
+                // (#744). An unguarded arrow closes the chain, so an arrow
+                // below it is never taken, whatever guard that arrow carries.
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.CreationArrowNotAllowed,
-                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' has {creation.Count} " +
-                        "creation arrows and no `when` guard, so only the first is ever taken",
+                    !TransitionChains.IsGuarded(entry)
+                        ? $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' has {creation.Count} " +
+                            "creation arrows and no `when` guard, so only the first is ever taken"
+                        : $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' closes its chain of " +
+                            $"{creation.Count} creation arrows at arrow {closing + 1}, which has no `when` guard, " +
+                            "so the arrows after it are never taken",
                     DiagnosticSeverity.Error,
-                    creation[1].Location)
+                    creation[closing + 1].Location)
                 {
                     Help = "keep one arrow from `init`, guard the earlier ones with `when`, or declare a creation transition for each start state",
                 });

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
@@ -241,5 +242,140 @@ public class TransitionChainGeneratorTests
             """));
         Assert.DoesNotContain(output.Results, r => r.Claim is ModuleVcClaim.TransitionArrowReachability
             or ModuleVcClaim.TransitionFallthrough);
+    }
+
+    private static string Door(string checks, string arrows, string rows) => Header + $$"""
+        union Phase {
+          Open
+          Shut
+          Locked
+        }
+
+        error DoorError {
+          Negative
+        }
+
+        shape Door {
+          Status: Phase
+          Count: Integer
+        {{checks}}
+
+          example Open1 {
+            Status: Phase.Open
+            Count: 1
+          }
+
+          transitions on Status {
+            Bump(n: Integer) {
+        {{arrows}}
+            }
+
+            verify "bump" {
+        {{rows}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AGuardThatReadsTheGovernedField_SeesTheChainsSourceState()
+    {
+        // From `Shut` the first guard always holds, so the second arrow is
+        // dead there; from `Open` it is taken when `n <= 3`.
+        var output = Run(Door(
+            "",
+            """
+                  [Open, Shut] => Locked when Status == Phase.Shut || n > 3
+                  [Open, Shut] => Shut
+            """,
+            """
+                  Bump(Door.Open1, 5) is { Status: Phase.Locked }
+                  Bump(Door.Open1, 1) is { Status: Phase.Shut }
+            """));
+
+        var states = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability)
+            .ToDictionary(r => r.EntryName, r => r.State);
+        Assert.Equal(
+            new Dictionary<string, VerificationState>
+            {
+                ["vc.arrow.Door.Bump.Open.0"] = VerificationState.Verified,
+                ["vc.arrow.Door.Bump.Open.1"] = VerificationState.Verified,
+                ["vc.arrow.Door.Bump.Shut.0"] = VerificationState.Verified,
+                ["vc.arrow.Door.Bump.Shut.1"] = VerificationState.Failed,
+            },
+            states);
+    }
+
+    [Fact]
+    public void AGuardTheHostsChecksRuleOut_IsAnArrowNoInputTakes()
+    {
+        // `check Count >= 0` holds for every `Door`, so `Count < 0` is never true.
+        var output = Run(Door(
+            "  check Count >= 0 rejects DoorError.Negative",
+            """
+                  Open => Locked when Count < 0
+                  Open => Shut when n > 3
+                  otherwise rejects JobError.GaveUp
+            """,
+            """
+                  Bump(Door.Open1, 1) is { Status: Phase.Locked }
+                  Bump(Door.Open1, 5) is { Status: Phase.Shut }
+                  Bump(Door.Open1, 0) rejects JobError.GaveUp
+            """));
+
+        var arrows = output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).ToList();
+        Assert.Equal(VerificationState.Failed, arrows.Single(r => r.EntryName == "vc.arrow.Door.Bump.Open.0").State);
+        Assert.Equal(VerificationState.Verified, arrows.Single(r => r.EntryName == "vc.arrow.Door.Bump.Open.1").State);
+        // The fallthrough witness is a `Door` the checks admit.
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.Equal(VerificationState.Verified, fallthrough.State);
+    }
+
+    [Fact]
+    public void AHostCheckTheEncoderCannotState_IsLeftOut_AndTheChainIsStillAnswered()
+    {
+        // Ordering two `String` values is outside the encoder; the invariant
+        // is dropped, which only widens the search, so both arrows stay
+        // reachable and the chain is not uncertified.
+        var output = Run(Header + """
+            union Phase {
+              Open
+              Shut
+              Locked
+            }
+
+            error DoorError {
+              Unnamed
+            }
+
+            shape Door {
+              Status: Phase
+              Label: String
+              check Label > "a" rejects DoorError.Unnamed
+
+              example Open1 {
+                Status: Phase.Open
+                Label: "front"
+              }
+
+              transitions on Status {
+                Bump(n: Integer) {
+                  Open => Locked when n > 3
+                  Open => Shut
+                }
+
+                verify "bump" {
+                  Bump(Door.Open1, 5) is { Status: Phase.Locked }
+                  Bump(Door.Open1, 1) is { Status: Phase.Shut }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [VerificationState.Verified, VerificationState.Verified],
+            output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).Select(r => r.State));
+        Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
     }
 }

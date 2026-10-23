@@ -552,7 +552,7 @@ flowchart LR
     __start --&gt; NotAttempted
     NotAttempted --&gt;|"MarkForReview"| DeletionCandidate
     DeletionCandidate --&gt;|"Succeed"| Deleted
-    DeletionCandidate --&gt;|"Fail when reason == Permanent || attempts #gt;= 3"| NeedsManualDeletion
+    DeletionCandidate --&gt;|"Fail when reason == Permanent #124;#124; attempts #gt;= 3"| NeedsManualDeletion
     DeletionCandidate --&gt;|"Fail"| Failed
     Failed --&gt;|"Retry when attempts #lt; 3"| DeletionCandidate
     Deleted -.-&gt;|"never, by any route: a late failure never undoes a deletion"| Failed
