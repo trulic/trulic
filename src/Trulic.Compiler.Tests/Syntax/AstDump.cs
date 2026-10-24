@@ -82,7 +82,7 @@ internal static class AstDump
                 sb.Append(pad).Append(name).Append(": [").Append(items.Count).Append("]\n");
                 for (var i = 0; i < items.Count; i++)
                 {
-                    sb.Append(new string(' ', (indent + 1) * 2)).Append('[').Append(i).Append("] ");
+                    sb.Append(' ', (indent + 1) * 2).Append('[').Append(i).Append("] ");
                     RenderNode(items[i], sb, indent + 1, includeSpans);
                 }
                 break;
