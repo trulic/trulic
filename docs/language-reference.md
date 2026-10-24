@@ -2033,7 +2033,10 @@ How a variant is constructed follows from its payload **arity**:
   `TRULIC2067`, with a `compile fix` quick-fix — two same-typed fields could
   otherwise be silently swapped.
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
-  `match` binds by field name, closing the mirror-image swap bug.
+  `match` names each field, closing the mirror-image swap bug. Each field's
+  pattern is read by case, as every pattern is (§4.7.6,
+  [ADR-0039](adr/0039-one-pattern-grammar-read-by-case.md)): `{ Count: c }`
+  binds, and `{ State: Draft }` matches the case `Draft`.
 
 **A bare variant takes its union from the slot it fills.** A variant written
 without its union (`Pending`, `InvalidZipCode("…")`,
@@ -5133,7 +5136,7 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241). The grammar of a pattern is:
+**A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241, [ADR-0039](adr/0039-one-pattern-grammar-read-by-case.md)). The grammar of a pattern is:
 
 ```text
 pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
