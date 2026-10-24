@@ -2,6 +2,8 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <RootNamespace>Trulic.Compiler</RootNamespace>
+    <!-- Builds against the host compiler's Roslyn (src/Directory.Packages.props). -->
+    <TrulicRunsInHostCompiler>true</TrulicRunsInHostCompiler>
     <!-- Reaches consumers bundled inside the Trulic.SourceGenerator analyzer
          package and inside Trulic.Cli; never published standalone. -->
     <IsPackable>false</IsPackable>

@@ -255,6 +255,9 @@ internal static class DraftProofJob
                 "where package versions come from"),
             ["MinVerTagPrefix"] = Dismissed(
                 "where the version number comes from"),
+            ["Net11ReferencePackVersion"] = Dismissed(
+                "which net11.0 reference assemblies the E2E project downloads for the C# host axis; "
+                + "it selects no test"),
             ["NoWarn"] = Dismissed(
                 "which compiler warnings are suppressed"),
             ["NuGetAudit"] = Dismissed(
@@ -288,6 +291,8 @@ internal static class DraftProofJob
             ["TRULIC_GRIDS"] = Dismissed(
                 "which rows of a sampled grid's theory run (GridSample); every test class still "
                 + "runs, so it selects no class and stops no runner"),
+            ["TrulicRunsInHostCompiler"] = Dismissed(
+                "which Roslyn a project builds against (src/Directory.Packages.props); it selects no test"),
             ["TreatWarningsAsErrors"] = Dismissed(
                 "whether a compiler warning fails the build; a build that fails runs no tests, which is the safe direction"),
             ["WarningsNotAsErrors"] = Dismissed(
