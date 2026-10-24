@@ -123,7 +123,10 @@ internal sealed class ModuleAnalysis
 
     /// <summary>The typed table for this module (<see cref="Binding.Typer"/>),
     /// built on first use and then shared by every reader. A second thread
-    /// that reads it while the pass builds it waits for that table.</summary>
+    /// that reads it while the pass builds it waits for that table. An
+    /// analysis built from the same inputs as one already typed reads that
+    /// table (<see cref="Binding.TypedTables"/>), so a compile types a
+    /// module once for each set of inputs.</summary>
     internal Binding.TypedModule Typed
     {
         get
@@ -134,10 +137,27 @@ internal sealed class ModuleAnalysis
             lock (_typingGate)
             {
                 if (_typed is not null) return _typed;
+                // A table read while another answers (inside a typing pass,
+                // or a reader's question the pass's rules answer) is typed in
+                // that scope, so it neither takes nor gives a shared one.
+                var shares = !Binding.ExpressionTypes.KnownTypesOpen;
+                if (shares && Binding.TypedTables.Find(this) is { } shared)
+                {
+                    AdoptBoundTypes(shared.BoundTypes);
+                    System.Threading.Volatile.Write(ref _typed, shared.Table);
+                    return shared.Table;
+                }
                 _typingThread = Environment.CurrentManagedThreadId;
                 try
                 {
                     var typed = Binding.Typer.Type(_module, this);
+                    if (shares)
+                    {
+                        var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
+                        if (!ReferenceEquals(kept.Table, typed))
+                            AdoptBoundTypes(kept.BoundTypes);
+                        typed = kept.Table;
+                    }
                     System.Threading.Volatile.Write(ref _typed, typed);
                     return typed;
                 }
@@ -168,6 +188,24 @@ internal sealed class ModuleAnalysis
             }
         }
     }
+
+    /// <summary>The types this analysis has bound so far, by the reference
+    /// of the type as written or built (<see cref="Binding.TypedTables.Shared"/>).</summary>
+    internal IReadOnlyCollection<BoundType> BoundTypesSnapshot() => [.. _boundTypes.Values];
+
+    private void AdoptBoundTypes(IReadOnlyCollection<BoundType> boundTypes)
+    {
+        foreach (var bound in boundTypes)
+            if (!_boundTypes.ContainsKey(bound.Type))
+                _boundTypes[bound.Type] = bound;
+    }
+
+    /// <summary>The modules this analysis was built over, in order.</summary>
+    internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];
+
+    /// <summary>Whether this analysis indexes what calls return
+    /// (<see cref="BuildWithoutCallReturnTypes"/> does not).</summary>
+    internal bool WithCallReturnTypes { get; private init; }
 
     /// <summary>Whether this thread is building this module's table: a
     /// rule the pass calls answers from its own walk, not from
@@ -959,6 +997,8 @@ internal sealed class ModuleAnalysis
             _callSpellings = callSignatures.Spellings,
             _declaredCallParameters = callSignatures.DeclaredSlots,
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
+            BuiltOver = allModules.ToArray(),
+            WithCallReturnTypes = withCallReturnTypes,
             _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = withCallReturnTypes
                 ? BuildEmittingCallSpellings(module, byName, allModules)
