@@ -13,14 +13,8 @@
          automatically, so it needs no entry here. -->
     <PackageVersion Include="MinVer" Version="7.0.0" />
 
-    <!-- Roslyn + analyzers. Two lines for one package, chosen by the project:
-         the source generator and the analyzers run inside the host's compiler,
-         so they build against the oldest Roslyn a supported SDK ships, and the
-         compiler library goes with them because the generator bundles it. Every
-         other project compiles C# in process with the Roslyn that reads C# 15
-         (`closed`, `union`), so the host axis can build each form (#1241, D7). -->
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.13.0" Condition="'$(TrulicRunsInHostCompiler)' == 'true'" />
-    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.9.0" Condition="'$(TrulicRunsInHostCompiler)' != 'true'" />
+    <!-- Roslyn + analyzers -->
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.13.0" />
     <PackageVersion Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="3.3.4" />
     <PackageVersion Include="PolySharp" Version="1.14.1" />
 

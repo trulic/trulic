@@ -1736,18 +1736,7 @@ public sealed class IntrinsicReceiverGridTests
 
     private static bool StandsForAbsence(string code, string member) =>
         MemberAbsence.Contains(code)
-        || code == StaticLinqInference && ExpressionEmitter.LoweredBeforeTheirSignature.Contains(member)
-        || code == StaticLinqInference && GenericMapExtensions.Contains(member);
-
-    /// <summary>
-    /// The members that lower to a generic extension over a map
-    /// (<c>TrulicKeys</c>, <c>TrulicValues</c>). Roslyn 5 infers such an
-    /// extension's type arguments from the receiver before it checks that the
-    /// receiver fits, so over a receiver that is no map it reports CS0411
-    /// where Roslyn 4.13 reported CS1061 (measured on 5.9.0, #1241 D7). The
-    /// code names the receiver, not an argument: the members take none.
-    /// </summary>
-    private static readonly HashSet<string> GenericMapExtensions = new(StringComparer.Ordinal) { "keys", "values" };
+        || code == StaticLinqInference && ExpressionEmitter.LoweredBeforeTheirSignature.Contains(member);
 
     /// <summary>
     /// The cells where the host's objection names an ARGUMENT and the member is

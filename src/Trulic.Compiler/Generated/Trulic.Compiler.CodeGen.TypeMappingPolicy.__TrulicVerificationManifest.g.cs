@@ -1035,66 +1035,6 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "InlineUnionModifier_closed_on_C_15_abstract_before_it_Case1",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 108,
-            Column: 5,
-            Block: "closed on C# 15, abstract before it",
-            LogicHash: 6243036753988215047UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.InlineUnionModifier(true);
-                    string __actual = __result;
-                    string __expected = "closed";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.InlineUnionModifier"),
-        new global::Trulic.Runtime.Verification.VerifyEntry(
-            Name: "InlineUnionModifier_closed_on_C_15_abstract_before_it_Case2",
-            SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 109,
-            Column: 5,
-            Block: "closed on C# 15, abstract before it",
-            LogicHash: 6243036753988215047UL,
-            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
-            {
-                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    string __result = global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.InlineUnionModifier(false);
-                    string __actual = __result;
-                    string __expected = "abstract";
-                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<string>((string)(__actual), (string)(__expected)))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
-                }
-                catch (global::System.Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.InlineUnionModifier"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

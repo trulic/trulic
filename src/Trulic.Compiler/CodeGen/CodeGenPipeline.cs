@@ -28,7 +28,7 @@ namespace Trulic.Compiler.CodeGen;
 public static class CodeGenPipeline
 {
     /// <summary>
-    /// <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?, CSharpHost?)"/>,
+    /// <see cref="EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/>,
     /// additionally returning the branch-instrumentation table gathered during
     /// emission (target FQN → <see cref="EmittedBranchSite"/>s) — the authoritative
     /// branchId → source-span map source-level coverage reporting needs.
@@ -83,8 +83,7 @@ public static class CodeGenPipeline
     public static IEnumerable<(string HintName, string SourceText)> EmitProject(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
-        TrulicProjectConfig? config = null,
-        CSharpHost? host = null)
+        TrulicProjectConfig? config = null)
     {
         if (modules is null) throw new System.ArgumentNullException(nameof(modules));
         if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
@@ -98,14 +97,13 @@ public static class CodeGenPipeline
                 nameof(modulePaths));
         }
 
-        return EmitProjectCore(modules, modulePaths, config, host ?? CSharpHost.CSharp14);
+        return EmitProjectCore(modules, modulePaths, config);
     }
 
     private static List<(string HintName, string SourceText)> EmitProjectCore(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
-        TrulicProjectConfig? config,
-        CSharpHost host)
+        TrulicProjectConfig? config)
     {
         // Branch instrumentation ids are unique across the whole project
         // emission (see ExpressionEmitter.BeginBranchIdSession): a verify
@@ -116,7 +114,7 @@ public static class CodeGenPipeline
         ExpressionEmitter.BeginBranchIdSession();
         try
         {
-            return EmitProjectFiles(modules, modulePaths, config, host);
+            return EmitProjectFiles(modules, modulePaths, config);
         }
         finally
         {
@@ -129,8 +127,7 @@ public static class CodeGenPipeline
     private static List<(string HintName, string SourceText)> EmitProjectFiles(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
-        TrulicProjectConfig? config,
-        CSharpHost host)
+        TrulicProjectConfig? config)
     {
         // Emit in a canonical module order so the output is a function of the
         // module *set*, not of how files happened to be discovered (the
@@ -196,7 +193,7 @@ public static class CodeGenPipeline
             var module = orderedModules[k];
             var sourceFile = orderedPaths[k];
 
-            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host))
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits))
             {
                 emitted.Add((module.Name, true, hintName, sourceText));
                 domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
@@ -223,16 +220,6 @@ public static class CodeGenPipeline
                 ? moduleName + "." + hintName
                 : hintName;
             result.Add((qualified, sourceText));
-        }
-
-        // A closed record needs the attribute its runtime may not declare
-        // (#1241, D7): one internal copy for the assembly, where a record is
-        // emitted closed.
-        if (host.NeedsClosedTypeAttribute
-            && orderedModules.Any(module => module.Declarations.Any(declaration =>
-                declaration is ErrorDecl or UnionDecl { TypeCases.Count: 0 })))
-        {
-            result.Add((CSharpHost.ClosedTypeAttributeHintName, CSharpHost.ClosedTypeAttributeSource));
         }
 
         return result;

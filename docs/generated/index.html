@@ -3686,24 +3686,6 @@ Bytes stays orderless although its host wrapper could gain unrelated members.</p
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.InlineUnionModifier" data-name="inlineunionmodifier">
-<h3><code>pure InlineUnionModifier(closedTypes: Boolean): String</code></h3>
-<p>The modifier of the record a union or error with inline cases only emits
-as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
-closed record, so a switch over every variant needs no <code>_</code>; any other host
-gets the abstract record with a private constructor. The two forms differ
-by this word only. A union with type cases emits as a wrapper on every host.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>closed on C# 15, abstract before it</strong> <em>[verified]</em>
-<ul>
-<li><code>true</code> == "closed"</li>
-<li><code>false</code> == "abstract"</li>
-</ul>
-</li>
-</ul>
-</div>
 <h2>Trust</h2>
 <p>No trust entries.</p>
 </section>
@@ -5805,7 +5787,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"><code>FixedSpelling</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"><code>CsType</code></a></td><td>Happy paths 5/5</td></tr>
 <tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"><code>IsOrderable</code></a></td><td>Happy paths 3/3</td></tr>
-<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.InlineUnionModifier"><code>InlineUnionModifier</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"><code>ParseSeverityToken</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"><code>RenderSeverity</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"><code>ApplyOverride</code></a></td><td>Happy paths 1/1</td></tr>

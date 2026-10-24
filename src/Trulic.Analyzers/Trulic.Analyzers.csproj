@@ -3,8 +3,6 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <LangVersion>14</LangVersion>
     <RootNamespace>Trulic.Analyzers</RootNamespace>
-    <!-- Builds against the host compiler's Roslyn (src/Directory.Packages.props). -->
-    <TrulicRunsInHostCompiler>true</TrulicRunsInHostCompiler>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
 
     <!-- The assembly ships inside the Trulic.SourceGenerator package's

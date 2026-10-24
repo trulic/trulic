@@ -13,14 +13,12 @@ public static class UnionEmitter
         bool isDomainEvent = false,
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyDictionary<string, string>? docCrefs = null,
-        CSharpHost? host = null,
         Func<TypeRef, bool>? isTrait = null)
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         if (decl.TypeCases.Count > 0)
             return EmitTypeUnion(decl, isDomainEvent, parsers, docCrefs, isTrait ?? (_ => false));
-        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs,
-            host ?? CSharpHost.CSharp14);
+        return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs);
     }
 
     /// <summary>
@@ -232,14 +230,12 @@ public static class UnionEmitter
     private static string XmlEscape(string value) =>
         value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
-    public static string EmitError(
-        ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null, CSharpHost? host = null)
+    public static string EmitError(ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
     {
         // Errors are never IDomainEvent — they are only ever returned via Result.Error,
         // never carried in DomainOutcome.Intents.
         return EmitAbstractUnion(
-            decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            host ?? CSharpHost.CSharp14);
+            decl.Name, [], decl.Variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs);
     }
 
     private static string EmitAbstractUnion(
@@ -249,8 +245,7 @@ public static class UnionEmitter
         DocComment? doc,
         bool isDomainEvent,
         string? extraMembers,
-        IReadOnlyDictionary<string, string>? docCrefs,
-        CSharpHost host)
+        IReadOnlyDictionary<string, string>? docCrefs)
     {
         var sb = new StringBuilder();
         var typeParamStr = typeParams.Count > 0
@@ -263,11 +258,7 @@ public static class UnionEmitter
         baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{name}{typeParamStr}>");
         var baseList = $" : {string.Join(", ", baseTypes)}";
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-        // The one word the host decides (#1241, D7): `closed` where its C#
-        // has closed classes, so a host switch over every variant needs no
-        // `_`; the private constructor stays in both forms.
-        var modifier = TypeMappingPolicy.TypeMappingPolicyFunctions.InlineUnionModifier(host.ClosedTypes);
-        sb.AppendLine($"public {modifier} record {name}{typeParamStr}{baseList}");
+        sb.AppendLine($"public abstract record {name}{typeParamStr}{baseList}");
         sb.AppendLine("{");
         sb.AppendLine($"    private {name}() {{ }}");
         sb.AppendLine();

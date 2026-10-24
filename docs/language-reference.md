@@ -2006,17 +2006,8 @@ mix both.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
   A type case is named by its type as written, less a module qualifier:
   `Card`, `List<Money>`.
-- **Host Mapping**: a union of inline cases emits as a record hierarchy,
-  and so does an `error` declaration; a union with a type case emits as a
-  wrapper on every host (§3.5.3). The host's C# decides one word of the
-  hierarchy. Where the project compiles with C# 15 or later (`LangVersion`
-  15 or `preview`, on a compiler that knows `closed`), the base is a
-  `public closed record`, so a C# `switch` over every variant needs no `_`
-  arm. Otherwise it is a `public abstract record` with a private
-  constructor, and such a `switch` warns `CS8509`. The source generator
-  reads the project's language version. A runtime that does not declare
-  `IsClosedTypeAttribute` (`net10.0`) gets an `internal` copy of it in the
-  generated code. `trulic compile` builds for C# 14.
+- **Host Mapping**: a union of inline cases emits as a closed record
+  hierarchy; a union with a type case emits as a wrapper (§3.5.3).
 
 ```trulic ignore
 union PaymentMethod {

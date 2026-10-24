@@ -18,11 +18,6 @@ public class FrameworkEmissionQualificationTests
         new("CommonEmitter.cs", "MapType", "System.TimeOnly", "System.TimeOnly", 1),
         new("CommonEmitter.cs", "MapType", "System.TimeSpan", "System.TimeSpan", 1),
         new("ManifestEmitter.cs", "EmitFileHeader", "using System.Linq;", "System.Linq", 1),
-        // The namespace the C# 15 compiler finds IsClosedTypeAttribute in
-        // (#1241, D7): a declaration the generated file opens, not a reference
-        // a user type could capture.
-        new("CSharpHost.cs", "ClosedTypeAttributeSource", "namespace System.Runtime.CompilerServices\n",
-            "System.Runtime.CompilerServices", 1),
     ];
 
     private static readonly CensusEntry[] NonOutputCensus =
