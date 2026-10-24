@@ -244,4 +244,63 @@ public static class ConversionLatticePolicyFunctions
         #line default
     }
 
+    /// <summary>
+    /// The case a value fills, from how many of the union&apos;s cases are its own
+    /// type and how many it converts to in one step (D8b). A case whose type is
+    /// the value&apos;s own type wins, so <c>&quot;a@b&quot;</c> at <c>union Mail(Email, String)</c> is the
+    /// <c>String</c> case; otherwise the one case it converts to; two converting cases
+    /// are refused at the use. A declaration lists no type twice, so at most one
+    /// case is the value&apos;s own type.
+    /// </summary>
+    public static CaseFit CaseFitOf(long ownType, long converting)
+    {
+        #line default
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(0, "ownType", ownType);
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<long>(1, "converting", converting);
+        #line 214 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+        if ((ownType > 0))
+        {
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 1);
+            #line 215 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return CaseFit.OwnType;
+        }
+        else
+        {
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(13, 0);
+        }
+        #line 217 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 0)))
+        {
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 1);
+            #line 218 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return CaseFit.NoCase;
+        }
+        else
+        {
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(14, 0);
+        }
+        #line 220 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+        if ((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(converting, 1)))
+        {
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(15, 1);
+            #line 221 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+            return CaseFit.Converted;
+        }
+        else
+        {
+            #line default
+            global::Trulic.Runtime.Verification.VerificationContext.RecordBranch(15, 0);
+        }
+        #line 223 "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic"
+        return CaseFit.Ambiguous;
+        #line default
+    }
+
 }

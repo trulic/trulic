@@ -1078,6 +1078,8 @@ internal sealed partial class Typer
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
                     Hole(node, typer._rejectionTargets.Contains(node) ? null : unpinned);
+                else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
+                    Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
                 else if (type is not null && expected is not null
                          && (ScalarSlotMisfit(type, expected, node) ?? PayloadSlotMisfit(type, expected, node)) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
@@ -2200,6 +2202,12 @@ internal sealed partial class Typer
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
             if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;
+            // A type case is written over the one value it holds, a value of
+            // the case's type: `Payment.Card(card)` (#1241, D8).
+            if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var caseOwner, Name: var caseName }
+                && _analysis.VariantDomainOf(caseOwner, typer.InjectionScope)?.TypeCaseOf(caseName) is not null)
+                return [.. call.Arguments.Select(_ => _analysis.CaseTypeOf(caseOwner, caseName, typer.InjectionScope) is { } caseType
+                    && !MentionsTypeParameter(caseType) ? caseType : null)];
             // A variant's payload fields are the slots of its construction.
             if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var owner, Name: var variant }
                 && (owner.TypeArguments.Count == 0 || _analysis.GenericUnionOf(owner) is not null)
@@ -2621,10 +2629,23 @@ internal sealed partial class Typer
                            && ModuleAnalysis.SameType(asVariant.Owner, _analysis.ResolveBaseType(subject)?.Base ?? subject)
                         ? asVariant
                         : null;
-                    var owner = variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
+                    // A type case destructures through its type's own
+                    // fields: `Card { Number: n }` over a `Payment` (#1241, D8).
+                    var typeCase = variantHead is not null
+                        && _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.TypeCaseOf(variantHead.Name) is not null
+                            ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
+                            : null;
+                    var owner = typeCase ?? variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
                     var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
                     var fieldsStart = _holes.Count;
-                    var fields = variantHead is not null
+                    var fields = typeCase is not null
+                        ? _analysis.ResolvedDeclarationOf(typeCase)?.Declaration switch
+                        {
+                            ShapeDecl shape => shape.Fields,
+                            EntityDecl entity => entity.Fields,
+                            _ => [],
+                        }
+                        : variantHead is not null
                         ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
                         : _analysis.ConstructFields(construct.Type);
                     foreach (var assignment in construct.Assignments)
@@ -2679,8 +2700,29 @@ internal sealed partial class Typer
                             + $"`{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.DeclaredTypeMismatch);
                     }
+                    if (typeCase is not null)
+                        _typed.RecordSymbol(construct.Type, variantHead!);
                     _typed.RecordType(construct.Type, owner);
-                    _typed.RecordType(construct, owner);
+                    _typed.RecordType(construct, typeCase is not null ? variantHead!.Owner : owner);
+                    return;
+                }
+                // A type case written with its type arguments, `List<Money>`
+                // over a `union Amount(Money, List<Money>)` (#1241, D8b).
+                case TypeCasePattern typeCasePattern:
+                {
+                    var caseName = UnionCases.NameOf(typeCasePattern.Type);
+                    var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+                    if (union is not null
+                        && _analysis.VariantDomainOf(union, typer.InjectionScope)?.TypeCaseOf(caseName) is not null)
+                    {
+                        _typed.RecordSymbol(typeCasePattern, new Symbol.Variant(union, caseName));
+                        _typed.RecordType(typeCasePattern, union);
+                        _typed.RecordType(typeCasePattern.Type, _analysis.CaseTypeOf(union, caseName, typer.InjectionScope));
+                    }
+                    else
+                        Hole(typeCasePattern, subject is null ? null
+                            : $"`{caseName}` is no case of `{subject.Type.Format()}`, so the arm can never match",
+                            DiagnosticCodes.UnknownVariantPattern);
                     return;
                 }
                 default:
@@ -2763,6 +2805,25 @@ internal sealed partial class Typer
                     lead + "its type arguments differ, and a generic type converts to no other instantiation of itself. "
                     + $"Pass a value of type `{slot.Type.Format()}`.");
             return null;
+        }
+
+        /// <summary>
+        /// The refusal of a value at a union slot that converts to two of
+        /// its type cases, none of which is its own type (#1241, D8b): the
+        /// message names each case and the spelling that picks one. Null
+        /// for any other value or slot.
+        /// </summary>
+        private string? AmbiguousCase(BoundType type, BoundType slot)
+        {
+            if (ModuleAnalysis.SameType(type, slot)
+                || ConversionLattice.TypeCaseFit(type, slot, _analysis) is not
+                    { Fit: ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases })
+                return null;
+            var union = (_analysis.ResolveBaseType(slot)?.Base ?? slot).Type.Name;
+            var names = cases.Select(c => $"`{c.Case}`").ToList();
+            return $"a `{type.Type.Format()}` converts to {names.Count} cases of `{union}`, "
+                + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}, and is the type of none of them, "
+                + $"so nothing picks one: write the case, `{union}.{cases[0].Case}(…)`";
         }
 
         private static bool IsScalar(string name) =>

@@ -132,6 +132,14 @@ internal static class SweepAxes
         new("entity-field", "EntityDecl.Fields.Type",
             r => $"entity Holder {{\n  Id: Integer\n  V: {r.TypeName}\n}}"),
         new("variant-payload", "UnionDecl.Variants.Fields.Type", r => $"union Wrap {{\n  W(V: {r.TypeName})\n}}"),
+        // A type case (#1241, D8): the value fills the union's slot as it is.
+        new("union-type-case", "UnionDecl.TypeCases",
+            r => $"union Wrap({r.TypeName})\n\n" + ParameterUse("Wrap", r.Value)),
+        // A type case written with its type arguments is matched by that
+        // spelling (#1241, D8b): `List<Subject> xs =>`.
+        new("type-case-pattern", "TypeCasePattern.Type",
+            r => $"union Wrap(List<{r.TypeName}>)\n\npure Use(w: Wrap): Integer\n{SmokeRow($"([{r.Value}]) == 1")}\n"
+                + $"{{\n  return match w {{\n    List<{r.TypeName}> xs => xs.length\n  }};\n}}"),
         new("error-payload", "ErrorDecl.Variants.Fields.Type", r => $"error Wrap {{\n  W(V: {r.TypeName})\n}}"),
         new("trait-field", "TraitDecl.Fields.Type", r => $"trait Holder {{\n  V: {r.TypeName}\n}}"),
         new("tag-field", "TagDecl.Fields.Type", r => $"tag Holder {{\n  V: {r.TypeName}\n}}"),

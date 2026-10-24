@@ -158,6 +158,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
+            TableCase = TableCaseOf(analysis),
         };
     }
 
@@ -249,6 +250,7 @@ internal sealed class SmtEncoder : IDisposable
         {
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
+            TableCase = TableCaseOf(analysis),
         };
     }
 
@@ -268,6 +270,20 @@ internal sealed class SmtEncoder : IDisposable
         && (Widens(conversion)
             || conversion is Trulic.Compiler.Analysis.Binding.Conversion.Path(var first, var then)
                && (Widens(first) || Widens(then)));
+
+    /// <summary>The case of a union the typed table records that a node of
+    /// the module the analysis typed fills at its slot (#1241, D8), by the
+    /// union's base name and the case's name, after any step that reaches the
+    /// case's type. Matched by reference only, as <see cref="TableBaseOf"/> is.</summary>
+    internal static Func<AstNode, (string Union, string Case)?> TableCaseOf(ModuleAnalysis analysis) => node =>
+        analysis.Typed.RecordedConversionOf(node) switch
+        {
+            Trulic.Compiler.Analysis.Binding.Conversion.ToCase toCase =>
+                (analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
+            Trulic.Compiler.Analysis.Binding.Conversion.Path(_, Trulic.Compiler.Analysis.Binding.Conversion.ToCase toCase) =>
+                (analysis.BaseTypeName(toCase.Union.Type), toCase.Case),
+            _ => null,
+        };
 
     private static bool Widens(Trulic.Compiler.Analysis.Binding.Conversion? conversion) =>
         conversion is Trulic.Compiler.Analysis.Binding.Conversion.Widen { From: "Integer", To: "Decimal" };

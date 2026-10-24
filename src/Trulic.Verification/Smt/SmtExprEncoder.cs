@@ -407,6 +407,12 @@ internal sealed class SmtExprEncoder
     /// decimal slot is a real there, as the host's cast makes it.</summary>
     public Func<AstNode, bool>? TableWidens { get; init; }
 
+    /// <summary>The case of a union the typed table records a node fills at
+    /// its slot (#1241, D8), by the union's base name and the case's name;
+    /// null where it records none. The encoder states the conversion as the
+    /// case's constructor of the union's sort.</summary>
+    public Func<AstNode, (string Union, string Case)?>? TableCase { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946).
@@ -511,7 +517,8 @@ internal sealed class SmtExprEncoder
         ArgumentNullException.ThrowIfNull(env);
 
         var term = EncodeTerm(node, env, expectedBaseType);
-        return term is IntExpr whole && TableWidens?.Invoke(node) == true ? _ctx.MkInt2Real(whole) : term;
+        term = term is IntExpr whole && TableWidens?.Invoke(node) == true ? _ctx.MkInt2Real(whole) : term;
+        return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
     }
 
     private Expr EncodeTerm(AstNode node, IReadOnlyDictionary<string, Expr> env, string? expectedBaseType)
@@ -2015,7 +2022,9 @@ internal sealed class SmtExprEncoder
         string? union = null;
         foreach (var arm in match.Arms)
         {
-            if (!TryReadVariantPattern(arm.Pattern, out var owner, out _, out _)) continue;
+            // A case that binds names its union as the bare case does (#1241, D16).
+            var head = arm.Pattern is BindingPattern binding ? binding.Case : arm.Pattern;
+            if (!TryReadVariantPattern(head, out var owner, out _, out _)) continue;
             if (union is null) { union = owner; continue; }
             if (!string.Equals(union, owner, StringComparison.Ordinal))
             {
@@ -2085,7 +2094,12 @@ internal sealed class SmtExprEncoder
         if (pattern is BindingPattern binding)
         {
             var matched = PatternPredicate(binding.Case, subject, bindings);
-            bindings[binding.Name.Name] = subject;
+            // A type case binds the value it holds, not the union (#1241, D8).
+            bindings[binding.Name.Name] =
+                TryReadVariantPattern(binding.Case, out var caseOwner, out var caseName, out _)
+                && _variants?.TypeCaseBaseType(caseOwner, caseName) is { } caseBase
+                    ? CaseValue(subject, caseOwner, caseName, caseBase)
+                    : subject;
             return matched;
         }
 
@@ -2113,6 +2127,31 @@ internal sealed class SmtExprEncoder
         Dictionary<string, Expr> bindings)
     {
         if (payload.Count == 0) return;
+
+        // A type case destructures through the fields of the type it holds
+        // (#1241, D8): `Card { Number: n }` reads `Number` of the card.
+        if (_variants?.TypeCaseBaseType(union, variant) is { } caseBase)
+        {
+            var held = CaseValue(subject, union, variant, caseBase);
+            foreach (var item in payload)
+            {
+                if (item is not FieldAssignment { Path.Count: 1 } named)
+                {
+                    throw new EncoderUnknownException(
+                        $"match arm destructures the type case `{union}.{variant}` positionally, so the "
+                        + "binding names no field and is not encoded by the SMT expression encoder");
+                }
+                if (ExpressionTypes.IsWildcard(named.Value)) continue;
+                if (named.Value is not IdentifierExpr fieldBinder)
+                {
+                    throw new EncoderUnknownException(
+                        $"match arm payload pattern `{named.Value.GetType().Name}` is not encoded by the "
+                        + "SMT expression encoder");
+                }
+                bindings[fieldBinder.Name] = EncodeProjection(held, named.Path[0]);
+            }
+            return;
+        }
 
         var fields = _variants?.VariantsOf(union)
             ?.FirstOrDefault(v => string.Equals(v.Name, variant, StringComparison.Ordinal))
@@ -2183,6 +2222,63 @@ internal sealed class SmtExprEncoder
             nonNegative: false,
             _variants.PayloadAliasChecks(union, variant, field));
     }
+
+    /// <summary>
+    /// The value a type case of <paramref name="union"/> holds (#1241, D8):
+    /// an accessor from the union's sort to the case type's, the inverse of
+    /// the case's constructor (<see cref="ConstructCase"/>).
+    /// </summary>
+    private Expr CaseValue(Expr subject, string union, string caseName, string caseBase) =>
+        _ctx.MkApp(CaseValueFor(subject.Sort, union, caseName, SmtTypeMapping.SortFor(_ctx, caseBase)), subject);
+
+    private FuncDecl CaseValueFor(Sort unionSort, string union, string caseName, Sort caseSort)
+    {
+        var key = (unionSort.Id, union, caseName, "\u0000case");
+        if (_payloadAccessors.TryGetValue(key, out var existing)) return existing;
+        var decl = _ctx.MkFuncDecl($"{union}_{caseName}_value", unionSort, caseSort);
+        _payloadAccessors[key] = decl;
+        return decl;
+    }
+
+    /// <summary>
+    /// A value of a case type at a slot of the union that lists it (#1241,
+    /// D8): the case's constructor applied to the value. A type case is a
+    /// constructor of the union's sort, so the term is that case, holds the
+    /// value, and is no other case: its recogniser holds, its accessor gives
+    /// the value back, and the union's exhaustiveness and exclusivity axioms
+    /// cover it as they cover a subject.
+    /// </summary>
+    private Expr ConstructCase(Expr value, string union, string caseName)
+    {
+        if (_variants?.TypeCaseBaseType(union, caseName) is not { } caseBase)
+        {
+            throw new EncoderUnknownException(
+                $"a value fills the case `{caseName}` of `{union}`, which this tier cannot read as a type "
+                + "case, so the conversion is not encoded by the SMT expression encoder");
+        }
+        var caseSort = SmtTypeMapping.SortFor(_ctx, caseBase);
+        if (!value.Sort.Equals(caseSort))
+        {
+            throw new EncoderUnknownException(
+                $"a value of sort `{value.Sort}` fills the case `{caseName}` of `{union}`, whose type has the "
+                + $"sort `{caseSort}`, so the conversion is not encoded by the SMT expression encoder");
+        }
+        var unionSort = SmtTypeMapping.SortFor(_ctx, union);
+        var key = (unionSort.Id, union, caseName);
+        if (!_caseConstructors.TryGetValue(key, out var constructor))
+        {
+            constructor = _ctx.MkFuncDecl($"mk_{union}_{caseName}", caseSort, unionSort);
+            _caseConstructors[key] = constructor;
+        }
+        var term = _ctx.MkApp(constructor, value);
+        _domainAxioms.Add((BoolExpr)_ctx.MkApp(RecogniserFor(term, union, caseName), term));
+        _domainAxioms.Add(_ctx.MkEq(_ctx.MkApp(CaseValueFor(unionSort, union, caseName, caseSort), term), value));
+        if (_variants?.VariantsOf(union) is { Count: > 0 } variants)
+            RecordVariantAxioms(term, union, variants);
+        return term;
+    }
+
+    private readonly Dictionary<(uint, string, string), FuncDecl> _caseConstructors = new();
 
     internal FuncDecl RecogniserFor(Expr subject, string union, string variant)
     {

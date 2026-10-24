@@ -1002,6 +1002,12 @@ internal static class GateProvenanceAudit
                 "named cells for #1241 D4: two shapes of one trait joined at the trait and a later "
                 + "use picking one of two traits, asserted running, and two shared traits with no "
                 + "use refused naming both"),
+            ["TypeUnionE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241 D8, D8a and D8b: the identity rule, a match that binds, "
+                + "matches and destructures type cases beside an inline case, a container case and "
+                + "a join at the union, asserted running; the tagged wire form round-tripped through "
+                + "Parse and the converter; an overlap, a bare type parameter and a two-case use refused"),
             ["DeclaredTypeSlotE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1198, #1200, #1205 and #1206: a value of another declaration at a "

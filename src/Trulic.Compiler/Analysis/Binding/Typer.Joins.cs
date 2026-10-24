@@ -18,6 +18,11 @@ internal sealed record BranchJoin(
     /// <summary>The traits every result declares, where the results do not
     /// join: two or more, and nothing picks one.</summary>
     public IReadOnlyList<BoundType> Traits { get; init; } = [];
+
+    /// <summary>The unions whose type cases hold every result, where the
+    /// results do not join because a trait or another union holds them
+    /// too (#1241, D4).</summary>
+    public IReadOnlyList<BoundType> Unions { get; init; } = [];
 }
 
 /// <summary>A branch whose result <paramref name="Result"/> has no common
@@ -30,6 +35,11 @@ internal sealed record BranchDisagreement(
     /// <summary>The traits both results declare, when two or more do and so
     /// none is the join (#1241, D4).</summary>
     public IReadOnlyList<BoundType> Traits { get; init; } = [];
+
+    /// <summary>The unions whose type cases hold both results, when they and
+    /// the shared traits are two or more candidates and so none is the join
+    /// (#1241, D4).</summary>
+    public IReadOnlyList<BoundType> Unions { get; init; } = [];
 }
 
 /// <summary>
@@ -100,10 +110,13 @@ internal sealed partial class Typer
         candidates.AddRange(typed.Select(type => ExpressionTypes.UnaliasedType(type, analysis)).OfType<BoundType>());
         candidates.AddRange(typed);
         // Shapes and entities with no common type join at the one trait they
-        // all declare (#1241, D4), after every type above.
+        // all declare, or at the one union that lists each of their types as
+        // a case (#1241, D4), after every type above. A trait and a union,
+        // or two of either, leave nothing to pick.
         var traits = SharedTraits(typed, analysis);
-        if (ConversionLattice.JoinPicksOne(traits.Count))
-            candidates.Add(traits[0]);
+        var unions = UnionsListing(typed, analysis);
+        if (ConversionLattice.JoinPicksOne(traits.Count + unions.Count))
+            candidates.Add(traits.Count == 1 ? traits[0] : unions[0]);
         foreach (var candidate in candidates)
         {
             if (typed.All(type => Fills(type, candidate, analysis))
@@ -116,7 +129,7 @@ internal sealed partial class Typer
                     read);
             }
         }
-        return new BranchJoin(false, null, unknown, read) { Traits = traits };
+        return new BranchJoin(false, null, unknown, read) { Traits = traits, Unions = unions };
     }
 
     /// <summary>The first result of <paramref name="branch"/> that disagrees
@@ -150,7 +163,8 @@ internal sealed partial class Typer
             {
                 return new BranchDisagreement(branch, group[i].Node, clash.Earlier, landed[i], mismatch)
                 {
-                    Traits = join.Traits.Count > 1 ? join.Traits : [],
+                    Traits = join.Traits.Count + join.Unions.Count > 1 ? join.Traits : [],
+                    Unions = join.Traits.Count + join.Unions.Count > 1 ? join.Unions : [],
                 };
             }
             // A list or an option of a shape beside one of a trait it
@@ -214,6 +228,28 @@ internal sealed partial class Typer
                     analysis.ResolvedDeclarationOf(trait)?.Declaration))).ToList();
         }
         return shared ?? [];
+    }
+
+    /// <summary>The visible unions that list the type of every result as a
+    /// case of its own (#1241, D4): <c>union Pay(Card, Invoice)</c> for a
+    /// <c>Card</c> and an <c>Invoice</c>. A generic union is none: nothing
+    /// here gives its type arguments.</summary>
+    private static List<BoundType> UnionsListing(IReadOnlyList<BoundType> types, ModuleAnalysis analysis)
+    {
+        var unions = new List<BoundType>();
+        var seen = new HashSet<BoundTypeIdentity>();
+        foreach (var visible in analysis.VisibleModules)
+            foreach (var union in visible.Declarations.OfType<UnionDecl>())
+            {
+                if (union.TypeCases.Count == 0 || union.TypeParams.Count > 0
+                    || analysis.BindType(TypeRef.Simple(union.Name)) is not { } bound
+                    || !seen.Add(bound.Identity))
+                    continue;
+                if (types.All(type => ConversionLattice.TypeCaseFit(type, bound, analysis) is
+                        { Fit: ConversionLatticePolicy.CaseFit.Variants.OwnType }))
+                    unions.Add(bound);
+            }
+        return unions;
     }
 
     /// <summary>The type a builder that types as nothing on its own gives,

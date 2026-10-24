@@ -539,8 +539,103 @@ public static class ParserEmitter
     // Unions (internally-tagged)
     // -------------------------------------------------------------------------
 
+    /// <summary>The tag key of a union with type cases (#1241, D7): the
+    /// case as its declaration writes it.</summary>
+    private const string CaseTag = "case";
+
+    /// <summary>The key of the case's value in a union with type cases.</summary>
+    private const string CaseValue = "value";
+
+    /// <summary>
+    /// The parser of a union with type cases (#1241, D7, D8): the wire form
+    /// is tagged, <c>{ "case": "Card", "value": { … } }</c>, because the
+    /// value alone cannot tell the cases of <c>union Mail(Email, String)</c>
+    /// apart. A type case's value parses as its type does; an inline case's
+    /// value is the map of its payload fields.
+    /// </summary>
+    private static string EmitTypeUnion(UnionDecl decl, Registry registry)
+    {
+        var name = decl.Name;
+        var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
+        var resultType = $"{name}{tpDecl}";
+        var tpSet = new HashSet<string>(decl.TypeParams, StringComparer.Ordinal);
+        var delegateParams = string.Concat(decl.TypeParams
+            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
+        var delegateArgs = string.Concat(decl.TypeParams.Select(tp => $", {DelegateName(tp)}"));
+        var available = string.Join(", ", decl.TypeCases.Select(UnionCases.NameOf).Concat(decl.Variants.Select(v => v.Name)));
+        var unknownTag = $"errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));";
+
+        var sb = new StringBuilder();
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> Parse({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", false{delegateArgs});");
+        sb.AppendLine($"    public static {EmittedTypeNames.ParseResult}<{resultType}> ParseDraft({EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> input{delegateParams}) => ParseAt(input, \"\", true{delegateArgs});");
+        sb.AppendLine();
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams})");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        if (!map.TryGetValue({Quote(CaseTag)}, out object? __tagObj) || {EmittedTypeNames.ParseSupportClass}.Unwrap(__tagObj) is not string __tag)");
+        sb.AppendLine($"        {{ {unknownTag} return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        bool __present = map.TryGetValue({Quote(CaseValue)}, out object? __raw);");
+        sb.AppendLine($"        string __vp = {EmittedTypeNames.ParseSupportClass}.Combine(path, {Quote(CaseValue)});");
+        sb.AppendLine("        switch (__tag)");
+        sb.AppendLine("        {");
+        var ctr = new Ctr();
+        foreach (var typeCase in decl.TypeCases)
+        {
+            var caseType = registry.Render(typeCase);
+            sb.AppendLine($"            case {Quote(UnionCases.NameOf(typeCase))}:");
+            sb.AppendLine("            {");
+            sb.AppendLine($"                {caseType} __value = default!;");
+            sb.AppendLine($"                if (__raw is null) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
+            sb.AppendLine("                else");
+            sb.AppendLine("                {");
+            EmitParseValue(sb, "                    ", "__raw", "__vp", typeCase, "__value",
+                registry, tpSet, type => registry.Render(type), redact: false, "_", ctr);
+            sb.AppendLine("                }");
+            sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(new {resultType}(__value)) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+            sb.AppendLine("            }");
+        }
+        foreach (var variant in decl.Variants)
+        {
+            sb.AppendLine($"            case {Quote(variant.Name)}:");
+            sb.AppendLine("            {");
+            if (variant.Fields.Count == 0)
+            {
+                sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Success<{resultType}>({resultType}.{variant.Name});");
+                sb.AppendLine("            }");
+                continue;
+            }
+            sb.AppendLine($"                if (!{EmittedTypeNames.ParseSupportClass}.AsMap(__raw, out {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> fields)) {{ errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+            foreach (var f in variant.Fields)
+            {
+                var fLocal = CommonEmitter.EscapeCSharpIdentifier(f.Name);
+                var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
+                var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
+                sb.AppendLine($"                {registry.Render(f.Type)} {fLocal} = default!;");
+                sb.AppendLine($"                bool __present_{f.Name} = fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
+                sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                sb.AppendLine("                else");
+                sb.AppendLine("                {");
+                EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
+                    registry, tpSet, type => registry.Render(type), redact, "_", ctr);
+                sb.AppendLine("                }");
+            }
+            var ctorArgs = string.Join(", ", variant.Fields.Select(f => CommonEmitter.EscapeCSharpIdentifier(f.Name)));
+            sb.AppendLine($"                return errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>({resultType}.{variant.Name}({ctorArgs})) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+            sb.AppendLine("            }");
+        }
+        sb.AppendLine("            default:");
+        sb.AppendLine($"                {unknownTag}");
+        sb.AppendLine($"                return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+        sb.AppendLine("        }");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
     private static string EmitUnion(UnionDecl decl, Registry registry)
     {
+        if (decl.TypeCases.Count > 0)
+            return EmitTypeUnion(decl, registry);
         var name = decl.Name;
         var tpDecl = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
         var resultType = $"{name}{tpDecl}";

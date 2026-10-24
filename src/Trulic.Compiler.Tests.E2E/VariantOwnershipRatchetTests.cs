@@ -68,6 +68,13 @@ public class VariantOwnershipRatchetTests
                 (2, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
+            ["src/Trulic.Compiler/Analysis/TypeUnionAnalyzer.cs"] =
+                (1, "raw is right: validates the type cases the author DECLARED on each union of the module "
+                    + "(#1241, D8b); no variant is resolved, and a case's type is bound through ModuleAnalysis"),
+            ["src/Trulic.Compiler/Analysis/Binding/Typer.Joins.cs"] =
+                (1, "raw is right for the D4 join's candidate set only: which visible unions list types as cases "
+                    + "is a declaration question (#1241, D4); every case they hold is read through the variant "
+                    + "domain (ConversionLattice.TypeCaseFit)"),
         };
 
     /// <summary>
@@ -102,7 +109,7 @@ public class VariantOwnershipRatchetTests
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
-                (2, "raw is right: emits the declared shape"),
+                (5, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8)"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
@@ -110,7 +117,8 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
+                (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "a union's `cases` list its declared inline cases after its type cases (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
                 (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
 
@@ -118,8 +126,9 @@ public class VariantOwnershipRatchetTests
             // are derived from raw declarations. Every name-resolution consumer
             // routes through it; a fifth site here is a new derivation to review.
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (6, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave; "
-                    + "an enum's payload-less member view (EnumDecl.Variants, #353) enters the same two switches"),
+                (4, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave; "
+                    + "an enum's payload-less member view (EnumDecl.Variants, #353) enters the same two switches. "
+                    + "Ratcheted 6 -> 4 in #1241: a union's cases, its type cases first, enter through UnionCases.Of"),
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
@@ -206,7 +215,7 @@ public class VariantOwnershipRatchetTests
     [
         "LspSymbolKind", "LspCompletionKind", "TraceObligation", "RejectionDischarge",
         "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
-        "ScalarClass", "LiteralPatternFit", "LiteralRemedy",
+        "ScalarClass", "LiteralPatternFit", "LiteralRemedy", "CaseFit",
     ];
 
     [Fact]

@@ -102,6 +102,7 @@ TemporalMemberAnalyzer — rows: 1
 TraitEqualityAnalyzer — converged
 TransitionAnalyzer — converged
 TransitionGraphAnalyzer — rows: 2
+TypeUnionAnalyzer — outside
 UndefinedReferenceAnalyzer — converged
 ValueNameCaseAnalyzer — outside
 VariantConstructionAnalyzer — converged

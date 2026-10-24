@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.25; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.26; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.25",
-      "description": "Artifact schema version. Pinned to `0.25` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.26",
+      "description": "Artifact schema version. Pinned to `0.26` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -142,14 +142,30 @@
     },
     "union": {
       "type": "object",
-      "required": ["name", "variants"],
+      "required": ["name", "variants", "cases"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are forbidden)." },
-        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
+        "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" }, "description": "The inline cases alone, in declaration order." },
+        "cases": { "type": "array", "items": { "$ref": "#/$defs/unionCase" }, "description": "Every case in the order the declaration lists them: each type case (`union Payment(Card, Invoice)`), then each inline case (#1241, D8)." }
       }
+    },
+    "unionCase": {
+      "type": "object",
+      "required": ["name", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "The case's name: an inline case's own name, or a type case's type as written less a module qualifier (`Card`, `List<Money>`). A pattern names the case by it, and it is the `case` tag of the wire form." },
+        "kind": { "enum": ["type", "inline"], "description": "`type` for a case named by an existing type, `inline` for a variant the union declares." },
+        "type": { "type": "string", "description": "The type a type case holds, as written. Present only for `kind: type`." },
+        "docs": { "type": "string" },
+        "fields": { "type": "array", "items": { "$ref": "#/$defs/field" }, "description": "An inline case's payload fields. Absent for a type case, whose value is a value of its type, and for an inline case with no payload." }
+      },
+      "if": { "properties": { "kind": { "const": "type" } } },
+      "then": { "required": ["type"], "not": { "required": ["fields"] } },
+      "else": { "not": { "required": ["type"] } }
     },
     "enumDecl": {
       "type": "object",

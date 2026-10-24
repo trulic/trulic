@@ -77,3 +77,5 @@
 - probe:795-zone-bound-name	Error TRULIC2110 32:10 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
 - probe:795-zone-bound-name	Error TRULIC2110 41:16 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
 + probe:795-zone-bound-name	Error TRULIC2002 46:16 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
++ doc:docs/language-reference.md#Docs.Tally	Error TRULIC2168 15:18 # D8b (#1241): §3.5.3 demonstrates a value that converts to two type cases
++ doc:docs/language-reference.md#Docs.Loaded	Error TRULIC2167 8:17 # D8b (#1241): §3.5.3 demonstrates a bare type parameter as a case

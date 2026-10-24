@@ -18,6 +18,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.4 Standard Library and Boundary Types](#34-standard-library-and-boundary-types)
   - [3.5 Unions](#35-unions-sum-types)
     - [3.5.2 Enums](#352-enums-closed-constant-sets)
+    - [3.5.3 Cases Named by a Type](#353-cases-named-by-a-type)
   - [3.6 Shapes](#36-shapes-domain-records)
   - [3.7 Entities](#37-entities-identity-bearing-records)
   - [3.8 Traits](#38-traits-polymorphic-contracts)
@@ -1994,16 +1995,30 @@ The convention is yours: `Rate` is `0.0..1.0`, but the same concept expressed as
 
 ## 3.5 Unions (Sum Types)
 
-Unions are closed hierarchies representing mutually exclusive states.
+A union is a closed set of mutually exclusive cases. Each case is either
+declared inline, as a **variant** with its own payload, or **named by an
+existing type**, whose values are the case's values (§3.5.3). One union can
+mix both.
 
-- **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
+- **Syntax**: `union <Name> { Variant1, Variant2(Field: Type), ... }` for
+  inline cases, `union <Name>(Type1, Type2, ...)` for type cases, and
+  `union <Name>(Type1, ...) { Variant1, ... }` for both.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
-- **Host Mapping (Proposed)**: Map to host-language sum types or tagged records with explicit pattern matching.
+  A type case is named by its type as written, less a module qualifier:
+  `Card`, `List<Money>`.
+- **Host Mapping**: a union of inline cases emits as a closed record
+  hierarchy; a union with a type case emits as a wrapper (§3.5.3).
 
 ```trulic ignore
 union PaymentMethod {
   Cash
   Card(Info: CardInfo)
+}
+
+union Payment(Card, Invoice)
+
+union Tender(Card, Invoice) {
+  Cash(Amount: Money)
 }
 ```
 
@@ -2154,6 +2169,151 @@ declared and the member name otherwise. The host-side escape hatches a C#
 `enum` carries — a cast from an undeclared integer, `default(T)` on an enum
 whose members do not include `0` — are host defects, outside what the
 boundary guarantees.
+
+
+### 3.5.3 Cases Named by a Type
+
+A union can list existing types as its cases (#1241, D8). Any type can be
+a case: a shape, an entity, an alias, a trait, another union, an enum, a
+built-in and a container such as `List<Money>`. The value a type case
+holds is a value of that type, so nothing is wrapped by hand.
+
+**A value of a case type fills a slot of the union as it is.** The case
+is chosen by the value's type: the case whose type is the value's own type
+wins, otherwise the one case the value converts to in one step of the
+lattice (§3.15.1). A literal's own type is its literal type, so `"a@b"` at
+a `Mail` slot below is the `String` case, and an `Email` value is the
+`Email` case. `Mail.Email(e)` spells the case explicitly; its argument must
+be a value of the case type.
+
+```trulic emit
+module Docs.Mail
+
+type Email: String
+
+union Mail(Email, String)
+
+pure Kind(m: Mail): Integer
+  verify "a literal is the String case" {
+    ("a@b") == 2
+  }
+{
+  return match m {
+    Email e => 1
+    String s => 2
+  };
+}
+
+pure FromEmail(e: Email): Integer
+  verify "an Email value is the Email case" {
+    ("a@b") == 1
+  }
+{
+  return Kind(e) + Kind(Mail.Email(e)) - 1;
+}
+```
+
+A value that is neither case and converts to two of them leaves nothing to
+pick, and the use is **`TRULIC2168`** (error, non-overridable). The message
+names both cases; spell the one meant, as `Tally.Count(5)`:
+
+```trulic fails TRULIC2168
+module Docs.Tally
+
+type Count: Integer
+
+type Age: Integer
+
+union Tally(Count, Age)
+
+pure F(): Integer
+  verify "one" {
+    () == 1
+  }
+{
+  // error TRULIC2168: `5` converts to both `Count` and `Age`
+  let t: Tally = 5;
+  return 1;
+}
+```
+
+A value converts one step only. A `Card` fills a `Payment` slot, and does
+not fill the slot of a union `All(Payment, Coupon)` unless `All` also lists
+`Card`. A `List<Card>` does not fill a `List<Payment>`: no container
+converts to one of another element (§3.6).
+
+**A `match` names a type case as it names every case** (§4.7.6): `Card c`
+binds the value, `Card` matches it, and `Card { Number: n }` destructures
+it through the case type's fields. A case with type arguments is written
+with them: `List<Money> xs`. Exhaustiveness, reachability and the
+redundant-arm rule read a type case as they read a variant, so a match
+over every case needs no `_`:
+
+```trulic emit
+module Docs.Tender
+
+shape Card {
+  Number: Integer
+}
+
+shape Invoice {
+  Total: Integer
+}
+
+union Tender(Card, Invoice) {
+  Cash(Amount: Integer)
+}
+
+pure Amount(t: Tender): Integer
+  verify "each case" {
+    (Card { Number: 3 }) == 3
+    (Invoice { Total: 40 }) == 40
+    (Cash(5)) == 5
+  }
+{
+  return match t {
+    Card c => c.Number
+    Invoice { Total: total } => total
+    Cash(amount) => amount
+  };
+}
+```
+
+**The declaration refuses cases it could not tell apart.** Two cases that
+one value could fill alike are **`TRULIC2166`** (error, non-overridable) at
+the second: a type listed twice, an inline case named like a type case, and
+two cases that an instantiation of the union's type parameters could make
+one type (`union Pair<T>(List<T>, List<Integer>)`). An alias beside its base
+is no overlap, since every value has its own type and that case wins:
+`union Mail(Email, String)` is legal. A bare type parameter as a case is
+**`TRULIC2167`** (error, non-overridable), because an instantiation could
+make it any other case; a container over it, as `List<T>`, is a case:
+
+```trulic fails TRULIC2167
+module Docs.Loaded
+
+shape Failure {
+  Why: String
+}
+
+// error TRULIC2167: `T` is a type parameter of `Loaded`
+union Loaded<T>(T, Failure)
+```
+
+**Branches of two cases join at the union** (§3.15.6): with no slot,
+`if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
+visible union that lists both types as cases.
+
+**Host form and wire form.** A union with a type case emits as a
+`readonly struct` that holds the case's value: an implicit conversion and a
+constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
+and the inline cases under `Variants` as for any union. Its JSON form is
+tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
+"Card", "value": { "Number": 5 } }`, where the tag is the case's name and
+an inline case's value is the map of its payload fields. `Parse`,
+`ParseDraft` and the host's `JsonSerializer` read the same form, and a tag
+the union does not list is the parse error `UnknownUnionTag`, which names
+the cases.
 
 ## 3.6 Shapes (Domain Records)
 
@@ -3857,6 +4017,7 @@ verified Trulic policy:
 | ToBase | The slot is a type along the value's alias chain. |
 | ToAlias | The slot is an alias over the value's type: the alias checks the value. |
 | ToTrait | The slot is a trait the value's shape or entity declares. |
+| ToCase | The slot is a union with a case of the value's own type, or with one case the value reaches in one of the steps above (§3.5.3). |
 | Refused | Nothing above. |
 
 Nothing narrows, so a conversion never loses a value (§3.3.1).
@@ -4099,10 +4260,15 @@ pure Pick(p: Boolean, n: Integer): Integer
 }
 ```
 
+Two types that one visible union lists as cases join at that union in the
+same way (§3.5.3): `if (p) { card } else { invoice }` is a `Payment` for
+`union Payment(Card, Invoice)`.
+
 A later use of the `let` at a slot picks the type before any join, as
-§3.15.3 states. Two traits that both declare, and nothing that picks one,
-are `TRULIC2147` at the branch, naming each; so is a pair with no trait in
-common. Write the type, as `let v: Totalled = …`, or use `v` where a slot
+§3.15.3 states. Two traits that both declare, a trait and a union that
+both hold the results, or two such unions, with nothing that picks one,
+are `TRULIC2147` at the branch, naming each; so is a pair with no trait or
+union in common. Write the type, as `let v: Totalled = …`, or use `v` where a slot
 states it.
 
 ```trulic fails TRULIC2147
@@ -4974,7 +5140,7 @@ pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
 ```
 
 - A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
-- A **PascalCase name** is always a case: a variant of the position's union or enum. A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`.
+- A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields; a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
 A value name always starts lowercase, so a binder can never be mistaken for a case: a parameter, an entry parameter, a lambda parameter, a `forall` binding or an arm binding spelled in PascalCase is `TRULIC2165`, once, at its declaration. The message names the rename, and `trulic compile fix` applies it to the declaration and every read of it.

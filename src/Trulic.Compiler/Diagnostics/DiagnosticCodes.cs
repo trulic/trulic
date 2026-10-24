@@ -2037,6 +2037,33 @@ public static class DiagnosticCodes
     /// </summary>
     public const string PascalCaseValueName = "TRULIC2165";
 
+    /// <summary>
+    /// Two cases of one union that a value could fill alike (#1241, D8b): a
+    /// type listed twice, a type case beside an inline case of its name, or
+    /// two types one of which converts to the other in one step
+    /// (<c>union Bad(Cents, Integer)</c> with <c>type Cents: Integer</c>). A
+    /// value of the one would fit both, so the declaration is refused where
+    /// it lists the second.
+    /// </summary>
+    public const string UnionCaseOverlap = "TRULIC2166";
+
+    /// <summary>
+    /// A bare type parameter listed as a case of a union
+    /// (<c>union Loaded&lt;T&gt;(T, Failure)</c>, #1241, D8b): an
+    /// instantiation could make it any other case, so the cases would no
+    /// longer be told apart. A container over the parameter
+    /// (<c>List&lt;T&gt;</c>) is a case like any other.
+    /// </summary>
+    public const string TypeParameterUnionCase = "TRULIC2167";
+
+    /// <summary>
+    /// A value at a union slot that converts in one step to two of its type
+    /// cases, none of which is its own type (#1241, D8b). Nothing picks one,
+    /// so the use is refused and the message names each case; write the
+    /// case: <c>Id.Decimal(n)</c>.
+    /// </summary>
+    public const string AmbiguousUnionCase = "TRULIC2168";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

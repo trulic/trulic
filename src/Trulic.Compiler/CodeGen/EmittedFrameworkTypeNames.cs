@@ -42,6 +42,16 @@ internal static class EmittedFrameworkTypeNames
     internal const string JsonElement = "global::System.Text.Json.JsonElement";
     internal const string JsonProperty = "global::System.Text.Json.JsonProperty";
     internal const string JsonValueKind = "global::System.Text.Json.JsonValueKind";
+    internal const string JsonConverterAttribute = "global::System.Text.Json.Serialization.JsonConverterAttribute";
+    internal const string JsonConverterOf = "global::System.Text.Json.Serialization.JsonConverter";
+    internal const string JsonDocument = "global::System.Text.Json.JsonDocument";
+    internal const string JsonException = "global::System.Text.Json.JsonException";
+    internal const string JsonSerializer = "global::System.Text.Json.JsonSerializer";
+    internal const string JsonSerializerOptions = "global::System.Text.Json.JsonSerializerOptions";
+    internal const string Utf8JsonReader = "global::System.Text.Json.Utf8JsonReader";
+    internal const string Utf8JsonWriter = "global::System.Text.Json.Utf8JsonWriter";
+    internal const string IEquatable = "global::System.IEquatable";
+    internal const string Type = "global::System.Type";
     internal const string TimeOnly = "global::System.TimeOnly";
     internal const string TimeSpan = "global::System.TimeSpan";
 
@@ -85,6 +95,16 @@ internal static class EmittedFrameworkTypeNames
         JsonElement,
         JsonProperty,
         JsonValueKind,
+        JsonConverterAttribute,
+        JsonConverterOf,
+        JsonDocument,
+        JsonException,
+        JsonSerializer,
+        JsonSerializerOptions,
+        Utf8JsonReader,
+        Utf8JsonWriter,
+        IEquatable,
+        Type,
         TimeOnly,
         TimeSpan,
     ];

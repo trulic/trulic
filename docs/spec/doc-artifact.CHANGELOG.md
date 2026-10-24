@@ -14,7 +14,15 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.25 — 2026-10 (current)
+## 0.26 — 2026-10 (current)
+
+A union gains a required `cases` array (#1241, D8): every case in the order
+the declaration lists them, each a `unionCase` with its `name` and a `kind`,
+`type` for a case named by an existing type (with the `type` it holds) or
+`inline` for a variant the union declares (with its `fields`). `variants`
+keeps the inline cases alone, so a consumer of 0.25 reads what it read.
+
+## 0.25 — 2026-10
 
 A verify assertion gains an optional `inputTypes` array, the inferred type of
 each input, and its `expected` an optional `valueType` for an `equality` or

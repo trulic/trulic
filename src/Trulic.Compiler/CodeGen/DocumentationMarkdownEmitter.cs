@@ -552,6 +552,11 @@ public static class DocumentationMarkdownEmitter
         {
             sb.Append("### `").Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             WriteDoc(sb, u.Doc);
+            // A case named by a type (#1241, D8) is listed first, by the name
+            // a pattern and the wire tag use, before the inline cases.
+            foreach (var typeCase in u.TypeCases)
+                sb.Append("- **`").Append(Analysis.UnionCases.NameOf(typeCase)).Append("`** _(type case: `")
+                  .Append(typeCase.Format()).Append("`)_\n");
             WriteVariantList(sb, u.Variants);
         }
     }

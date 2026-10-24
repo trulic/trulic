@@ -630,6 +630,12 @@ public class ExpressionKindTypingConvergenceTests
             ["ProjectionDecl.EventUnion"] = "declined: the union NAME keys the variant-domain lookup, "
                 + "and the payload field occurrences behind it are seeded through that owner — "
                 + "measured clean on a handler whose payload is typed by a hidden alias",
+            ["UnionDecl.TypeCases"] = "declined: covered by a DIFFERENT mechanism — "
+                + "`ModuleAnalysis.CaseTypeOf` binds a type case in the union's declaring module's scope, "
+                + "and every reader takes a case binder's type from the typed table (#1241, D8, D15)",
+            ["TypeCasePattern.Type"] = "declined: written by the CONSUMER in the arm, exactly as "
+                + "ConstructExpr.Type, and matched against the case names of the subject's union, "
+                + "never resolved as a type of its own",
             ["ShapeDecl.TraitImpls"] = "declined: names a trait CONTRACT this shape satisfies, not a "
                 + "value's declared type; a field typed BY a trait arrives through FieldDecl.Type",
             ["EntityDecl.TraitImpls"] = "declined: as ShapeDecl.TraitImpls — a trait contract the entity satisfies, not the declared type of any value",

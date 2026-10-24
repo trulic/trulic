@@ -182,3 +182,43 @@ pure JoinOf(candidates: Integer): JoinOutcome
   }
   return JoinOutcome.Ambiguous;
 }
+
+/// Which case of a union a value fills (#1241, D8b).
+union CaseFit {
+  /// The case whose type is the value's own type.
+  OwnType
+  /// The one case the value converts to in one step.
+  Converted
+  /// Two or more cases the value converts to, and none is its own type: an
+  /// error at the use that names each.
+  Ambiguous
+  /// No case holds the value.
+  NoCase
+}
+
+/// The case a value fills, from how many of the union's cases are its own
+/// type and how many it converts to in one step (D8b). A case whose type is
+/// the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
+/// `String` case; otherwise the one case it converts to; two converting cases
+/// are refused at the use. A declaration lists no type twice, so at most one
+/// case is the value's own type.
+pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit
+  verify "case fits" {
+    (1, 0) == CaseFit.OwnType
+    (1, 2) == CaseFit.OwnType
+    (0, 1) == CaseFit.Converted
+    (0, 2) == CaseFit.Ambiguous
+    (0, 0) == CaseFit.NoCase
+  }
+{
+  if (ownType > 0) {
+    return CaseFit.OwnType;
+  }
+  if (converting == 0) {
+    return CaseFit.NoCase;
+  }
+  if (converting == 1) {
+    return CaseFit.Converted;
+  }
+  return CaseFit.Ambiguous;
+}

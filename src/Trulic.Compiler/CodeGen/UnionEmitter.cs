@@ -12,11 +12,223 @@ public static class UnionEmitter
         UnionDecl decl,
         bool isDomainEvent = false,
         ParserEmitter.Registry? parserRegistry = null,
-        IReadOnlyDictionary<string, string>? docCrefs = null)
+        IReadOnlyDictionary<string, string>? docCrefs = null,
+        Func<TypeRef, bool>? isTrait = null)
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        if (decl.TypeCases.Count > 0)
+            return EmitTypeUnion(decl, isDomainEvent, parsers, docCrefs, isTrait ?? (_ => false));
         return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs);
     }
+
+    /// <summary>
+    /// A union that lists types as its cases (#1241, D7, D8): a struct that
+    /// wraps one value of a case. A shape may be a case of two unions, so it
+    /// joins no record hierarchy; the wrapper holds it as it is. Each type
+    /// case has a constructor and an implicit conversion (none for a trait,
+    /// which C# converts no user type from), and <c>TryGet</c> reads it back;
+    /// each inline case is a record under <c>Variants</c> with the factory an
+    /// inline union has. <c>Value</c> is the case's value and <c>Case</c> its
+    /// tag, the case as the declaration writes it, which the wire form
+    /// <c>{ "case": …, "value": … }</c> carries.
+    /// </summary>
+    private static string EmitTypeUnion(
+        UnionDecl decl,
+        bool isDomainEvent,
+        string? parsers,
+        IReadOnlyDictionary<string, string>? docCrefs,
+        Func<TypeRef, bool> isTrait)
+    {
+        var name = decl.Name;
+        var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
+        var self = name + typeParams;
+        var cases = new List<(string Tag, string Type, bool Inline, UnionVariant? Variant)>();
+        foreach (var typeCase in decl.TypeCases)
+            cases.Add((Analysis.UnionCases.NameOf(typeCase), CommonEmitter.ResolveType(typeCase), false, null));
+        foreach (var variant in decl.Variants)
+            cases.Add((variant.Name, $"Variants.{variant.Name}", true, variant));
+
+        var sb = new StringBuilder();
+        sb.Append(CommonEmitter.EmitDocComment(decl.Doc, crefs: docCrefs));
+        var baseTypes = new List<string>();
+        if (isDomainEvent) baseTypes.Add(EmittedTypeNames.IDomainEvent);
+        baseTypes.Add($"{EmittedFrameworkTypeNames.IEquatable}<{self}>");
+        baseTypes.Add($"{EmittedFrameworkTypeNames.IComparable}<{self}>");
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        // A generic union's wire form is read through its Parse members,
+        // which take a parser for each type argument; only a closed union
+        // carries a converter.
+        if (decl.TypeParams.Count == 0)
+            sb.AppendLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
+        sb.AppendLine($"public readonly struct {self} : {string.Join(", ", baseTypes)}");
+        sb.AppendLine("{");
+        sb.AppendLine("    private readonly object? _value;");
+        sb.AppendLine("    private readonly int _case;");
+        sb.AppendLine();
+        sb.AppendLine($"    private {name}(int @case, object? value)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        _case = @case;");
+        sb.AppendLine("        _value = value;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>The value of the case this union holds.</summary>");
+        sb.AppendLine("    public object? Value => _value;");
+        sb.AppendLine();
+        sb.AppendLine("    /// <summary>The case this union holds, as its declaration writes it.</summary>");
+        sb.AppendLine("    public string Case => _case switch");
+        sb.AppendLine("    {");
+        for (var i = 0; i < cases.Count; i++)
+            sb.AppendLine($"        {i} => {Quote(cases[i].Tag)},");
+        sb.AppendLine("        _ => \"\",");
+        sb.AppendLine("    };");
+
+        for (var i = 0; i < cases.Count; i++)
+        {
+            var (tag, type, inline, variant) = cases[i];
+            sb.AppendLine();
+            if (inline)
+            {
+                if (variant!.Fields.Count > 0)
+                {
+                    var paramList = string.Join(", ", variant.Fields.Select(f =>
+                        $"{CommonEmitter.ResolveType(f.Type)} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))}"));
+                    var argList = string.Join(", ", variant.Fields.Select(f =>
+                        CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))));
+                    sb.AppendLine($"    public static {self} {variant.Name}({paramList}) => new {self}({i}, new Variants.{variant.Name}({argList}));");
+                }
+                else
+                {
+                    sb.AppendLine($"    public static readonly {self} {variant.Name} = new {self}({i}, new Variants.{variant.Name}());");
+                }
+                sb.AppendLine($"    public bool TryGet(out {type} value)");
+            }
+            else
+            {
+                sb.AppendLine($"    /// <summary>The union holding the case <c>{XmlEscape(tag)}</c>.</summary>");
+                sb.AppendLine($"    public {name}({type} value)");
+                sb.AppendLine("    {");
+                sb.AppendLine($"        _case = {i};");
+                sb.AppendLine("        _value = value;");
+                sb.AppendLine("    }");
+                sb.AppendLine();
+                if (!isTrait(decl.TypeCases[i]))
+                    sb.AppendLine($"    public static implicit operator {self}({type} value) => new {self}(value);");
+                sb.AppendLine();
+                sb.AppendLine($"    public bool TryGet(out {type} value)");
+            }
+            sb.AppendLine("    {");
+            sb.AppendLine($"        if (_case == {i}) {{ value = ({type})_value!; return true; }}");
+            sb.AppendLine("        value = default!;");
+            sb.AppendLine("        return false;");
+            sb.AppendLine("    }");
+        }
+
+        if (decl.Variants.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("    /// <summary>The records of the inline cases.</summary>");
+            sb.AppendLine("    public static class Variants");
+            sb.AppendLine("    {");
+            foreach (var variant in decl.Variants)
+            {
+                sb.Append(CommonEmitter.EmitDocComment(variant.Doc, "        ", docCrefs));
+                var fields = string.Join(", ", variant.Fields.Select(f => $"{CommonEmitter.ResolveType(f.Type)} {f.Name}"));
+                if (variant.Fields.Count == 0)
+                {
+                    sb.AppendLine($"        public sealed record {variant.Name}();");
+                    continue;
+                }
+                sb.AppendLine($"        public sealed record {variant.Name}({fields})");
+                sb.AppendLine("        {");
+                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: "            ");
+                CommonEmitter.EmitValueEquality(
+                    sb, variant.Name, variant.Fields.Select(f => (f.Name, CommonEmitter.ResolveType(f.Type))).ToList(),
+                    derived: false, indent: "            ");
+                CommonEmitter.EmitValueRendering(sb, variant.Fields.Select(f => f.Name).ToList(), derived: false, indent: "            ");
+                sb.AppendLine("        }");
+            }
+            sb.AppendLine("    }");
+        }
+
+        sb.AppendLine();
+        sb.AppendLine($"    public bool Equals({self} other) => _case == other._case && _case switch");
+        sb.AppendLine("    {");
+        for (var i = 0; i < cases.Count; i++)
+            sb.AppendLine($"        {i} => {CommonEmitter.RuntimeEquality}.AreEqual<{cases[i].Type}>(({cases[i].Type})_value!, ({cases[i].Type})other._value!),");
+        sb.AppendLine("        _ => true,");
+        sb.AppendLine("    };");
+        sb.AppendLine();
+        sb.AppendLine($"    public override bool Equals(object? obj) => obj is {self} other && Equals(other);");
+        sb.AppendLine();
+        sb.AppendLine($"    public override int GetHashCode() => unchecked((_case * 31) + {CommonEmitter.RuntimeEquality}.HashOf<object>(_value));");
+        sb.AppendLine();
+        sb.AppendLine($"    public static bool operator ==({self} left, {self} right) => left.Equals(right);");
+        sb.AppendLine();
+        sb.AppendLine($"    public static bool operator !=({self} left, {self} right) => !left.Equals(right);");
+        sb.AppendLine();
+        sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{self}>.CompareTo({self} other)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (_case != other._case) return _case < other._case ? -1 : 1;");
+        sb.AppendLine("        return _case switch");
+        sb.AppendLine("        {");
+        for (var i = 0; i < cases.Count; i++)
+            sb.AppendLine($"            {i} => {CommonEmitter.OrderingCall(cases[i].Type, $"({cases[i].Type})_value!", $"({cases[i].Type})other._value!")},");
+        sb.AppendLine("            _ => 0,");
+        sb.AppendLine("        };");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine($"    public override string ToString() => {CommonEmitter.RuntimeRender}.Describe(_value) ?? \"\";");
+
+        if (parsers is not null)
+        {
+            sb.AppendLine();
+            sb.Append(parsers);
+        }
+        sb.AppendLine("}");
+
+        // The wire form `{ "case": …, "value": … }`, both ways: the case's
+        // value is written as the host serializes it, and read back through
+        // the union's own parser.
+        if (decl.TypeParams.Count > 0)
+            return sb.ToString();
+        var converterParams = typeParams;
+        sb.AppendLine();
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        sb.AppendLine($"public sealed class {name}WireForm{converterParams} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
+        sb.AppendLine("{");
+        if (parsers is not null)
+        {
+            sb.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+            sb.AppendLine("    {");
+            sb.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
+            sb.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = {self}.ParseAt(document.RootElement.Clone(), \"\", false);");
+            sb.AppendLine("        if (parsed.IsSuccess) return parsed.Value;");
+            sb.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {name}\");");
+            sb.AppendLine("    }");
+        }
+        else
+        {
+            sb.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options) =>");
+            sb.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"{name} reads through its Parse members\");");
+        }
+        sb.AppendLine();
+        sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        writer.WriteStartObject();");
+        sb.AppendLine("        writer.WriteString(\"case\", value.Case);");
+        sb.AppendLine("        writer.WritePropertyName(\"value\");");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, value.Value?.GetType() ?? typeof(object), options);");
+        sb.AppendLine("        writer.WriteEndObject();");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
+        return sb.ToString();
+    }
+
+    private static string Quote(string value) =>
+        "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+
+    private static string XmlEscape(string value) =>
+        value.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 
     public static string EmitError(ErrorDecl decl, IReadOnlyDictionary<string, string>? docCrefs = null)
     {

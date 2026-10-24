@@ -45,6 +45,15 @@ What a join over the candidates of a hole gives (D4).
 - **`NoCandidate`** — No candidate holds every value.
 - **`Ambiguous`** — Two candidates that neither holds the other.
 
+### `CaseFit`
+
+Which case of a union a value fills (#1241, D8b).
+
+- **`OwnType`** — The case whose type is the value's own type.
+- **`Converted`** — The one case the value converts to in one step.
+- **`Ambiguous`** — Two or more cases the value converts to, and none is its own type: an error at the use that names each.
+- **`NoCase`** — No case holds the value.
+
 ## Functions
 
 ### `pure RankOf(name: String): Integer`
@@ -147,6 +156,26 @@ that names each candidate.
   - `1` == JoinOutcome.Joined
   - `2` == JoinOutcome.Ambiguous
   - `3` == JoinOutcome.Ambiguous
+
+### `pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit`
+
+The case a value fills, from how many of the union's cases are its own
+type and how many it converts to in one step (D8b). A case whose type is
+the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
+`String` case; otherwise the one case it converts to; two converting cases
+are refused at the use. A declaration lists no type twice, so at most one
+case is the value's own type.
+
+**Obligations:** Happy paths 1/1
+
+**Verified behaviors:**
+
+- **case fits** _[verified]_
+  - `(1, 0)` == CaseFit.OwnType
+  - `(1, 2)` == CaseFit.OwnType
+  - `(0, 1)` == CaseFit.Converted
+  - `(0, 2)` == CaseFit.Ambiguous
+  - `(0, 0)` == CaseFit.NoCase
 
 ## Trust
 

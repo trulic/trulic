@@ -1753,6 +1753,11 @@ public static class NumericNarrowingAnalyzer
             null => disagreement.BuiltInReason ?? "neither converts to the other",
             { Kind: ConversionLattice.Misfit.TypeArguments } =>
                 "their type arguments differ, and a generic type converts to no other instantiation of itself",
+            _ when disagreement.Unions.Count > 0 =>
+                "they fit "
+                + string.Join(" and ", disagreement.Traits.Select(trait => $"the trait `{trait.Type.Format()}`")
+                    .Concat(disagreement.Unions.Select(union => $"the union `{union.Type.Format()}`")))
+                + ", and nothing here picks one",
             _ when disagreement.Traits.Count > 1 =>
                 $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
                 + "and nothing here picks one",
@@ -2013,6 +2018,11 @@ public static class NumericNarrowingAnalyzer
         var scope = ctx.TypeScope;
 
         var variant = qualified.Parts[^1];
+        // A type case holds one value of its type: `Payment.Card(card)`
+        // (#1241, D8), the case the typing pass resolved the spelling to.
+        if (analysis.Typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
+            && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is { } caseType)
+            return call.Arguments.Count == 1 && scope.MemberTypeMeansTheSame(owner, caseType.Name) ? [caseType] : null;
         // The whole declared type, so a payload's element (`List<Integer>`)
         // reaches the value as a return's does.
         var payloads = new List<TypeRef?>(call.Arguments.Count);
@@ -2406,6 +2416,20 @@ public static class NumericNarrowingAnalyzer
     {
         var analysis = ctx.Analysis!;
         if (analysis.BindType(requiredType) is not { } slotType)
+            return false;
+        // A `Some` built at an option of a union with type cases holds its
+        // payload as the case it fills (#1241, D8): `Some(card)` at an
+        // `Option<Payment>` wraps the card, where an `Option<Card>` value
+        // converts to no `Option<Payment>`.
+        if (Unwrap(value) is SomeExpr { Value: var payload }
+            && analysis.ResolveBaseType(slotType)?.Base is
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
+            && Binding.ExpressionTypes.Read(
+                payload, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is { } payloadType
+            && !ModuleAnalysis.SameType(payloadType, payloadSlot)
+            && ConversionLattice.TypeCaseFit(payloadType, payloadSlot, analysis) is
+                { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase })
             return false;
         if (Binding.ExpressionTypes.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),

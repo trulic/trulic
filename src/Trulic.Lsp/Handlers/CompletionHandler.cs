@@ -74,6 +74,13 @@ public static class CompletionProvider
                 break;
 
             case CompletionContext.FunctionBody:
+                // At the head of a `match` arm the cases come first, and only
+                // they: a keyword or a function cannot start a pattern.
+                if (ArmCases(workspace, uri, tokens, line, column) is { Count: > 0 } cases)
+                {
+                    completions.AddRange(cases);
+                    break;
+                }
                 AddBodyKeywords(completions);
                 AddFunctionCompletions(completions, symbolTable);
                 AddTypeCompletions(completions, symbolTable);
@@ -87,6 +94,61 @@ public static class CompletionProvider
         }
 
         return completions;
+    }
+
+    /// <summary>
+    /// The cases of the union a <c>match</c> subject has, where the position
+    /// is the head of one of its arms (#1241, D8, D16): the start of a line in
+    /// the arms' braces, or just after the opening brace, outside every arm's
+    /// body. A type case is offered by the name a pattern writes
+    /// (<c>Card</c>, <c>List&lt;Money&gt;</c>) and an inline case by its own,
+    /// in declaration order. The subject's type is the typed table's.
+    /// </summary>
+    private static List<CompletionItem>? ArmCases(
+        TrulicWorkspace workspace, string uri, IReadOnlyList<Token> tokens, int line, int column) =>
+        workspace.ReadTyped(uri, (module, analysis) =>
+        {
+            MatchExpr? match = null;
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+                match = InnermostMatch(root.Node, line, column) ?? match;
+            if (match?.Subject.End is not { } subjectEnd
+                || line < subjectEnd.Line || (line == subjectEnd.Line && column <= subjectEnd.Column)
+                || match.Arms.Any(arm => Within(arm.Body, line, column) || arm.Guard is not null && Within(arm.Guard, line, column)))
+                return null;
+            Token? previous = null;
+            foreach (var token in tokens)
+            {
+                if (token.Kind is TokenKind.Newline or TokenKind.Eof) continue;
+                if (token.Line > line || (token.Line == line && token.Column >= column)) break;
+                previous = token;
+            }
+            var atHead = previous is null || previous.Kind == TokenKind.LBrace || previous.Line < line;
+            if (!atHead
+                || analysis.Typed.TypeOf(match.Subject) is not { } subject
+                || analysis.VariantDomainOf(subject, analysis.VariantInjectionScope()) is not { } domain)
+                return null;
+            return domain.EffectiveVariants
+                .Select(variant => domain.TypeCaseOf(variant.Name) is not null
+                    ? new CompletionItem(variant.Name, CompletionItemKind.Type, $"type case of {domain.Name}")
+                    : new CompletionItem(variant.Name, CompletionItemKind.EnumMember, $"case of {domain.Name}"))
+                .ToList();
+        });
+
+    private static MatchExpr? InnermostMatch(AstNode node, int line, int column)
+    {
+        if (node.End is not null && !Within(node, line, column)) return null;
+        MatchExpr? inner = null;
+        foreach (var child in AstWalk.Children(node))
+            inner = InnermostMatch(child, line, column) ?? inner;
+        return inner ?? (node is MatchExpr match && Within(match, line, column) ? match : null);
+    }
+
+    private static bool Within(AstNode node, int line, int column)
+    {
+        if (node.End is not { } end) return false;
+        var start = node.Location;
+        return (line > start.Line || (line == start.Line && column >= start.Column))
+            && (line < end.Line || (line == end.Line && column < end.Column));
     }
 
     private static CompletionContext DetermineContext(

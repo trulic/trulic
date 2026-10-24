@@ -85,7 +85,7 @@ public class FrameworkEmissionQualificationTests
             .Where(field => field.IsLiteral && field.FieldType == typeof(string))
             .OrderBy(field => field.Name, StringComparer.Ordinal)
             .ToList();
-        Assert.Equal(40, fields.Count);
+        Assert.Equal(50, fields.Count);
 
         var values = fields
             .Select(field => Assert.IsType<string>(field.GetRawConstantValue()))

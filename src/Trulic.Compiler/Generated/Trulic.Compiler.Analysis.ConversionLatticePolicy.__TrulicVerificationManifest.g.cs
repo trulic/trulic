@@ -1095,6 +1095,156 @@ internal static class __TrulicVerificationManifest
                 }
             },
             TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseFitOf_case_fits_Case1",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 207,
+            Column: 5,
+            Block: "case fits",
+            LogicHash: 13890437026237127869UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.CaseFitOf(1, 0);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.OwnType;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseFitOf_case_fits_Case2",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 208,
+            Column: 5,
+            Block: "case fits",
+            LogicHash: 13890437026237127869UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.CaseFitOf(1, 2);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.OwnType;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseFitOf_case_fits_Case3",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 209,
+            Column: 5,
+            Block: "case fits",
+            LogicHash: 13890437026237127869UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.CaseFitOf(0, 1);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Converted;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseFitOf_case_fits_Case4",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 210,
+            Column: 5,
+            Block: "case fits",
+            LogicHash: 13890437026237127869UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.CaseFitOf(0, 2);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.Ambiguous;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"),
+        new global::Trulic.Runtime.Verification.VerifyEntry(
+            Name: "CaseFitOf_case_fits_Case5",
+            SourceFile: "src/Trulic.Compiler/Analysis/ConversionLatticePolicy.trulic",
+            Line: 211,
+            Column: 5,
+            Block: "case fits",
+            LogicHash: 13890437026237127869UL,
+            Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
+            {
+                global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __result = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.ConversionLatticePolicyFunctions.CaseFitOf(0, 0);
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __actual = __result;
+                    global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit __expected = global::Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit.NoCase;
+                    if (global::Trulic.Runtime.TrulicEquality.AreEqual<object?>((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(global::Trulic.Runtime.TrulicRender.Describe(__actual) ?? "null", global::Trulic.Runtime.TrulicRender.Describe(__expected) ?? "null");
+                }
+                catch (global::System.Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"),
     };
 
     public static readonly global::System.Collections.Generic.IReadOnlyList<global::Trulic.Runtime.Verification.ClaimDescriptor> ClaimDescriptors = new global::Trulic.Runtime.Verification.ClaimDescriptor[]

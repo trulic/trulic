@@ -2011,6 +2011,13 @@ internal sealed class ModuleAnalysis
             || VariantDomainOf(resolved, scope) is not { } domain
             || !domain.Declares(caseName))
             return null;
+        // A type case holds a value of its type (#1241, D8): `Card c` over a
+        // `Payment` binds a `Card`, read in the module that declares the
+        // union, at the union's type arguments.
+        if (domain.TypeCaseOf(caseName) is { } caseType)
+            return DeclaringModuleOf(resolved) is { } owner && BindType(caseType, owner) is { } bound
+                ? Instantiated(bound, resolved)
+                : null;
         return Remember(new BoundType(
             new TypeRef($"{resolved.Type.Name}.{caseName}", resolved.Type.TypeArgs, resolved.Type.Location),
             new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName),

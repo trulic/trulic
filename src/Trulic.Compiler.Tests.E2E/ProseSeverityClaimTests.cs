@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -449,7 +449,9 @@ public class ProseSeverityClaimTests
         // type states TRULIC2100's and TRULIC2098's error severity, and
         // §4.7.6's rule for a name its position does not declare states them
         // in one sentence where two stated one.
-        Assert.Equal(140, harvest.Claims.Count());
+        // 141 and 142 are §3.5.3's TRULIC2166 and TRULIC2167 error severities
+        // for a union's type cases (#1241, D8).
+        Assert.Equal(142, harvest.Claims.Count());
         Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
@@ -674,9 +676,13 @@ public class ProseSeverityClaimTests
     [Fact]
     public void WhatThisGateDoesNotRead_IsRecordedAsANumber()
     {
+        // TRULIC2168 joined with the type cases (#1241, D8): the typing pass
+        // raises it as a hole, and the one site that turns holes into
+        // diagnostics reads the code from the hole, so no raise site names it
+        // beside a severity. A hole is always an error.
         Assert.Equal(
-            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC3006", "TRULIC3007", "TRULIC3008",
-             "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3006", "TRULIC3007",
+             "TRULIC3008", "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();

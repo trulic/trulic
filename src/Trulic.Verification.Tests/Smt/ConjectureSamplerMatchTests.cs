@@ -346,6 +346,44 @@ public class ConjectureSamplerMatchTests : IDisposable
     }
 
     [Fact]
+    public void ATypeUnionBinding_IsRefusedAtTheBinding_AsAnInlineUnionIs()
+    {
+        // #1241, D8: a union that lists types as its cases is a union to this
+        // tier as well. No generator draws a value of it, so the row is refused
+        // at the binding with the union named, and nothing is guessed.
+        var r = Sample("""
+            module Test.TypeUnionConjecture
+
+            shape Card {
+              Number: Integer
+            }
+
+            shape Invoice {
+              Total: Integer
+            }
+
+            union Pay(Card, Invoice)
+
+            pure Amount(p: Pay): Integer
+              verify "a card" { (Card { Number: 1 }) == 1 }
+              verify "a union subject" forall (p) {
+                (p) >= 0
+              }
+            {
+              return match p {
+                Card c => c.Number
+                Invoice i => i.Total
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(ConjectureSampler.Decline.BindingDomain, r.Declined);
+        Assert.Contains("`Pay`", r.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, r.CasesRun);
+    }
+
+    [Fact]
     public void APatternFormThisTierDoesNotRead_NamesTheForm()
     {
         // A NEGATIVE literal pattern parses as a `UnaryExpr`, not a

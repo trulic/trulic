@@ -184,6 +184,9 @@
 | TRULIC2158 | PatternOperandNotConstant |
 | TRULIC2159 | ForeignTypeSpelling |
 | TRULIC2165 | PascalCaseValueName |
+| TRULIC2166 | UnionCaseOverlap |
+| TRULIC2167 | TypeParameterUnionCase |
+| TRULIC2168 | AmbiguousUnionCase |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -333,7 +333,11 @@ public static class CSharpEmitter
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
-            var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs);
+            var body = UnionEmitter.EmitUnion(
+                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
+                isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
+                    .Any(visible => visible.Declarations.OfType<TraitDecl>()
+                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

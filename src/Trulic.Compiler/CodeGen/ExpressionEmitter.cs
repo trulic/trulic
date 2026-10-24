@@ -1698,6 +1698,12 @@ public static partial class ExpressionEmitter
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         if (targetType is not null
+            && _typeAnalysis?.BindType(targetType) is { } unionSlot
+            && EmitAtTypeUnion(value, unionSlot, typeUntypedNone) is { } atUnion)
+        {
+            return atUnion;
+        }
+        if (targetType is not null
             && IsListBuilder(value)
             && _typeAnalysis?.BindType(targetType) is { } listSlot
             && EmitListAtSlot(value, listSlot) is { } list)
@@ -1821,6 +1827,8 @@ public static partial class ExpressionEmitter
     private static string EmitCoerced(
         AstNode value, Analysis.BoundType target, bool typeUntypedNone = false)
     {
+        if (EmitAtTypeUnion(value, target, typeUntypedNone) is { } atUnion)
+            return atUnion;
         // A branching value takes a trait slot in each result, as at the
         // written-type overload's trait slot (#698): a `map` callback
         // `x => if (c) { bill } else { card }` at a `List<Totalled>`.
@@ -4871,6 +4879,22 @@ public static partial class ExpressionEmitter
     /// where nothing gives a slot, so no argument is emitted twice.</summary>
     private static string EmitDeclaredCall(CallExpr call, string target, Func<string> plainArgs)
     {
+        // The explicit spelling of a type case, `Payment.Card(card)`, is the
+        // wrapper's constructor over the value (#1241, D8).
+        if (call.Arguments.Count == 1
+            && _typeAnalysis is { } caseAnalysis
+            && caseAnalysis.Typed.SymbolOf(call.Target) is Analysis.Binding.Symbol.Variant { Owner: var caseOwner, Name: var caseName }
+            && caseAnalysis.ResolveBaseType(caseOwner)?.Base is { } caseUnion
+            && caseAnalysis.VariantDomainOf(caseUnion, caseAnalysis.VariantInjectionScope())?.TypeCaseOf(caseName) is not null
+            && caseAnalysis.CaseTypeOf(caseUnion, caseName, caseAnalysis.VariantInjectionScope()) is { } caseType)
+        {
+            var union = caseAnalysis.Typed.TypeOf(call) is { } typedUnion
+                && caseAnalysis.ResolveBaseType(typedUnion)?.Base is { } instance
+                && Analysis.ModuleAnalysis.SameType(instance, caseUnion)
+                    ? instance
+                    : caseUnion;
+            return $"new {CommonEmitter.SpellBoundType(union, BoundTypeNamespace)}({EmitCoerced(call.Arguments[0], caseType)})";
+        }
         string? args = null;
         var calleeName = call.Target switch
         {
@@ -5748,6 +5772,9 @@ public static partial class ExpressionEmitter
 
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {
+        // A case of a union with type cases matches the wrapper's value
+        // (#1241, D7, D8).
+        _ when TypeUnionCasePattern(pattern, target) is { } wrapped => wrapped,
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
         IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
@@ -5803,6 +5830,131 @@ public static partial class ExpressionEmitter
         NoneExpr => "{ IsSome: false }",
         _ => Emit(pattern)
     };
+
+    /// <summary>
+    /// A value at a slot of a union with type cases (#1241, D7, D8b): the
+    /// case the lattice picks, its own type or the one it converts to, is
+    /// spelled as the wrapper's constructor over the value at the case's
+    /// type, <c>new Payment(card)</c>, so the host converts nothing on its
+    /// own. A branching value lands each result. Null where the slot is no
+    /// such union or the value is already one.
+    /// </summary>
+    private static string? EmitAtTypeUnion(AstNode value, Analysis.BoundType slot, bool typeUntypedNone)
+    {
+        if (_typeAnalysis is not { } analysis || TypeUnionAt(slot) is not { } at)
+            return null;
+        if (Analysis.Binding.ResultFlow.Branches(value))
+            return SourceTypeOf(value) is { } joined && Analysis.ModuleAnalysis.SameType(joined, slot)
+                && !Analysis.Binding.ResultFlow.Leaves(value).Any(leaf => SourceTypeOf(
+                    leaf is ExprStatement { Expression: var inner } ? inner : leaf) is { } own
+                    && !Analysis.ModuleAnalysis.SameType(own, slot))
+                ? null
+                : EmitResultsAtSlot(value, slot);
+        if (SourceTypeOf(value) is not { } source
+            || Analysis.ModuleAnalysis.SameType(source, slot)
+            || Analysis.Binding.ConversionLattice.TypeCaseFit(source, slot, analysis) is not { } fit)
+            return null;
+        var chosen = fit.Fit switch
+        {
+            Analysis.ConversionLatticePolicy.CaseFit.Variants.OwnType => fit.Cases.First(c => c.Step is Analysis.Binding.Conversion.None),
+            Analysis.ConversionLatticePolicy.CaseFit.Variants.Converted => fit.Cases.Single(),
+            _ => default,
+        };
+        if (chosen.Type is null)
+            return null;
+        // The value lands at the union's slot, through its case: the landing
+        // spelled is the table's `ToCase` at the slot, and the step into the
+        // case's type inside the constructor is part of it, not a landing of
+        // its own.
+        var node = value is ExprStatement { Expression: var statement } ? statement : value;
+        var spelled = SpelledConversions;
+        var before = spelled?.Count ?? 0;
+        var inner = EmitCoerced(value, chosen.Type, typeUntypedNone);
+        if (spelled is not null)
+        {
+            for (var i = spelled.Count - 1; i >= before; i--)
+                if (ReferenceEquals(spelled[i].Node, node)) spelled.RemoveAt(i);
+            var recorded = analysis.Typed.ConversionChecked(node, source, slot);
+            spelled.Add(new SpelledConversion(node, source, slot,
+                recorded ?? Analysis.Binding.ConversionLattice.Between(source, slot, analysis), recorded is not null, analysis));
+        }
+        return $"new {CommonEmitter.SpellBoundType(at.Union, BoundTypeNamespace)}({inner})";
+    }
+
+    /// <summary>The union with type cases a pattern position matches
+    /// (#1241, D8), with its domain; null for any other position.</summary>
+    private static (Analysis.BoundType Union, Analysis.VariantDomain Domain)? TypeUnionAt(Analysis.BoundType? target)
+    {
+        if (target is null || _typeAnalysis is not { } analysis
+            || analysis.ResolveBaseType(target)?.Base is not { } union
+            || analysis.VariantDomainOf(union, analysis.VariantInjectionScope()) is not { HasTypeCases: true } domain)
+            return null;
+        return (union, domain);
+    }
+
+    /// <summary>
+    /// A case pattern over a union with type cases (#1241, D7, D8): the
+    /// wrapper's <c>Value</c> matched against the case. A type case is a type
+    /// pattern over the case's type, <c>{ Value: Card c }</c>, or a property
+    /// pattern through its fields, <c>{ Value: Card { Number: 5 } }</c>; an
+    /// inline case is its record under <c>Variants</c>. Null for a pattern
+    /// that names no case (a wildcard, a binder) or a position of any other
+    /// type.
+    /// </summary>
+    private static string? TypeUnionCasePattern(AstNode pattern, Analysis.BoundType? target)
+    {
+        if (TypeUnionAt(target) is not { } at)
+            return null;
+        if (pattern is BindingPattern binding)
+        {
+            if (binding.Case is IdentifierExpr { Name: "_" }
+                || TypeUnionCaseInner(binding.Case, at.Union, at.Domain) is not { } matched)
+                return null;
+            return $"{{ Value: {matched} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)} }}";
+        }
+        return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner ? $"{{ Value: {inner} }}" : null;
+    }
+
+    private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
+    {
+        var name = pattern is TypeCasePattern typeCasePattern
+            ? Analysis.UnionCases.NameOf(typeCasePattern.Type)
+            : Analysis.MatchArmSubsumption.VariantName(pattern);
+        if (name is null || !domain.Declares(name) || _typeAnalysis is not { } analysis)
+            return null;
+        if (domain.TypeCaseOf(name) is not null)
+        {
+            if (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } caseType)
+                return null;
+            var spelled = CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace);
+            if (pattern is not ConstructExpr construct)
+                return spelled;
+            var declared = analysis.ResolvedDeclarationOf(caseType)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => (IReadOnlyList<FieldDecl>)Array.Empty<FieldDecl>(),
+            };
+            return EmitPropertyPattern(spelled, construct.Assignments.Select(a =>
+            {
+                var field = a.Path[a.Path.Count - 1];
+                return (field, declared.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
+            }));
+        }
+        var record = $"{CommonEmitter.SpellBoundType(union, BoundTypeNamespace)}.Variants.{name}";
+        var payload = domain.PayloadOf(name) ?? [];
+        return pattern switch
+        {
+            ConstructExpr construct => EmitPropertyPattern(record, construct.Assignments.Select(a =>
+            {
+                var field = a.Path[a.Path.Count - 1];
+                return (field, payload.FirstOrDefault(f => f.Name == field)?.Type, a.Value);
+            })),
+            CallExpr call when call.Arguments.Count == payload.Count && payload.Count > 0 =>
+                EmitPropertyPattern(record, payload.Select((f, i) => (f.Name, (TypeRef?)f.Type, call.Arguments[i]))),
+            _ => record,
+        };
+    }
 
     private static string? PatternNumericType(Analysis.BoundType? target)
     {

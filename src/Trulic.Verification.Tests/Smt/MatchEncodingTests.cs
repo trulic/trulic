@@ -103,6 +103,123 @@ public class MatchEncodingTests
         Assert.Equal(VerificationState.Failed, result.State);
     }
 
+    private const string Pay =
+        "shape Card {\n"
+        + "  Number: Integer\n"
+        + "}\n\n"
+        + "shape Invoice {\n"
+        + "  Total: Integer\n"
+        + "}\n\n"
+        + "union Pay(Card, Invoice)\n\n";
+
+    /// <summary>
+    /// A type case is a constructor of the union's sort (#1241, D8): the value
+    /// a <c>Card c</c> arm binds is the card the union holds, so the arm reads
+    /// its fields, and a check one card satisfies holds.
+    /// </summary>
+    [Fact]
+    public void ATypeCaseArm_BindsTheValueTheUnionHolds()
+    {
+        var run = Verify(
+            "module Match.TypeCase\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card c => c.Number > 5\n"
+            + "    Invoice => false\n"
+            + "  } rejects \"a card above five\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Box");
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
+    /// <summary>The differential half: no card satisfies the bound arm, and
+    /// the other case is refused, so the check has no value.</summary>
+    [Fact]
+    public void ATypeCaseArm_WhoseValueCannotHold_Fails()
+    {
+        var run = Verify(
+            "module Match.TypeCaseImpossible\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card c => c.Number > 0 && c.Number < 0\n"
+            + "    Invoice => false\n"
+            + "  } rejects \"impossible\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Box");
+        Assert.Equal(VerificationState.Failed, result.State);
+    }
+
+    /// <summary>A type case destructures through its type's fields.</summary>
+    [Fact]
+    public void ATypeCaseDestructure_ReadsTheFieldsOfTheValueItHolds()
+    {
+        var holds = Verify(
+            "module Match.TypeCaseFields\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card { Number: n } => n > 5\n"
+            + "    Invoice { Total: t } => t < 0\n"
+            + "  } rejects \"either case\"\n"
+            + "}\n");
+        var cannot = Verify(
+            "module Match.TypeCaseFieldsImpossible\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card { Number: n } => n > 0 && n < 0\n"
+            + "    Invoice { Total: t } => t > 0 && t < 0\n"
+            + "  } rejects \"impossible\"\n"
+            + "}\n");
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(holds.Results, r => r.EntryName == "vc.check.Box").State);
+        Assert.Equal(VerificationState.Failed, Assert.Single(cannot.Results, r => r.EntryName == "vc.check.Box").State);
+    }
+
+    /// <summary>
+    /// A value of a case type at a slot of the union is the case's
+    /// constructor applied to it (#1241, D8): a call that passes a card where
+    /// the union is expected matches the card's arm and reads that card, so
+    /// a claim over every card is proved, and a wrong one is disproved.
+    /// </summary>
+    [Theory]
+    [InlineData("card.Number", VerificationState.Verified)]
+    [InlineData("card.Number + 1", VerificationState.Failed)]
+    public void AValueAtATypeCaseSlot_IsThatCase_HoldingTheValue(string expected, VerificationState state)
+    {
+        var run = Verify("module Match.CaseSlot\n\n" + Pay
+            + "pure Amount(p: Pay): Integer\n"
+            + "  verify \"a card\" {\n"
+            + "    (Card { Number: 2 }) == 2\n"
+            + "  }\n"
+            + "{\n"
+            + "  return match p {\n"
+            + "    Card c => c.Number\n"
+            + "    Invoice i => i.Total\n"
+            + "  };\n"
+            + "}\n\n"
+            + "pure CardAmount(card: Card): Integer\n"
+            + "  verify \"one card\" {\n"
+            + "    (Card { Number: 3 }) == 3\n"
+            + "  }\n"
+            + "  verify \"every card\" forall (card) {\n"
+            + $"    (card) == {expected}\n"
+            + "  }\n"
+            + "{\n"
+            + "  return Amount(card);\n"
+            + "}\n");
+
+        var claim = run.Results.Where(r => r.EntryName.Contains("CardAmount", StringComparison.Ordinal)
+            && r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase)).ToList();
+        var result = Assert.Single(claim);
+        Assert.True(result.State == state,
+            $"{result.State}: {result.Message}\n" + string.Join("\n", run.Results.Select(r => r.EntryName)));
+    }
+
     /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>
     [Fact]
     public void AGuardedArm_ConjoinsItsGuard()

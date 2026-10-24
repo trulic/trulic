@@ -470,6 +470,12 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
 
+        // Phase 11b: a union of types lists cases one value cannot fill alike
+        // (#1241, D8b, TRULIC2166, TRULIC2167). It reads the conversion
+        // lattice, so it runs once the typing pass has its analysis.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, TypeUnionAnalyzer.Analyze(module, analyses.For(module)));
+
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation
         // (#200, TRULIC3009).

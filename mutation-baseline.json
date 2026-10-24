@@ -541,6 +541,14 @@
       "Logic": "ab3a864942cf282b",
       "Rows": "4c920206bc4998cb"
     },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit": {
+      "Logic": "a3b37c47b0242ade",
+      "Rows": "aa7370e85659dd26"
+    },
+    "Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf": {
+      "Logic": "c0c4bee173cc1cbd",
+      "Rows": "aa7370e85659dd26"
+    },
     "Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills": {
       "Logic": "444b2ed16e400925",
       "Rows": "70cb13527107ac39"

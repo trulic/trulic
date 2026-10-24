@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.25";
+    internal const string ArtifactVersion = "0.26";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -656,7 +656,43 @@ public static class DocumentationJsonEmitter
         WriteDoc(w, union.Doc);
         WriteTypeParams(w, union.TypeParams);
         WriteVariants(w, union.Variants);
+        WriteCases(w, union);
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Every case of a union in the order its declaration lists them (#1241,
+    /// D8): each type case, by the name a pattern and the wire tag use and
+    /// the type it holds, then each inline case. <c>variants</c> keeps the
+    /// inline cases alone, as before.
+    /// </summary>
+    private static void WriteCases(Utf8JsonWriter w, UnionDecl union)
+    {
+        w.WriteStartArray("cases");
+        foreach (var typeCase in union.TypeCases)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", Analysis.UnionCases.NameOf(typeCase));
+            w.WriteString("kind", "type");
+            w.WriteString("type", typeCase.Format());
+            w.WriteEndObject();
+        }
+        foreach (var variant in union.Variants)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", variant.Name);
+            w.WriteString("kind", "inline");
+            WriteDoc(w, variant.Doc);
+            if (variant.Fields.Count > 0)
+            {
+                w.WriteStartArray("fields");
+                foreach (var f in variant.Fields)
+                    WriteField(w, f);
+                w.WriteEndArray();
+            }
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
