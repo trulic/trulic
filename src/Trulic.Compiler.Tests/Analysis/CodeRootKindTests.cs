@@ -43,6 +43,7 @@ public class CodeRootKindTests
           check "shape-check" Count >= 0 rejects KindError.Nope("negative count")
 
           transitions on Phase {
+            init { Phase: Started, Count: 0 }
             Stop(final: Integer) {
               Started => Stopped when final != 1
                 check "transition-check" final >= 0 rejects KindError.Nope("negative final")
@@ -82,14 +83,16 @@ public class CodeRootKindTests
         // The full mapping: function body; four check surfaces (alias,
         // function, shape decl, transition arrow) each lowering a condition
         // AND a rejection payload; the arrow's guard, target and with-update;
-        // the transition's `otherwise` payload (#744); the projection's init
-        // and one handler.
+        // the transition's `otherwise` payload (#744); the two values of the
+        // block's `init { … }` record (#744); the projection's init and one
+        // handler.
         Assert.Equal(1, byKind[CodeRootKind.FunctionBody]);
         Assert.Equal(4, byKind[CodeRootKind.CheckCondition]);
         Assert.Equal(5, byKind[CodeRootKind.RejectionPayload]);
         Assert.Equal(1, byKind[CodeRootKind.TransitionGuard]);
         Assert.Equal(1, byKind[CodeRootKind.TransitionTarget]);
         Assert.Equal(1, byKind[CodeRootKind.TransitionWithUpdate]);
+        Assert.Equal(2, byKind[CodeRootKind.TransitionInit]);
         Assert.Equal(1, byKind[CodeRootKind.ProjectionInit]);
         Assert.Equal(1, byKind[CodeRootKind.ProjectionHandler]);
         Assert.Equal(
@@ -103,9 +106,9 @@ public class CodeRootKindTests
                 .Where(root => root.Kind != CodeRootKind.CheckCondition),
             root => Assert.Null(root.CheckLabel));
         // Cross-consistency: the buckets partition the enumeration — no root
-        // carries a kind outside the eight, none is double-counted.
+        // carries a kind outside the nine, none is double-counted.
         Assert.Equal(total, byKind.Values.Sum());
-        Assert.Equal(15, total);
+        Assert.Equal(17, total);
         // The enum itself is fully exercised by this fixture: every declared
         // kind appears at least once, so a new kind cannot ship untested here.
         foreach (var kind in Enum.GetValues<CodeRootKind>())

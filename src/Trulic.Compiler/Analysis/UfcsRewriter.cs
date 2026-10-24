@@ -1141,7 +1141,57 @@ internal static class UfcsRewriter
                 return block with { Where = where, Assertions = assertions };
             })
             .ToList();
-        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks, ForallBlocks = forallBlocks };
+        // A fact (#744) reads the record as a transition does, and its
+        // binding, typed by its variant as a projection handler's was.
+        var handles = transitions.Handles
+            .Select(group => group with
+            {
+                Facts = group.Facts
+                    .Select(fact => RewriteFact(fact, group, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName))
+                    .ToList(),
+            })
+            .ToList();
+        var initRecord = transitions.InitRecord?
+            .Select(a => (FieldAssignment)RewriteExpr(a, NewScope(), functionsByName, typeFieldsByName))
+            .ToList();
+        return transitions with
+        {
+            Entries = entries,
+            VerifyBlocks = verifyBlocks,
+            ForallBlocks = forallBlocks,
+            Handles = handles,
+            InitRecord = initRecord,
+        };
+    }
+
+    private static TransitionEntry RewriteFact(
+        TransitionEntry fact,
+        HandlesGroup group,
+        string hostTypeName,
+        IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (fact.Binding is not { } binding)
+            return RewriteTransitionEntry(fact, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName);
+        var bindingTypeName = $"{group.Union.Name}.Variants.{fact.Name}";
+        var scope = CopyScope(shapeFieldScope);
+        scope.Remove(binding);
+        var bindingScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal)
+        {
+            [binding] = TypeRef.Simple(bindingTypeName),
+        };
+        var factTypeFields = typeFieldsByName;
+        if (LookupVariantFields(group.Union.Name, fact.Name) is { } payload)
+        {
+            var overlay = new Dictionary<string, IReadOnlyList<FieldDecl>>(typeFieldsByName.Count + 1, StringComparer.Ordinal);
+            foreach (var kv in typeFieldsByName)
+                overlay[kv.Key] = kv.Value;
+            overlay[bindingTypeName] = payload;
+            factTypeFields = overlay;
+        }
+        var rewritten = RewriteTransitionEntry(fact, hostTypeName, scope, functionsByName, factTypeFields, bindingScope);
+        return rewritten;
     }
 
     private static TransitionEntry RewriteTransitionEntry(
@@ -1149,9 +1199,10 @@ internal static class UfcsRewriter
         string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        IReadOnlyDictionary<string, TypeRef>? locals = null)
     {
-        var scope = CopyScope(shapeFieldScope);
+        var scope = CopyScope(locals ?? shapeFieldScope);
         foreach (var param in entry.Params)
             scope[param.Name] = param.Type;
 

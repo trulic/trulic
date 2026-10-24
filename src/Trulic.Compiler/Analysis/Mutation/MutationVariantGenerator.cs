@@ -773,7 +773,8 @@ internal static class MutationVariantGenerator
         var targetFqn = $"{ctx.Module.Name}.{name}";
         var domain = stateUnion is null ? null : SingleDomainNamed(ctx, stateUnion);
 
-        foreach (var entry in transitions.Entries)
+        // A fact's arrows (#744) are edited as a transition's are.
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
         {
             // An inherited arrow (#744, Q5) is edited in its union's block.
             if (entry.Arrows.Any(arrow => arrow.Inherited)) continue;
@@ -796,7 +797,7 @@ internal static class MutationVariantGenerator
 
                 for (var j = i + 1; j < entry.Arrows.Count; j++)
                 {
-                    if (!TransitionChains.SourcesOf(entry.Arrows[j]).Intersect(TransitionChains.SourcesOf(arrow)).Any())
+                    if (!ShareASource(entry.Arrows[j], arrow))
                         continue;
                     var arrows = new List<TransitionArrow>(entry.Arrows);
                     (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
@@ -809,6 +810,13 @@ internal static class MutationVariantGenerator
             }
         }
     }
+
+    /// <summary>Whether two arrows can both leave one state: a fact's
+    /// <c>_</c> (#744) leaves every state.</summary>
+    private static bool ShareASource(TransitionArrow a, TransitionArrow b) =>
+        a.FromAny || b.FromAny
+            ? !a.FromInit && !b.FromInit
+            : TransitionChains.SourcesOf(a).Intersect(TransitionChains.SourcesOf(b)).Any();
 
     private static string? FieldTypeName(IReadOnlyList<FieldDecl> fields, string? field)
     {

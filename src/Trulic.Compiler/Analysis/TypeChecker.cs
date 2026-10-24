@@ -496,6 +496,7 @@ public sealed partial class TypeChecker
         foreach (var entry in transitions?.Entries ?? [])
             foreach (var param in entry.Params)
                 CheckTypeRef(param.Type);
+        CheckHandlesGroups(transitions);
 
         // A claim about a transition (#744) writes a binding's type as a
         // function's claim does.
@@ -878,6 +879,7 @@ public sealed partial class TypeChecker
         foreach (var entry in union.Transitions?.Entries ?? [])
             foreach (var param in entry.Params)
                 CheckTypeRef(param.Type);
+        CheckHandlesGroups(union.Transitions);
 
         foreach (var binding in (union.Transitions?.ForallBlocks ?? []).SelectMany(block => block.Bindings))
             if (binding.Type is not null)
@@ -1397,6 +1399,36 @@ public sealed partial class TypeChecker
         var index = VariantDomains.BuildIndex(owner, _allModules, _moduleLookup);
         _domainsByModule[moduleName] = index;
         return index;
+    }
+
+    /// <summary>
+    /// A <c>handles</c> group (#744) names the union whose variants are its
+    /// facts, and, with <c>rejects</c>, an error declaration as a function's
+    /// clause does.
+    /// </summary>
+    private void CheckHandlesGroups(TransitionsBlock? transitions)
+    {
+        foreach (var group in transitions?.Handles ?? [])
+        {
+            CheckTypeRef(group.Union);
+            var events = _symbols.ResolveType(group.Union.Name)?.Declaration;
+            if (events is not null and not UnionDecl)
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TypeMismatch,
+                    $"`handles {group.Union.Name}` names a type that is not a union; a fact is a variant of a union",
+                    DiagnosticSeverity.Error,
+                    group.Union.Location));
+            if (group.Rejects is null)
+                continue;
+            CheckTypeRef(group.Rejects, includeErrorTypes: true);
+            var resolved = _symbols.ResolveType(group.Rejects.Name, includeErrorTypes: true);
+            if (resolved is not null && resolved.Declaration is not ErrorDecl && !IsBuiltInErrorType(resolved))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TypeMismatch,
+                    $"`handles {group.Union.Name}` rejects type '{group.Rejects.Name}' which is not an error declaration",
+                    DiagnosticSeverity.Error,
+                    group.Rejects.Location));
+        }
     }
 
     // -----------------------------------------------------------------------

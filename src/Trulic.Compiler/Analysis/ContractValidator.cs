@@ -189,6 +189,7 @@ public sealed class ContractValidator
     /// </summary>
     private void ValidateTransitions(string declName, TransitionsBlock transitions)
     {
+        ValidateFacts(declName, transitions);
         var verifyIndex = BuildTransitionVerifyIndex(transitions);
 
         foreach (var entry in transitions.Entries)
@@ -256,6 +257,82 @@ public sealed class ContractValidator
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The rows a block's facts owe (#744): a fact arrow that moves the state
+    /// (a target, or a <c>with</c>) owes a row of facts that takes its fact,
+    /// and each rejection a fact's <c>check</c> names owes a <c>rejects</c>
+    /// row. A row takes every fact of its sequence, except that a
+    /// <c>rejects</c> row stops at the first fact that can reject, as
+    /// <c>Replay</c> does; a projection's rows were read the same way.
+    /// </summary>
+    private void ValidateFacts(string declName, TransitionsBlock transitions)
+    {
+        var rejectCapable = new HashSet<string>(
+            transitions.Handles.SelectMany(group => group.Facts)
+                .Where(fact => fact.Arrows.Any(arrow => arrow.Checks.Count > 0))
+                .Select(fact => fact.Name),
+            StringComparer.Ordinal);
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var rejections = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
+        {
+            if (TransitionFacts.SequenceOf(assertion) is not { } sequence)
+                continue;
+            var rejects = assertion.Expected.RejectsValue;
+            if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
+                rejections.Add(rejection);
+            foreach (var element in sequence.Elements)
+            {
+                if (FactOf(element) is not { } fact)
+                    continue;
+                taken.Add(fact);
+                if (rejects is not null && rejectCapable.Contains(fact))
+                    break;
+            }
+        }
+
+        foreach (var group in transitions.Handles)
+        {
+            var owedFacts = new HashSet<string>(StringComparer.Ordinal);
+            var owedRejections = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var fact in group.Facts)
+            {
+                var moves = fact.Arrows.FirstOrDefault(arrow =>
+                    (arrow.TargetVariant is not null && !arrow.IsUnchanged) || arrow.WithUpdates.Count > 0);
+                if (moves is not null && !taken.Contains(fact.Name) && owedFacts.Add(fact.Name))
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingHappyPathVerification,
+                        $"Fact '{declName}.{fact.Name}' moves the state, but no row of facts takes it: " +
+                            "a fact arrow that moves the state owes a sequence",
+                        DiagnosticSeverity.Error,
+                        moves.Location)
+                    {
+                        Help = TransitionFacts.HasSeed(transitions)
+                            ? $"add a row of facts with `{group.Union.Name}.{fact.Name}` in it"
+                            : $"a row of facts folds from the block's seed, so seed it with `init {{ Field: value, ... }}` " +
+                                $"and add a row with `{group.Union.Name}.{fact.Name}` in it",
+                    });
+                foreach (var check in fact.Arrows.SelectMany(arrow => arrow.Checks))
+                {
+                    if (ExtractVariantName(check.RejectsExpr) is not { } variant
+                        || rejections.Contains(variant) || !owedRejections.Add(variant))
+                        continue;
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingRejectionVerification,
+                        $"Rejection '{variant}' is declared on fact '{declName}.{fact.Name}' but has no verification",
+                        DiagnosticSeverity.Error,
+                        check.RejectsExpr.Location));
+                }
+            }
+        }
+
+        static string? FactOf(AstNode element) => element switch
+        {
+            CallExpr call => ExtractVariantName(call.Target),
+            _ => ExtractVariantName(element),
+        };
     }
 
     /// <summary>

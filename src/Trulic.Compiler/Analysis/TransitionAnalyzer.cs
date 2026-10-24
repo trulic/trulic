@@ -394,6 +394,21 @@ public static class TransitionAnalyzer
             }
         }
 
+        if (transitions.WholeRecord)
+        {
+            // The whole record is the state (#744): one node, no graph.
+            foreach (var claim in transitions.Never)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`never` in the `transitions` block of {declKind} '{declName}': the whole record is the state, " +
+                        "so there is no other state to rule out",
+                    DiagnosticSeverity.Error,
+                    claim.Location));
+            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null));
+            diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, transitions, null, symbols));
+            return diagnostics;
+        }
+
         UnionDecl unionDecl;
         string stateSource;
         if (hostUnion is not null)
@@ -408,7 +423,7 @@ public static class TransitionAnalyzer
             // TRULIC2145, at the row.
             // A union's own block moves the union value; there is no host
             // record whose fields a `with` could set (#744).
-            foreach (var entry in transitions.Entries)
+            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
                 foreach (var arrow in entry.Arrows)
                     foreach (var update in arrow.WithUpdates)
                         diagnostics.Add(new Diagnostic(
@@ -504,7 +519,7 @@ public static class TransitionAnalyzer
                 target.Location));
         }
 
-        foreach (var transitionEntry in transitions.Entries)
+        foreach (var transitionEntry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
         {
             foreach (var arrow in transitionEntry.Arrows)
             {
@@ -533,8 +548,71 @@ public static class TransitionAnalyzer
         }
         if (transitions.InitState is { } init)
             CheckVariantDeclared(init, transitions.InitLocation ?? transitions.Location);
+        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl));
+        diagnostics.AddRange(TransitionFacts.Diagnose(
+            declKind, declName, transitions, [.. unionDecl.Variants.Select(v => v.Name)], symbols));
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// An <c>init { … }</c> record (#744) sets every field of the record once,
+    /// and on a field machine the governed field starts in a state of its
+    /// union, which is the block's start node.
+    /// </summary>
+    private static IEnumerable<Diagnostic> InitRecordFields(
+        string declKind, string declName, IReadOnlyList<FieldDecl> fields, TransitionsBlock transitions,
+        UnionDecl? stateUnion)
+    {
+        if (transitions.InitRecord is not { } record)
+            yield break;
+        var location = transitions.InitLocation ?? transitions.Location;
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assignment in record)
+        {
+            var name = assignment.Path[0];
+            if (assignment.Path.Count != 1 || !fields.Any(f => f.Name == name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidFieldAccess,
+                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{string.Join(".", assignment.Path)}', " +
+                        $"which is not a field of '{declName}'",
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+            else if (!set.Add(name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.DuplicateFieldName,
+                    $"`init` of the `transitions` block of {declKind} '{declName}' sets '{name}' twice",
+                    DiagnosticSeverity.Error,
+                    assignment.Location);
+        }
+        var missing = fields.Where(f => !set.Contains(f.Name)).Select(f => $"'{f.Name}'").ToList();
+        if (missing.Count > 0)
+            yield return new Diagnostic(
+                DiagnosticCodes.ConstructionMissingField,
+                $"`init` of the `transitions` block of {declKind} '{declName}' leaves {string.Join(", ", missing)} unset; " +
+                    "the record it seeds is the first state, so it sets every field",
+                DiagnosticSeverity.Error,
+                location);
+        if (stateUnion is null || transitions.TargetField is not { } governed)
+            yield break;
+        if (record.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed) is { } start
+            && transitions.StartState is not { } state)
+            yield return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"`init` of the `transitions on {governed}` block of {declKind} '{declName}' sets '{governed}' to a value " +
+                    $"that names no state of union '{stateUnion.Name}'; the governed field starts in a state",
+                DiagnosticSeverity.Error,
+                start.Value.Location)
+            {
+                Help = $"name a state: `{governed}: {(stateUnion.Variants.Count > 0 ? stateUnion.Variants[0].Name : "State")}`",
+            };
+        else if (transitions.StartState is { } named && !stateUnion.Variants.Any(v => v.Name == named))
+            yield return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' references variant '{named}', " +
+                    $"which is not declared on union '{stateUnion.Name}'",
+                DiagnosticSeverity.Error,
+                record.First(a => a.Path.Count == 1 && a.Path[0] == governed).Value.Location);
     }
 
     /// <summary>
@@ -1256,33 +1334,37 @@ public static class TransitionAnalyzer
         };
 
     private static void AddGovernedDiagnostic(
-        (string DeclKind, string DeclName) governed,
+        (string DeclKind, string DeclName, bool WholeRecord) governed,
         string field,
         SourceLocation location,
         List<Diagnostic> diagnostics)
     {
-        var (declKind, declName) = governed;
+        var (declKind, declName, wholeRecord) = governed;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TransitionGovernedFieldWrite,
             $"Field '{field}' of {declKind} '{declName}' is governed by its " +
-            $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+            (wholeRecord ? "'transitions' block, which governs the whole record," : $"'transitions on {field}' block") +
+            " and cannot be assigned in a 'with' update; " +
             "state changes must go through a declared transition — only construction " +
             $"('{declName} {{ … }}') may set the initial state",
             DiagnosticSeverity.Error,
             location));
     }
 
-    private static (string DeclKind, string DeclName)? GovernedBy(
+    /// <summary>The declaration whose block governs <paramref name="fieldName"/>:
+    /// its <c>transitions on</c> field, or any field of a whole-record block
+    /// (#744).</summary>
+    private static (string DeclKind, string DeclName, bool WholeRecord)? GovernedBy(
         BoundType type, string fieldName, ModuleAnalysis analysis)
     {
+        static bool Governs(TransitionsBlock? block, string field) =>
+            block is not null && (block.WholeRecord || block.TargetField == field);
         return analysis.ResolvedDeclarationOf(type)?.Declaration switch
         {
-            ShapeDecl shape when shape.Transitions is not null
-                                 && shape.Transitions.TargetField == fieldName =>
-                ("shape", shape.Name),
-            EntityDecl entity when entity.Transitions is not null
-                                   && entity.Transitions.TargetField == fieldName =>
-                ("entity", entity.Name),
+            ShapeDecl shape when Governs(shape.Transitions, fieldName) =>
+                ("shape", shape.Name, shape.Transitions!.WholeRecord),
+            EntityDecl entity when Governs(entity.Transitions, fieldName) =>
+                ("entity", entity.Name, entity.Transitions!.WholeRecord),
             _ => null,
         };
     }

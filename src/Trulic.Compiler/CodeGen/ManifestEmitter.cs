@@ -542,7 +542,10 @@ public static class ManifestEmitter
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = SiblingCallQualifier.RewriteTransitionRow(block.Assertions[i], siblingCalls);
+                var sequence = TransitionFacts.SequenceOf(block.Assertions[i]) is not null;
+                var assertion = sequence
+                    ? SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls)
+                    : SiblingCallQualifier.RewriteTransitionRow(block.Assertions[i], siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
@@ -555,8 +558,69 @@ public static class ManifestEmitter
                     // Transition verifies group under the declaring shape/entity.
                     targetFunction,
                     logicHash,
-                    () => EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules));
+                    () =>
+                    {
+                        if (sequence)
+                            EmitFactSequenceRunBody(sb, declName, transitions, assertion, module, importedModules);
+                        else
+                            EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules);
+                    });
             }
+        }
+    }
+
+    /// <summary>
+    /// A row of facts (#744) folds its sequence through the block's
+    /// <c>Replay(events)</c>, from its seed, and checks the state it ends in
+    /// or, under the group's <c>rejects</c>, the first rejection.
+    /// </summary>
+    private static void EmitFactSequenceRunBody(
+        StringBuilder sb, string declName, TransitionsBlock transitions, VerifyAssertion assertion,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        var sequence = TransitionFacts.SequenceOf(assertion)!;
+        var group = TransitionFacts.GroupOf(transitions, sequence)!;
+        var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
+        var eventType = ResolveDomainType(group.Union);
+        var stateCs = CommonEmitter.ResolveTypeName(declName);
+        var events = sequence.Elements.Select(evt => EmitProjectionEvent(evt, module, importedModules));
+        var replay = $"{transitionsType}.Replay(new {eventType}[] {{ {string.Join(", ", events)} }})";
+
+        if (group.Rejects is not null)
+        {
+            var call = new RowCall(replay, $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(group.Rejects)}>");
+            if (assertion.Expected.RejectsValue is not null)
+            {
+                EmitRejectsCheck(sb, call, assertion.Expected.RejectsValue, group.Rejects.Format(), module, importedModules);
+                return;
+            }
+            sb.AppendLine($"                    {call.Type} __outcome = {call.Expression};");
+            sb.AppendLine("                    if (!__outcome.IsOk)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine($"                    {stateCs} __state = __outcome.Value;");
+        }
+        else
+        {
+            sb.AppendLine($"                    {stateCs} __state = {replay};");
+        }
+
+        var expected = assertion.Expected;
+        if (expected.PatternItems is not null)
+        {
+            EmitPatternItems(sb, expected.PatternItems, "__state",
+                TypeRef.Simple(declName, assertion.Location), module, importedModules);
+        }
+        else if (expected.EqualityValue is not null)
+        {
+            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {EmitValue(expected.EqualityValue)};");
+            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
+        }
+        else
+        {
+            sb.AppendLine("                    ctx.Pass();");
         }
     }
 

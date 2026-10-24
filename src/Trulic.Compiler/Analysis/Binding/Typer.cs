@@ -430,6 +430,55 @@ internal sealed partial class Typer
                 }
             }
         }
+        // The record seed (#744): each value is its field's.
+        if (transitions.InitRecord is { } record && owner is not null)
+            foreach (var assignment in record)
+                if (assignment.Path.Count > 0)
+                    Slot(assignment.Value, _analysis.MemberTypeOf(owner, assignment.Path[0]));
+        // A fact (#744) reads the record, or the union value, and its
+        // binding, which is its variant; a check rejects into its group's
+        // channel.
+        foreach (var group in transitions.Handles)
+        {
+            var events = _analysis.BindType(group.Union);
+            var channel = group.Rejects is null ? null : _analysis.BindType(group.Rejects);
+            foreach (var fact in group.Facts)
+            {
+                void Root(AstNode root)
+                {
+                    Self(root, owner);
+                    if (fact.Binding is { } binding && events is not null)
+                        _eventBindings[root] = (binding, events, fact.Name);
+                }
+                foreach (var arrow in fact.Arrows)
+                {
+                    if (arrow.Guard is { } guard)
+                    {
+                        Condition(guard, "a `when` guard");
+                        Root(guard);
+                    }
+                    if (arrow.TargetVariant is { } target)
+                    {
+                        Slot(target, state);
+                        Root(target);
+                    }
+                    foreach (var check in arrow.Checks)
+                    {
+                        Condition(check.Condition, "a `check` condition");
+                        Root(check.Condition);
+                        Root(check.RejectsExpr);
+                        if (channel is not null) Rejection(check.RejectsExpr, channel);
+                        else Target(check.RejectsExpr);
+                    }
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        Root(update.Value);
+                        if (update.Path.Count > 0 && owner is not null)
+                            Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
+                    }
+                }
+            }
+        }
         // A claim block's rows (#744) call the transition as a verify row
         // does, over its bindings; its `where` is a Boolean.
         var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
@@ -465,6 +514,18 @@ internal sealed partial class Typer
                     Generic = generic,
                     Expected = assertion.Expected,
                 };
+            }
+            else if (TransitionFacts.SequenceOf(assertion) is { } sequence)
+            {
+                // A sequence of facts (#744) folds from the seed into the
+                // state, or into its group's rejection.
+                var group = TransitionFacts.GroupOf(transitions, sequence);
+                var events = group is null ? null : _analysis.BindType(group.Union);
+                foreach (var element in sequence.Elements)
+                    Slot(element, events);
+                Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
+                    group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null);
+                continue;
             }
             Expectation(assertion.Expected, owner, null, transitionRow: true);
         }

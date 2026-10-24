@@ -88,6 +88,7 @@ public class BindingWalkConvergenceTests
             ["TransitionsBlock"] = "transition entries are lifted by CodeRootEnumerator",
             ["TransitionEntry"] = "transition arrows are lifted by CodeRootEnumerator",
             ["TransitionArrow"] = "arrow target/with-updates are lifted by CodeRootEnumerator",
+            ["HandlesGroup"] = "a group's facts are lifted by CodeRootEnumerator",
             ["ExampleBlock"] = "example assignment values are lifted by ExpressionRootEnumerator",
             ["VerifyBlock"] = "verify rows are lifted to a walker root by ExpressionRootEnumerator",
             ["VerifyAssertion"] = "verify inputs/expectation are lifted by ExpressionRootEnumerator",

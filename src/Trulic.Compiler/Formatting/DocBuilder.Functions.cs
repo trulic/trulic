@@ -368,9 +368,17 @@ internal sealed partial class DocBuilder
             var initLine = t.InitLocation?.Line ?? t.Location.Line;
             members.Add(new MemberItem(initLine, initLine, () => T("init " + init)));
         }
+        if (t.InitRecord is { } record)
+        {
+            var initLine = t.InitLocation?.Line ?? t.Location.Line;
+            members.Add(new MemberItem(initLine, initLine,
+                () => Doc.Concat(T("init "), BraceFields(record.Select(BuildFieldAssignment).ToList(), forceBreak: false))));
+        }
         foreach (var e in t.Entries)
             members.Add(new MemberItem(e.Doc?.Location.Line ?? e.Location.Line, e.Location.Line,
                 () => BuildTransitionEntry(e)));
+        foreach (var group in t.Handles)
+            members.Add(new MemberItem(group.Location.Line, group.Location.Line, () => BuildHandlesGroup(group)));
         // A legacy block of retired claims prints as one `never` line per
         // claim (#744); a claim inside it sits on its own line, so each is a
         // member of the block rather than of the retired header. The header
@@ -412,7 +420,9 @@ internal sealed partial class DocBuilder
     /// </summary>
     private Doc BuildTransitionEntry(TransitionEntry e)
     {
-        var header = e.Params.Count == 0 ? T(e.Name) : Doc.Concat(T(e.Name), ParamList(e.Params));
+        var header = e.Binding is { } binding ? T(e.Name + "(" + binding + ")")
+            : e.Params.Count == 0 ? T(e.Name)
+            : Doc.Concat(T(e.Name), ParamList(e.Params));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
         if (e.Clauses is { } clauses)
@@ -442,15 +452,31 @@ internal sealed partial class DocBuilder
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
     }
 
+    /// <summary>A <c>handles</c> group (#744): its header and one fact per member.</summary>
+    private Doc BuildHandlesGroup(HandlesGroup group)
+    {
+        var header = T("handles " + TypeRefText(group.Union)
+            + (group.Rejects is { } rejects ? " rejects " + TypeRefText(rejects) : ""));
+        var facts = group.Facts
+            .Select(f => new MemberItem(f.Doc?.Location.Line ?? f.Location.Line, f.Location.Line, () => BuildTransitionEntry(f)))
+            .ToList();
+        return BracedMembers(header, group.Location.Line, facts, group.End?.Line ?? group.Location.Line);
+    }
+
     private Doc BuildTransitionArrow(TransitionArrow arrow)
     {
-        var head = Doc.Concat(
-            T(SourceList(arrow.SourceVariants, arrow.FromInit) + " => "),
-            arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
+        var source = arrow.FromAny ? "_" : SourceList(arrow.SourceVariants, arrow.FromInit);
+        // `=> with { … }` (#744): the updates stand where the target would.
+        var head = arrow.TargetOmitted
+            ? Doc.Concat(T(source + " => with "),
+                BraceFields(arrow.WithUpdates.Select(BuildFieldAssignment).ToList(), arrow.WithTrailingComma))
+            : Doc.Concat(
+                T(source + " => "),
+                arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
         if (arrow.Guard is { } guard)
             head = Doc.Concat(head, T(" when "), Expr(guard));
 
-        var extras = ClauseDocs(arrow.Checks, arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
+        var extras = ClauseDocs(arrow.Checks, arrow.TargetOmitted ? [] : arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
         if (extras.Count == 0)
             return head;
         return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));

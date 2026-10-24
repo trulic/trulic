@@ -241,28 +241,6 @@ public class RetiredTransitionSpellingTests
     }
 
     [Fact]
-    public void InitRecordSeed_Produces_TRULIC1014()
-    {
-        var error = ParseError("""
-            module Test.Reserved
-
-            union Booking {
-              Waiting
-              Failed
-
-              transitions {
-                init { Count: 0 }
-                Timeout: Waiting => Failed
-              }
-            }
-            """);
-        Assert.Equal(DiagnosticCodes.ReservedTransitionForm, error.Code);
-        Assert.Equal(
-            "`init { ... }` seeds a whole-record state, which a `transitions` block does not take yet",
-            error.Message);
-    }
-
-    [Fact]
     public void BareSourceAndBareInit_ParseClean()
     {
         var (module, diagnostics) = TrulicParser.TryParse("""

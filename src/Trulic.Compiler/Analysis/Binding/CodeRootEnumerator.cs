@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -26,6 +27,10 @@ internal enum CodeRootKind
     /// <summary>A transition arrow's <c>when</c> guard (#744): a Boolean
     /// condition that decides whether the arrow is taken.</summary>
     TransitionGuard,
+    /// <summary>A field value of a block's <c>init { … }</c> record (#744):
+    /// the first value, built from nothing, so no field of the record and no
+    /// state is in scope.</summary>
+    TransitionInit,
     /// <summary>
     /// A projection's <c>init</c> block.
     /// <para>
@@ -224,11 +229,21 @@ internal static class CodeRootEnumerator
         var fieldScope = FieldScope(fields);
         var fieldTypes = FieldTypes(fields);
 
+        // The record seed (#744) is built before any state exists.
+        if (transitions.InitRecord is { } record)
+            foreach (var assignment in record)
+                yield return new CodeRoot(assignment.Value, new Dictionary<string, string>(System.StringComparer.Ordinal),
+                    name, target, SyntacticExhaustiveness: false, InitialGuards: new List<PathGuard>(),
+                    CodeRootKind.TransitionInit);
+
         // Transition arrows lower expression roots (guard/rejection checks and
         // `with`-update values) that the syntactic tier never runs table
         // exhaustiveness on. The scope adds the transition entry's params to the
-        // fields.
-        foreach (var entry in transitions.Entries)
+        // fields; a fact's scope adds its binding, typed by its variant, and
+        // no capability (#744).
+        var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
+            .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
+        foreach (var (entry, group) in inputs)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
             var types = new Dictionary<string, TypeRef>(fieldTypes, System.StringComparer.Ordinal);
@@ -237,7 +252,15 @@ internal static class CodeRootEnumerator
                 scope[p.Name] = p.Type.Name;
                 types[p.Name] = p.Type;
             }
-            AddCapabilities(transitions.Capabilities, scope, types);
+            if (group is null)
+                AddCapabilities(transitions.Capabilities, scope, types);
+            else if (entry.Binding is { } binding)
+            {
+                // Owner-qualified, as a projection handler's binding was, so
+                // a same-named variant of another union cannot take it.
+                scope[binding] = $"{group.Union.Name}.Variants.{entry.Name}";
+                types.Remove(binding);
+            }
             foreach (var arrow in entry.Arrows)
             {
                 // The `when` guard (#744) runs first, whenever the source

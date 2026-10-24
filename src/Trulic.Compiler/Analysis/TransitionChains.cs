@@ -11,12 +11,17 @@ namespace Trulic.Compiler.Analysis;
 /// holds is taken. The arrows that list a source form that source's chain. A
 /// chain closes on an unguarded arrow; a chain with no unguarded arrow closes
 /// only on the transition's <c>otherwise rejects</c>, and without one it is
-/// TRULIC2097. A creation transition has one chain, keyed <see cref="Init"/>.
+/// TRULIC2097. A creation transition has one chain, keyed <see cref="Init"/>;
+/// a whole-record block's command has one too, keyed <see cref="Any"/>.
 /// </summary>
 internal static class TransitionChains
 {
     /// <summary>The chain key of a creation transition's arrows.</summary>
     internal const string Init = "init";
+
+    /// <summary>The chain key of a whole-record command's arrows (#744),
+    /// which all start from <c>_</c>, the record's one state.</summary>
+    internal const string Any = "_";
 
     /// <summary>The sources a transition lists, in order of first appearance.</summary>
     internal static IReadOnlyList<string> Sources(TransitionEntry entry)
@@ -31,7 +36,7 @@ internal static class TransitionChains
 
     /// <summary>The chain keys one arrow belongs to.</summary>
     internal static IEnumerable<string> SourcesOf(TransitionArrow arrow) =>
-        arrow.FromInit ? [Init] : arrow.SourceVariants;
+        arrow.FromInit ? [Init] : arrow.FromAny ? [Any] : arrow.SourceVariants;
 
     /// <summary>The arrows of one source's chain, top down.</summary>
     internal static IReadOnlyList<TransitionArrow> Chain(TransitionEntry entry, string source) =>
@@ -70,7 +75,7 @@ internal static class TransitionChains
             {
                 foreach (var source in open)
                 {
-                    var from = source == Init ? "`init`" : $"'{source}'";
+                    var from = Named(source);
                     yield return new Diagnostic(
                         DiagnosticCodes.GuardedArmCannotCloseMatch,
                         $"Transition '{entry.Name}' in {declKind} '{declName}' does not close its chain from {from}: " +
@@ -105,7 +110,7 @@ internal static class TransitionChains
                     .ToList();
                 if (dead.Count == 0)
                     continue;
-                var from = string.Join(", ", dead.Select(source => source == Init ? "`init`" : $"'{source}'"));
+                var from = string.Join(", ", dead.Select(Named));
                 yield return new Diagnostic(
                     DiagnosticCodes.UnreachableMatchArm,
                     $"An arrow of transition '{entry.Name}' in {declKind} '{declName}' is never taken from {from}: " +
@@ -118,6 +123,13 @@ internal static class TransitionChains
             }
         }
     }
+
+    private static string Named(string source) => source switch
+    {
+        Init => "`init`",
+        Any => "`_`",
+        _ => $"'{source}'",
+    };
 
     /// <summary>Whether an earlier unguarded arrow of the transition already
     /// takes <paramref name="source"/>, so <paramref name="arrow"/>'s arm for it

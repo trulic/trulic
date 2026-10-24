@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// The facts of a <c>transitions</c> block (#744): the members of its
+/// <c>handles Union { … }</c> groups. A fact is a variant of the group's
+/// union; its arrows are read top down, every member that names the variant
+/// in order, and the first whose source matches and whose <c>when</c> holds
+/// is taken. A fact is never refused, so every (state, variant) pair is
+/// covered by an unguarded arrow (TRULIC2029), and a fact rejects only into
+/// its group's declared <c>rejects</c> union (TRULIC2095).
+/// </summary>
+internal static class TransitionFacts
+{
+    /// <summary>The arrows of one variant of a group, top down across every
+    /// member that names it.</summary>
+    internal static IReadOnlyList<(TransitionEntry Fact, TransitionArrow Arrow)> ArrowsOf(HandlesGroup group, string variant) =>
+        [.. group.Facts
+            .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
+            .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
+
+    /// <summary>The variants a group names, in order of first appearance.</summary>
+    internal static IReadOnlyList<string> Variants(HandlesGroup group) =>
+        [.. group.Facts.Select(fact => fact.Name).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Whether an arrow leaves <paramref name="state"/>; a whole
+    /// record's one state is <c>null</c>, which only <c>_</c> leaves.</summary>
+    internal static bool Leaves(TransitionArrow arrow, string? state) =>
+        arrow.FromAny || (state is not null && arrow.SourceVariants.Contains(state, StringComparer.Ordinal));
+
+    /// <summary>The fact sequence a verify row folds (<c>[e1, e2] is …</c>),
+    /// or null for a row that calls a transition.</summary>
+    internal static ListExpr? SequenceOf(VerifyAssertion assertion) =>
+        assertion.Inputs.Count == 1 && assertion.Inputs[0] is ListExpr sequence ? sequence : null;
+
+    /// <summary>
+    /// The group a fact sequence folds through: the block's one group, or the
+    /// group whose union qualifies the sequence's first fact. Null when no
+    /// group answers.
+    /// </summary>
+    internal static HandlesGroup? GroupOf(TransitionsBlock transitions, ListExpr sequence)
+    {
+        if (transitions.Handles.Count == 1)
+            return transitions.Handles[0];
+        var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0]) : null;
+        return owner is null
+            ? null
+            : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Whether the block has a seed to fold from (#744): a union block's
+    /// <c>init State</c>, or a shape's <c>init { … }</c> record. A field
+    /// machine's <c>init State</c> is its start node only.
+    /// </summary>
+    internal static bool HasSeed(TransitionsBlock block) =>
+        block.InitRecord is not null || (block.TargetField is null && !block.WholeRecord && block.InitState is not null);
+
+    /// <summary>
+    /// The rules of a block's fact rows: a sequence folds through one group,
+    /// from the block's seed. <c>RejectionRowAnalyzer</c> owns its
+    /// <c>rejects</c> expectation, against the group's channel.
+    /// </summary>
+    private static IEnumerable<Diagnostic> SequenceRows(string declKind, string declName, TransitionsBlock transitions)
+    {
+        foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
+        {
+            if (SequenceOf(assertion) is not { } sequence)
+                continue;
+            var group = GroupOf(transitions, sequence);
+            if (group is null)
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    transitions.Handles.Count == 0
+                        ? $"a row of facts in {declKind} '{declName}', whose `transitions` block handles no facts"
+                        : $"a row of facts in {declKind} '{declName}' names no union of its `handles` groups; qualify its first fact",
+                    DiagnosticSeverity.Error,
+                    assertion.Location);
+            else if (!HasSeed(transitions))
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"a row of facts in {declKind} '{declName}' folds from the block's `init`, which the block does not seed",
+                    DiagnosticSeverity.Error,
+                    assertion.Location)
+                {
+                    Help = transitions.TargetField is null
+                        ? "declare the state the block starts in: `init State`, or `init { Field: value, ... }` on a shape"
+                        : "declare the record the block starts from: `init { Field: value, ... }`",
+                };
+        }
+    }
+
+    /// <summary>
+    /// The rules of a block's facts. <paramref name="states"/> are the
+    /// states of the block's union, or null on a whole-record block, whose
+    /// one state is the record.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> Diagnose(
+        string declKind, string declName, TransitionsBlock transitions, IReadOnlyList<string>? states,
+        SymbolTable symbols)
+    {
+        foreach (var diagnostic in SequenceRows(declKind, declName, transitions))
+            yield return diagnostic;
+        var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
+        foreach (var group in transitions.Handles)
+        {
+            var union = symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl;
+            var declared = union is null ? null : new HashSet<string>(union.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            foreach (var fact in group.Facts)
+            {
+                if (declared is not null && !declared.Contains(fact.Name))
+                    yield return new Diagnostic(
+                        DiagnosticCodes.InvalidTransitionState,
+                        $"`handles {group.Union.Name}` in {declKind} '{declName}' names fact '{fact.Name}', " +
+                            $"which is not a variant of union '{union!.Name}'",
+                        DiagnosticSeverity.Error,
+                        fact.Location);
+                if (commands.Contains(fact.Name))
+                    yield return new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"'{fact.Name}' in {declKind} '{declName}' is both a transition and a fact of `handles {group.Union.Name}`; " +
+                            "a command is refused where it is not allowed and a fact never is, so one name cannot be both",
+                        DiagnosticSeverity.Error,
+                        fact.Location)
+                    {
+                        Help = "rename the transition",
+                    };
+                foreach (var arrow in fact.Arrows)
+                {
+                    if (arrow.FromInit)
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidTransitionState,
+                            $"fact '{fact.Name}' in {declKind} '{declName}' leaves `init`, but a fact moves a state that exists; " +
+                                "a creation arrow is a transition's",
+                            DiagnosticSeverity.Error,
+                            arrow.Location);
+                    if (group.Rejects is null)
+                        foreach (var check in arrow.Checks)
+                            yield return new Diagnostic(
+                                DiagnosticCodes.ProjectionRejectionWithoutContract,
+                                $"fact '{fact.Name}' in {declKind} '{declName}' rejects, but `handles {group.Union.Name}` " +
+                                    "declares no `rejects`, so its facts are never refused",
+                                DiagnosticSeverity.Error,
+                                check.RejectsExpr.Location)
+                            {
+                                Help = $"declare the error union on the group, `handles {group.Union.Name} rejects SomeError {{ ... }}`, or drop the check",
+                            };
+                }
+            }
+
+            if (union is null)
+                continue;
+            foreach (var variant in union.Variants)
+            {
+                var arrows = ArrowsOf(group, variant.Name);
+                var open = (states ?? [null!])
+                    .Where(state => !arrows.Any(a => a.Arrow.Guard is null && Leaves(a.Arrow, state)))
+                    .ToList();
+                if (open.Count == 0)
+                    continue;
+                var where = states is null
+                    ? ""
+                    : $" in state{(open.Count == 1 ? "" : "s")} {string.Join(", ", open.Select(s => $"'{s}'"))}";
+                yield return new Diagnostic(
+                    DiagnosticCodes.NonExhaustiveProjection,
+                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant.Name}' of '{group.Union.Name}'{where}; " +
+                        "a fact is never refused, so every state takes it",
+                    DiagnosticSeverity.Error,
+                    group.Union.Location)
+                {
+                    Help = arrows.Count == 0
+                        ? $"add `{variant.Name}: _ => unchanged` when the fact changes nothing"
+                        : $"close the chain with an unguarded arrow, or `{variant.Name}: _ => unchanged` after it",
+                };
+            }
+        }
+    }
+
+    private static string Capitalized(string kind) =>
+        kind.Length == 0 ? kind : char.ToUpperInvariant(kind[0]) + kind[1..];
+}

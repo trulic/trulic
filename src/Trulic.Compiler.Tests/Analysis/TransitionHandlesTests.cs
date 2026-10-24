@@ -1,0 +1,436 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// The rules of facts, whole-record blocks and record seeds (#744, PR 4). A
+/// fact is never refused, so every (state, variant) pair is covered
+/// (TRULIC2029) and a fact rejects only through its group's <c>rejects</c>
+/// (TRULIC2095). <c>never</c> and <c>never ever</c> walk fact arrows. An
+/// <c>init { … }</c> record sets every field, and on a field machine its
+/// governed field is the start node.
+/// </summary>
+public class TransitionHandlesTests
+{
+    private static IReadOnlyList<Diagnostic> Analyze(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+
+    // The rows a fact owes (TRULIC3001, TRULIC3002) have tests of their own,
+    // below; the rules above them are read without them.
+    private static IReadOnlyList<Diagnostic> Errors(string source) =>
+        [.. Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error && !IsOwedRow(d))];
+
+    private static bool IsOwedRow(Diagnostic d) =>
+        d.Code is DiagnosticCodes.MissingHappyPathVerification or DiagnosticCodes.MissingRejectionVerification;
+
+    private static IReadOnlyList<Diagnostic> OwedRows(string source) =>
+        [.. Analyze(source).Where(IsOwedRow)];
+
+    private static string Lamp(string facts, string extra = "") => $$"""
+        module Test.Lamp
+
+        union PowerEvent {
+          Surge
+          Restored
+        }
+
+        error LampError {
+          Fused
+        }
+
+        union Lamp {
+          Off
+          On
+          Broken
+
+          transitions {
+            init Off
+            Toggle {
+              Off => On
+              On => Off
+            }
+            handles PowerEvent {
+        {{facts}}
+            }
+        {{extra}}
+          }
+        }
+        """;
+
+    private const string Covered = """
+              Surge: [Off, On] => Broken
+              Surge: Broken => unchanged
+              Restored: _ => unchanged
+        """;
+
+    [Fact]
+    public void FactsThatCoverEveryState_AnalyseClean()
+    {
+        Assert.Empty(Errors(Lamp(Covered)));
+    }
+
+    [Fact]
+    public void AStateAFactDoesNotLeave_IsTRULIC2029_NamingTheStates()
+    {
+        var error = Assert.Single(Errors(Lamp("""
+                  Surge: Off => Broken
+                  Restored: _ => unchanged
+            """)));
+
+        Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, error.Code);
+        Assert.Equal(
+            "Union 'Lamp' does not handle fact 'Surge' of 'PowerEvent' in states 'On', 'Broken'; " +
+                "a fact is never refused, so every state takes it",
+            error.Message);
+    }
+
+    [Fact]
+    public void AVariantNoFactNames_IsTRULIC2029_InEveryState()
+    {
+        var error = Assert.Single(Errors(Lamp("""
+                  Surge: _ => Broken
+            """)));
+
+        Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, error.Code);
+        Assert.Equal(
+            "Union 'Lamp' does not handle fact 'Restored' of 'PowerEvent' in states 'Off', 'On', 'Broken'; " +
+                "a fact is never refused, so every state takes it",
+            error.Message);
+        Assert.Equal("add `Restored: _ => unchanged` when the fact changes nothing", error.Help);
+    }
+
+    [Fact]
+    public void AGuardedChain_LeavesItsStateOpen_UntilAnUnguardedArrowClosesIt()
+    {
+        var open = Assert.Single(Errors(Lamp("""
+                  Surge: _ => Broken when true
+                  Restored: _ => unchanged
+            """)));
+        Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, open.Code);
+        Assert.Empty(Errors(Lamp("""
+                  Surge: _ => Broken when true
+                  Surge: _ => unchanged
+                  Restored: _ => unchanged
+            """)));
+    }
+
+    [Fact]
+    public void AFactThatRejects_WithoutTheGroupsRejects_IsTRULIC2095()
+    {
+        var error = Assert.Single(Errors(Lamp("""
+                  Surge: _ => Broken
+                    check false rejects LampError.Fused
+                  Restored: _ => unchanged
+            """)));
+
+        Assert.Equal(DiagnosticCodes.ProjectionRejectionWithoutContract, error.Code);
+        Assert.Equal(
+            "fact 'Surge' in union 'Lamp' rejects, but `handles PowerEvent` declares no `rejects`, so its facts are never refused",
+            error.Message);
+    }
+
+    [Fact]
+    public void AFactNamedLikeACommand_IsTRULIC2003()
+    {
+        var error = Assert.Single(Errors(Lamp(Covered).Replace(
+            "union PowerEvent {\n  Surge\n  Restored\n}",
+            "union PowerEvent {\n  Surge\n  Restored\n  Toggle\n}", StringComparison.Ordinal).Replace(
+            "Restored: _ => unchanged", "Restored: _ => unchanged\n      Toggle: _ => unchanged", StringComparison.Ordinal)));
+
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
+        Assert.StartsWith("'Toggle' in union 'Lamp' is both a transition and a fact of `handles PowerEvent`", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFactNoVariantDeclares_IsTRULIC2006()
+    {
+        var error = Assert.Single(Errors(Lamp(Covered + "\n      Flicker: _ => unchanged")));
+
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
+        Assert.Equal(
+            "`handles PowerEvent` in union 'Lamp' names fact 'Flicker', which is not a variant of union 'PowerEvent'",
+            error.Message);
+    }
+
+    [Fact]
+    public void NeverEver_WalksAFactArrow_AndNamesTheRoute()
+    {
+        var error = Assert.Single(Errors(Lamp(Covered, """
+                never ever Off => Broken
+            """)));
+
+        Assert.Equal(DiagnosticCodes.NeverEverRouteExists, error.Code);
+        Assert.Equal("'never ever Off => Broken' is false: the route Off => Broken reaches 'Broken'", error.Message);
+    }
+
+    [Fact]
+    public void Never_SeesAFactArrow_AsAnArrow()
+    {
+        var error = Assert.Single(Errors(Lamp(Covered, """
+                never On => Broken
+            """)));
+
+        Assert.Equal(DiagnosticCodes.NeverArrowExists, error.Code);
+    }
+
+    [Fact]
+    public void ARowOfFacts_WithoutASeed_IsRefused()
+    {
+        var error = Assert.Single(Errors(Lamp(Covered, """
+                verify "power" {
+                  [PowerEvent.Surge] == Broken
+                }
+            """).Replace("init Off\n", "", StringComparison.Ordinal)));
+
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
+        Assert.Equal("a row of facts in union 'Lamp' folds from the block's `init`, which the block does not seed", error.Message);
+    }
+
+    [Fact]
+    public void ARowOfFactsThatRejects_InAGroupWithoutRejects_IsTRULIC2007()
+    {
+        var error = Assert.Single(Errors(Lamp(Covered, """
+                verify "power" {
+                  [PowerEvent.Surge] rejects LampError.Fused
+                }
+            """)));
+
+        Assert.Equal(DiagnosticCodes.UndeclaredRejection, error.Code);
+    }
+
+    [Fact]
+    public void AFactArrowThatMovesTheState_OwesARowOfFacts_ThatTakesIt()
+    {
+        var error = Assert.Single(OwedRows(Lamp(Covered)));
+
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
+        Assert.Equal(
+            "Fact 'Lamp.Surge' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence",
+            error.Message);
+        // `Restored: _ => unchanged` moves nothing, so it owes nothing.
+        Assert.Empty(OwedRows(Lamp(Covered, """
+                verify "power" {
+                  [PowerEvent.Restored, PowerEvent.Surge] == Broken
+                }
+            """)));
+    }
+
+    private const string Ledger = """
+        module Test.Ledger
+
+        union LedgerEvent {
+          Opened
+          Paid
+        }
+
+        error LedgerError {
+          NotOpen
+        }
+
+        shape Ledger {
+          IsOpen: Boolean
+          Payments: Integer
+
+          transitions {
+            init { IsOpen: false, Payments: 0 }
+            handles LedgerEvent rejects LedgerError {
+              Opened: _ => with { IsOpen: true }
+              Paid: _ => with { Payments: Payments + 1 }
+                check IsOpen rejects LedgerError.NotOpen
+            }
+        ROWS
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFactsCheck_OwesARejectsRow_AndARejectsRowTakesItsFactsUpToTheRejectingOne()
+    {
+        // A `rejects` row stops at the first fact that can reject: it takes
+        // `Paid`, never the `Opened` after it.
+        var owed = OwedRows(Ledger.Replace("ROWS", """
+                verify "ledger" {
+                  [LedgerEvent.Paid, LedgerEvent.Opened] rejects LedgerError.NotOpen
+                }
+            """, StringComparison.Ordinal));
+
+        var opened = Assert.Single(owed);
+        Assert.Equal("Fact 'Ledger.Opened' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence", opened.Message);
+
+        var rejection = Assert.Single(OwedRows(Ledger.Replace("ROWS", """
+                verify "ledger" {
+                  [LedgerEvent.Opened, LedgerEvent.Paid] is { Payments: 1 }
+                }
+            """, StringComparison.Ordinal)));
+        Assert.Equal(DiagnosticCodes.MissingRejectionVerification, rejection.Code);
+        Assert.Equal("Rejection 'NotOpen' is declared on fact 'Ledger.Paid' but has no verification", rejection.Message);
+    }
+
+    private static string Order(string init, string extra = "") => $$"""
+        module Test.Order
+
+        union OrderStatus {
+          Draft
+          Paid
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Payments: Integer
+
+          transitions on Status {
+            {{init}}
+            Pay: Draft => Paid
+        {{extra}}
+          }
+        }
+        """;
+
+    [Fact]
+    public void ARecordSeed_SetsEveryField_AndStartsTheGraphAtItsState()
+    {
+        Assert.Empty(Errors(Order("init { Status: Draft, Payments: 0 }")));
+
+        var missing = Assert.Single(Errors(Order("init { Status: Draft }")));
+        Assert.Equal(DiagnosticCodes.ConstructionMissingField, missing.Code);
+        Assert.Equal(
+            "`init` of the `transitions` block of shape 'Order' leaves 'Payments' unset; " +
+                "the record it seeds is the first state, so it sets every field",
+            missing.Message);
+
+        var unknown = Assert.Single(Errors(Order("init { Status: Draft, Payments: 0, Total: 1 }")));
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, unknown.Code);
+
+        var notAState = Assert.Single(Errors(Order("init { Status: Shipped, Payments: 0 }")));
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, notAState.Code);
+        Assert.Equal(
+            "Transition in shape 'Order' references variant 'Shipped', which is not declared on union 'OrderStatus'",
+            notAState.Message);
+
+        // The seed's state is the start node: a seed in `Paid` leaves `Draft`
+        // unreachable.
+        var unreachable = Assert.Single(Analyze(Order("init { Status: Paid, Payments: 0 }")),
+            d => d.Code == DiagnosticCodes.UnreachableState);
+        Assert.Equal(
+            "State 'Draft' in shape 'Order' is unreachable: no route from `init` enters it",
+            unreachable.Message);
+    }
+
+    [Fact]
+    public void ARecordSeed_AndACreationArrow_AreNotBoth()
+    {
+        var errors = Errors(Order("init { Status: Draft, Payments: 0 }", "    Open: init => Draft"));
+
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.InitDeclaredAndUsed);
+    }
+
+    private const string Counter = """
+        module Test.Counter
+
+        union CounterEvent {
+          Visited
+        }
+
+        shape Counter {
+          Visits: Integer
+
+          transitions {
+            init { Visits: 0 }
+            handles CounterEvent {
+              Visited: _ => with { Visits: Visits + 1 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AWholeRecordBlock_GovernsEveryField()
+    {
+        Assert.Empty(Errors(Counter));
+
+        var error = Assert.Single(Errors(Counter + """
+
+            pure Bump(c: Counter): Counter {
+              return c with { Visits: 1 };
+            }
+            """), d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.StartsWith(
+            "Field 'Visits' of shape 'Counter' is governed by its 'transitions' block, which governs the whole record,",
+            error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWholeRecordBlock_TakesNoNeverClaim()
+    {
+        var error = Assert.Single(Errors(Counter.Replace(
+            "init { Visits: 0 }", "init { Visits: 0 }\n    never Draft => Paid", StringComparison.Ordinal)));
+
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
+    }
+
+    private static string Profile(string command) => $$"""
+        module Test.Profile
+
+        error ProfileError {
+          Blank
+        }
+
+        shape Profile {
+          Name: String
+
+          transitions {
+            init { Name: "" }
+        {{command}}
+          }
+        }
+        """;
+
+    [Fact]
+    public void AWholeRecordCommand_WhoseChainOnlyGuards_IsTRULIC2097()
+    {
+        var error = Assert.Single(Errors(Profile("""
+                Rename(name: String): _ => with { Name: name } when name != ""
+            """)));
+
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, error.Code);
+        Assert.StartsWith(
+            "Transition 'Rename' in shape 'Profile' does not close its chain from `_`:",
+            error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(Errors(Profile("""
+                Rename(name: String) {
+                  _ => with { Name: name } when name != ""
+                  otherwise rejects ProfileError.Blank
+                }
+            """)), d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Fact]
+    public void AWholeRecordArrow_AfterAnUnguardedOne_IsNeverTaken()
+    {
+        var warning = Assert.Single(Analyze(Profile("""
+                Rename(name: String) {
+                  _ => with { Name: name }
+                  _ => with { Name: "" }
+                }
+            """)), d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+
+        Assert.Equal(
+            "An arrow of transition 'Rename' in shape 'Profile' is never taken from `_`: " +
+                "an earlier arrow from there has no `when` guard and is taken first",
+            warning.Message);
+    }
+
+    [Fact]
+    public void AUnionsFact_SetsNoField()
+    {
+        var error = Assert.Single(Errors(Lamp("""
+                  Surge: _ => unchanged
+                    with { Count: 1 }
+                  Restored: _ => unchanged
+            """)));
+
+        Assert.Equal(DiagnosticCodes.InvalidFieldAccess, error.Code);
+    }
+}

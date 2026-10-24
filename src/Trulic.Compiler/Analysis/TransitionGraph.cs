@@ -39,7 +39,7 @@ public sealed class TransitionGraph
     /// <summary>The union's states, in declaration order.</summary>
     public IReadOnlyList<string> States { get; }
 
-    /// <summary>The state an <c>init State</c> member declares, or null.</summary>
+    /// <summary>The state the block starts in (<see cref="TransitionsBlock.StartState"/>), or null.</summary>
     public string? InitState { get; }
 
     /// <summary>The targets of the creation arrows (<c>init =&gt; …</c>), in order.</summary>
@@ -168,7 +168,7 @@ public sealed class TransitionGraph
                 targets.Add(to);
         }
 
-        if (block.InitState is { } init)
+        if (block.StartState is { } init)
             Add(Entry, init);
 
         var creationTargets = new List<string>();
@@ -199,7 +199,27 @@ public sealed class TransitionGraph
             }
         }
 
-        return new TransitionGraph(states, edges, block.InitState, creationTargets, unplaced, kept);
+        // A fact's arrow is an edge as a command's is (#744); `_` leaves
+        // every state.
+        foreach (var arrow in block.Handles.SelectMany(group => group.Facts).SelectMany(fact => fact.Arrows))
+        {
+            var sources = arrow.FromAny ? states : arrow.SourceVariants;
+            if (arrow.TargetVariant is not { } target)
+            {
+                if (!arrow.FromAny && arrow.SourceVariants is [var only])
+                    kept.Add(only);
+                continue;
+            }
+            if (TargetName(target) is not { } targetName)
+            {
+                unplaced.Add(arrow);
+                continue;
+            }
+            foreach (var source in sources)
+                Add(source, targetName);
+        }
+
+        return new TransitionGraph(states, edges, block.StartState, creationTargets, unplaced, kept);
     }
 
     /// <summary>

@@ -299,6 +299,8 @@ ModuleDecl @1:1-197:3
                 Fulfills: []
                 WithTrailingComma: false
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: <null>
@@ -309,6 +311,7 @@ ModuleDecl @1:1-197:3
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            Binding: <null>
             LentFrom: <null>
           [1] TransitionEntry @103:5-105:6
             Name: "Pay"
@@ -323,6 +326,8 @@ ModuleDecl @1:1-197:3
                 Fulfills: []
                 WithTrailingComma: false
                 FromInit: false
+                FromAny: false
+                TargetOmitted: false
                 EmptyWith: false
                 IsUnchanged: false
                 Guard: <null>
@@ -333,6 +338,7 @@ ModuleDecl @1:1-197:3
             OtherwiseRejects: <null>
             OtherwiseLocation: <null>
             Clauses: <null>
+            Binding: <null>
             LentFrom: <null>
         Never: [1]
           [0] NeverTransitionEntry @107:5-107:59
@@ -344,6 +350,10 @@ ModuleDecl @1:1-197:3
             RetiredKeyword: false
         VerifyBlocks: []
         InitState: <null>
+        InitRecord: <null>
+        StartState: <null>
+        WholeRecord: false
+        Handles: []
         ForallBlocks: []
         Decorated: false
         LentErrorUnion: <null>

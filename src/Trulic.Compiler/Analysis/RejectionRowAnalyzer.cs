@@ -460,11 +460,24 @@ public static class RejectionRowAnalyzer
     /// <c>NotAllowed</c> names the block's own refusal and needs no check, so
     /// it is not a row of the author's error union.
     /// </summary>
-    private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName) =>
-        RowsIn(block.VerifyBlocks, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions")
-            .Select(row => row with { TransitionRow = true })
-            .Where(row => !TransitionRejections.NamesNotAllowed(row.Value)
-                && !TransitionRejections.NamesRetiredInvalidState(row.Value));
+    private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName)
+    {
+        foreach (var assertion in block.VerifyBlocks.SelectMany(b => b.Assertions))
+        {
+            if (assertion.Expected.RejectsValue is not { } value)
+                continue;
+            // A row of facts (#744) rejects into its group's channel.
+            if (TransitionFacts.SequenceOf(assertion) is { } sequence)
+            {
+                if (TransitionFacts.GroupOf(block, sequence) is { } group)
+                    yield return new Row(value, group.Rejects?.Name, $"`handles {group.Union.Name}` in '{ownerName}'");
+                continue;
+            }
+            if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))
+                continue;
+            yield return new Row(value, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions") { TransitionRow = true };
+        }
+    }
 
     private static IEnumerable<Row> RowsIn(
         IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)

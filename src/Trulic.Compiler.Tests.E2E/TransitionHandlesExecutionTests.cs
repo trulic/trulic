@@ -1,0 +1,392 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Facts in a <c>transitions</c> block (#744, PR 4), compiled through Roslyn
+/// and RUN: a <c>handles</c> group folds its union's variants into the state
+/// through <c>Apply(state, event)</c> and <c>Replay(events)</c>, a whole
+/// record is the state of a shape's block with no field, and
+/// <c>init { … }</c> seeds <c>Initial</c> and <c>Replay</c> of a shape's
+/// block.
+/// </summary>
+public class TransitionHandlesExecutionTests
+{
+    private const string Counter = """
+        module Probe.Counter
+
+        union CounterEvent {
+          Visited
+          Skipped
+          Noted
+        }
+
+        shape Counter {
+          Visits: Integer
+          Skips: Integer
+
+          transitions {
+            init { Visits: 0, Skips: 0 }
+            Reset: _ => with { Visits: 0, Skips: 0 }
+            handles CounterEvent {
+              Visited: _ => with { Visits: Visits + 1 }
+              Skipped: _ => with { Skips: Skips + 1 }
+              Noted: _ => unchanged
+            }
+
+            verify "visits" {
+              [CounterEvent.Visited, CounterEvent.Noted, CounterEvent.Visited] is { Visits: 2, Skips: 0 }
+              [CounterEvent.Skipped] is { Visits: 0, Skips: 1 }
+            }
+            verify "reset" {
+              Reset(Counter { Visits: 3, Skips: 1 }) is { Visits: 0, Skips: 0 }
+            }
+          }
+        }
+        """;
+
+    private sealed class Host(Assembly assembly, string module, string owner)
+    {
+        public Assembly Assembly { get; } = assembly;
+        public Type Owner { get; } = assembly.GetType($"{module}.{owner}")!;
+        public Type Transitions { get; } = assembly.GetType($"{module}.{owner}Transitions")!;
+
+        public object Variant(string union, string name) =>
+            Assembly.GetType($"{Owner.Namespace}.{union}")!
+                .GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        public object Call(string name, params object[] args)
+        {
+            var method = Transitions.GetMethods(BindingFlags.Public | BindingFlags.Static)
+                .Single(m => m.Name == name && m.GetParameters().Length == args.Length
+                    && m.GetParameters().Zip(args).All(p => p.First.ParameterType.IsInstanceOfType(p.Second)));
+            return method.Invoke(null, args)!;
+        }
+
+        public object Initial => Transitions.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        public Array Events(string union, params string[] names)
+        {
+            var type = Assembly.GetType($"{Owner.Namespace}.{union}")!;
+            var list = Array.CreateInstance(type, names.Length);
+            for (var i = 0; i < names.Length; i++) list.SetValue(Variant(union, names[i]), i);
+            return list;
+        }
+
+        public object Command(string entry, params object[] args) =>
+            Activator.CreateInstance(Owner.GetNestedType("Command")!.GetNestedType(entry)!, args)!;
+    }
+
+    private static object Property(object value, string name) =>
+        value.GetType().GetProperty(name)!.GetValue(value)!;
+
+    [Fact]
+    public void AReadModel_FoldsItsFacts_FromItsRecordSeed()
+    {
+        var host = new Host(Compile(Counter), "Probe.Counter", "Counter");
+
+        var initial = host.Initial;
+        Assert.Equal(0L, Property(initial, "Visits"));
+
+        var visited = host.Call("Apply", initial, host.Variant("CounterEvent", "Visited"));
+        Assert.Equal(host.Owner, visited.GetType());
+        Assert.Equal(1L, Property(visited, "Visits"));
+        // `unchanged` hands the state back.
+        Assert.Same(visited, host.Call("Apply", visited, host.Variant("CounterEvent", "Noted")));
+
+        var replayed = host.Call("Replay", host.Events("CounterEvent", "Visited", "Skipped", "Visited", "Noted"));
+        Assert.Equal(2L, Property(replayed, "Visits"));
+        Assert.Equal(1L, Property(replayed, "Skips"));
+    }
+
+    [Fact]
+    public void AWholeRecordCommand_AppliesToTheRecord_AndIsAlwaysAllowed()
+    {
+        var host = new Host(Compile(Counter), "Probe.Counter", "Counter");
+        var busy = Activator.CreateInstance(host.Owner, 4L, 2L)!;
+
+        Assert.True((bool)host.Call("CanReset", busy));
+        var reset = host.Call("Apply", busy, host.Command("Reset"));
+        Assert.True((bool)Property(reset, "IsOk"));
+        Assert.Equal(0L, Property(Property(reset, "Value"), "Visits"));
+        // A record is one state: no final state to ask about.
+        Assert.Null(host.Transitions.GetMethod("IsTerminal"));
+    }
+
+    [Fact]
+    public void AReadModelsRows_FoldEventSequences()
+    {
+        var rows = RunRows(Counter);
+
+        Assert.Equal(
+            [("visits", true), ("visits", true), ("reset", true)],
+            rows);
+    }
+
+    private const string Profile = """
+        module Probe.Profile
+
+        error ProfileError {
+          Blank
+        }
+
+        shape Profile {
+          Name: String
+
+          transitions {
+            init { Name: "" }
+            Rename(name: String) {
+              _ => with { Name: name } when name != ""
+              otherwise rejects ProfileError.Blank
+            }
+
+            verify "rename" {
+              Rename(Profile { Name: "a" }, "b") is { Name: "b" }
+              Rename(Profile { Name: "a" }, "") rejects ProfileError.Blank
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AWholeRecordCommand_FallsThroughItsGuard_ToOtherwise()
+    {
+        var host = new Host(Compile(Profile), "Probe.Profile", "Profile");
+
+        var renamed = host.Call("Apply", host.Initial, host.Command("Rename", "b"));
+        Assert.True((bool)Property(renamed, "IsOk"));
+        Assert.Equal("b", Property(Property(renamed, "Value"), "Name"));
+
+        var blank = host.Call("Apply", host.Initial, host.Command("Rename", ""));
+        Assert.False((bool)Property(blank, "IsOk"));
+        Assert.Equal("Blank", Property(Property(blank, "Error"), "Error").GetType().Name);
+        Assert.Equal([("rename", true), ("rename", true)], RunRows(Profile));
+    }
+
+    private const string Ledger = """
+        module Probe.Ledger
+
+        union LedgerEvent {
+          Opened
+          Paid
+          Closed
+        }
+
+        error LedgerError {
+          NotOpen
+        }
+
+        shape Ledger {
+          IsOpen: Boolean
+          Payments: Integer
+
+          transitions {
+            init { IsOpen: false, Payments: 0 }
+            handles LedgerEvent rejects LedgerError {
+              Opened: _ => with { IsOpen: true }
+              Paid: _ => with { Payments: Payments + 1 }
+                check IsOpen rejects LedgerError.NotOpen
+              Closed: _ => with { IsOpen: false }
+            }
+
+            verify "ledger" {
+              [LedgerEvent.Opened, LedgerEvent.Paid] is { Payments: 1 }
+              [LedgerEvent.Paid, LedgerEvent.Opened] rejects LedgerError.NotOpen
+              [LedgerEvent.Opened, LedgerEvent.Closed] is { IsOpen: false, Payments: 0 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFactThatRejects_ReturnsTheGroupsError_AndReplayStopsThere()
+    {
+        var host = new Host(Compile(Ledger), "Probe.Ledger", "Ledger");
+
+        var paid = host.Call("Apply", host.Initial, host.Variant("LedgerEvent", "Paid"));
+        Assert.False((bool)Property(paid, "IsOk"));
+        Assert.Equal("NotOpen", Property(paid, "Error").GetType().Name);
+
+        var ok = host.Call("Replay", host.Events("LedgerEvent", "Opened", "Paid", "Closed"));
+        Assert.True((bool)Property(ok, "IsOk"));
+        Assert.Equal(1L, Property(Property(ok, "Value"), "Payments"));
+
+        // The first rejection is the result: the events after it never apply.
+        var stopped = host.Call("Replay", host.Events("LedgerEvent", "Opened", "Closed", "Paid", "Opened", "Paid"));
+        Assert.False((bool)Property(stopped, "IsOk"));
+        Assert.Equal("NotOpen", Property(stopped, "Error").GetType().Name);
+    }
+
+    [Fact]
+    public void ARejectingReadModelsRows_FoldThroughReplay()
+    {
+        Assert.Equal([("ledger", true), ("ledger", true), ("ledger", true)], RunRows(Ledger));
+    }
+
+    private const string Lamp = """
+        module Probe.Lamp
+
+        union PowerEvent {
+          Surge
+          Restored
+        }
+
+        union Lamp {
+          Off
+          On
+          Broken
+
+          transitions {
+            init Off
+            Toggle {
+              Off => On
+              On => Off
+            }
+            handles PowerEvent {
+              Surge: [Off, On] => Broken
+              Surge: Broken => unchanged
+              Restored: _ => unchanged
+            }
+
+            verify "power" {
+              [PowerEvent.Surge] == Broken
+              [PowerEvent.Surge, PowerEvent.Surge, PowerEvent.Restored] == Broken
+              Toggle(Off) == On
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AUnionsFacts_MoveTheUnionValue_TopDownPerVariant()
+    {
+        var host = new Host(Compile(Lamp), "Probe.Lamp", "Lamp");
+        object State(string name) => host.Variant("Lamp", name);
+
+        Assert.Equal(State("Broken"), host.Call("Apply", State("On"), host.Variant("PowerEvent", "Surge")));
+        Assert.Equal(State("Broken"), host.Call("Apply", State("Broken"), host.Variant("PowerEvent", "Surge")));
+        Assert.Equal(State("On"), host.Call("Apply", State("On"), host.Variant("PowerEvent", "Restored")));
+        Assert.Equal(State("Broken"), host.Call("Replay", host.Events("PowerEvent", "Restored", "Surge")));
+        Assert.Equal([("power", true), ("power", true), ("power", true)], RunRows(Lamp));
+    }
+
+    private const string Order = """
+        module Probe.Order
+
+        union OrderStatus {
+          Draft
+          Paid
+          Shipped
+        }
+
+        union OrderEvent {
+          PaymentCaptured
+          Dispatched
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Payments: Integer
+
+          transitions on Status {
+            init { Status: Draft, Payments: 0 }
+            Pay: Draft => Paid
+              with { Payments: Payments + 1 }
+            Ship: Paid => Shipped
+            handles OrderEvent {
+              PaymentCaptured {
+                Draft => Paid
+                  with { Payments: Payments + 1 }
+                [Paid, Shipped] => unchanged
+              }
+              Dispatched {
+                Paid => Shipped
+                [Draft, Shipped] => unchanged
+              }
+            }
+
+            verify "pay" {
+              Pay(Order { Status: OrderStatus.Draft, Payments: 0 }) is { Status: OrderStatus.Paid, Payments: 1 }
+            }
+            verify "facts" {
+              [OrderEvent.PaymentCaptured, OrderEvent.Dispatched] is { Status: OrderStatus.Shipped, Payments: 1 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFieldMachineWithARecordSeed_ReplaysCommands_AndEvents()
+    {
+        var host = new Host(Compile(Order), "Probe.Order", "Order");
+        object Status(string name) => host.Variant("OrderStatus", name);
+
+        Assert.Equal(Status("Draft"), Property(host.Initial, "Status"));
+
+        var commands = Array.CreateInstance(host.Owner.GetNestedType("Command")!, 2);
+        commands.SetValue(host.Command("Pay"), 0);
+        commands.SetValue(host.Command("Ship"), 1);
+        var shipped = host.Call("Replay", commands);
+        Assert.True((bool)Property(shipped, "IsOk"));
+        Assert.Equal(Status("Shipped"), Property(Property(shipped, "Value"), "Status"));
+        Assert.Equal(1L, Property(Property(shipped, "Value"), "Payments"));
+
+        var folded = host.Call("Replay", host.Events("OrderEvent", "PaymentCaptured", "Dispatched", "PaymentCaptured"));
+        Assert.Equal(Status("Shipped"), Property(folded, "Status"));
+        Assert.Equal(1L, Property(folded, "Payments"));
+    }
+
+    [Fact]
+    public void AFieldMachineWithAStateSeed_HasNoReplay()
+    {
+        // Without a record there is nothing to fold a row of facts from, so
+        // the block keeps its commands only.
+        var handles = Order.IndexOf("    handles OrderEvent {", StringComparison.Ordinal);
+        var rows = Order.IndexOf("    verify \"pay\"", StringComparison.Ordinal);
+        var facts = Order.IndexOf("    verify \"facts\"", StringComparison.Ordinal);
+        var source = (Order[..handles] + Order[rows..facts] + Order[Order.IndexOf("  }\n}", facts, StringComparison.Ordinal)..])
+            .Replace("init { Status: Draft, Payments: 0 }", "init Draft", StringComparison.Ordinal);
+        var host = new Host(Compile(source), "Probe.Order", "Order");
+
+        Assert.Null(host.Transitions.GetMethod("Replay"));
+        Assert.Null(host.Transitions.GetProperty("Initial"));
+        Assert.Contains(host.Transitions.GetMethods(), m => m.Name == "Apply");
+    }
+
+    private static List<(string Block, bool Passed)> RunRows(string source) =>
+        EmittedManifest.EntriesIn(Compile(source))
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Block, context.Outcome == VerifyOutcome.Pass);
+            })
+            .ToList();
+
+    private static Assembly Compile(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code} {d.Location.Line},{d.Location.Column}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Probe.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "TransitionHandles_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "transition handles");
+        return Assembly.Load(pe.ToArray());
+    }
+}

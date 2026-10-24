@@ -311,6 +311,8 @@ public record TagApplication(
 /// A <c>transitions</c> block. On a shape or an entity it governs the field
 /// <see cref="TargetField"/> names (<c>transitions on Status</c>); on a union
 /// <see cref="TargetField"/> is null and the whole union value is the state.
+/// On a shape or an entity with no field named (<see cref="WholeRecord"/>),
+/// the whole record is the state, one node with no graph.
 /// </summary>
 public record TransitionsBlock(
     string? TargetField,
@@ -324,8 +326,48 @@ public record TransitionsBlock(
     /// <summary>The state an <c>init X</c> member declares as the entry, or null.</summary>
     public string? InitState { get; init; }
 
-    /// <summary>Where <see cref="InitState"/> was written.</summary>
+    /// <summary>Where <see cref="InitState"/> or <see cref="InitRecord"/> was written.</summary>
     internal SourceLocation? InitLocation { get; init; }
+
+    /// <summary>
+    /// The record an <c>init { Field: value, … }</c> member seeds (#744): the
+    /// whole first value of a shape's or an entity's block, every field set.
+    /// It gives the block <c>Initial</c> and <c>Replay</c>; on a field
+    /// machine the governed field's value is also the start node. Null when
+    /// the block writes no record seed.
+    /// </summary>
+    public IReadOnlyList<FieldAssignment>? InitRecord { get; init; }
+
+    /// <summary>
+    /// The state the block starts in (#744): the <see cref="InitState"/> an
+    /// <c>init State</c> member names, or, on a field machine, the variant
+    /// its <see cref="InitRecord"/> gives the governed field. Null when the
+    /// block declares neither.
+    /// </summary>
+    public string? StartState =>
+        InitState ?? (TargetField is { } governed
+            && InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value is { } value
+                ? value switch
+                {
+                    IdentifierExpr id => id.Name,
+                    QualifiedIdentifierExpr qualified => qualified.Parts[^1],
+                    _ => null,
+                }
+                : null);
+
+    /// <summary>
+    /// True on a shape's or an entity's block that names no field
+    /// (<c>transitions { … }</c>, #744): the whole record is the state, every
+    /// field is governed, and every arrow's source is <c>_</c>.
+    /// </summary>
+    public bool WholeRecord { get; init; }
+
+    /// <summary>
+    /// The block's facts (#744): one <c>handles Union { … }</c> group per
+    /// union whose variants are inputs. A fact is never refused, so every
+    /// (state, variant) pair is covered.
+    /// </summary>
+    public IReadOnlyList<HandlesGroup> Handles { get; init; } = [];
 
     /// <summary>
     /// The block's <c>verify … forall</c> claims (#744), each over the
@@ -407,6 +449,19 @@ public record TransitionsBlock(
     }
 }
 
+/// <summary>
+/// A <c>handles Union { … }</c> group (#744): each member is a fact, a
+/// variant of <see cref="Union"/> with its arrows. A fact rejects only
+/// through the group's <see cref="Rejects"/> union
+/// (<c>handles OrderEvent rejects LedgerError { … }</c>).
+/// </summary>
+public record HandlesGroup(
+    TypeRef Union,
+    TypeRef? Rejects,
+    IReadOnlyList<TransitionEntry> Facts,
+    SourceLocation Location
+) : AstNode(Location);
+
 public record TransitionEntry(
     string Name,
     IReadOnlyList<ParamDecl> Params,
@@ -454,6 +509,13 @@ public record TransitionEntry(
     public TransitionArrow? Clauses { get; init; }
 
     /// <summary>
+    /// On a fact (a member of a <see cref="HandlesGroup"/>, #744): the name
+    /// written after the variant (<c>PaymentCaptured(evt): …</c>), or null.
+    /// A fact takes no parameters.
+    /// </summary>
+    public string? Binding { get; init; }
+
+    /// <summary>
     /// On a decorating block's transition (#744, Q5): the index, in its
     /// union's block's <see cref="TransitionsBlock.Entries"/>, of the
     /// transition it takes, which links each overload of a name to its own.
@@ -483,6 +545,18 @@ public record TransitionArrow(
     /// target from no state. <see cref="SourceVariants"/> is then empty.
     /// </summary>
     public bool FromInit { get; init; }
+
+    /// <summary>
+    /// True when the source is <c>_</c> (#744): every state.
+    /// <see cref="SourceVariants"/> is then empty.
+    /// </summary>
+    public bool FromAny { get; init; }
+
+    /// <summary>
+    /// True when the arrow writes <c>=&gt; with { … }</c> (#744): it keeps
+    /// the state, as <c>unchanged</c> does, and names no target.
+    /// </summary>
+    public bool TargetOmitted { get; init; }
 
     /// <summary>
     /// True when the source wrote an empty <c>with { }</c>, a retired spelling

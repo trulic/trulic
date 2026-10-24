@@ -104,7 +104,7 @@ public static class TransitionGraphAnalyzer
             if (creation.Count == 0)
                 continue;
 
-            if (transitions.InitState is { } init)
+            if ((transitions.InitState ?? (transitions.InitRecord is null ? null : "{ ... }")) is { } init)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.InitDeclaredAndUsed,
@@ -264,7 +264,7 @@ public static class TransitionGraphAnalyzer
                 foreach (var target in graph.Successors(state))
                     named.Add(target);
             }
-            foreach (var arrow in transitions.Entries.SelectMany(e => e.Arrows))
+            foreach (var arrow in transitions.Entries.Concat(transitions.Handles.SelectMany(g => g.Facts)).SelectMany(e => e.Arrows))
                 foreach (var source in arrow.SourceVariants)
                     named.Add(source);
             unreachable = graph.States.Where(s => !named.Contains(s));
