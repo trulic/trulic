@@ -41,9 +41,10 @@ public static class CSharpEmitter
         HashSet<string>? eventUnionNames = null,
         TrulicProjectConfig? config = null,
         string? sourceFile = null,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
+        CSharpHost? host = null) =>
         CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host ?? CSharpHost.CSharp14));
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,
@@ -52,7 +53,8 @@ public static class CSharpEmitter
         HashSet<string>? eventUnionNames,
         TrulicProjectConfig? config,
         string? sourceFile,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        CSharpHost host)
     {
         // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
         // does not depend on how many emits ran earlier on this thread.
@@ -334,7 +336,7 @@ public static class CSharpEmitter
         {
             var qualified = module.Name + "." + decl.Name;
             var body = UnionEmitter.EmitUnion(
-                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
+                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, host,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
                         .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))));
@@ -357,7 +359,7 @@ public static class CSharpEmitter
         foreach (var decl in errors)
         {
             var body = UnionEmitter.EmitError(
-                BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl), docCrefs);
+                BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl), docCrefs, host);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

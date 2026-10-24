@@ -51,4 +51,18 @@
   <ItemGroup>
     <Using Include="Trulic.Testing" />
   </ItemGroup>
+  <!-- The C# host axis (#1241, D7) builds the emitted code against the
+       net11.0 reference assemblies, which declare IsClosedTypeAttribute. They
+       are restored as a package, so the axis needs no second SDK, and the
+       folder reaches the tests as assembly metadata. -->
+  <PropertyGroup>
+    <Net11ReferencePackVersion>11.0.0-rc.2.26504.105</Net11ReferencePackVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.NETCore.App.Ref" Version="[$(Net11ReferencePackVersion)]" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>Net11ReferencePack</_Parameter1>
+      <_Parameter2>$(NuGetPackageRoot)microsoft.netcore.app.ref/$(Net11ReferencePackVersion)/ref/net11.0</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
 </Project>

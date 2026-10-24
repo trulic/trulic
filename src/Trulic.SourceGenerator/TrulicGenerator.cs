@@ -101,6 +101,31 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     private static readonly CompilerDiagnostic NoProjectConfig =
         Trulic.Compiler.Config.TrulicProjectConfigLoader.NoProjectConfigForGenerator();
 
+    /// <summary>
+    /// The C# that compiles this project (#1241, D7): a closed record for a
+    /// union with inline cases where the compilation's language version is 15
+    /// or later and the compiler reading it knows <c>closed</c>, with the
+    /// emitted attribute where the runtime library does not declare one the
+    /// project can reach.
+    /// </summary>
+    internal static CSharpHost HostOf(ParseOptions parseOptions, Compilation compilation)
+    {
+        // C# 15 has no enum member in the Roslyn this generator builds against;
+        // its number is 1500, and `preview` is above it.
+        const int CSharp15 = 1500;
+        if (parseOptions is not Microsoft.CodeAnalysis.CSharp.CSharpParseOptions csharp
+            || (int)csharp.LanguageVersion < CSharp15
+            || Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetContextualKeywordKind("closed")
+                == Microsoft.CodeAnalysis.CSharp.SyntaxKind.None)
+        {
+            return CSharpHost.CSharp14;
+        }
+        var attribute = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.IsClosedTypeAttribute");
+        return attribute is not null && compilation.IsSymbolAccessibleWithin(attribute, compilation.Assembly)
+            ? CSharpHost.CSharp15
+            : CSharpHost.CSharp15WithoutTheAttribute;
+    }
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var trulicFiles = context.AdditionalTextsProvider
@@ -158,9 +183,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     ? directory
                     : null);
 
-        context.RegisterSourceOutput(collected.Combine(configs).Combine(projectDirectory).WithTrackingName("TrulicProject"), static (spc, input) =>
+        // The project's LangVersion comes with its parse options, which hold
+        // even for a project with no C# file of its own.
+        var host = context.ParseOptionsProvider.Combine(context.CompilationProvider)
+            .Select(static (input, _) => HostOf(input.Left, input.Right));
+
+        context.RegisterSourceOutput(collected.Combine(configs).Combine(projectDirectory).Combine(host).WithTrackingName("TrulicProject"), static (spc, input) =>
         {
-            var ((modules, configEntries), projectDir) = input;
+            var (((modules, configEntries), projectDir), host) = input;
 
             // Each diagnostic is paired with the file it came from (null when it
             // spans the whole module set) so it can be reported against the right
@@ -277,7 +307,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // originating .trulic paths (for #344/#345 source mapping) flow in
             // via modulePaths.
             foreach (var (hintName, sourceText) in
-                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config))
+                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config, host))
             {
                 spc.AddSource(hintName, sourceText);
             }

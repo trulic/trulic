@@ -97,3 +97,17 @@ pure IsOrderable(name: String): Boolean
     _ => false
   };
 }
+
+/// The modifier of the record a union or error with inline cases only emits
+/// as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
+/// closed record, so a switch over every variant needs no `_`; any other host
+/// gets the abstract record with a private constructor. The two forms differ
+/// by this word only. A union with type cases emits as a wrapper on every host.
+pure InlineUnionModifier(closedTypes: Boolean): String
+  verify "closed on C# 15, abstract before it" {
+    (true) == "closed"
+    (false) == "abstract"
+  }
+{
+  return if (closedTypes) { "closed" } else { "abstract" };
+}

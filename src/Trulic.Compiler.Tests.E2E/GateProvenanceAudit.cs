@@ -850,6 +850,12 @@ internal static class GateProvenanceAudit
                 + "codegen snapshot, every clean probe and every emit-flagged documentation "
                 + "block, read from disk; the walk is Roslyn's, so the emitter cannot narrow it",
                 Owner.Filling("examples/, stdlib/, src/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
+            ["CSharpHostAxisTests"] = new(
+                Derived, "EveryProgramThatPassesCheck_CompilesOnTheHost",
+                "the programs are the inference gate's corpus, read from disk, each built on the two "
+                + "C# 15 hosts of #1241 D7 (the C# 14 host is the inference gate's own); the hosts are "
+                + "three named cells, and a pull request keeps the programs that declare a union or an error",
+                Owner.Filling("examples/, stdlib/, src/, docs/ and src/Trulic.Compiler.Tests.E2E/probes/")),
             ["EmitterCoercionTableTests"] = new(
                 Closed, "CoercionTable_HasExactlyTheEnumeratedTargetShapes",
                 "the table is hand-written and its target shapes are compared against the "
