@@ -42,6 +42,41 @@ public class DocumentationJsonEmitterTests
     // =========================================================================
 
     [Fact]
+    public void ShapeTransitionGraph_OverAnImportedUnion_CarriesStartAndFinalStates()
+    {
+        // The governed union resolves through the module's imports, as the
+        // generated IsTerminal resolves it.
+        var json = EmitJson("""
+            module Test.Shared
+
+            union Status {
+              Draft
+              Shipped
+            }
+            """, """
+            module Test.Orders
+
+            import Test.Shared { Status }
+
+            shape Order {
+              State: Status
+              transitions on State {
+                Make: init => Draft
+                Ship: Draft => Shipped
+              }
+            }
+            """);
+        using var doc = ParseJson(json);
+        var order = doc.RootElement.GetProperty("modules").EnumerateArray()
+            .Single(m => m.GetProperty("name").GetString() == "Test.Orders")
+            .GetProperty("shapes").EnumerateArray().Single();
+        var graph = order.GetProperty("transitionGraph");
+
+        Assert.Equal(["Draft"], graph.GetProperty("startStates").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal(["Shipped"], graph.GetProperty("finalStates").EnumerateArray().Select(e => e.GetString()));
+    }
+
+    [Fact]
     public void SharedErrorUnion_AcrossTwoExterns_SurfacesSingleInjectedUnexpected()
     {
         // UserError is rejected by two externs and also referenced by a
@@ -458,7 +493,7 @@ public class DocumentationJsonEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
               }
@@ -474,7 +509,7 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void ForbiddenTransition_IncludesInGraph()
+    public void NeverClaims_AndFinalStates_AreInTheGraph()
     {
         var json = EmitJson("""
             module Test.Transitions
@@ -488,22 +523,45 @@ public class DocumentationJsonEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                Ship() {
-                  Active => Shipped
-                }
-                forbidden Shipped => Draft because "No revert"
+                Activate: Draft => Active
+                Ship: Active => Shipped
+                never Shipped => Draft because "No revert"
+                never ever Shipped => Active
               }
             }
             """);
         var doc = ParseJson(json);
-        var module = doc.RootElement.GetProperty("modules")[0];
-        var order = module.GetProperty("shapes")[0];
-        var graph = order.GetProperty("transitionGraph");
-        Assert.True(graph.TryGetProperty("forbidden", out var forbidden));
-        Assert.True(forbidden.GetArrayLength() > 0);
+        var graph = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")[0].GetProperty("transitionGraph");
+        Assert.Equal(
+            """{"finalStates":["Shipped"],"transitions":[{"from":"Draft","to":"Active","name":"Activate"},"""
+            + """{"from":"Active","to":"Shipped","name":"Ship"}],"never":[{"from":"Shipped","to":"Draft","ever":false,"reason":"No revert"},"""
+            + """{"from":"Shipped","to":"Active","ever":true}]}""",
+            JsonSerializer.Serialize(graph));
+    }
+
+    [Fact]
+    public void UnionBlock_WritesItsGraph_WithTheEntry_AndUnchangedArrows()
+    {
+        var json = EmitJson("""
+            module Test.Transitions
+
+            union Door {
+              Open
+              Closed
+
+              transitions {
+                Build: init => Closed
+                Toggle: Closed => Open
+                Touch: Open => unchanged
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var union = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0];
+        Assert.Equal(
+            """{"startStates":["Closed"],"finalStates":["Open"],"transitions":[{"from":"init","to":"Closed","name":"Build"},"""
+            + """{"from":"Closed","to":"Open","name":"Toggle"},{"from":"Open","to":"Open","unchanged":true,"name":"Touch"}],"never":[]}""",
+            JsonSerializer.Serialize(union.GetProperty("transitionGraph")));
     }
 
     // =========================================================================
@@ -2343,7 +2401,7 @@ public class DocumentationJsonEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active fulfills("REQ-7")
                 }
 
@@ -2421,7 +2479,7 @@ public class DocumentationJsonEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 

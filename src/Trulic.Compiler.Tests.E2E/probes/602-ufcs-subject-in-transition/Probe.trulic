@@ -47,7 +47,7 @@ shape Box {
       Seal(Box.TooSmall) rejects SealError.TooSmall
     }
 
-    Seal() {
+    Seal {
       Closed => Closed
       Open => Closed
         check match Info.Amount.Big() {

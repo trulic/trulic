@@ -318,7 +318,7 @@ public sealed class BareVariantValueTests : IDisposable
               H: Holder
 
               transitions on S {
-                Go() {
+                Go {
                   Draft => Done
                     with { H: {V} }
                 }
@@ -339,7 +339,7 @@ public sealed class BareVariantValueTests : IDisposable
               S: DocState
 
               transitions on S {
-                Hold() {
+                Hold {
                   Draft => Held({V})
                 }
 
@@ -807,7 +807,7 @@ public sealed class BareVariantValueTests : IDisposable
               S: DocState
 
               transitions on S {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
 

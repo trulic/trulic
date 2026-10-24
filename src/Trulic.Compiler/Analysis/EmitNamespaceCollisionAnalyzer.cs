@@ -151,6 +151,9 @@ public static class EmitNamespaceCollisionAnalyzer
                 case UnionDecl union:
                     emitted.Add(new EmittedType(union.Name, module, union.Location, $"the union '{union.Name}'",
                         true, union.TypeParams.Count));
+                    if (union.Transitions is not null)
+                        emitted.Add(new EmittedType(EmittedTypeNames.ForTransitions(union.Name), module,
+                            union.Transitions.Location, $"the transitions of '{union.Name}'"));
                     break;
                 case EnumDecl en:
                     emitted.Add(new EmittedType(en.Name, module, en.Location, $"the enum '{en.Name}'", true));
@@ -255,6 +258,7 @@ public static class EmitNamespaceCollisionAnalyzer
                 TypeAliasDecl a => a.VerifyBlocks.Count > 0,
                 ShapeDecl s => s.Transitions is { VerifyBlocks.Count: > 0 },
                 EntityDecl e => e.Transitions is { VerifyBlocks.Count: > 0 },
+                UnionDecl u => u.Transitions is { VerifyBlocks.Count: > 0 },
                 ProjectionDecl p => p.VerifyBlocks.Count > 0,
                 _ => false,
             };

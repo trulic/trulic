@@ -36,10 +36,10 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                Archive() {
+                Archive {
                   Active => Archived
                 }
               }
@@ -67,13 +67,13 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                Archive() {
+                Archive {
                   Active => Archived
                 }
-                Reopen() {
+                Reopen {
                   Archived => Draft
                 }
               }
@@ -87,48 +87,12 @@ public class TransitionGraphAnalyzerTests
     // Dead-end states
     // =========================================================================
 
-    [Fact]
-    public void DeadEndState_NonTerminal_Produces_TRULIC2022()
-    {
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Graph
-
-            union Status {
-              Draft
-              Active
-              Stuck
-              Completed
-            }
-
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                GetStuck() {
-                  Active => Stuck
-                }
-                Complete() {
-                  Active => Completed
-                }
-              }
-            }
-            """);
-        // "Stuck" has no outgoing transitions but is not a natural terminal
-        // (Completed is also a dead end, but may be considered terminal)
-        var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
-        Assert.Contains(diags, d =>
-            d.Code == DiagnosticCodes.DeadEndState &&
-            d.Message.Contains("Stuck"));
-    }
-
     // =========================================================================
     // Forbidden transitions
     // =========================================================================
 
     [Fact]
-    public void ForbiddenTransition_Direct_Produces_TRULIC2020()
+    public void Never_DirectArrow_Produces_TRULIC2020()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -142,25 +106,25 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                Ship() {
+                Ship {
                   Active => Shipped
                 }
-                Revert() {
+                Revert {
                   Shipped => Draft
                 }
-                forbidden Shipped => Draft because "Cannot revert shipped orders"
+                never Shipped => Draft because "Cannot revert shipped orders"
               }
             }
             """);
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NeverArrowExists);
     }
 
     [Fact]
-    public void ForbiddenTransition_NotViolated_NoError()
+    public void Never_NotViolated_NoError()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -174,25 +138,25 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                Ship() {
+                Ship {
                   Active => Shipped
                 }
-                forbidden Shipped => Active because "Cannot reactivate shipped"
+                never Shipped => Active because "Cannot reactivate shipped"
               }
             }
             """);
         // No direct Shipped => Active transition exists, and no transitive path
         // from Shipped to Active exists in this graph
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitiveForbiddenPath);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NeverArrowExists);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NeverEverRouteExists);
     }
 
     [Fact]
-    public void ForbiddenTransition_MultipleSources()
+    public void Never_MultipleSources()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -207,28 +171,28 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                Ship() {
+                Ship {
                   Active => Shipped
                 }
-                Cancel() {
+                Cancel {
                   [Draft, Active] => Cancelled
                 }
-                Reopen() {
+                Reopen {
                   [Shipped, Cancelled] => Draft
                 }
-                forbidden [Shipped, Cancelled] => Draft because "Terminal states"
+                never [Shipped, Cancelled] => Draft because "Terminal states"
               }
             }
             """);
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.ForbiddenTransition);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NeverArrowExists);
     }
 
     [Fact]
-    public void ForbiddenTransition_Transitive_Produces_TRULIC2026()
+    public void NeverEver_Transitive_Produces_TRULIC2026_ErrorPrintingTheRoute()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -242,36 +206,94 @@ public class TransitionGraphAnalyzerTests
             shape Article {
               Status: Status
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Review
                 }
-                Publish() {
+                Publish {
                   Review => Published
                 }
-                Revert() {
+                Revert {
                   Published => Draft
                 }
-                forbidden Published => Review because "Cannot re-review"
+                never ever Published => Review because "Cannot re-review"
               }
             }
             """);
-        // Published => Draft => Review creates a transitive path that violates
-        // the forbidden Published => Review constraint
+        // Published => Draft => Review is a route that falsifies the claim.
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.TransitiveForbiddenPath);
+        var hit = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.NeverEverRouteExists, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal(
+            "'never ever Published => Review' is false: the route Published => Draft => Review reaches 'Review' (Cannot re-review)",
+            hit.Message);
+    }
+
+    [Fact]
+    public void Never_HoldsButRouteExists_Produces_TRULIC2162_HintNamingNeverEver()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Graph
+
+            union Status {
+              Draft
+              Review
+              Published
+            }
+
+            shape Article {
+              Status: Status
+              transitions on Status {
+                Submit: Draft => Review
+                Publish: Review => Published
+                Revert: Published => Draft
+                never Published => Review
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(shape, symbols));
+        Assert.Equal(DiagnosticCodes.NeverHoldsButRouteExists, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Info, hit.Severity);
+        Assert.Equal(
+            "'Published' still reaches 'Review' through Published => Draft => Review; write `never ever` to rule out the route",
+            hit.Message);
+    }
+
+    [Fact]
+    public void NeverEver_NoRoute_IsSilent()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Graph
+
+            union Status {
+              Draft
+              Review
+              Published
+            }
+
+            shape Article {
+              Status: Status
+              transitions on Status {
+                Submit: Draft => Review
+                Publish: Review => Published
+                never ever [Published, Review] => Draft
+              }
+            }
+            """);
+        Assert.Empty(TransitionGraphAnalyzer.Analyze(shape, symbols));
     }
 
     // =========================================================================
     // #494: payload-carrying variant targets (Cancelled(reason)) must feed the
     // transition graph. Resolving only bare/qualified identifiers dropped the
-    // edge — voiding forbidden-path enforcement and firing a false unreachable.
+    // edge — voiding `never`-claim enforcement and firing a false unreachable.
     // =========================================================================
 
     private static int CountOf(IReadOnlyList<Diagnostic> diags, string code) =>
         diags.Count(d => d.Code == code);
 
     [Fact]
-    public void PayloadCarryingTarget_ForbiddenPath_DirectlyAllowed_Produces_TRULIC2020()
+    public void PayloadCarryingTarget_NeverClaim_DirectlyAllowed_Produces_TRULIC2020()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -285,25 +307,25 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted
                 }
                 Cancel(reason: String) {
                   Submitted => Cancelled(reason)
                 }
-                forbidden Submitted => Cancelled because "hard constraint"
+                never Submitted => Cancelled because "hard constraint"
               }
             }
             """);
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
 
         // The payload-carrying `Submitted => Cancelled(reason)` edge directly
-        // allows the forbidden `Submitted => Cancelled`, so exactly one TRULIC2020
+        // allows the ruled-out `Submitted => Cancelled`, so exactly one TRULIC2020
         // must fire. Pre-fix the edge was dropped and zero fired.
-        Assert.Equal(1, CountOf(diags, DiagnosticCodes.ForbiddenTransition));
-        var forbidden = diags.Single(d => d.Code == DiagnosticCodes.ForbiddenTransition);
-        Assert.Contains("Submitted", forbidden.Message);
-        Assert.Contains("Cancelled", forbidden.Message);
+        Assert.Equal(1, CountOf(diags, DiagnosticCodes.NeverArrowExists));
+        var claim = diags.Single(d => d.Code == DiagnosticCodes.NeverArrowExists);
+        Assert.Contains("Submitted", claim.Message);
+        Assert.Contains("Cancelled", claim.Message);
     }
 
     [Fact]
@@ -321,7 +343,7 @@ public class TransitionGraphAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted
                 }
                 Cancel(reason: String) {
@@ -335,9 +357,6 @@ public class TransitionGraphAnalyzerTests
         // `Cancelled` is entered by the payload-carrying arrow, so it is not
         // unreachable. Pre-fix the edge was invisible and TRULIC2021 fired.
         Assert.Equal(0, CountOf(diags, DiagnosticCodes.UnreachableState));
-        // Cancelled is the sole terminal (Submitted has an outgoing edge), so the
-        // dead-end heuristic stays silent too.
-        Assert.Equal(0, CountOf(diags, DiagnosticCodes.DeadEndState));
     }
 
     [Fact]
@@ -357,7 +376,7 @@ public class TransitionGraphAnalyzerTests
                 Cancel(reason: String) {
                   Draft => Status.Cancelled(reason)
                 }
-                forbidden Draft => Cancelled because "hard constraint"
+                never Draft => Cancelled because "hard constraint"
               }
             }
             """);
@@ -365,7 +384,7 @@ public class TransitionGraphAnalyzerTests
 
         // A qualified payload-carrying call (Status.Cancelled(reason)) resolves to
         // the `Cancelled` variant just like the bare call form.
-        Assert.Equal(1, CountOf(diags, DiagnosticCodes.ForbiddenTransition));
+        Assert.Equal(1, CountOf(diags, DiagnosticCodes.NeverArrowExists));
         Assert.Equal(0, CountOf(diags, DiagnosticCodes.UnreachableState));
     }
 
@@ -384,7 +403,7 @@ public class TransitionGraphAnalyzerTests
               Status: Status
               Reason: String
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted { Reason: "x" }
                 }
               }
@@ -401,82 +420,258 @@ public class TransitionGraphAnalyzerTests
     }
 
     // =========================================================================
-    // Dead-end heuristic: a state named as a source in a `forbidden` clause is an
-    // intended terminal, not a suspect dead end. This keeps multi-terminal state
-    // machines (e.g. Shipped + Cancelled) quiet once payload targets are visible.
+    // #744: a union's own block — the entry (`init`), creation arrows, and the
+    // graph the analyzer, IsTerminal and the docs read.
     // =========================================================================
 
-    [Fact]
-    public void ForbiddenSourceTerminals_AreNotFlaggedAsDeadEnds()
-    {
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Graph
+    private static UnionDecl ParseUnion(string source) =>
+        TrulicParser.Parse(source).Declarations.OfType<UnionDecl>().Single(u => u.Transitions is not null);
 
+    [Fact]
+    public void Union_InitDeclaredAndUsedAsSource_Produces_TRULIC2161()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
             union Status {
               Draft
               Active
-              Shipped
-              Cancelled
-            }
-
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                Ship() {
-                  Active => Shipped
-                }
-                Cancel() {
-                  [Draft, Active] => Cancelled
-                }
-                forbidden {
-                  Shipped => Draft because "shipped is terminal"
-                  Cancelled => Active because "cancelled is terminal"
-                }
+              transitions {
+                init Draft
+                Start: init => Active
               }
             }
             """);
-        var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
-
-        // Both terminals are declared forbidden-sources → intended terminals →
-        // zero dead-end warnings, even though there are two of them.
-        Assert.Equal(0, CountOf(diags, DiagnosticCodes.DeadEndState));
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
+        Assert.Equal(DiagnosticCodes.InitDeclaredAndUsed, hit.Code);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal(
+            "Transition 'Start' in union 'Status' enters its target from `init`, but the block also " +
+                "declares `init Draft`; the entry is declared or made by creation arrows, not both",
+            hit.Message);
     }
 
     [Fact]
-    public void MultipleTerminals_WithoutForbidden_StillFlaggedAsDeadEnds()
+    public void Union_InitDeclaredOnly_IsSilent()
     {
-        var (shape, symbols) = ParseShapeWithUnion("""
+        var union = ParseUnion("""
             module Test.Graph
-
             union Status {
               Draft
               Active
-              Shipped
-              Cancelled
-            }
-
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                Ship() {
-                  Active => Shipped
-                }
-                Cancel() {
-                  [Draft, Active] => Cancelled
-                }
+              transitions {
+                init Draft
+                Activate: Draft => Active
               }
             }
             """);
-        var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
+        Assert.Empty(TransitionGraphAnalyzer.Analyze(union));
+    }
 
-        // Contrast case: without a forbidden clause marking intent, the two
-        // terminals trip the ">1 dead-end" heuristic (one warning each).
-        Assert.Equal(2, CountOf(diags, DiagnosticCodes.DeadEndState));
+    [Fact]
+    public void Union_CreationArrowMixedWithStateArrow_Produces_TRULIC2163()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                Start {
+                  init => Draft
+                  Active => Draft
+                }
+                Activate: Draft => Active
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
+        Assert.Equal(DiagnosticCodes.CreationArrowNotAllowed, hit.Code);
+        Assert.Equal(
+            "Transition 'Start' in union 'Status' mixes a creation arrow (`init => ...`) with arrows from states; "
+            + "a creation transition takes no state",
+            hit.Message);
+    }
+
+    [Fact]
+    public void Union_SeveralCreationArrowsInOneTransition_Produce_TRULIC2163()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                Start {
+                  init => Draft
+                  init => Active
+                }
+                Activate: Draft => Active
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
+        Assert.Equal(DiagnosticCodes.CreationArrowNotAllowed, hit.Code);
+        Assert.Equal(
+            "Transition 'Start' in union 'Status' has 2 creation arrows; "
+            + "a creation transition has exactly one `init => State` arrow",
+            hit.Message);
+        Assert.Equal(8, hit.Location.Line);
+    }
+
+    [Fact]
+    public void Union_CreationArrowToUnchanged_Produces_TRULIC2163()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                init Draft
+                Start: init => unchanged
+                Activate: Draft => Active
+              }
+            }
+            """);
+        var hits = TransitionGraphAnalyzer.Analyze(union)
+            .Where(d => d.Code == DiagnosticCodes.CreationArrowNotAllowed)
+            .ToList();
+        var hit = Assert.Single(hits);
+        Assert.Equal(
+            "Transition 'Start' in union 'Status' writes `init => unchanged`, "
+            + "but there is no state to keep before the value exists",
+            hit.Message);
+    }
+
+    [Fact]
+    public void Shape_CreationArrow_Produces_TRULIC2163()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+            }
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Start: init => Draft
+                Activate: Draft => Active
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(shape, symbols));
+        Assert.Equal(DiagnosticCodes.CreationArrowNotAllowed, hit.Code);
+        Assert.Contains("cannot create its state", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Union_CreationArrowsOnly_AreTheEntry_AndSilent()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                Start: init => Draft
+                Activate: Draft => Active
+              }
+            }
+            """);
+        Assert.Empty(TransitionGraphAnalyzer.Analyze(union));
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.Equal(["Draft"], graph.StartStates);
+        Assert.Equal(["Active"], graph.FinalStates);
+    }
+
+    [Fact]
+    public void Union_WithInit_StateNoRouteFromInitEnters_Produces_TRULIC2021()
+    {
+        // `Archived` is a source, so the old rule called it reachable; from
+        // the entry no route enters it.
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              Archived
+              transitions {
+                init Draft
+                Activate: Draft => Active
+                Restore: Archived => Draft
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
+        Assert.Equal(DiagnosticCodes.UnreachableState, hit.Code);
+        Assert.Equal(
+            "State 'Archived' in union 'Status' is unreachable: no route from `init` enters it", hit.Message);
+    }
+
+    [Fact]
+    public void Union_NeverFromInit_ChecksTheEntryRoute()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Active
+              transitions {
+                init Draft
+                Activate: Draft => Active
+                never ever init => Active
+              }
+            }
+            """);
+        var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
+        Assert.Equal(DiagnosticCodes.NeverEverRouteExists, hit.Code);
+        Assert.Contains("the route init => Draft => Active", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FinalStates_UnchangedAndSelfArrowsLeaveAStateFinal()
+    {
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Done
+              Failed
+              transitions {
+                init Draft
+                Finish: Draft => Done
+                Fail: Draft => Failed
+                Touch: Done => unchanged
+                Retry: Failed => Failed
+              }
+            }
+            """);
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.Equal(["Done", "Failed"], graph.FinalStates);
+        Assert.Equal(["Draft"], graph.StartStates);
+        Assert.Null(graph.Route("Done", "Draft"));
+        Assert.Equal(["Draft", "Done"], graph.Route("Draft", "Done"));
+    }
+
+    [Fact]
+    public void FinalStates_WithoutInit_AStateOnlyASelfArrowEntersIsFinal()
+    {
+        // No arrow leaves `Active` for another state, so it is final even
+        // though only its own self-arrow enters it.
+        var union = ParseUnion("""
+            module Test.Graph
+            union Status {
+              Draft
+              Done
+              Active
+              transitions {
+                Finish: Draft => Done
+                Stay: Active => Active
+              }
+            }
+            """);
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.Equal(["Done", "Active"], graph.FinalStates);
     }
 }

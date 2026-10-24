@@ -31,7 +31,6 @@
 
 - **`InvalidMoney`**
 - **`InvalidPayment`(Expected: Money, Received: Money)**
-- **`InvalidState`** _(injected)_
 
 ## Entities
 
@@ -58,17 +57,24 @@ Status: OrderStatus.Draft
 **State transitions:**
 
 ```mermaid
-stateDiagram-v2
+flowchart LR
     Draft
     Paid
     Shipped
     Cancelled
-    Draft --> Paid : Pay
-    Paid --> Shipped : Ship
-    Draft --> Cancelled : Cancel
-    Paid --> Cancelled : Cancel
-    Shipped --> Draft : [forbidden] A shipped order cannot return to draft
+    Draft -->|"Pay"| Paid
+    Paid -->|"Ship"| Shipped
+    Draft -->|"Cancel"| Cancelled
+    Paid -->|"Cancel"| Cancelled
+    Shipped -.->|"never, by any route: A shipped order cannot return to draft"| Draft
+    linkStyle 4 stroke:red,stroke-dasharray:5 5
 ```
+
+**Final states:** `Shipped`, `Cancelled`
+
+**Never:**
+
+- `Shipped` never reaches `Draft`, by any route — A shipped order cannot return to draft
 
 **Verified transitions:**
 
@@ -76,6 +82,7 @@ stateDiagram-v2
   - `Pay(Order.Draft, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Draft, 20.00): Order`
   - `Pay(Order.Draft, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Draft, 19.99): Order`
   - `Ship(Order.Draft with { Status: OrderStatus.Paid })` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Draft with { Status: OrderStatus.Paid }): Order`
+  - `Ship` is not allowed on `Order.Draft`
 
 ## Functions
 

@@ -133,6 +133,7 @@ public static class NumericNarrowingAnalyzer
             {
                 ShapeDecl s => (s.Name, s.Transitions),
                 EntityDecl e => (e.Name, e.Transitions),
+                UnionDecl u => (u.Name, u.Transitions),
                 _ => (null, null),
             };
             if (declName is null || transitions is null)
@@ -192,6 +193,10 @@ public static class NumericNarrowingAnalyzer
 
                 case EntityDecl e:
                     WalkStructureMembers(e.Name, e.Fields, e.Examples, e.Transitions, ctx);
+                    break;
+
+                case UnionDecl u:
+                    WalkStructureMembers(u.Name, [], [], u.Transitions, ctx);
                     break;
             }
         }

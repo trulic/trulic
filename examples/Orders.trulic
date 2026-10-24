@@ -26,28 +26,19 @@ entity Order {
   Status: OrderStatus
 
   transitions on Status {
-    Pay(amount: Money) {
-      Draft => Paid
-        check amount == Total
-          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
-    }
+    Pay(amount: Money): Draft => Paid
+      check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
 
-    Ship() {
-      Paid => Shipped
-    }
+    Ship: Paid => Shipped
+    Cancel(reason: String): [Draft, Paid] => Cancelled(reason)
 
-    Cancel(reason: String) {
-      [Draft, Paid] => Cancelled(reason)
-    }
-
-    forbidden {
-      Shipped => Draft because "A shipped order cannot return to draft"
-    }
+    never ever Shipped => Draft because "A shipped order cannot return to draft"
 
     verify "lifecycle" {
       Pay(Order.Draft, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Draft, 19.99) rejects OrderError.InvalidPayment
       Ship(Order.Draft with { Status: OrderStatus.Paid }) is { Status: OrderStatus.Shipped }
+      Ship(Order.Draft) rejects NotAllowed
     }
   }
 

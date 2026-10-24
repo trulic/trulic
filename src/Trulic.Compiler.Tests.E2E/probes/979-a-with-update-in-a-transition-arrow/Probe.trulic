@@ -23,12 +23,12 @@ entity Door {
   Note: String
 
   transitions on Status {
-    Close() {
+    Close {
       Open => Closed
         with { Note: Owner }
     }
 
-    Reopen() {
+    Reopen {
       Closed => Open
     }
 

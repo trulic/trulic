@@ -1,0 +1,11 @@
+module Test.Trans
+
+union Status {
+  Draft
+  Active
+
+  transitions {
+    Activate: Draft => Active
+    never Active Draft
+  }
+}

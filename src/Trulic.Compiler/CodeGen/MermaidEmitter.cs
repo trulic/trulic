@@ -11,60 +11,66 @@ namespace Trulic.Compiler.CodeGen;
 public record MermaidResult(string Diagram, IReadOnlyList<Diagnostic> Diagnostics);
 
 /// <summary>
-/// Emits Mermaid.js state diagrams from transition blocks.
-/// v0.4: state diagram visualization with forbidden paths.
+/// Emits a Mermaid.js <c>flowchart</c> of a transitions block (#744, #790): one
+/// node per state, a start node when the block has an entry, one labelled edge
+/// per arrow, and a dashed red edge per <c>never</c> claim. A flowchart, not a
+/// <c>stateDiagram-v2</c>: only a flowchart can style an edge
+/// (<c>linkStyle</c>), and a bare node id declares a state that no edge names.
 /// </summary>
 public static class MermaidEmitter
 {
+    /// <summary>The id of the start node; a state id starts with an upper-case letter.</summary>
+    internal const string StartNode = "__start";
+
     /// <summary>
-    /// Emit a Mermaid stateDiagram-v2 for a shape's transitions.
+    /// Emit the diagram of a shape's transitions.
     /// Returns an empty diagram if the shape has no transitions.
     /// </summary>
     public static MermaidResult Emit(ShapeDecl shape, UnionDecl statusUnion) =>
-        EmitCore(shape.Transitions, statusUnion);
+        Emit(shape.Transitions, statusUnion);
 
     /// <summary>
-    /// Emit a Mermaid stateDiagram-v2 for an entity's transitions.
+    /// Emit the diagram of an entity's transitions.
     /// Returns an empty diagram if the entity has no transitions.
     /// </summary>
     public static MermaidResult Emit(EntityDecl entity, UnionDecl statusUnion) =>
-        EmitCore(entity.Transitions, statusUnion);
+        Emit(entity.Transitions, statusUnion);
 
     /// <summary>
-    /// Resolves the declared union that a transitions block targets by looking up
-    /// the field named <see cref="TransitionsBlock.TargetField"/> on <paramref name="fields"/>,
-    /// then finding the union whose name matches that field's type. Returns an
-    /// empty-variants placeholder when the union cannot be resolved (e.g. it lives
-    /// in an unreferenced module) so the emitter can still produce a diagram
-    /// without spurious validation warnings.
+    /// Emit the diagram of a union's own transitions.
+    /// Returns an empty diagram if the union has no transitions.
+    /// </summary>
+    public static MermaidResult Emit(UnionDecl union) =>
+        Emit(union.Transitions, union);
+
+    /// <summary>
+    /// Resolves the declared union that a transitions block targets: the type
+    /// of the field named <see cref="TransitionsBlock.TargetField"/>, resolved
+    /// in <paramref name="module"/>'s scope with its imports by
+    /// <see cref="TransitionEmitter.GovernedUnion"/>, the resolver the
+    /// generated <c>IsTerminal</c> uses. Returns an empty-variants placeholder
+    /// when the union cannot be resolved (e.g. it lives in an unreferenced
+    /// module) so the emitter can still produce a diagram without spurious
+    /// validation warnings.
     /// </summary>
     public static UnionDecl ResolveStatusUnion(
         TransitionsBlock transitions,
         IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<UnionDecl> candidateUnions)
-    {
-        foreach (var field in fields)
-        {
-            if (!string.Equals(field.Name, transitions.TargetField, StringComparison.Ordinal))
-                continue;
+        ModuleDecl module,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        TransitionEmitter.GovernedUnion(fields, transitions, module, moduleLookup)
+            ?? new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
 
-            var typeName = field.Type.Name;
-            foreach (var union in candidateUnions)
-                if (string.Equals(union.Name, typeName, StringComparison.Ordinal))
-                    return union;
-
-            break;
-        }
-
-        return new UnionDecl("__unknown__", Array.Empty<string>(), Array.Empty<UnionVariant>(), null, transitions.Location);
-    }
-
-    private static MermaidResult EmitCore(TransitionsBlock? transitions, UnionDecl statusUnion)
+    /// <summary>
+    /// Emit the diagram of <paramref name="transitions"/> over the states of
+    /// <paramref name="statusUnion"/>.
+    /// </summary>
+    public static MermaidResult Emit(TransitionsBlock? transitions, UnionDecl statusUnion)
     {
         if (transitions is null)
             return new MermaidResult(string.Empty, []);
 
-        if (transitions.Entries.Count == 0 && transitions.Forbidden.Count == 0)
+        if (transitions.Entries.Count == 0 && transitions.Never.Count == 0)
             return new MermaidResult(string.Empty, []);
 
         var validVariants = new HashSet<string>();
@@ -79,82 +85,92 @@ public static class MermaidEmitter
         var diagnostics = new List<Diagnostic>();
 
         var sb = new StringBuilder();
-        sb.AppendLine("stateDiagram-v2");
+        sb.AppendLine("flowchart LR");
 
-        // Declare every union variant so disconnected states appear as isolated
-        // nodes. Mermaid registers a bare id; `state <Id>` declares nothing (#790).
+        // A bare id declares a node, so a state no edge names still appears.
         foreach (var variant in statusUnion.Variants)
             sb.AppendLine($"    {variant.Name}");
 
-        // Emit all allowed transitions
+        // Edges are numbered in the order they are written; `linkStyle`
+        // addresses the never edges by that number.
+        var edgeIndex = 0;
+        var neverEdges = new List<int>();
+
+        var hasEntry = transitions.InitState is not null
+            || transitions.Entries.Any(e => e.Arrows.Any(a => a.FromInit));
+        if (hasEntry)
+            sb.AppendLine($"    {StartNode}((\" \"))");
+        if (transitions.InitState is { } init)
+        {
+            if (validate)
+                ValidateState(init, "start", statusUnion.Name, transitions.InitLocation ?? transitions.Location, diagnostics);
+            sb.AppendLine($"    {StartNode} --> {init}");
+            edgeIndex++;
+        }
+
+        // Overloads of one name over the same arrow draw it once: one edge
+        // per source, target and label (#744).
+        var drawn = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
         {
             foreach (var arrow in entry.Arrows)
             {
-                var targetName = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
+                // `=> unchanged` keeps the state: no edge to draw.
+                if (arrow.TargetVariant is not { } target)
+                    continue;
+                var targetName = CommonEmitter.ResolveVariantName(target);
 
                 if (validate)
                     ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
 
-                foreach (var source in arrow.SourceVariants)
+                var sources = arrow.FromInit
+                    ? arrow.SourceVariants.Prepend(StartNode)
+                    : arrow.SourceVariants;
+                foreach (var source in sources)
                 {
-                    if (validate)
+                    if (validate && source != StartNode)
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
-                    sb.Append($"    {source} --> {targetName}");
-                    sb.AppendLine($" : {entry.Name}");
+                    var edge = $"    {source} -->|{Label(entry.Name)}| {targetName}";
+                    if (!drawn.Add(edge))
+                        continue;
+                    sb.AppendLine(edge);
+                    edgeIndex++;
                 }
             }
         }
 
-        // stateDiagram-v2 has no edge style (`linkStyle` is flowchart syntax and
-        // reads as extra states here, #790), so the `[forbidden]` label marks the edge.
-        foreach (var forbidden in transitions.Forbidden)
+        foreach (var claim in transitions.Never)
         {
-            // Validate the target once per forbidden entry — not inside the
-            // inner source loop, which would report the same target repeatedly.
+            // Validate the target once per claim — not inside the inner
+            // source loop, which would report the same target repeatedly.
             if (validate)
-                ValidateState(forbidden.TargetVariant, "target", statusUnion.Name, forbidden.Location, diagnostics);
+                ValidateState(claim.TargetVariant, "target", statusUnion.Name, claim.Location, diagnostics);
 
-            foreach (var source in forbidden.SourceVariants)
+            var sources = claim.FromInit
+                ? claim.SourceVariants.Prepend(StartNode)
+                : claim.SourceVariants;
+            foreach (var source in sources)
             {
-                if (validate)
-                    ValidateState(source, "source", statusUnion.Name, forbidden.Location, diagnostics);
+                if (validate && source != StartNode)
+                    ValidateState(source, "source", statusUnion.Name, claim.Location, diagnostics);
 
-                var label = SanitizeLabel(forbidden.Because ?? "forbidden");
-                sb.AppendLine($"    {source} --> {forbidden.TargetVariant} : [forbidden] {label}");
+                var kind = claim.Ever ? "never, by any route" : "never";
+                var text = claim.Because is null ? kind : $"{kind}: {claim.Because}";
+                sb.AppendLine($"    {source} -.->|{Label(text)}| {claim.TargetVariant}");
+                neverEdges.Add(edgeIndex++);
             }
         }
+
+        if (neverEdges.Count > 0)
+            sb.AppendLine($"    linkStyle {string.Join(",", neverEdges)} stroke:red,stroke-dasharray:5 5");
 
         return new MermaidResult(sb.ToString(), diagnostics);
 
-        // Forbidden-edge labels come from user/AI-authored `because` strings, which
-        // are interpolated raw into a Mermaid edge inside a ```mermaid fence (#503).
-        // A newline breaks the diagram; a raw newline + closing fence + heading
-        // injects arbitrary markdown into the committed docs/generated/** artifact.
-        // Collapse every control character (newlines, CR, tabs) to a single space
-        // and neutralize backticks so neither the diagram nor the enclosing fence
-        // can be escaped. Mermaid state-diagram labels are free text to end-of-line,
-        // so a single-line, backtick-free label always renders as intended.
-        static string SanitizeLabel(string label)
-        {
-            var result = new StringBuilder(label.Length);
-            foreach (var c in label)
-            {
-                switch (c)
-                {
-                    case '\r':
-                        break; // drop carriage returns outright
-                    case '`':
-                        result.Append('\''); // backtick -> prime: cannot close the fence
-                        break;
-                    default:
-                        result.Append(char.IsControl(c) ? ' ' : c);
-                        break;
-                }
-            }
-            return result.ToString();
-        }
+        // An edge label is a quoted string, so a character the flowchart
+        // grammar reads (`|`, `"`) cannot end it early.
+        static string Label(string text) =>
+            "\"" + SanitizeLabel(text).Replace("\"", "#quot;") + "\"";
 
         void ValidateState(string name, string role, string unionName, SourceLocation location, List<Diagnostic> diags)
         {
@@ -165,5 +181,35 @@ public static class MermaidEmitter
                     DiagnosticSeverity.Warning,
                     location));
         }
+    }
+
+    /// <summary>
+    /// A <c>because</c> string as one line with no backtick (#503). The text
+    /// is user or AI authored and reaches a Mermaid edge inside a
+    /// <c>```mermaid</c> fence, and the Markdown never list beside it. A
+    /// newline breaks the diagram, and a raw newline, a closing fence and a
+    /// heading inject Markdown into the committed <c>docs/generated/**</c>
+    /// artifact. Every control character (newline, CR, tab) collapses to a
+    /// single space and a backtick becomes a prime, so neither the diagram
+    /// nor the enclosing fence can be escaped.
+    /// </summary>
+    internal static string SanitizeLabel(string label)
+    {
+        var result = new StringBuilder(label.Length);
+        foreach (var c in label)
+        {
+            switch (c)
+            {
+                case '\r':
+                    break; // drop carriage returns outright
+                case '`':
+                    result.Append('\''); // backtick -> prime: cannot close the fence
+                    break;
+                default:
+                    result.Append(char.IsControl(c) ? ' ' : c);
+                    break;
+            }
+        }
+        return result.ToString();
     }
 }

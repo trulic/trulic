@@ -218,7 +218,7 @@ public class TraitConformanceIssue397Tests
             shape Order {
               Name: String
               transitions on State {
-                Go() {
+                Go {
                   Draft => Active
                 }
               }
@@ -234,7 +234,7 @@ public class TraitConformanceIssue397Tests
     }
 
     // =====================================================================
-    // Case 4 — entity + trait equality forbidden (TRULIC2079)
+    // Case 4 — entity + trait equality refused (TRULIC2079)
     // =====================================================================
 
     [Fact]

@@ -53,8 +53,7 @@ public static class DocumentationJsonEmitter
             var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
             // #380: the effective error surface includes variants codegen
-            // injects — `Unexpected` into any union an extern rejects, and
-            // `InvalidState` (#415) into any union a transition block rejects.
+            // injects — `Unexpected` into any union an extern rejects.
             // Computed across all modules so a union shared by externs in
             // different modules still shows the injected variant. The doc
             // artifact must agree with codegen, or the verified contract
@@ -62,16 +61,19 @@ public static class DocumentationJsonEmitter
             var allFunctions = modules
                 .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
                 .ToList();
-            var transitionUnions = TransitionRejections.CollectQualifiedUnions(modules);
 
             // #406 / ADR-0017: tag names whose sample values and verify literals
             // are always redacted from the artifact, collected across the whole
             // module graph so an imported `@Secret` still redacts.
             var redactingTagNames = DocRedaction.CollectRedactingTagNames(modules);
 
+            // A field machine's states resolve through the module's imports,
+            // as the generated IsTerminal resolves them.
+            var moduleLookup = CSharpEmitter.BuildModuleLookup(modules);
+
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, modules, externTaint, config, allFunctions, transitionUnions, redactingTagNames, verificationStatus, buildTrust, inferred);
+                WriteModule(w, module, modules, moduleLookup, externTaint, config, allFunctions, redactingTagNames, verificationStatus, buildTrust, inferred);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -198,10 +200,10 @@ public static class DocumentationJsonEmitter
     }
 
     private static void WriteModule(
-        Utf8JsonWriter w, ModuleDecl module, IReadOnlyList<ModuleDecl> modules, ExternTaintAnalyzer externTaint,
+        Utf8JsonWriter w, ModuleDecl module, IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup, ExternTaintAnalyzer externTaint,
         Config.TrulicProjectConfig? config,
         IReadOnlyList<FunctionDecl> allFunctions,
-        HashSet<(string Module, string Union)> transitionUnions,
         IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus,
         IReadOnlyList<ModuleTrustEntry>? buildTrust,
@@ -267,7 +269,7 @@ public static class DocumentationJsonEmitter
         var unions = module.Declarations.OfType<UnionDecl>().ToList();
         w.WriteStartArray("unions");
         foreach (var u in unions)
-            WriteUnion(w, u);
+            WriteUnion(w, u, module.Name, verificationStatus, typeOf);
         w.WriteEndArray();
 
         // Enums (#353)
@@ -280,21 +282,21 @@ public static class DocumentationJsonEmitter
         var errors = module.Declarations.OfType<ErrorDecl>().ToList();
         w.WriteStartArray("errors");
         foreach (var e in errors)
-            WriteError(w, e, allFunctions, transitionUnions.Contains((module.Name, e.Name)));
+            WriteError(w, e, allFunctions);
         w.WriteEndArray();
 
         // Shapes
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         w.WriteStartArray("shapes");
         foreach (var s in shapes)
-            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, typeOf);
+            WriteShape(w, s, redactingTagNames, module.Name, verificationStatus, module, moduleLookup, typeOf);
         w.WriteEndArray();
 
         // Entities
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         w.WriteStartArray("entities");
         foreach (var e in entities)
-            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, typeOf);
+            WriteEntity(w, e, redactingTagNames, module.Name, verificationStatus, module, moduleLookup, typeOf);
         w.WriteEndArray();
 
         // Functions
@@ -619,7 +621,7 @@ public static class DocumentationJsonEmitter
                 w.WriteEndArray();
             }
             // #380: a variant codegen injects (Unexpected for extern-rejected
-            // unions, InvalidState for transition-rejected unions) is part of
+            // unions) is part of
             // the real error surface but not the source declaration. Flag it so
             // consumers can tell the synthesized variant from the declared ones.
             if (injectedNames is not null && injectedNames.Contains(v.Name))
@@ -649,13 +651,18 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteUnion(Utf8JsonWriter w, UnionDecl union)
+    private static void WriteUnion(
+        Utf8JsonWriter w, UnionDecl union, string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
+        Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", union.Name);
         WriteDoc(w, union.Doc);
         WriteTypeParams(w, union.TypeParams);
         WriteVariants(w, union.Variants);
+        // A union's own transitions (#744): the state is the whole value.
+        if (union.Transitions is not null)
+            WriteTransitionGraph(w, union.Transitions, union, "/unions/" + union.Name, TargetOf(moduleName, union.Name), verificationStatus, typeOf);
         w.WriteEndObject();
     }
 
@@ -689,7 +696,7 @@ public static class DocumentationJsonEmitter
     /// (<c>["T"]</c> for <c>shape Page&lt;T&gt;</c>), omitted entirely for a
     /// non-generic declaration. Type parameters are introduced only by
     /// <c>shape</c> / <c>union</c> / <c>entity</c> declarations (§3.9.1); a
-    /// function signature never carries them (generic functions are forbidden,
+    /// function signature never carries them (generic functions are not allowed,
     /// TRULIC2091), so no function writer emits this.
     /// </summary>
     private static void WriteTypeParams(Utf8JsonWriter w, IReadOnlyList<string> typeParams)
@@ -705,15 +712,14 @@ public static class DocumentationJsonEmitter
     private static void WriteError(
         Utf8JsonWriter w,
         ErrorDecl error,
-        IReadOnlyList<FunctionDecl> allFunctions,
-        bool injectInvalidState)
+        IReadOnlyList<FunctionDecl> allFunctions)
     {
         // #380: render the *effective* variants — declared plus any codegen
         // injects — so the doc artifact matches the emitted error surface.
         var declaredNames = new HashSet<string>(
             error.Variants.Select(v => v.Name), System.StringComparer.Ordinal);
         var effectiveVariants = ExternContracts.GetEffectiveErrorVariants(
-            error.Name, error.Variants, allFunctions, injectInvalidState);
+            error.Name, error.Variants, allFunctions);
         var injectedNames = new HashSet<string>(
             effectiveVariants.Select(v => v.Name).Where(n => !declaredNames.Contains(n)),
             System.StringComparer.Ordinal);
@@ -727,7 +733,8 @@ public static class DocumentationJsonEmitter
 
     private static void WriteShape(
         Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
@@ -771,7 +778,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
+            WriteTransitionGraph(w, shape.Transitions, MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup), "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
         else
             w.WriteNull("transitionGraph");
 
@@ -780,7 +787,8 @@ public static class DocumentationJsonEmitter
 
     private static void WriteEntity(
         Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames,
-        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
+        string moduleName, IReadOnlyDictionary<string, string>? verificationStatus,
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl> moduleLookup, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
@@ -828,7 +836,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
+            WriteTransitionGraph(w, entity.Transitions, MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup), "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
         else
             w.WriteNull("transitionGraph");
 
@@ -892,9 +900,28 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
-    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
+    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject("transitionGraph");
+
+        // The entry and the final states (#744, #936), read from the graph
+        // the analyzer and `IsTerminal` read. Omitted when the governed union
+        // is not in this module, where the states are unknown here.
+        if (statusUnion.Variants.Count > 0)
+        {
+            var graph = TransitionGraph.Of(transitions, statusUnion);
+            if (graph.StartStates.Count > 0)
+            {
+                w.WriteStartArray("startStates");
+                foreach (var state in graph.StartStates)
+                    w.WriteStringValue(state);
+                w.WriteEndArray();
+            }
+            w.WriteStartArray("finalStates");
+            foreach (var state in graph.FinalStates)
+                w.WriteStringValue(state);
+            w.WriteEndArray();
+        }
 
         // Capabilities required by the transitions block (#504): a
         // `transitions on Status using [Moment] { … }` clause is otherwise
@@ -913,12 +940,21 @@ public static class DocumentationJsonEmitter
         {
             foreach (var arrow in entry.Arrows)
             {
-                var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
-                foreach (var source in arrow.SourceVariants)
+                // A creation arrow leaves `init`; an arrow that keeps the
+                // state (`=> unchanged`) ends where it starts.
+                var sources = arrow.FromInit
+                    ? arrow.SourceVariants.Prepend(TransitionGraph.Entry)
+                    : arrow.SourceVariants;
+                foreach (var source in sources)
                 {
+                    var target = arrow.TargetVariant is { } targetVariant
+                        ? CommonEmitter.ResolveVariantName(targetVariant)
+                        : source;
                     w.WriteStartObject();
                     w.WriteString("from", source);
                     w.WriteString("to", target);
+                    if (arrow.IsUnchanged)
+                        w.WriteBoolean("unchanged", true);
                     w.WriteString("name", entry.Name);
                     WriteDoc(w, entry.Doc);
                     // Arrow-level guards carry any `because` rationale
@@ -943,17 +979,21 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
 
-        // Forbidden
-        w.WriteStartArray("forbidden");
-        foreach (var f in transitions.Forbidden)
+        // `never` claims (#744): `ever` marks `never ever`, no route at all.
+        w.WriteStartArray("never");
+        foreach (var claim in transitions.Never)
         {
-            foreach (var source in f.SourceVariants)
+            var sources = claim.FromInit
+                ? claim.SourceVariants.Prepend(TransitionGraph.Entry)
+                : claim.SourceVariants;
+            foreach (var source in sources)
             {
                 w.WriteStartObject();
                 w.WriteString("from", source);
-                w.WriteString("to", f.TargetVariant);
-                if (f.Because is not null)
-                    w.WriteString("reason", f.Because);
+                w.WriteString("to", claim.TargetVariant);
+                w.WriteBoolean("ever", claim.Ever);
+                if (claim.Because is not null)
+                    w.WriteString("reason", claim.Because);
                 w.WriteEndObject();
             }
         }

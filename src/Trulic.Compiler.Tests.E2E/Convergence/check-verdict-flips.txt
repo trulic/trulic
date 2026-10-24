@@ -14,6 +14,22 @@
 + probe:989-bare-head-at-a-foreign-slot	Error TRULIC2147 17:27 # D3: a `Code` at the `Integer` field of a rejects payload
 + probe:989-payload-at-a-generic-slot	Error TRULIC2115 12:31 # a text at the `Option<String>` field of a rejects payload is refused as in a body (#1118, #1241); the probe flips from invariant-violation
 + doc:docs/language-reference.md#Docs.TwoTraits	Error TRULIC2147 27:58 # D4: the reference demonstrates two shared traits with nothing that picks one (#1241)
+// #744 (the transitions block) merged this baseline in after it was captured. The three
+// trans-never-* samples are main's samples of the retired ban keyword, renamed after `never` and rewritten in the
+// new grammar by #744 PR1; their baseline keys are renamed to match, and the moved lines are the flips below.
+- bad:trans-never-block-form	Error TRULIC1001 8:17 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar, so the same parse error stands one line lower
++ bad:trans-never-block-form	Error TRULIC1001 9:11 # the same: the error now sits at the block-form arrow the sample is about
+- bad:trans-never-missing-arrow	Error TRULIC1001 8:21 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar
++ bad:trans-never-missing-arrow	Error TRULIC1001 9:18 # the same parse error at the rewritten line
+- bad:trans-never-missing-target	Error TRULIC1001 8:23 # #744 PR1 rewrites the sample (once named after the retired ban keyword) in the transitions grammar
++ bad:trans-never-missing-target	Error TRULIC1001 9:20 # the same parse error at the rewritten line
+- probe:994-a-rejecting-call-in-an-arrow	Warning TRULIC3003 39:1 # #744 PR1 no longer injects a member into a union a transition rejects with, so `Bad` has no member `Risky` leaves unused
++ probe:989-injected-member-named-in-its-declaring-module	Error TRULIC3004 13:17 # #744 PR1 retargets the probe: the row rejects `NotAllowed`, the transition refusal, which is no member of `E` (the probe's expected status is TRULIC3004)
+- probe:743-transition-verify-rejects-unresolved	Error TRULIC2001 29:25 # #744 PR1: a transition's rejects row is resolved against the block's declared rejections, so an unknown error is an undeclared rejection
++ probe:743-transition-verify-rejects-unresolved	Error TRULIC2007 29:25 # the same: TRULIC2007 at the same place (the probe's expected status)
++ probe:1122-bare-self-in-a-union-arrow	Error TRULIC2002 13:41 # a new probe of #744 PR1: `self` names nothing in a union machine's arrow
+- bad:forall-on-transition-verify	Error TRULIC1001 17:18 # #744 PR1 rewrites the sample's machine as a union transitions block, so the same parse error stands at the rewritten line
++ bad:forall-on-transition-verify	Error TRULIC1001 10:18 # the same: `forall` is still refused on a transitions block's verify block
 + doc:docs/language-reference.md#Docs.MapKeys	Error TRULIC2157 9:13 # D11: the reference demonstrates map keys with no common type (#1241)
 + probe:952-a-row-expectation-names-an-input	Error TRULIC2002 9:18 # a new probe for #952: the expectation names an input, refused at the name (#1241, D15)
 + doc:docs/language-reference.md#Docs.BareLet	Error TRULIC2157 14:11 # D14: the reference demonstrates a bare construction no slot types (#1241)

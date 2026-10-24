@@ -124,7 +124,7 @@ shape Crate {
             Seal(Crate.Small) rejects CrateError.Invalid
         }
 
-        Seal() {
+        Seal {
             Closed => Closed
             Open => Closed
                 check V.BigEnough() rejects CrateError.Invalid("too small")

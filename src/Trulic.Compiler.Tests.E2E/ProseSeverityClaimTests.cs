@@ -444,8 +444,13 @@ public class ProseSeverityClaimTests
         // 136 is TRULIC2142's error severity, stated with the one range left
         // once the widths went (#1246). 137 is TRULIC2157's error severity for
         // a value the typing pass cannot type, stated in §3.15.2 (#1241).
-        Assert.Equal(137, harvest.Claims.Count());
-        Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 137 -> 136 in #744: §3.6.1 states TRULIC2020 and TRULIC2026 as
+        // errors in one item (2026 was a warning), and the benefits list whose
+        // guardrail item restated TRULIC2092 left with the retired keyword;
+        // item 12 still states it.
+        Assert.Equal(136, harvest.Claims.Count());
+        // 19 -> 18 warnings in #744: TRULIC2026 is an error now.
+        Assert.Equal(18, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

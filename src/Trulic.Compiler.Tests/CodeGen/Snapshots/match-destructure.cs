@@ -438,7 +438,7 @@ public static class MatchDestructureFunctions
     /// GUARDED destructuring — the form §4.7.6 documents. The guard reads the
     /// payload the pattern bound, and a false guard falls through to the next arm
     /// on the same variant. Both spellings appear: positional for the one-field
-    /// variant, named record for the two-field one (positional is forbidden there
+    /// variant, named record for the two-field one (positional is refused there
     /// by TRULIC2067).
     /// </summary>
     public static string Label(this Shape s)

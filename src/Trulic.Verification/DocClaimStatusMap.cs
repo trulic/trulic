@@ -189,6 +189,11 @@ public static class DocClaimStatusMap
                             yield return claim;
                         break;
 
+                    case UnionDecl u when u.Transitions is { } ut:
+                        foreach (var claim in VerifyClaims(module, byTarget, u.Name, ut.VerifyBlocks))
+                            yield return claim;
+                        break;
+
                     case ProjectionDecl p:
                         foreach (var claim in VerifyClaims(module, byTarget, p.Name, p.VerifyBlocks))
                             yield return claim;

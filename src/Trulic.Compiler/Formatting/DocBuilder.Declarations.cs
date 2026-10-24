@@ -200,6 +200,8 @@ internal sealed partial class DocBuilder
         var members = u.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
+        if (u.Transitions is { } transitions)
+            members.Add(new MemberItem(transitions.Location.Line, transitions.Location.Line, () => BuildTransitions(transitions)));
         var body = BracedMembers(header, u.Location.Line, members, u.End?.Line ?? u.Location.Line);
         return WithDocAndTags(u.Doc, Array.Empty<TagApplication>(), body);
     }

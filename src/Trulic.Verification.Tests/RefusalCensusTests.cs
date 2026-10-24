@@ -755,7 +755,10 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(10, census.ReasonlessByClaim["Verify"]);
+        // 10 -> 9 in #744: probe 989's row asserting the injected transition
+        // member failed when it ran; nothing is injected now, so the probe is
+        // refused at analysis (TRULIC3004) and its rows no longer run.
+        Assert.Equal(9, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -811,6 +814,8 @@ public class RefusalCensusTests
         // rejects `ClampError.BoundsCrossed`, which adds one verified VC.
         // 184 -> 188 in #1241: `IntrinsicCallPolicy.ResultOf` gained the four
         // temporal `add` rows, and each is one verified table-reach VC.
+        // 188 -> 187 in #744: probe 989 is refused at analysis (TRULIC3004),
+        // so its verified `vc.reject.Uses.Nope` is no longer produced.
         // -1 verified and 6 -> 5 refused in #1246: IntegerRangePolicy keeps
         // one range, which drops one verified VC, and probe 1150 is refused
         // by analysis now (a width is a foreign spelling, TRULIC2159), so its
@@ -818,7 +823,7 @@ public class RefusalCensusTests
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 187),
+                ("Verified", 186),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

@@ -214,9 +214,80 @@ public static class HoverProvider
             sb.AppendLine();
         }
 
-        sb.Append("```");
+        if (u.Transitions is { } transitions)
+            AppendTransitions(sb, u, transitions);
+        else
+            sb.Append("```");
         AppendDocComment(sb, u.Doc);
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// A union's own transitions (#744), after the union's code fence, which
+    /// this closes: a summary, not source, so it sits outside the `trulic`
+    /// fence. One list line per arrow in the one-line spelling and per never
+    /// claim, leaving out the clauses (using, check ... rejects, with,
+    /// fulfills, because); then the states the graph starts and ends in.
+    /// </summary>
+    private static void AppendTransitions(StringBuilder sb, UnionDecl union, TransitionsBlock transitions)
+    {
+        sb.AppendLine("```");
+        sb.AppendLine("Transitions, summarized (clauses left out):");
+        sb.AppendLine();
+        if (transitions.InitState is { } init)
+            sb.Append("- ").AppendLine(CodeSpan("init " + init));
+        foreach (var entry in transitions.Entries)
+        {
+            var head = entry.Params.Count == 0
+                ? entry.Name
+                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})";
+            foreach (var arrow in entry.Arrows)
+            {
+                var sources = arrow.FromInit
+                    ? "init"
+                    : arrow.SourceVariants.Count == 1
+                        ? arrow.SourceVariants[0]
+                        : $"[{string.Join(", ", arrow.SourceVariants)}]";
+                var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
+                sb.Append("- ").AppendLine(CodeSpan($"{head}: {sources} => {target}"));
+            }
+        }
+        foreach (var claim in transitions.Never)
+        {
+            var sources = claim.SourceVariants.Count == 1 && !claim.FromInit
+                ? claim.SourceVariants[0]
+                : $"[{string.Join(", ", (claim.FromInit ? claim.SourceVariants.Prepend("init") : claim.SourceVariants))}]";
+            sb.Append("- ").AppendLine(CodeSpan($"{(claim.Ever ? "never ever " : "never ")}{sources} => {claim.TargetVariant}"));
+        }
+
+        var graph = TransitionGraph.Of(transitions, union);
+        var parts = new List<string>();
+        if (graph.StartStates.Count > 0)
+            parts.Add("Starts as " + string.Join(", ", graph.StartStates.Select(state => $"`{state}`")));
+        if (graph.FinalStates.Count > 0)
+            parts.Add("Final states " + string.Join(", ", graph.FinalStates.Select(state => $"`{state}`")));
+        if (parts.Count > 0)
+            sb.AppendLine().Append(string.Join(" · ", parts));
+    }
+
+    /// <summary>
+    /// A Markdown code span around <paramref name="text"/>: the fence is one
+    /// backtick longer than the longest run inside, padded when the text
+    /// starts or ends with a backtick, so a string payload cannot close it.
+    /// </summary>
+    private static string CodeSpan(string text)
+    {
+        var longest = 0;
+        var run = 0;
+        foreach (var c in text)
+        {
+            run = c == '`' ? run + 1 : 0;
+            longest = Math.Max(longest, run);
+        }
+
+        var fence = new string('`', longest + 1);
+        var pad = text.StartsWith('`') || text.EndsWith('`') ? " " : "";
+        return fence + pad + text + pad + fence;
     }
 
     private static string FormatEnum(EnumDecl en)

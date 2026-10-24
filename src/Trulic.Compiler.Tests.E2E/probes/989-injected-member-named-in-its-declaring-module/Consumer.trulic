@@ -12,7 +12,7 @@ shape Doc {
   State: Status
 
   transitions on State {
-    Go() {
+    Go {
       Draft => Sent
         check Level > 0
           rejects E.Nope

@@ -776,6 +776,39 @@ public static partial class ExpressionEmitter
     /// its corpus emits.</summary>
     internal const string UntypedFragment = "var";
 
+    /// <summary>The emitted type arguments of <paramref name="node"/>'s type
+    /// when the table types it as an instantiation of a generic union (#744,
+    /// C5); empty when it has none, is untyped or is another declaration.</summary>
+    internal static IReadOnlyList<string> UnionTypeArgumentsOf(AstNode node) =>
+        _typeAnalysis?.Typed.TypeOf(node) is { TypeArguments.Count: > 0 } bound
+            && !bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
+            && _typeAnalysis.DeclarationOf(bound)?.Declaration is UnionDecl
+            ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
+            : [];
+
+    /// <summary>
+    /// A generic union row's slot read at the instantiation the row's values
+    /// pin (#744, C5): <c>List&lt;T&gt;</c> at <c>Bag&lt;Integer&gt;</c> is
+    /// <c>List&lt;Integer&gt;</c>. A bare parameter, a slot over none, or a
+    /// row with no pinned instance keeps the slot as declared.
+    /// </summary>
+    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot, IReadOnlyList<string> typeParameters)
+    {
+        if (slot is not { TypeArgs.Count: > 0 } || typeParameters.Count == 0
+            || _typeAnalysis?.Typed.TypeOf(call) is not { } bound
+            || bound.TypeArguments.Count != typeParameters.Count
+            || bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter))
+            return slot;
+        TypeRef Substitute(TypeRef type)
+        {
+            var index = type.TypeArgs.Count == 0 ? typeParameters.ToList().IndexOf(type.Name) : -1;
+            return index >= 0 ? bound.TypeArguments[index].Type
+                : type.TypeArgs.Count == 0 ? type
+                : type with { TypeArgs = [.. type.TypeArgs.Select(Substitute)] };
+        }
+        return Substitute(slot);
+    }
+
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered
     /// at <paramref name="target"/>: its type fills the slot, or is the same
     /// kind of built-in (a list literal at a list of another width). True
@@ -5117,7 +5150,7 @@ public static partial class ExpressionEmitter
     /// of the question — so it is the half written down. Parentheses never
     /// change what a member access means, so a node kind this does not name
     /// gets them and stays correct; the reverse list would have to be complete
-    /// to be safe, and "a denylist of forbidden shapes can never be total"
+    /// to be safe, and "a denylist of refused shapes can never be total"
     /// (AGENTS.md).
     /// <para>
     /// The name-like forms are why the set is closed rather than a matter of

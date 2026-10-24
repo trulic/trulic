@@ -47,6 +47,9 @@ public static class GuardCapabilityAnalyzer
                 case EntityDecl entity when entity.Transitions is not null:
                     CheckScope(entity.Transitions.Capabilities, TransitionRoots(entity.Transitions), analysis, diagnostics);
                     break;
+                case UnionDecl union when union.Transitions is not null:
+                    CheckScope(union.Transitions.Capabilities, TransitionRoots(union.Transitions), analysis, diagnostics);
+                    break;
             }
         }
 
@@ -69,7 +72,8 @@ public static class GuardCapabilityAnalyzer
         foreach (var entry in transitions.Entries)
             foreach (var arrow in entry.Arrows)
             {
-                yield return arrow.TargetVariant;
+                if (arrow.TargetVariant is { } target)
+                    yield return target;
                 foreach (var check in arrow.Checks)
                 {
                     yield return check.Condition;
@@ -107,7 +111,7 @@ public static class GuardCapabilityAnalyzer
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.GuardCapabilityAccess,
                     $"Capability '{name}' is accessed inside a match guard; " +
-                    "capabilities are forbidden in guards so arm order stays a specification " +
+                    "capabilities are not allowed in guards so arm order stays a specification " +
                     "detail and guards stay reorderable. Bind it in a `let` before the match, " +
                     $"outside the guard (let {Suggest(name)} = {name};), and " +
                     "reference the binding in the guard.",

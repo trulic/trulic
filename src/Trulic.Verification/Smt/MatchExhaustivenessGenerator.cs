@@ -31,8 +31,7 @@ namespace Trulic.Verification.Smt;
 /// <para><b>What a Verified exhaustiveness promises over a union</b> (#898
 /// condition 2). The domain asserted is the EFFECTIVE variant set
 /// <see cref="ModuleAnalysis.EffectiveVariantsOf"/> answers, which carries an
-/// extern's injected <c>Unexpected</c> and a transition rejection's
-/// <c>InvalidState</c>. So <c>Verified</c> says the arms cover every
+/// extern's injected <c>Unexpected</c>. So <c>Verified</c> says the arms cover every
 /// constructor that list holds, no more: a variant the binder cannot pin
 /// answers null and the subject is skipped, and a variant ADDED to the union
 /// later reddens the VC rather than being silently covered. The promise is
@@ -104,8 +103,7 @@ internal static class MatchExhaustivenessGenerator
         // The union's domain comes from the EFFECTIVE variant list the
         // variant-domain owner answers with, never from a declaration's own
         // variant list: the effective list carries an extern's injected
-        // `Unexpected` and a transition rejection's `InvalidState`, and a
-        // short list would assert the subject
+        // `Unexpected`, and a short list would assert the subject
         // is not a variant the type has — which certifies an open match as
         // covered and suppresses the obligation. A union the binder cannot pin
         // answers null, and a subject with no domain is skipped rather than

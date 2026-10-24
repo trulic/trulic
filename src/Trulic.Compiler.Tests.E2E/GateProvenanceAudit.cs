@@ -764,6 +764,10 @@ internal static class GateProvenanceAudit
                 Unowned, "EveryCapabilityRelationEmitsItsDeclaredResult",
                 "Cells is the capability-relation axis, hand-kept, and nothing crosses it "
                 + "against the relations FunctionEmitter can actually emit"),
+            ["UnionTransitionsExecutionTests"] = new(
+                NoClaim, "",
+                "one union machine, run through its entries and its verify rows, with one wrong "
+                + "row as the control"),
             ["TransitionCapabilityThreadingTests"] = new(
                 StatedUnowned, "Grid_HasEveryCombinationOfItsDeclaredAxes",
                 "the regression axes are hand-kept; the class states that a new call form "
@@ -1259,6 +1263,12 @@ internal static class GateProvenanceAudit
             ["ReadmeExampleTests"] = new(
                 NoClaim, "",
                 "four quotations in one README, each compared with the surface it quotes"),
+            ["RetiredTransitionVocabularyTests"] = new(
+                Derived, "TheRetiredBanKeyword_AppearsOnlyInAdrHistoryAndTheRenameTable",
+                "the population is every file git tracks under the seven roots the issue's grep "
+                + "names, read through CitationIntegrityTests.TrackedFiles; the retired words come "
+                + "from the compile-fix rename table, and the allowed places are named paths",
+                Owner.Filling("tracked src/, docs/, examples/, samples/, stdlib/, patterns/ and vscode-extension/")),
             ["RecursiveValueLayoutE2ETests"] = new(
                 NoClaim, "",
                 "the reference-backed List and Map controls plus the #1076 refusal probe"),

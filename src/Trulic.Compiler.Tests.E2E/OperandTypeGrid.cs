@@ -368,12 +368,12 @@ internal static class OperandTypeGrid
           F: {{right}}
 
           transitions on Status {
-            Go() {
+            Go {
               A => B
                 with { F: {{value}} }
             }
 
-            Back() {
+            Back {
               B => A
             }
 

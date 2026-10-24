@@ -1,0 +1,253 @@
+ModuleDecl @1:1-41:3
+  Name: "Test.UnionTransitions"
+  Imports: []
+  Declarations: [2]
+    [0] ErrorDecl @3:1-5:2
+      Name: "PostError"
+      Variants: [1]
+        [0] UnionVariant @4:3-4:28
+          Name: "TooShort"
+          Fields: [1]
+            [0] FieldDecl @4:12-4:27
+              Name: "Length"
+              Type: TypeRef @4:20-4:27
+                Name: "Integer"
+                TypeArgs: []
+              Tags: []
+              Doc: <null>
+              Default: <null>
+          Doc: <null>
+      Doc: <null>
+    [1] UnionDecl @8:1-41:2
+      Name: "PostStatus"
+      TypeParams: []
+      Variants: [4]
+        [0] UnionVariant @9:3-9:8
+          Name: "Draft"
+          Fields: []
+          Doc: <null>
+        [1] UnionVariant @10:3-10:9
+          Name: "Review"
+          Fields: []
+          Doc: <null>
+        [2] UnionVariant @11:3-11:12
+          Name: "Published"
+          Fields: []
+          Doc: <null>
+        [3] UnionVariant @12:3-12:11
+          Name: "Archived"
+          Fields: []
+          Doc: <null>
+      Doc: DocComment @7:1-7:60
+        Text: "A post's lifecycle, declared on the state type (#744)."
+      Transitions: TransitionsBlock @14:3-40:4
+        TargetField: <null>
+        Capabilities: ["Moment"]
+        Entries: [4]
+          [0] TransitionEntry @18:5-18:25
+            Name: "Write"
+            Params: []
+            Arrows: [1]
+              [0] TransitionArrow @18:12-18:25
+                SourceVariants: []
+                TargetVariant: IdentifierExpr @18:20-18:25
+                  Name: "Draft"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+                FromInit: true
+                EmptyWith: false
+                IsUnchanged: false
+            Doc: DocComment @17:5-17:25
+              Text: "Creates a post."
+            EmptyParens: false
+            IsCreation: true
+          [1] TransitionEntry @19:5-22:25
+            Name: "Submit"
+            Params: [1]
+              [0] ParamDecl @19:12-19:26
+                Name: "words"
+                Type: TypeRef @19:19-19:26
+                  Name: "Integer"
+                  TypeArgs: []
+                Tags: []
+            Arrows: [1]
+              [0] TransitionArrow @19:29-22:25
+                SourceVariants: ["Draft"]
+                TargetVariant: IdentifierExpr @19:38-19:44
+                  Name: "Review"
+                Checks: [1]
+                  [0] CheckClause @20:7-21:46
+                    Label: <null>
+                    Condition: BinaryExpr @20:13-20:25
+                      Left: IdentifierExpr @20:13-20:18
+                        Name: "words"
+                      Operator: ">="
+                      Right: LiteralExpr @20:22-20:25
+                        Kind: Integer
+                        RawValue: "100"
+                    RejectsExpr: CallExpr @20:34-20:59
+                      Target: QualifiedIdentifierExpr @20:34-20:52
+                        Parts: ["PostError", "TooShort"]
+                      Arguments: [1]
+                        [0] IdentifierExpr @20:53-20:58
+                          Name: "words"
+                    Because: "a review needs a full draft"
+                WithUpdates: []
+                Fulfills: ["SPEC-7"]
+                WithTrailingComma: false
+                FromInit: false
+                EmptyWith: false
+                IsUnchanged: false
+            Doc: <null>
+            EmptyParens: false
+            IsCreation: false
+          [2] TransitionEntry @23:5-26:6
+            Name: "Decide"
+            Params: [1]
+              [0] ParamDecl @23:12-23:29
+                Name: "approved"
+                Type: TypeRef @23:22-23:29
+                  Name: "Boolean"
+                  TypeArgs: []
+                Tags: []
+            Arrows: [2]
+              [0] TransitionArrow @24:7-24:26
+                SourceVariants: ["Review"]
+                TargetVariant: IdentifierExpr @24:17-24:26
+                  Name: "Published"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+                FromInit: false
+                EmptyWith: false
+                IsUnchanged: false
+              [1] TransitionArrow @25:7-25:34
+                SourceVariants: ["Draft", "Review"]
+                TargetVariant: IdentifierExpr @25:26-25:34
+                  Name: "Archived"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+                FromInit: false
+                EmptyWith: false
+                IsUnchanged: false
+            Doc: <null>
+            EmptyParens: false
+            IsCreation: false
+          [3] TransitionEntry @27:5-27:40
+            Name: "Touch"
+            Params: []
+            Arrows: [1]
+              [0] TransitionArrow @27:12-27:40
+                SourceVariants: ["Draft", "Review"]
+                TargetVariant: <null>
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+                FromInit: false
+                EmptyWith: false
+                IsUnchanged: true
+            Doc: <null>
+            EmptyParens: false
+            IsCreation: false
+        Never: [2]
+          [0] NeverTransitionEntry @29:5-29:53
+            SourceVariants: ["Published"]
+            TargetVariant: "Draft"
+            Because: "history stays"
+            Ever: false
+            FromInit: false
+            RetiredKeyword: false
+          [1] NeverTransitionEntry @30:5-30:46
+            SourceVariants: ["Archived", "Published"]
+            TargetVariant: "Draft"
+            Because: <null>
+            Ever: true
+            FromInit: false
+            RetiredKeyword: false
+        VerifyBlocks: [2]
+          [0] VerifyBlock @32:5-35:6
+            Name: "review"
+            Assertions: [2]
+              [0] VerifyAssertion @33:7-33:35
+                Inputs: [1]
+                  [0] CallExpr @33:7-33:25
+                    Target: IdentifierExpr @33:7-33:13
+                      Name: "Submit"
+                    Arguments: [2]
+                      [0] IdentifierExpr @33:14-33:19
+                        Name: "Draft"
+                      [1] LiteralExpr @33:21-33:24
+                        Kind: Integer
+                        RawValue: "120"
+                Expected: VerifyExpectation @33:26-33:35
+                  EqualityValue: IdentifierExpr @33:29-33:35
+                    Name: "Review"
+                  PatternItems: <null>
+                  RejectsValue: <null>
+                  EmitsValues: <null>
+                  TaggedWith: <null>
+                  ComparisonOp: "=="
+                  TrailingComma: false
+                  NotTagged: false
+                SubjectExplicit: false
+              [1] VerifyAssertion @34:7-34:51
+                Inputs: [1]
+                  [0] CallExpr @34:7-34:24
+                    Target: IdentifierExpr @34:7-34:13
+                      Name: "Submit"
+                    Arguments: [2]
+                      [0] IdentifierExpr @34:14-34:19
+                        Name: "Draft"
+                      [1] LiteralExpr @34:21-34:23
+                        Kind: Integer
+                        RawValue: "10"
+                Expected: VerifyExpectation @34:25-34:51
+                  EqualityValue: <null>
+                  PatternItems: <null>
+                  RejectsValue: QualifiedIdentifierExpr @34:33-34:51
+                    Parts: ["PostError", "TooShort"]
+                  EmitsValues: <null>
+                  TaggedWith: <null>
+                  ComparisonOp: "=="
+                  TrailingComma: false
+                  NotTagged: false
+                SubjectExplicit: false
+            Fulfills: []
+            Doc: <null>
+          [1] VerifyBlock @37:5-39:6
+            Name: "refusals"
+            Assertions: [1]
+              [0] VerifyAssertion @38:7-38:47
+                Inputs: [1]
+                  [0] CallExpr @38:7-38:28
+                    Target: IdentifierExpr @38:7-38:13
+                      Name: "Submit"
+                    Arguments: [2]
+                      [0] IdentifierExpr @38:14-38:22
+                        Name: "Archived"
+                      [1] LiteralExpr @38:24-38:27
+                        Kind: Integer
+                        RawValue: "120"
+                Expected: VerifyExpectation @38:29-38:47
+                  EqualityValue: <null>
+                  PatternItems: <null>
+                  RejectsValue: IdentifierExpr @38:37-38:47
+                    Name: "NotAllowed"
+                  EmitsValues: <null>
+                  TaggedWith: <null>
+                  ComparisonOp: "=="
+                  TrailingComma: false
+                  NotTagged: false
+                SubjectExplicit: false
+            Fulfills: []
+            Doc: <null>
+        InitState: <null>
+  Rationale: <null>
+  IsExtern: false
+  ImplPaths: []

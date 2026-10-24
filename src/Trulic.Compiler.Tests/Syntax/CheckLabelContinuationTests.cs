@@ -253,7 +253,7 @@ public class CheckLabelContinuationTests
                   Value: Integer
                   State: St
                   transitions on St {
-                    Go() {
+                    Go {
                       Draft => Live
                         check "lbl" {COND} rejects E.Bad
                     }

@@ -17,8 +17,7 @@ namespace Trulic.Verification.Smt;
 /// carries — and the binder owns both answers.</para>
 /// <para><b>The variant list is the EFFECTIVE one.</b>
 /// <see cref="ModuleAnalysis.EffectiveVariantsOf"/> reads the variant-domain
-/// owner, so an extern's injected <c>Unexpected</c> and a transition
-/// rejection's <c>InvalidState</c> are in it. That matters because the encoder
+/// owner, so an extern's injected <c>Unexpected</c> is in it. That matters because the encoder
 /// turns the list into an exhaustiveness axiom: a list one variant short
 /// asserts the subject is not that variant, which excludes a value the type
 /// has. A union the binder cannot pin answers null and the encoder refuses.</para>

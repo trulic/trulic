@@ -70,6 +70,7 @@ public sealed partial class TypeChecker
             d is ProjectionDecl
             || (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
             || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
+            || d is UnionDecl { Transitions: not null }
             || (d is FunctionDecl f && f.VerifyBlocks.Count > 0)
             || (d is TypeAliasDecl a && a.VerifyBlocks.Count > 0));
         if (roots.Count == 0 && !hasDeclarationSurface)
@@ -197,6 +198,10 @@ public sealed partial class TypeChecker
                     }
                     CheckExampleBlocks(entity, entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
+                case UnionDecl { Transitions: { } unionTransitions } union:
+                    CheckTransitionUpdates(union.Name, [], unionTransitions, analysis);
+                    CheckTransitionVerifyInputs(union.Name, unionTransitions, analysis, moduleFunctions);
+                    break;
                 case FunctionDecl fn:
                     CheckVerifyRowInputs(fn, analysis, moduleFunctions);
                     break;
@@ -319,6 +324,10 @@ public sealed partial class TypeChecker
         var fieldScope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var field in fields)
             fieldScope[field.Name] = field.Type.Name;
+        // A union block's state is the union itself; a shape's is its field.
+        var stateType = transitions.TargetField is null
+            ? TypeRef.Simple(declName)
+            : fields.FirstOrDefault(f => string.Equals(f.Name, transitions.TargetField, StringComparison.Ordinal))?.Type;
 
         foreach (var entry in transitions.Entries)
         {
@@ -328,7 +337,7 @@ public sealed partial class TypeChecker
 
             foreach (var arrow in entry.Arrows)
             {
-                CheckTransitionTargetPayload(arrow, fields, transitions.TargetField, scope);
+                CheckTransitionTargetPayload(arrow, stateType, scope);
                 foreach (var update in arrow.WithUpdates)
                 {
                     var fieldType = ResolveAssignmentPathType(
@@ -1150,7 +1159,7 @@ public sealed partial class TypeChecker
     /// The union / error domain a type NAME denotes, or null when it is not
     /// one. Resolution routes through <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/>
     /// — the single owner of "type entry → variant domain" (#613) — so the
-    /// effective variants (extern faults, the injected <c>InvalidState</c>)
+    /// effective variants (with the extern faults)
     /// are the same set the exhaustiveness tier and TRULIC2098 see.
     /// <c>includeErrorTypes</c> admits an <c>ErrorDecl</c> or built-in error
     /// name on either side.

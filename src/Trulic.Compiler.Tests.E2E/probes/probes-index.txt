@@ -34,6 +34,7 @@
 1109-a-bare-name-over-a-let-from-a-rejecting-call
 1111-bare-enum-member-value
 1118-a-non-constant-rejects-payload-value
+1122-bare-self-in-a-union-arrow
 1123-a-lambda-parameter-named-like-a-capability
 1123-a-lambda-parameter-named-like-a-capability-in-a-guard
 1127-a-foreign-variant-in-a-verify-input

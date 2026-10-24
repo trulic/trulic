@@ -489,7 +489,7 @@ public class ContextualCapabilityThreadingTests
           Status: Status
 
           transitions on Status {
-        {{clause}}    Go() {
+        {{clause}}    Go {
               Draft => Live
                 check Ready(N)
                   rejects GoError.NotReady

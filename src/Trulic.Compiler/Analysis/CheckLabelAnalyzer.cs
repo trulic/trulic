@@ -45,6 +45,9 @@ public static class CheckLabelAnalyzer
                     ValidateScope($"entity `{entity.Name}`", entity.Checks, diagnostics);
                     ValidateTransitions($"entity `{entity.Name}`", entity.Transitions, diagnostics);
                     break;
+                case UnionDecl union:
+                    ValidateTransitions($"union `{union.Name}`", union.Transitions, diagnostics);
+                    break;
                 case FunctionDecl func:
                     ValidateScope($"function `{func.Name}`", func.Checks, diagnostics);
                     break;

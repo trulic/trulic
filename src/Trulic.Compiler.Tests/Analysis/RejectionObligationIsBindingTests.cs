@@ -55,14 +55,14 @@ public class RejectionObligationIsBindingTests
             Jammed: Boolean
 
             transitions on State {
-                Close() {
+                Close {
                     Open => Closed
                         check !Jammed
                             rejects DoorError.Blocked { Reason: "jammed" }
                             because "A jammed door cannot be closed"
                 }
 
-                Open() {
+                Open {
                     Closed => Open
                 }
 

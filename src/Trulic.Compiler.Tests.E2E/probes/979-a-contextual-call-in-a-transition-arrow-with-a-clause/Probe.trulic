@@ -23,7 +23,7 @@ entity Item {
   transitions on Status {
     using [Moment]
 
-    Go() {
+    Go {
       Draft => Live
         check Ready(N)
           rejects GoError.NotReady

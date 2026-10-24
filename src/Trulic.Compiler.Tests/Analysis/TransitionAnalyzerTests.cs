@@ -7,6 +7,266 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TransitionAnalyzerTests
 {
+    private static string GenericBox(string row) => $$"""
+        module Test.GenericUnion
+
+        union Box<T> {
+          Empty
+          Full(V: T)
+
+          transitions {
+            Make: init => Empty
+            Fill(v: T): Empty => Full(v)
+            Reset: Full => Empty
+
+            verify "rows" {
+              {{row}}
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("Fill(Empty, 1) is Full(1)")]
+    [InlineData("Fill(Empty, 1) == Full(1)")]
+    [InlineData("Fill(Box.Empty, 1) == Box.Full(1)")]
+    [InlineData("Fill(Full(2), 1) rejects NotAllowed")]
+    public void GenericUnionBlock_ARowWhoseValuesPinT_AnalysesClean(string row)
+    {
+        // #744 C5 (option A): `1` at the slot `v: T` pins `T = Integer`, so
+        // the row runs `Box<Integer>` and the state and the expected value
+        // are read at that instance (#1241 D2 inference).
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("Make() == Box.Empty")]
+    [InlineData("Make() is Empty")]
+    [InlineData("Make() rejects NotAllowed")]
+    // The expectation alone does not pin the row: it is read at the
+    // instantiation the inputs name (review C5 N4).
+    [InlineData("Make() == Full(1)")]
+    [InlineData("Make() is Full(1)")]
+    // A receiver whose variant carries no `T` pins nothing either, and the
+    // refusal is the row's, not the receiver's (review C5 N1).
+    [InlineData("Reset(Empty) rejects NotAllowed")]
+    [InlineData("Reset(Empty) is Empty")]
+    public void GenericUnionBlock_ARowNothingPins_KeepsALocatedRefusal(string row)
+    {
+        // Nothing in the row fixes `T`: the row stays refused, once, at the
+        // row, and the message says what would fix it.
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.Contains("pins `T`", hit.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(13, 7), hit.Location);
+    }
+
+    private static string GenericPair(string row) => $$"""
+        module Test.GenericPair
+
+        union Pair<A, B> {
+          Empty
+          Left(X: A)
+          Right(Y: B)
+
+          transitions {
+            SetL(a: A): Empty => Left(a)
+            Set(a: A, b: B): Empty => Right(b)
+            Back: Left => Empty
+
+            verify "rows" {
+              {{row}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void GenericUnionBlock_TwoParameters_PinnedByTheArguments_AnalyseClean()
+    {
+        // Review C5 N4: each parameter is pinned by the argument at its slot.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("Set(Empty, 1, \"x\") is Right(\"x\")"))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void GenericUnionBlock_APartialPin_NamesOnlyTheParameterStillUnpinned()
+    {
+        // Review C5 N1: `1` at `a: A` pins `A`; only `B` is left to name.
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericPair("SetL(Empty, 1) is Left(1)"))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.Equal(
+            "A verify row of union 'Pair<A, B>' cannot name the instantiation it runs: nothing in `SetL(Empty, 1)` pins `B`; "
+            + "pass a value of `B` to a parameter typed by it, or start from a state whose payload holds one",
+            hit.Message);
+        Assert.Equal(new SourceLocation(14, 7), hit.Location);
+    }
+
+    [Theory]
+    [InlineData("Reset(Full { V: 2 }) is Empty")]
+    [InlineData("Reset(Box.Full { V: 2 }) is Empty")]
+    [InlineData("Fill(Empty, 1) is Full { V: 1 }")]
+    public void GenericUnionBlock_ABraceWrittenState_PinsT(string row)
+    {
+        // Review C5 N3, with #1241 D2 (75b67080): a brace-form variant infers
+        // its type arguments by field name, so `Full { V: 2 }` pins
+        // `T = Integer` as `Full(2)` does.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("Fill(Full(\"x\"), 1) rejects NotAllowed")]
+    [InlineData("Fill(Full(2), \"x\") rejects NotAllowed")]
+    [InlineData("Fill(Empty, 1) is Full(\"x\")")]
+    [InlineData("Fill(Empty, 1) == Full(\"x\")")]
+    public void GenericUnionBlock_APayloadTheInstanceDoesNotHold_IsTRULIC2115(string row)
+    {
+        // Review C5 B2, with #1241 D2 (75b67080): the argument pins the
+        // instance, and a payload of another scalar is refused against it
+        // rather than reaching the host compiler (CS1503 before).
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox(row))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, hit.Code);
+        Assert.Equal(13, hit.Location.Line);
+    }
+
+    [Fact]
+    public void GenericUnionBlock_AListOfT_PinsT()
+    {
+        // Review C5 N2: `[1]` at `xs: List<T>` pins `T = Integer`.
+        var module = TrulicParser.Parse("""
+            module Test.GenericList
+
+            union Bag<T> {
+              Empty
+              Items(Xs: List<T>)
+
+              transitions {
+                Put(xs: List<T>): Empty => Items(xs)
+
+                verify "rows" {
+                  Put(Empty, [1]) is Items([1])
+                }
+              }
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void GenericUnionBlock_ARowNothingPins_IsTRULIC2145_WhenNoValueInItIsUnpinned()
+    {
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(GenericBox("Make() rejects NotAllowed"))]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.GenericTypeArgumentsNotSpelled, hit.Code);
+        Assert.Equal(
+            "A verify row of union 'Box<T>' cannot name the instantiation it runs: nothing in `Make()` pins `T`; "
+            + "pass a value of `T` to a parameter typed by it",
+            hit.Message);
+        Assert.Equal(new SourceLocation(13, 7), hit.Location);
+    }
+
+    [Fact]
+    public void AnErrorMemberNamedNotAllowed_InTheBlocksChannel_Produces_TRULIC2003()
+    {
+        // #744: a row's bare `rejects NotAllowed` is the block's refusal; a
+        // member of that name would be shadowed in every row.
+        var module = TrulicParser.Parse("""
+            module Test.Reserved
+
+            error OrderError {
+              NotAllowed
+              Late
+            }
+
+            union Status {
+              Draft
+              Shipped
+
+              transitions {
+                init Draft
+                Ship(onTime: Boolean): Draft => Shipped
+                  check onTime rejects OrderError.NotAllowed
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+        Assert.Equal(
+            "Error 'OrderError' declares a member 'NotAllowed', and the transitions in union 'Status' "
+            + "reject with 'OrderError'; `NotAllowed` is the block's own refusal, so the name is taken twice",
+            hit.Message);
+    }
+
+    [Fact]
+    public void AnErrorMemberNamedNotAllowed_OutsideAnyBlocksChannel_IsSilent()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Reserved
+
+            error OrderError {
+              NotAllowed
+            }
+
+            union Status {
+              Draft
+              Shipped
+
+              transitions {
+                init Draft
+                Ship: Draft => Shipped
+              }
+            }
+            """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
+
+    [Fact]
+    public void UnionBlock_WithClause_Produces_TRULIC2010()
+    {
+        // #744: a union's own block moves the union value; a `with` has no
+        // field to set, and the emitter would drop it.
+        var module = TrulicParser.Parse("""
+            module Test.UnionWith
+
+            union Status {
+              Draft
+              Shipped
+
+              transitions {
+                init Draft
+                Ship: Draft => Shipped
+                  with { Note: "sent" }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.InvalidFieldAccess);
+        Assert.Equal(
+            "Transition 'Ship' in union 'Status' sets 'Note' with `with`, but a union's own transitions "
+            + "have no fields to set: the state is the union value",
+            hit.Message);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal(10, hit.Location.Line);
+    }
+
     [Fact]
     public void ModeledConditionalDecline_DoesNotReviveAnArmNameUnionGuess()
     {
@@ -97,10 +357,10 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                Deactivate() {
+                Deactivate {
                   Active => Draft
                 }
               }
@@ -125,7 +385,7 @@ public class TransitionAnalyzerTests
             {{declarationKind}} Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
               }
@@ -154,7 +414,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Reset() {
+                Reset {
                   [Draft, Active] => Draft
                 }
               }
@@ -1171,72 +1431,11 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void TransitionRejectionUnion_DeclaringInvalidState_ProducesTRULIC2057()
-    {
-        // 'InvalidState' is reserved for the compiler-injected fallback on a
-        // transition-rejection union; a user-declared variant (here with a
-        // field, which would also break the generated nullary access) is an
-        // error pointed at the offending variant.
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            error OrderError {
-              Bad
-              InvalidState(Reason: String)
-            }
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order {
-              Total: Decimal
-              Status: Status
-              transitions on Status {
-                Pay(amount: Decimal) {
-                  Confirmed => Paid
-                    check amount == Total rejects OrderError.Bad
-                }
-              }
-            }
-            """);
-        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
-        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
-        Assert.Contains("OrderError", hit.Message);
-        Assert.Contains("InvalidState", hit.Message);
-    }
-
-    [Fact]
-    public void TransitionRejectionUnion_WithoutInvalidState_NoTRULIC2057()
-    {
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            error OrderError { Bad }
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order {
-              Total: Decimal
-              Status: Status
-              transitions on Status {
-                Pay(amount: Decimal) {
-                  Confirmed => Paid
-                    check amount == Total rejects OrderError.Bad
-                }
-              }
-            }
-            """);
-        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
-    }
-
-    [Fact]
     public void TransitionRejectingBuiltInErrorType_ProducesTRULIC2059()
     {
-        // A built-in error type (ExternFault) has no InvalidState member and the
-        // compiler injects the fallback only into declared unions, so the
-        // generated `ExternFault.InvalidState` would not compile. Reject it at
-        // analysis time.
+        // The members a block's channel carries beside NotAllowed come from one
+        // declared `error` (#744); a built-in error type (ExternFault) is not
+        // one. Reject it at analysis time.
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Trans
             union Status {
@@ -1261,9 +1460,9 @@ public class TransitionAnalyzerTests
     }
 
     // -----------------------------------------------------------------
-    // TRULIC2103: the rejection channel must be a declared
-    // `error`. The emitter writes `Result<Self, U>` and `U.InvalidState`,
-    // and only an `error` receives the injected fallback.
+    // TRULIC2103: the author's half of the rejection channel must be a
+    // declared `error`. The emitter writes
+    // `Result<Self, TransitionRejection<State, U>>` (#744).
     // -----------------------------------------------------------------
 
     /// <summary>
@@ -1543,17 +1742,18 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void TypeParamNamedLikeTheFallbackChannel_ProducesTRULIC2104()
+    public void TypeParamNamedLikeTheChannel_NoTRULIC2104()
     {
-        // A block that rejects nothing still emits `InvalidStateError.InvalidState`.
+        // The block's channel is spelled `global::Trulic.Runtime.…` (#744),
+        // so a type parameter sharing the name of NoRejection captures nothing.
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Trans
             union Status {
               Confirmed
               Paid
             }
-            shape Order<InvalidStateError> {
-              Payload: InvalidStateError
+            shape Order<NoRejection> {
+              Payload: NoRejection
               Status: Status
               transitions on Status {
                 Pay(n: Integer) {
@@ -1562,11 +1762,9 @@ public class TransitionAnalyzerTests
               }
             }
             """);
-        var hit = Assert.Single(
+        Assert.DoesNotContain(
             TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
             d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains(
-            "returns rejections through 'InvalidStateError'", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1881,35 +2079,6 @@ public class TransitionAnalyzerTests
         Assert.Equal("OrderError", TransitionRejections.BlockErrorType(shape.Transitions!));
     }
 
-    [Fact]
-    public void NonRejectionUnion_DeclaringInvalidState_NoTRULIC2057()
-    {
-        // An error union that declares InvalidState but is NOT used as a
-        // transition rejection type is unaffected — the name is only reserved
-        // where the fallback is injected.
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            error OrderError {
-              Bad
-              InvalidState(Reason: String)
-            }
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Advance() {
-                  Confirmed => Paid
-                }
-              }
-            }
-            """);
-        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.ReservedInvalidStateVariant);
-    }
-
     // =========================================================================
     // #463 — transition arrows referencing undeclared variants (TRULIC2006)
     // and invalid `transitions on` target fields (TRULIC2065)
@@ -1924,7 +2093,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draftt => Confirmed
                 }
               }
@@ -1948,7 +2117,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmedd
                 }
               }
@@ -1972,7 +2141,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draftt => Confirmedd
                 }
               }
@@ -2016,7 +2185,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Status.Confirmed
                 }
                 Cancel(reason: String) {
@@ -2043,7 +2212,7 @@ public class TransitionAnalyzerTests
             shape Doc {
               State: Status
               transitions on State {
-                Go() {
+                Go {
                   Draft => Other.Active
                   Active => Active
                 }
@@ -2080,7 +2249,7 @@ public class TransitionAnalyzerTests
               Id: Uuid
               State: Status
               transitions on State {
-                Go() {
+                Go {
                   Draft => Other.Active
                   Active => Active
                 }
@@ -2116,7 +2285,7 @@ public class TransitionAnalyzerTests
             shape Doc {
               State: Governed
               transitions on State {
-                Start() {
+                Start {
                   Draft => Other.Zzz
                   Active => Active
                 }
@@ -2147,7 +2316,7 @@ public class TransitionAnalyzerTests
             shape Doc {
               State: Status
               transitions on State {
-                Go() {
+                Go {
                   Draft => Other.Active
                   Active => Active
                 }
@@ -2172,7 +2341,7 @@ public class TransitionAnalyzerTests
             shape Doc {
               State: Status
               transitions on State {
-                Go() {
+                Go {
                   Draft => Status.Active
                   Active => Active
                 }
@@ -2184,22 +2353,20 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Forbidden_UndeclaredVariants_ProduceTRULIC2006()
+    public void Never_UndeclaredVariants_ProduceTRULIC2006()
     {
-        // A typo'd variant in a forbidden entry silently never matches, so the
-        // forbidden-path enforcement is bypassed — validate the names here too.
+        // A typo'd variant in a never claim silently never matches, so the
+        // claim is bypassed — validate the names here too.
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Trans
             union Status { Draft, Confirmed, Shipped }
             shape Order {
               Status: Status
               transitions on Status {
-                Confirm() {
+                Confirm {
                   [Draft, Confirmed, Shipped] => Confirmed
                 }
-                forbidden {
-                  Shippedd => Draftt because "audit trail"
-                }
+                never Shippedd => Draftt because "audit trail"
               }
             }
             """);
@@ -2208,7 +2375,7 @@ public class TransitionAnalyzerTests
         Assert.Equal(2, errors.Count);
         Assert.Contains(errors, e => e.Message.Contains("Shippedd"));
         Assert.Contains(errors, e => e.Message.Contains("Draftt"));
-        Assert.All(errors, e => Assert.Equal(10, e.Location.Line));
+        Assert.All(errors, e => Assert.Equal(9, e.Location.Line));
     }
 
     [Fact]
@@ -2220,7 +2387,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: Status
               transitions on Statuss {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -2242,7 +2409,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Count: Integer
               transitions on Count {
-                Bump() {
+                Bump {
                   Draft => Confirmed
                 }
               }
@@ -2267,7 +2434,7 @@ public class TransitionAnalyzerTests
             shape Order {
               S: StatusAlias
               transitions on S {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -2310,7 +2477,7 @@ public class TransitionAnalyzerTests
             shape Order {
               S: SA
               transitions on S {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -2375,7 +2542,7 @@ public class TransitionAnalyzerTests
             shape Order {
               S: SA
               transitions on S {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -2427,7 +2594,7 @@ public class TransitionAnalyzerTests
             shape Order {
               S: SA
               transitions on S {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -2464,7 +2631,7 @@ public class TransitionAnalyzerTests
               Id: Uuid
               Status: Status
               transitions on Statuss {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -3191,7 +3358,7 @@ public class TransitionAnalyzerTests
     // =========================================================================
     // TRULIC2092 — `with` writes to a transitions-governed field (#365).
     // A `with` assignment to a field named in a `transitions on` block, outside
-    // that block, bypasses the transition graph (forbidden edges become
+    // that block, bypasses the transition graph (edges a `never` claim rules out become
     // trivially re-enterable), so it is a hard error. Constructors stay legal:
     // they create initial state, they don't traverse an edge.
     // =========================================================================
@@ -3205,7 +3372,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3229,7 +3396,7 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_ForbiddenEdgeScenario_ProducesTRULIC2092()
     {
-        // The exact #365 bypass: `forbidden Shipped => Draft` is documented as a
+        // The exact #365 bypass: `never Shipped => Draft` is documented as a
         // hard constraint, yet a plain `with` re-enters Draft from any state.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.With
@@ -3237,13 +3404,13 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted
                 }
-                Ship() {
+                Ship {
                   Submitted => Shipped
                 }
-                forbidden Shipped => Draft because "Audit trail violation"
+                never Shipped => Draft because "Audit trail violation"
               }
             }
             pure Reset(o: Order): Order {
@@ -3269,7 +3436,7 @@ public class TransitionAnalyzerTests
               Status: OrderStatus
               Note: String
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3300,7 +3467,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3325,7 +3492,7 @@ public class TransitionAnalyzerTests
               Status: OrderStatus
               Note: String
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3349,7 +3516,7 @@ public class TransitionAnalyzerTests
             shape Governed {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3376,7 +3543,7 @@ public class TransitionAnalyzerTests
             shape Item {
               Status: ItemStatus
               transitions on Status {
-                Pack() {
+                Pack {
                   Pending => Packed
                 }
               }
@@ -3405,7 +3572,7 @@ public class TransitionAnalyzerTests
             shape Item {
               Status: ItemStatus
               transitions on Status {
-                Pack() {
+                Pack {
                   Pending => Packed
                 }
               }
@@ -3436,7 +3603,7 @@ public class TransitionAnalyzerTests
               Status: ItemStatus
               Note: String
               transitions on Status {
-                Pack() {
+                Pack {
                   Pending => Packed
                 }
               }
@@ -3463,7 +3630,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3490,7 +3657,7 @@ public class TransitionAnalyzerTests
               Phase: Phase
               Count: Integer
               transitions on Phase {
-                Go() {
+                Go {
                   Empty => Active
                 }
               }
@@ -3521,7 +3688,7 @@ public class TransitionAnalyzerTests
             shape Governed {
               Phase: Phase
               transitions on Phase {
-                Go() {
+                Go {
                   Empty => Active
                 }
               }
@@ -3555,11 +3722,11 @@ public class TransitionAnalyzerTests
               Status: OrderStatus
               Note: String
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted
                     with { Note: "submitted" }
                 }
-                Ship() {
+                Ship {
                   Submitted => Shipped with { Note: "shipped" }
                 }
               }
@@ -3583,7 +3750,7 @@ public class TransitionAnalyzerTests
               Phase: Phase
               Count: Integer
               transitions on Phase {
-                Go() {
+                Go {
                   Empty => Active
                 }
               }
@@ -3623,7 +3790,7 @@ public class TransitionAnalyzerTests
               Id: Uuid
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3651,7 +3818,7 @@ public class TransitionAnalyzerTests
             shape Item {
               Status: ItemStatus
               transitions on Status {
-                Pack() {
+                Pack {
                   Pending => Packed
                 }
               }
@@ -3699,7 +3866,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3734,7 +3901,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3770,7 +3937,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3804,7 +3971,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3839,7 +4006,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3876,7 +4043,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3909,7 +4076,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3942,7 +4109,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -3986,7 +4153,7 @@ public class TransitionAnalyzerTests
             shape Detail {
               Status: State
               transitions on Status {
-                Toggle() {
+                Toggle {
                   Open => Closed
                   Closed => Open
                 }
@@ -3996,7 +4163,7 @@ public class TransitionAnalyzerTests
               Status: State
               Detail: Detail
               transitions on Status {
-                Toggle() {
+                Toggle {
                   Open => Closed
                   Closed => Open
                 }
@@ -4042,7 +4209,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4094,7 +4261,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4130,7 +4297,7 @@ public class TransitionAnalyzerTests
             shape Item {
               Status: ItemStatus
               transitions on Status {
-                Pack() {
+                Pack {
                   Pending => Packed
                 }
               }
@@ -4168,7 +4335,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4202,7 +4369,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4233,7 +4400,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4266,7 +4433,7 @@ public class TransitionAnalyzerTests
             shape Item {
               Status: ItemStatus
               transitions on Status {
-                Pack() {
+                Pack {
                   Pending => Packed
                 }
               }
@@ -4299,7 +4466,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4379,7 +4546,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4413,7 +4580,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4446,7 +4613,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4482,7 +4649,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4517,7 +4684,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4553,7 +4720,7 @@ public class TransitionAnalyzerTests
             shape Order {
               Status: OrderStatus
               transitions on Status {
-                Ship() {
+                Ship {
                   Draft => Shipped
                 }
               }
@@ -4564,5 +4731,92 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckGovernedFieldWrites(func, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+    }
+
+    [Fact]
+    public void ARowThroughAnOverloadedTransition_IsTypedByTheOverloadItsArgumentsSelect()
+    {
+        // `Go(x: Integer)` comes before `Go(x: Decimal, y: Integer)`: the row
+        // `Go(Off, 1.5, 2)` has three positionals, which only the second
+        // overload takes, so its slots are that overload's.
+        var module = TrulicParser.Parse("""
+            module Test.Overloaded
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Decimal, y: Integer): Off => Dim
+
+                verify "go" {
+                  Go(Off, 1.5, 2) is Dim
+                }
+              }
+            }
+            """);
+        var light = module.Declarations.OfType<UnionDecl>().Single();
+        var row = light.Transitions!.VerifyBlocks.Single().Assertions.Single();
+
+        var slots = ModuleAnalysis.Build(module, [module]).Typed.RowSlotsOf(row);
+        Assert.Equal(
+            [("Light", "Light"), ("x", "Decimal"), ("y", "Integer")],
+            slots.Select(slot => (slot.Name, slot.Declared!.Name)));
+    }
+
+    private const string Overloaded = """
+        module Test.Overloaded
+
+        union Light {
+          Off
+          On
+          Dim
+
+          transitions {
+            {{using}}
+            Go(x: Integer): Off => On
+            {{second}}
+
+            verify "go" {
+              {{row}}
+            }
+          }
+        }
+        """;
+
+    private static List<Diagnostic> RowErrors(string row, string second = "", string usingLine = "") =>
+        [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(Overloaded
+                .Replace("{{row}}", row, StringComparison.Ordinal)
+                .Replace("{{second}}", second, StringComparison.Ordinal)
+                .Replace("{{using}}", usingLine, StringComparison.Ordinal))]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)];
+
+    [Theory]
+    [InlineData("Go(Off, 1, 2) is On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 3.")]
+    [InlineData("Go(Off) is On", "", "", "'Go' takes 2 arguments (the state and 1 parameter), and this row passes 1.")]
+    [InlineData("Go(Off, 1, 2, 3) is On", "Go(x: Integer, y: Integer): Off => Dim", "",
+        "'Go' takes 2 or 3 arguments, the state first, one for each parameter of an overload, and this row passes 4.")]
+    [InlineData("Go(Off, 1, 2, 3) is On", "", "using [Moment]",
+        "'Go' takes 2 or 3 arguments, the state first, one for each parameter, then the block's capabilities, and this row passes 4.")]
+    public void AVerifyRowPassingACountTheTransitionDoesNotTake_IsTRULIC2128_AtTheRow(
+        string row, string second, string usingLine, string message)
+    {
+        // A wrong count used to reach the C# compiler as TRULIC0001 in the
+        // generated manifest.
+        // (A positional the block's capability takes may also misfit it,
+        // which TRULIC2115 reports beside.)
+        var error = Assert.Single(RowErrors(row, second, usingLine), d => d.Code == DiagnosticCodes.FunctionCallArity);
+        Assert.Equal(message, error.Message);
+    }
+
+    [Theory]
+    [InlineData("Go(Off, 1) is On", "", "")]
+    [InlineData("Go(Off, 1, 2) is Dim", "Go(x: Integer, y: Integer): Off => Dim", "")]
+    [InlineData("Go(Off, 1) is On", "", "using [Moment]")]
+    public void AVerifyRowPassingACountTheTransitionTakes_IsSilent(string row, string second, string usingLine)
+    {
+        Assert.Empty(RowErrors(row, second, usingLine));
     }
 }

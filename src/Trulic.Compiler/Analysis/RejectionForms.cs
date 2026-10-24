@@ -143,7 +143,7 @@ internal readonly record struct RejectionScope(
 /// <summary>
 /// The single owner of "which error member does this rejection spell, and which
 /// declaration does it name". One syntax spells a rejection four ways — a bare
-/// member (<c>Forbidden</c>), a qualified member (<c>Error.Forbidden</c>), a
+/// member (<c>Forbidden</c>), a qualified member (<c>Error.Never</c>), a
 /// positional payload (<c>Forbidden(x)</c>) and a braced payload
 /// (<c>Forbidden { Field: x }</c>) — and each of the four appears in a
 /// <c>reject</c> statement, a <c>check … rejects</c> clause and a
@@ -395,11 +395,9 @@ internal static class RejectionForms
 
     /// <summary>
     /// The domain a rejection channel's NAME denotes: a declared error the
-    /// module can see, a built-in error union, or the synthesized
-    /// <c>InvalidStateError</c> a <c>transitions</c> block returns when no arrow
-    /// rejects a domain error. The last two carry no AST declaration, so the
-    /// name-keyed index cannot hold them and asking it alone would call every
-    /// built-in channel unknown.
+    /// module can see, or a built-in error union. The last carries no AST
+    /// declaration, so the name-keyed index cannot hold it and asking it alone
+    /// would call every built-in channel unknown.
     /// </summary>
     private static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index)
     {
@@ -408,9 +406,7 @@ internal static class RejectionForms
         foreach (var builtIn in VariantDomains.BuiltInErrorDomains)
             if (string.Equals(builtIn.Name, name, StringComparison.Ordinal))
                 return builtIn;
-        return string.Equals(name, TransitionRejections.FallbackErrorType, StringComparison.Ordinal)
-            ? VariantDomains.InvalidStateErrorDomain()
-            : null;
+        return null;
     }
 
     /// <summary>The last dotted segment of a spelling — one statement of the

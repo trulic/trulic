@@ -154,6 +154,8 @@ internal static class SweepAxes
             r => TransitionUse("shape", "", r.TypeName, r.Value)),
         new("entity-transition-parameter", "EntityDecl.Transitions.Entries.Params.Type",
             r => TransitionUse("entity", "  Id: Integer\n", r.TypeName, r.Value)),
+        new("union-transition-parameter", "UnionDecl.Transitions.Entries.Params.Type",
+            r => UnionTransitionUse(r.TypeName, r.Value)),
         new("projection-events", "ProjectionDecl.EventUnion",
             r => $"{ProjectionState}\n\nprojection P handles {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n}}"),
         new("projection-rejects", "ProjectionDecl.Rejects",
@@ -256,6 +258,15 @@ internal static class SweepAxes
             + $"      Close(Door.Opened, {value}) is {{ Status: DoorState.Shut }}\n{rejectionRow}    }}\n\n"
             + $"    Close(s: {typeName}) {{\n      Open => Shut{check}\n    }}\n  }}\n}}";
     }
+
+    /// <summary>
+    /// A parameter of a transition the state union declares itself (#744). The
+    /// row's subject is a bare state.
+    /// </summary>
+    private static string UnionTransitionUse(string typeName, string value) =>
+        $"union DoorState {{\n  Open\n  Shut\n\n  transitions {{\n    init Open\n\n"
+        + $"    Close(s: {typeName}): Open => Shut\n\n    verify \"close\" {{\n"
+        + $"      Close(Open, {value}) == Shut\n    }}\n  }}\n}}";
 
     /// <summary>How a receiver value reaches the site that consumes it.</summary>
     public static IReadOnlyList<string> ReceiverShapes { get; } =

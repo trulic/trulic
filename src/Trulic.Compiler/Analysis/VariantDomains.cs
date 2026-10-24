@@ -8,8 +8,7 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// One union-like declaration's variant domain: its name and its EFFECTIVE
 /// variants — for an error, the declared variants plus the extern-injected
-/// <c>Unexpected</c> and (when the error is a transition rejection type) the
-/// injected <c>InvalidState</c>, exactly the set the emitted C# type carries
+/// <c>Unexpected</c>, exactly the set the emitted C# type carries
 /// (<c>CSharpEmitter.BuildEffectiveErrorDecl</c>). Produced only by
 /// <see cref="VariantDomains"/>; consumers never re-derive it from raw
 /// declarations (#613).
@@ -509,9 +508,9 @@ internal static class VariantDomains
     /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
     /// variants, or null when the entry is not a union at all. Injection here
     /// is judged from the symbol table's scope: extern functions visible to it
-    /// inject <c>Unexpected</c>, and membership in
-    /// <see cref="SymbolTable.TransitionRejectionUnions"/> injects
-    /// <c>InvalidState</c> (#415) — the same variants the emitted type carries.
+    /// inject <c>Unexpected</c> — the same variants the emitted type carries.
+    /// A <c>transitions</c> block injects nothing: its <c>NotAllowed</c> lives
+    /// in the block's own channel (#744).
     /// </summary>
     internal static VariantDomain? DomainOf(SymbolEntry? entry, SymbolTable symbols)
     {
@@ -550,8 +549,7 @@ internal static class VariantDomains
                     errorDecl.Variants,
                     symbols.AllFunctions
                         .Where(f => f.Declaration is FunctionDecl)
-                        .Select(f => (FunctionDecl)f.Declaration),
-                    symbols.TransitionRejectionUnions.Contains(errorDecl.Name)))
+                        .Select(f => (FunctionDecl)f.Declaration)))
             {
                 DeclaringModule = entry.ModuleName,
             },
@@ -575,29 +573,20 @@ internal static class VariantDomains
     /// <summary>
     /// The injection facts a name-keyed build needs, computed once per
     /// compilation scope: every visible function (an extern returning
-    /// <c>Result&lt;_, E&gt;</c> injects <c>Unexpected</c> into <c>E</c>) and
-    /// every <c>(declaring module, union name)</c> a transition rejects (which
-    /// gains <c>InvalidState</c>, #415) — qualified by module so a same-named
-    /// union in an unrelated namespace is not falsely injected, matching
-    /// <c>CSharpEmitter.BuildEffectiveErrorDecl</c>.
+    /// <c>Result&lt;_, E&gt;</c> injects <c>Unexpected</c> into <c>E</c>),
+    /// matching <c>CSharpEmitter.BuildEffectiveErrorDecl</c>.
     /// </summary>
     internal sealed class InjectionScope
     {
-        private InjectionScope(
-            IReadOnlyList<FunctionDecl> functions,
-            HashSet<(string Module, string Union)> transitionRejections)
+        private InjectionScope(IReadOnlyList<FunctionDecl> functions)
         {
             Functions = functions;
-            TransitionRejections = transitionRejections;
         }
 
         public IReadOnlyList<FunctionDecl> Functions { get; }
-        public HashSet<(string Module, string Union)> TransitionRejections { get; }
 
         public static InjectionScope Build(IReadOnlyList<ModuleDecl> visibleModules) =>
-            new(
-                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList(),
-                Analysis.TransitionRejections.CollectQualifiedUnions(visibleModules));
+            new(visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList());
     }
 
     /// <summary>The effective domain of one declaration inside
@@ -622,8 +611,7 @@ internal static class VariantDomains
                 ExternContracts.GetEffectiveErrorVariants(
                     e.Name,
                     e.Variants,
-                    scope.Functions,
-                    scope.TransitionRejections.Contains((declaringModule, e.Name))))
+                    scope.Functions))
             {
                 DeclaringModule = declaringModule,
             },
@@ -670,24 +658,6 @@ internal static class VariantDomains
     /// </summary>
     internal static VariantDomain CalendarShiftFaultDomain() =>
         BuiltInUnion(typeof(Runtime.CalendarShiftFault), isError: true);
-
-    /// <summary>
-    /// The <c>InvalidStateError</c> channel a <c>transitions</c> block returns
-    /// when no arrow rejects a domain error (#415): one member, <c>InvalidState</c>.
-    /// <para>
-    /// It sits beside the other built-in error domains but is NOT in
-    /// <see cref="BuiltInErrorDomains"/>. That list is the vocabulary an author
-    /// SPELLS — a <c>rejects</c> clause, a <c>match</c> subject — and
-    /// <c>InvalidStateError</c> is spelled by codegen alone. A row asserting the
-    /// injected member names it through the block, never by type name, so the
-    /// rejection-row rule reaches this domain by asking for the block's channel
-    /// (<see cref="TransitionRejections.BlockErrorType"/>) rather than by
-    /// resolving a name the author wrote. Adding it to the shared list would
-    /// widen every consumer of that list at once.
-    /// </para>
-    /// </summary>
-    internal static VariantDomain InvalidStateErrorDomain() =>
-        BuiltInUnion(typeof(Runtime.InvalidStateError), isError: true);
 
     /// <summary>
     /// Every built-in ERROR union whose variants are fixed. <c>ExternFault</c>

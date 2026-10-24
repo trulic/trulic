@@ -544,7 +544,6 @@ parser that accepts member names, aliases and the declared integers.</p>
 <ul>
 <li><strong><code>InvalidStateTransition</code>(From: String, To: String)</strong></li>
 <li><strong><code>InvalidPayment</code>(Expected: Money, Received: Money)</strong></li>
-<li><strong><code>InvalidState</code></strong> <em>(injected)</em></li>
 </ul>
 </div>
 <div class="decl" id="d-Examples.Core.ItemLimitError" data-name="itemlimiterror">
@@ -671,21 +670,28 @@ Audit: Audit.Initial
 <p><strong>State transitions:</strong></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <pre class="mermaid">
-stateDiagram-v2
+flowchart LR
     Draft
     Confirmed
     Paid
     Shipped
     Cancelled
-    Draft --&gt; Confirmed : Confirm
-    Confirmed --&gt; Paid : Pay
-    Paid --&gt; Shipped : Ship
-    Draft --&gt; Cancelled : Cancel
-    Confirmed --&gt; Cancelled : Cancel
-    Paid --&gt; Cancelled : Cancel
-    Shipped --&gt; Draft : [forbidden] Audit trail violation: shipped orders cannot be reverted
-    Cancelled --&gt; Paid : [forbidden] Payment cannot process on cancelled orders
+    Draft --&gt;|"Confirm"| Confirmed
+    Confirmed --&gt;|"Pay"| Paid
+    Paid --&gt;|"Ship"| Shipped
+    Draft --&gt;|"Cancel"| Cancelled
+    Confirmed --&gt;|"Cancel"| Cancelled
+    Paid --&gt;|"Cancel"| Cancelled
+    Shipped -.-&gt;|"never, by any route: Audit trail violation: shipped orders cannot be reverted"| Draft
+    Cancelled -.-&gt;|"never: Payment cannot process on cancelled orders"| Paid
+    linkStyle 6,7 stroke:red,stroke-dasharray:5 5
 </pre>
+<p><strong>Final states:</strong> <code>Shipped</code>, <code>Cancelled</code></p>
+<p><strong>Never:</strong></p>
+<ul>
+<li><code>Shipped</code> never reaches <code>Draft</code>, by any route — Audit trail violation: shipped orders cannot be reverted</li>
+<li><code>Cancelled</code> never reaches <code>Paid</code> by one arrow — Payment cannot process on cancelled orders</li>
+</ul>
 <p><strong>Verified transitions:</strong></p>
 <ul>
 <li><strong>lifecycle transitions</strong> <em>[verified]</em>
@@ -693,6 +699,7 @@ stateDiagram-v2
 <li><code>Pay(Order.Confirmed, 20.00)</code> is { Status: OrderStatus.Paid } — inferred: <code>Pay(Order.Confirmed, 20.00): Order</code></li>
 <li><code>Pay(Order.Confirmed, 19.99)</code> rejects OrderError.InvalidPayment — inferred: <code>Pay(Order.Confirmed, 19.99): Order</code></li>
 <li><code>Ship(Order.Paid)</code> is { Status: OrderStatus.Shipped } — inferred: <code>Ship(Order.Paid): Order</code></li>
+<li><code>Ship</code> is not allowed on <code>Order.Draft</code></li>
 <li><code>Cancel(Order.Draft, "customer request")</code> is { Status: OrderStatus.Cancelled("customer request") } — inferred: <code>Cancel(Order.Draft, "customer request"): Order</code></li>
 </ul>
 </li>
@@ -1498,7 +1505,6 @@ the oracle has done its job.</p>
 <ul>
 <li><strong><code>InvalidMoney</code></strong></li>
 <li><strong><code>InvalidPayment</code>(Expected: Money, Received: Money)</strong></li>
-<li><strong><code>InvalidState</code></strong> <em>(injected)</em></li>
 </ul>
 </div>
 <h2>Entities</h2>
@@ -1525,17 +1531,23 @@ Status: OrderStatus.Draft
 </pre>
 <p><strong>State transitions:</strong></p>
 <pre class="mermaid">
-stateDiagram-v2
+flowchart LR
     Draft
     Paid
     Shipped
     Cancelled
-    Draft --&gt; Paid : Pay
-    Paid --&gt; Shipped : Ship
-    Draft --&gt; Cancelled : Cancel
-    Paid --&gt; Cancelled : Cancel
-    Shipped --&gt; Draft : [forbidden] A shipped order cannot return to draft
+    Draft --&gt;|"Pay"| Paid
+    Paid --&gt;|"Ship"| Shipped
+    Draft --&gt;|"Cancel"| Cancelled
+    Paid --&gt;|"Cancel"| Cancelled
+    Shipped -.-&gt;|"never, by any route: A shipped order cannot return to draft"| Draft
+    linkStyle 4 stroke:red,stroke-dasharray:5 5
 </pre>
+<p><strong>Final states:</strong> <code>Shipped</code>, <code>Cancelled</code></p>
+<p><strong>Never:</strong></p>
+<ul>
+<li><code>Shipped</code> never reaches <code>Draft</code>, by any route — A shipped order cannot return to draft</li>
+</ul>
 <p><strong>Verified transitions:</strong></p>
 <ul>
 <li><strong>lifecycle</strong> <em>[verified]</em>
@@ -1543,6 +1555,7 @@ stateDiagram-v2
 <li><code>Pay(Order.Draft, 20.00)</code> is { Status: OrderStatus.Paid } — inferred: <code>Pay(Order.Draft, 20.00): Order</code></li>
 <li><code>Pay(Order.Draft, 19.99)</code> rejects OrderError.InvalidPayment — inferred: <code>Pay(Order.Draft, 19.99): Order</code></li>
 <li><code>Ship(Order.Draft with { Status: OrderStatus.Paid })</code> is { Status: OrderStatus.Shipped } — inferred: <code>Ship(Order.Draft with { Status: OrderStatus.Paid }): Order</code></li>
+<li><code>Ship</code> is not allowed on <code>Order.Draft</code></li>
 </ul>
 </li>
 </ul>

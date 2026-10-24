@@ -148,6 +148,74 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
 
+    // A comment between a check's condition and `rejects` has no place in
+    // the printed form, so the formatter refuses the file.
+    private const string FormatterMustSkip = """
+        module M
+
+        type Age: Integer
+          check value >= 0 /* nonneg */ rejects E.Bad
+
+        error E {
+          Bad
+        }
+        """;
+
+    [Fact]
+    public void Default_OnAFileTheFormatterMustSkip_SaysItSkipped_NotNothingToFix()
+    {
+        var path = Write("a.trulic", FormatterMustSkip);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "  skipped a.trulic (formatting would drop a comment)\n"
+            + "Fixed 0 of 1 file(s); 1 skipped: move the comment the formatter would drop, then run trulic compile fix again.\n",
+            output);
+        Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
+    public void Check_OnAFileTheFormatterMustSkip_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", FormatterMustSkip);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "  skipped a.trulic (formatting would drop a comment)\n"
+            + "1 of 1 file(s) skipped: move the comment the formatter would drop, then run trulic compile fix.\n",
+            output);
+        Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
+    }
+
+    // #744: a comment after a `never` claim stays on its line, so the file
+    // is formatted rather than skipped.
+    private const string NeverWithComment = """
+        module M
+
+        union Status {
+            Draft
+            Shipped
+
+            transitions {
+                Ship: Draft => Shipped
+                never Shipped => Draft because "audit"  // after the claim
+            }
+        }
+
+        """;
+
+    [Fact]
+    public void Check_OnANeverClaimWithATrailingComment_ExitsZero()
+    {
+        Write("a.trulic", NeverWithComment);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+    }
+
     [Fact]
     public void Check_OnFormattedSource_ExitsZero()
     {

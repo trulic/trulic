@@ -129,9 +129,9 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
-        "docs/language-reference.md#Docs.SynthesizedChannel",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
+        "docs/language-reference.md#Docs.UnionMachine",
     ];
 
     [Fact]
@@ -329,7 +329,7 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly (string Identity, int Rows)[] ExpectedVerifyExecutedBlocks =
     [
-        ("README.md#Commerce.Orders", 12),
+        ("README.md#Commerce.Orders", 13),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
         ("docs/getting-started.md#Commerce.Orders", 2),
         ("docs/language-reference.md#Billing.Anniversary", 4),
@@ -354,9 +354,10 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
-        ("docs/language-reference.md#Docs.SynthesizedChannel", 2),
         ("docs/language-reference.md#Docs.Traceability", 4),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
+        // §3.6.1's union machine (#744): the review path and two refusals.
+        ("docs/language-reference.md#Docs.UnionMachine", 4),
     ];
 
     [Fact]
@@ -559,8 +560,10 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(27, ignored);
         Assert.Equal(10, demonstratesFailure);
         Assert.Equal(0, optedOut);
-        Assert.Equal(18, checkedOnly);
-        Assert.Equal(55, unexecuted.Count);
+        // 18 -> 19 and 50 -> 51 with #744: the usage guide's union machine
+        // (§8) is checked; #1241's new blocks bring the unexecuted count to 56.
+        Assert.Equal(19, checkedOnly);
+        Assert.Equal(56, unexecuted.Count);
     }
 
     /// <summary>

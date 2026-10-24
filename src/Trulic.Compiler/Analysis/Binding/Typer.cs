@@ -25,6 +25,10 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, FunctionDecl> _bodies = new(ByReference.Instance);
     private readonly Dictionary<AstNode, string> _declaringModules = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _rootSlots = new(ByReference.Instance);
+
+    /// <summary>The expected values of generic union rows nothing pins
+    /// (#744, C5): the row's TRULIC2145 is their cause.</summary>
+    private readonly HashSet<AstNode> _unpinnedRowValues = new(ByReference.Instance);
     private readonly Dictionary<AstNode, BoundType?> _assignmentOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, FunctionDecl> _rowOwners = new(ByReference.Instance);
     private readonly Dictionary<AstNode, TransitionHead> _transitionHeads = new(ByReference.Instance);
@@ -72,7 +76,17 @@ internal sealed partial class Typer
     /// <summary>The head a transition verify row synthesizes: the entry it
     /// runs, the shape or entity it runs on, and the slot of each argument.</summary>
     private sealed record TransitionHead(
-        BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots, IReadOnlyList<string> Entries);
+        BoundType? Owner, string Entry, Dictionary<AstNode, BoundType?> Slots, IReadOnlyList<string> Entries)
+    {
+        /// <summary>A generic union's block (#744, C5): the state over the
+        /// union's own parameters (<c>Box&lt;T&gt;</c>), whose instantiation
+        /// the row's values pin; null for every other block.</summary>
+        public BoundType? Generic { get; init; }
+
+        /// <summary>The row's expectation, read at the instantiation the
+        /// arguments pin.</summary>
+        public VerifyExpectation? Expected { get; init; }
+    }
 
     private Typer(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -239,6 +253,10 @@ internal sealed partial class Typer
                 case EntityDecl entity:
                     Aggregate(entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
                     break;
+                case UnionDecl { Transitions: { } unionTransitions } union:
+                    // A union's own block (#744): the state is the union value.
+                    Aggregate(union.Name, [], [], [], unionTransitions, union.TypeParams);
+                    break;
             }
         }
     }
@@ -270,8 +288,15 @@ internal sealed partial class Typer
         }
         if (expected.RejectsValue is not null)
         {
-            Target(expected.RejectsValue);
-            if (rejects is not null || !transitionRow) Rejection(expected.RejectsValue, rejects);
+            if (transitionRow && TransitionRejections.NamesNotAllowed(expected.RejectsValue))
+                // The block's own refusal (#744) is no member of any union:
+                // the table holds it as an opaque rejection kind.
+                Rejection(expected.RejectsValue, null);
+            else
+            {
+                Target(expected.RejectsValue);
+                if (rejects is not null || !transitionRow) Rejection(expected.RejectsValue, rejects);
+            }
             Own(expected.RejectsValue);
         }
         if (expected.EmitsValues is not null)
@@ -328,7 +353,8 @@ internal sealed partial class Typer
 
     private void Aggregate(
         string name, IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
-        IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions)
+        IReadOnlyList<ExampleBlock> examples, TransitionsBlock? transitions,
+        IReadOnlyList<string>? typeParams = null)
     {
         var owner = _analysis.BindType(TypeRef.Simple(name));
         foreach (var field in fields)
@@ -345,12 +371,30 @@ internal sealed partial class Typer
         foreach (var check in checks)
             Self(check.Condition, owner);
         if (transitions is null) return;
-        var state = owner is null ? null : _analysis.MemberTypeOf(owner, transitions.TargetField);
+        // A union block (#744) has no target field: its state is the owner,
+        // and a generic union's is the owner over its own parameters, so an
+        // arrow's target (`Make: init => Empty` of `Box<T>`) is `Box<T>`
+        // rather than a variant nothing pins (#1241's TRULIC2157).
+        var state = transitions.TargetField is not { } targetField
+            ? owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
+                ? owner with
+                {
+                    TypeArguments = [.. typeParams.Select(parameter => new BoundType(
+                        TypeRef.Simple(parameter),
+                        new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter),
+                        []))],
+                }
+                : owner
+            : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
         foreach (var entry in transitions.Entries)
             foreach (var arrow in entry.Arrows)
             {
-                Slot(arrow.TargetVariant, state);
-                Self(arrow.TargetVariant, owner);
+                // `=> unchanged` (#744) names no target.
+                if (arrow.TargetVariant is { } target)
+                {
+                    Slot(target, state);
+                    Self(target, owner);
+                }
                 foreach (var check in arrow.Checks)
                 {
                     Slot(check.Condition, Boolean(check.Condition));
@@ -370,11 +414,25 @@ internal sealed partial class Typer
             {
                 if (assertion.TransitionHead() is { Target: IdentifierExpr target } head)
                 {
+                    // A generic union's row (#744, C5) reads its state and a
+                    // parameter typed `T` over the union's own parameters, so
+                    // the values the row passes pin the instantiation.
+                    var generic = transitions.TargetField is null && state is { TypeArguments.Count: > 0 }
+                        && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
+                        ? state
+                        : null;
                     var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
                     foreach (var slot in Row(assertion, TransitionRowSlots(head, name, transitions)))
-                        slots[slot.Input] = slot.Type;
+                        slots[slot.Input] = generic is null ? slot.Type
+                            : slot.Kind == RowSlotKind.Receiver ? generic
+                            : generic.TypeArguments.FirstOrDefault(a => a.Type.Name == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
+                              ?? slot.Type;
                     _transitionHeads[head] = new TransitionHead(
-                        owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)]);
+                        owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)])
+                    {
+                        Generic = generic,
+                        Expected = assertion.Expected,
+                    };
                 }
                 Expectation(assertion.Expected, owner, null, transitionRow: true);
             }
@@ -747,6 +805,12 @@ internal sealed partial class Typer
         /// checked against the slot's element, so the call is that list.</summary>
         private readonly Dictionary<AstNode, BoundType> _mappedLists = new(ByReference.Instance);
 
+        /// <summary>A generic union's row (#744, C5): the instantiation its
+        /// values pin, which is the call's type, so the manifest names
+        /// <c>Box&lt;long&gt;</c> for a creation entry too, which takes no
+        /// state to read it from.</summary>
+        private readonly Dictionary<AstNode, BoundType> _genericRowInstances = new(ByReference.Instance);
+
         private readonly HashSet<AstNode> _callTargets = new(ByReference.Instance);
 
         /// <summary>A seed lowered at the fold's slot: an integer literal, or
@@ -1077,7 +1141,13 @@ internal sealed partial class Typer
                         ? null
                         : $"`{TrulicExpressionFormatter.Format(node)}` names nothing here");
                 else if (type is null && _unpinnedVariants.TryGetValue(node, out var unpinned))
-                    Hole(node, typer._rejectionTargets.Contains(node) ? null : unpinned);
+                {
+                    // A generic row's state that pins nothing is the row's
+                    // refusal (TRULIC2145, raised at the row); a hole here
+                    // would stand beneath it and hide it.
+                    if (!typer._unpinnedRowValues.Contains(node))
+                        Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
+                }
                 else if (type is not null && expected is not null
                          && (ScalarSlotMisfit(type, expected, node) ?? PayloadSlotMisfit(type, expected, node)) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
@@ -1473,6 +1543,8 @@ internal sealed partial class Typer
 
         private BoundType? Synthesize(AstNode node, BoundType? expected)
         {
+            if (node is CallExpr pinned && _genericRowInstances.TryGetValue(pinned, out var rowInstance))
+                return _analysis.Relocate(rowInstance, pinned.Location);
             if (node is CallExpr head && typer._transitionHeads.TryGetValue(head, out var transition))
                 // A generic host is the instantiation its subject spells.
                 return head.Arguments.Count > 0 && _typed.TypeOf(head.Arguments[0]) is { TypeArguments.Count: > 0 } instance
@@ -1952,6 +2024,13 @@ internal sealed partial class Typer
                 case CallExpr call:
                 {
                     _callTargets.Add(call.Target);
+                    if (typer._transitionHeads.TryGetValue(call, out var genericRow)
+                        && genericRow.Generic is { } generic && call.Target is IdentifierExpr genericEntry)
+                    {
+                        _typed.RecordSymbol(genericEntry, new Symbol.Transition(genericRow.Owner, genericRow.Entry));
+                        GenericRow(call, genericRow, generic, env);
+                        return;
+                    }
                     if (typer._transitionHeads.TryGetValue(call, out var transition) && call.Target is IdentifierExpr entry)
                     {
                         // A row's head names an entry of its block (#743, D15).
@@ -2183,6 +2262,88 @@ internal sealed partial class Typer
                     Value(target, env, null);
                     return;
             }
+        }
+
+        /// <summary>
+        /// A row of a generic union's block (#744, C5). The arguments at a
+        /// slot typed by the union's parameters are typed first, on their own,
+        /// and pin them (<c>1</c> at <c>v: T</c> is <c>T = Integer</c>); the
+        /// state is then read at that instantiation, or pins it itself
+        /// (<c>Full(3)</c>). The expectation is read at the same instance. A
+        /// row nothing pins is TRULIC2145 at the row, since no instantiation
+        /// can be named for the host to run.
+        /// </summary>
+        private void GenericRow(
+            CallExpr call, TransitionHead head, BoundType generic, ImmutableDictionary<string, Symbol> env)
+        {
+            var parameters = generic.TypeArguments
+                .Select(a => (BoundTypeIdentity.TypeParameter)a.Identity)
+                .ToList();
+            var (module, declaration) = (parameters[0].ModuleName, parameters[0].DeclarationName);
+            var bindings = new Dictionary<string, BoundType>(StringComparer.Ordinal);
+            BoundType? Instance() => parameters.All(p => bindings.ContainsKey(p.Name))
+                ? generic with { TypeArguments = [.. parameters.Select(p => bindings[p.Name])] }
+                : null;
+
+            AstNode? receiver = null;
+            foreach (var argument in call.Arguments)
+            {
+                var slot = head.Slots.TryGetValue(argument, out var declared) ? declared : null;
+                if (slot is not null && ReferenceEquals(slot, generic))
+                {
+                    receiver = argument;
+                    continue;
+                }
+                if (slot is null || !MentionsTypeParameter(slot))
+                {
+                    Value(argument, env, slot);
+                    continue;
+                }
+                if (Instance() is { } known)
+                {
+                    Value(argument, env, _analysis.Instantiated(slot, known));
+                    continue;
+                }
+                if (Value(argument, env, null) is { } actual)
+                    ModuleAnalysis.BindTypeParameters(slot, actual, module, declaration, bindings);
+            }
+            if (receiver is not null)
+            {
+                if (Instance() is { } known)
+                    Value(receiver, env, known);
+                else
+                {
+                    // Read on its own, the state either pins what is left or
+                    // leaves the row unpinned, which the row reports below.
+                    typer._unpinnedRowValues.Add(receiver);
+                    if (Value(receiver, env, null) is { } actual && SameDeclaration(actual, generic))
+                        ModuleAnalysis.BindTypeParameters(generic, actual, module, declaration, bindings);
+                }
+            }
+
+            if (Instance() is { } instance)
+            {
+                _genericRowInstances[call] = instance;
+                if (head.Expected?.EqualityValue is { } value)
+                    typer._rootSlots[value] = instance;
+                foreach (var item in head.Expected?.PatternItems ?? [])
+                    if (item.Field is not null)
+                        typer._assignmentOwners[item.Field] = instance;
+                return;
+            }
+            // Nothing pins the instantiation: the row is refused here, and a
+            // variant of its expectation that only the row could pin says
+            // nothing more.
+            if (head.Expected?.EqualityValue is { } unpinned)
+                typer._unpinnedRowValues.Add(unpinned);
+            var missing = parameters.Where(p => !bindings.ContainsKey(p.Name)).Select(p => $"`{p.Name}`").ToList();
+            var written = string.Join(" and ", missing);
+            Hole(call,
+                $"A verify row of union '{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
+                    + $"the instantiation it runs: nothing in `{TrulicExpressionFormatter.Format(call)}` pins {written}; "
+                    + $"pass a value of {written} to a parameter typed by it"
+                    + (receiver is null ? "" : ", or start from a state whose payload holds one"),
+                DiagnosticCodes.GenericTypeArgumentsNotSpelled);
         }
 
         private List<BoundType?>? CallSlots(CallExpr call, BoundType? expected)
@@ -3227,10 +3388,10 @@ internal sealed partial class Typer
     }
 
     /// <summary>The built-in error unions that declare a kind, where no
-    /// declared union does: <c>InvalidState</c> of a transition row.</summary>
+    /// declared union does. A transition row's <c>NotAllowed</c> is the
+    /// block's own refusal, not a member of any union (#744).</summary>
     private List<BoundType> BuiltInVariantOwners(string variant) =>
         VariantDomains.BuiltInErrorDomains
-            .Append(VariantDomains.InvalidStateErrorDomain())
             .Where(domain => domain.Declares(variant))
             .Select(domain => _analysis.BuiltInType(domain.Name, _module.Location))
             .ToList();

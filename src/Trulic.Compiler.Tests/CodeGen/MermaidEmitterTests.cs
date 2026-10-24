@@ -23,12 +23,14 @@ public class MermaidEmitterTests
         return (entity, union);
     }
 
+    private static string Diagram(MermaidResult result) => result.Diagram.ReplaceLineEndings("\n");
+
     // =========================================================================
-    // Basic Mermaid output
+    // Basic Mermaid output: a flowchart (#790), pinned whole
     // =========================================================================
 
     [Fact]
-    public void SimpleTransition_EmitsMermaidStateDiagram()
+    public void SimpleTransition_EmitsFlowchart()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -41,15 +43,18 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
+                Activate: Draft => Active
               }
             }
             """);
         var result = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("stateDiagram-v2", result.Diagram);
-        Assert.Contains("Draft --> Active", result.Diagram);
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Draft\n" +
+            "    Active\n" +
+            "    Draft -->|\"Activate\"| Active\n",
+            Diagram(result));
+        Assert.Empty(result.Diagnostics);
     }
 
     [Fact]
@@ -67,27 +72,28 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                Archive() {
-                  Active => Archived
-                }
-                Reopen() {
-                  Archived => Draft
-                }
+                Activate: Draft => Active
+                Archive: Active => Archived
+                Reopen: Archived => Draft
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("Draft --> Active", result.Diagram);
-        Assert.Contains("Active --> Archived", result.Diagram);
-        Assert.Contains("Archived --> Draft", result.Diagram);
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Draft\n" +
+            "    Active\n" +
+            "    Archived\n" +
+            "    Draft -->|\"Activate\"| Active\n" +
+            "    Active -->|\"Archive\"| Archived\n" +
+            "    Archived -->|\"Reopen\"| Draft\n",
+            Diagram(MermaidEmitter.Emit(shape, union)));
     }
 
     [Fact]
-    public void ForbiddenTransition_IsMarkedByItsLabel_AndDeclaresNoStateOutsideTheUnion()
+    public void NeverClaim_IsADashedRedEdge_StyledByItsFlowchartIndex()
     {
+        // #790 defect 1: `linkStyle` is legal in a flowchart, and the index
+        // counts every edge written before the never edge.
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
 
@@ -100,33 +106,84 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                Ship() {
-                  Active => Shipped
-                }
-                forbidden Shipped => Draft because "No revert"
+                Activate: Draft => Active
+                Ship: Active => Shipped
+                never Shipped => Draft because "No revert"
+                never ever Shipped => Active
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
-        // stateDiagram-v2 has no edge style: `linkStyle` is flowchart syntax,
-        // which the state grammar reads as three more states (#790). The
-        // `[forbidden]` label is what marks the edge.
         Assert.Equal(
-            "stateDiagram-v2\n" +
+            "flowchart LR\n" +
             "    Draft\n" +
             "    Active\n" +
             "    Shipped\n" +
-            "    Draft --> Active : Activate\n" +
-            "    Active --> Shipped : Ship\n" +
-            "    Shipped --> Draft : [forbidden] No revert\n",
-            result.Diagram.ReplaceLineEndings("\n"));
+            "    Draft -->|\"Activate\"| Active\n" +
+            "    Active -->|\"Ship\"| Shipped\n" +
+            "    Shipped -.->|\"never: No revert\"| Draft\n" +
+            "    Shipped -.->|\"never, by any route\"| Active\n" +
+            "    linkStyle 2,3 stroke:red,stroke-dasharray:5 5\n",
+            Diagram(MermaidEmitter.Emit(shape, union)));
     }
 
     [Fact]
-    public void TransitionWithCheck_ShowsGuardLabel()
+    public void UnionBlock_DrawsAStartNode_AndKeepsUnchangedOffTheGraph()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Door {
+              Open
+              Closed
+
+              transitions {
+                Build: init => Closed
+                Toggle: Closed => Open
+                Touch: [Open, Closed] => unchanged
+              }
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Open\n" +
+            "    Closed\n" +
+            "    __start((\" \"))\n" +
+            "    __start -->|\"Build\"| Closed\n" +
+            "    Closed -->|\"Toggle\"| Open\n",
+            Diagram(MermaidEmitter.Emit(union)));
+    }
+
+    [Fact]
+    public void OverloadsOfANameOverOneArrow_DrawOneEdge()
+    {
+        // `Go(x)` and `Go(x, y)` both take `Off => On`: one edge, not two.
+        var module = TrulicParser.Parse("""
+            module Test.Mermaid
+
+            union Light {
+              Off
+              On
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => On
+                Stop: On => Off
+              }
+            }
+            """);
+        var union = module.Declarations.OfType<UnionDecl>().Single();
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Off\n" +
+            "    On\n" +
+            "    Off -->|\"Go\"| On\n" +
+            "    On -->|\"Stop\"| Off\n",
+            Diagram(MermaidEmitter.Emit(union)));
+    }
+
+    [Fact]
+    public void TransitionWithCheck_LabelsTheEdgeWithItsCommand()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -151,10 +208,12 @@ public class MermaidEmitterTests
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("Confirmed --> Paid", result.Diagram);
-        // Should include guard label
-        Assert.Contains("Pay", result.Diagram);
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Confirmed\n" +
+            "    Paid\n" +
+            "    Confirmed -->|\"Pay\"| Paid\n",
+            Diagram(MermaidEmitter.Emit(shape, union)));
     }
 
     [Fact]
@@ -176,7 +235,7 @@ public class MermaidEmitterTests
     }
 
     [Fact]
-    public void MultiSourceArrow_RendersMultipleArrows()
+    public void MultiSourceArrow_RendersOneEdgePerSource()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -190,22 +249,24 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Submit() {
-                  Draft => Review
-                }
-                Cancel() {
-                  [Draft, Review] => Cancelled
-                }
+                Submit: Draft => Review
+                Cancel: [Draft, Review] => Cancelled
               }
             }
             """);
-        var result = MermaidEmitter.Emit(shape, union);
-        Assert.Contains("Draft --> Cancelled", result.Diagram);
-        Assert.Contains("Review --> Cancelled", result.Diagram);
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Draft\n" +
+            "    Review\n" +
+            "    Cancelled\n" +
+            "    Draft -->|\"Submit\"| Review\n" +
+            "    Draft -->|\"Cancel\"| Cancelled\n" +
+            "    Review -->|\"Cancel\"| Cancelled\n",
+            Diagram(MermaidEmitter.Emit(shape, union)));
     }
 
     [Fact]
-    public void EntityTransition_EmitsMermaidStateDiagram()
+    public void EntityTransition_EmitsFlowchart()
     {
         var (entity, union) = ParseEntityAndUnion("""
             module Test.Mermaid
@@ -219,16 +280,17 @@ public class MermaidEmitterTests
               Id: Uuid
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
+                Activate: Draft => Active
               }
             }
             """);
 
-        var result = MermaidEmitter.Emit(entity, union);
-        Assert.Contains("stateDiagram-v2", result.Diagram);
-        Assert.Contains("Draft --> Active", result.Diagram);
+        Assert.Equal(
+            "flowchart LR\n" +
+            "    Draft\n" +
+            "    Active\n" +
+            "    Draft -->|\"Activate\"| Active\n",
+            Diagram(MermaidEmitter.Emit(entity, union)));
     }
 
     // =========================================================================
@@ -249,9 +311,7 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Actve
-                }
+                Activate: Draft => Actve
               }
             }
             """);
@@ -280,9 +340,7 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draaft => Active
-                }
+                Activate: Draaft => Active
               }
             }
             """);
@@ -296,7 +354,7 @@ public class MermaidEmitterTests
     }
 
     [Fact]
-    public void ForbiddenTransitionWithUnknownTarget_ReportsTargetOnce()
+    public void NeverClaimWithUnknownTarget_ReportsTargetOnce()
     {
         var module = TrulicParser.Parse("""
             module Test.Mermaid
@@ -310,13 +368,9 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                Ship() {
-                  Active => Shipped
-                }
-                forbidden [Draft, Active, Shipped] => Deleted because "Terminal"
+                Activate: Draft => Active
+                Ship: Active => Shipped
+                never [Draft, Active, Shipped] => Deleted because "Terminal"
               }
             }
             """);
@@ -325,7 +379,7 @@ public class MermaidEmitterTests
         var result = MermaidEmitter.Emit(shape, union);
 
         // The unknown target 'Deleted' has three sources — validation must fire
-        // once per forbidden entry, not once per source.
+        // once per never claim, not once per source.
         var targetDiagnostics = result.Diagnostics
             .Where(d => d.Message.Contains("Deleted"))
             .ToList();
@@ -346,9 +400,7 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
+                Activate: Draft => Active
               }
             }
             """);
@@ -357,49 +409,12 @@ public class MermaidEmitterTests
     }
 
     // =========================================================================
-    // Isolated nodes: unreferenced union variants appear in the diagram
+    // Isolated nodes (#790 defect 2): a bare id declares a flowchart node, so
+    // a state no edge names still appears
     // =========================================================================
 
     [Fact]
-    public void UnreferencedVariant_AppearsAsIsolatedNode()
-    {
-        var module = TrulicParser.Parse("""
-            module Test.Mermaid
-
-            union Status {
-              Draft
-              Active
-              Archived
-            }
-
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-              }
-            }
-            """);
-        var shape = module.Declarations.OfType<ShapeDecl>().First(s => s.Transitions is not null);
-        var union = module.Declarations.OfType<UnionDecl>().First();
-        var result = MermaidEmitter.Emit(shape, union);
-
-        // Archived is never referenced in transitions, so only its own line
-        // declares it. Mermaid registers a bare id; `state Archived` declares
-        // nothing, and the variant vanished from the picture (#790).
-        Assert.Equal(
-            "stateDiagram-v2\n" +
-            "    Draft\n" +
-            "    Active\n" +
-            "    Archived\n" +
-            "    Draft --> Active : Activate\n",
-            result.Diagram.ReplaceLineEndings("\n"));
-        Assert.Empty(result.Diagnostics);
-    }
-
-    [Fact]
-    public void AllVariants_DeclaredAsStatesInDiagram()
+    public void UnreferencedVariant_IsDeclaredByABareId()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -413,28 +428,32 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
+                Activate: Draft => Active
               }
             }
             """);
         var result = MermaidEmitter.Emit(shape, union);
 
         Assert.Equal(
-            ["    Draft", "    Active", "    Archived"],
-            result.Diagram.ReplaceLineEndings("\n").Split('\n').Skip(1).Take(3));
+            "flowchart LR\n" +
+            "    Draft\n" +
+            "    Active\n" +
+            "    Archived\n" +
+            "    Draft -->|\"Activate\"| Active\n",
+            Diagram(result));
+        Assert.DoesNotContain("state ", result.Diagram);
+        Assert.Empty(result.Diagnostics);
     }
 
     // =========================================================================
-    // #503 — forbidden `because` labels are user-authored text interpolated
-    // into an edge inside a ```mermaid fence: newlines and backticks must be
+    // #503 — never `because` labels are user-authored text interpolated into
+    // an edge inside a ```mermaid fence: newlines, backticks and quotes must be
     // neutralized or the label breaks the diagram and injects page markdown
     // into committed docs/generated/**.
     // =========================================================================
 
     [Fact]
-    public void ForbiddenBecause_WithNewlinesAndFence_IsSanitizedToSingleLine()
+    public void NeverBecause_WithNewlinesAndFence_IsSanitizedToSingleLine()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -447,31 +466,28 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                forbidden {
-                  Active => Draft because "bad\n```\n# Injected heading `x`"
-                }
+                Activate: Draft => Active
+                never Active => Draft because "bad\n```\n# Injected \"heading\" `x`"
               }
             }
             """);
         var result = MermaidEmitter.Emit(shape, union);
 
-        // Full-diagram pin: the injected newlines collapse to spaces and every
-        // backtick becomes a prime, so neither the edge nor the enclosing
-        // markdown fence can be broken by the label text.
+        // Full-diagram pin: the injected newlines collapse to spaces, every
+        // backtick becomes a prime and a quote becomes `#quot;`, so neither the
+        // edge label nor the enclosing markdown fence can be broken.
         Assert.Equal(
-            "stateDiagram-v2\n" +
+            "flowchart LR\n" +
             "    Draft\n" +
             "    Active\n" +
-            "    Draft --> Active : Activate\n" +
-            "    Active --> Draft : [forbidden] bad ''' # Injected heading 'x'\n",
-            result.Diagram.ReplaceLineEndings("\n"));
+            "    Draft -->|\"Activate\"| Active\n" +
+            "    Active -.->|\"never: bad ''' # Injected #quot;heading#quot; 'x'\"| Draft\n" +
+            "    linkStyle 1 stroke:red,stroke-dasharray:5 5\n",
+            Diagram(result));
     }
 
     [Fact]
-    public void ForbiddenBecause_ControlCharacters_CollapseToSpaces()
+    public void NeverBecause_ControlCharacters_CollapseToSpaces()
     {
         var (shape, union) = ParseShapeAndUnion("""
             module Test.Mermaid
@@ -484,12 +500,8 @@ public class MermaidEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                forbidden {
-                  Active => Draft because "a\r\nb\tc"
-                }
+                Activate: Draft => Active
+                never Active => Draft because "a\r\nb\tc"
               }
             }
             """);
@@ -497,35 +509,6 @@ public class MermaidEmitterTests
 
         // CR dropped outright (so CRLF yields one space, not two), LF and TAB
         // become single spaces.
-        Assert.Contains(": [forbidden] a b c\n",
-            result.Diagram.ReplaceLineEndings("\n"));
-    }
-
-    [Fact]
-    public void ForbiddenBecause_PlainText_IsUnchanged()
-    {
-        var (shape, union) = ParseShapeAndUnion("""
-            module Test.Mermaid
-
-            union Status {
-              Draft
-              Active
-            }
-
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() {
-                  Draft => Active
-                }
-                forbidden {
-                  Active => Draft because "Payment cannot be undone"
-                }
-              }
-            }
-            """);
-        var result = MermaidEmitter.Emit(shape, union);
-
-        Assert.Contains(": [forbidden] Payment cannot be undone", result.Diagram);
+        Assert.Contains("    Active -.->|\"never: a b c\"| Draft\n", Diagram(result));
     }
 }

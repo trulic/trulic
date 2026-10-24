@@ -24,7 +24,7 @@ entity Door {
   }
 
   transitions on Status {
-    Shut() {
+    Shut {
       Open => Closed
     }
   }

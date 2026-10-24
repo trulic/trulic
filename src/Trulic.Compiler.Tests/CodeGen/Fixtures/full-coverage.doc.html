@@ -205,15 +205,21 @@ Items: [LineItem.Standard]
 <p><strong>State transitions:</strong></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <pre class="mermaid">
-stateDiagram-v2
+flowchart LR
     Draft
     Confirmed
     Paid
     Cancelled
-    Draft --&gt; Confirmed : Confirm
-    Confirmed --&gt; Paid : Pay
-    Paid --&gt; Draft : [forbidden] Payment cannot be undone
+    Draft --&gt;|"Confirm"| Confirmed
+    Confirmed --&gt;|"Pay"| Paid
+    Paid -.-&gt;|"never: Payment cannot be undone"| Draft
+    linkStyle 2 stroke:red,stroke-dasharray:5 5
 </pre>
+<p><strong>Final states:</strong> <code>Paid</code></p>
+<p><strong>Never:</strong></p>
+<ul>
+<li><code>Paid</code> never reaches <code>Draft</code> by one arrow — Payment cannot be undone</li>
+</ul>
 <p><strong>Verified transitions:</strong></p>
 <ul>
 <li><strong>lifecycle</strong> — fulfills <code>SPEC-LIFE-001</code>

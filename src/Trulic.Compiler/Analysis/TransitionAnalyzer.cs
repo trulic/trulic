@@ -87,6 +87,145 @@ public static class TransitionAnalyzer
             "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
             entity.Location);
 
+    /// <summary>The checks of a union's own block, whose state is the whole union value.</summary>
+    public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
+        UnionDecl union, SymbolTable symbols) =>
+        CheckExhaustivenessCore(
+            "union", union.Name, union.TypeParams, [], union.Transitions, symbols,
+            union.Location, hostUnion: union);
+
+    /// <summary>
+    /// The retired spellings (#744) a block still carries: the keyword
+    /// <c>never</c> replaces, <c>Ship()</c> and an empty <c>with { }</c>.
+    /// <c>compile fix</c> rewrites each one.
+    /// </summary>
+    private static IEnumerable<Diagnostic> RetiredSpellings(TransitionsBlock transitions)
+    {
+        foreach (var claim in transitions.Never.Where(n => n.RetiredKeyword))
+        {
+            yield return new Diagnostic(
+                DiagnosticCodes.RetiredTransitionSpelling,
+                $"`{Syntax.RetiredTransitionSpellings.Forbidden}` is now `never`: " +
+                    $"write `never {(claim.SourceVariants.Count == 1 ? claim.SourceVariants[0] : "[" + string.Join(", ", claim.SourceVariants) + "]")} => {claim.TargetVariant}`, " +
+                    "or `never ever` to rule out every route",
+                DiagnosticSeverity.Error,
+                claim.HeaderLocation ?? claim.Location)
+            {
+                Help = "run `trulic compile fix` to rewrite it",
+            };
+        }
+
+        foreach (var entry in transitions.Entries)
+        {
+            if (entry.EmptyParens)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.RetiredTransitionSpelling,
+                    $"Transition '{entry.Name}' takes no parameters, so it is written `{entry.Name}`, not `{entry.Name}()`",
+                    DiagnosticSeverity.Error,
+                    entry.Location)
+                {
+                    Help = "run `trulic compile fix` to rewrite it",
+                };
+            }
+
+            foreach (var arrow in entry.Arrows.Where(a => a.EmptyWith))
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.RetiredTransitionSpelling,
+                    $"An arrow of transition '{entry.Name}' writes an empty `with {{ }}`; an arrow that updates nothing writes no `with`",
+                    DiagnosticSeverity.Error,
+                    arrow.Location)
+                {
+                    Help = "run `trulic compile fix` to rewrite it",
+                };
+            }
+        }
+
+        foreach (var value in transitions.VerifyBlocks
+                     .SelectMany(v => v.Assertions)
+                     .Select(a => a.Expected.RejectsValue)
+                     .OfType<AstNode>()
+                     .Where(TransitionRejections.NamesRetiredInvalidState))
+        {
+            yield return new Diagnostic(
+                DiagnosticCodes.RetiredTransitionSpelling,
+                $"A transition row rejects `{CodeGen.TrulicExpressionFormatter.Format(value)}`, which is no longer " +
+                    "added to the error union; a transition refuses a state it lists no arrow from with " +
+                    "the block's own `NotAllowed`",
+                DiagnosticSeverity.Error,
+                value.Location)
+            {
+                Help = "write `rejects NotAllowed`, or run `trulic compile fix` to rewrite it",
+            };
+        }
+    }
+
+    /// <summary>
+    /// A transition verify row (#744) passes the state (none for a creation
+    /// transition), one argument for each parameter, then any of the block's
+    /// capabilities; with an overloaded name, a count one of the overloads
+    /// takes. Another count would surface as a C# error in the generated
+    /// manifest, so it is TRULIC2128 at the row, naming the counts the
+    /// transition takes. A row whose name the block does not declare is left
+    /// to the reports that already name it.
+    /// </summary>
+    private static IEnumerable<Diagnostic> VerifyRowCalls(TransitionsBlock transitions)
+    {
+        foreach (var row in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
+        {
+            if (row.TransitionHead() is not { Target: IdentifierExpr target } call)
+                continue;
+            if (RowArity(transitions, target.Name, call, capabilities: true) is { } wrong)
+                yield return wrong;
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2128 for a transition row whose positional count no transition
+    /// named <paramref name="name"/> takes, or null when one takes it or none
+    /// is named. A transition takes the state (none for a creation one) and
+    /// its parameters, then, where <paramref name="capabilities"/> allows, up
+    /// to the block's capabilities.
+    /// </summary>
+    internal static Diagnostic? RowArity(TransitionsBlock transitions, string name, CallExpr call, bool capabilities)
+    {
+        var named = transitions.Entries
+            .Where(e => string.Equals(e.Name, name, StringComparison.Ordinal))
+            .ToList();
+        if (named.Count == 0)
+            return null;
+        var passed = call.Arguments.Count(a => a is not FieldAssignment);
+        var extra = capabilities ? transitions.Capabilities.Count : 0;
+        static int Least(TransitionEntry entry) => (entry.IsCreation ? 0 : 1) + entry.Params.Count;
+        var counts = named
+            .SelectMany(entry => Enumerable.Range(Least(entry), extra + 1))
+            .Distinct()
+            .OrderBy(n => n)
+            .ToList();
+        if (counts.Contains(passed))
+            return null;
+        string message;
+        if (counts.Count == 1)
+        {
+            var entry = named[0];
+            var what = entry.IsCreation
+                ? Count(entry.Params.Count, "parameter")
+                : entry.Params.Count == 0 ? "the state" : $"the state and {Count(entry.Params.Count, "parameter")}";
+            message = $"'{name}' takes {Count(counts[0], "argument")} ({what}), and this row passes {passed}.";
+        }
+        else
+        {
+            var parts = (named.Count > 1 ? "one for each parameter of an overload" : "one for each parameter")
+                + (extra > 0 ? ", then the block's capabilities" : "");
+            var state = named.All(e => e.IsCreation) ? "" : "the state first, ";
+            message = $"'{name}' takes {string.Join(" or ", counts)} arguments, {state}{parts}, and this row passes {passed}.";
+        }
+        return new Diagnostic(DiagnosticCodes.FunctionCallArity, message, DiagnosticSeverity.Error, call.Location);
+
+        static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n} {noun}s";
+    }
+
     /// <summary>
     /// A qualified rejection target whose union names nothing in scope (#713).
     /// The union resolves under its written qualifier or bare, as an import
@@ -127,12 +266,15 @@ public static class TransitionAnalyzer
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
         SymbolTable symbols,
-        SourceLocation declLocation)
+        SourceLocation declLocation,
+        UnionDecl? hostUnion = null)
     {
         var diagnostics = new List<Diagnostic>();
 
         if (transitions is null)
             return diagnostics;
+
+        diagnostics.AddRange(RetiredSpellings(transitions));
 
         // #415: a block's helpers return a single typed Result<Shape, U>, so its
         // arrows may reject at most one domain error union. Mixing unions has no
@@ -151,37 +293,26 @@ public static class TransitionAnalyzer
         }
 
         diagnostics.AddRange(UnresolvedRejectionTargets(declKind, declName, transitions, symbols));
+        diagnostics.AddRange(VerifyRowCalls(transitions));
 
-        // #415: the compiler injects a nullary InvalidState variant into every
-        // transition-rejection union for the invalid-state fallback. A union
-        // that declares its own InvalidState would have the injection silently
-        // skipped (and, if the declared variant carries fields, the generated
-        // nullary `<Union>.InvalidState` would fail to compile). Reserve the
-        // name with a located diagnostic rather than emitting broken C#.
         foreach (var unionName in rejectionUnions)
         {
             var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
 
-            // #415: a built-in error type (ExternFault) has no
-            // InvalidState member, and the compiler only injects the nullary
-            // fallback into declared error unions — so the generated
-            // `<BuiltIn>.InvalidState` would fail to compile. Reject it at
-            // analysis time rather than emitting uncompilable C#.
+            // The members a block's channel carries beside `NotAllowed` come
+            // from one declared `error` (§3.6.1).
             if (rejected is BuiltInMarker)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.BuiltInTransitionRejectionType,
                     $"Transition in {declKind} '{declName}' rejects built-in error type '{unionName}'; " +
-                    "built-in error types cannot be transition rejection types because the compiler-injected " +
-                    "'InvalidState' fallback cannot be added to them — reject a declared error union instead",
+                    "a transition rejects a member of a declared error union — reject a declared error union instead",
                     DiagnosticSeverity.Error,
                     transitions.Location));
                 continue;
             }
 
-            // TRULIC2103: every other resolved kind emits C#
-            // that does not compile, because the fallback `U.InvalidState` is
-            // injected only into a declared `error`.
+            // TRULIC2103: every other resolved kind.
             //
             // An UNRESOLVED name is skipped: this message asserts "X is not a
             // declared error union", which only a POSITIVE resolution to
@@ -194,78 +325,67 @@ public static class TransitionAnalyzer
                     DiagnosticCodes.NonErrorTransitionRejectionType,
                     $"Transition in {declKind} '{declName}' rejects '{unionName}', which is not a " +
                     $"declared error union; a transition's rejection type must be an 'error' " +
-                    $"declaration, because the compiler injects the 'InvalidState' fallback only " +
-                    $"into one — declare '{unionName}' as an 'error'",
+                    $"declaration — declare '{unionName}' as an 'error'",
                     DiagnosticSeverity.Error,
                     transitions.Location));
                 continue;
             }
 
-            if (rejected is not ErrorDecl rejectedError)
-                continue;
-            var clash = rejectedError.Variants
-                .FirstOrDefault(v => string.Equals(v.Name, "InvalidState", StringComparison.Ordinal));
-            if (clash is not null)
+            // A row's bare `rejects NotAllowed` names the block's own refusal
+            // (#744), so a member of that name in the block's error union
+            // would be a second `NotAllowed` no row could name bare.
+            if (rejected is ErrorDecl
+                && DeclaredDomain(unionName, symbols) is { } domain
+                && domain.Declares(TransitionRejections.NotAllowed))
             {
                 diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ReservedInvalidStateVariant,
-                    $"Error union '{unionName}' is used as a transition rejection type and declares its " +
-                    "own 'InvalidState' variant; 'InvalidState' is reserved for the compiler-injected " +
-                    "invalid-state fallback — rename the declared variant",
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Error '{unionName}' declares a member 'NotAllowed', and the transitions in {declKind} " +
+                        $"'{declName}' reject with '{unionName}'; `NotAllowed` is the block's own refusal, " +
+                        "so the name is taken twice",
                     DiagnosticSeverity.Error,
-                    clash.Location));
+                    transitions.Location)
+                {
+                    Help = $"rename the member of '{unionName}'",
+                });
             }
         }
 
-        // Find the field the transitions block targets. A missing field,
-        // a non-union field, or a union reached only through an alias must not
-        // silently disable the whole analysis — codegen derives the emitted
-        // variant qualifier from the field's declared type name, so all three
-        // produce uncompilable C#. Fail closed with a located error.
-        var targetField = fields
-            .FirstOrDefault(f => f.Name == transitions.TargetField);
-
-        if (targetField is null)
+        UnionDecl unionDecl;
+        string stateSource;
+        if (hostUnion is not null)
         {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.InvalidTransitionTargetField,
-                $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}', " +
-                $"but {declKind} '{declName}' declares no such field",
-                DiagnosticSeverity.Error,
-                transitions.Location));
-            return diagnostics;
+            unionDecl = hostUnion;
+            stateSource = $"the block governs union '{hostUnion.Name}'";
+            diagnostics.AddRange(
+                CapturedEmittedTypeNames(
+                    declKind, declName, typeParams, hostUnion.Name, stateSource, transitions, declLocation));
+            // A row of a generic union's block runs the instantiation its
+            // values pin (#744, C5); a row nothing pins is the Typer's
+            // TRULIC2145, at the row.
+            // A union's own block moves the union value; there is no host
+            // record whose fields a `with` could set (#744).
+            foreach (var entry in transitions.Entries)
+                foreach (var arrow in entry.Arrows)
+                    foreach (var update in arrow.WithUpdates)
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidFieldAccess,
+                            $"Transition '{entry.Name}' in union '{hostUnion.Name}' sets '{string.Join(".", update.Path)}' " +
+                                "with `with`, but a union's own transitions have no fields to set: the state is the union value",
+                            DiagnosticSeverity.Error,
+                            update.Location)
+                        {
+                            Help = "drop the `with` clause, or put the data in the target state's payload: `=> Shipped(At: now)`",
+                        });
         }
-
-        // BELOW the missing-field return on purpose. TRULIC2104's message names
-        // the field the block reads its state name from, so running it above
-        // reported "field 'X' is declared 'X'" for a field the diagnostic
-        // directly above says does not exist. The state name is knowable only
-        // once the field is.
-        diagnostics.AddRange(
-            CapturedEmittedTypeNames(
-                declKind, declName, typeParams, targetField, transitions, declLocation));
-
-        // Resolve the union type. An unresolvable type is already reported as
-        // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
-        // field types here.
-        var entry = symbols.ResolveType(targetField.Type.Name);
-        if (entry?.Declaration is not UnionDecl unionDecl)
+        else if (GovernedFieldUnion(
+                     declKind, declName, typeParams, fields, transitions, symbols, declLocation,
+                     diagnostics, out stateSource) is { } fieldUnion)
         {
-            if (entry is not null)
-            {
-                var viaAlias = ResolveThroughAliases(targetField.Type.Name, symbols);
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.InvalidTransitionTargetField,
-                    viaAlias is not null
-                        ? $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
-                          $"of type '{targetField.Type.Name}', which is an alias of union '{viaAlias.Name}'; " +
-                          "transitions require the field to be declared with the union type directly"
-                        : $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
-                          $"of type '{targetField.Type.Name}', which is not a union; " +
-                          "transitions require a union-typed field",
-                    DiagnosticSeverity.Error,
-                    transitions.Location));
-            }
+            unionDecl = fieldUnion;
+        }
+        else
+        {
             return diagnostics;
         }
 
@@ -322,7 +442,7 @@ public static class TransitionAnalyzer
             var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target);
             if (qualifier is null)
                 return;
-            var owner = VariantDomains.DomainOf(symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
+            var owner = DeclaredDomain(qualifier, symbols);
             if (owner is null
                 || string.Equals(owner.Name, unionDecl.Name, StringComparison.Ordinal)
                 || !owner.Declares(variantName))
@@ -333,7 +453,10 @@ public static class TransitionAnalyzer
                 DiagnosticCodes.InvalidTransitionState,
                 $"Transition in {declKind} '{declName}' targets variant '{variantName}' qualified with " +
                 $"union '{owner.Name}', but variant '{variantName}' must come from union " +
-                $"'{unionDecl.Name}' — the type of the governed field '{transitions.TargetField}'",
+                $"'{unionDecl.Name}' — " +
+                (transitions.TargetField is { } governed
+                    ? $"the type of the governed field '{governed}'"
+                    : "the union the block is declared on"),
                 DiagnosticSeverity.Error,
                 target.Location));
         }
@@ -345,25 +468,98 @@ public static class TransitionAnalyzer
                 foreach (var source in arrow.SourceVariants)
                     CheckVariantDeclared(source, arrow.Location);
 
-                var targetName = ExtractPatternVariantName(arrow.TargetVariant);
+                if (arrow.TargetVariant is not { } target)
+                    continue;
+                var targetName = ExtractPatternVariantName(target);
                 if (targetName is not null)
                 {
-                    CheckVariantDeclared(targetName, arrow.TargetVariant.Location);
-                    CheckTargetOwner(arrow.TargetVariant, targetName);
+                    CheckVariantDeclared(targetName, target.Location);
+                    CheckTargetOwner(target, targetName);
                 }
             }
         }
 
-        // Forbidden entries name variants too; a typo there silently disables
-        // the forbidden-path enforcement it was written to provide.
-        foreach (var forbidden in transitions.Forbidden)
+        // `never` claims and `init` name variants too; a typo there silently
+        // disables the claim it was written to state.
+        foreach (var claim in transitions.Never)
         {
-            foreach (var source in forbidden.SourceVariants)
-                CheckVariantDeclared(source, forbidden.Location);
-            CheckVariantDeclared(forbidden.TargetVariant, forbidden.Location);
+            foreach (var source in claim.SourceVariants)
+                CheckVariantDeclared(source, claim.Location);
+            CheckVariantDeclared(claim.TargetVariant, claim.Location);
         }
+        if (transitions.InitState is { } init)
+            CheckVariantDeclared(init, transitions.InitLocation ?? transitions.Location);
 
         return diagnostics;
+    }
+
+    /// <summary>
+    /// The union a shape or entity block governs through its field. A missing
+    /// field, a non-union field, or a union reached only through an alias must
+    /// not silently disable the whole analysis — codegen derives the emitted
+    /// variant qualifier from the field's declared type name, so all three
+    /// produce uncompilable C#. Fails closed with a located error and null.
+    /// </summary>
+    private static UnionDecl? GovernedFieldUnion(
+        string declKind,
+        string declName,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock transitions,
+        SymbolTable symbols,
+        SourceLocation declLocation,
+        List<Diagnostic> diagnostics,
+        out string stateSource)
+    {
+        stateSource = "";
+        var targetField = fields
+            .FirstOrDefault(f => f.Name == transitions.TargetField);
+
+        if (targetField is null)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionTargetField,
+                $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}', " +
+                $"but {declKind} '{declName}' declares no such field",
+                DiagnosticSeverity.Error,
+                transitions.Location));
+            return null;
+        }
+
+        // BELOW the missing-field return on purpose. TRULIC2104's message names
+        // the field the block reads its state name from, so running it above
+        // reported "field 'X' is declared 'X'" for a field the diagnostic
+        // directly above says does not exist. The state name is knowable only
+        // once the field is.
+        stateSource = $"field '{targetField.Name}' is declared '{targetField.Type.Name}'";
+        diagnostics.AddRange(
+            CapturedEmittedTypeNames(
+                declKind, declName, typeParams, targetField.Type.Name, stateSource, transitions, declLocation));
+
+        // Resolve the union type. An unresolvable type is already reported as
+        // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
+        // field types here.
+        var entry = symbols.ResolveType(targetField.Type.Name);
+        if (entry?.Declaration is not UnionDecl fieldUnion)
+        {
+            if (entry is not null)
+            {
+                var viaAlias = ResolveThroughAliases(targetField.Type.Name, symbols);
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionTargetField,
+                    viaAlias is not null
+                        ? $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{targetField.Type.Name}', which is an alias of union '{viaAlias.Name}'; " +
+                          "transitions require the field to be declared with the union type directly"
+                        : $"Transitions in {declKind} '{declName}' target field '{transitions.TargetField}' " +
+                          $"of type '{targetField.Type.Name}', which is not a union; " +
+                          "transitions require a union-typed field",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+            }
+            return null;
+        }
+        return fieldUnion;
     }
 
     /// <summary>
@@ -431,14 +627,11 @@ public static class TransitionAnalyzer
         string declKind,
         string declName,
         IReadOnlyList<string> typeParams,
-        FieldDecl targetField,
+        string stateUnion,
+        string stateSource,
         TransitionsBlock transitions,
         SourceLocation declLocation)
     {
-        // The RESOLVED target field, never a fallback to the block's spelling
-        // of it. Inventing a name for a field that does not exist is what let
-        // this report contradict the missing-field diagnostic beside it.
-        var stateUnion = targetField.Type.Name;
 
         // Each name maps to WHERE the block takes it from, never to what it is.
         // The claimant may be shadowing that name — a type parameter called
@@ -447,10 +640,12 @@ public static class TransitionAnalyzer
         // being reported.
         var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [stateUnion] = $"field '{targetField.Name}' is declared '{stateUnion}'",
+            [stateUnion] = stateSource,
         };
-        var channel = TransitionRejections.BlockErrorType(transitions);
-        spelled[channel] = $"the block returns rejections through '{channel}'";
+        // The channel spells the author's error union in member position; with
+        // no `check ... rejects` it spells only runtime types, fully qualified.
+        foreach (var channel in TransitionRejections.BlockErrorUnions(transitions).Take(1))
+            spelled[channel] = $"the block returns rejections through '{channel}'";
 
         foreach (var typeParam in typeParams)
         {
@@ -523,16 +718,21 @@ public static class TransitionAnalyzer
             {
                 ShapeDecl shape => (shape.TypeParams, shape.Fields, shape.Transitions),
                 EntityDecl entity => (entity.TypeParams, entity.Fields, entity.Transitions),
+                UnionDecl union => (union.TypeParams, (IReadOnlyList<FieldDecl>)[], union.Transitions),
                 _ => ((IReadOnlyList<string>)[], (IReadOnlyList<FieldDecl>)[], (TransitionsBlock?)null),
             };
-            if (transitions is null
-                || fields.FirstOrDefault(f => f.Name == transitions.TargetField) is not { } targetField)
+            if (transitions is null)
                 continue;
-            var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
-            {
-                [targetField.Type.Name] = "",
-                [TransitionRejections.BlockErrorType(transitions)] = "",
-            };
+            string stateUnion;
+            if (decl is UnionDecl host)
+                stateUnion = host.Name;
+            else if (fields.FirstOrDefault(f => f.Name == transitions.TargetField) is { } targetField)
+                stateUnion = targetField.Type.Name;
+            else
+                continue;
+            var spelled = new Dictionary<string, string>(StringComparer.Ordinal) { [stateUnion] = "" };
+            foreach (var channel in TransitionRejections.BlockErrorUnions(transitions).Take(1))
+                spelled[channel] = "";
             captured.AddRange(CapturingParameters(spelled, typeParams, transitions).Select(c => c.Param));
         }
         return captured;
@@ -809,7 +1009,7 @@ public static class TransitionAnalyzer
     /// Flags every <c>with</c> assignment in a module's code roots that writes
     /// a field named in a <c>transitions on</c>
     /// block — directly or through a deep path (<c>Items[0].Status</c>). Such a
-    /// write bypasses the transition graph (a <c>forbidden</c> edge becomes
+    /// write bypasses the transition graph (an edge a <c>never</c> claim rules out becomes
     /// trivially re-enterable), so it is a hard error (#365): transition arrows
     /// are the only sanctioned mutation path, and construction — which creates
     /// initial state rather than traversing an edge — stays legal.
@@ -1908,6 +2108,15 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// The variant domain of the type <paramref name="name"/> resolves to in
+    /// this module's scope, error types included: one lookup through the
+    /// owner, no alias walk. An arrow's qualifier and a block's rejection
+    /// union both ask it.
+    /// </summary>
+    private static VariantDomain? DeclaredDomain(string name, SymbolTable symbols) =>
+        VariantDomains.DomainOf(symbols.ResolveType(name, includeErrorTypes: true), symbols);
+
+    /// <summary>
     /// The domain of the built-in union or error union of that name, or null.
     /// <c>ExternFault</c> is absent from both lists because its variants depend
     /// on the extern functions in scope.
@@ -2865,7 +3074,7 @@ public static class TransitionAnalyzer
             return null;
 
         // Prefer the pinned subject when it names this same type: it carries the
-        // EFFECTIVE error variants (extern faults, the injected InvalidState),
+        // EFFECTIVE error variants (with the extern faults),
         // which the raw declaration does not.
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
             return SubjectDomain.Union(
@@ -2877,8 +3086,8 @@ public static class TransitionAnalyzer
             return null;
 
         // A union/error reached by walking an ALIAS chain is enumerated HERE,
-        // through the variant-domain owner (#613) so the EFFECTIVE set — extern
-        // faults, the injected InvalidState — is what closes the match. Reading
+        // through the variant-domain owner (#613) so the EFFECTIVE set — with the
+        // extern faults — is what closes the match. Reading
         // `ErrorDecl.Variants` raw instead would under-report the domain and
         // conclude "total" for a match that is not. This branch also serves the
         // binder-typed subjects (#603) on the no-module-set paths: a call /

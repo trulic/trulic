@@ -597,7 +597,7 @@ public class CallCapabilityAnalyzerTests
               Status: Status
 
               transitions on Status {
-                Go() {
+                Go {
                   Draft => Live
                 }
               }
@@ -641,7 +641,7 @@ public class CallCapabilityAnalyzerTests
               Status: Status
 
               transitions on Status {
-                Read() {
+                Read {
                   Draft => Live
                 }
               }
@@ -693,7 +693,7 @@ public class CallCapabilityAnalyzerTests
               Status: Status
 
               transitions on Status {
-                Read() {
+                Read {
                   Draft => Live
                 }
               }
@@ -797,7 +797,7 @@ public class CallCapabilityAnalyzerTests
               Status: Status
 
               transitions on Status {
-                Read() {
+                Read {
                   Draft => Live
                 }
               }
@@ -1422,7 +1422,7 @@ public class CallCapabilityAnalyzerTests
                   transitions on Status {
                     using [Moment]
 
-                    Go() {
+                    Go {
                       Draft => Live
                         check Ready(N)
                           rejects GuardError.NotReady

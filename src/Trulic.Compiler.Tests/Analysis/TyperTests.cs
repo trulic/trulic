@@ -601,7 +601,7 @@ public class TyperTests
                   {{head}}(Door.Opened) is { Status: DoorState.Shut }
                 }
 
-                Close() {
+                Close {
                   Open => Shut
                 }
               }

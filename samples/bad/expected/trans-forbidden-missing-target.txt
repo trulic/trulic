@@ -1,7 +1,0 @@
-error[TRULIC1001]: expected a name for the forbidden transition target, found end of line
-  --> trans-forbidden-missing-target.trulic:8:23
-  |
-8 |     forbidden Draft =>
-  |                       ^ expected a name here
-  |
-help: name the state this transition must never reach

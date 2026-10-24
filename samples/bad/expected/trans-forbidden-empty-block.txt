@@ -1,7 +1,0 @@
-error[TRULIC1001]: a `forbidden` block must contain at least one transition
-  --> trans-forbidden-empty-block.trulic:8:17
-  |
-8 |     forbidden { }
-  |                 ^
-  |
-help: list the forbidden transitions inside the braces: `forbidden { Shipped => Draft }`

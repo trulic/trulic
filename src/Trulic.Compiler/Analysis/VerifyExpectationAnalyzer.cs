@@ -81,6 +81,9 @@ public static class VerifyExpectationAnalyzer
                 case EntityDecl e when e.Transitions is not null:
                     foreach (var b in e.Transitions.VerifyBlocks) yield return b;
                     break;
+                case UnionDecl u when u.Transitions is not null:
+                    foreach (var b in u.Transitions.VerifyBlocks) yield return b;
+                    break;
                 case ProjectionDecl p:
                     foreach (var b in p.VerifyBlocks) yield return b;
                     break;

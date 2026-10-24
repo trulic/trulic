@@ -1166,6 +1166,13 @@ public class OperandTypeGridTests
             + "`example-value` position crosses on a shape; the entity spelling is not crossed",
             CoveredBy: null),
 
+        // A union's own transitions block (#744), walked by the same member
+        // walk as a shape's. Its host has no fields, so no arrow writes a
+        // `with` update and the block holds no scalar landing site.
+        ["UnionDecl"] = new("a union's own transitions block, whose arrows update no field because "
+            + "the union declares none; the `transition-update` position crosses the walk on a shape",
+            CoveredBy: null),
+
         // A byte string's member declares its argument slot in the table that
         // owns the member rather than in a signature, so the pair under test is
         // not a declared one this grid can cross.
@@ -1349,7 +1356,7 @@ public class OperandTypeGridTests
         + "shape Doc {\n  Status: DocStatus\n  F: Integer\n\n"
         + (half == "transition-update"
             ? "  transitions on Status {\n    Go(n: Integer) {\n      A => B\n"
-              + "        with { F: n / 2 }\n    }\n\n    Back() {\n      B => A\n    }\n\n"
+              + "        with { F: n / 2 }\n    }\n\n    Back {\n      B => A\n    }\n\n"
               + "    verify \"the update lands\" {\n      Go(Doc.Only, 4) is { Status: DocStatus.B }\n"
               + "    }\n  }\n\n"
             : "")

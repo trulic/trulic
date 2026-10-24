@@ -920,9 +920,9 @@ public class GuardedArmExhaustivenessTests
     public void GuardedArm_AliasOfErrorUnionSubject_UsesTheEFFECTIVEVariants_AndFires()
     {
         // The shape that made the raw-variant reading unsafe, now answered
-        // correctly rather than declined. `RejE` is a transition-rejection
-        // union, so `InvalidState` is injected into its EFFECTIVE variants while
-        // the raw declaration lists only `Bad`. Routing through the
+        // correctly rather than declined. `RejE` is an extern's error, so
+        // `Unexpected` is injected into its EFFECTIVE variants while the raw
+        // declaration lists only `Bad`. Routing through the
         // variant-domain owner sees the injected variant, finds it uncovered,
         // and fires — where a raw read would have called the match closed.
         var diag = Assert.Single(GuardedArmErrors("""
@@ -930,22 +930,8 @@ public class GuardedArmExhaustivenessTests
             error RejE {
               Bad
             }
-            union St {
-              Open
-              Shut
-            }
             type AliasE: RejE
-            entity Door {
-              Id: String
-              State: St
-
-              transitions on State {
-                Close() {
-                  Open => Shut
-                    check Id.length > 0 rejects RejE.Bad
-                }
-              }
-            }
+            extern Fetch(key: String): Result<String, RejE>
             pure Describe(e: AliasE, p: String): String {
               return match e {
                 Bad => "bad"
@@ -960,33 +946,19 @@ public class GuardedArmExhaustivenessTests
     public void GuardedArm_AliasOfErrorUnionSubject_CoveringTheInjectedVariant_StaysSilent()
     {
         // The silence twin of the fire above, and the proof that the effective
-        // set is what is consulted: adding an unguarded `InvalidState` arm — a
+        // set is what is consulted: adding an unguarded `Unexpected` arm — a
         // variant the DECLARATION does not list — closes the match.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             error RejE {
               Bad
             }
-            union St {
-              Open
-              Shut
-            }
             type AliasE: RejE
-            entity Door {
-              Id: String
-              State: St
-
-              transitions on State {
-                Close() {
-                  Open => Shut
-                    check Id.length > 0 rejects RejE.Bad
-                }
-              }
-            }
+            extern Fetch(key: String): Result<String, RejE>
             pure Describe(e: AliasE, p: String): String {
               return match e {
                 Bad => "bad"
-                InvalidState => "invalid"
+                Unexpected(x, t, d) => "unexpected"
                 _ when p == "y" => "u"
               };
             }
@@ -997,7 +969,7 @@ public class GuardedArmExhaustivenessTests
     public void GuardedArm_DirectErrorUnionSubject_UsesEffectiveVariants_AndFires()
     {
         // The companion direction, and the reason the effective-variant path
-        // exists: spelled directly, the injected `InvalidState` is uncovered, so
+        // exists: spelled directly, the injected `Unexpected` is uncovered, so
         // the match is not total and TRULIC2097 fires. Declining the alias case
         // must not weaken this one.
         var diag = Assert.Single(GuardedArmErrors("""
@@ -1005,21 +977,7 @@ public class GuardedArmExhaustivenessTests
             error RejE {
               Bad
             }
-            union St {
-              Open
-              Shut
-            }
-            entity Door {
-              Id: String
-              State: St
-
-              transitions on State {
-                Close() {
-                  Open => Shut
-                    check Id.length > 0 rejects RejE.Bad
-                }
-              }
-            }
+            extern Fetch(key: String): Result<String, RejE>
             pure Describe(e: RejE, p: String): String {
               return match e {
                 Bad => "bad"

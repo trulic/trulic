@@ -12,7 +12,7 @@ public class DiagnosticsPublisherTests
         {
             new(DiagnosticCodes.UndefinedType, "Type 'Foo' not found",
                 DiagnosticSeverity.Error, new SourceLocation(5, 10)),
-            new(DiagnosticCodes.DeadEndState, "State 'Stuck' is a dead end",
+            new(DiagnosticCodes.UnreachableState, "State 'Stuck' is unreachable",
                 DiagnosticSeverity.Warning, new SourceLocation(10, 1)),
             new(DiagnosticCodes.DeadContractMember, "Dead member",
                 DiagnosticSeverity.Info, new SourceLocation(15, 1)),

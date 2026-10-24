@@ -92,7 +92,7 @@ public class VerifyForallRemovedKeywordTests
               Status: Status
 
               transitions on Status {
-                Pay() {
+                Pay {
                   Draft => Paid
                 }
 

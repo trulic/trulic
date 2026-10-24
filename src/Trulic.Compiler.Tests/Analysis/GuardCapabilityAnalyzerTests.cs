@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// TRULIC2085 (#377, wave 1): contextual capability access is
-/// forbidden inside a `match` arm's `when` guard. Ordered first-match makes arm
+/// refused inside a `match` arm's `when` guard. Ordered first-match makes arm
 /// order a specification detail, sound only while guards are pure functions of
 /// already-bound values.
 /// </summary>
@@ -54,7 +54,7 @@ public class GuardCapabilityAnalyzerTests
               Deadline: Moment
               transitions on Status {
                 using [Moment]
-                Go() {
+                Go {
                   Draft => Active
                     with { Deadline: match Status { Active when Deadline > Moment => Deadline, _ => Moment } }
                 }

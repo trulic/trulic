@@ -178,7 +178,9 @@ internal static class MatchBindingShadowRenamer
             {
                 var arrow = entry.Arrows[a];
                 var checks = RewriteChecks(arrow.Checks, bound, counter);
-                var target = RewriteRoot(arrow.TargetVariant, bound, counter);
+                var target = arrow.TargetVariant is { } targetVariant
+                    ? RewriteRoot(targetVariant, bound, counter)
+                    : null;
                 List<FieldAssignment>? updates = null;
                 for (var u = 0; u < arrow.WithUpdates.Count; u++)
                 {

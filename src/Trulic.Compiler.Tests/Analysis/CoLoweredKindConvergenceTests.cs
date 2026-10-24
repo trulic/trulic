@@ -984,6 +984,9 @@ public partial class CoLoweredKindConvergenceTests
                 "reads an import's module name off the import list (ADR-0017)",
             ["ExternModuleAnalyzer"] =
                 "judges which DECLARATIONS an extern module may hold (ADR-0001)",
+            ["GenericTypeArgumentSpellingAnalyzer"] =
+                "judges a construction's written type arguments through the binder; it reached expression kinds only "
+                + "through the transition error-union injection #744 removed",
             ["ImportGraphAnalyzer"] =
                 "builds a graph over module names and looks for a cycle (#401)",
             ["PropertyVerificationAnalyzer"] =

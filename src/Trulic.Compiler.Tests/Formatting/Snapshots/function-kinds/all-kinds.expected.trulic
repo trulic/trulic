@@ -46,30 +46,22 @@ entity Order : Billable {
     transitions on Status {
         using [Moment]
 
-        Confirm() {
-            Draft => Confirmed
-        }
+        Confirm: Draft => Confirmed
 
-        Pay(amount: Decimal, note: String) {
-            Confirmed => Paid
-                check amount == Total
-                    rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
-                    because "partial settlement is never accepted"
-                with { UpdatedAt: Some(Moment) }
-                fulfills("SPEC-PAY-001")
-        }
+        Pay(amount: Decimal, note: String): Confirmed => Paid
+            check amount == Total
+                rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
+                because "partial settlement is never accepted"
+            with { UpdatedAt: Some(Moment) }
+            fulfills("SPEC-PAY-001")
 
-        Cancel(reason: String) {
-            [Draft, Confirmed, Paid] => Cancelled(reason)
-                with {
-                    UpdatedAt: Some(Moment),
-                }
-        }
+        Cancel(reason: String): [Draft, Confirmed, Paid] => Cancelled(reason)
+            with {
+                UpdatedAt: Some(Moment),
+            }
 
-        forbidden {
-            Shipped => Draft because "the audit trail cannot be rewritten"
-            [Cancelled, Paid] => Draft
-        }
+        never Shipped => Draft because "the audit trail cannot be rewritten"
+        never [Cancelled, Paid] => Draft
 
         verify "lifecycle" {
             Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
@@ -183,14 +175,20 @@ extern Internal(data: Bytes): Integer
 union DoorState {
     Open
     Shut
-}
-
-shape Door {
-    State: DoorState
-
-    transitions on State {
-        Close() {
+    transitions {
+        init Shut
+        Close: Open => Shut
+        Toggle(force: Boolean) {
             Open => Shut
+            Shut => Open
+        }
+        Knock: [Open, Shut] => unchanged
+        never Open => Open because "a door stays put"
+        verify "closing" {
+            Close(Open) == Shut
+        }
+        verify "refusing" {
+            Close(Shut) rejects NotAllowed
         }
     }
 }

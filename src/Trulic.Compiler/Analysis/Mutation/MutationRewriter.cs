@@ -82,6 +82,11 @@ internal static class MutationRewriter
                     return entity;
                 return entity with { Checks = checks, Transitions = transitions };
             }
+            case UnionDecl union:
+            {
+                var transitions = ReplaceInTransitions(union.Transitions, target, replacement);
+                return ReferenceEquals(transitions, union.Transitions) ? union : union with { Transitions = transitions };
+            }
             case ProjectionDecl proj:
             {
                 var init = (Block)Replace(proj.InitBlock, target, replacement);
@@ -146,7 +151,9 @@ internal static class MutationRewriter
         TransitionArrow arrow, AstNode target, AstNode replacement)
     {
         var checks = ReplaceInChecks(arrow.Checks, target, replacement);
-        var targetVariant = Replace(arrow.TargetVariant, target, replacement);
+        var targetVariant = arrow.TargetVariant is { } written
+            ? Replace(written, target, replacement)
+            : null;
         List<FieldAssignment>? updates = null;
         for (var i = 0; i < arrow.WithUpdates.Count; i++)
         {

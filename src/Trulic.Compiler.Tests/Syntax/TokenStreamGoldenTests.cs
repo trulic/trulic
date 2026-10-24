@@ -24,6 +24,8 @@ public class TokenStreamGoldenTests
     [Theory]
     [InlineData("language-tour")]
     [InlineData("expressions")]
+    // A union's own transitions block, every member form (#744).
+    [InlineData("union-transitions")]
     // Identifiers spelled in NFD (combining marks AND conjoining Hangul jamo,
     // which need no mark): the dump pins that the VALUE is the composed NFC
     // form while the SPAN still covers the raw source characters (#579).

@@ -16,6 +16,20 @@ When the shape changes:
 
 ## 0.25 — 2026-10 (current)
 
+One `transitions` construct (#744). A `transitionGraph` describes a union's
+own transitions block as well as a shape's or an entity's, so a `union`
+object gains an optional `transitionGraph`. The graph's array of claims
+that no arrow may make is renamed `never`, after the keyword, and each claim
+carries `ever`: true for `never ever` (no route of any length), false for
+`never` (no single arrow). The graph gains `startStates` (the states `init`
+enters) and `finalStates` (the states no arrow leaves, which `IsTerminal`
+answers for). A transition's `from` is `init` for a creation arrow, and an
+arrow written `=> unchanged` carries `unchanged: true` with `to` equal to
+`from`. A `variant` is no longer marked `injected` for a transition block:
+the block refuses a state it lists no arrow from with its own `NotAllowed`,
+outside the author's error union. A `requirementAnchor`'s `shape` can name a
+union.
+
 A verify assertion gains an optional `inputTypes` array, the inferred type of
 each input, and its `expected` an optional `valueType` for an `equality` or
 `rejects` value. An example's assignment gains an optional `valueType`

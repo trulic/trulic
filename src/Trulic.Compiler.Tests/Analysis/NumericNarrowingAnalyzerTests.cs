@@ -2150,7 +2150,7 @@ public class NumericNarrowingAnalyzerTests
               Id: Uuid
               Status: St
               transitions on Status {
-                Close() {
+                Close {
                   Open => Closed
                 }
               }

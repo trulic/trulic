@@ -87,7 +87,7 @@ shape LineItem {
 }
 
 // -----------------------------------------------------------------------------
-// Entity with identity, trait impl, transitions (including forbidden)
+// Entity with identity, trait impl, transitions (including a never claim)
 // -----------------------------------------------------------------------------
 
 entity Order : Billable {
@@ -97,16 +97,14 @@ entity Order : Billable {
   Items: List<LineItem>
 
   transitions on Status {
-    Confirm() {
+    Confirm {
       Draft => Confirmed
     }
-    Pay() {
+    Pay {
       Confirmed => Paid
     }
 
-    forbidden {
-      Paid => Draft because "Payment cannot be undone"
-    }
+    never Paid => Draft because "Payment cannot be undone"
   }
 
   example Draft {

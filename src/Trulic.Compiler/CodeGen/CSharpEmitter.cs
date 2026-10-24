@@ -329,11 +329,26 @@ public static class CSharpEmitter
         var eventNames = eventUnionNames
             ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
 
-        // Emit unions
+        var calleeCapabilities =
+            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
+
+        // Emit unions, each with its own transitions class when it declares
+        // a graph (#744).
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
             var body = UnionEmitter.EmitUnion(decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs);
+            if (decl.Transitions is not null)
+            {
+                var sb = new StringBuilder(body);
+                sb.AppendLine();
+                sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+                sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
+                sb.AppendLine("{");
+                sb.Append(TransitionEmitter.Emit(decl, emitContext, calleeCapabilities));
+                sb.AppendLine("}");
+                body = sb.ToString();
+            }
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -346,19 +361,12 @@ public static class CSharpEmitter
         // module returning Result<_, ThisError> injects `Unexpected` here,
         // matching the cross-module function set the analyzers use.
         var visibleModules = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        // #415: the set of transition-rejection unions is the same for every
-        // error in the compilation — collect it once rather than re-walking all
-        // modules per error declaration.
-        var transitionUnions = TransitionRejections.CollectQualifiedUnions(visibleModules);
         foreach (var decl in errors)
         {
             var body = UnionEmitter.EmitError(
-                BuildEffectiveErrorDecl(visibleModules, transitionUnions, module.Name, decl), docCrefs);
+                BuildEffectiveErrorDecl(visibleModules, decl), docCrefs);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
-
-        var calleeCapabilities =
-            UfcsRewriter.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
         // Emit shapes
         // Build a tag lookup from all visible modules (first declaration wins for duplicate names)
@@ -381,7 +389,8 @@ public static class CSharpEmitter
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(
-                    decl, emitContext, calleeCapabilities, genericParameterNames));
+                    decl, emitContext, calleeCapabilities, genericParameterNames,
+                    TransitionEmitter.GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
                 sb.AppendLine("}");
             }
 
@@ -408,7 +417,8 @@ public static class CSharpEmitter
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
                 sb.Append(TransitionEmitter.Emit(
-                    decl, emitContext, calleeCapabilities, genericParameterNames));
+                    decl, emitContext, calleeCapabilities, genericParameterNames,
+                    TransitionEmitter.GovernedUnion(decl.Fields, decl.Transitions, module, moduleLookupForTags)));
                 sb.AppendLine("}");
             }
 
@@ -501,26 +511,17 @@ public static class CSharpEmitter
 
     private static ErrorDecl BuildEffectiveErrorDecl(
         IReadOnlyList<ModuleDecl> visibleModules,
-        HashSet<(string Module, string Union)> transitionUnions,
-        string declaringModule,
         ErrorDecl decl)
     {
         var functions = visibleModules
             .SelectMany(m => m.Declarations.OfType<FunctionDecl>())
             .ToList();
-        // #415: a union used as a transition rejection type gains an injected
-        // InvalidState variant (mirrors the extern Unexpected injection) so the
-        // generated `<Union>.InvalidState` the transition fallback constructs
-        // actually exists on the emitted type. Membership is qualified by the
-        // declaring module so a same-named union in an unrelated namespace is
-        // not falsely injected.
-        var injectInvalidState = transitionUnions.Contains((declaringModule, decl.Name));
-        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions) && !injectInvalidState)
+        if (!ExternContracts.HasUnexpectedVariant(decl.Name, functions))
             return decl;
 
         return new ErrorDecl(
             decl.Name,
-            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions, injectInvalidState),
+            ExternContracts.GetEffectiveErrorVariants(decl.Name, decl.Variants, functions),
             decl.Doc,
             decl.Location);
     }

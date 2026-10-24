@@ -83,7 +83,7 @@ public class TransitionCapabilityThreadingTests
             Assert.Equal(moment.ToUniversalTime(), Property(Property(item, "Status"), "At"));
             var rejected = go.Invoke(null, [start, 0L, cause, moment])!;
             Assert.Equal(false, Property(rejected, "IsOk"));
-            Assert.Equal(moment.ToUniversalTime(), Property(Property(rejected, "Error"), "At"));
+            Assert.Equal(moment.ToUniversalTime(), Property(Property(Property(rejected, "Error"), "RejectedError"), "At"));
         }
     }
 
