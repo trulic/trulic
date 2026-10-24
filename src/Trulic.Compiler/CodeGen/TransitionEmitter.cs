@@ -214,8 +214,13 @@ public static class TransitionEmitter
         foreach (var variant in TransitionFacts.Variants(group))
         {
             var arrows = TransitionFacts.ArrowsOf(group, variant);
-            var binding = arrows.Select(a => a.Fact.Binding).FirstOrDefault(b => b is not null);
-            sb.AppendLine($"            case {CommonEmitter.VariantBackingType($"{eventType}.{variant}")} {(binding is null ? "_" : CommonEmitter.EscapeCSharpIdentifier(binding))}:");
+            // Each member binds the variant under its own name (D2 A), so
+            // every name a member of this variant writes is declared here.
+            var bindings = arrows.Select(a => a.Fact.Binding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+            sb.AppendLine($"            case {CommonEmitter.VariantBackingType($"{eventType}.{variant}")} {(bindings.Count == 0 ? "_" : "__fact")}:");
+            sb.AppendLine("            {");
+            foreach (var binding in bindings)
+                sb.AppendLine($"                var {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
             sb.AppendLine($"                return {state.Read} switch");
             sb.AppendLine("                {");
             var closed = new HashSet<string>(StringComparer.Ordinal);
@@ -244,6 +249,7 @@ public static class TransitionEmitter
             if (!closedAll)
                 sb.AppendLine($"                    _ => throw new global::System.InvalidOperationException(\"the fact '{variant}' has no arrow from this state\"),");
             sb.AppendLine("                };");
+            sb.AppendLine("            }");
         }
         sb.AppendLine("            default:");
         sb.AppendLine($"                throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a fact of this block\", nameof(@event));");

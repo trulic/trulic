@@ -448,7 +448,12 @@ internal sealed partial class Typer
                 {
                     Self(root, owner);
                     if (fact.Binding is { } binding && events is not null)
+                    {
+                        // The binding is the whole variant (D2 A), named
+                        // as a projection handler's event was.
+                        _rootNames[root][binding] = events;
                         _eventBindings[root] = (binding, events, fact.Name);
+                    }
                 }
                 foreach (var arrow in fact.Arrows)
                 {

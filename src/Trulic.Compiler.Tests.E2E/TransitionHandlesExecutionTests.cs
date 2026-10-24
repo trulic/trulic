@@ -79,6 +79,11 @@ public class TransitionHandlesExecutionTests
             return list;
         }
 
+        /// <summary>A variant with a payload, built from its backing record.</summary>
+        public object Variant(string union, string name, params object[] payload) =>
+            Activator.CreateInstance(
+                Assembly.GetType($"{Owner.Namespace}.{union}")!.GetNestedType("Variants")!.GetNestedType(name)!, payload)!;
+
         public object Command(string entry, params object[] args) =>
             Activator.CreateInstance(Owner.GetNestedType("Command")!.GetNestedType(entry)!, args)!;
     }
@@ -274,6 +279,112 @@ public class TransitionHandlesExecutionTests
         Assert.Equal(State("On"), host.Call("Apply", State("On"), host.Variant("PowerEvent", "Restored")));
         Assert.Equal(State("Broken"), host.Call("Replay", host.Events("PowerEvent", "Restored", "Surge")));
         Assert.Equal([("power", true), ("power", true), ("power", true)], RunRows(Lamp));
+    }
+
+    private const string Dashboard = """
+        module Probe.Dashboard
+
+        union OrderEvent {
+          Submitted
+          PaymentCaptured(Amount: Integer)
+        }
+
+        error DashboardError {
+          NonPositive
+        }
+
+        shape Dashboard {
+          OrdersSubmitted: Integer
+          TotalPaid: Integer
+          LargestPayment: Integer
+
+          transitions {
+            init { OrdersSubmitted: 0, TotalPaid: 0, LargestPayment: 0 }
+            handles OrderEvent rejects DashboardError {
+              Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
+              PaymentCaptured(evt) {
+                _ => with { TotalPaid: TotalPaid + evt.Amount, LargestPayment: evt.Amount }
+                  when evt.Amount > LargestPayment
+                _ => with { TotalPaid: TotalPaid + evt.Amount }
+                  check evt.Amount > 0 rejects DashboardError.NonPositive
+              }
+            }
+
+            verify "dashboard" {
+              [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5), OrderEvent.PaymentCaptured(3)] is { OrdersSubmitted: 1, TotalPaid: 8, LargestPayment: 5 }
+              [OrderEvent.PaymentCaptured(0)] rejects DashboardError.NonPositive
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFactsBinding_ReadsThePayload_InGuardWithAndCheck()
+    {
+        var host = new Host(Compile(Dashboard), "Probe.Dashboard", "Dashboard");
+        object Paid(long amount) => host.Variant("OrderEvent", "PaymentCaptured", amount);
+
+        var five = host.Call("Apply", host.Initial, Paid(5));
+        Assert.True((bool)Property(five, "IsOk"));
+        Assert.Equal(5L, Property(Property(five, "Value"), "LargestPayment"));
+
+        var three = host.Call("Apply", Property(five, "Value"), Paid(3));
+        Assert.Equal(8L, Property(Property(three, "Value"), "TotalPaid"));
+        Assert.Equal(5L, Property(Property(three, "Value"), "LargestPayment"));
+
+        var zero = host.Call("Apply", host.Initial, Paid(0));
+        Assert.False((bool)Property(zero, "IsOk"));
+        Assert.Equal([("dashboard", true), ("dashboard", true)], RunRows(Dashboard));
+    }
+
+    private const string Booking = """
+        module Probe.Booking
+
+        union LockResult {
+          Locked(Id: Integer)
+          LockFailed
+        }
+
+        union Booking {
+          AwaitingFlightLock
+          AwaitingHotel(LockId: Integer)
+          Failed
+
+          transitions {
+            init AwaitingFlightLock
+            handles LockResult {
+              Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
+              Locked(relock) {
+                AwaitingHotel => AwaitingHotel(relock.Id) when relock.Id > 0
+                _ => unchanged
+              }
+              LockFailed {
+                AwaitingFlightLock => Failed
+                _ => unchanged
+              }
+            }
+
+            verify "lock" {
+              [LockResult.Locked(7)] == AwaitingHotel(7)
+              [LockResult.Locked(7), LockResult.Locked(9)] == AwaitingHotel(9)
+              [LockResult.Locked(7), LockResult.Locked(0)] == AwaitingHotel(7)
+              [LockResult.LockFailed] == Failed
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFactsBinding_BuildsTheTargetsPayload_AndEachMemberBindsItsOwnName()
+    {
+        var host = new Host(Compile(Booking), "Probe.Booking", "Booking");
+        var first = host.Call("Apply", host.Variant("Booking", "AwaitingFlightLock"), host.Variant("LockResult", "Locked", 7L));
+        Assert.Equal(host.Variant("Booking", "AwaitingHotel", 7L), first);
+        var second = host.Call("Apply", first, host.Variant("LockResult", "Locked", 9L));
+        Assert.Equal(host.Variant("Booking", "AwaitingHotel", 9L), second);
+        Assert.Equal(
+            [("lock", true), ("lock", true), ("lock", true), ("lock", true)],
+            RunRows(Booking));
     }
 
     private const string Order = """

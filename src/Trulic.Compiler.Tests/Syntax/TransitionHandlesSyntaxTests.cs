@@ -156,6 +156,40 @@ public class TransitionHandlesSyntaxTests
     }
 
     [Fact]
+    public void AFactsBinding_NamesTheWholeVariant_AndFormatsAsWritten()
+    {
+        const string source = """
+            module Test.Handles
+
+            union LockResult {
+                Locked(Id: Integer)
+            }
+
+            union Booking {
+                AwaitingFlightLock
+                AwaitingHotel(LockId: Integer)
+
+                transitions {
+                    init AwaitingFlightLock
+                    handles LockResult {
+                        Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
+                        Locked(relock) {
+                            AwaitingHotel => AwaitingHotel(relock.Id) when relock.Id > 0
+                            _ => unchanged
+                        }
+                    }
+                }
+            }
+            """;
+
+        var facts = TrulicParser.Parse(source).Declarations.OfType<UnionDecl>().Single(u => u.Name == "Booking")
+            .Transitions!.Handles.Single().Facts;
+        Assert.Equal(["lock", "relock"], facts.Select(f => f.Binding));
+        Assert.All(facts, f => Assert.Equal("Locked", f.Name));
+        Assert.Equal(source.Replace("\r\n", "\n", StringComparison.Ordinal), Formatter.FormatOrThrow(source).TrimEnd('\n'));
+    }
+
+    [Fact]
     public void AnAnySourceOnACommand_OfAFieldMachine_IsReserved()
     {
         var error = ParseError("""
