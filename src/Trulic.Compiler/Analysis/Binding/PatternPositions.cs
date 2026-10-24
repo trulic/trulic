@@ -19,7 +19,7 @@ internal readonly record struct PatternPosition(AstNode Node, BoundType? Slot, s
 /// TRULIC2101 (literal typing), TRULIC2076 (numeric narrowing), TRULIC2131
 /// (a value path at a position with no variants) — walks the positions here
 /// and reads each type from the table, so no rule types a position again.
-/// This replaced <c>PatternSlots</c>, whose four conditions (owner, head,
+/// This replaced the pattern slot walk, whose four conditions (owner, head,
 /// key, scope) re-derived per consumer what the typing pass now answers once.
 /// </para>
 /// <para>

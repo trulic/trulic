@@ -7,8 +7,8 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <summary>
 /// Whether a member's declared type NAME means in a consuming module what it
 /// meant where its owner was declared (<see cref="MemberTypeMeansTheSame"/>).
-/// It was the scope condition of the pattern walk <c>PatternSlots</c>, which
-/// the typing pass replaced (#1241); the construction doors that read a slot's
+/// It was the scope condition of the pattern walk the typing pass replaced
+/// (#1241, <see cref="PatternPositions"/>); the construction doors that read a slot's
 /// type off a declaration by its name still ask it. Both members may be null —
 /// off the module path there is no second scope to disagree with — but an
 /// UNDER-SUPPLIED context is not spellable: the import bindings are DERIVED

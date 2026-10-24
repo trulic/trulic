@@ -2442,12 +2442,11 @@ public static class NumericNarrowingAnalyzer
             if (Unwrap(value) is SomeExpr)
             {
                 var refused = false;
-                foreach (var result in ResultSites.At(
-                             Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
+                foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
                 {
                     if (result.Type is { } resultType
                         && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } resultMismatch
-                        && !IsAForeignVariant(result.Node, resultType, resultMismatch, result.Scope, ctx))
+                        && !IsAForeignVariant(result.Node, resultType, resultMismatch, ctx.ScopeAt(result.Node), ctx))
                     {
                         ReportDeclarationsDiffer(
                             result.Node, resultType.Type.Format(), result.Slot.Type.Format(), resultMismatch, source, ctx);
@@ -2495,8 +2494,7 @@ public static class NumericNarrowingAnalyzer
             return true;
         }
         var refused = false;
-        foreach (var result in ResultSites.At(
-                     Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
+        foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
         {
             if (ReferenceEquals(result.Node, Unwrap(value))
                 || result.Type is not { } resultType
@@ -2563,7 +2561,7 @@ public static class NumericNarrowingAnalyzer
         // Each result of the step is judged on its own, in its own scope: a
         // mixed `if` types as nothing as a whole, and a match-arm binder
         // types as the arm binds it, not as an outer name it shadows.
-        foreach (var result in ResultSites.At(step.Body, accumulator, step.Scope, step.Types, step.BoundTypes, analysis))
+        foreach (var result in analysis.Typed.ResultsAt(step.Body, accumulator, analysis))
         {
             if (result.Type is { } resultType
                 && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } mismatch)

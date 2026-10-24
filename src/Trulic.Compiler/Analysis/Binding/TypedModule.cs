@@ -209,6 +209,71 @@ internal sealed class TypedModule
             ? ConversionAt(node)
             : null;
 
+    /// <summary>One result of a value at a slot: the node, the type the table
+    /// gives it (null where it gives none), and the part of the slot it
+    /// fills.</summary>
+    internal sealed record ResultAt(AstNode Node, BoundType? Type, BoundType Slot);
+
+    /// <summary>
+    /// The results <paramref name="value"/> gives at <paramref name="slot"/>,
+    /// each with the type this table records for it (#1241, AC4). A value
+    /// that branches gives each of its results (<see cref="ResultFlow.Leaves"/>);
+    /// where a branch lies below it, a <c>Some</c> at an <c>Option</c> gives
+    /// its payload at the payload, a list builder at a <c>List</c>
+    /// (<see cref="ListBuilders"/>) each part at its part of the list, and a
+    /// <c>map</c> at a <c>List</c> its callback's results at the element. A
+    /// value with no branch below it is its own result at the slot. Read by
+    /// the rules that judge a slot result by result: a <c>fold</c> step's body
+    /// at its accumulator, a branching intrinsic argument, a <c>Some</c>, and
+    /// an <c>==</c> operand at the other's type.
+    /// </summary>
+    internal IReadOnlyList<ResultAt> ResultsAt(AstNode value, BoundType slot, ModuleAnalysis analysis)
+    {
+        var results = new List<ResultAt>();
+        Gather(value, slot);
+        return results;
+
+        void Gather(AstNode part, BoundType partSlot)
+        {
+            if (ResultFlow.Branches(part))
+            {
+                foreach (var leaf in ResultFlow.Leaves(part))
+                    Gather(leaf, partSlot);
+                return;
+            }
+            var node = part is ExprStatement { Expression: var expression } ? expression : part;
+            if (ResultFlow.BranchesBelow(node) && analysis.ResolveBaseType(partSlot)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: var container }, TypeArguments: [var argument] })
+            {
+                if (container == "Option" && node is SomeExpr some)
+                {
+                    Gather(some.Value, argument);
+                    return;
+                }
+                if (container == "List" && ListBuilders.Builds(node))
+                {
+                    if (node is ListExpr literal)
+                        foreach (var item in literal.Elements)
+                            Gather(item, argument);
+                    else if (ListBuilders.AddedTo(node) is var (receiver, added))
+                    {
+                        Gather(receiver, partSlot);
+                        Gather(added, argument);
+                    }
+                    else if (node is CallExpr { Arguments: [var repeated, _] })
+                        Gather(repeated, argument);
+                    return;
+                }
+                if (container == "List" && ResultFlow.ElementCallbackBody(node) is { } body)
+                {
+                    Gather(body, argument);
+                    return;
+                }
+            }
+            results.Add(new ResultAt(node, TypeOf(node), partSlot));
+        }
+    }
+
     internal bool HasConversionEntry(AstNode node) =>
         _conversions.ContainsKey(node) || _conversionsAt.ContainsKey(SiteKey.Of(node));
 

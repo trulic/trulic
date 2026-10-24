@@ -1985,6 +1985,12 @@ internal sealed partial class Typer
                         {
                             _lambdaHints[step] = accumulator;
                             _foldAccumulators[call] = accumulator;
+                            // The step's result is a slot of the accumulator
+                            // (#1241, AC4): the body of `acc => x => body` is
+                            // checked there, so the table records where each
+                            // result lands.
+                            if (step.Body is LambdaExpr next && !_lambdaResults.ContainsKey(next))
+                                _lambdaResults[next] = accumulator;
                         }
                         // A `map` callback's result is an element of the slot.
                         if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
