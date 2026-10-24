@@ -147,12 +147,13 @@ public class CompletionContractTests
     {
         // #744: inside a transitions block the members, the clauses and the
         // union's states are offered; a type is never what a block holds.
+        // `handles` opens a group of facts (PR 4).
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
 
         Assert.Equal(
             ["init", "never", "ever", "unchanged", "verify", "using", "check", "rejects", "with",
-             "because", "fulfills", "NotAllowed", "when", "otherwise"],
+             "because", "fulfills", "NotAllowed", "when", "otherwise", "handles"],
             completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label));
         Assert.Equal(
             ["Open", "Closed"],

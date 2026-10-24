@@ -1161,17 +1161,35 @@ public static class DocumentationMarkdownEmitter
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
         WriteDecorates(sb, transitions, statusUnion);
+        WriteBuiltFrom(sb, transitions);
         // A decorating block shows its union's arrows with its own clauses
-        // after the union's (#744, Q5).
+        // after the union's (#744, Q5). A whole record is one state, so it
+        // has neither the table nor the diagram (#744, D6).
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
-        WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus);
-        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
-            WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
+        if (!transitions.WholeRecord)
+        {
+            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus);
+            if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0)
+                WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
+        }
 
         WriteTransitionFulfills(sb, shown, config, diagnostics);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
+    }
+
+    /// <summary>The unions a block's facts come from (#744): a read model
+    /// is "Built from" the events it folds.</summary>
+    private static void WriteBuiltFrom(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.Handles.Count == 0)
+            return;
+        sb.Append("**Built from:** ")
+          .Append(string.Join(", ", transitions.Handles.Select(group => group.Rejects is null
+              ? $"`{group.Union.Format()}`"
+              : $"`{group.Union.Format()}` (rejects `{group.Rejects.Format()}`)")))
+          .Append("\n\n");
     }
 
     /// <summary>

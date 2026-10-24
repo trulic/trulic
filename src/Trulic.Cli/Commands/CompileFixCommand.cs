@@ -13,7 +13,8 @@ namespace Trulic.Cli.Commands;
 /// auto-applicable refactorings (#209) — the removed-<c>namespace</c>-clause
 /// strip (TRULIC1010, ADR-0014), the <c>if</c>-reject → <c>check</c>
 /// precondition rewrite (TRULIC6001 / TRULIC6002), the verify-grammar
-/// migrations and the <c>DateTime</c> → <c>LocalDateTime</c> rename
+/// migrations, the retired-<c>projection</c> merge (#744) and the
+/// <c>DateTime</c> → <c>LocalDateTime</c> rename
 /// (TRULIC2159, ADR-0038) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
@@ -51,6 +52,9 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // drop a comment), so it stays unfixed and unformatted: `--check`
         // fails on it, or CI would pass over a file it never checked.
         var filesSkipped = 0;
+        // A projection the fix cannot merge still fails analysis, so
+        // `--check` fails on it too.
+        var projectionsLeft = 0;
 
         // Phase 1, per file: the syntactic rewrites. A file a rewrite would
         // strip a comment from is skipped, but its text still joins the system
@@ -100,8 +104,25 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, result.Output, fileName);
                 return 1;
             }
-            pending.Add((filePath, fileName, original, grammar.Output, namespaceStripped + result.Applied + grammar.Applied));
-            systemSources.Add(grammar.Output);
+
+            // The retired `projection` (#744): merged into the shape of its
+            // name as that shape's `transitions` block, or left as written
+            // with the reason.
+            var merged = ProjectionMergeRewriter.Rewrite(grammar.Output);
+            if (merged.Output is null)
+            {
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(merged.Diagnostics, grammar.Output, fileName);
+                return 1;
+            }
+            foreach (var reason in merged.Refused)
+            {
+                AnsiConsole.MarkupLine($"  [yellow]left as written[/] {Markup.Escape(fileName)}: {Markup.Escape(reason)}");
+                projectionsLeft++;
+            }
+            pending.Add((filePath, fileName, original, merged.Output,
+                namespaceStripped + result.Applied + grammar.Applied + merged.Applied));
+            systemSources.Add(merged.Output);
             systemPaths.Add(filePath);
         }
 
@@ -156,6 +177,12 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         if (settings.Check && filesChanged > 0)
         {
             AnsiConsole.MarkupLine($"[red]{filesChanged} of {files.Count} file(s) would change.[/] Run [yellow]trulic compile fix[/].");
+            return 1;
+        }
+
+        if (settings.Check && projectionsLeft > 0)
+        {
+            AnsiConsole.MarkupLine($"[red]{projectionsLeft} projection(s) left as written:[/] rewrite each as facts of its shape's `transitions` block.");
             return 1;
         }
 

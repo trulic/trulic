@@ -69,6 +69,59 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(Guarded, File.ReadAllText(path)); // untouched
     }
 
+    private const string ReadModel = """
+        module M
+
+        union CounterEvent {
+          Visited
+        }
+
+        shape Counter {
+          Visits: Integer
+        }
+
+        projection Counter handles CounterEvent {
+          init {
+            Visits: 0,
+          }
+
+          when Visited(evt) {
+            return state with { Visits: state.Visits + 1 };
+          }
+
+          verify "visits" {
+            [CounterEvent.Visited] is { Visits: 1 }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Default_MergesAProjection_IntoItsShape()
+    {
+        var path = Write("a.trulic", ReadModel);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output);
+        var written = File.ReadAllText(path);
+        Assert.DoesNotContain("projection", written);
+        Assert.Contains("Visited: _ => with { Visits: Visits + 1 }", written);
+        Assert.Equal(0, RunFix().ExitCode);
+        Assert.Equal(written, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void AProjectionWithNoShape_IsReported_AndLeftAsWritten()
+    {
+        var source = ReadModel.Replace("shape Counter {\n  Visits: Integer\n}\n\n", "", StringComparison.Ordinal);
+        var path = Write("a.trulic", source);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Contains("projection 'Counter': this module declares no `shape Counter` to merge it into", output);
+        Assert.Contains("projection", File.ReadAllText(path));
+        Assert.Equal(1, exit);
+    }
+
     [Fact]
     public void Default_RewritesInPlace_AndIsIdempotent()
     {

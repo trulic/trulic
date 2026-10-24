@@ -392,6 +392,24 @@
           "items": { "type": "string" },
           "description": "The states no arrow leaves, inferred from the graph. The emitted `IsTerminal` answers true for exactly these, and the governed union resolves as it does: in this module or through its imports. Omitted when it does not resolve."
         },
+        "handles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["union", "facts"],
+            "additionalProperties": false,
+            "properties": {
+              "union": { "type": "string", "description": "The union whose variants the group takes as facts." },
+              "rejects": { "type": "string", "description": "The error union the group's facts reject with. Omitted when they never reject." },
+              "facts": { "type": "array", "items": { "type": "string" }, "description": "The variants the group's members name, in order of first appearance." }
+            }
+          },
+          "description": "The `handles` groups of the block (#744): the unions it takes facts from. Omitted when the block handles none."
+        },
+        "wholeRecord": {
+          "type": "boolean",
+          "description": "True for a shape's or an entity's block with no field (#744), whose one state is the whole record. Omitted otherwise."
+        },
         "capabilities": {
           "type": "array",
           "items": { "type": "string" },

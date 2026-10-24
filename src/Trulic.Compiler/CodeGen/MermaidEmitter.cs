@@ -74,7 +74,9 @@ public static class MermaidEmitter
         // creation transitions enter, as TransitionGraph.Of reads it (#744, Q5).
         transitions = Analysis.TransitionDecoration.Displayed(transitions, statusUnion, creation: true);
 
-        if (transitions.Entries.Count == 0 && transitions.Never.Count == 0)
+        // A whole record is one state: there is no graph to draw (#744, D6).
+        if (transitions.WholeRecord
+            || (transitions.Entries.Count == 0 && transitions.Never.Count == 0 && transitions.Handles.Count == 0))
             return new MermaidResult(string.Empty, []);
 
         var validVariants = new HashSet<string>();
@@ -136,6 +138,31 @@ public static class MermaidEmitter
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
                     var edge = $"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}";
+                    if (!drawn.Add(edge))
+                        continue;
+                    sb.AppendLine(edge);
+                    edgeIndex++;
+                }
+            }
+        }
+
+        // A fact's arrow (#744) is an edge labelled with its variant; `_`
+        // leaves every state.
+        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+        {
+            foreach (var arrow in fact.Arrows)
+            {
+                if (arrow.TargetVariant is not { } target)
+                    continue;
+                var targetName = CommonEmitter.ResolveVariantName(target);
+                if (validate)
+                    ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
+                var sources = arrow.FromAny
+                    ? statusUnion.Variants.Select(variant => variant.Name)
+                    : arrow.SourceVariants;
+                foreach (var source in sources)
+                {
+                    var edge = $"    {source} -->|{EdgeLabel(fact.Name, arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
                     sb.AppendLine(edge);

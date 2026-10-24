@@ -38,6 +38,14 @@ state the chain's guards. The Markdown page prints the same cells as a
 "Commands by state" table. The addition is optional and lands before 0.26
 ships, so the version stays 0.26.
 
+Facts and read models (#744). A `transitionGraph` gains an optional
+`handles` array, one object per `handles` group with its `union`, its
+`rejects` union when it has one, and the `facts` its members name, and an
+optional `wholeRecord`, true for a shape's or an entity's block with no
+field. A fact arrow with a target is an edge whose `name` is its variant.
+The additions are optional and land before 0.26 ships, so the version stays
+0.26.
+
 ## 0.25 — 2026-10
 
 One `transitions` construct (#744). A `transitionGraph` describes a union's

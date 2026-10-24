@@ -984,6 +984,28 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
+        // The unions a block handles as facts (#744): each with its
+        // `rejects` union when it has one.
+        if (transitions.Handles.Count > 0)
+        {
+            w.WriteStartArray("handles");
+            foreach (var group in transitions.Handles)
+            {
+                w.WriteStartObject();
+                w.WriteString("union", group.Union.Format());
+                if (group.Rejects is { } rejects)
+                    w.WriteString("rejects", rejects.Format());
+                w.WriteStartArray("facts");
+                foreach (var name in TransitionFacts.Variants(group))
+                    w.WriteStringValue(name);
+                w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        if (transitions.WholeRecord)
+            w.WriteBoolean("wholeRecord", true);
+
         // Capabilities required by the transitions block (#504): a
         // `transitions on Status using [Moment] { … }` clause is otherwise
         // absent from the artifact. Emitted only when the block declares any.
@@ -1039,6 +1061,29 @@ public static class DocumentationJsonEmitter
                             w.WriteStringValue(f);
                         w.WriteEndArray();
                     }
+                    w.WriteEndObject();
+                }
+            }
+        }
+        // A fact arrow with a target (#744) is an edge named after its
+        // variant; `_` leaves every state.
+        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+        {
+            foreach (var arrow in fact.Arrows)
+            {
+                if (arrow.TargetVariant is not { } targetVariant)
+                    continue;
+                var sources = arrow.FromAny
+                    ? statusUnion.Variants.Select(variant => variant.Name)
+                    : arrow.SourceVariants;
+                foreach (var source in sources)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("from", source);
+                    w.WriteString("to", CommonEmitter.ResolveVariantName(targetVariant));
+                    w.WriteString("name", fact.Name);
+                    if (arrow.Guard is { } guard)
+                        w.WriteString("when", TrulicExpressionFormatter.Format(guard));
                     w.WriteEndObject();
                 }
             }

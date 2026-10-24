@@ -1,0 +1,122 @@
+using System.Text.Json;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// The docs of facts and read models (#744, PR 4). A block that handles a
+/// union says so, "Built from `OrderEvent`"; a fact arrow is an edge of the
+/// diagram, labelled with its variant; a whole-record block has no diagram
+/// and no "Commands by state" table, and its rows render as any block's do.
+/// </summary>
+public class TransitionFactsDocsTests
+{
+    private const string Source = """
+        module Test.Docs
+
+        union OrderEvent {
+          Submitted
+          PaymentCaptured(Amount: Integer)
+        }
+
+        shape Dashboard {
+          OrdersSubmitted: Integer
+          TotalPaid: Integer
+
+          transitions {
+            init { OrdersSubmitted: 0, TotalPaid: 0 }
+            handles OrderEvent {
+              Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
+              PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
+            }
+
+            verify "a day of orders" {
+              [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5)] is { OrdersSubmitted: 1, TotalPaid: 5 }
+            }
+          }
+        }
+
+        union LockResult {
+          Locked
+          LockFailed
+        }
+
+        union Booking {
+          AwaitingLock
+          Locked
+          Failed
+
+          transitions {
+            init AwaitingLock
+            Cancel: [AwaitingLock, Locked] => Failed
+            handles LockResult {
+              Locked: AwaitingLock => Locked
+              Locked: _ => unchanged
+              LockFailed: AwaitingLock => Failed
+              LockFailed: _ => unchanged
+            }
+
+            verify "locks" {
+              [LockResult.Locked] == Locked
+              [LockResult.LockFailed] == Failed
+            }
+          }
+        }
+        """;
+
+    private static string Markdown()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        return DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+    }
+
+    /// <summary>A declaration's section: its heading, up to the next one.</summary>
+    private static string Section(string md, string heading)
+    {
+        var start = md.IndexOf(heading, StringComparison.Ordinal);
+        Assert.True(start >= 0, heading);
+        var after = start + heading.Length;
+        var ends = new[] { md.IndexOf("\n### ", after, StringComparison.Ordinal), md.IndexOf("\n## ", after, StringComparison.Ordinal) }
+            .Where(at => at >= 0).ToList();
+        return md[start..(ends.Count == 0 ? md.Length : ends.Min())];
+    }
+
+    [Fact]
+    public void AReadModel_IsBuiltFromItsUnion_WithNoDiagramOrMatrix_AndItsRows()
+    {
+        var dashboard = Section(Markdown(), "### `Dashboard`");
+
+        Assert.Contains("**Built from:** `OrderEvent`", dashboard, StringComparison.Ordinal);
+        Assert.DoesNotContain("```mermaid", dashboard, StringComparison.Ordinal);
+        Assert.DoesNotContain("Commands by state", dashboard, StringComparison.Ordinal);
+        Assert.Contains("a day of orders", dashboard, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AUnionsFacts_AreEdgesOfItsDiagram_LabelledWithTheirVariant()
+    {
+        var booking = Section(Markdown(), "### `Booking`");
+
+        Assert.Contains("**Built from:** `LockResult`", booking, StringComparison.Ordinal);
+        var diagram = booking[booking.IndexOf("```mermaid", StringComparison.Ordinal)..];
+        diagram = diagram[..diagram.IndexOf("```\n", 10, StringComparison.Ordinal)];
+        Assert.Contains("AwaitingLock -->|\"Locked\"| Locked", diagram, StringComparison.Ordinal);
+        Assert.Contains("AwaitingLock -->|\"LockFailed\"| Failed", diagram, StringComparison.Ordinal);
+        Assert.Contains("AwaitingLock -->|\"Cancel\"| Failed", diagram, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DocsJson_NamesTheUnionsABlockHandles()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]);
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+
+        var shape = json.RootElement.GetProperty("modules")[0].GetProperty("shapes").EnumerateArray()
+            .Single(s => s.GetProperty("name").GetString() == "Dashboard");
+        Assert.Equal(["OrderEvent"],
+            shape.GetProperty("transitionGraph").GetProperty("handles").EnumerateArray().Select(h => h.GetProperty("union").GetString()));
+    }
+}

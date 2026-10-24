@@ -357,6 +357,40 @@ describe("P4 — operators inside every body that holds an expression", () => {
     ]);
   });
 
+  // #744 PR 4: a whole-record block with a record seed and a group of
+  // facts; a fact head names a variant and, in parentheses, its binding.
+  it("scopes a handles group and its facts", () => {
+    const all = tokens(
+      [
+        "shape Dashboard {",
+        "  Visits: Integer",
+        "",
+        "  transitions {",
+        "    init { Visits: 0 }",
+        "    handles VisitEvent rejects VisitError {",
+        "      Visited(evt): _ => with { Visits: Visits + evt.Count }",
+        "      Ignored: _ => unchanged",
+        "      Paused {",
+        "        _ => unchanged",
+        "      }",
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "handles")).toBe("keyword.declaration.trulic");
+    expect(scopeOf(all, "VisitEvent")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "VisitError")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "Visited")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "evt")[0]).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "Ignored")).toBe("entity.name.function.fact.trulic");
+    expect(scopeOf(all, "Paused")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "unchanged")).toEqual([
+      "constant.language.unchanged.trulic",
+      "constant.language.unchanged.trulic",
+    ]);
+  });
+
   // #744: a guarded chain reads `when` on an arrow and closes with the
   // contextual `otherwise rejects`.
   it("scopes a guarded chain and its otherwise", () => {
@@ -1418,6 +1452,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "errors",
       "examples",
       "externFns",
+      "handlesGroup",
       "implementBlock",
       "projectionDefs",
       "pureFns",
