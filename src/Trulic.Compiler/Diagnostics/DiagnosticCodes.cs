@@ -2040,10 +2040,11 @@ public static class DiagnosticCodes
     /// <summary>
     /// Two cases of one union that a value could fill alike (#1241, D8b): a
     /// type listed twice, a type case beside an inline case of its name, or
-    /// two types one of which converts to the other in one step
-    /// (<c>union Bad(Cents, Integer)</c> with <c>type Cents: Integer</c>). A
-    /// value of the one would fit both, so the declaration is refused where
-    /// it lists the second.
+    /// two cases one instantiation of the union's parameters could make one
+    /// type (<c>union Pair&lt;T&gt;(List&lt;T&gt;, List&lt;Cents&gt;)</c>). The
+    /// declaration is refused where it lists the second. An alias beside its
+    /// base is no overlap: each value fills the case of its own type
+    /// (<c>union Exact(Cents, Integer)</c> is legal).
     /// </summary>
     public const string UnionCaseOverlap = "TRULIC2166";
 
