@@ -157,6 +157,11 @@ internal static class ExpressionTypes
         public void Dispose() => _known = outer;
     }
 
+    /// <summary>Whether a <see cref="KnownTypes"/> scope is open on this
+    /// thread: a table typed now is typed while another table answers, so it
+    /// is not one to share (<see cref="TypedTables"/>).</summary>
+    internal static bool KnownTypesOpen => _known is not null;
+
     /// <summary>
     /// The type a reader outside the typing pass asks for: the typed table's
     /// entry for the node (<see cref="TypedModule.TypeOf"/>, #1241). A node the
