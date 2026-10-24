@@ -123,6 +123,7 @@ ModuleDecl @1:1-199:3
           Doc: <null>
       Doc: DocComment @49:1-49:44
         Text: "Possible lifecycle states of an order."
+      TypeCases: []
     [7] EnumDecl @60:1-65:2
       Name: "PaymentChannel"
       Members: [3]
@@ -466,6 +467,7 @@ ModuleDecl @1:1-199:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      TypeCases: []
     [13] FunctionDecl @147:1-158:2
       Kind: Contextual
       Name: "SubmitOrder"
@@ -577,6 +579,7 @@ ModuleDecl @1:1-199:3
           Doc: DocComment @166:3-166:78
             Text: "Records contact with a customer; the address legitimately carries PII."
       Doc: <null>
+      TypeCases: []
     [15] FunctionDecl @171:1-177:2
       Kind: Pure
       Name: "AnonymizeEmail"

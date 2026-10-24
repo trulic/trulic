@@ -40,6 +40,7 @@ internal static partial class ConversionLattice
             Policy.Step.Variants.ToBase => new Conversion.ToBase(hops),
             Policy.Step.Variants.ToAlias => new Conversion.ToAlias(hops),
             Policy.Step.Variants.ToTrait => new Conversion.ToTrait(slot),
+            Policy.Step.Variants.ToCase => new Conversion.ToCase(slot, CaseNameOf(value)),
             _ => null,
         };
     }
@@ -102,6 +103,9 @@ internal static partial class ConversionLattice
     {
         if (ModuleAnalysis.SameType(value, slot))
             return (Policy.Relation.SameType, 0);
+        // A case a pattern narrowed fills its own union (#1241, D16).
+        if (analysis.UnionOfCase(value) is { } union && ModuleAnalysis.SameType(union, slot))
+            return (Policy.Relation.CaseOfUnion, 0);
         if (TraitConformance.TraitOf(slot, analysis) is { } trait
             && analysis.ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
             && TraitConformance.UndeclaredBy(value, trait, analysis) is null)
@@ -147,6 +151,11 @@ internal static partial class ConversionLattice
             ? new Conversion.Path(new Conversion.ToBase(valueResolution.AliasHops), widen)
             : new Conversion.Path(widen, new Conversion.ToAlias(slotResolution.AliasHops));
     }
+
+    /// <summary>The case a value fills its union as: the case a pattern
+    /// narrowed it to.</summary>
+    private static string CaseNameOf(BoundType value) =>
+        value.Identity is BoundTypeIdentity.Case @case ? @case.CaseName : value.Type.Name;
 
     private static string BaseName(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Type.Name ?? type.Type.Name;

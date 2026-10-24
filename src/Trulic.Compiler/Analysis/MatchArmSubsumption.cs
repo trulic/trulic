@@ -192,6 +192,13 @@ internal static class MatchArmSubsumption
         Dictionary<string, GuardSort> bindings)
     {
         if (pattern is IdentifierExpr { Name: "_" }) return true;
+        // A name at the top binds the subject (#1241, D16): a number the
+        // guard may read, as the subject itself.
+        if (ExpressionTypes.TopBinder(pattern) is { } top)
+        {
+            if (numericSubject) bindings[top.Name] = GuardSort.Number;
+            return true;
+        }
         if (pattern is LiteralExpr literal)
             return numericSubject
                    && (literal.Kind is LiteralKind.Integer
@@ -431,7 +438,8 @@ internal static class MatchArmSubsumption
         // Over the handling form a `true`/`false` pair closes the success
         // value only (ValueClosingArmIndex); the kinds stay open, so only `_`
         // closes the whole match.
-        if (RejectionSites.HandlingOf(match) is not null)
+        var handled = RejectionSites.HandlingOf(match) is not null;
+        if (handled)
             subjectIsBoolean = false;
         var sawTrue = false;
         var sawFalse = false;
@@ -444,14 +452,14 @@ internal static class MatchArmSubsumption
             if (arm.Guard is not null)
                 continue;
 
-            if (ExpressionTypes.IsWildcard(arm.Pattern))
+            if (ExpressionTypes.IsWildcard(arm.Pattern) || !handled && ExpressionTypes.TopBinder(arm.Pattern) is not null)
                 return i;
 
             // Option arms that close the Option layer by layer close the match,
             // as the host switch sees, so a later arm is unreachable there.
-            if (arm.Pattern is SomeExpr or NoneExpr)
+            if (ExpressionTypes.CaseOf(arm.Pattern) is SomeExpr or NoneExpr)
             {
-                (optionPatterns ??= []).Add(arm.Pattern);
+                (optionPatterns ??= []).Add(ExpressionTypes.CaseOf(arm.Pattern));
                 if (ClosesOptionLayers(optionPatterns, top: true))
                     return i;
             }
@@ -559,7 +567,9 @@ internal static class MatchArmSubsumption
         for (int i = 0; i < match.Arms.Count; i++)
         {
             yield return (match.Arms[i], i);
-            if (match.Arms[i].Guard is null && ExpressionTypes.IsWildcard(match.Arms[i].Pattern))
+            if (match.Arms[i].Guard is null
+                && (ExpressionTypes.IsWildcard(match.Arms[i].Pattern)
+                    || RejectionSites.HandlingOf(match) is null && ExpressionTypes.TopBinder(match.Arms[i].Pattern) is not null))
                 yield break;
         }
     }
@@ -573,7 +583,9 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static string? VariantName(AstNode pattern) => pattern switch
     {
-        IdentifierExpr id when id.Name != "_" => id.Name,
+        // A lowercase name binds and names no variant (#1241, D16).
+        IdentifierExpr id when id.Name != "_" && !ExpressionTypes.IsValueName(id.Name) => id.Name,
+        BindingPattern binding => VariantName(binding.Case),
         QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
         CallExpr call => VariantName(call.Target),
         ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
@@ -591,7 +603,8 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
     {
-        IdentifierExpr id => id.Name != "_",
+        IdentifierExpr id => id.Name != "_" && !ExpressionTypes.IsValueName(id.Name),
+        BindingPattern binding => IsTotalVariantPattern(binding.Case),
         QualifiedIdentifierExpr => true,
         CallExpr call => call.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(call.Target),
         ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment fa && IsBindingSubPattern(fa.Value)),
@@ -600,7 +613,8 @@ internal static class MatchArmSubsumption
 
     /// <summary>A field/argument sub-pattern that binds rather than constrains: a
     /// plain identifier or the <c>_</c> discard.</summary>
-    private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
+    private static bool IsBindingSubPattern(AstNode node) =>
+        node is IdentifierExpr id && (id.Name == "_" || ExpressionTypes.IsValueName(id.Name));
 
     /// <summary>
     /// Why one arm does not cover the variant it names. The owner answers this
@@ -726,8 +740,11 @@ internal static class MatchArmSubsumption
                 // Only a payload that matches EVERY payload covers `Some`. A
                 // literal payload (`Some(0)`) leaves the rest of the domain
                 // open, so the fallback stays load-bearing.
-                case SomeExpr { Value: IdentifierExpr }:
+                case SomeExpr { Value: IdentifierExpr payload } when IsBindingSubPattern(payload):
                     _totalSome = true;
+                    break;
+                case BindingPattern binding:
+                    Add(binding.Case);
                     break;
                 case SomeExpr { Value: SomeExpr or NoneExpr or ConstructExpr { OptionAliasWrap: true } }:
                     HasNestedOption = true;
@@ -857,7 +874,7 @@ internal static class MatchArmSubsumption
     private static AstNode? SubPatternAt(
         AstNode pattern, IReadOnlyList<(string Field, PayloadFieldDomain Domain)> fields, int index)
     {
-        switch (pattern)
+        switch (ExpressionTypes.CaseOf(pattern))
         {
             case CallExpr call:
                 return index < call.Arguments.Count ? call.Arguments[index] : null;
@@ -969,8 +986,10 @@ internal static class MatchArmSubsumption
                 continue;
 
             // An unguarded `_` matches every value, whatever the subject's
-            // domain — nothing later can change that, so answer here.
-            if (ExpressionTypes.IsWildcard(arm.Pattern))
+            // domain — nothing later can change that, so answer here. So does
+            // a name at the top, which binds the value (#1241, D16).
+            if (ExpressionTypes.IsWildcard(arm.Pattern)
+                || RejectionSites.HandlingOf(match) is null && ExpressionTypes.TopBinder(arm.Pattern) is not null)
                 return true;
 
             // The two domain-specific closers accumulate only when the caller
@@ -981,7 +1000,7 @@ internal static class MatchArmSubsumption
                 (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(variant);
 
             // The SAME owner each payload field asks, one level up.
-            evidence.Add(arm.Pattern);
+            evidence.Add(ExpressionTypes.CaseOf(arm.Pattern));
         }
 
         // `covered` stays null when nothing was credited, which cannot cover a
@@ -1015,7 +1034,7 @@ internal static class MatchArmSubsumption
     {
         foreach (var arm in match.Arms)
             if (arm.Guard is null)
-                yield return arm.Pattern;
+                yield return ExpressionTypes.CaseOf(arm.Pattern);
     }
 
     /// <summary>
@@ -1034,12 +1053,12 @@ internal static class MatchArmSubsumption
         {
             // The rewriter marks the `Value` wrap of an alias over an Option;
             // a variant or shape destructure is never peeled.
-            var pattern = written;
+            var pattern = ExpressionTypes.CaseOf(written);
             while (!top && pattern is ConstructExpr { OptionAliasWrap: true, Assignments: [{ Path: ["Value"] } wrapped] })
-                pattern = wrapped.Value;
+                pattern = ExpressionTypes.CaseOf(wrapped.Value);
             switch (pattern)
             {
-                case IdentifierExpr when !top:
+                case IdentifierExpr payload when !top && IsBindingSubPattern(payload):
                     return true;
                 case NoneExpr:
                     none = true;

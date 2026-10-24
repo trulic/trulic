@@ -165,6 +165,10 @@ internal static class AstWalk
                 }
                 break;
             case SomeExpr some: yield return some.Value; break;
+            case BindingPattern binding:
+                yield return binding.Case;
+                yield return binding.Name;
+                break;
             // The `by <increment>` grid is a child like any other. Today
             // `ParseRoundingIncrement` admits only a numeric literal, so
             // descending finds nothing — but the walkers own the SHAPE of the

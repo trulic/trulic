@@ -157,11 +157,12 @@ public class ExpressionKindTypingConvergenceTests
                 Binding: null,
                 BindingNote: "a bare name READS a binding, it never establishes one"),
             ["QualifiedIdentifierExpr"] = new("typed",
-                "a dotted path whose head is a bound value, or an aggregate's named example; "
+                "a dotted path whose head is a declaration, such as an aggregate's named example; "
                 + "the parser produces this node rather than a member-access chain whenever the "
                 + "head is capitalized, so handling only MemberAccessExpr typed one spelling of "
-                + "the same path and declined the other (round 16)",
-                Subject("Cfg: Settings", "Settings.On", "Settings.Off", "Cfg.Enabled"), "clean",
+                + "a path and declined the other (round 16). A value name starts lowercase "
+                + "(#1241, D16), so a bound value's path is always a member-access chain",
+                Subject("", "", "", "Settings.On.Enabled"), "clean",
                 Binding: null,
                 BindingNote: "a dotted path is a read, like the bare name it generalises"),
             ["BinaryExpr"] = new("typed",

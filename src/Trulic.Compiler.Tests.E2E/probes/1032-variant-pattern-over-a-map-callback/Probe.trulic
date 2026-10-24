@@ -2,7 +2,7 @@ module Probe.MapCallbackMatch
 
 // Found by the review of PR #1032. A callback over a `Map` receives an
 // `Entry<K, V>` (#1103), and an entry is no union, so a variant arm over one
-// names no variant (TRULIC2100). Each function below is one shape of it,
+// names a case of another union (TRULIC2098, #1241). Each function below is one shape of it,
 // refused at analysis and never reaching emit. Match `kv.Value` instead.
 
 union Status {

@@ -502,7 +502,8 @@ public sealed class BareVariantValueTests : IDisposable
         Assert.Equal(28, Routes.Length);
         Assert.Equal(3, Spellings.Length);
         Assert.Equal(4, NoUnionRoutes.Length);
-        Assert.Equal(5, ShadowingCells().Count);
+        Assert.Equal(2, ShadowingCells().Count);
+        Assert.Equal(3, ValueNamesSpelledLikeAVariant().Count);
         Assert.Equal(84, RouteSpellingCells().Count);
         Assert.Equal(12, NoUnionCells().Count);
     }
@@ -734,49 +735,13 @@ public sealed class BareVariantValueTests : IDisposable
     /// <summary>
     /// The shadowing axis: each kind of name a position can bind, named like a
     /// variant a visible union declares. The name is that value, never the
-    /// variant, and the program runs with the bound value.
+    /// variant, and the program runs with the bound value. A parameter, a
+    /// lambda parameter and an arm binding are value names, which are
+    /// lowercase (#1241, D16), so they cannot be spelled like a variant;
+    /// <see cref="ValueNamesSpelledLikeAVariant"/> pins their refusal.
     /// </summary>
     private static readonly (string Name, string Source)[] Shadowers =
     [
-        ("parameter", """
-            pure F(Nothing: Holder): Holder
-              verify "r" {
-                (Holder.Holds(4)) == Holder.Holds(4)
-              }
-            {
-              return Nothing;
-            }
-
-            pure H(Holds: Integer): Integer
-              verify "r" {
-                (6) == 6
-              }
-            {
-              return Holds;
-            }
-            """),
-        ("lambda parameter", """
-            pure G(xs: List<Holder>): List<Holder>
-              verify "r" {
-                ([Holder.Holds(5)]) == [Holder.Holds(5)]
-              }
-            {
-              return xs.map(Nothing => Nothing);
-            }
-            """),
-        ("arm binding", """
-            pure F(o: Other): Integer
-              verify "r" {
-                (Other.Kept(4)) == 4
-                (Other.Gone) == 0
-              }
-            {
-              return match o {
-                Kept(Nothing) => Nothing
-                _ => 0
-              };
-            }
-            """),
         ("subject member", """
             shape Quote {
               Gone: Integer
@@ -834,6 +799,43 @@ public sealed class BareVariantValueTests : IDisposable
 
         Assert.Empty(AllErrors(source));
         AssertRuns(("M.trulic", source));
+    }
+
+    /// <summary>
+    /// A value name spelled like a variant, which a value name cannot be
+    /// (#1241, D16). A parameter and a lambda parameter are TRULIC2165 at the
+    /// declaration, once each. An arm's payload position reads the name as
+    /// the case it spells, here a variant of <c>Holder</c> over an
+    /// <c>Integer</c> field (TRULIC2098); the body's <c>Nothing</c> is that
+    /// variant too, which the <c>Integer</c> result refuses (TRULIC2147).
+    /// </summary>
+    public static TheoryData<string, string, string[]> ValueNamesSpelledLikeAVariant() => new()
+    {
+        {
+            "parameter",
+            "pure F(Nothing: Holder): Holder\n  verify \"r\" {\n    (Holder.Holds(4)) == Holder.Holds(4)\n  }\n{\n  return Nothing;\n}\n\n"
+            + "pure H(Holds: Integer): Integer\n  verify \"r\" {\n    (6) == 6\n  }\n{\n  return Holds;\n}\n",
+            ["TRULIC2165", "TRULIC2165"]
+        },
+        {
+            "lambda parameter",
+            "pure G(xs: List<Holder>): List<Holder>\n  verify \"r\" {\n    ([Holder.Holds(5)]) == [Holder.Holds(5)]\n  }\n{\n  return xs.map(Nothing => Nothing);\n}\n",
+            ["TRULIC2165"]
+        },
+        {
+            "arm binding",
+            "pure F(o: Other): Integer\n  verify \"r\" {\n    (Other.Kept(4)) == 4\n    (Other.Gone) == 0\n  }\n{\n  return match o {\n    Kept(Nothing) => Nothing\n    _ => 0\n  };\n}\n",
+            ["TRULIC2098", "TRULIC2147"]
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ValueNamesSpelledLikeAVariant))]
+    public void AValueNameSpelledLikeAVariant_IsRefused(string position, string declarations, string[] expected)
+    {
+        Assert.NotEmpty(position);
+        var source = Header("Test.Bare.Shadow") + declarations;
+        Assert.Equal(expected, AllErrors(source).Select(d => d.Code).Order(StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>A bare variant of an imported union resolves through a slot

@@ -1,7 +1,12 @@
 module Probe
 
 rationale {
-  A PARAMETER named Zone does not own the head of a path. The emitter maps
+  A value name starts lowercase (#1241, D16). trulic compile fix renamed the
+  parameters Zone below to zone, so no value can own the head Zone any more.
+  LabelOf reads its value, and zone.Named is a member call that Outer does
+  not declare (TRULIC2002). What follows is the history.
+
+  A PARAMETER named Zone did not own the head of a path. The emitter maps
   every qualified head through the scalar ABI. So the head becomes
   Trulic.Runtime.Zone, and the value is never read.
 
@@ -24,19 +29,19 @@ shape Outer {
 }
 
 /// An ordinary member path an author would expect to work.
-pure LabelOf(Zone: Outer): String
-  verify "unreachable — the name collides" {
+pure LabelOf(zone: Outer): String
+  verify "the member path reads the value" {
     (Outer { Part: Inner { Label: "hi" } }) == "hi"
   }
 {
-  return Zone.Part.Label;
+  return zone.Part.Label;
 }
 
 /// The same binding, hiding the run-time entry point.
-pure HourThroughTheBackDoor(Zone: Outer, at: Instant): Integer
-  verify "unreachable — the name collides" {
+pure HourThroughTheBackDoor(zone: Outer, at: Instant): Integer
+  verify "unreachable — Outer declares no Named" {
     (Outer { Part: Inner { Label: "x" } }, Instant("2026-06-11T12:00:00Z")) == 14
   }
 {
-  return at.in(Zone.Named("Not/AZone")).Time.Hour;
+  return at.in(zone.Named("Not/AZone")).Time.Hour;
 }

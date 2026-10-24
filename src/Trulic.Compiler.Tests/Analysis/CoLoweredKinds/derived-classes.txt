@@ -73,7 +73,7 @@ ExamplesImportAnalyzer — outside
 ExpressionPositionMatchAnalyzer — rows: 2
 ExternModuleAnalyzer — outside
 ExternTaintAnalyzer — rows: 1
-ForeignVariantPatternAnalyzer — rows: 2
+ForeignVariantPatternAnalyzer — converged
 GenericCheckVisibilityAnalyzer — converged
 GenericTypeArgumentSpellingAnalyzer — rows: 3
 GuardCapabilityAnalyzer — rows: 4
@@ -100,9 +100,10 @@ TaintAnalyzer — converged
 TemporalArithmeticAnalyzer — converged
 TemporalMemberAnalyzer — rows: 1
 TraitEqualityAnalyzer — converged
-TransitionAnalyzer — rows: 2
+TransitionAnalyzer — converged
 TransitionGraphAnalyzer — rows: 2
 UndefinedReferenceAnalyzer — converged
+ValueNameCaseAnalyzer — outside
 VariantConstructionAnalyzer — converged
 VerifyExpectationAnalyzer — rows: 2
 VerifyLabelAnalyzer — outside

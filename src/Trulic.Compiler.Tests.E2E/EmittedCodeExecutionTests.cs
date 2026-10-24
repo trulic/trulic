@@ -1198,15 +1198,16 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
-    /// #628: an entry parameter claims the name of a type parameter, and two
-    /// more parameters are typed by the declaring type's parameters. The
-    /// emitted method re-spells the claimed type parameter, and every
-    /// parameter type follows. Compilation alone cannot show that the rename
-    /// kept its POSITION, so both typed values are carried through and read
-    /// back off the result.
+    /// #628: an entry parameter spelled like a type parameter, and two more
+    /// parameters typed by the declaring type's parameters. A value name
+    /// starts lowercase (#1241, D16), so the parameter is <c>k</c> and claims
+    /// nothing from <c>K</c> (the PascalCase spelling is TRULIC2165).
+    /// Compilation alone cannot show that every parameter type kept its
+    /// POSITION in the emitted generic method, so both typed values are
+    /// carried through and read back off the result.
     /// </summary>
     [Fact]
-    public void TransitionEntryParamClaimingATypeParamName_CarriesTheTypedValues()
+    public void TransitionEntryParamSpelledLikeATypeParam_CarriesTheTypedValues()
     {
         var assembly = LoadAssembly("""
             module Test.GenTxClaim
@@ -1234,9 +1235,9 @@ public class EmittedCodeExecutionTests
                     rejects DoorError.Blocked
                 }
 
-                Close(K: Integer, key: K, val: V) {
+                Close(k: Integer, key: K, val: V) {
                   Open => Shut
-                    check K >= 0 rejects DoorError.Blocked
+                    check k >= 0 rejects DoorError.Blocked
                     with { Key: key, Val: val }
                 }
               }

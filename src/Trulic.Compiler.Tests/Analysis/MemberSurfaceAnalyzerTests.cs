@@ -417,7 +417,9 @@ public class MemberSurfaceAnalyzerTests
     [Theory]
     [InlineData("pure Read(Tier: Integer): Tier { return Tier.Gold; }")]
     [InlineData("pure Read(): Boolean { return [1].any(Tier => Tier.Gold == 1); }")]
-    [InlineData("pure Read(h: Holder): Boolean { return match h { Number(Tier) => Tier.Gold == 1 }; }")]
+    // An arm binder is lowercase (#1241, D16): `Number(Tier)` names a case,
+    // so the bound head is spelled `tier` and reads the payload.
+    [InlineData("pure Read(h: Holder): Boolean { return match h { Number(tier) => tier.Gold == 1 }; }")]
     public void BoundHeadNamedAfterADeclaration_DoesNotBecomeAStaticReference(string body)
     {
         var errors = Analyze($$"""
@@ -434,7 +436,8 @@ public class MemberSurfaceAnalyzerTests
     [Theory]
     [InlineData("pure Read(Tier: Tier): Tier { return Tier.Gold; }")]
     [InlineData("pure Read(): Boolean { return [Tier.Basic].any(Tier => Tier.Gold == Tier.Gold); }")]
-    [InlineData("pure Read(h: Holder): Boolean { return match h { Tiered(Tier) => Tier.Gold == Tier.Gold }; }")]
+    // No arm row: an arm binder is lowercase (#1241, D16), so it is never
+    // spelled like its type; `Tiered(Tier)` names a case.
     public void BoundHeadWithTheDeclarationType_KeepsTheSameTypeStaticReference(string body)
     {
         var errors = Analyze($$"""

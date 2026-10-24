@@ -654,7 +654,7 @@ public class NumericNarrowingAnalyzerTests
 
         /// <summary>An integer payload slot named by a destructuring pattern
         /// inside the row. A pattern is a typed slot like any other, and it is
-        /// reached by a different owner (<c>Binding/PatternSlots</c>) than every
+        /// reached by a different owner (<c>Binding/PatternPositions</c>) than every
         /// site above, so a surface can walk its values and still miss it.
         /// </summary>
         IntegerPatternPosition,
@@ -1346,7 +1346,7 @@ public class NumericNarrowingAnalyzerTests
     /// payload arity ≤ 1, and the named-record form, which is required at arity
     /// ≥ 2 and legal at any arity.
     /// <para>
-    /// They are separate arms of <c>PatternSlots.Collect</c> — a
+    /// They are separate arms of <c>PatternPositions.Collect</c> — a
     /// <see cref="CallExpr"/> and a <see cref="ConstructExpr"/> — reaching
     /// different payload lookups and producing different slot designators. A
     /// grid that exercises only the positional arm can have the named-record

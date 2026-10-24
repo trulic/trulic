@@ -810,8 +810,43 @@ public sealed partial class Parser
         if (Kind == TokenKind.LessThan)
             typeParams = ParseTypeParamList();
 
+        // `union Payment(Card, Invoice) { Cash(Amount: Money) }`: existing
+        // types as cases, then any inline cases (#1241, D8, D8a).
+        if (Kind == TokenKind.LParen)
+        {
+            Advance();
+            SkipNewlines();
+            if (Kind == TokenKind.RParen)
+            {
+                throw Error(
+                    $"union `{name.Value}` lists no type in its cases",
+                    Current,
+                    help: $"list the types the union holds: `union {name.Value}(Card, Invoice)`, or drop the parentheses");
+            }
+            var typeCases = ParseCommaSep(ParseTypeRefInternal, TokenKind.RParen);
+            SkipNewlines();
+            Expect(TokenKind.RParen, $"to close the type cases of union `{name.Value}`");
+            var inline = InlineCasesFollow()
+                ? ParseVariantBody("union", name.Value)
+                : new List<UnionVariant>();
+            return Spanned(new UnionDecl(name.Value, typeParams, inline, doc, loc) { TypeCases = typeCases });
+        }
+
         var variants = ParseVariantBody("union", name.Value);
         return Spanned(new UnionDecl(name.Value, typeParams, variants, doc, loc));
+    }
+
+    /// <summary>Whether a brace of inline cases follows a union's type
+    /// cases, on the same line or after line breaks.</summary>
+    private bool InlineCasesFollow()
+    {
+        var i = _pos;
+        while (TokenAt(i).Kind == TokenKind.Newline)
+            i++;
+        if (TokenAt(i).Kind != TokenKind.LBrace)
+            return false;
+        SkipNewlines();
+        return true;
     }
 
     private ErrorDecl ParseErrorDecl(DocComment? doc)

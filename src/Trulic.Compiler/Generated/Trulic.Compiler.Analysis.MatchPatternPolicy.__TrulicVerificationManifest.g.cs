@@ -21,7 +21,7 @@ internal static class __TrulicVerificationManifest
             Line: 78,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -51,7 +51,7 @@ internal static class __TrulicVerificationManifest
             Line: 79,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -81,7 +81,7 @@ internal static class __TrulicVerificationManifest
             Line: 80,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -111,7 +111,7 @@ internal static class __TrulicVerificationManifest
             Line: 81,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -141,7 +141,7 @@ internal static class __TrulicVerificationManifest
             Line: 82,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -171,7 +171,7 @@ internal static class __TrulicVerificationManifest
             Line: 83,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -201,7 +201,7 @@ internal static class __TrulicVerificationManifest
             Line: 84,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -231,7 +231,7 @@ internal static class __TrulicVerificationManifest
             Line: 85,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -261,7 +261,7 @@ internal static class __TrulicVerificationManifest
             Line: 86,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -291,7 +291,7 @@ internal static class __TrulicVerificationManifest
             Line: 87,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -321,7 +321,7 @@ internal static class __TrulicVerificationManifest
             Line: 88,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -351,7 +351,7 @@ internal static class __TrulicVerificationManifest
             Line: 89,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -381,7 +381,7 @@ internal static class __TrulicVerificationManifest
             Line: 90,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -411,7 +411,7 @@ internal static class __TrulicVerificationManifest
             Line: 91,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -441,7 +441,7 @@ internal static class __TrulicVerificationManifest
             Line: 92,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -471,7 +471,7 @@ internal static class __TrulicVerificationManifest
             Line: 93,
             Column: 5,
             Block: "Scalar classes of type names",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -501,7 +501,7 @@ internal static class __TrulicVerificationManifest
             Line: 96,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -531,7 +531,7 @@ internal static class __TrulicVerificationManifest
             Line: 97,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -561,7 +561,7 @@ internal static class __TrulicVerificationManifest
             Line: 98,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -591,7 +591,7 @@ internal static class __TrulicVerificationManifest
             Line: 99,
             Column: 5,
             Block: "The declined built-ins, so a decline is a decision",
-            LogicHash: 3643634839146529237UL,
+            LogicHash: 4949517385350757393UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -621,7 +621,7 @@ internal static class __TrulicVerificationManifest
             Line: 125,
             Column: 5,
             Block: "Scalar classes of literal kinds",
-            LogicHash: 1757960303164089339UL,
+            LogicHash: 9129555532977914423UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -651,7 +651,7 @@ internal static class __TrulicVerificationManifest
             Line: 126,
             Column: 5,
             Block: "Scalar classes of literal kinds",
-            LogicHash: 1757960303164089339UL,
+            LogicHash: 9129555532977914423UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -681,7 +681,7 @@ internal static class __TrulicVerificationManifest
             Line: 127,
             Column: 5,
             Block: "Scalar classes of literal kinds",
-            LogicHash: 1757960303164089339UL,
+            LogicHash: 9129555532977914423UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -711,7 +711,7 @@ internal static class __TrulicVerificationManifest
             Line: 128,
             Column: 5,
             Block: "Scalar classes of literal kinds",
-            LogicHash: 1757960303164089339UL,
+            LogicHash: 9129555532977914423UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -741,7 +741,7 @@ internal static class __TrulicVerificationManifest
             Line: 129,
             Column: 5,
             Block: "Scalar classes of literal kinds",
-            LogicHash: 1757960303164089339UL,
+            LogicHash: 9129555532977914423UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -771,7 +771,7 @@ internal static class __TrulicVerificationManifest
             Line: 130,
             Column: 5,
             Block: "Scalar classes of literal kinds",
-            LogicHash: 1757960303164089339UL,
+            LogicHash: 9129555532977914423UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -801,7 +801,7 @@ internal static class __TrulicVerificationManifest
             Line: 163,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -831,7 +831,7 @@ internal static class __TrulicVerificationManifest
             Line: 164,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -861,7 +861,7 @@ internal static class __TrulicVerificationManifest
             Line: 165,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -891,7 +891,7 @@ internal static class __TrulicVerificationManifest
             Line: 166,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -921,7 +921,7 @@ internal static class __TrulicVerificationManifest
             Line: 167,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -951,7 +951,7 @@ internal static class __TrulicVerificationManifest
             Line: 168,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -981,7 +981,7 @@ internal static class __TrulicVerificationManifest
             Line: 169,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1011,7 +1011,7 @@ internal static class __TrulicVerificationManifest
             Line: 170,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1041,7 +1041,7 @@ internal static class __TrulicVerificationManifest
             Line: 171,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1071,7 +1071,7 @@ internal static class __TrulicVerificationManifest
             Line: 172,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1101,7 +1101,7 @@ internal static class __TrulicVerificationManifest
             Line: 173,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1131,7 +1131,7 @@ internal static class __TrulicVerificationManifest
             Line: 174,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1161,7 +1161,7 @@ internal static class __TrulicVerificationManifest
             Line: 175,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1191,7 +1191,7 @@ internal static class __TrulicVerificationManifest
             Line: 176,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1221,7 +1221,7 @@ internal static class __TrulicVerificationManifest
             Line: 177,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1251,7 +1251,7 @@ internal static class __TrulicVerificationManifest
             Line: 178,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1281,7 +1281,7 @@ internal static class __TrulicVerificationManifest
             Line: 179,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1311,7 +1311,7 @@ internal static class __TrulicVerificationManifest
             Line: 180,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1341,7 +1341,7 @@ internal static class __TrulicVerificationManifest
             Line: 181,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1371,7 +1371,7 @@ internal static class __TrulicVerificationManifest
             Line: 182,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1401,7 +1401,7 @@ internal static class __TrulicVerificationManifest
             Line: 183,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1431,7 +1431,7 @@ internal static class __TrulicVerificationManifest
             Line: 184,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1461,7 +1461,7 @@ internal static class __TrulicVerificationManifest
             Line: 185,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1491,7 +1491,7 @@ internal static class __TrulicVerificationManifest
             Line: 186,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1521,7 +1521,7 @@ internal static class __TrulicVerificationManifest
             Line: 187,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1551,7 +1551,7 @@ internal static class __TrulicVerificationManifest
             Line: 188,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1581,7 +1581,7 @@ internal static class __TrulicVerificationManifest
             Line: 189,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1611,7 +1611,7 @@ internal static class __TrulicVerificationManifest
             Line: 190,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1641,7 +1641,7 @@ internal static class __TrulicVerificationManifest
             Line: 191,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1671,7 +1671,7 @@ internal static class __TrulicVerificationManifest
             Line: 192,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1701,7 +1701,7 @@ internal static class __TrulicVerificationManifest
             Line: 193,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1731,7 +1731,7 @@ internal static class __TrulicVerificationManifest
             Line: 194,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1761,7 +1761,7 @@ internal static class __TrulicVerificationManifest
             Line: 195,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1791,7 +1791,7 @@ internal static class __TrulicVerificationManifest
             Line: 196,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1821,7 +1821,7 @@ internal static class __TrulicVerificationManifest
             Line: 197,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1851,7 +1851,7 @@ internal static class __TrulicVerificationManifest
             Line: 198,
             Column: 5,
             Block: "Literal pattern fit, all 36 pairs",
-            LogicHash: 5091769698662656571UL,
+            LogicHash: 2794797174014908931UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1881,7 +1881,7 @@ internal static class __TrulicVerificationManifest
             Line: 229,
             Column: 5,
             Block: "Which domains the value-match rule owns",
-            LogicHash: 10648885116471290265UL,
+            LogicHash: 7079386638428111874UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1911,7 +1911,7 @@ internal static class __TrulicVerificationManifest
             Line: 230,
             Column: 5,
             Block: "Which domains the value-match rule owns",
-            LogicHash: 10648885116471290265UL,
+            LogicHash: 7079386638428111874UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1941,7 +1941,7 @@ internal static class __TrulicVerificationManifest
             Line: 231,
             Column: 5,
             Block: "Which domains the value-match rule owns",
-            LogicHash: 10648885116471290265UL,
+            LogicHash: 7079386638428111874UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -1971,7 +1971,7 @@ internal static class __TrulicVerificationManifest
             Line: 232,
             Column: 5,
             Block: "Which domains the value-match rule owns",
-            LogicHash: 10648885116471290265UL,
+            LogicHash: 7079386638428111874UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2001,7 +2001,7 @@ internal static class __TrulicVerificationManifest
             Line: 233,
             Column: 5,
             Block: "Which domains the value-match rule owns",
-            LogicHash: 10648885116471290265UL,
+            LogicHash: 7079386638428111874UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2031,7 +2031,7 @@ internal static class __TrulicVerificationManifest
             Line: 234,
             Column: 5,
             Block: "Which domains the value-match rule owns",
-            LogicHash: 10648885116471290265UL,
+            LogicHash: 7079386638428111874UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2061,7 +2061,7 @@ internal static class __TrulicVerificationManifest
             Line: 267,
             Column: 5,
             Block: "Which remedies compile, per subject class",
-            LogicHash: 12173113599337507639UL,
+            LogicHash: 9336203448748338805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2091,7 +2091,7 @@ internal static class __TrulicVerificationManifest
             Line: 268,
             Column: 5,
             Block: "Which remedies compile, per subject class",
-            LogicHash: 12173113599337507639UL,
+            LogicHash: 9336203448748338805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2121,7 +2121,7 @@ internal static class __TrulicVerificationManifest
             Line: 269,
             Column: 5,
             Block: "Which remedies compile, per subject class",
-            LogicHash: 12173113599337507639UL,
+            LogicHash: 9336203448748338805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2151,7 +2151,7 @@ internal static class __TrulicVerificationManifest
             Line: 270,
             Column: 5,
             Block: "Which remedies compile, per subject class",
-            LogicHash: 12173113599337507639UL,
+            LogicHash: 9336203448748338805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2181,7 +2181,7 @@ internal static class __TrulicVerificationManifest
             Line: 271,
             Column: 5,
             Block: "Which remedies compile, per subject class",
-            LogicHash: 12173113599337507639UL,
+            LogicHash: 9336203448748338805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -2211,7 +2211,7 @@ internal static class __TrulicVerificationManifest
             Line: 272,
             Column: 5,
             Block: "Which remedies compile, per subject class",
-            LogicHash: 12173113599337507639UL,
+            LogicHash: 9336203448748338805UL,
             Run: (global::Trulic.Runtime.Verification.IVerificationRunContext ctx) =>
             {
                 global::Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

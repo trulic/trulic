@@ -92,12 +92,12 @@ public class VerifyPredicateEmitGridTests
               Priority: Integer
             }
 
-            pure Build(Priority: Integer): Account
+            pure Build(priority: Integer): Account
               verify "result field" {
                 (1) is { Priority: > 0 }
               }
             {
-              return Account { Priority: Priority };
+              return Account { Priority: priority };
             }
             """);
 

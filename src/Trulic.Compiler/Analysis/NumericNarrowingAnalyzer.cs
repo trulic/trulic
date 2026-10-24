@@ -421,10 +421,10 @@ public static class NumericNarrowingAnalyzer
         public VisibleAliases VisibleAliases { get; init; }
 
         /// <summary>The two-scope question every door that reads a slot type
-        /// off a DECLARATION has to ask, held once: <c>PatternScope</c>
+        /// off a DECLARATION has to ask, held once: <c>MemberTypeScope</c>
         /// memoises the consumer's import bindings, and one per node throws
         /// that away.</summary>
-        public PatternScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
+        public MemberTypeScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
 
         /// <summary>The value scope visible at the root being walked. A
         /// pattern's SUBJECT is usually a bound name — a parameter, a
@@ -1308,7 +1308,7 @@ public static class NumericNarrowingAnalyzer
     /// program that analyses clean and emit-compiles without it. A pattern
     /// binds a name, and its head resolved by NAME lands on whatever function
     /// shares it. Its positions ARE typed slots, so they are read from
-    /// <see cref="PatternSlots{TSubject}"/> — which types them from the
+    /// <see cref="PatternPositions"/> — the typing pass types them from the
     /// SUBJECT — rather than found by this walk.
     /// </para>
     /// </summary>
@@ -1902,45 +1902,20 @@ public static class NumericNarrowingAnalyzer
                         {
                             if (ctx.ModuleLookup is { } lookup
                                 && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)
-                                CheckPatternSlots(
-                                    arm.Pattern, DeclaredTypeSubjects.OfUnion(errors),
-                                    ContextOfDeclaringModule(errors, ctx));
+                                CheckPatternSlots(arm.Pattern, ctx, ContextOfDeclaringModule(errors, ctx));
                             continue;
                         }
-                        CheckPatternSlots(arm.Pattern, match.Subject, site.Scope, ctx);
+                        CheckPatternSlots(arm.Pattern, ctx, ctx);
                     }
                     break;
 
                 case TableExpr table:
                     foreach (var row in table.Rows)
                         for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
-                            CheckPatternSlots(row.Patterns[i], table.InputVars[i], site.Scope, ctx);
+                            CheckPatternSlots(row.Patterns[i], ctx, ctx);
                     break;
             }
         }
-    }
-
-    /// <summary>
-    /// Checks the narrowing at every position a destructuring pattern binds
-    /// into. The walk and the four conditions that type each position are
-    /// <see cref="PatternSlots{TSubject}"/>'s (#680); this rule supplies only
-    /// its own stopping rule — a value it can classify — and reads the declared
-    /// slot back off the result.
-    /// </summary>
-    private static void CheckPatternSlots(
-        AstNode pattern, AstNode subject, IReadOnlyDictionary<string, string> scope, Context ctx)
-    {
-        if (ctx.Analysis is null)
-            return;
-
-        var subjectType = ExpressionTypes.TypeNameOf(subject, scope, ctx.Analysis);
-        if (subjectType is null)
-            return;
-
-        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
-        if (resolver.Resolve(subjectType) is not { } subjectSubject)
-            return;
-        CheckPatternSlots(pattern, subjectSubject, ctx);
     }
 
     /// <summary>
@@ -1971,26 +1946,35 @@ public static class NumericNarrowingAnalyzer
         };
     }
 
-    private static void CheckPatternSlots(AstNode pattern, DeclaredTypeSubject subjectSubject, Context ctx)
+    /// <summary>
+    /// Checks the narrowing at every position a destructuring pattern binds
+    /// into. The positions and the type of each are the typing pass's
+    /// (<see cref="PatternPositions"/>, #1241), read in the module
+    /// <paramref name="typing"/> analyses; this rule supplies only its own
+    /// stopping rule — a value it can classify — and reports in
+    /// <paramref name="ctx"/>, the context the slot's type names were written
+    /// in.
+    /// </summary>
+    private static void CheckPatternSlots(AstNode pattern, Context typing, Context ctx)
     {
-        if (ctx.Analysis is null)
+        if (typing.Analysis is not { } analysis)
             return;
-        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
-        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
-        PatternSlots<DeclaredTypeSubject>.Collect(
+        var positions = new List<PatternPosition>();
+        PatternPositions.Collect(
             pattern,
-            subjectSubject,
+            analysis.Typed.PatternSlotOf(pattern),
             describes: null,
-            ctx.Analysis,
-            resolver,
-            ctx.TypeScope,
+            analysis,
             static node => ClassifyExpr(node) is not NumericClass.Unknown
                            || ContainsPlainDivision(node),
-            slots);
+            positions);
 
-        foreach (var slot in slots)
+        var injectionScope = analysis.VariantInjectionScope();
+        foreach (var position in positions)
         {
-            if (slot.Subject?.Identity.TerminalTypeName is not { } declared || slot.Describes is null)
+            if (position.Slot is not { } held || position.Describes is null
+                || DeclaredTypeSubjects.ResolveBound(held, analysis, injectionScope)?.Identity.TerminalTypeName
+                    is not { } declared)
                 continue;
             // `Describes` is a position DESIGNATOR - `Ready(1)`, `Ready.Amount`
             // - shared byte-for-byte with TRULIC2101, which quotes it as a
@@ -1998,8 +1982,8 @@ public static class NumericNarrowingAnalyzer
             // the phrase is built HERE rather than by changing the shared
             // string out from under the other consumer.
             ReportIfNarrowing(
-                slot.Node, TypeRef.Simple(declared), ctx,
-                $"the pattern position '{slot.Describes}'");
+                position.Node, TypeRef.Simple(declared), ctx,
+                $"the pattern position '{position.Describes}'");
         }
     }
 

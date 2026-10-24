@@ -978,7 +978,7 @@ public static partial class ExpressionEmitter
     /// <summary>Whether a pattern binds a name in a payload position, which an
     /// arm body may read.</summary>
     private static bool BindsAName(AstNode pattern) =>
-        pattern is CallExpr or ConstructExpr or SomeExpr;
+        pattern is CallExpr or ConstructExpr or SomeExpr or BindingPattern;
 
     /// <summary>The index of the arm a <c>match</c> selects, or -1. Each
     /// pattern is emitted over the subject (<see cref="EmitPatternOver"/>),
@@ -5749,7 +5749,11 @@ public static partial class ExpressionEmitter
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {
         IdentifierExpr { Name: "_" } => "_",
+        // A lowercase name binds the value at its position (#1241, D16).
+        IdentifierExpr id when Analysis.Binding.ExpressionTypes.IsBinder(id) =>
+            BinderPattern(id, CommonEmitter.EscapeCSharpIdentifier(id.Name)),
         IdentifierExpr id => id.Name,
+        BindingPattern binding => EmitBindingPattern(binding, target),
         // The head names a TYPE — `Union.Variants.Variant` — so it goes
         // through the scalar ABI, exactly as it does in value position. A
         // built-in union whose C# name differs from its Trulic name reached
@@ -5822,6 +5826,28 @@ public static partial class ExpressionEmitter
             }
             ? payload
             : null;
+
+    /// <summary>
+    /// A case that binds (#1241, D16): the name declared at the type the
+    /// table records for it, over the case's own pattern. A name at the top
+    /// (the wildcard case) is the declaration alone; a case whose pattern is
+    /// that type, or a property pattern over it, takes the name as its
+    /// designation; any other case is matched beside it.
+    /// </summary>
+    private static string EmitBindingPattern(BindingPattern binding, Analysis.BoundType? target)
+    {
+        var name = CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name);
+        var declared = BinderPattern(binding.Name, name);
+        if (binding.Case is IdentifierExpr { Name: "_" })
+            return declared;
+        var matched = EmitPattern(binding.Case, target);
+        var type = EmittedTypeOf(binding.Name);
+        if (string.Equals(matched, type, StringComparison.Ordinal))
+            return declared;
+        if (matched.StartsWith(type + " {", StringComparison.Ordinal))
+            return $"{matched} {name}";
+        return $"{declared} and {matched}";
+    }
 
     /// <summary>A pattern binder declared at the type the typed table records
     /// for it: <c>T name</c>, which C# checks rather than infers (#1241).</summary>

@@ -128,6 +128,12 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
 
+        // Phase 0.27: a value name starts lowercase (#1241, D16,
+        // TRULIC2165). Surface syntax, so it runs on the original AST, and the
+        // reads keep resolving, so a PascalCase parameter is one error.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, ValueNameCaseAnalyzer.Analyze(module));
+
         // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
         // the identity every later pass keys on — the symbol-table map, import
         // resolution, and the emit namespace — so two modules sharing a name

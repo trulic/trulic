@@ -444,7 +444,12 @@ public class ProseSeverityClaimTests
         // 136 is TRULIC2142's error severity, stated with the one range left
         // once the widths went (#1246). 137 is TRULIC2157's error severity for
         // a value the typing pass cannot type, stated in §3.15.2 (#1241).
-        Assert.Equal(137, harvest.Claims.Count());
+        // 138 to 140 come with the pattern grammar read by case (#1241, D16):
+        // §4.2's rule for a PascalCase name over a rejecting call's success
+        // type states TRULIC2100's and TRULIC2098's error severity, and
+        // §4.7.6's rule for a name its position does not declare states them
+        // in one sentence where two stated one.
+        Assert.Equal(140, harvest.Claims.Count());
         Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 

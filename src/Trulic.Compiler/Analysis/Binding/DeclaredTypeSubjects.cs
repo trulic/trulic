@@ -4,9 +4,20 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
-/// What a declared type name denotes, for a consumer that needs only the
-/// identity <see cref="PatternSlots{TSubject}"/> reads and none of a richer
-/// domain model. <see cref="Terminal"/> says what a type with no variants is,
+/// What a subject DENOTES, reduced to the four facts a destructuring position
+/// needs. A consumer's own richer domain model — scalar classes, Boolean
+/// closers, effective error variants — is its business; this is the part the
+/// four conditions read.
+/// </summary>
+internal readonly record struct PatternSubjectIdentity(
+    bool HasVariants,
+    string? UnionName,
+    string? UnionDeclaringModule,
+    string? TerminalTypeName);
+
+/// <summary>
+/// What a declared type name denotes, for a consumer that needs only a
+/// subject's identity and none of a richer domain model. <see cref="Terminal"/> says what a type with no variants is,
 /// read from its declaration where the name binds, so a base that an import
 /// hides from the consumer still has a kind. <see cref="OptionPayload"/> is
 /// the subject of an <c>Option</c>'s type argument. <see cref="Domain"/> is the
@@ -36,8 +47,7 @@ internal enum TerminalKind
 }
 
 /// <summary>
-/// The <see cref="IPatternSubjectResolver{TSubject}"/> for consumers with no
-/// domain model of their own. It ADAPTS <c>VariantDomains.DomainThroughAliases</c>
+/// The subject resolver for consumers with no domain model of their own. It ADAPTS <c>VariantDomains.DomainThroughAliases</c>
 /// — the owner of "walk this type name's alias chain and say whether it lands
 /// on a union or a terminal" — and derives nothing: the alias walk, the
 /// effective-variant enumeration and the built-in question all stay there.
@@ -55,7 +65,6 @@ internal sealed class DeclaredTypeSubjects(
     string? consumingModule,
     ModuleAnalysis? analysis = null,
     VariantDomains.InjectionScope? injectionScope = null)
-    : IPatternSubjectResolver<DeclaredTypeSubject>
 {
     /// <summary>
     /// The bound answer where the module analysis can bind the position's
@@ -153,13 +162,6 @@ internal sealed class DeclaredTypeSubjects(
                 return null;
         }
     }
-
-    public PatternSubjectIdentity IdentityOf(DeclaredTypeSubject subject) => subject.Identity;
-
-    /// <summary>The payload subject of an <c>Option</c> subject that
-    /// <see cref="ResolveBound"/> typed; a declared type NAME carries no type
-    /// argument, so a subject from <see cref="Resolve"/> alone declines.</summary>
-    public DeclaredTypeSubject? OptionPayload(DeclaredTypeSubject subject) => subject.OptionPayload;
 
     private static TerminalKind KindOf(string name, bool isBuiltIn, AstNode? declaration) =>
         isBuiltIn

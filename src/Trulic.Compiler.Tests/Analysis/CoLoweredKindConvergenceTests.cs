@@ -992,6 +992,8 @@ public partial class CoLoweredKindConvergenceTests
                 "reserves one variant name against the emitted holder class (#402)",
             ["SubjectKeywordAnalyzer"] =
                 "judges WHERE the subject keyword may appear, by row position (ADR-0012)",
+            ["ValueNameCaseAnalyzer"] =
+                "judges the SPELLING of a value's declaration, a parameter or a binder (#1241, D16)",
             ["VerifyLabelAnalyzer"] =
                 "compares a function's verify block labels, never an expression (#922)",
         };

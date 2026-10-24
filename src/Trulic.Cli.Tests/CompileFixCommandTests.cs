@@ -411,51 +411,12 @@ public sealed class CompileFixCommandTests : IDisposable
 
     // A name the system owns is not the built-in's old spelling: the rename
     // edits only the type references and literal heads analysis reports as
-    // TRULIC2159, and declines where a declaration or a binding owns the name.
-    // Each source below compiles as written, and the fix leaves it alone.
+    // TRULIC2159, and declines where a declaration owns the name. Each source
+    // below compiles as written, and the fix leaves it alone. A binding owns
+    // no PascalCase spelling any more (#1241, D16); see ValuesSpelledDateTime.
 
     public static TheoryData<string, string> OwnedSpellings() => new()
     {
-        {
-            "a match-arm binding",
-            """
-            module M
-
-            pure Or(o: Option<String>): String
-              verify "some" { (Some("x")) == "x" }
-              verify "none" { (None) == "" }
-            {
-              return match o {
-                Some(DateTime) => DateTime
-                None => ""
-              };
-            }
-            """
-        },
-        {
-            "a parameter",
-            """
-            module M
-
-            pure Echo(DateTime: String): String
-              verify "echo" { ("x") == "x" }
-            {
-              return DateTime;
-            }
-            """
-        },
-        {
-            "a lambda parameter",
-            """
-            module M
-
-            pure Echo(xs: List<String>): List<String>
-              verify "echo" { (["x"]) == ["x"] }
-            {
-              return xs.map(DateTime => DateTime);
-            }
-            """
-        },
         {
             "a union variant, bare and qualified",
             """
@@ -517,6 +478,117 @@ public sealed class CompileFixCommandTests : IDisposable
 
     /// <summary>A binding that shares the old spelling does not stop the type
     /// references beside it, which still name the built-in.</summary>
+    // A value name starts lowercase (#1241, D16, TRULIC2165), and the fix
+    // renames a PascalCase one and every read of it to its value spelling.
+    // A binding spelled `DateTime` is a value like any other: it becomes
+    // `dateTime`, never `LocalDateTime`.
+
+    public static TheoryData<string, string> ValuesSpelledDateTime() => new()
+    {
+        {
+            "a parameter",
+            """
+            module M
+
+            pure Echo(DateTime: String): String
+              verify "echo" { ("x") == "x" }
+            {
+              return DateTime;
+            }
+            """
+        },
+        {
+            "a lambda parameter",
+            """
+            module M
+
+            pure Echo(xs: List<String>): List<String>
+              verify "echo" { (["x"]) == ["x"] }
+            {
+              return xs.map(DateTime => DateTime);
+            }
+            """
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ValuesSpelledDateTime))]
+    public void Fix_GivesAValueSpelledDateTime_ItsValueSpelling(string owner, string source)
+    {
+        var path = Write("a.trulic", source);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.True(!written.Contains("LocalDateTime", StringComparison.Ordinal),
+            $"{owner}: the fix took a value for the built-in's old spelling:\n{written}");
+        Assert.Equal(0, Occurrences(written, "DateTime"));
+        Assert.Equal(Occurrences(source, "DateTime"), Occurrences(written, "dateTime"));
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    [Fact]
+    public void Fix_RenamesAPascalCaseValueName_AndEveryReadOfIt()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            union Status {
+              Draft
+              Ready(N: Integer)
+            }
+
+            pure Make(Status: Status, Count: Integer): Status
+              verify "ready" { (Status.Draft, 2) == Status.Ready(2) }
+            {
+              return match Status {
+                Draft => Status.Ready(Count)
+                _ => Status
+              };
+            }
+            """);
+
+        var (check, checkOutput) = RunFix("--check");
+        Assert.Equal(1, check);
+        Assert.Contains("would fix", checkOutput, StringComparison.Ordinal);
+
+        var (exit, output) = RunFix();
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output, StringComparison.Ordinal);
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Make(status: Status, count: Integer): Status", written, StringComparison.Ordinal);
+        // The type and its cases keep their spelling; the fix also formats.
+        Assert.Contains("(Status.Draft, 2) == Status.Ready(2)", written, StringComparison.Ordinal);
+        Assert.Contains("return match status {", written, StringComparison.Ordinal);
+        Assert.Contains("Draft => Status.Ready(count)", written, StringComparison.Ordinal);
+        Assert.Contains("_ => status", written, StringComparison.Ordinal);
+
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>The error path: a rename that would capture a name already in
+    /// the declaration is declined, so the source keeps its spelling and the
+    /// author keeps the diagnostic.</summary>
+    [Fact]
+    public void Fix_DeclinesAValueNameRename_ThatWouldCaptureAName()
+    {
+        const string source = """
+            module M
+
+            pure Add(Amount: Integer, amount: Integer): Integer {
+              return Amount + amount;
+            }
+            """;
+        var path = Write("a.trulic", source);
+        RunFix();
+
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Add(Amount: Integer, amount: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("return Amount + amount;", written, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Fix_RenamesTheTypeReferences_BesideABindingOfTheSameName()
     {
@@ -533,9 +605,9 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         var written = File.ReadAllText(path);
-        Assert.Contains("Echo(DateTime: String, at: LocalDateTime)", written, StringComparison.Ordinal);
+        Assert.Contains("Echo(dateTime: String, at: LocalDateTime)", written, StringComparison.Ordinal);
         Assert.Contains("(\"x\", LocalDateTime(\"2026-01-01T09:30\"))", written, StringComparison.Ordinal);
-        Assert.Contains("return DateTime;", written, StringComparison.Ordinal);
+        Assert.Contains("return dateTime;", written, StringComparison.Ordinal);
     }
 
     private static int Occurrences(string text, string word) =>

@@ -755,7 +755,11 @@ public class RefusalCensusTests
         Assert.Equal(
             new[] { "Verify" },
             census.ReasonlessByClaim.Keys.OrderBy(k => k, StringComparer.Ordinal).ToArray());
-        Assert.Equal(10, census.ReasonlessByClaim["Verify"]);
+        // 10 -> 12 in #1241 (D16): probe 994 is analysis-clean now that its
+        // parameter is lowercase, so its two verify rows run, and each fails
+        // as written (a pattern that names `St.Cancelled` without its payload,
+        // and a rejection the field guard never makes).
+        Assert.Equal(12, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -815,10 +819,12 @@ public class RefusalCensusTests
         // one range, which drops one verified VC, and probe 1150 is refused
         // by analysis now (a width is a foreign spelling, TRULIC2159), so its
         // refused collection-member VC is never reached.
+        // 187 -> 189 in #1241 (D16): probe 1109 is analysis-clean now that a
+        // lowercase name binds, so its two table-reach VCs run, and verify.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 187),
+                ("Verified", 189),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

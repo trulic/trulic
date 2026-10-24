@@ -193,26 +193,33 @@ internal static class RejectionSites
 
     /// <summary>
     /// The binding of the success value an arm of the handling form writes:
-    /// a bare name at the top of the arm that names no kind of the error
-    /// union. Every other pattern binds no success value.
+    /// a lowercase name at the top of the arm, as at the top of any arm
+    /// (#1241, D16). Every other pattern binds no success value.
     /// </summary>
     public static IdentifierExpr? ValueBinding(RejectionHandling? handling, AstNode pattern) =>
-        handling is not null
-        && pattern is IdentifierExpr { Name: not "_" } id
-        && !handling.Kinds.Contains(id.Name)
-            ? id
-            : null;
+        handling is not null && Binding.ExpressionTypes.TopBinder(pattern) is { } binder ? binder : null;
 
     /// <summary>
     /// Whether an arm of the handling form matches the success value rather
-    /// than a kind: a binding, a literal, or a comparison. A wildcard matches
-    /// both and is neither.
+    /// than a kind (#1241, D16): every arm but a kind of the error union and
+    /// the wildcard. A kind is a case the error union declares, bare,
+    /// qualified, with a payload or bound (<c>DivideByZero d</c>); a binding,
+    /// a literal, a comparison, a destructure and any other case (<c>Some</c>,
+    /// <c>None</c>, a variant of the success type) test the success value.
+    /// A case qualified by the error union's name is a kind even where the
+    /// union declares no such kind, so <c>Fault.Nope</c> is refused as a kind
+    /// the union lacks rather than judged against the success type.
     /// </summary>
     public static bool IsValueArm(RejectionHandling handling, AstNode pattern) =>
-        ValueBinding(handling, pattern) is not null
-        || pattern is LiteralExpr
-        || pattern is UnaryExpr { Operand: LiteralExpr }
-        || ComparisonPatterns.IsLeadingOperatorPattern(pattern);
+        Binding.ExpressionTypes.CaseOf(pattern) is var matched
+        && (Binding.ExpressionTypes.TopBinder(pattern) is not null || matched is not IdentifierExpr { Name: "_" })
+        && !(MatchArmSubsumption.VariantName(matched) is { } kind
+             && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched))
+             && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
+
+    private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched) =>
+        Binding.ExpressionTypes.PatternUnionOwner(matched) is { } owner
+        && string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);
 
     /// <summary>A set keyed on call-site identity rather than the structural
     /// equality every AST record has — one handled <c>match Parse(x)</c> must

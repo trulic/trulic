@@ -75,7 +75,7 @@ public class ForeignSpellingResidualTests
             ["docs/spec/parse-result.CHANGELOG.md"] = (Reason.History, 10),
             ["docs/spec/verification-result.CHANGELOG.md"] = (Reason.History, 3),
             ["docs/usage-guide.md"] = (Reason.Migration, 23),
-            ["src/Trulic.Cli.Tests/CompileFixCommandTests.cs"] = (Reason.Fix, 28),
+            ["src/Trulic.Cli.Tests/CompileFixCommandTests.cs"] = (Reason.Fix, 27),
             ["src/Trulic.Cli/Commands/CompileFixCommand.cs"] = (Reason.Fix, 2),
             ["src/Trulic.Compiler.Tests.E2E/ForeignSpellingResidualTests.cs"] = (Reason.ThisGate, 10),
             ["src/Trulic.Compiler.Tests.E2E/probes/1036-a-count-over-a-string-at-an-int32-slot/Probe.trulic"] = (Reason.RejectedProbe, 3),

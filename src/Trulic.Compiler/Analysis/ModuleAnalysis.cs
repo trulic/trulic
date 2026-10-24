@@ -1003,7 +1003,8 @@ internal sealed class ModuleAnalysis
     /// <para>
     /// This is the call half of what <b>#763</b> prescribes — one owner
     /// answering "what type does this position declare?" that every position
-    /// consults. The pattern half is <c>Binding.PatternSlots</c>, and
+    /// consults. The pattern half is the typing pass's pattern slots
+    /// (<c>TypedModule.PatternSlotOf</c>, walked by <c>Binding.PatternPositions</c>), and
     /// <c>NumericNarrowingAnalyzerTests.EverySyntaxDoor…</c> is the derived
     /// gate over the positions for this subset. Anyone continuing #763 extends
     /// those rather than building a third owner.
@@ -1992,10 +1993,54 @@ internal sealed class ModuleAnalysis
         RejectionSites.ErrorDomainOf(handling, _moduleLookup);
 
     internal VariantDomains.InjectionScope VariantInjectionScope() =>
-        VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+        _variantInjectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+
+    private VariantDomains.InjectionScope? _variantInjectionScope;
+
+    /// <summary>
+    /// The type of a value a pattern narrows to the case
+    /// <paramref name="caseName"/> of <paramref name="union"/> (#1241, D16):
+    /// <c>Gone a</c> binds an <c>a</c> of this type, whose members are the
+    /// case's payload. Null where the union is no declared union or error, or
+    /// declares no such case; the binder then holds the union itself.
+    /// </summary>
+    internal BoundType? CaseTypeOf(BoundType union, string caseName, VariantDomains.InjectionScope scope)
+    {
+        if (ResolveBaseType(union)?.Base is not { Identity: BoundTypeIdentity.Declared declared } resolved
+            || DeclarationOf(resolved)?.Declaration is not (UnionDecl or ErrorDecl)
+            || VariantDomainOf(resolved, scope) is not { } domain
+            || !domain.Declares(caseName))
+            return null;
+        return Remember(new BoundType(
+            new TypeRef($"{resolved.Type.Name}.{caseName}", resolved.Type.TypeArgs, resolved.Type.Location),
+            new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName),
+            resolved.TypeArguments));
+    }
+
+    /// <summary>The union a case type (<see cref="CaseTypeOf"/>) is a case
+    /// of, at the same type arguments; null for any other type.</summary>
+    internal BoundType? UnionOfCase(BoundType type) =>
+        type.Identity is BoundTypeIdentity.Case @case
+            ? Remember(new BoundType(
+                new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
+                new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
+                type.TypeArguments))
+            : null;
 
     public BoundType? MemberTypeOf(BoundType type, string memberName)
     {
+        // A case narrowed by a pattern reads its payload (#1241, D16).
+        if (UnionOfCase(type) is { } union)
+        {
+            var payload = VariantDomainOf(union, VariantInjectionScope())
+                ?.PayloadOf(((BoundTypeIdentity.Case)type.Identity).CaseName)
+                ?.FirstOrDefault(field => string.Equals(field.Name, memberName, StringComparison.Ordinal));
+            return payload is not null
+                   && DeclaringModuleOf(union) is { } owner
+                   && BindType(payload.Type, owner) is { } payloadType
+                ? Instantiated(payloadType, union)
+                : null;
+        }
         var resolved = ResolveBaseType(type);
         if (resolved is null) return null;
         if (MapEntry.FieldOf(resolved.Base, memberName) is { } entryField) return entryField;
@@ -2197,7 +2242,7 @@ internal sealed class ModuleAnalysis
         var current = type;
         while (true)
         {
-            if (current.Identity is BoundTypeIdentity.BuiltIn)
+            if (current.Identity is BoundTypeIdentity.BuiltIn or BoundTypeIdentity.Case)
                 return (path, current, false);
             if (current.Identity is not BoundTypeIdentity.Declared declared
                 || !_moduleLookup.TryGetValue(declared.ModuleName, out var owner))

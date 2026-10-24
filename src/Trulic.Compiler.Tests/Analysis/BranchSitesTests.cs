@@ -345,7 +345,9 @@ public class BranchSitesTests
     [InlineData("_ when a => 1\n    _ => 0", 3, 2)]
     // Guard on the last arm: it can be vetoed, but then nothing follows, so
     // only the arms remain reachable.
-    [InlineData("a => 1\n    _ when b => 0", 3, 2)]
+    // (A lowercase name at the top binds the whole value under D16, #1241,
+    // so the first arm is the literal `true`.)
+    [InlineData("true => 1\n    _ when b => 0", 3, 2)]
     // Two guarded arms: arm 0 (1) + arm 1 (guard-0 false: 1) + arm 2
     // (both guards false: 1) = 3.
     [InlineData("_ when a => 1\n    _ when b => 2\n    _ => 0", 5, 3)]

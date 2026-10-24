@@ -234,42 +234,52 @@ public class MutationMatchArmTests
     }
 
     [Fact]
-    public void ArmBindingSpelledLikeAVariant_DeclinesTheStep()
+    public void AnArmBinding_DeclinesTheStep()
     {
-        // The arm PATTERN binds `Won`, so the body's `Won` is that payload
-        // binding, not the union's variant. The step resolves the result in
-        // the ARM's scope, so it declines; resolving in the match's enclosing
-        // scope would emit an edit the author never wrote.
-        var variants = Generate("""
-            module Probe.ShadowedArm
-
-            union Medal {
-              Won
-              Missed
-            }
-
-            union Wrapper {
-              Held(Inner: Medal)
-              Empty
-            }
-
-            pure Unwrap(w: Wrapper): Medal
-              verify "unwrapped" {
-                (Wrapper.Held(Medal.Won)) == Medal.Won
-                (Wrapper.Empty) == Medal.Missed
-              }
-            {
-              return match w {
-                Held(Won) => Won
-                Empty => Medal.Missed
-              };
-            }
-            """);
-
-        var steps = Steps(variants);
+        // The arm PATTERN binds `won`, so the body's `won` is that payload
+        // binding, not a variant. The step resolves the result in the ARM's
+        // scope, so it declines; resolving in the match's enclosing scope
+        // would emit an edit the author never wrote.
+        var steps = Steps(Generate(ShadowedArm("Held(won) => won")));
         // Only the second arm's `Medal.Missed` is a real variant reference.
         var step = Assert.Single(steps);
         Assert.Equal("Medal.Missed", step.Original);
         Assert.Equal("Medal.Won", step.Replacement);
     }
+
+    [Fact]
+    public void ACaseInThePayload_BindsNothing_SoTheBodysVariantSteps()
+    {
+        // A PascalCase name in a pattern is a case (#1241, D16): `Held(Won)`
+        // binds nothing, and the body's `Won` is the variant, which steps.
+        var steps = Steps(Generate(ShadowedArm("Held(Won) => Won")));
+        Assert.Equal(2, steps.Count);
+        Assert.Contains(steps, s => s.Original == "Won" && s.Replacement == "Missed");
+    }
+
+    private static string ShadowedArm(string arm) => $$"""
+        module Probe.ShadowedArm
+
+        union Medal {
+          Won
+          Missed
+        }
+
+        union Wrapper {
+          Held(Inner: Medal)
+          Empty
+        }
+
+        pure Unwrap(w: Wrapper): Medal
+          verify "unwrapped" {
+            (Wrapper.Held(Medal.Won)) == Medal.Won
+            (Wrapper.Empty) == Medal.Missed
+          }
+        {
+          return match w {
+            {{arm}}
+            Empty => Medal.Missed
+          };
+        }
+        """;
 }

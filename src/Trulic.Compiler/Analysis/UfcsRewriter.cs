@@ -297,11 +297,6 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<string, TypeRef>? _patternValueNames;
 
-    /// <summary>The bare payload names that name a variant, from
-    /// <see cref="Binding.BarePayloadVariants"/>, keyed by location.</summary>
-    [ThreadStatic]
-    private static IReadOnlyDictionary<SourceLocation, VariantDomain>? _barePayloadVariants;
-
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
@@ -501,7 +496,6 @@ internal static class UfcsRewriter
             _handlingScope = null;
             _bareVariantValues = null;
             _bareConstructions = null;
-            _barePayloadVariants = null;
         }
     }
 
@@ -518,8 +512,6 @@ internal static class UfcsRewriter
         if (!analysisModules.Any(candidate => ReferenceEquals(candidate, module)))
             analysisModules.Insert(0, module);
         _moduleAnalysis = ModuleAnalysis.Build(module, analysisModules);
-        _barePayloadVariants = Binding.BarePayloadVariants.Collect(
-            module, _moduleAnalysis, moduleLookup ?? BuildModuleLookup(analysisModules));
 
         // Every function this module can CALL, whatever its kind — one
         // derivation, two questions.
@@ -1689,7 +1681,7 @@ internal static class UfcsRewriter
                         // bound to an outer (shadowed) type.
                         var subjectBound = subjectBoundType
                             ?? (subjectType is { } typed ? _moduleAnalysis?.BindType(typed) : null);
-                        var pattern = NameBarePayloadVariants(arm.Pattern);
+                        var pattern = arm.Pattern;
                         var armScope = ArmScope(scope, pattern, domain, subjectType);
                         if (RejectionSites.ValueBinding(handling, pattern) is { } valueBinding)
                         {
@@ -1716,6 +1708,20 @@ internal static class UfcsRewriter
                         }
                     })
                     .ToList();
+                // A name at the top binds the subject as its type states
+                // (#1241, D16), so the subject is not unwrapped to the value an
+                // alias holds: each other arm reads through the alias's
+                // `Value` instead, as a payload field typed by an alias does.
+                var bindsAlias = _codeGenPath && handling is null
+                    && subjectResolution is { AliasHops: > 0 } aliased
+                    && arms.Any(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null);
+                if (bindsAlias)
+                    arms = arms
+                        .Select(arm => Binding.ExpressionTypes.TopBinder(arm.Pattern) is not null
+                                       || Binding.ExpressionTypes.IsWildcard(arm.Pattern)
+                            ? arm
+                            : arm with { Pattern = ThroughAliasValue(arm.Pattern, subjectResolution!) })
+                        .ToList();
                 return match with
                 {
                     // #602: the emitter cannot see declared types, so the one
@@ -1730,7 +1736,7 @@ internal static class UfcsRewriter
                         : legacySubject && subjectType is not null
                           && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Handling = handling,
-                    Subject = handling is not null ? subject : MaybeUnwrapMatchSubject(
+                    Subject = handling is not null || bindsAlias ? subject : MaybeUnwrapMatchSubject(
                         match, subject, subjectType, subjectAlias.Entry,
                         subjectResolution?.AliasHops, domain, arms,
                         optionAliasHops: subjectResolution is
@@ -1764,10 +1770,23 @@ internal static class UfcsRewriter
                 var columnBounds = columnTypes
                     .Select(t => t is null ? null : _moduleAnalysis?.BindType(t))
                     .ToList();
+                // A column a row binds at the top keeps the type it states, as a
+                // match subject does (#1241, D16): it is not unwrapped to the
+                // value an alias holds, and each other row's pattern in it reads
+                // through the alias's `Value`.
+                var boundAliases = table.InputVars
+                    .Select((_, i) => _codeGenPath
+                        && i < columnBounds.Count && columnBounds[i] is { } bound
+                        && _moduleAnalysis?.ResolveBaseType(bound) is { AliasHops: > 0 } aliased
+                        && table.Rows.Any(row => i < row.Patterns.Count
+                                                 && Binding.ExpressionTypes.TopBinder(row.Patterns[i]) is not null)
+                            ? aliased
+                            : null)
+                    .ToList();
                 return table with
                 {
                     InputVars = table.InputVars
-                        .Select(v => RewriteTableInputVar(v, scope))
+                        .Select((v, i) => boundAliases[i] is null ? RewriteTableInputVar(v, scope) : v)
                         .ToList(),
                     Rows = table.Rows
                         .Select(row =>
@@ -1783,11 +1802,7 @@ internal static class UfcsRewriter
                             // domain (#664) — folded left-to-right so a name
                             // repeated across columns takes its LAST column's
                             // type, matching the emitted single-tuple pattern.
-                            var rowPatterns = row.Patterns
-                                .Select((p, i) => i < columns.Count
-                                    ? NameBarePayloadVariants(p)
-                                    : p)
-                                .ToList();
+                            var rowPatterns = row.Patterns;
                             var rowScope = scope;
                             for (var i = 0; i < rowPatterns.Count; i++)
                                 rowScope = ArmScope(
@@ -1813,9 +1828,14 @@ internal static class UfcsRewriter
                                             {
                                                 _patternValueNames = outer;
                                             }
-                                            return ReferenceEquals(qualified, p)
+                                            var rewritten = ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
                                                 : qualified;
+                                            return i < boundAliases.Count && boundAliases[i] is { } alias
+                                                   && Binding.ExpressionTypes.TopBinder(p) is null
+                                                   && !Binding.ExpressionTypes.IsWildcard(p)
+                                                ? ThroughAliasValue(rewritten, alias)
+                                                : rewritten;
                                         })
                                         .ToList(),
                                     Result = RewriteExpr(row.Result, rowScope, functionsByName, typeFieldsByName),
@@ -2924,6 +2944,12 @@ internal static class UfcsRewriter
     {
         if (domain is null)
             return pattern;
+        // A case that binds qualifies its case; the name stays (#1241, D16).
+        if (pattern is BindingPattern binding)
+        {
+            var matched = QualifyVariantPattern(binding.Case, domain);
+            return ReferenceEquals(matched, binding.Case) ? binding : binding with { Case = matched };
+        }
         var unionName = domain.UnionName;
         var variants = domain.Variants;
         var declaringModule = domain.DeclaringModule;
@@ -3024,8 +3050,17 @@ internal static class UfcsRewriter
     private static AstNode QualifyPayloadPattern(
         AstNode pattern, VariantSubjectDomain? domain, BoundType? subject)
     {
+        if (pattern is BindingPattern binding)
+        {
+            var matched = QualifyPayloadPattern(binding.Case, domain, subject);
+            return ReferenceEquals(matched, binding.Case) ? binding : binding with { Case = matched };
+        }
         if (subject is null || _moduleAnalysis?.ResolveBaseType(subject)?.Base is not { } resolved)
             return pattern;
+        // A destructure with no head reads the subject's own shape
+        // (#1241, D16): the shape is written in, as at a slot (D14).
+        if (pattern is ConstructExpr { Bare: true, Type.Name.Length: 0 } bare)
+            pattern = bare with { Type = bare.Type with { Name = resolved.Type.Name, TypeArgs = resolved.Type.TypeArgs } };
         if (pattern is SomeExpr
             && resolved is
             {
@@ -3047,6 +3082,8 @@ internal static class UfcsRewriter
     /// </summary>
     private static ConstructExpr QualifyAggregatePattern(ConstructExpr ctor, BoundType aggregate)
     {
+        if (ctor is { Bare: true, Type.Name.Length: 0 })
+            ctor = ctor with { Type = ctor.Type with { Name = aggregate.Type.Name, TypeArgs = aggregate.Type.TypeArgs } };
         if (_moduleAnalysis is not { } analysis
             || aggregate.Identity is not BoundTypeIdentity.Declared declared
             || !string.Equals(ctor.Type.Name, declared.Name, StringComparison.Ordinal)
@@ -3059,6 +3096,8 @@ internal static class UfcsRewriter
             Assignments = ctor.Assignments
                 .Select(a => a.Path.Count == 1
                              && (a.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
+                                     or BindingPattern
+                                 || IsCaseName(a.Value)
                                  || PatternNeedsPrimitiveSubject(a.Value))
                              && analysis.MemberTypeOf(aggregate, a.Path[0]) is { } fieldType
                     ? a with { Value = QualifySubPattern(a.Value, fieldType) }
@@ -3067,57 +3106,10 @@ internal static class UfcsRewriter
         };
     }
 
-    /// <summary>
-    /// Writes the union into each bare payload name that
-    /// <see cref="Binding.BarePayloadVariants"/> resolved to a variant of its
-    /// position's type (#1134), so the name reads as its qualified spelling on
-    /// the analysis and the code-gen path. The walk only finds the nodes the
-    /// map names; the binder decided every position.
-    /// </summary>
-    private static AstNode NameBarePayloadVariants(AstNode pattern) =>
-        _barePayloadVariants is { Count: > 0 } ? NamePayloads(pattern, atTop: true) : pattern;
-
-    private static AstNode NamePayloads(AstNode node, bool atTop)
-    {
-        switch (node)
-        {
-            case IdentifierExpr id
-                when !atTop
-                     && _barePayloadVariants!.TryGetValue(id.Location, out var domain)
-                     && domain.Declares(id.Name):
-                return new QualifiedIdentifierExpr([domain.Name, id.Name], id.Location) { End = id.End };
-            case SomeExpr some:
-            {
-                var value = NamePayloads(some.Value, atTop: false);
-                return ReferenceEquals(value, some.Value) ? some : some with { Value = value };
-            }
-            case CallExpr call:
-            {
-                var arguments = call.Arguments.Select(argument => NamePayloads(argument, atTop: false)).ToList();
-                return SameNodes(arguments, call.Arguments) ? call : call with { Arguments = arguments };
-            }
-            case ConstructExpr ctor:
-            {
-                var assignments = ctor.Assignments
-                    .Select(a => NamePayloads(a.Value, atTop: false) is var value && !ReferenceEquals(value, a.Value)
-                        ? a with { Value = value }
-                        : a)
-                    .ToList();
-                return SameNodes(assignments, ctor.Assignments) ? ctor : ctor with { Assignments = assignments };
-            }
-            default:
-                return node;
-        }
-    }
-
-    private static bool SameNodes<T>(IReadOnlyList<T> left, IReadOnlyList<T> right)
-        where T : AstNode
-    {
-        for (var i = 0; i < left.Count; i++)
-            if (!ReferenceEquals(left[i], right[i]))
-                return false;
-        return true;
-    }
+    /// <summary>A PascalCase name in a pattern: a case, which binds nothing
+    /// (#1241, D16).</summary>
+    private static bool IsCaseName(AstNode node) =>
+        node is IdentifierExpr { Name: not "_" } id && !Binding.ExpressionTypes.IsValueName(id.Name);
 
     /// <summary>
     /// Qualifies a destructuring sub-pattern (<c>Box { X: r }</c>,
@@ -3130,15 +3122,15 @@ internal static class UfcsRewriter
     /// path, a field typed through an alias wraps the qualified terminal
     /// pattern, or a literal, signed literal or comparison in a <c>Some(…)</c>, in the alias
     /// chain's generated <c>Value</c> property patterns (#679, #1108).
-    /// <see cref="Binding.PatternSlots{TSubject}"/> is not reused: it reports
-    /// leaf slots, not the interior variant nodes this rewrites, and its scope
-    /// condition declines a field union the consumer does not import.
+    /// <see cref="Binding.PatternPositions"/> is not reused: it reports leaf
+    /// positions, not the interior variant nodes this rewrites.
     /// </summary>
     private static AstNode QualifySubPattern(AstNode subPattern, TypeRef? fieldType)
     {
         if (fieldType is null || _moduleAnalysis is null)
             return subPattern;
-        return subPattern is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
+        return (subPattern is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
+                   or BindingPattern || IsCaseName(subPattern))
                && _moduleAnalysis.BindType(fieldType) is { } bound
             ? QualifySubPattern(subPattern, bound)
             : subPattern;
@@ -3148,6 +3140,11 @@ internal static class UfcsRewriter
     {
         if (_moduleAnalysis?.ResolveBaseType(fieldType) is not { } resolved)
             return subPattern;
+        if (subPattern is BindingPattern binding)
+        {
+            var matched = QualifySubPattern(binding.Case, fieldType);
+            return ReferenceEquals(matched, binding.Case) ? binding : binding with { Case = matched };
+        }
         var qualified = subPattern switch
         {
             SomeExpr some when resolved.Base is
@@ -3156,11 +3153,17 @@ internal static class UfcsRewriter
                     TypeArguments.Count: 1,
                 }
                 && (some.Value is ConstructExpr or CallExpr or SomeExpr or NoneExpr or QualifiedIdentifierExpr
+                        or BindingPattern
+                    || IsCaseName(some.Value)
                     || PatternNeedsPrimitiveSubject(some.Value)) =>
                 some with { Value = QualifySubPattern(some.Value, resolved.Base.TypeArguments[0]) },
             ConstructExpr ctor when ResolveVariantDomain(resolved) is null =>
                 QualifyAggregatePattern(ctor, resolved.Base),
             ConstructExpr or CallExpr or QualifiedIdentifierExpr =>
+                QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
+            // A PascalCase name in a payload is a case of the position's
+            // type, never a binding (#1241, D16).
+            IdentifierExpr when IsCaseName(subPattern) =>
                 QualifyVariantPattern(subPattern, ResolveVariantDomain(resolved)),
             _ => subPattern,
         };
@@ -3379,6 +3382,17 @@ internal static class UfcsRewriter
         Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain,
         TypeRef? subjectType = null)
     {
+        // A case that binds (#1241, D16): the case's own bindings, then the
+        // name, which holds the value the case matches. The wildcard case,
+        // `Some`, `None` and a headless destructure hold the subject; a
+        // variant holds its case, whose fields are its payload.
+        if (pattern is BindingPattern binding)
+        {
+            var inner = ArmScope(scope, binding.Case, domain, subjectType);
+            var bindingScope = ReferenceEquals(inner, scope) ? CopyScope(scope) : inner;
+            bindingScope[binding.Name.Name] = CaseBinderType(binding.Case, domain, subjectType) ?? UnresolvedArmBindingType;
+            return bindingScope;
+        }
         var bindsAnything = false;
         foreach (var _ in Binding.ExpressionTypes.ArmBoundNames(pattern))
         {
@@ -3457,6 +3471,29 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The type the name of a case that binds holds, in the rewrite's scope:
+    /// the subject for the wildcard case, <c>Some</c>, <c>None</c> and a
+    /// headless destructure; for a variant, a type occurrence whose fields
+    /// are the variant's payload (registered in <see cref="_fieldsByTypeRef"/>),
+    /// so a member read off the name resolves; null where nothing is known.
+    /// </summary>
+    private static TypeRef? CaseBinderType(AstNode matched, VariantSubjectDomain? domain, TypeRef? subjectType)
+    {
+        if (matched is IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr or ConstructExpr { Bare: true })
+            return subjectType;
+        if (MatchArmSubsumption.VariantName(matched) is not { } variant
+            || domain?.Owner is not { } owner
+            || !owner.Declares(variant))
+            return null;
+        if (domain.Owner.IsEnum)
+            return subjectType;
+        var caseType = new TypeRef($"{domain.UnionName}.{variant}", [], matched.Location);
+        if (_fieldsByTypeRef is not null && owner.PayloadOf(variant) is { } payload)
+            _fieldsByTypeRef[caseType] = payload;
+        return caseType;
+    }
+
+    /// <summary>
     /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject
     /// needs for its arms' patterns to apply, in the three cases the emitted C#
     /// needs them:
@@ -3521,6 +3558,26 @@ internal static class UfcsRewriter
         }
 
         return loweredSubject;
+    }
+
+    /// <summary>
+    /// <paramref name="pattern"/> read through the <c>Value</c> of each alias
+    /// on <paramref name="subject"/>'s chain, outermost first: the shape of
+    /// the emitted alias record, as a payload field typed by an alias reads
+    /// (<see cref="QualifySubPattern(AstNode, BoundType)"/>).
+    /// </summary>
+    private static AstNode ThroughAliasValue(AstNode pattern, ResolvedBoundType subject)
+    {
+        var overOption = subject.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
+        var wrapped = pattern;
+        for (var i = subject.AliasPath.Count - 2; i >= 0; i--)
+        {
+            wrapped = new ConstructExpr(
+                subject.AliasPath[i].Type,
+                [new FieldAssignment(["Value"], wrapped, pattern.Location)],
+                pattern.Location) { End = pattern.End, OptionAliasWrap = overOption };
+        }
+        return wrapped;
     }
 
     /// <summary>

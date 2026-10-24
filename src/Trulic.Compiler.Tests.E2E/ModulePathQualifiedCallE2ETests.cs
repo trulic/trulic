@@ -101,12 +101,12 @@ public class ModulePathQualifiedCallE2ETests
               Lib: Inner
             }
 
-            pure Read(Alpha: Outer): Integer
+            pure Read(alpha: Outer): Integer
               verify "the member path wins over the module qualifier" {
                 (Outer { Lib: Inner { Double: 9 } }) == 9
               }
             {
-              return Alpha.Lib.Double;
+              return alpha.Lib.Double;
             }
             """);
 
@@ -144,6 +144,13 @@ public class ModulePathQualifiedCallE2ETests
         // load-bearing. Recorded here rather than deleted, because the bound it
         // states is the one the widening needs and the upstream rewrite is not
         // this branch's to rely on.
+        //
+        // A value name starts lowercase (#1241, D16), so the value is `alpha`
+        // and its path no longer spells the module path `Alpha.Lib` at all:
+        // the call reads as a call on the value, which the member surface
+        // refuses (TRULIC2123, `Inner` has no `Double`) and the arity check
+        // refuses as the imported `Double` with the receiver as its first
+        // argument (TRULIC2128). Still rejected, never rebound.
         var outcome = InvariantClassifier.ClassifySources([
             ("Lib.trulic", Lib),
             ("App.trulic", """
@@ -159,18 +166,18 @@ public class ModulePathQualifiedCallE2ETests
                   Lib: Inner
                 }
 
-                pure Read(Alpha: Outer): Integer
+                pure Read(alpha: Outer): Integer
                   verify "smoke" {
                     (Outer { Lib: Inner { Value: 1 } }) == 2
                   }
                 {
-                  return Alpha.Lib.Double(5);
+                  return alpha.Lib.Double(5);
                 }
                 """),
         ]);
 
         Assert.Equal("rejected", outcome.Status);
-        Assert.Equal(["TRULIC2123"], outcome.DiagnosticCodes);
+        Assert.Equal(["TRULIC2123", "TRULIC2128"], outcome.DiagnosticCodes);
     }
 
     private static Assembly Compile(params string[] sources)

@@ -183,6 +183,7 @@
 | TRULIC2157 | TypeNotInferred |
 | TRULIC2158 | PatternOperandNotConstant |
 | TRULIC2159 | ForeignTypeSpelling |
+| TRULIC2165 | PascalCaseValueName |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

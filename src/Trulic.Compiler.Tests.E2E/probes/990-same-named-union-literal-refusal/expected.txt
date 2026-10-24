@@ -1,2 +1,2 @@
-status: rejected TRULIC2101
+status: clean
 issue: #644

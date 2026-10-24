@@ -371,10 +371,10 @@ internal static class MatchBindingShadowRenamer
                     var armRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
                     // One arm pattern = one declaration space (shared by the
                     // guard and the body).
-                    AstNode pattern = RejectionSites.ValueBinding(RejectionSites.HandlingOf(me), arm.Pattern) is { } value
-                        ? BindValueBinding(value, arm.Guard, arm.Body, bound, armBound, armRenames, counter)
-                        : BindDeclarationSpace(
-                            [arm.Pattern], arm.Guard, arm.Body, bound, armBound, armRenames, counter)[0];
+                    // The handling form's value arm is a top binder (#1241,
+                    // D16), read by the same rule as every other arm.
+                    var pattern = BindDeclarationSpace(
+                        [arm.Pattern], arm.Guard, arm.Body, bound, armBound, armRenames, counter)[0];
                     arms.Add(arm with
                     {
                         Pattern = pattern,
@@ -490,6 +490,10 @@ internal static class MatchBindingShadowRenamer
                 };
             case SomeExpr se:
                 return se with { Value = Rewrite(se.Value, bound, renames, counter) };
+            case BindingPattern bp:
+                // A pattern's binders are renamed by BindDeclarationSpace; a
+                // `Case name` holds no reference to rewrite.
+                return bp;
             case ListExpr le:
                 return le with { Elements = RewriteList(le.Elements, bound, renames, counter) };
             case WithExpr we:
@@ -532,30 +536,6 @@ internal static class MatchBindingShadowRenamer
             default:
                 return node;
         }
-    }
-
-    /// <summary>
-    /// Bind the arm of a handling-form <c>match</c> (language reference §4.2)
-    /// that binds the success value: the whole pattern is one binder, renamed
-    /// under the same collision rule as <see cref="BindDeclarationSpace"/>,
-    /// when an enclosing scope claims its name or a <c>let</c> in the guard or
-    /// body re-claims it.
-    /// </summary>
-    private static IdentifierExpr BindValueBinding(
-        IdentifierExpr value, AstNode? guard, AstNode body, HashSet<string> enclosing,
-        HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
-    {
-        var name = value.Name;
-        if (enclosing.Contains(name) || RebindsName(body, name) || (guard is not null && RebindsName(guard, name)))
-        {
-            var fresh = counter.Fresh(name);
-            spaceRenames[name] = fresh;
-            spaceBound.Add(fresh);
-            return new IdentifierExpr(fresh, value.Location) { End = value.End };
-        }
-        spaceRenames.Remove(name);
-        spaceBound.Add(name);
-        return value;
     }
 
     /// <summary>
@@ -684,6 +664,15 @@ internal static class MatchBindingShadowRenamer
     {
         switch (pattern)
         {
+            case BindingPattern binding:
+            {
+                // `Case name` (#1241, D16): the case's binders, then the name,
+                // in the order ArmBoundNames yields them.
+                var @case = RenamePatternBinders(binding.Case, byOccurrence, ref cursor);
+                var name = (IdentifierExpr)RenameBinderPosition(binding.Name, byOccurrence, ref cursor);
+                return ReferenceEquals(@case, binding.Case) && ReferenceEquals(name, binding.Name)
+                    ? binding : binding with { Case = @case, Name = name };
+            }
             case SomeExpr some:
             {
                 var value = RenameBinderPosition(some.Value, byOccurrence, ref cursor);
@@ -715,9 +704,9 @@ internal static class MatchBindingShadowRenamer
     private static AstNode RenameBinderPosition(
         AstNode value, Dictionary<int, string> byOccurrence, ref int cursor)
     {
-        if (value is IdentifierExpr { Name: var n } id)
+        if (value is IdentifierExpr id)
         {
-            if (n == "_") return value;
+            if (!ExpressionTypes.IsBinder(id)) return value;
             var index = cursor++;
             return byOccurrence.TryGetValue(index, out var to)
                 ? new IdentifierExpr(to, id.Location) { End = id.End }

@@ -236,6 +236,11 @@ internal static class MutationRewriter
                 var value = Replace(se.Value, target, replacement);
                 return ReferenceEquals(value, se.Value) ? se : se with { Value = value };
             }
+            case BindingPattern bp:
+            {
+                var @case = Replace(bp.Case, target, replacement);
+                return ReferenceEquals(@case, bp.Case) ? bp : bp with { Case = @case };
+            }
             case ListExpr le:
             {
                 var elements = ReplaceInList(le.Elements, target, replacement);

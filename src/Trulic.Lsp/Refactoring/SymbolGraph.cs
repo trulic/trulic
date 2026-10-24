@@ -1232,6 +1232,16 @@ internal sealed class DocumentSymbolWalker
 
         switch (pattern)
         {
+            case BindingPattern binding:
+                // `Case name` (#1241, D16): the case references its variant;
+                // the name is a local, defined by CollectPatternLocals.
+                WalkPattern(binding.Case, variantOf);
+                break;
+
+            case IdentifierExpr id when id.Name != "_" && ExpressionTypes.IsValueName(id.Name):
+                // A lowercase name binds (D16); it references no variant.
+                break;
+
             case IdentifierExpr id when id.Name != "_":
                 var variantKey = variantOf(id.Name);
                 if (variantKey is not null)
@@ -1352,7 +1362,12 @@ internal sealed class DocumentSymbolWalker
             return locals;
         }
 
-        if (pattern is CallExpr or ConstructExpr
+        // A name that binds the matched value whole (`n =>`, `Ready r =>`,
+        // #1241 D16) takes the subject's type.
+        if (pattern is BindingPattern { Name: var whole })
+            locals[whole.Name] = subjectType;
+
+        if (ExpressionTypes.CaseOf(pattern) is CallExpr or ConstructExpr
             && MatchArmSubsumption.VariantName(pattern) is { } variantName)
         {
             // A variant's payload, in every spelling (`Closed(reason)`,
@@ -1370,6 +1385,9 @@ internal sealed class DocumentSymbolWalker
                         : position.Positional >= 0 && position.Positional < variantFields.Count
                             ? variantFields[position.Positional]
                             : null;
+                if (position.Positional < 0 && position.Field is null && pattern is BindingPattern { Name: var bound }
+                    && bound.Name == position.Name)
+                    continue;
                 locals[position.Name] = field is null ? null : _analysis.BindType(field.Type);
             }
         }

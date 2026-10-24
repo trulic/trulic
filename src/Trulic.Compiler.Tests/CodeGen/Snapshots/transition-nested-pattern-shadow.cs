@@ -542,7 +542,7 @@ public static class CrateTransitions
             Phase.Variants.Open =>
                 !(self.Body switch
         {
-            Payload.Variants.Wrap { I: Inner.Variants.Box { V: long V } } => (V > 100),
+            Payload.Variants.Wrap { I: Inner.Variants.Box { V: long v } } => (v > 100),
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         })
@@ -561,7 +561,7 @@ public static class CrateTransitions
             Phase.Variants.Open =>
                 !(self.Body switch
         {
-            Payload.Variants.Wrap { I: Inner.Variants.Box { V: long V } } when (V > 100) => true,
+            Payload.Variants.Wrap { I: Inner.Variants.Box { V: long v } } when (v > 100) => true,
             Payload.Variants.Wrap { I: _ } => false,
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")

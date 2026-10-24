@@ -106,7 +106,17 @@ public record UnionDecl(
     IReadOnlyList<UnionVariant> Variants,
     DocComment? Doc,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// The existing types the union lists as its cases, in the order written:
+    /// <c>union Payment(Card, Invoice)</c> (#1241, D8). A type case is named
+    /// by its type as written. Empty for a union of inline cases only;
+    /// <see cref="Variants"/> holds the inline cases, and a union may have
+    /// both (D8a).
+    /// </summary>
+    public IReadOnlyList<TypeRef> TypeCases { get; init; } = [];
+}
 
 public record UnionVariant(
     string Name,

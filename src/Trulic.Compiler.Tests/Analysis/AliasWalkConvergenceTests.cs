@@ -234,7 +234,7 @@ public class AliasWalkConvergenceTests
                     + "are the chain's ENDPOINTS — the direct union hit, and the "
                     + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (1, 9, "routes the union half of ResolveSubjectDomain through the owner. The "
+                (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
                     + "governed-write analyzer now reads BoundSites and removed one private traversal "
                     + "and one domain lookup. Its remaining walks — the no-module-set exhaustiveness fallback and the "
                     + "TRULIC2065 message — now share ONE scope-validated hop (ScopedStep), which "
@@ -255,10 +255,9 @@ public class AliasWalkConvergenceTests
                     + "BoundVariantDomain's own last resort, which reads the union out of the "
                     + "module that DECLARED it when a selective import hides it from the "
                     + "consumer — one lookup in a module the caller already holds, not a walk. "
-                    + "The last is ReportBareNameOverHandling, which asks DomainOf once per "
-                    + "symbol-table entry for the unions a bare name over a rejecting call could "
-                    + "name (TRULIC2098), the enumeration the bare-variant rule (TypeChecker.BareVariantOwners) makes; it "
-                    + "reads each declaration and follows no chain"),
+                    + "ReportBareNameOverHandling and its DomainOf lookup went with the handling-form "
+                    + "rules D16 deletes (#1241): a lowercase name binds and a PascalCase one is a "
+                    + "case, so ForeignVariantPatternAnalyzer judges the arm as it judges any other"),
             ["src/Trulic.Compiler/Analysis/TraitEqualityAnalyzer.cs"] =
                 (2, 1, "two unrelated questions in one file: the alias mentions walk a constrained "
                     + "alias declaration's own checks and verify rows with `value` typed as its base "

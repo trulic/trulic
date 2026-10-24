@@ -1,6 +1,11 @@
 module Probe
 
 rationale {
+  A value name starts lowercase (#1241, D16), and trulic compile fix renamed
+  the parameter Status to status, so Status.Draft names the union's case
+  with no value in the way. What follows was written of the PascalCase
+  spelling.
+
   A parameter named like a local union, of type Option of that union.
   Status.Draft reads the variant, as it does over a value of type Status:
   the Color Color rule covers a wrapper of the union too. In C# the name
@@ -13,13 +18,13 @@ union Status {
   Live
 }
 
-pure Pick(Status: Option<Status>): Integer
+pure Pick(status: Option<Status>): Integer
   verify "the draft and the live status" {
     (Some(Status.Draft)) == 1
     (Some(Status.Live)) == 0
   }
 {
-  return match Status {
+  return match status {
     Some(Status.Draft) => 1
     _ => 0
   };

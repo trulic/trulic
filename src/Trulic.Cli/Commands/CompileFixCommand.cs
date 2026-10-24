@@ -13,8 +13,8 @@ namespace Trulic.Cli.Commands;
 /// auto-applicable refactorings (#209) — the removed-<c>namespace</c>-clause
 /// strip (TRULIC1010, ADR-0014), the <c>if</c>-reject → <c>check</c>
 /// precondition rewrite (TRULIC6001 / TRULIC6002), the verify-grammar
-/// migrations and the <c>DateTime</c> → <c>LocalDateTime</c> rename
-/// (TRULIC2159, ADR-0038) — and then reprints each file in Trulic's canonical format
+/// migrations, the <c>DateTime</c> → <c>LocalDateTime</c> rename
+/// (TRULIC2159, ADR-0038) and the value-name rename (TRULIC2165, #1241) — and then reprints each file in Trulic's canonical format
 /// (#217). Advisory-only suggestions are left for the author. In place by
 /// default; <c>--check</c> lists what would change, writes nothing, and fails
 /// when anything would. Parse errors bail; a file whose rewrite would drop a
@@ -106,9 +106,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         // the system declares or binds is left alone.
         var spellings = ForeignSpellingRewriter.Rewrite(
             systemSources, system.Config, systemPaths, system.Directory);
-        var spellingByPath = new Dictionary<string, ForeignSpellingRewriter.RewriteResult>(StringComparer.Ordinal);
+        // Phase 2b, over the system: a PascalCase value name takes its value
+        // spelling (#1241, D16, TRULIC2165). Its reads are the ones the typing
+        // pass resolves to it, so a same-spelled type or case is left alone.
+        var valueNames = ValueNameCaseRewriter.Rewrite(
+            spellings.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory);
+        var spellingByPath = new Dictionary<string, (string Output, int Applied)>(StringComparer.Ordinal);
         for (var i = 0; i < systemPaths.Count; i++)
-            spellingByPath[systemPaths[i]] = spellings[i];
+            spellingByPath[systemPaths[i]] = (valueNames[i].Output, spellings[i].Applied + valueNames[i].Applied);
 
         // Phase 3, per file: the canonical format, then the write.
         foreach (var (filePath, fileName, original, _, fixesSoFar) in pending)

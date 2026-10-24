@@ -2080,6 +2080,15 @@ internal sealed class SmtExprEncoder
     {
         if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
 
+        // A case that binds, or a name at the top (the wildcard case): the
+        // name is the subject the case matches (#1241, D16).
+        if (pattern is BindingPattern binding)
+        {
+            var matched = PatternPredicate(binding.Case, subject, bindings);
+            bindings[binding.Name.Name] = subject;
+            return matched;
+        }
+
         if (pattern is LiteralExpr literal)
         {
             return Equate(subject, EncodeLiteral(literal, BaseTypeOf(subject)), BaseTypeOf(subject));

@@ -2025,6 +2025,18 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ForeignTypeSpelling = "TRULIC2159";
 
+    // TRULIC2160–TRULIC2164 are #744's.
+
+    /// <summary>
+    /// A value name spelled PascalCase: a parameter, a lambda parameter or a
+    /// <c>forall</c> binding (#1241, D16). A value name starts lowercase or
+    /// with <c>_</c>, because a PascalCase name is a type or a case, and a
+    /// pattern tells a binding from a case by that alone. The message names
+    /// the rename; <c>trulic compile fix</c> applies it to the declaration
+    /// and every read of it, and the editor offers it as a quick fix.
+    /// </summary>
+    public const string PascalCaseValueName = "TRULIC2165";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

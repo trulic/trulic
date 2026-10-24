@@ -934,7 +934,8 @@ public class ForeignVariantPatternTests
     /// <summary>
     /// A path rooted at a <c>let</c> or a parameter, at any depth, is a value
     /// and TRULIC2131 refuses it. A path whose qualifier names a union stays a
-    /// variant under a value of that name (Color Color), and is silent.
+    /// variant beside a value spelled like the union less its case (a value
+    /// name starts lowercase, #1241, D16), and is silent.
     /// </summary>
     [Fact]
     public void APathRootedAtABoundName_IsAValue_AndAUnionQualifierIsAVariant()
@@ -964,8 +965,8 @@ public class ForeignVariantPatternTests
                 _ => 0
               };
             }
-            pure ColorColor(Status: Option<Status>): Integer {
-              return match Status {
+            pure ColorColor(status: Option<Status>): Integer {
+              return match status {
                 Some(Status.Draft) => 1
                 _ => 0
               };

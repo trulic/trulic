@@ -26,7 +26,11 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// position that dropped out.
 /// </para>
 /// <para>
-/// <c>ProofBinding</c> is deliberately untyped and names no parameter, so it
+/// Every value name is lowercase (#1241, D16); the declared fields stay
+/// PascalCase.
+/// </para>
+/// <para>
+/// <c>proofBinding</c> is deliberately untyped and names no parameter, so it
 /// inherits nothing. It is still a binder, and the exact set says so: the claim
 /// scope records such a name against the empty string rather than leaving it
 /// out, because this consumer asks which names are BOUND and a type it cannot
@@ -49,14 +53,14 @@ public class BoundNamesTests
 
         shape Holder {
           @Owner(Team: match Ev.Tick(1) {
-            Ev.Tick(TagArgBinder) => TagArgBinder
+            Ev.Tick(tagArgBinder) => tagArgBinder
             Ev.Tock => 0
           })
           ShapeField: Integer
 
           example ShapeSample {
             ShapeField: match Ev.Tick(1) {
-              Ev.Tick(ShapeExampleBinder) => ShapeExampleBinder
+              Ev.Tick(shapeExampleBinder) => shapeExampleBinder
               Ev.Tock => 0
             }
           }
@@ -67,7 +71,7 @@ public class BoundNamesTests
 
           example EntitySample {
             EntityField: match Ev.Tick(1) {
-              Ev.Tick(EntityExampleBinder) => EntityExampleBinder
+              Ev.Tick(entityExampleBinder) => entityExampleBinder
               Ev.Tock => 0
             }
           }
@@ -76,18 +80,18 @@ public class BoundNamesTests
         type Refined: Integer
           check value > 0 rejects Ev.Tock
 
-        pure Body(BodyParam: Integer): Integer {
-          let letLocal = BodyParam;
-          return [letLocal].map(LambdaParam => LambdaParam)[0];
+        pure Body(bodyParam: Integer): Integer {
+          let letLocal = bodyParam;
+          return [letLocal].map(lambdaParam => lambdaParam)[0];
         }
 
         pure Patterns(e: Ev): Integer {
           let armed = match e {
-            Ev.Tick(ArmBinder) => ArmBinder
+            Ev.Tick(armBinder) => armBinder
             Ev.Tock => 0
           };
           return table (e) {
-            (Ev.Tick(RowBinder)) => RowBinder
+            (Ev.Tick(rowBinder)) => rowBinder
             (_) => armed
           };
         }
@@ -95,15 +99,15 @@ public class BoundNamesTests
         pure Specified(n: Integer): Integer
           verify "verify block" {
             (match Ev.Tick(1) {
-              Ev.Tick(VerifyArmBinder) => VerifyArmBinder
+              Ev.Tick(verifyArmBinder) => verifyArmBinder
               Ev.Tock => 0
             }) == 1
           }
-          verify "proof block" forall (ProofBinding) {
-            (ProofBinding) == ProofBinding
+          verify "proof block" forall (proofBinding) {
+            (proofBinding) == proofBinding
           }
-          verify "conjecture block" forall (ConjectureBinding: Integer) {
-            (ConjectureBinding) == ConjectureBinding
+          verify "conjecture block" forall (conjectureBinding: Integer) {
+            (conjectureBinding) == conjectureBinding
           }
         {
           return n;
@@ -119,16 +123,16 @@ public class BoundNamesTests
             new[]
             {
                 // Root scopes CodeRootEnumerator supplies.
-                "BodyParam", "e", "n", "value",
+                "bodyParam", "e", "n", "value",
                 // Declared fields, whether or not their owner lowers anything.
                 "EntityField", "ShapeField",
                 // Interior binders, from BoundSites' walk.
-                "ArmBinder", "LambdaParam", "RowBinder", "armed", "letLocal",
+                "armBinder", "lambdaParam", "rowBinder", "armed", "letLocal",
                 // The specification-block positions.
-                "ConjectureBinding", "ProofBinding", "VerifyArmBinder",
+                "conjectureBinding", "proofBinding", "verifyArmBinder",
                 // The other emitted-but-not-verified positions:
                 // example values on both owners, and a tag argument.
-                "EntityExampleBinder", "ShapeExampleBinder", "TagArgBinder",
+                "entityExampleBinder", "shapeExampleBinder", "tagArgBinder",
             }.OrderBy(n => n, StringComparer.Ordinal),
             BoundNames.OfModule(module).OrderBy(n => n, StringComparer.Ordinal));
     }
@@ -140,7 +144,7 @@ public class BoundNamesTests
     /// A forall claim's scope is every parameter, then its bindings: Z3
     /// introduces every unquantified parameter (<c>SmtEncoder.DischargeInternal</c>)
     /// and the sampler draws each one the claim reads (#922), so the claim
-    /// binds <c>Payload</c> here. (The claim is still an error on an extern,
+    /// binds <c>payload</c> here. (The claim is still an error on an extern,
     /// TRULIC2043; the parse is what this consumer reads.)
     /// </summary>
     [Fact]
@@ -149,7 +153,7 @@ public class BoundNamesTests
         var module = TrulicParser.Parse("""
             extern module Probe.Ext impl "Ext.impl.cs"
 
-            public extern Widen(Payload: Integer): Integer
+            public extern Widen(payload: Integer): Integer
               verify "widen" {
                 (1) == 1
               }
@@ -158,7 +162,7 @@ public class BoundNamesTests
               }
             """);
 
-        Assert.Contains("Payload", BoundNames.OfModule(module));
+        Assert.Contains("payload", BoundNames.OfModule(module));
         Assert.Contains("k", BoundNames.OfModule(module));
     }
 }

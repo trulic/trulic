@@ -26,6 +26,7 @@ public abstract record Step : global::System.IComparable<Step>
         public sealed record ToBase() : Step;
         public sealed record ToAlias() : Step;
         public sealed record ToTrait() : Step;
+        public sealed record ToCase() : Step;
         public sealed record Refused() : Step;
     }
 
@@ -40,7 +41,8 @@ public abstract record Step : global::System.IComparable<Step>
             Variants.ToBase _ => 2,
             Variants.ToAlias _ => 3,
             Variants.ToTrait _ => 4,
-            Variants.Refused _ => 5,
+            Variants.ToCase _ => 5,
+            Variants.Refused _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -50,7 +52,8 @@ public abstract record Step : global::System.IComparable<Step>
             Variants.ToBase _ => 2,
             Variants.ToAlias _ => 3,
             Variants.ToTrait _ => 4,
-            Variants.Refused _ => 5,
+            Variants.ToCase _ => 5,
+            Variants.Refused _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -61,7 +64,8 @@ public abstract record Step : global::System.IComparable<Step>
             (Variants.ToBase left, Variants.ToBase right) => CompareVariant2(left, right),
             (Variants.ToAlias left, Variants.ToAlias right) => CompareVariant3(left, right),
             (Variants.ToTrait left, Variants.ToTrait right) => CompareVariant4(left, right),
-            (Variants.Refused left, Variants.Refused right) => CompareVariant5(left, right),
+            (Variants.ToCase left, Variants.ToCase right) => CompareVariant5(left, right),
+            (Variants.Refused left, Variants.Refused right) => CompareVariant6(left, right),
             _ => 0
         };
 
@@ -90,7 +94,12 @@ public abstract record Step : global::System.IComparable<Step>
             return 0;
         }
 
-        static int CompareVariant5(Variants.Refused left, Variants.Refused right)
+        static int CompareVariant5(Variants.ToCase left, Variants.ToCase right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant6(Variants.Refused left, Variants.Refused right)
         {
             return 0;
         }
@@ -101,6 +110,7 @@ public abstract record Step : global::System.IComparable<Step>
     public static readonly Step ToBase = new Variants.ToBase();
     public static readonly Step ToAlias = new Variants.ToAlias();
     public static readonly Step ToTrait = new Variants.ToTrait();
+    public static readonly Step ToCase = new Variants.ToCase();
     public static readonly Step Refused = new Variants.Refused();
 
     public static global::Trulic.Runtime.ParseResult<Step> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -111,7 +121,7 @@ public abstract record Step : global::System.IComparable<Step>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Step>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, Refused" })); return global::Trulic.Runtime.ParseResult.Failure<Step>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, ToCase, Refused" })); return global::Trulic.Runtime.ParseResult.Failure<Step>(errors); }
         switch (__tag)
         {
             case "Identity":
@@ -134,12 +144,16 @@ public abstract record Step : global::System.IComparable<Step>
             {
                 return global::Trulic.Runtime.ParseResult.Success<Step>(Step.ToTrait);
             }
+            case "ToCase":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<Step>(Step.ToCase);
+            }
             case "Refused":
             {
                 return global::Trulic.Runtime.ParseResult.Success<Step>(Step.Refused);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, Refused" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Identity, Widen, ToBase, ToAlias, ToTrait, ToCase, Refused" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Step>(errors);
         }
     }

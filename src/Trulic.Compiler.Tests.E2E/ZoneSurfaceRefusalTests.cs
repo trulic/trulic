@@ -363,6 +363,11 @@ public class ZoneSurfaceRefusalTests
     /// can carry. That question refuses this program, and its message names a
     /// binding in another arm.
     /// </para>
+    /// <para>
+    /// A binder starts lowercase (#1241, D16): <c>Ready(Zone)</c> is now a
+    /// case the payload does not declare, so the sibling binder is the type's
+    /// spelling less its case.
+    /// </para>
     /// </summary>
     [Fact]
     public void ABinderInASiblingArm_DoesNotRefuseTheConstructor()
@@ -382,7 +387,7 @@ public class ZoneSurfaceRefusalTests
               }
             {
               return match s {
-                Ready(Zone) => 0
+                Ready(zone) => 0
                 Idle => at.in(Zone.Of("Europe/Stockholm")).Time.Hour
               };
             }
@@ -407,19 +412,20 @@ public class ZoneSurfaceRefusalTests
 
     /// <summary>
     /// The same binding used as a BARE name is untouched, and it executes. So
-    /// the refusal above keys on the path rather than on the name.
+    /// the refusal above keys on the path rather than on the name. A value
+    /// name starts lowercase (D16), so the value is <c>zone</c>.
     /// </summary>
     [Fact]
     public void ABareValueNamedZone_IsUntouchedAndExecutes()
     {
         var module = TrulicParser.Parse(
             "module Test.BareZone\n"
-            + "pure Rule(Zone: String): String\n"
+            + "pure Rule(zone: String): String\n"
             + "  verify \"the value is read\" {\n"
             + "    (\"kept\") == \"kept\"\n"
             + "  }\n"
             + "{\n"
-            + "  return Zone;\n"
+            + "  return zone;\n"
             + "}");
 
         Assert.Empty(Errors(module));

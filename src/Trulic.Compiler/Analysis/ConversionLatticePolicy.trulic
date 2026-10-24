@@ -18,6 +18,7 @@ union Step {
   ToBase
   ToAlias
   ToTrait
+  ToCase
   Refused
 }
 
@@ -33,6 +34,9 @@ union Relation {
   IntoAliasChain
   /// The slot is a trait the value's shape or entity declares.
   DeclaredTrait
+  /// The slot is a union that lists the value's type as a case, or whose
+  /// case a pattern narrowed the value to: one step (#1241, D8).
+  CaseOfUnion
   /// Nothing above.
   Unrelated
 }
@@ -100,6 +104,7 @@ pure StepOf(relation: Relation): Step
     (Relation.AlongAliasChain) == Step.ToBase
     (Relation.IntoAliasChain) == Step.ToAlias
     (Relation.DeclaredTrait) == Step.ToTrait
+    (Relation.CaseOfUnion) == Step.ToCase
     (Relation.Unrelated) == Step.Refused
   }
 {
@@ -109,6 +114,7 @@ pure StepOf(relation: Relation): Step
     AlongAliasChain => Step.ToBase
     IntoAliasChain => Step.ToAlias
     DeclaredTrait => Step.ToTrait
+    CaseOfUnion => Step.ToCase
     Unrelated => Step.Refused
   };
 }
@@ -121,6 +127,7 @@ pure Fills(step: Step): Boolean
     (Step.ToBase) == true
     (Step.ToAlias) == true
     (Step.ToTrait) == true
+    (Step.ToCase) == true
     (Step.Refused) == false
   }
 {

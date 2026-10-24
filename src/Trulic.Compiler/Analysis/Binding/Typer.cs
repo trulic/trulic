@@ -1560,6 +1560,11 @@ internal sealed partial class Typer
                 CallExpr { Target: QualifiedIdentifierExpr { Parts: var path } } call
                     when _typed.SymbolOf(call.Target) is Symbol.Member { Owner: { } receiver } => MemberCall(call, receiver, path[^1]),
                 CallExpr { Target: MemberAccessExpr member } call when ReceiverCallResult(call, member) is { } result => result,
+                // A function that rejects, called on a value (`n.Risky()`): its
+                // success type, as the call on a path's value already reads it.
+                CallExpr { Target: MemberAccessExpr member } call
+                    when _typed.TypeOf(member.Object) is { } receiver
+                    && RejectingReceiverCall(call, receiver, member.MemberName) is { } success => success,
                 CallExpr call when CalledFunction(call) is { } callee =>
                     _analysis.BindType(ExternContracts.GetEffectiveRejects(callee) is not null
                         ? ExternContracts.GetSuccessType(callee)
@@ -2492,6 +2497,7 @@ internal sealed partial class Typer
 
         private void Pattern(AstNode pattern, BoundType? subject, ISet<AstNode> binders, BoundSite? bodySite)
         {
+            _typed.RecordPatternSlot(pattern, subject);
             switch (pattern)
             {
                 case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
@@ -2508,6 +2514,20 @@ internal sealed partial class Typer
                     return;
                 case IdentifierExpr { Name: "_" }:
                     return;
+                // A case that binds (`Gone a`, `Some s`), or a name at the top
+                // of an arm, the wildcard case (#1241, D16): the name holds
+                // the value the case matches.
+                case BindingPattern binding:
+                {
+                    Pattern(binding.Case, subject, binders, bodySite);
+                    var held = CaseValueType(binding.Case, subject);
+                    _typed.RecordSymbol(binding.Name, new Symbol.ArmBinder(binding.Name.Name, binding.Name));
+                    _typed.RecordType(binding.Name, held);
+                    _typed.RecordType(binding, subject);
+                    if (held is null)
+                        Hole(binding.Name, $"the type of `{binding.Name.Name}` cannot be inferred here");
+                    return;
+                }
                 case IdentifierExpr binder when binders.Contains(binder):
                     _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
                     var binderType = BinderType(binder.Name, bodySite) ?? subject;
@@ -2573,6 +2593,7 @@ internal sealed partial class Typer
                         // a binder in it reads that field's type.
                         if (field is not null && call.Arguments[i] is IdentifierExpr binder && binders.Contains(binder))
                         {
+                            _typed.RecordPatternSlot(binder, field);
                             _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
                             _typed.RecordType(binder, field);
                         }
@@ -2628,6 +2649,7 @@ internal sealed partial class Typer
                         if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
                             && assignment.Value is IdentifierExpr binder && binders.Contains(binder))
                         {
+                            _typed.RecordPatternSlot(binder, slot);
                             _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
                             _typed.RecordType(binder, slot);
                         }
@@ -2783,6 +2805,35 @@ internal sealed partial class Typer
             IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is Symbol.Variant => null,
             _ => node,
         };
+
+        /// <summary>
+        /// The type of the value a case pattern matches, which the name a
+        /// <see cref="BindingPattern"/> binds holds (#1241, D16): the
+        /// subject for the wildcard, <c>Some</c>, <c>None</c> and a
+        /// destructure with no head; the case type of a union's variant or
+        /// an error's kind (<see cref="ModuleAnalysis.CaseTypeOf"/>); the
+        /// enum for an enum member.
+        /// </summary>
+        private BoundType? CaseValueType(AstNode matched, BoundType? subject)
+        {
+            switch (matched)
+            {
+                case IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr or ConstructExpr { Bare: true }:
+                    return subject;
+            }
+            var head = matched switch
+            {
+                CallExpr call => call.Target,
+                ConstructExpr construct => construct.Type.Name.Contains('.')
+                    ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                    : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
+                _ => matched,
+            };
+            var symbol = _typed.SymbolOf(head) ?? typer.ResolvePattern(head, subject);
+            return symbol is Symbol.Variant variant
+                ? _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) ?? variant.Owner
+                : _typed.TypeOf(matched) ?? subject;
+        }
 
         private BoundType? BinderType(string name, BoundSite? site)
         {

@@ -351,17 +351,19 @@ public static class TraitEqualityAnalyzer
         if (variant is null)
             return;
 
-        switch (pattern)
+        // `Case name { … }` (#1241, D16) destructures its case's payload
+        // the same way; a PascalCase name in a payload is a case, not a binder.
+        switch (Binding.ExpressionTypes.CaseOf(pattern))
         {
             case CallExpr call:
                 for (var i = 0; i < call.Arguments.Count && i < variant.Fields.Count; i++)
-                    if (call.Arguments[i] is IdentifierExpr id && id.Name != "_")
+                    if (call.Arguments[i] is IdentifierExpr id && Binding.ExpressionTypes.IsBinder(id))
                         armScope[id.Name] = typeName(variant.Fields[i].Type);
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)
                     if (assignment is FieldAssignment { Value: IdentifierExpr id } fa
-                        && id.Name != "_" && fa.Path.Count > 0
+                        && Binding.ExpressionTypes.IsBinder(id) && fa.Path.Count > 0
                         && variant.Fields.FirstOrDefault(f => f.Name == fa.Path[0]) is { } field)
                         armScope[id.Name] = typeName(field.Type);
                 break;

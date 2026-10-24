@@ -117,8 +117,10 @@ public sealed class CallbackElementGridTests
                 ["ufcs"] = new("e.IsA()", true, [], e => (string)e == "a" ? 1 : 0),
                 ["match-literal"] = new("match e {\n      \"a\" => 2\n      _ => 1\n    }", false, [],
                     e => (string)e == "a" ? 2 : 1),
+                // `Online` is a case another union declares, over an element
+                // with none (#1241, D16).
                 ["match-variant"] = new("match e {\n      Online => 2\n      _ => 1\n    }", false,
-                    [DiagnosticCodes.UnknownVariantPattern], null),
+                    [DiagnosticCodes.ForeignUnionVariantPattern], null),
                 ["keys"] = new("e.keys.length > 0", true, [DiagnosticCodes.IntrinsicMemberReceiver], null),
                 ["Key"] = new("e.Key == \"a\"", true, [DiagnosticCodes.UndeclaredMember], null),
             },
@@ -161,7 +163,7 @@ public sealed class CallbackElementGridTests
                 ["ufcs-Key"] = new("e.Key.IsA()", true, [],
                     e => ((KeyValuePair<string, string>)e).Key == "a" ? 1 : 0),
                 ["match-entry"] = new("match e {\n      Online => 2\n      _ => 1\n    }", false,
-                    [DiagnosticCodes.UnknownVariantPattern], null),
+                    [DiagnosticCodes.ForeignUnionVariantPattern], null),
             },
         };
 

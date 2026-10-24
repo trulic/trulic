@@ -104,7 +104,7 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
                 (2, "raw is right: emits the declared shape"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
-                (2, "raw is right: prints source"),
+                (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =

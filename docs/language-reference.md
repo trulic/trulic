@@ -4476,15 +4476,16 @@ conversion that rejects, such as
 `local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
-  (`MathError.DivideByZero`) or with a payload (`Bad(why)`, `Bad { Why: why }`).
-  The arm runs when the call rejects with that kind. A qualified kind can name
-  the union through any import of the module that declares it, also an import
-  that does not name the union: `L.MathError.Bad(why)` under
-  `import Hf.Lib as L { Risky }`.
-- A **binding**: a bare name that names no kind. It binds the success value, and
-  it is the one place where a bare name at the top of an arm binds (§4.7.6).
-- A **literal** or a **comparison** (`0 =>`, `> 3 =>`), which tests the success
-  value.
+  (`MathError.DivideByZero`), with a payload (`Bad(why)`, `Bad { Why: why }`)
+  or followed by a name (`Bad failure`). The arm runs when the call rejects
+  with that kind. A qualified kind can name the union through any import of
+  the module that declares it, also an import that does not name the union:
+  `L.MathError.Bad(why)` under `import Hf.Lib as L { Risky }`.
+- A **binding**: a lowercase name (`previous =>`). It binds the success value,
+  as a lowercase name at the top of any arm binds its subject (§4.7.6).
+- A **case**, **literal** or **comparison** of the success value
+  (`Some(x) =>` over an `Option`, `0 =>`, `> 3 =>`), which tests the success
+  value as it would over a subject of the success type.
 - The wildcard `_`, which takes a kind and a success value alike.
 
 ```trulic emit
@@ -4536,23 +4537,15 @@ guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**.
 unguarded binding closes only the success value: an arm after it that can only
 match the success value (another binding, a literal or a comparison) is
 unreachable (**`TRULIC2049`**), and a kind arm after it stays reachable. Any arm
-after `_` is unreachable (**`TRULIC2049`**). A
-qualified or payload kind that the union does not declare is **`TRULIC2100`**. A
-bare name that names no kind is a binding, so three rules keep a misspelled kind
-from binding the success value in silence. A bare name that any visible union
-declares as a variant, the success type's own or another, is **`TRULIC2098`**:
-it would bind rather than match, so name a kind, or bind the value and match it
-in the arm body. A bare name that spells a visible union, or the success type,
-is **`TRULIC2100`**: Trulic has no type pattern, and in `Other => Other.Active`
-the member read would look like a variant of the union `Other`. Rename the
-binding. A bare name that no union declares, and that the arm's guard
-and body never read, is **`TRULIC2100`**: a binding the arm never reads is a
-misspelled kind or an arm that wants `_`. A mention under a nested `let`, lambda
-parameter or arm binding of the same name is not a read. So `DivideByZro => fallback` is
-refused, while `c when c > 1 => 0` binds. A `Some` or `None` arm names no kind and
-does not test the success value: over an `Option` success type it is
-**`TRULIC2098`**, and over any other success type it is **`TRULIC2100`**. Bind
-the value and match it in the arm body, as `v => match v { Some(x) => … None => … }`.
+after `_` is unreachable (**`TRULIC2049`**). A PascalCase name is a case and
+never binds, so a misspelled kind cannot bind the success value in silence. A
+PascalCase name that is neither a kind of the error union nor a case of the
+success type is **`TRULIC2100`**, or **`TRULIC2098`** when another visible union
+declares it: so `DivideByZro => fallback` is refused, while `c when c > 1 => 0`
+binds. A qualified or payload kind that the union does not declare is
+**`TRULIC2100`** too. A `Some` or `None` arm is a case of the success value: over
+an `Option` success type it tests the success value, as `Some(x) => x` does
+above, and over any other success type it is **`TRULIC2100`**.
 `RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
 host, and runs the emitted program.
 
@@ -4974,29 +4967,33 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject and does not emit, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Three rules keep the partition there: a bare name that any visible union declares as a variant is `TRULIC2098`, a bare name that spells a visible union or the success type is `TRULIC2100`, and a binding that the arm's guard and body never read is `TRULIC2100`. A `Some` or `None` arm there is `TRULIC2098` over an `Option` success type and `TRULIC2100` over any other. Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
+**A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241). The grammar of a pattern is:
+
+```text
+pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
+```
+
+- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
+- A **PascalCase name** is always a case: a variant of the position's union or enum. A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`.
+- A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
+
+A value name always starts lowercase, so a binder can never be mistaken for a case: a parameter, an entry parameter, a lambda parameter, a `forall` binding or an arm binding spelled in PascalCase is `TRULIC2165`, once, at its declaration. The message names the rename, and `trulic compile fix` applies it to the declaration and every read of it.
 
 ```trulic ignore
 match n {                      // n: Integer
-  m => 1                       // TRULIC2100 — 'Integer' declares no variants
-  _ => 0
+  0 => 1
+  m => m * 2                   // binds the subject, and closes the match
 }
-```
-
-**A bare name in a payload.** A payload position is a `Some(…)` payload, a variant payload, or the field of a shape or entity destructure, at any depth. A bare name there names a variant when the type of the position is a union or an enum that declares the name, as a bare name at the top of an arm names a variant of the subject's union. The name then binds nothing, and the arm body reads it as the variant. Any other bare name binds the value at the position: a plain name, and the name of a variant of another union. `PatternPositionGridTests` holds both halves at each payload position.
-
-```trulic ignore
-union Status { Online  Offline }
-union Color { Red  Blue }
 
 match o {                      // o: Option<Status>
-  Some(Online) => 1            // the variant Status.Online
-  Some(Red) => 2               // binds `Red`: Status declares no Red
-  _ => 0
+  Some(Online) => 1            // the case Status.Online
+  Some(Red) => 2               // TRULIC2098 — Red is a case of Color, not of Status
+  Some(s) => 3                 // binds the payload
+  None => 0
 }
 ```
 
-A program that bound a payload to a name its union declares now reads the variant. Rename the binding to keep the binding: `Some(d) => Rank(d)` (`probes/1134-a-bare-variant-in-an-option-payload`).
+Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name; a case that the error union does not declare, or that names the success type, is refused at the pattern.
 
 **Aliased subjects.** A subject typed by a constrained alias is matched in the domain the alias renames. Over a primitive base that means the predicate and literal patterns above compare against the base value; over a **union** base it means the union's variants are the subject's patterns, in every spelling — bare, union-qualified, positional, and named-record — and through a chain of aliases:
 
@@ -5129,14 +5126,14 @@ A named-record pattern must assign **every** field the variant declares; `Rect {
 | the same beside a second field every arm binds, `{ V: true, N: n }` | yes |
 | `{ V: Some(0) }` and `{ V: None }` — the `Some` constrains, so the payload stays open | no |
 | `{ V: Inner.X }` and `{ V: Inner.Y }` — every variant of a nested union, qualified | no |
-| `{ V: X }` and `{ V: Y }` — the same, spelled bare | **no, and worse — see below** |
+| `{ V: X }` and `{ V: Y }` — the same, spelled bare | no |
 | `{ V: > 0 }` and `{ V: <= 0 }` — a relational pair over a numeric field | no |
 | two constrained fields, `{ L: true, R: true }` and its three siblings | no |
 | any of the above over a field declared through an **alias**, `type Yes: Boolean` | no |
 
 Each "no" is a decline the compiler states rather than approximates, and each has its own reason. A nested union's variants do not close a field because the rule does not derive a finite cover for that nested domain. A relational pair needs an interval solver. Two constrained fields need the **cross** of their domains, which the rule computes no product for. Alias-typed payload literals and comparisons execute in their primitive base domain, while a binding retains the alias wrapper and its validation identity.
 
-> **A bare name in a field position always BINDS.** `A { P: X }` binds `X` to the payload, even when `X` names a variant of that field's union — so the arm matches every `A` and `A(Y)` takes it and returns the wrong arm's answer. ONE such arm draws nothing at all; write the pair and `TRULIC2086` reports arm 2 unreachable, which is the strongest signal the toolchain gives on this shape and says nothing about the binding. The qualified spelling `A { P: Inner.X }` is the one that means "constrain", and it does not compile today. There is therefore no working way to match on a nested union's variant inside a field, and a nested `match` on the bound payload is the shape to write instead.
+> **A bare PascalCase name in a field position is a case.** `A { P: X }` constrains `P` to the variant `X` of the field's union, as `A { P: Inner.X }` does, and a lowercase name (`A { P: x }`) binds the payload (§4.7.6, #1241). Before D16 the bare spelling bound, so `A { P: X }` matched every `A`; it no longer can. The pair still does not close the field, for the reason above, so a nested `match` on the bound payload is the shape that covers it.
 
 An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#, and **nothing reports it**: the redundant-arm rule records a subsumer only for an arm that is total on its own, which a constrained arm never is, so the host is the first to say so. `probes/990-total-arm-after-an-exhaustive-pair` records that shape. **No command prints the `help:` line today** — analysis, `trulic compile` and `trulic compile` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
 
@@ -5266,7 +5263,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 
 **Reachability.** Ordered first-match makes some arms provably dead:
 
-- Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). The same code covers an arm after a **Boolean subject's `true`/`false` pair**: those two arms cover the whole domain, so nothing after them can fire. The pair closes the match only when the subject is positively typed as `Boolean` — a literal pair over any other subject covers nothing, and is left alone.
+- Any arm **after an unguarded wildcard**, or after an unguarded lowercase name at the top of an arm (`m =>`, which binds the whole value, §4.7.6), is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). The warning names the closer: `arm 2 binds 'm', which matches all values`. The same code covers an arm after a **Boolean subject's `true`/`false` pair**: those two arms cover the whole domain, so nothing after them can fire. The pair closes the match only when the subject is positively typed as `Boolean` — a literal pair over any other subject covers nothing, and is left alone.
 - An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is deliberately overridable (as `TRULIC2030` and `TRULIC2102` are) — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
 A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2097`.
@@ -5304,7 +5301,7 @@ An unresolved qualifier supplies no declaration to this rule. A resolved qualifi
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). Over a call that rejects and does not emit, the handling form (§4.2), the rule judges a qualified or payload pattern against the callee's error union, and a bare name that names no kind binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
+`TRULIC2100` also refuses a PascalCase name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. A PascalCase name in a pattern is a case, and there is no union to answer it, so the arm can never match; a lowercase name binds the value instead (§4.7.6). Over a call that rejects and does not emit, the handling form (§4.2), the rule judges a case against the callee's error union, and a lowercase name binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form.
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 

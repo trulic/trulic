@@ -438,12 +438,13 @@ public class ManifestEmitterTests
     }
 
     [Fact]
-    public void Pattern_Predicate_Match_Arm_Binding_Shadows_Subject_Field()
+    public void Pattern_Predicate_Match_Arm_Binding_IsUsedAsIs()
     {
-        // A destructuring arm pattern (`Cancelled(Reason)`) binds `Reason`, which
-        // shadows the same-named subject field for that arm: the body's `Reason`
-        // must reference the bound variable, not `__value.Reason`. The match
-        // subject (`Current`) still roots at the result.
+        // A destructuring arm pattern (`Cancelled(reason)`) binds `reason`; the
+        // body's `reason` references the bound variable, and the subject's
+        // field `Reason` is not read. A binder is lowercase (#1241, D16), so it
+        // never shares a field's spelling. The match subject (`Current`) still
+        // roots at the result.
         var code = EmitManifest("""
             module Test.V
 
@@ -460,7 +461,7 @@ public class ManifestEmitterTests
             pure Build(): Order
               verify "constraints" {
                 () is {
-                  match Current { Cancelled(Reason) => Reason == "x", _ => false },
+                  match Current { Cancelled(reason) => reason == "x", _ => false },
                 }
               }
             {
@@ -472,11 +473,11 @@ public class ManifestEmitterTests
         // The bound pattern variable is used as-is in the arm body. #586: the
         // positional pattern lowers to a property pattern over the variant's
         // declared payload field — the emitted `Variants.Cancelled` record has
-        // no `Deconstruct`, so `Cancelled(Reason)` was not compilable C#.
+        // no `Deconstruct`, so `Cancelled(reason)` was not compilable C#.
         Assert.Contains(
-            "Status.Variants.Cancelled { Reason: string Reason } => "
-            + "(global::Trulic.Runtime.TrulicEquality.AreEqual<string>(Reason, \"x\"))", code);
-        // It is never rooted at the subject despite a same-named field.
+            "Status.Variants.Cancelled { Reason: string reason } => "
+            + "(global::Trulic.Runtime.TrulicEquality.AreEqual<string>(reason, \"x\"))", code);
+        // The subject's field is not read.
         Assert.DoesNotContain("__value.Reason", code);
     }
 

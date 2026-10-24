@@ -910,10 +910,18 @@ public static class TaintAnalyzer
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
                     subject.Type ?? ctx.Bind(handling.Success));
-            else if (arm.Pattern is not IdentifierExpr)
+            else if (ExpressionTypes.CaseOf(arm.Pattern) is not IdentifierExpr)
+            {
+                // A kind followed by a name binds the rejection whole (D16).
+                if (arm.Pattern is BindingPattern { Name: var kindValue })
+                    scope.Bind(kindValue.Name,
+                        new HashSet<string>(subject.RejectionTags ?? new HashSet<string>()),
+                        new HashSet<string>(),
+                        ctx.Bind(handling.Errors));
                 BindVariantPattern(
-                    arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), ctx.Bind(handling.Errors), ctx, scope,
-                    ctx.Analysis?.ErrorDomainOf(handling));
+                    ExpressionTypes.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
+                    ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis?.ErrorDomainOf(handling));
+            }
             return scope;
         }
         BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope);
@@ -951,8 +959,8 @@ public static class TaintAnalyzer
     }
 
     /// <summary>
-    /// Bind a whole arm or cell pattern. A bare name at the top is a variant
-    /// reference and binds nothing (§4.7.6, #611), so a body that reads the same
+    /// Bind a whole arm or cell pattern. A PascalCase name at the top is a
+    /// case and binds nothing (§4.7.6, #611, #1241 D16), so a body that reads the same
     /// name reads the enclosing declaration and keeps its tags.
     /// </summary>
     private static void BindTopPattern(
@@ -1061,9 +1069,21 @@ public static class TaintAnalyzer
     {
         switch (pattern)
         {
+            // A name that binds the matched value whole: a lowercase name at
+            // the top (the wildcard case) or after a case (#1241, D16). It
+            // carries the subject's taint, and its case binds as it would alone.
+            case BindingPattern binding:
+                scope.Bind(binding.Name.Name,
+                    new HashSet<string>(subjectTags),
+                    new HashSet<string>(subjectDirect),
+                    subjectType);
+                BindArmPattern(binding.Case, subjectTags, subjectDirect, subjectType, ctx, scope);
+                break;
+
             // A payload variable binds the matched value; its declared type,
             // when known, is carried through for precise member-access lookup.
-            case IdentifierExpr id when id.Name != "_":
+            // A PascalCase name is a case and binds nothing (D16).
+            case IdentifierExpr id when ExpressionTypes.IsBinder(id):
                 scope.Bind(id.Name,
                     new HashSet<string>(subjectTags),
                     new HashSet<string>(subjectDirect),

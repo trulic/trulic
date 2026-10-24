@@ -431,7 +431,7 @@ public static class BoxTransitions
             Phase.Variants.Open =>
                 !(self.Body switch
         {
-            Payload.Variants.Wrapped { V: long V } => (V > 100),
+            Payload.Variants.Wrapped { V: long v } => (v > 100),
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         })
@@ -450,7 +450,7 @@ public static class BoxTransitions
             Phase.Variants.Open =>
                 !(self.Body switch
         {
-            Payload.Variants.Wrapped { V: long V } when (V > 100) => true,
+            Payload.Variants.Wrapped { V: long v } when (v > 100) => true,
             Payload.Variants.Wrapped { V: _ } => false,
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")

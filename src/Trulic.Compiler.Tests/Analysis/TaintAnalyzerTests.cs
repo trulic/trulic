@@ -2018,6 +2018,76 @@ public class TaintAnalyzerTests
         Assert.True(diag.Location.Column > 0);
     }
 
+    /// <summary>
+    /// A lowercase name at the top of an arm binds the whole subject, and a
+    /// case followed by a name binds the matched value (#1241, D16); each
+    /// carries the subject's taint, so neither launders the tag. The table
+    /// row reads the same binder.
+    /// </summary>
+    [Theory]
+    [InlineData("top binder", "match email {\n    e => Publick { Value: e }\n  }")]
+    [InlineData("case and name", "match held {\n    Data d => Publick { Value: d.Value }\n    Empty => Publick { Value: \"\" }\n  }")]
+    [InlineData("table row binder", "table (email) {\n    (e) => Publick { Value: e }\n  }")]
+    public void MatchBinding_AWholeValueBinder_CarriesTheSubjectsTaint_Produces_TRULIC2023(string form, string body)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            union Wrapped {
+              Data(Value: String)
+              Empty
+            }
+
+            pure Launder(email: @PII String, held: @PII Wrapped): Publick
+            {
+              return {{body}};
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.True(diag.Message.Contains("PII", StringComparison.Ordinal), form);
+    }
+
+    /// <summary>The error path: a PascalCase name in a payload is a case, not
+    /// a binder (D16), so it carries no taint into the arm.</summary>
+    [Fact]
+    public void MatchBinding_ANestedCase_BindsNothing()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Level {
+              Low
+              High
+            }
+
+            union Wrapped {
+              Data(@PII L: Level)
+              Empty
+            }
+
+            shape Publick {
+              Value: Level
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                Data(Low) => Publick { Value: Level.Low }
+                _ => Publick { Value: Level.High }
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
     [Fact]
     public void MatchBinding_QualifiedVariantDestructuring_TaggedPayloadField_Produces_TRULIC2023()
     {

@@ -20,7 +20,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>example</c> value, and a pattern in a <c>match</c> arm and in a
 /// <c>table</c> row over a union, where a value path is <c>TRULIC2131</c>
 /// (#1130). The binder axis names the root's head as a parameter, a lambda
-/// parameter or a payload binder, and then the head is a value.
+/// parameter or a payload binder, which a PascalCase head cannot be (#1241,
+/// D16).
 /// </para>
 /// <para>
 /// The namesake, position and binder axes are hand-kept, not derived. A new
@@ -119,14 +120,19 @@ public sealed class ExampleRootAmbiguityTests
         Assert.Equal(Spellings().Count * Binders.Length, BinderCells().Count);
 
     /// <summary>
-    /// A head bound at the site is a value, so the path roots no example, even
-    /// where the type and the import both give one: no <c>TRULIC2130</c>. The
-    /// value reads the binder's field, 7. In a pattern the path is a value at
-    /// a union subject, which is <c>TRULIC2131</c>.
+    /// A head spelled like an import qualifier is PascalCase, which a value
+    /// name is not (#1241, D16), so no binder can take it any more. A
+    /// parameter or a lambda parameter is <c>TRULIC2165</c>, once: its reads
+    /// still resolve to it, so the path roots no example and nothing else is
+    /// said. In a payload the spelling is a case, refused at the pattern
+    /// (<c>TRULIC2100</c>), and the body's path then has both of its example
+    /// readings (<c>TRULIC2130</c>). In a pattern the path is a value at a
+    /// union subject, which is <c>TRULIC2131</c>, beside the parameter's
+    /// <c>TRULIC2165</c>.
     /// </summary>
     [Theory]
     [MemberData(nameof(BinderCells))]
-    public void AHeadBoundAsAValue_RootsNoExample(string spelling, string binder)
+    public void AHeadSpelledLikeAQualifier_IsNoValueName(string spelling, string binder)
     {
         var path = $"{spelling}.Holder.Sample.S";
         var parts = path.Split('.');
@@ -155,15 +161,15 @@ public sealed class ExampleRootAmbiguityTests
         var (line, column) = LineAndColumn(source, path);
         var errors = Errors(modules);
 
-        if (binder == "pattern")
+        string[] expected = binder switch
         {
-            Assert.Equal([$"TRULIC2131 {line}:{column} Pattern '{path}' is a value, not a variant of the "
-                + "match subject 'n', whose type 'Mode' has variants. A pattern over a value of type "
-                + "'Mode' is a variant of 'Mode' or `_`; compare with a value in an `if` instead."], errors);
-            return;
-        }
-        Assert.Empty(errors);
-        Assert.Equal(7L, Run(modules));
+            "parameter" or "lambda" => ["TRULIC2165"],
+            "payload" => ["TRULIC2100", "TRULIC2130"],
+            _ => ["TRULIC2131", "TRULIC2165"],
+        };
+        Assert.Equal(expected, errors.Select(e => e.Split(' ')[0]).Order(StringComparer.Ordinal).ToArray());
+        if (binder == "pattern")
+            Assert.Contains(errors, e => e.StartsWith($"TRULIC2131 {line}:{column} Pattern '{path}' is a value", StringComparison.Ordinal));
     }
 
     /// <summary>

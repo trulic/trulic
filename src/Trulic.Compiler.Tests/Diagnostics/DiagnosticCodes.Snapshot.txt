@@ -166,6 +166,7 @@ TRULIC2156	DuplicateVerifyLabel
 TRULIC2157	TypeNotInferred
 TRULIC2158	PatternOperandNotConstant
 TRULIC2159	ForeignTypeSpelling
+TRULIC2165	PascalCaseValueName
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

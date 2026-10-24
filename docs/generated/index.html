@@ -2415,6 +2415,7 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>ToBase</code></strong></li>
 <li><strong><code>ToAlias</code></strong></li>
 <li><strong><code>ToTrait</code></strong></li>
+<li><strong><code>ToCase</code></strong></li>
 <li><strong><code>Refused</code></strong></li>
 </ul>
 </div>
@@ -2427,6 +2428,7 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>AlongAliasChain</code></strong> — The slot is a type along the value's alias chain.</li>
 <li><strong><code>IntoAliasChain</code></strong> — The value is a type along the slot's alias chain: the alias checks it.</li>
 <li><strong><code>DeclaredTrait</code></strong> — The slot is a trait the value's shape or entity declares.</li>
+<li><strong><code>CaseOfUnion</code></strong> — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).</li>
 <li><strong><code>Unrelated</code></strong> — Nothing above.</li>
 </ul>
 </div>
@@ -2491,6 +2493,7 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <li><code>Relation.AlongAliasChain</code> == Step.ToBase</li>
 <li><code>Relation.IntoAliasChain</code> == Step.ToAlias</li>
 <li><code>Relation.DeclaredTrait</code> == Step.ToTrait</li>
+<li><code>Relation.CaseOfUnion</code> == Step.ToCase</li>
 <li><code>Relation.Unrelated</code> == Step.Refused</li>
 </ul>
 </li>
@@ -2509,6 +2512,7 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <li><code>Step.ToBase</code> == true</li>
 <li><code>Step.ToAlias</code> == true</li>
 <li><code>Step.ToTrait</code> == true</li>
+<li><code>Step.ToCase</code> == true</li>
 <li><code>Step.Refused</code> == false</li>
 </ul>
 </li>
@@ -2558,7 +2562,7 @@ that names each candidate.</p>
 </thead>
 <tbody>
 <tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
+<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
 </tbody>
 </table>
 </section>
@@ -4425,7 +4429,7 @@ by the <code>verify.failOn</code> policy occurred.</p>
 <tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>accepted survivor</td><td><code>WorstOf</code></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
+<tr><td>accepted survivor</td><td><code>WorstOf</code></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
 </table>
 </section>
@@ -5600,9 +5604,9 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
+<tr><td>Trulic.Verification.VerificationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
 </table>
 </section>
@@ -5616,9 +5620,9 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
+<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
 </table>
 </section>

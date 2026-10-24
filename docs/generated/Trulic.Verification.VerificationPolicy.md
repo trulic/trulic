@@ -444,5 +444,5 @@ by the `verify.failOn` policy occurred.
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
-| accepted survivor | `WorstOf` | `RelationalSwap >= -> > #1` | Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. |
+| accepted survivor | `WorstOf` | `RelationalSwap >= -> > #1` | The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. |
 

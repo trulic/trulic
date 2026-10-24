@@ -22,6 +22,7 @@ positive statement that no step exists, not "unknown".
 - **`ToBase`**
 - **`ToAlias`**
 - **`ToTrait`**
+- **`ToCase`**
 - **`Refused`**
 
 ### `Relation`
@@ -33,6 +34,7 @@ How the adapter relates a value's type to a slot's type.
 - **`AlongAliasChain`** — The slot is a type along the value's alias chain.
 - **`IntoAliasChain`** — The value is a type along the slot's alias chain: the alias checks it.
 - **`DeclaredTrait`** — The slot is a trait the value's shape or entity declares.
+- **`CaseOfUnion`** — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).
 - **`Unrelated`** — Nothing above.
 
 ### `JoinOutcome`
@@ -93,6 +95,7 @@ The step a value takes to fill a slot, by how the two relate.
   - `Relation.AlongAliasChain` == Step.ToBase
   - `Relation.IntoAliasChain` == Step.ToAlias
   - `Relation.DeclaredTrait` == Step.ToTrait
+  - `Relation.CaseOfUnion` == Step.ToCase
   - `Relation.Unrelated` == Step.Refused
 
 ### `pure Fills(step: Step): Boolean`
@@ -109,6 +112,7 @@ Whether a step lets the value fill the slot.
   - `Step.ToBase` == true
   - `Step.ToAlias` == true
   - `Step.ToTrait` == true
+  - `Step.ToCase` == true
   - `Step.Refused` == false
 
 ### `pure NumericJoin(left: String, right: String): String`
@@ -149,5 +153,5 @@ that names each candidate.
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
 | accepted survivor | `NumericJoin` | `RelationalSwap < -> <= #1` | Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. |
-| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. |
+| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. |
 

@@ -741,10 +741,15 @@ public class RenameEngineTests
         Assert.Equal(12, outcome.Refusal.Line);
     }
 
+    /// <summary>
+    /// A PascalCase name in a pattern is a case and binds nothing (#1241,
+    /// D16), so <c>Done(ProductId)</c> does not shadow the identity field and
+    /// the rename goes through, leaving the pattern as written. A binder
+    /// starts lowercase, so no binder can be spelled like the field.
+    /// </summary>
     [Fact]
-    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByMatchPattern()
+    public void Rename_Entity_NotRefused_ByAPascalCaseNameInAMatchPattern()
     {
-        // A match-pattern payload binding named like the identity field shadows it.
         const string matchShadow = """
             module Rn.MatchShadow
 
@@ -769,22 +774,19 @@ public class RenameEngineTests
         // "Product" entity definition at line 12, col 8
         var outcome = RenameEngine.Rename(workspace, "file:///matchshadow.trulic", 12, 8, "Item");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
-        Assert.Contains("ProductId", outcome.Refusal.Message);
-        // The message names the shadowing binding kinds so the user understands why.
-        Assert.Contains("match-pattern", outcome.Refusal.Message);
-        Assert.Contains("transition parameter", outcome.Refusal.Message);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Line == 14);
     }
 
     // The binder owns which names a pattern binds (BoundSites.BindersUnder):
-    // a union-qualified arm head and a named-record sub-pattern each bind
-    // `ProductId` as surely as `Done(ProductId)` does.
+    // under a union-qualified arm head and in a named-record sub-pattern a
+    // PascalCase name is a case as surely as in `Done(ProductId)` (D16).
     [Theory]
     [InlineData("(match Phase { Outcome.Pending => true, Outcome.Done(ProductId) => true })")]
     [InlineData("(match Phase { Pending => true, Done { Payload: ProductId } => true })")]
-    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByAnyPatternBinder(string condition)
+    public void Rename_Entity_NotRefused_ByAPascalCaseNameInAnyPattern(string condition)
     {
         var source = $$"""
             module Rn.PatternShadow
@@ -810,16 +812,17 @@ public class RenameEngineTests
         // "Product" entity definition at line 12, col 8
         var outcome = RenameEngine.Rename(workspace, "file:///patternshadow.trulic", 12, 8, "Item");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
-        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Line == 14);
     }
 
-    // A decision-table row binds its payload names as a match arm does. A
-    // column is a lower-case name, so the table reads a transition parameter.
+    // A decision-table row reads a PascalCase name as a match arm does: a
+    // case, which binds nothing (D16). A column is a lower-case name, so the
+    // table reads a transition parameter; the arrow's `ProductId` is the field.
     [Fact]
-    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByTableRowBinder()
+    public void Rename_Entity_NotRefused_ByAPascalCaseNameInATableRow()
     {
         const string tableShadow = """
             module Rn.TableShadow
@@ -850,10 +853,10 @@ public class RenameEngineTests
         // "Product" entity definition at line 12, col 8
         var outcome = RenameEngine.Rename(workspace, "file:///tableshadow.trulic", 12, 8, "Item");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
-        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Line == 18);
     }
 
     [Fact]

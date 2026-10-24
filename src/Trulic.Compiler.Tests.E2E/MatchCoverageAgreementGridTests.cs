@@ -189,14 +189,15 @@ public class MatchCoverageAgreementGridTests
             .GroupBy(c => c.Variant.Arity)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        // Arity 0: two heads that name the variant, one field value, three guards.
-        Assert.Equal(2 * 1 * 3, byArity[0]);
-        // Arity 1: the same two heads plus positional and braced, each with
+        // Arity 0: three heads that name the variant (bare, qualified, and
+        // with a name that binds it), one field value, three guards.
+        Assert.Equal(3 * 1 * 3, byArity[0]);
+        // Arity 1: the same three heads plus positional and braced, each with
         // three field patterns, over three guards.
-        Assert.Equal((2 * 1 + 2 * 3) * 3, byArity[1]);
+        Assert.Equal((3 * 1 + 2 * 3) * 3, byArity[1]);
         // Arity 2: ADR-0013 drops the positional head.
-        Assert.Equal((2 * 1 + 1 * 3) * 3, byArity[2]);
-        Assert.Equal(45, MatchCoverageGrid.Cells.Count);
+        Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
+        Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
         // Six closure forms, two declared-type routes, both directions.
         Assert.Equal(6 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);

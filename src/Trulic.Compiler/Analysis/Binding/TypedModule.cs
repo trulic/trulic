@@ -36,6 +36,11 @@ internal abstract record Conversion
     /// <summary>A shape or an entity fills a slot of a trait it declares.</summary>
     internal sealed record ToTrait(BoundType Trait) : Conversion;
 
+    /// <summary>A value fills a slot of a union that lists its type as a
+    /// case, or that a pattern narrowed it out of (#1241, D8): the union's
+    /// conversion for <paramref name="Case"/>.</summary>
+    internal sealed record ToCase(BoundType Union, string Case) : Conversion;
+
     /// <summary>Two steps of the lattice, taken in order: an alias read
     /// through its chain and then widened (<c>Age</c> at <c>Decimal</c>), or a
     /// number widened and then entering an alias (<c>Integer</c> at
@@ -223,6 +228,29 @@ internal sealed class TypedModule
     {
         _types[node] = type;
         _typesAt[SiteKey.Of(node)] = type;
+    }
+
+    private readonly Dictionary<AstNode, BoundType?> _patternSlots = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType?> _patternSlotsAt = new();
+
+    /// <summary>
+    /// The type of the value a pattern position matches (#1241): the
+    /// subject at the top of an arm, a variant's payload field, an
+    /// <c>Option</c>'s type argument in <c>Some(…)</c>, a destructured field.
+    /// The typing pass checks the position's pattern against it; every rule
+    /// that judges a position reads it here (<see cref="PatternPositions"/>),
+    /// so no rule types a position again. Null where the pass could not type
+    /// the position, or the node is no pattern position.
+    /// </summary>
+    internal BoundType? PatternSlotOf(AstNode node) =>
+        _patternSlots.TryGetValue(node, out var slot)
+            ? slot
+            : _patternSlotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
+
+    internal void RecordPatternSlot(AstNode node, BoundType? slot)
+    {
+        _patternSlots[node] = slot;
+        _patternSlotsAt[SiteKey.Of(node)] = slot;
     }
 
     /// <summary>Records the type of a node the walk builds to ask a
