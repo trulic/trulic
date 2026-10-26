@@ -963,12 +963,15 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
+        // The block's states, which a fact's `_` stands for; a whole record
+        // has none.
+        var factStates = statusUnion.Variants.Select(variant => variant.Name).ToList();
         // The unions a block handles as facts (#744): each with its
         // `rejects` union when it has one, and its members as the Markdown
         // page lists them.
         if (transitions.Handles.Count > 0)
         {
-            IReadOnlyList<string>? states = transitions.WholeRecord ? null : [.. statusUnion.Variants.Select(variant => variant.Name)];
+            IReadOnlyList<string>? states = transitions.WholeRecord ? null : factStates;
             w.WriteStartArray("handles");
             foreach (var group in transitions.Handles)
             {
@@ -1064,7 +1067,6 @@ public static class DocumentationJsonEmitter
         // A fact arrow with a target (#744) is an edge named after its
         // variant; `_` leaves every state. An arm an earlier unguarded arrow
         // takes first is no arm of `Apply` (TRULIC2049), so it is no edge.
-        var factStates = statusUnion.Variants.Select(variant => variant.Name).ToList();
         foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
         {
             foreach (var arrow in fact.Arrows)
