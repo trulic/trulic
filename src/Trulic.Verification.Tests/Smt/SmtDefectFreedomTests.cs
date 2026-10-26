@@ -532,4 +532,72 @@ pure Folded(n: Integer): {result}
         if (outcome == ProofDischargeEngine.Outcome.Refused)
             Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
     }
+
+    // ----------------------------------------------------------------------
+    // A `with` update is computed, not given: the field it sets holds the
+    // update only when the update fits the field's range. Assuming that range
+    // for the result constrained the update to it, so the reachable overflow
+    // of `s.Count + 1` at long.MaxValue dropped out of the search (#744).
+    // ----------------------------------------------------------------------
+
+    private const string CounterShape = @"
+module T
+
+shape Counter {
+  Count: Integer
+}
+";
+
+    [Fact]
+    public void AWithUpdateThatCanOverflow_IsRefusedRatherThanProven()
+    {
+        var r = Discharge(CounterShape + @"
+pure Bump(s: Counter): Counter
+  verify ""bump moves the count"" forall (s) {
+    (s) != s
+  }
+{
+  return s with { Count: s.Count + 1 };
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AWithUpdateInABranchNotTaken_DoesNotNarrowTheInput()
+    {
+        // With `go` false the update is never evaluated, so `s.Count` may be
+        // long.MaxValue, where the claim is false. An update whose range
+        // was assumed unconditionally hid that witness.
+        var r = Discharge(CounterShape + @"
+pure Maybe(s: Counter, go: Boolean): Counter
+  verify ""the count is never the top"" forall (s, go) where !go {
+    (s, go) != s with { Count: 9223372036854775807 }
+  }
+{
+  if (go) {
+    return s with { Count: s.Count + 1 };
+  }
+  return s;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void ABoundedWithUpdate_IsStillProven()
+    {
+        var r = Discharge(CounterShape + @"
+pure Bump(s: Counter): Counter
+  verify ""bump moves the count"" forall (s) where s.Count < 1000 {
+    (s) != s
+  }
+{
+  return s with { Count: s.Count + 1 };
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
 }
