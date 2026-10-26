@@ -8,9 +8,11 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <summary>
 /// The C# host decides one word of a union with inline cases (#1241, D7): a
 /// <c>closed</c> record on C# 15 and later, the abstract record before it. A
-/// union with type cases is the same wrapper on every host, and the emitted
-/// code carries <c>IsClosedTypeAttribute</c> only where a closed record needs
-/// it and the runtime does not declare it.
+/// union with type cases is a C# <c>union</c> declaration on C# 15, unless a
+/// case is a trait, and the wrapper struct otherwise. The emitted code
+/// carries <c>IsClosedTypeAttribute</c> only where a closed record needs it,
+/// and <c>UnionAttribute</c> and <c>IUnion</c> only where a union with type
+/// cases may need them, and the runtime does not declare them.
 /// </summary>
 public class CSharpHostEmissionTests
 {
@@ -44,6 +46,20 @@ public class CSharpHostEmissionTests
         }
         """;
 
+    private const string Pay = """
+        module Test.Hosts
+
+        trait Totalled {
+          Number: Integer
+        }
+
+        shape Card : Totalled {
+          Number: Integer
+        }
+
+        union Pay(Card, Totalled)
+        """;
+
     private static T Single<T>(string source) where T : AstNode =>
         TrulicParser.Parse(source).Declarations.OfType<T>().Single();
 
@@ -69,13 +85,65 @@ public class CSharpHostEmissionTests
     }
 
     [Fact]
-    public void AUnionWithTypeCases_IsTheSameWrapper_OnEveryHost()
+    public void AUnionWithTypeCases_OnCSharp15_IsAUnionDeclaration_AndTheWrapperBeforeIt()
     {
         var before = UnionEmitter.EmitUnion(Single<UnionDecl>(Tender), host: CSharpHost.CSharp14);
+        var on15 = UnionEmitter.EmitUnion(Single<UnionDecl>(Tender), host: CSharpHost.CSharp15);
 
-        Assert.Equal(before, UnionEmitter.EmitUnion(Single<UnionDecl>(Tender), host: CSharpHost.CSharp15));
+        Assert.Contains("public readonly struct Tender", before, StringComparison.Ordinal);
+        Assert.Contains("public union Tender(Card, Tender.Variants.Cash)", on15, StringComparison.Ordinal);
+        // A union declaration holds no field: the compiler holds the value.
+        Assert.DoesNotContain("private readonly", on15, StringComparison.Ordinal);
         Assert.DoesNotContain("closed", before, StringComparison.Ordinal);
+        Assert.Equal(
+            UnionEmitter.EmitUnion(Single<UnionDecl>(Tender), host: CSharpHost.CSharp15WithoutTheAttribute), on15);
     }
+
+    [Fact]
+    public void AUnionWithATraitCase_StaysTheWrapper_OnCSharp15()
+    {
+        var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(Pay)]).Modules;
+
+        var files = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: CSharpHost.CSharp15).ToList();
+
+        var pay = files.Single(f => f.HintName == "Pay.g.cs").SourceText;
+        Assert.Contains("public readonly struct Pay", pay, StringComparison.Ordinal);
+        Assert.DoesNotContain("public union", pay, StringComparison.Ordinal);
+    }
+
+    public static TheoryData<string, string, bool> UnionSupport() => new()
+    {
+        { "C# 14", Tender, false },
+        { "C# 15", Tender, false },
+        { "C# 15 without the attribute", Tender, true },
+        { "C# 15 without the attribute", Status, false },
+        { "C# 15 without the attribute", Refusal, false },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnionSupport))]
+    public void TheUnionSupport_IsEmitted_WhereAUnionWithTypeCasesNeedsIt_AndTheRuntimeLacksIt(
+        string host, string source, bool carries)
+    {
+        var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules;
+
+        var files = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: HostNamed(host)).ToList();
+
+        var support = files.Where(f => f.HintName == CSharpHost.UnionSupportHintName).ToList();
+        Assert.Equal(carries ? 1 : 0, support.Count);
+        if (carries)
+        {
+            Assert.Contains("internal sealed class UnionAttribute", support[0].SourceText, StringComparison.Ordinal);
+            Assert.Contains("internal interface IUnion", support[0].SourceText, StringComparison.Ordinal);
+        }
+    }
+
+    private static CSharpHost HostNamed(string host) => host switch
+    {
+        "C# 14" => CSharpHost.CSharp14,
+        "C# 15" => CSharpHost.CSharp15,
+        _ => CSharpHost.CSharp15WithoutTheAttribute,
+    };
 
     public static TheoryData<string, string, bool> Hosts() => new()
     {
@@ -90,12 +158,7 @@ public class CSharpHostEmissionTests
     [MemberData(nameof(Hosts))]
     public void TheAttribute_IsEmitted_WhereAClosedRecordNeedsIt_AndTheRuntimeLacksIt(string host, string source, bool carries)
     {
-        var chosen = host switch
-        {
-            "C# 14" => CSharpHost.CSharp14,
-            "C# 15" => CSharpHost.CSharp15,
-            _ => CSharpHost.CSharp15WithoutTheAttribute,
-        };
+        var chosen = HostNamed(host);
         var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules;
 
         var files = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: chosen).ToList();
@@ -115,5 +178,6 @@ public class CSharpHostEmissionTests
 
         Assert.Contains(files, f => f.SourceText.Contains("public abstract record Status", StringComparison.Ordinal));
         Assert.DoesNotContain(files, f => f.HintName == CSharpHost.ClosedTypeAttributeHintName);
+        Assert.DoesNotContain(files, f => f.HintName == CSharpHost.UnionSupportHintName);
     }
 }

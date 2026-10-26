@@ -102,7 +102,7 @@ pure IsOrderable(name: String): Boolean
 /// as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
 /// closed record, so a switch over every variant needs no `_`; any other host
 /// gets the abstract record with a private constructor. The two forms differ
-/// by this word only. A union with type cases emits as a wrapper on every host.
+/// by this word only. A union with type cases is `TypeUnionDeclaration`'s.
 pure InlineUnionModifier(closedTypes: Boolean): String
   verify "closed on C# 15, abstract before it" {
     (true) == "closed"
@@ -110,4 +110,23 @@ pure InlineUnionModifier(closedTypes: Boolean): String
   }
 {
   return if (closedTypes) { "closed" } else { "abstract" };
+}
+
+/// Whether a union with type cases emits as a C# `union` declaration (#1241,
+/// D7). A host whose C# has union types (C# 15 and later) gets one, so a
+/// switch over every case needs no `_`, unless a case is a trait: a union
+/// declaration holds only the case's value and reads the case off its type,
+/// and a value held in a trait's case may be of a type another case lists,
+/// so such a union keeps the wrapper struct, whose tag says the case. Every
+/// other host gets the wrapper. The members a host reads and the wire form
+/// are the same in both forms.
+pure TypeUnionDeclaration(unionTypes: Boolean, traitCase: Boolean): Boolean
+  verify "a union declaration on C# 15, unless a case is a trait" {
+    (true, false) == true
+    (true, true) == false
+    (false, false) == false
+    (false, true) == false
+  }
+{
+  return if (traitCase) { false } else { unionTypes };
 }

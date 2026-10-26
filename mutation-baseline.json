@@ -805,6 +805,10 @@
       "Logic": "2628133f1bf82bc1",
       "Rows": "be80195767e440ac"
     },
+    "Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeUnionDeclaration": {
+      "Logic": "5872d97eb494dfcc",
+      "Rows": "e16ffb7329f04859"
+    },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride": {
       "Logic": "46f17137dff99ddb",
       "Rows": "f5af3df22aff7fcf"

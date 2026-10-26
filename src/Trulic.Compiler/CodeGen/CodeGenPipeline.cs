@@ -114,12 +114,17 @@ public static class CodeGenPipeline
         // caller and its callees and misattribute outcome coverage. The
         // canonical module order below makes the allocation deterministic.
         ExpressionEmitter.BeginBranchIdSession();
+        // Every emitter of this run spells a pattern over a union with type
+        // cases for this host (#1241, D7): the module's own code and its
+        // verification manifest alike.
+        var previousHost = ExpressionEmitter.SwapHost(host);
         try
         {
             return EmitProjectFiles(modules, modulePaths, config, host);
         }
         finally
         {
+            ExpressionEmitter.SwapHost(previousHost);
             ExpressionEmitter.EndBranchIdSession();
             ExpressionEmitter.ClearRegistries();
             CommonEmitter.ClearEmissionContext();
@@ -233,6 +238,17 @@ public static class CodeGenPipeline
                 declaration is ErrorDecl or UnionDecl { TypeCases.Count: 0 })))
         {
             result.Add((CSharpHost.ClosedTypeAttributeHintName, CSharpHost.ClosedTypeAttributeSource));
+        }
+
+        // A union declaration needs two types its runtime may not declare
+        // (#1241, D7): one internal copy for the assembly, where a union with
+        // type cases is emitted. One whose cases include a trait stays the
+        // wrapper, and the copy is then unused.
+        if (host.NeedsUnionSupport
+            && orderedModules.Any(module => module.Declarations.Any(declaration =>
+                declaration is UnionDecl { TypeCases.Count: > 0 })))
+        {
+            result.Add((CSharpHost.UnionSupportHintName, CSharpHost.UnionSupportSource));
         }
 
         return result;

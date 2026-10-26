@@ -2008,15 +2008,16 @@ mix both.
 - **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
 - **Host Mapping**: a union of inline cases emits as a record hierarchy,
   and so does an `error` declaration; a union with a type case emits as a
-  wrapper on every host (§3.5.3). The host's C# decides one word of the
-  hierarchy. Where the project compiles with C# 15 or later (`LangVersion`
-  15 or `preview`, on a compiler that knows `closed`), the base is a
-  `public closed record`, so a C# `switch` over every variant needs no `_`
-  arm. Otherwise it is a `public abstract record` with a private
-  constructor, and such a `switch` warns `CS8509`. The source generator
-  reads the project's language version. A runtime that does not declare
-  `IsClosedTypeAttribute` (`net10.0`) gets an `internal` copy of it in the
-  generated code. `trulic compile` builds for C# 14.
+  C# `union` declaration on C# 15 and as a wrapper struct before it
+  (§3.5.3). The host's C# decides one word of the hierarchy. Where the
+  project compiles with C# 15 or later (`LangVersion` 15 or `preview`, on a
+  compiler that knows `closed`), the base is a `public closed record`, so a
+  C# `switch` over every variant needs no `_` arm. Otherwise it is a
+  `public abstract record` with a private constructor, and such a `switch`
+  warns `CS8509`. The source generator reads the project's language
+  version. A runtime that does not declare `IsClosedTypeAttribute`
+  (`net10.0`) gets an `internal` copy of it in the generated code. `trulic
+  compile` builds for C# 14.
 
 ```trulic ignore
 union PaymentMethod {
@@ -2337,7 +2338,20 @@ visible union that lists both types as cases.
 **Host form and wire form.** A union with a type case emits as a
 `readonly struct` that holds the case's value: an implicit conversion and a
 constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
-and the inline cases under `Variants` as for any union. Its JSON form is
+and the inline cases under `Variants` as for any union. Where the project
+compiles with C# 15 or later, on a compiler that knows `union`, it emits
+as a C# `union` declaration over the same cases instead, `public union
+Payment(Card, Invoice, Payment.Variants.Cash)`, so a C# `switch` over every
+case needs no `_` arm (`Card c => …`, `Payment.Variants.Cash k => …`). The
+compiler writes the constructors, the conversions and `Value`; `Case`,
+`TryGet`, the inline cases' factories, equality, order, `Parse` and the
+JSON form are the same members as the struct's. A union declaration holds
+nothing but its value, so it reads the case off the value's type, and a
+union whose case is a trait stays the struct on every host: a value held
+in a trait's case can be of a type another case lists, and only the
+struct's tag tells the two apart. A runtime that does not declare
+`UnionAttribute` and `IUnion` (`net10.0`) gets `internal` copies of both in
+the generated code. Its JSON form is
 tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
 "Card", "value": { "Number": 5 } }`, where the tag is the case's name and
 an inline case's value is the map of its payload fields. The value is in

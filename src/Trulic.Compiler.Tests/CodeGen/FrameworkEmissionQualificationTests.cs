@@ -23,6 +23,10 @@ public class FrameworkEmissionQualificationTests
         // a user type could capture.
         new("CSharpHost.cs", "ClosedTypeAttributeSource", "namespace System.Runtime.CompilerServices\n",
             "System.Runtime.CompilerServices", 1),
+        // The same for UnionAttribute and IUnion, which a union declaration
+        // needs (#1241, D7).
+        new("CSharpHost.cs", "UnionSupportSource", "namespace System.Runtime.CompilerServices\n",
+            "System.Runtime.CompilerServices", 1),
     ];
 
     private static readonly CensusEntry[] NonOutputCensus =

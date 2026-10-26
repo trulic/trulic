@@ -106,7 +106,9 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     /// union with inline cases where the compilation's language version is 15
     /// or later and the compiler reading it knows <c>closed</c>, with the
     /// emitted attribute where the runtime library does not declare one the
-    /// project can reach.
+    /// project can reach; and a union declaration for a union with type cases
+    /// where the compiler also knows <c>union</c>, with the emitted attribute
+    /// and interface where the runtime library does not declare both.
     /// </summary>
     internal static CSharpHost HostOf(ParseOptions parseOptions, Compilation compilation)
     {
@@ -120,10 +122,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         {
             return CSharpHost.CSharp14;
         }
-        var attribute = compilation.GetTypeByMetadataName("System.Runtime.CompilerServices.IsClosedTypeAttribute");
-        return attribute is not null && compilation.IsSymbolAccessibleWithin(attribute, compilation.Assembly)
-            ? CSharpHost.CSharp15
-            : CSharpHost.CSharp15WithoutTheAttribute;
+        bool Declares(string metadataName) =>
+            compilation.GetTypeByMetadataName(metadataName) is { } type
+            && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly);
+        var unionTypes = Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetContextualKeywordKind("union")
+            != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None;
+        return new CSharpHost(
+            ClosedTypes: true,
+            HasClosedTypeAttribute: Declares("System.Runtime.CompilerServices.IsClosedTypeAttribute"),
+            UnionTypes: unionTypes,
+            HasUnionSupport: unionTypes
+                && Declares("System.Runtime.CompilerServices.UnionAttribute")
+                && Declares("System.Runtime.CompilerServices.IUnion"));
     }
 
     public void Initialize(IncrementalGeneratorInitializationContext context)

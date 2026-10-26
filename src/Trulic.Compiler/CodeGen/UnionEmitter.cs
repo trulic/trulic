@@ -22,11 +22,23 @@ public static class UnionEmitter
             var write = parserRegistry is not null && decl.TypeParams.Count == 0
                 ? WireFormWriter.EmitWrite(decl, parserRegistry)
                 : null;
-            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
+            var trait = isTrait ?? (_ => false);
+            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, trait,
+                EmitsAsUnionDeclaration(decl, host ?? CSharpHost.CSharp14, trait));
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             host ?? CSharpHost.CSharp14);
     }
+
+    /// <summary>
+    /// Whether a union with type cases emits as a C# <c>union</c> declaration
+    /// on this host (#1241, D7): where the host's C# has union types and no
+    /// case is a trait (<see cref="TypeMappingPolicy.TypeMappingPolicyFunctions.TypeUnionDeclaration"/>).
+    /// A union of inline cases only is a record hierarchy on every host.
+    /// </summary>
+    internal static bool EmitsAsUnionDeclaration(UnionDecl decl, CSharpHost host, Func<TypeRef, bool> isTrait) =>
+        decl.TypeCases.Count > 0
+        && TypeMappingPolicy.TypeMappingPolicyFunctions.TypeUnionDeclaration(host.UnionTypes, decl.TypeCases.Any(isTrait));
 
     /// <summary>
     /// A union that lists types as its cases (#1241, D7, D8): a struct that
@@ -38,6 +50,16 @@ public static class UnionEmitter
     /// inline union has. <c>Value</c> is the case's value and <c>Case</c> its
     /// tag, the case as the declaration writes it, which the wire form
     /// <c>{ "case": …, "value": … }</c> carries.
+    /// On a host with C# union types the struct is a <c>union</c> declaration
+    /// over the same cases, <c>public union Payment(Card, Invoice,
+    /// Payment.Variants.Cash)</c>: the compiler writes the constructors, the
+    /// conversions and <c>Value</c>, and a C# <c>switch</c> over every case
+    /// needs no <c>_</c>. A union holds no field of its own, so the case is
+    /// read from the type of the value it holds; a case whose type is a trait
+    /// cannot be read so, and keeps such a union the struct (see
+    /// <see cref="EmitsAsUnionDeclaration"/>). The members a host reads,
+    /// <c>Case</c>, <c>TryGet</c>, the inline cases' factories, equality,
+    /// order, <c>Parse</c> and the wire form, are the same in both forms.
     /// </summary>
     private static string EmitTypeUnion(
         UnionDecl decl,
@@ -45,7 +67,8 @@ public static class UnionEmitter
         string? parsers,
         string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
-        Func<TypeRef, bool> isTrait)
+        Func<TypeRef, bool> isTrait,
+        bool declaration)
     {
         var name = decl.Name;
         var typeParams = decl.TypeParams.Count > 0 ? $"<{string.Join(", ", decl.TypeParams)}>" : "";
@@ -68,22 +91,44 @@ public static class UnionEmitter
         // carries a converter.
         if (decl.TypeParams.Count == 0)
             sb.AppendLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
-        sb.AppendLine($"public readonly struct {self} : {string.Join(", ", baseTypes)}");
-        sb.AppendLine("{");
-        sb.AppendLine("    private readonly object? _value;");
-        sb.AppendLine("    private readonly int _case;");
-        sb.AppendLine();
-        sb.AppendLine($"    private {name}(int @case, object? value)");
-        sb.AppendLine("    {");
-        sb.AppendLine("        _case = @case;");
-        sb.AppendLine("        _value = value;");
-        sb.AppendLine("    }");
-        sb.AppendLine();
-        sb.AppendLine("    /// <summary>The value of the case this union holds.</summary>");
-        sb.AppendLine("    public object? Value => _value;");
-        sb.AppendLine();
+        // The case index and the held value, as the two forms spell them: a
+        // union declaration holds only its value, so `_case` reads the index
+        // off the value's type there.
+        var index = "_case";
+        var held = declaration ? "Value" : "_value";
+        if (declaration)
+        {
+            var listed = cases.Select(c => c.Inline ? $"{self}.{c.Type}" : c.Type);
+            sb.AppendLine($"public union {self}({string.Join(", ", listed)}) : {string.Join(", ", baseTypes)}");
+            sb.AppendLine("{");
+            sb.AppendLine("    /// <summary>The index of the case this union holds, read off its value's type; -1 for the default value, which holds none.</summary>");
+            sb.AppendLine("    private int _case => Value switch");
+            sb.AppendLine("    {");
+            for (var i = 0; i < cases.Count; i++)
+                sb.AppendLine($"        {cases[i].Type} => {i},");
+            sb.AppendLine("        _ => -1,");
+            sb.AppendLine("    };");
+            sb.AppendLine();
+        }
+        else
+        {
+            sb.AppendLine($"public readonly struct {self} : {string.Join(", ", baseTypes)}");
+            sb.AppendLine("{");
+            sb.AppendLine("    private readonly object? _value;");
+            sb.AppendLine("    private readonly int _case;");
+            sb.AppendLine();
+            sb.AppendLine($"    private {name}(int @case, object? value)");
+            sb.AppendLine("    {");
+            sb.AppendLine("        _case = @case;");
+            sb.AppendLine("        _value = value;");
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            sb.AppendLine("    /// <summary>The value of the case this union holds.</summary>");
+            sb.AppendLine("    public object? Value => _value;");
+            sb.AppendLine();
+        }
         sb.AppendLine("    /// <summary>The case this union holds, as its declaration writes it.</summary>");
-        sb.AppendLine("    public string Case => _case switch");
+        sb.AppendLine($"    public string Case => {index} switch");
         sb.AppendLine("    {");
         for (var i = 0; i < cases.Count; i++)
             sb.AppendLine($"        {i} => {Quote(cases[i].Tag)},");
@@ -102,12 +147,17 @@ public static class UnionEmitter
                         $"{CommonEmitter.ResolveType(f.Type)} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))}"));
                     var argList = string.Join(", ", variant.Fields.Select(f =>
                         CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(f.Name))));
-                    sb.AppendLine($"    public static {self} {variant.Name}({paramList}) => new {self}({i}, new Variants.{variant.Name}({argList}));");
+                    sb.AppendLine($"    public static {self} {variant.Name}({paramList}) => new {self}({(declaration ? "" : $"{i}, ")}new Variants.{variant.Name}({argList}));");
                 }
                 else
                 {
-                    sb.AppendLine($"    public static readonly {self} {variant.Name} = new {self}({i}, new Variants.{variant.Name}());");
+                    sb.AppendLine($"    public static readonly {self} {variant.Name} = new {self}({(declaration ? "" : $"{i}, ")}new Variants.{variant.Name}());");
                 }
+                sb.AppendLine($"    public bool TryGet(out {type} value)");
+            }
+            else if (declaration)
+            {
+                // The compiler writes the constructor and the conversion.
                 sb.AppendLine($"    public bool TryGet(out {type} value)");
             }
             else
@@ -125,7 +175,7 @@ public static class UnionEmitter
                 sb.AppendLine($"    public bool TryGet(out {type} value)");
             }
             sb.AppendLine("    {");
-            sb.AppendLine($"        if (_case == {i}) {{ value = ({type})_value!; return true; }}");
+            sb.AppendLine($"        if ({index} == {i}) {{ value = ({type}){held}!; return true; }}");
             sb.AppendLine("        value = default!;");
             sb.AppendLine("        return false;");
             sb.AppendLine("    }");
@@ -159,16 +209,16 @@ public static class UnionEmitter
         }
 
         sb.AppendLine();
-        sb.AppendLine($"    public bool Equals({self} other) => _case == other._case && _case switch");
+        sb.AppendLine($"    public bool Equals({self} other) => {index} == other.{index} && {index} switch");
         sb.AppendLine("    {");
         for (var i = 0; i < cases.Count; i++)
-            sb.AppendLine($"        {i} => {CommonEmitter.RuntimeEquality}.AreEqual<{cases[i].Type}>(({cases[i].Type})_value!, ({cases[i].Type})other._value!),");
+            sb.AppendLine($"        {i} => {CommonEmitter.RuntimeEquality}.AreEqual<{cases[i].Type}>(({cases[i].Type}){held}!, ({cases[i].Type})other.{held}!),");
         sb.AppendLine("        _ => true,");
         sb.AppendLine("    };");
         sb.AppendLine();
         sb.AppendLine($"    public override bool Equals(object? obj) => obj is {self} other && Equals(other);");
         sb.AppendLine();
-        sb.AppendLine($"    public override int GetHashCode() => unchecked((_case * 31) + {CommonEmitter.RuntimeEquality}.HashOf<object>(_value));");
+        sb.AppendLine($"    public override int GetHashCode() => unchecked(({index} * 31) + {CommonEmitter.RuntimeEquality}.HashOf<object>({held}));");
         sb.AppendLine();
         sb.AppendLine($"    public static bool operator ==({self} left, {self} right) => left.Equals(right);");
         sb.AppendLine();
@@ -176,16 +226,16 @@ public static class UnionEmitter
         sb.AppendLine();
         sb.AppendLine($"    int {EmittedFrameworkTypeNames.IComparable}<{self}>.CompareTo({self} other)");
         sb.AppendLine("    {");
-        sb.AppendLine("        if (_case != other._case) return _case < other._case ? -1 : 1;");
-        sb.AppendLine("        return _case switch");
+        sb.AppendLine($"        if ({index} != other.{index}) return {index} < other.{index} ? -1 : 1;");
+        sb.AppendLine($"        return {index} switch");
         sb.AppendLine("        {");
         for (var i = 0; i < cases.Count; i++)
-            sb.AppendLine($"            {i} => {CommonEmitter.OrderingCall(cases[i].Type, $"({cases[i].Type})_value!", $"({cases[i].Type})other._value!")},");
+            sb.AppendLine($"            {i} => {CommonEmitter.OrderingCall(cases[i].Type, $"({cases[i].Type}){held}!", $"({cases[i].Type})other.{held}!")},");
         sb.AppendLine("            _ => 0,");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine($"    public override string ToString() => {CommonEmitter.RuntimeRender}.Describe(_value) ?? \"\";");
+        sb.AppendLine($"    public override string ToString() => {CommonEmitter.RuntimeRender}.Describe({held}) ?? \"\";");
 
         if (parsers is not null)
         {

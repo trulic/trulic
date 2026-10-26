@@ -13983,7 +13983,7 @@
         },
         {
           "name": "InlineUnionModifier",
-          "docs": "The modifier of the record a union or error with inline cases only emits\nas (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a\nclosed record, so a switch over every variant needs no `_`; any other host\ngets the abstract record with a private constructor. The two forms differ\nby this word only. A union with type cases emits as a wrapper on every host.",
+          "docs": "The modifier of the record a union or error with inline cases only emits\nas (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a\nclosed record, so a switch over every variant needs no `_`; any other host\ngets the abstract record with a private constructor. The two forms differ\nby this word only. A union with type cases is `TypeUnionDeclaration`'s.",
           "kind": "pure",
           "returns": "String",
           "obligations": {
@@ -14028,6 +14028,97 @@
                     "kind": "equality",
                     "value": "\"abstract\"",
                     "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "TypeUnionDeclaration",
+          "docs": "Whether a union with type cases emits as a C# `union` declaration (#1241,\nD7). A host whose C# has union types (C# 15 and later) gets one, so a\nswitch over every case needs no `_`, unless a case is a trait: a union\ndeclaration holds only the case's value and reads the case off its type,\nand a value held in a trait's case may be of a type another case lists,\nso such a union keeps the wrapper struct, whose tag says the case. Every\nother host gets the wrapper. The members a host reads and the wire form\nare the same in both forms.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "unionTypes",
+              "type": "Boolean"
+            },
+            {
+              "name": "traitCase",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "a union declaration on C# 15, unless a case is a trait",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
                   }
                 }
               ]

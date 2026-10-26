@@ -89,7 +89,7 @@ public static class TypeMappingPolicyFunctions
     /// as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
     /// closed record, so a switch over every variant needs no <c>_</c>; any other host
     /// gets the abstract record with a private constructor. The two forms differ
-    /// by this word only. A union with type cases emits as a wrapper on every host.
+    /// by this word only. A union with type cases is <see cref="global::Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.TypeUnionDeclaration"/>&apos;s.
     /// </summary>
     public static string InlineUnionModifier(bool closedTypes)
     {
@@ -98,6 +98,28 @@ public static class TypeMappingPolicyFunctions
         global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "closedTypes", closedTypes);
         #line 112 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return (closedTypes ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 1) ? "closed" : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 0) ? "abstract" : default!));
+        #line default
+    }
+
+    /// <summary>
+    /// Whether a union with type cases emits as a C# <c>union</c> declaration (#1241,
+    /// D7). A host whose C# has union types (C# 15 and later) gets one, so a
+    /// switch over every case needs no <c>_</c>, unless a case is a trait: a union
+    /// declaration holds only the case&apos;s value and reads the case off its type,
+    /// and a value held in a trait&apos;s case may be of a type another case lists,
+    /// so such a union keeps the wrapper struct, whose tag says the case. Every
+    /// other host gets the wrapper. The members a host reads and the wire form
+    /// are the same in both forms.
+    /// </summary>
+    public static bool TypeUnionDeclaration(bool unionTypes, bool traitCase)
+    {
+        #line default
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "unionTypes", unionTypes);
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(1, "traitCase", traitCase);
+        #line 131 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        return (traitCase ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 1) ? false : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(50, 0) ? unionTypes : default!));
         #line default
     }
 

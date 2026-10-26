@@ -13,10 +13,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The C# host axis (#1241, D7, AC3, AC9): the emitted code of a union with
 /// inline cases is a <c>closed</c> record on C# 15 and the abstract record
-/// before it, a union with type cases is the same wrapper on both, and every
-/// program that passes check compiles on every host. On C# 15 a host switch
-/// over every variant needs no <c>_</c>; on <c>net10.0</c> the emitted code
-/// carries the attribute a closed record needs. A pull request runs the
+/// before it, a union with type cases is a C# <c>union</c> declaration on
+/// C# 15 and the wrapper struct before it (and on every host where a case is
+/// a trait), with one wire form on all, and every program that passes check
+/// compiles on every host. On C# 15 a host switch over every variant or
+/// every case needs no <c>_</c>; on <c>net10.0</c> the emitted code carries
+/// the attribute a closed record needs and the two types a union declaration
+/// needs. A pull request runs the
 /// programs that declare a union or an error, the only declarations whose
 /// emitted code the host changes; main runs every program on every host
 /// (<see cref="GridSample"/>).
@@ -81,6 +84,23 @@ public class CSharpHostAxisTests
         }
         """;
 
+    /// <summary>C# only a C# 15 project can write: a switch over every case
+    /// of the type union, without <c>_</c>, as over any C# union.</summary>
+    private const string ConsumerOnCSharp15 = """
+        namespace Axis.Consumer
+        {
+            public static class UseTheUnion
+            {
+                public static long Exhaustive(global::Test.Axis.Tender t) => t switch
+                {
+                    global::Test.Axis.Card c => c.Number,
+                    global::Test.Axis.Invoice i => i.Total,
+                    global::Test.Axis.Tender.Variants.Cash k => k.Amount,
+                };
+            }
+        }
+        """;
+
     public static TheoryData<string> Hosts()
     {
         var data = new TheoryData<string>();
@@ -119,10 +139,18 @@ public class CSharpHostAxisTests
             Assert.Single(notExhaustive);
             Assert.Contains(emitted, file => file.SourceText.Contains("public abstract record Status", StringComparison.Ordinal));
         }
+        Assert.Contains(emitted, file => file.SourceText.Contains(
+            host.Host.UnionTypes ? TenderDeclaration : "public readonly struct Tender", StringComparison.Ordinal));
         Assert.Equal(
             host.Host.NeedsClosedTypeAttribute,
             emitted.Any(file => file.HintName == CSharpHost.ClosedTypeAttributeHintName));
+        Assert.Equal(
+            host.Host.NeedsUnionSupport,
+            emitted.Any(file => file.HintName == CSharpHost.UnionSupportHintName));
     }
+
+    /// <summary>The type union as a C# 15 host declares it.</summary>
+    private const string TenderDeclaration = "public union Tender(Card, Invoice, Tender.Variants.Cash)";
 
     /// <summary>
     /// The build itself: the real generator, run in a compilation of the
@@ -136,7 +164,7 @@ public class CSharpHostAxisTests
         var host = CSharpHostAxis.Named(name);
         var project = CSharpCompilation.Create(
             "AxisBuild_" + Guid.NewGuid().ToString("N"),
-            [CSharpSyntaxTree.ParseText(Consumer, host.ParseOptions, path: "Consumer.cs")],
+            ConsumersOf(host).Select(consumer => CSharpSyntaxTree.ParseText(consumer.Text, host.ParseOptions, path: consumer.Path)),
             host.References,
             RoslynReferences.NrtStrictOptions);
         var driver = CSharpGeneratorDriver.Create(
@@ -146,11 +174,16 @@ public class CSharpHostAxisTests
 
         driver.RunGeneratorsAndUpdateCompilation(project, out var built, out _);
 
-        var generated = built.SyntaxTrees.Where(tree => tree.FilePath != "Consumer.cs").Select(tree => tree.ToString()).ToList();
+        var generated = built.SyntaxTrees.Where(tree => !tree.FilePath.StartsWith("Consumer", StringComparison.Ordinal))
+            .Select(tree => tree.ToString()).ToList();
         Assert.Contains(generated, text => text.Contains(
             $"public {(host.Expected.ClosedTypes ? "closed" : "abstract")} record Status", StringComparison.Ordinal));
+        Assert.Contains(generated, text => text.Contains(
+            host.Expected.UnionTypes ? TenderDeclaration : "public readonly struct Tender", StringComparison.Ordinal));
         Assert.Equal(host.Expected.NeedsClosedTypeAttribute,
             generated.Any(text => text.Contains("internal sealed class IsClosedTypeAttribute", StringComparison.Ordinal)));
+        Assert.Equal(host.Expected.NeedsUnionSupport,
+            generated.Any(text => text.Contains("internal sealed class UnionAttribute", StringComparison.Ordinal)));
         var errors = built.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
         Assert.True(errors.Count == 0, $"{name}:\n" + string.Join("\n", errors.Take(10)));
     }
@@ -165,17 +198,100 @@ public class CSharpHostAxisTests
         public override Microsoft.CodeAnalysis.Text.SourceText GetText(CancellationToken cancellationToken = default) => _text;
     }
 
+    /// <summary>The inline union differs by its one word, and every other
+    /// file but the type union's is the same: the patterns the functions
+    /// match the type union with are the one other difference.</summary>
     [Fact]
     public void TheTwoInlineForms_DifferByOneModifier()
     {
         var before = Build(CSharpHostAxis.Net10CSharp14).Emitted;
         var closed = Build(CSharpHostAxis.Net11CSharp15).Emitted;
 
+        static bool Shared((string HintName, string SourceText) file) =>
+            file.HintName is not ("Tender.g.cs" or "AxisFunctions.g.cs");
         Assert.Equal(
-            before.Select(file => (file.HintName, Text: file.SourceText.Replace(
+            before.Where(Shared).Select(file => (file.HintName, Text: file.SourceText.Replace(
                 "public abstract record Status", "public closed record Status", StringComparison.Ordinal))),
-            closed.Select(file => (file.HintName, Text: file.SourceText)));
+            closed.Where(Shared).Select(file => (file.HintName, Text: file.SourceText)));
+        Assert.Equal(before.Select(file => file.HintName), closed.Select(file => file.HintName));
     }
+
+    /// <summary>
+    /// The functions match the type union by its tag on C# 14 and by the
+    /// case's type on C# 15, where a pattern over a union matches its value.
+    /// </summary>
+    [Fact]
+    public void AMatchOverTheTypeUnion_ReadsTheTag_BeforeCSharp15_AndTheValue_On15()
+    {
+        var before = Build(CSharpHostAxis.Net10CSharp14).Emitted.Single(file => file.HintName == "AxisFunctions.g.cs").SourceText;
+        var on15 = Build(CSharpHostAxis.Net10CSharp15).Emitted.Single(file => file.HintName == "AxisFunctions.g.cs").SourceText;
+
+        Assert.Contains("{ Case: \"Card\", Value: global::Test.Axis.Card c }", before, StringComparison.Ordinal);
+        Assert.DoesNotContain("Case:", on15, StringComparison.Ordinal);
+        Assert.Contains("global::Test.Axis.Card c", on15, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A union whose case is a trait stays the wrapper struct on C# 15
+    /// (#1241, D7): a union declaration reads the case off the held value's
+    /// type, and a card held in the <c>Totalled</c> case is a card. On the
+    /// wrapper the tag decides, so the card held as a total reads as the
+    /// <c>Totalled</c> case on C# 15 as it does on C# 14.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AUnionWithATraitCase_StaysTheWrapper_AndItsTagDecides(string name)
+    {
+        var host = CSharpHostAxis.Named(name);
+        var (compilation, emitted) = Build(host, TraitModule, []);
+
+        Assert.Contains(emitted, file => file.SourceText.Contains("public readonly struct Pay", StringComparison.Ordinal));
+        Assert.DoesNotContain(emitted, file => file.SourceText.Contains("public union", StringComparison.Ordinal));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"{name} did not build");
+        if (!host.Runs)
+            return;
+        var assembly = Assembly.Load(pe.ToArray());
+        var card = Activator.CreateInstance(assembly.GetType("Test.Tagged.Card")!, 3L)!;
+        var functions = assembly.GetType("Test.Tagged.TaggedFunctions")!;
+        Assert.Equal(2L, functions.GetMethod("HeldAsATotal")!.Invoke(null, [card]));
+        Assert.Equal(1L, functions.GetMethod("HeldAsACard")!.Invoke(null, [card]));
+    }
+
+    private const string TraitModule = """
+        module Test.Tagged
+
+        trait Totalled {
+          Number: Integer
+        }
+
+        shape Card : Totalled {
+          Number: Integer
+        }
+
+        union Pay(Card, Totalled)
+
+        pure CardFirst(p: Pay): Integer
+          verify "a card" { (Card { Number: 3 }) == 1 }
+        {
+          return match p {
+            Card c => 1
+            Totalled t => 2
+          };
+        }
+
+        pure HeldAsATotal(t: Totalled): Integer
+          verify "held as a total" { (Card { Number: 3 }) == 2 }
+        {
+          return CardFirst(t);
+        }
+
+        pure HeldAsACard(card: Card): Integer
+          verify "held as a card" { (Card { Number: 3 }) == 1 }
+        {
+          return CardFirst(card);
+        }
+        """;
 
     /// <summary>
     /// The type union on each host that this process can run: a card goes in
@@ -257,14 +373,28 @@ public class CSharpHostAxisTests
         EmittedProgramCorpus.Sources(program).Any(source => TrulicParser.Parse(source.Source).Declarations
             .Any(declaration => declaration is UnionDecl or ErrorDecl));
 
-    private static (CSharpCompilation Compilation, List<(string HintName, string SourceText)> Emitted) Build(HostCell host)
+    /// <summary>The C# the project writes beside the generated code: the
+    /// consumer every host compiles, and on C# 15 the switch over the type
+    /// union.</summary>
+    private static IEnumerable<(string Path, string Text)> ConsumersOf(HostCell host)
     {
-        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Module)]);
+        yield return ("Consumer.cs", Consumer);
+        if (host.Expected.UnionTypes)
+            yield return ("ConsumerOnCSharp15.cs", ConsumerOnCSharp15);
+    }
+
+    private static (CSharpCompilation Compilation, List<(string HintName, string SourceText)> Emitted) Build(HostCell host) =>
+        Build(host, Module, ConsumersOf(host));
+
+    private static (CSharpCompilation Compilation, List<(string HintName, string SourceText)> Emitted) Build(
+        HostCell host, string module, IEnumerable<(string Path, string Text)> consumers)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(module)]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
         var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Axis.trulic"], config: null, host: host.Host).ToList();
         var trees = emitted
             .Select(file => CSharpSyntaxTree.ParseText(file.SourceText, host.ParseOptions, path: file.HintName))
-            .Append(CSharpSyntaxTree.ParseText(Consumer, host.ParseOptions, path: "Consumer.cs"));
+            .Concat(consumers.Select(consumer => CSharpSyntaxTree.ParseText(consumer.Text, host.ParseOptions, path: consumer.Path)));
         var compilation = CSharpCompilation.Create(
             "Axis_" + Guid.NewGuid().ToString("N"), trees, host.References, RoslynReferences.NrtStrictOptions);
         return (compilation, emitted);

@@ -43,8 +43,25 @@ public static class CSharpEmitter
         string? sourceFile = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
         CSharpHost? host = null) =>
-        CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host ?? CSharpHost.CSharp14));
+        CommonEmitter.EnumerateWithOwnedContext(WithHost(host ?? CSharpHost.CSharp14, EmitCore(
+            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host ?? CSharpHost.CSharp14)));
+
+    /// <summary>The module's code with every pattern over a union with type
+    /// cases spelled for the host (#1241, D7), and the host the emitter held
+    /// before put back after.</summary>
+    private static IEnumerable<T> WithHost<T>(CSharpHost host, IEnumerable<T> source)
+    {
+        var previous = ExpressionEmitter.SwapHost(host);
+        try
+        {
+            foreach (var item in source)
+                yield return item;
+        }
+        finally
+        {
+            ExpressionEmitter.SwapHost(previous);
+        }
+    }
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,
@@ -341,9 +358,10 @@ public static class CSharpEmitter
             var qualified = module.Name + "." + decl.Name;
             var body = UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, host,
-                isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
-                    .Any(visible => visible.Declarations.OfType<TraitDecl>()
-                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))));
+                // A case's type as the union's module resolves it: the rule
+                // every pattern over the union reads too (#1241, D7).
+                isTrait: type => emissionAnalysis.BindType(type) is { } bound
+                    && emissionAnalysis.ResolvedDeclarationOf(bound)?.Declaration is TraitDecl);
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);
