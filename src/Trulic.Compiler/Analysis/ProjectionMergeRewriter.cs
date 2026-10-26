@@ -71,7 +71,18 @@ public static class ProjectionMergeRewriter
         IReadOnlyList<string> sources,
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
-        string? configDirectory = null)
+        string? configDirectory = null) =>
+        Rewrite(sources, config, paths, configDirectory, analysed: null);
+
+    /// <summary>The merge, telling <paramref name="analysed"/> each system
+    /// it analyses to decide a merge (the tests read what each check
+    /// saw).</summary>
+    internal static IReadOnlyList<RewriteResult> Rewrite(
+        IReadOnlyList<string> sources,
+        Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? paths,
+        string? configDirectory,
+        Action<IReadOnlyList<ModuleDecl>>? analysed)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var results = new RewriteResult?[sources.Count];
@@ -120,17 +131,25 @@ public static class ProjectionMergeRewriter
         // could do a fact may not (a rejecting call in a `with` is TRULIC2141,
         // a moving fact owes a row TRULIC3001). The errors are compared as a
         // multiset of code and message, so the projection's own TRULIC2160,
-        // which the merge removes, is never new.
+        // which the merge removes, is never new. Each check reads the system
+        // with every merge accepted so far written in, in this module and in
+        // the modules before it, so it is the next compile's analysis by
+        // construction; an accepted merge's errors become the baseline.
         Dictionary<(string Code, string Message), int>? baseline = null;
-        var raw = parsed.Select(p => p.Module).ToList();
+        var current = parsed.Select(p => p.Module).ToList();
         string? Refusal(int k, string merged)
         {
             var (candidate, parseDiagnostics) = TrulicParser.TryParse(merged);
             if (candidate is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
                 return "merged, it would not parse; write the `transitions` block by hand";
-            baseline ??= Errors(SemanticAnalyzer.Analyze(raw, config, parsedPaths, configDirectory));
-            var system = raw.ToList();
+            if (baseline is null)
+            {
+                analysed?.Invoke(current);
+                baseline = Errors(SemanticAnalyzer.Analyze(current, config, parsedPaths, configDirectory));
+            }
+            var system = current.ToList();
             system[k] = candidate;
+            analysed?.Invoke(system);
             var after = SemanticAnalyzer.Analyze(system, config, parsedPaths, configDirectory);
             var left = baseline.ToDictionary(entry => entry.Key, entry => entry.Value);
             foreach (var error in after.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
@@ -144,6 +163,8 @@ public static class ProjectionMergeRewriter
                 return $"merged, the next compile would refuse it: {error.Code} {error.Message}; "
                     + "change the projection so its merge compiles, then run `compile fix` again, or write the `transitions` block by hand";
             }
+            current = system;
+            baseline = Errors(after);
             return null;
         }
 

@@ -71,6 +71,28 @@ public class ProjectionMergeFixTests
         }
         """;
 
+    /// <summary>
+    /// A merge is checked against the system the next compile reads: every
+    /// merge accepted before it, in this module and in the modules before
+    /// it, already written in (#744 PR 4, review N10).
+    /// </summary>
+    [Fact]
+    public void AMergeIsChecked_AgainstTheSystemWithEveryEarlierMergeIn()
+    {
+        var systems = new List<IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl>>();
+        var results = ProjectionMergeRewriter.Rewrite(
+            [Dashboard.Replace("module M", "module A", StringComparison.Ordinal),
+                Dashboard.Replace("module M", "module B", StringComparison.Ordinal)],
+            config: null, paths: null, configDirectory: null, analysed: systems.Add);
+
+        Assert.Equal([1, 1], results.Select(result => result.Applied));
+        static bool HasProjection(Trulic.Compiler.Ast.ModuleDecl module) =>
+            module.Declarations.OfType<Trulic.Compiler.Ast.ProjectionDecl>().Any();
+        var checksOfB = systems.Where(system => !HasProjection(system[1])).ToList();
+        Assert.NotEmpty(checksOfB);
+        Assert.All(checksOfB, system => Assert.False(HasProjection(system[0]), "module A is merged when B's merge is checked"));
+    }
+
     [Fact]
     public void AProjection_MergesIntoItsShape_AsAWholeRecordBlock()
     {
