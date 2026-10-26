@@ -74,6 +74,10 @@ internal static class MatchExhaustivenessGenerator
         var subjects = new List<ModuleVcSubject>();
         foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
+            // A decorating clause's copy on another arrow (#744, Q5) owes
+            // what the clause as written owes, under its one name; a copy
+            // that reads it at other types owes its own, named apart.
+            if (root.Copy) continue;
             foreach (var site in BoundSites.Collect(root, analysis, static n => n is MatchExpr))
                 CollectMatch(sourceFile, analysis, root, site, (MatchExpr)site.Node, subjects);
         }
@@ -201,7 +205,7 @@ internal static class MatchExhaustivenessGenerator
             .ToList();
 
         subjects.Add(new ModuleVcSubject(
-            EntryName: $"vc.match.{root.ContextName}.{match.Location.Line}_{match.Location.Column}",
+            EntryName: $"vc.match.{root.EntryScope ?? root.ContextName}.{match.Location.Line}_{match.Location.Column}",
             SourceFile: sourceFile,
             Line: match.Location.Line,
             Column: match.Location.Column,

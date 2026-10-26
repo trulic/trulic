@@ -2258,6 +2258,62 @@ entity Order {
 }
 ```
 
+**One graph, decorated by a shape**
+
+A union's graph is declared once. When the union declares it in its own block, a shape or an entity that holds the union adds to it rather than declaring it again: its `transitions on Field` block names transitions of the union, each with the shape's own parameters and the clauses it adds, indented below the name.
+
+```trulic emit
+module Docs.DecoratedMachine
+
+error OrderError {
+  WrongAmount
+  BadReference
+}
+
+union OrderStatus {
+  Draft
+  Paid
+  Shipped
+
+  transitions {
+    init Draft
+    Pay(reference: Integer): Draft => Paid
+      check reference > 0 rejects OrderError.BadReference
+    Ship: Paid => Shipped
+
+    verify "lifecycle" {
+      Pay(Draft, 7) is Paid
+      Pay(Draft, 0) rejects OrderError.BadReference
+      Ship(Paid) is Shipped
+    }
+  }
+}
+
+shape Order {
+  Status: OrderStatus
+  Total: Integer
+  PaidAmount: Integer
+
+  transitions on Status {
+    Pay(amount: Integer)
+      check amount == Total rejects OrderError.WrongAmount
+      with { PaidAmount: amount }
+
+    verify "payment" {
+      Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 7, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+      Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 7, 4) rejects OrderError.WrongAmount
+    }
+  }
+}
+```
+
+- **The shape's machine.** The shape gets every transition of the union except the creation ones, since a record is built by construction. Each takes the union's parameters first and then the shape's, so `Pay` above is `Pay(order, reference, amount)`. Its graph is the union's. The shape's entry calls the union's entry, which reads the union's guards, checks and `otherwise` and passes on the union's rejection or its `NotAllowed`; when the union's entry succeeds, the shape's `check` clauses run, and its `with` updates set fields beside the new state. A transition the shape does not name runs the union's entry alone. When the governed field holds an instance of a generic union (`Content: Box<Integer>` over `union Box<T>`), the union's parameters are taken at that instance, so `Fill(v: T)` takes an `Integer`. When the union overloads a name, the shape's clauses for that name decorate every overload, and each of the shape's transitions calls the overload it was taken from. A block that names none (`transitions on Status { }`) still gives the shape every transition. The graph keeps the union's entry, its `init` or its creation transitions, even when every transition of the union creates and the shape takes none, so the shape's `IsTerminal` and "Final states" are the union's, and the shape's page opens with the union it decorates. Its matrix and diagram show the union's arrows, with the shape's clauses after the union's, and the diagram starts where the union's entry enters. The shape has no `Replay`.
+- **One error union.** The shape's clauses reject the error union the union's transitions reject, as `OrderError` does above, or any one error union when the union's transitions reject none: a union block of plain arrows may be decorated by `check amount == Total rejects OrderError.WrongAmount`. Clauses that name a different one are `TRULIC2056` at the clause, naming both.
+- **Another module.** The shape may live in another module than the union. The union's guards, checks and `otherwise` are read in the union's module only, so they may call a function or name a variant that only the union's module sees. The shape's entries take the union's parameters and pass on its rejections, so the types its parameters and rejection payloads name must be imported there too: a type that is not is `TRULIC2001` at the shape's block, naming the module to import it from. The shape's entry calls the union's entry, which is internal, so a decorating shape must compile in the same assembly as its union.
+- **What the block may hold.** Clauses only: `check`, `with` and `fulfills` under a name, plus `verify` blocks. An arrow, `init` or `never` there declares the graph a second time and is `TRULIC2003`, and so is a second shape's or entity's block over the same union, or a shape parameter named as one of the union's. A name that is no transition of the union is `TRULIC2002`, and so is a clauses-only transition over a field whose union has no graph of its own. Clauses on a creation transition are `TRULIC2163`. A block with any of these errors is left out of the program, so its rows report nothing further.
+- **Rows.** The shape's rows are owed for the shape's own clauses (a `check` owes a `rejects` row, a `with` a happy-path row). The union's clauses and chains are owed, and proven, in the union's block once, and the mutation step edits them there. A shape's clause stands on every arrow of its transition and on every overload of it, and it is still one clause: its label is declared once, a fault in it is reported once, a table or `match` in it owes one obligation (and one more for each overload that types a name the clause reads otherwise, named by that overload, as `vc.table.coverage.Door.Bump_1.…`), and the mutation step edits every copy at once, so a row through any one arrow tells the edit apart.
+- **The union keeps the questions.** The union's `CanPay`, `IsTerminal`, diagram and matrix stay, and its own verify rows still run. Its entries become internal and it has no `Command`, `Apply` or `Replay`: the shape, which holds the data the clauses read, produces the states. The shape gets the entries, the `Can` questions, `Order.Command` and `Apply`.
+
 **Guarded arrows**
 
 An arrow may carry a `when` guard, a `Boolean` expression over the transition's parameters, the host's fields and the block's capabilities; a guard of another type is `TRULIC2004` at the guard. The arrows of one transition are read top down, and the first whose source matches and whose guard holds is taken:
@@ -2325,23 +2381,41 @@ union DeletionStatus {
 9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then any of the block's capabilities; a row that passes another count is `TRULIC2128` at the row, naming the counts the transition takes. Where a transition's name is overloaded, a row runs the overload its arguments select. The state and the parameters are matched first: an overload whose state and parameters take every positional argument wins over one that would read the last of them as capabilities, and only when none does is an overload chosen whose capabilities take the rest. Overloads that take the same count are not told apart, so the row's arguments are typed by neither. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
 10. **Reserved Names**: the generated entry method reads members off two types. It reaches the state machine through the state type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
 11. **Never claims**: `never A => B` claims that no arrow goes from `A` to `B`; an arrow that does is an error (`TRULIC2020`). `never ever A => B` claims that no route of any length goes from `A` to `B`; a route that does is `TRULIC2026`, an error that prints the route. A `never` claim that holds while a route exists gets a hint (`TRULIC2162`) to write `never ever` if the route is the claim. Both take a source list (`never [Shipped, Cancelled] => Draft`) and an optional `because`. Neither takes a guard or a payload pattern: a conditional ban is a `check` on the arrow. Both walk the arrow graph with `init` as a node and the `when` guards and `check` clauses ignored. The docs render `never ever` as "never, by any route".
-12. **Governed Field**: `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows and the `never` claims rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+12. **Governed Field**: `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows and the `never` claims rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge. A block that only adds clauses to a union's graph governs its field the same way. A shape or an entity field that holds a union with a graph of its own, where no block governs the field and no other shape decorates the union, gets the hint `TRULIC2164`: a `with` update can set that field to any state until a `transitions on Field` block governs it. The hint is an Info diagnostic, which the editor shows and `trulic compile` does not print. It reads the field's declared type, so a field of type `Option<X>` or `List<X>` gets none, and so does a field whose union's graph a shape declares rather than the union.
 13. **Target Payload**: a target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest ([#1122](https://github.com/trulic/trulic/issues/1122)). On a union machine there are no fields, so `self` names nothing at all. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. A contextual receiver call receives the capabilities declared by the transition block; §4.4 defines the missing-capability diagnostic. A callee whose first parameter is an ALIAS of the host rather than the host itself remains refused. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
 14. **Source Payload Patterns**: a source that binds the payload of its state (`AwaitingHotel(id) => Failed`) is reserved (`TRULIC1014`). Write the bare state.
 
 **Terminal states**
 
-The language has no terminal-state syntax. A final state is one that an arrow or the entry enters and that no arrow leaves for another state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). A state without outgoing arrows is therefore not an error. The generated `IsTerminal(state)` answers true for exactly the final states, and the docs print them under "Final states" beside "Starts as". A forgotten state is caught when it is also unreachable (`TRULIC2021`).
+The language has no terminal-state syntax. A final state is one that an arrow or the entry enters and that no arrow leaves for another state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). An arrow `State => unchanged` from one state enters that state, as a self-arrow does. When the block has an entry, a state that no route from it reaches is not final. A state without outgoing arrows is therefore not an error. The generated `IsTerminal(state)` answers true for exactly the final states, and the docs print them under "Final states" beside "Starts as". A forgotten state is caught when it is also unreachable (`TRULIC2021`).
 
 **Graph checks:**
 
 - **Unreachable States** (`TRULIC2021`): with `init`, a state no route from `init` enters. Without it, a variant that is neither a source nor a target of an arrow.
 - **Never claims** (`TRULIC2020`, `TRULIC2026`, `TRULIC2162`): see item 11.
 - **Direct State Writes** (`TRULIC2092`): a `with` update that assigns the governed state field outside the transitions block.
+- **Ungoverned State Fields** (`TRULIC2164`): a field holding a union with its own graph that no block governs; see item 12.
 
-**Documentation:** tooling emits a **Mermaid.js** flowchart beside the generated documentation: one node per state, a start node when the block has an entry, one labelled edge per arrow (a guarded arrow's label carries its guard, `Fail when attempts >= 3`), and a dashed red edge per `never` claim.
+**Documentation:** tooling emits a **Mermaid.js** flowchart beside the generated documentation: one node per state, a start node when the block has an entry, one labelled edge per arrow (a guarded arrow's label carries its guard, `Fail when attempts >= 3`), and a dashed red edge per `never` claim. Before the diagram, a "Commands by state" table holds one row per state (an `init` row first when a command enters from it) and one column per command, and each cell says what the command does from that state: `→ Paid when amount >= 10` for an arrow, `keeps Open` for `=> unchanged`, the arrows of a guarded chain in order followed by `otherwise rejects E.Member`, `not allowed` where the command lists no arrow from the state, and `—` where the command takes no part in the row (a creation command on a state). A cell is marked `(uncertified)` when the solver could not state the guards of its chain (`TRULIC3006`). `docs.json` carries the same cells as `transitionCoverage`.
 
 **Retired spellings:** `trulic compile fix` rewrites the earlier spellings. The retired keyword becomes `never` (one line per claim), a row that named the retired injected member reads `rejects NotAllowed`, `Name()` loses its parentheses, an empty `with { }` is dropped, and a block that holds one arrow becomes the one-line form. Until the fix runs, analysis reports each old spelling (`TRULIC2160`).
+
+**Generated host API:** a block generates a static class `<Type>Transitions` that holds, for each transition:
+
+- the entry, `Pay(state, params…)`, which returns the new state or the block's rejection (a creation transition takes no state);
+- `CanPay(state, params…)`, a `Boolean` that is true exactly when the entry succeeds for the same arguments, so a `check` that does not hold answers false as the entry does;
+
+and, for the block as a whole:
+
+- `IsTerminal(state)`, true for the final states;
+- `Apply(state, command)`, which runs the transition the command names and returns what that entry returns, and a rejection that is `NotAllowed` for a creation command, which takes no state;
+- `Replay(commands)`, on a union block only. With a declared `init State` it applies the commands in order from `init`. Without one, the first command must be a creation one, which makes the first state, and the rest apply from there; a list that starts with any other command, or an empty list, is `NotAllowed` with no state. Either way it stops at the first rejection. A union block with neither has no `Replay` and no start node, and a shape's or entity's block has none yet.
+
+The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
+
+A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, or `Can` followed by another transition's name) is `TRULIC2104`.
+
+A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`.
 
 **Host Usage (Illustrative):**
 
@@ -6984,7 +7058,7 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 - **Bindings.** A binding that writes no type takes the type of the transition's parameter of its name; a binding named `state` takes the host's type, the union for a union's block and the record for a shape's or an entity's. Any other binding writes its type. A row may name a union's variants bare where a value of that union goes, as a `verify` row of the block does.
 - **What is claimed.** The claim is about the inputs on which the transition succeeds: the state is one the transition lists, the first arrow whose guard holds is taken, and that arrow's `check` clauses hold. A `NotAllowed` refusal or a `check` rejection is a `rejects` row's business (§6.9.4), and a `rejects` row inside the block is a parse error. The result is the arrow's target: the union value for a union's block, and for a shape's or an entity's the record with the governed field set to the target and the arrow's `with` updates applied; `unchanged` keeps the state. An `is { … }` row reads the record's fields.
 - **Discharge and report.** The claim is answered as a function's is (§6.9.2), with the same badges, cache and evidence. It is reported under its host and its label (`forall_DeletionStatus_three_attempts_need_a_person`), and its label must be unique among the block's labels (`TRULIC2156`). The sampler draws neither a union nor a record, so a claim Z3 refuses is refused at its `state` binding (**TRULIC3008**).
-- **What the tier refuses.** A transition of a block that uses capabilities, an arrow into a state with a payload, a `with` on a union's block, and a row with a named argument are not encoded: the claim is `refused` with the reason, never proven.
+- **What the tier refuses.** A transition of a block that uses capabilities, an arrow into a state with a payload, a `with` on a union's block, and a row with a named argument are not encoded: the claim is `refused` with the reason, never proven. A transition a shape takes from the union it decorates (§3.6.1) is not encoded either: the shape's entry runs the union's guards and checks through the union's entry, which this tier does not read on the shape, so a claim about it is `refused` with that reason. The later route is to compose the union's claim function for that transition with the shape's own clauses.
 
 ## 6.10 Sampling When Z3 Refuses
 

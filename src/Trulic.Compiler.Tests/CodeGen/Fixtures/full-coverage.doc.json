@@ -371,7 +371,59 @@
                 ]
               }
             ]
-          }
+          },
+          "transitionCoverage": [
+            {
+              "state": "Draft",
+              "command": "Confirm",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Confirmed"
+                }
+              ]
+            },
+            {
+              "state": "Draft",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Confirmed",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Confirmed",
+              "command": "Pay",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Paid"
+                }
+              ]
+            },
+            {
+              "state": "Paid",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Paid",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Pay",
+              "allowed": false
+            }
+          ]
         }
       ],
       "functions": [

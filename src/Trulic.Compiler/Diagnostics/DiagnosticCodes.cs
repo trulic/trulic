@@ -537,6 +537,12 @@ public static class DiagnosticCodes
     /// member per variant, so a variant literally named <c>Variants</c> would
     /// collide with that holder — producing a duplicate member/type name in the
     /// generated C#. The name is reserved: rename the variant.
+    /// <para>
+    /// The same code covers the other names a <c>transitions</c> block
+    /// generates on its type (#744): <c>Name</c> and <c>Parse</c> on a status
+    /// column, and <c>Command</c>, the nested command union, as a union's
+    /// variant or a shape's or entity's field.
+    /// </para>
     /// </summary>
     public const string ReservedVariantsHolderName = "TRULIC2058";
 
@@ -2086,6 +2092,21 @@ public static class DiagnosticCodes
     /// this error too, and so is <c>init =&gt; unchanged</c>.
     /// </summary>
     public const string CreationArrowNotAllowed = "TRULIC2163";
+
+    /// <summary>
+    /// A shape's or an entity's field holds a union that declares its graph in
+    /// its own <c>transitions</c> block, and no <c>transitions on Field</c>
+    /// block governs the field (#744). A hint: without one, a <c>with</c>
+    /// update can set the field to any state (TRULIC2092 guards only a
+    /// governed field). A block that names no transition governs the field
+    /// with every transition of the union. Silent once another shape
+    /// decorates the union, since a union is decorated once, for a union
+    /// whose graph a shape declares, and for a field that holds the union
+    /// inside another type (<c>Option&lt;X&gt;</c>, <c>List&lt;X&gt;</c>). An Info
+    /// diagnostic: the editor shows it, and <c>trulic compile</c>, which
+    /// prints no Info diagnostics, does not.
+    /// </summary>
+    public const string UngovernedGraphField = "TRULIC2164";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

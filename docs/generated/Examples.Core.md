@@ -51,6 +51,16 @@ not list.
 - **`Failed`**
 - **`NeedsManualDeletion`**
 
+**Commands by state:**
+
+| State | `MarkForReview` | `Succeed` | `Fail` | `Retry` |
+| --- | --- | --- | --- | --- |
+| `NotAttempted` | → `DeletionCandidate` | not allowed | not allowed | not allowed |
+| `DeletionCandidate` | not allowed | → `Deleted` | → `NeedsManualDeletion` when `reason == Permanent \|\| attempts >= 3`; → `Failed` | not allowed |
+| `Deleted` | not allowed | not allowed | not allowed | not allowed |
+| `Failed` | not allowed | not allowed | not allowed | → `DeletionCandidate` when `attempts < 3`; otherwise rejects `DeletionError.GaveUp` |
+| `NeedsManualDeletion` | not allowed | not allowed | not allowed | not allowed |
+
 **State transitions:**
 
 ```mermaid
@@ -246,6 +256,16 @@ Total: 20.00
 Flags: Flags.Default
 Audit: Audit.Initial
 ```
+
+**Commands by state:**
+
+| State | `Confirm` | `Pay` | `Ship` | `Cancel` |
+| --- | --- | --- | --- | --- |
+| `Draft` | → `Confirmed` | not allowed | not allowed | → `Cancelled` |
+| `Confirmed` | not allowed | → `Paid` | not allowed | → `Cancelled` |
+| `Paid` | not allowed | not allowed | → `Shipped` | → `Cancelled` |
+| `Shipped` | not allowed | not allowed | not allowed | not allowed |
+| `Cancelled` | not allowed | not allowed | not allowed | not allowed |
 
 **State transitions:**
 

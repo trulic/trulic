@@ -662,7 +662,10 @@ public static class DocumentationJsonEmitter
         WriteVariants(w, union.Variants);
         // A union's own transitions (#744): the state is the whole value.
         if (union.Transitions is not null)
+        {
             WriteTransitionGraph(w, union.Transitions, union, "/unions/" + union.Name, TargetOf(moduleName, union.Name), verificationStatus, typeOf);
+            WriteTransitionCoverage(w, union.Transitions, union, TargetOf(moduleName, union.Name), verificationStatus);
+        }
         w.WriteEndObject();
     }
 
@@ -778,7 +781,12 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions, MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup), "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
+        {
+            var statusUnion = MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup);
+            WriteTransitionGraph(w, shape.Transitions, statusUnion, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
+            WriteTransitionCoverage(w, shape.Transitions, statusUnion, TargetOf(moduleName, shape.Name), verificationStatus,
+                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+        }
         else
             w.WriteNull("transitionGraph");
 
@@ -836,7 +844,12 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions, MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup), "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
+        {
+            var statusUnion = MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup);
+            WriteTransitionGraph(w, entity.Transitions, statusUnion, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
+            WriteTransitionCoverage(w, entity.Transitions, statusUnion, TargetOf(moduleName, entity.Name), verificationStatus,
+                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+        }
         else
             w.WriteNull("transitionGraph");
 
@@ -900,6 +913,56 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// <c>transitionCoverage</c> (#744): the block's coverage matrix, one
+    /// cell per state and command the command takes part in, row by row, read
+    /// from <see cref="TransitionCoverage"/> as the Markdown table is. A cell
+    /// carries <c>allowed</c>, its <c>arrows</c> top down (<c>to</c>,
+    /// <c>unchanged</c>, <c>when</c>), the <c>otherwise</c> its chain falls
+    /// through to, and <c>uncertified</c> when the solver could not state the
+    /// chain. A sibling of <c>transitionGraph</c>; omitted when the block has
+    /// no command or the governed union's states are not known here.
+    /// </summary>
+    private static void WriteTransitionCoverage(
+        Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string targetDeclaration,
+        IReadOnlyDictionary<string, string>? verificationStatus, (UnionDecl Decl, string Target)? union = null)
+    {
+        var states = TransitionGraph.Of(transitions, statusUnion).States;
+        if (transitions.Entries.Count == 0 || states.Count == 0)
+            return;
+        w.WriteStartArray("transitionCoverage");
+        // A decorating block's cells are its union's chains (#744, Q5).
+        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
+        foreach (var cell in TransitionCoverage.Cells(shown, states, targetDeclaration, verificationStatus, union))
+        {
+            w.WriteStartObject();
+            w.WriteString("state", cell.State);
+            w.WriteString("command", cell.Command);
+            w.WriteBoolean("allowed", cell.Allowed);
+            if (cell.Allowed)
+            {
+                w.WriteStartArray("arrows");
+                foreach (var step in cell.Steps)
+                {
+                    w.WriteStartObject();
+                    w.WriteString("to", step.Target);
+                    if (step.Unchanged)
+                        w.WriteBoolean("unchanged", true);
+                    if (step.When is { } when)
+                        w.WriteString("when", when);
+                    w.WriteEndObject();
+                }
+                w.WriteEndArray();
+            }
+            if (cell.Otherwise is { } rejects)
+                w.WriteString("otherwise", rejects);
+            if (cell.Uncertified)
+                w.WriteBoolean("uncertified", true);
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
     private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject("transitionGraph");
@@ -934,9 +997,11 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
-        // Transitions
+        // Transitions. A decorating block's edges are its union's arrows,
+        // with its own clauses after the union's (#744, Q5).
+        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
         w.WriteStartArray("transitions");
-        foreach (var entry in transitions.Entries)
+        foreach (var entry in shown.Entries)
         {
             foreach (var arrow in entry.Arrows)
             {
@@ -984,7 +1049,7 @@ public static class DocumentationJsonEmitter
 
         // `otherwise rejects` (#744): the rejection a listed source takes when
         // no guard of its chain holds. Omitted when no transition has one.
-        var fallthrough = transitions.Entries
+        var fallthrough = shown.Entries
             .Where(entry => entry.OtherwiseRejects is not null)
             .SelectMany(entry => TransitionChains.OpenSources(entry).Select(source => (Entry: entry, Source: source)))
             .ToList();

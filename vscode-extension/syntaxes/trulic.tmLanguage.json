@@ -332,8 +332,8 @@
           "include": "#unchangedTarget"
         },
         {
-          "comment": "A transition with no parameters: the one-line head `Ship: Paid => Shipped` or the block head `Toggle {` (#744).",
-          "match": "^\\s*([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?::|\\{))",
+          "comment": "A transition with no parameters: the one-line head `Ship: Paid => Shipped`, the block head `Toggle {`, or a clauses-only head, alone on its line with its clauses indented below or followed on the line by its first clause (`Ship with { … }`, #744, Q5).",
+          "match": "^\\s*([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?=\\s*(?::|\\{|//|$)|\\s+(?:check|with|fulfills)\\b)",
           "captures": {
             "1": {
               "name": "entity.name.function.transition.trulic"

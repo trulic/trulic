@@ -103,6 +103,7 @@ remediation guidance below is where it is named.
 | `UnsatCoreEvidenceTests` | 3 | named | high | Gates its source fixture with `SemanticAnalyzer` before it asserts the discharge verdict; its direct two-obligation solver fixture isolates core membership |
 | `DocClaimStatusMapTests` | 2 | named | low | Gates every fixture with `SemanticAnalyzer.Analyze` before folding rows; the gate refused three proof-only fixtures for having no happy-path verification when it was added |
 | `DocTrustEntriesTests` | 1 | none | low | Pure-component: maps hand-built verification rows and a baseline text onto the parsed declarations' names and claim labels, which is all a trust entry reads; no assertion depends on the fixture being analysis-clean |
+| `TransitionCoverageStatusTests` | 1 | none | low | Pure-component: folds hand-built arrow-reachability rows into the doc status map against the parsed block's arrow locations, which is all the "uncertified" key reads (#744); no assertion depends on the fixture being analysis-clean |
 | `ProofRefusalPredicateTests` | 6 | named | low | Reaches `ExternTaintAnalyzer.Analyze`, which is not the semantic gate; the map-field division fixtures assert they are analysis-clean first, and the other fixtures are ungated like the rows above |
 | `SmtEncoderTests` | 3 | none | low | Unit-tests the component itself — the encoder takes built VCs |
 | `ConjectureSamplerTests` | 4 | none | high | Asserts sampler outcomes and their messages per fixture, on fixtures no gate admits. The gate `SamplerBoundaryTests` carries cannot be added here as the suite stands, because almost every fixture declares a `conjecture` and no `verify` row and `SemanticAnalyzer` refuses it with `TRULIC3001` (no happy-path verification). Measured once, by hand, while [#991](https://github.com/trulic/trulic/pull/991) was in review — none of these three figures is re-taken by a gate, so read them as a report rather than as a census: 70 `conjecture` blocks, one `verify` row, 73 reddened tests. Closing it means a happy-path row per fixture, each a claim this suite never executes, or moving the suite to pipeline altitude, which is the remediation this table names below |
@@ -124,6 +125,7 @@ remediation guidance below is where it is named.
 | `EncoderTypeMessageTests` | 1 | named | low | Gates the production message fixture with `SemanticAnalyzer.Analyze` before `VerifyRunner.Run`, and pins the analysis refusal of list arithmetic; its direct tests use hand-built expressions |
 | `ForallBindingTypeTests` | 1 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
+| `DecoratedClauseVcTests` | 3 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` and runs the generator on the analysed modules, the expanded decorating block included, as the pipeline does |
 
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and

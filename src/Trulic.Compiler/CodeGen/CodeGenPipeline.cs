@@ -97,7 +97,10 @@ public static class CodeGenPipeline
                 nameof(modulePaths));
         }
 
-        return EmitProjectCore(modules, modulePaths, config);
+        // A decorated union's graph and its shape's clauses make the shape's
+        // field machine (#744, Q5). Analysis hands over the expanded program;
+        // a caller that emits parsed modules gets the same one (idempotent).
+        return EmitProjectCore(Analysis.TransitionDecoration.Expand(modules), modulePaths, config);
     }
 
     private static List<(string HintName, string SourceText)> EmitProjectCore(

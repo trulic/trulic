@@ -112,6 +112,7 @@ public partial class ValueSlotTypingE2ETests
         ["TransitionArrow.TargetVariant"] = Name,
         ["TransitionArrow.WithUpdates"] = Rows,
         ["TransitionEntry.Arrows"] = Members,
+        ["TransitionEntry.Clauses"] = "a clauses-only transition's clauses (#744, Q5): the decoration copies them onto the union's arrows before any pass types a value, so their positions are TransitionArrow.Checks and TransitionArrow.WithUpdates",
         ["TransitionEntry.Doc"] = Doc,
         ["TransitionEntry.OtherwiseRejects"] = "the error a guarded chain rejects with when no guard holds: its payload positions are CallExpr.Arguments, and no declaration types the error itself",
         ["TransitionEntry.Params"] = Members,

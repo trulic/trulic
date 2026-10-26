@@ -20,6 +20,19 @@ public static class DocVerificationStatus
     public const string Verify = "verify";
     public const string Forall = "forall";
 
+    /// <summary>
+    /// The claim kind of a guarded arrow's reachability row (#744), keyed at
+    /// the arrow under <c>Module.Host.Transition</c>. The map carries it only
+    /// as <see cref="Uncertified"/>, which the coverage matrix reads.
+    /// </summary>
+    public const string Arrow = "arrow";
+
+    /// <summary>
+    /// The coverage-matrix mark of an arrow whose chain the solver could not
+    /// state (#744): which arrow an input takes is not certified.
+    /// </summary>
+    public const string Uncertified = "uncertified";
+
     /// <summary>The badge of a forall claim that Z3 proved.</summary>
     public const string Proven = "proven";
 

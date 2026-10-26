@@ -381,6 +381,55 @@ describe("P4 — operators inside every body that holds an expression", () => {
     expect(scopeOf(all, "Fail")).toBe("entity.name.function.transition.trulic");
   });
 
+  // #744 Q5: a shape's block over a union with its own graph names a
+  // transition with no parameters on a line of its own, its clauses
+  // indented below (Codex E3).
+  it("scopes a parameterless clauses-only transition head", () => {
+    const all = tokens(
+      [
+        "shape Order {",
+        "  Status: OrderStatus",
+        "",
+        "  transitions on Status {",
+        "    Ship",
+        "      check Total > 0 rejects OrderError.Empty",
+        "    Hold  // waits for stock",
+        "      fulfills REQ-1",
+        "    Pay(amount: Integer)",
+        "      with { PaidAmount: amount }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "Ship")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Hold")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Pay")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "check")).toBe("keyword.control.trulic");
+    expect(scopeOf(all, "OrderError")).toBe("entity.name.type.custom.trulic");
+  });
+
+  // #744 Q5: the parser takes a clauses-only head and its first clause on
+  // one line (`Stop with { Level: 0 }`), which the formatter splits.
+  it("scopes a one-line clauses-only head followed by its clause", () => {
+    const all = tokens(
+      [
+        "shape Lamp {",
+        "  State: Light",
+        "",
+        "  transitions on State {",
+        "    Stop with { Level: 0 }",
+        "    Dump check Level > 0 rejects LampError.Empty",
+        "    Mark fulfills(\"REQ-2\")",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "Stop")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Dump")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Mark")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "check")).toBe("keyword.control.trulic");
+  });
+
   it("scopes `:` at a projection body level", () => {
     const all = tokens(
       ["projection Dash handles OrderEvent {", "  CustomerId: 0", "}"].join("\n"),

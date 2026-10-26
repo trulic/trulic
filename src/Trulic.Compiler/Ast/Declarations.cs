@@ -335,6 +335,32 @@ public record TransitionsBlock(
     public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = [];
 
     /// <summary>
+    /// True on a union's own block that a shape's or an entity's
+    /// <c>transitions on Field</c> block decorates (#744, Q5): the union keeps
+    /// the questions (<c>Can</c>, <c>IsTerminal</c>, the diagram and the
+    /// matrix), its entries compile as internal, and the producers live on the
+    /// shape. Set by <c>TransitionDecoration.Expand</c>.
+    /// </summary>
+    public bool Decorated { get; init; }
+
+    /// <summary>
+    /// True on a shape's or an entity's block that decorates its field's
+    /// union (#744, Q5), as <c>TransitionDecoration.Expand</c> wrote it: its
+    /// graph is the union's, whatever the union lends it. A union whose every
+    /// transition creates lends it no arrow, and the block still decorates.
+    /// </summary>
+    public bool Decorating { get; init; }
+
+    /// <summary>
+    /// On a shape's or an entity's block that decorates a union's graph (#744,
+    /// Q5): the error union the union's block rejects, which the shape's
+    /// entries pass on from the union's, so the block's channel carries it.
+    /// Null when the union's block rejects nothing, and on every other block.
+    /// Set by <c>TransitionDecoration.Expand</c>.
+    /// </summary>
+    public string? LentErrorUnion { get; init; }
+
+    /// <summary>
     /// The entry a verify row's head names, or <see langword="null"/> when the
     /// name does not identify exactly one. Two entries in a block may share a
     /// name, and the row binds to whichever the host's overload resolution
@@ -424,6 +450,24 @@ public record TransitionEntry(
     /// <summary>Where the <c>otherwise</c> word sits; null with no
     /// <see cref="OtherwiseRejects"/>.</summary>
     public SourceLocation? OtherwiseLocation { get; init; }
+
+    /// <summary>
+    /// The clauses of a clauses-only transition (#744, Q5), which names a
+    /// transition of its field's union and declares no arrow: the
+    /// <c>check</c>, <c>with</c> and <c>fulfills</c> written under the name,
+    /// held as an arrow with no source and no target so every walk of an
+    /// arrow's clauses reads them. Null for a transition that declares its
+    /// arrows; <see cref="Arrows"/> is empty when it is set.
+    /// </summary>
+    public TransitionArrow? Clauses { get; init; }
+
+    /// <summary>
+    /// On a decorating block's transition (#744, Q5): the index, in its
+    /// union's block's <see cref="TransitionsBlock.Entries"/>, of the
+    /// transition it takes, which links each overload of a name to its own.
+    /// Set by <c>TransitionDecoration.Expand</c>; null on every other entry.
+    /// </summary>
+    public int? LentFrom { get; init; }
 }
 
 public record TransitionArrow(
@@ -466,6 +510,27 @@ public record TransitionArrow(
     /// source matches and whose guard holds is taken.
     /// </summary>
     public AstNode? Guard { get; init; }
+
+    /// <summary>
+    /// True for an arrow a decorating shape block takes from its field's
+    /// union (#744, Q5): its sources and its target only. The union's guard,
+    /// checks and <c>otherwise</c> stay in the union's block, which binds,
+    /// proves and mutates them in its own module, and the shape's entry runs
+    /// them through the union's entry. <see cref="Checks"/>,
+    /// <see cref="WithUpdates"/> and <see cref="Fulfills"/> are the shape's
+    /// own clauses.
+    /// </summary>
+    public bool Inherited { get; init; }
+
+    /// <summary>
+    /// True for an inherited arrow (#744, Q5) whose clauses are a copy: the
+    /// decorating block writes a transition's clauses once, and the expansion
+    /// puts them on every arrow of every overload of it. The first arrow of
+    /// the first overload holds them as written; the rest are copies, at the
+    /// same positions. A pass that counts, names or reports per clause reads
+    /// the written ones only.
+    /// </summary>
+    public bool ClauseCopy { get; init; }
 }
 
 /// <summary>

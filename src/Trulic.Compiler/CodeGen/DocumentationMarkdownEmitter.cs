@@ -636,7 +636,11 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames, inferredOf);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf);
+            {
+                var statusUnion = MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup);
+                WriteTransitionDiagram(sb, s.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf,
+                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+            }
         }
     }
 
@@ -663,7 +667,11 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames, inferredOf);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf);
+            {
+                var statusUnion = MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup);
+                WriteTransitionDiagram(sb, e.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf,
+                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+            }
         }
     }
 
@@ -1154,19 +1162,95 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus,
-        Func<AstNode, string?> inferredOf)
+        Func<AstNode, string?> inferredOf,
+        (UnionDecl Decl, string Target)? union = null)
     {
         // Only the DIAGRAM depends on there being edges to draw. A block that
         // declares nothing but a `verify` still owns a claim the rollup folds
         // into the module badge, so returning here would badge a claim with
         // no page to explain it — the same disagreement one tier down.
-        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
+        WriteDecorates(sb, transitions, statusUnion);
+        // A decorating block shows its union's arrows with its own clauses
+        // after the union's (#744, Q5).
+        var shown = TransitionDecoration.Displayed(transitions, statusUnion);
+        WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
+        // A decorating block draws its union's graph, which a union whose
+        // every transition creates still has.
+        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || TransitionDecoration.Decorates(transitions))
             WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
 
-        WriteTransitionFulfills(sb, transitions, config, diagnostics);
+        WriteTransitionFulfills(sb, shown, transitions, config, diagnostics);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
+    }
+
+    /// <summary>
+    /// The line a decorating block's page opens with (#744, Q5): the graph is
+    /// the union's, and each transition takes the union's parameters before
+    /// the block's own, as the rows below pass them.
+    /// </summary>
+    private static void WriteDecorates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
+    {
+        if (!TransitionDecoration.Decorates(transitions))
+            return;
+        sb.Append("**Decorates:** the transitions of union `").Append(statusUnion.Name)
+          .Append("`, which declares the graph. Each transition takes the union's parameters first, then this block's own.\n\n");
+    }
+
+    /// <summary>
+    /// "Commands by state" (#744): the block's coverage matrix, one row per
+    /// state and one column per command, read from <see cref="TransitionCoverage"/>
+    /// as the JSON artifact's <c>transitionCoverage</c> is. A cell reads
+    /// "→ `Paid` when `amount &gt;= 10`", "keeps `Open`", "otherwise rejects
+    /// `E.M`", "not allowed", or "—" where the command takes no part in the
+    /// row; "(uncertified)" marks a chain the solver could not state. Omitted
+    /// when the block has no command or the governed union's states are not
+    /// known here.
+    /// </summary>
+    private static void WriteCoverageMatrix(
+        StringBuilder sb,
+        TransitionsBlock transitions,
+        UnionDecl statusUnion,
+        string targetDeclaration,
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        (UnionDecl Decl, string Target)? union)
+    {
+        var commands = TransitionCoverage.Commands(transitions);
+        var states = TransitionGraph.Of(transitions, statusUnion).States;
+        if (commands.Count == 0 || states.Count == 0)
+            return;
+
+        sb.Append("**Commands by state:**\n\n| State |");
+        foreach (var command in commands)
+            sb.Append(" `").Append(command).Append("` |");
+        sb.Append("\n|").Append(string.Concat(Enumerable.Repeat(" --- |", commands.Count + 1))).Append('\n');
+        foreach (var state in TransitionCoverage.Rows(transitions, states))
+        {
+            sb.Append("| `").Append(state).Append("` |");
+            foreach (var command in commands)
+            {
+                sb.Append(' ');
+                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus, union) is not { } cell)
+                    sb.Append('—');
+                else if (!cell.Allowed)
+                    sb.Append("not allowed");
+                else
+                {
+                    var parts = cell.Steps.Select(step =>
+                        (step.Unchanged ? $"keeps `{step.Target}`" : $"→ `{step.Target}`")
+                        + (step.When is { } when ? $" when `{EscapePipe(when)}`" : ""));
+                    if (cell.Otherwise is { } rejects)
+                        parts = parts.Append($"otherwise rejects `{EscapePipe(rejects)}`");
+                    sb.Append(string.Join("; ", parts));
+                    if (cell.Uncertified)
+                        sb.Append(" (uncertified)");
+                }
+                sb.Append(" |");
+            }
+            sb.Append('\n');
+        }
+        sb.Append('\n');
     }
 
     private static void WriteTransitionStateDiagram(
@@ -1252,23 +1336,36 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteTransitionFulfills(
         StringBuilder sb,
+        TransitionsBlock shown,
         TransitionsBlock transitions,
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics)
     {
-        var linked = transitions.Entries
+        var linked = shown.Entries
             .SelectMany(e => e.Arrows.Where(a => a.Fulfills.Count > 0).Select(a => (Entry: e, Arrow: a)))
             .ToList();
         if (linked.Count == 0) return;
 
+        // A decorating block (#744, Q5) shows each of its union's arrows with
+        // the union's references and its own. The union's page warns for the
+        // union's; the block warns once for each reference it writes, at the
+        // transition that writes it, since an arrow's position is the union's
+        // and its clauses are copies of the one written.
+        var decorating = TransitionDecoration.Decorates(transitions);
+        List<Diagnostic> shownDiagnostics = decorating ? [] : diagnostics;
         sb.Append("**Transition requirements:**\n\n");
         foreach (var (entry, arrow) in linked)
         {
-            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, arrow.Location));
+            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, shownDiagnostics, arrow.Location));
             sb.Append("- **").Append(entry.Name).Append(": ").Append(GovernanceViews.FormatArrow(arrow))
               .Append("** — fulfills ").Append(string.Join(", ", rendered)).Append('\n');
         }
         sb.Append('\n');
+        if (!decorating) return;
+        foreach (var entry in transitions.Entries)
+            foreach (var arrow in entry.Arrows.Where(arrow => !arrow.ClauseCopy))
+                foreach (var id in arrow.Fulfills)
+                    RenderFulfillsRef(id, config, diagnostics, TransitionDecoration.SiteOf(transitions, entry, arrow));
     }
 
     /// <summary>

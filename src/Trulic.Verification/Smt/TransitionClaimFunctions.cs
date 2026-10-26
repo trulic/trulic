@@ -52,15 +52,6 @@ internal static class TransitionClaimFunctions
     /// name a declaration can take, so no call in the module can reach it.</summary>
     internal static string FunctionName(string host, string entry) => $"{HiddenPrefix}{host}_{entry}";
 
-    /// <summary>The entry's name, with its place in the block where the name
-    /// is overloaded (#744), so two overloads' functions do not collide. The
-    /// guarded-chain claims of <see cref="TransitionChainGenerator"/> take the
-    /// same name, so their results are stored apart too.</summary>
-    internal static string OverloadName(TransitionsBlock transitions, TransitionEntry entry) =>
-        transitions.Entries.Count(e => e.Name == entry.Name) > 1
-            ? $"{entry.Name}_{transitions.Entries.ToList().IndexOf(entry)}"
-            : entry.Name;
-
     private const string HiddenPrefix = "__transition_";
 
     /// <summary>Whether a function is one this class built. Its rows pass
@@ -100,6 +91,10 @@ internal static class TransitionClaimFunctions
 
         if (transitions.Capabilities.Count > 0)
             return Refuse("a transition of a block that uses capabilities is not encoded");
+        // A decorating block's transition (#744, Q5) runs its union's guards
+        // and checks through the union's entry, bound in the union's module.
+        if (entry.Arrows.Any(arrow => arrow.Inherited))
+            return Refuse($"`{entry.Name}` runs the guards and checks of its union's transition, which this tier does not encode on the shape");
 
         // The union the state ranges over: the host for a union's block, the
         // governed field's type for a shape's or an entity's.
@@ -204,7 +199,7 @@ internal static class TransitionClaimFunctions
 
         var function = new FunctionDecl(
             FunctionKind.Pure,
-            FunctionName(host, OverloadName(transitions, entry)),
+            FunctionName(host, TransitionChains.OverloadName(transitions, entry)),
             parameters,
             hostType,
             Rejects: null,

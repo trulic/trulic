@@ -54,6 +54,15 @@ DueAt: "2026-03-01T00:00:00Z"
 Status: OrderStatus.Draft
 ```
 
+**Commands by state:**
+
+| State | `Pay` | `Ship` | `Cancel` |
+| --- | --- | --- | --- |
+| `Draft` | → `Paid` | not allowed | → `Cancelled` |
+| `Paid` | not allowed | → `Shipped` | → `Cancelled` |
+| `Shipped` | not allowed | not allowed | not allowed |
+| `Cancelled` | not allowed | not allowed | not allowed |
+
 **State transitions:**
 
 ```mermaid

@@ -2321,7 +2321,7 @@ public sealed partial class Parser
             }
             else if (Kind == TokenKind.TypeIdentifier)
             {
-                entries.Add(ParseTransitionEntry(doc));
+                entries.Add(ParseTransitionEntry(doc, unionHost));
             }
             else if (doc is not null)
             {
@@ -2537,7 +2537,7 @@ public sealed partial class Parser
     /// transition writes no parentheses; <c>Ship()</c> parses and is refused at
     /// analysis, so <c>compile fix</c> can drop them.
     /// </summary>
-    private TransitionEntry ParseTransitionEntry(DocComment? doc = null)
+    private TransitionEntry ParseTransitionEntry(DocComment? doc = null, bool unionHost = false)
     {
         var loc = Loc;
         var name = Advance(); // TypeIdentifier (dispatched by caller)
@@ -2561,8 +2561,26 @@ public sealed partial class Parser
             });
         }
 
+        // A clauses-only transition (#744, Q5): on a shape's or an entity's
+        // `on Field` block, the header names a transition of the field's
+        // union and the clauses below it add to that transition's arrows.
+        if (!unionHost && Kind != TokenKind.LBrace
+            && (NextPastNewlinesIs(TokenKind.Check) || NextPastNewlinesIs(TokenKind.With) || NextPastNewlinesIs(TokenKind.Fulfills)))
+        {
+            var clauses = ParseTransitionClauses();
+            return Spanned(new TransitionEntry(name.Value, parameters, [], loc)
+            {
+                Doc = doc,
+                EmptyParens = emptyParens,
+                Clauses = clauses,
+            });
+        }
+
         var openingBrace = Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`",
-            help: $"a transition is one arrow, `{name.Value}: From => To`, or a block of arrows, `{name.Value} {{ From => To ... }}`");
+            help: unionHost
+                ? $"a transition is one arrow, `{name.Value}: From => To`, or a block of arrows, `{name.Value} {{ From => To ... }}`"
+                : $"a transition is one arrow, `{name.Value}: From => To`, a block of arrows, `{name.Value} {{ From => To ... }}`, "
+                  + "or, when the field's union declares the graph, the clauses it adds (`check …`, `with { … }`) indented below the name");
         SkipNewlines();
 
         var arrows = new List<TransitionArrow>();
@@ -2637,28 +2655,36 @@ public sealed partial class Parser
         return TokenAt(i).Kind == kind;
     }
 
-    private TransitionArrow ParseTransitionArrow()
+    /// <summary>
+    /// One arrow and its clauses. With <paramref name="clausesOnly"/> (#744,
+    /// Q5), only the clauses: what a clauses-only transition writes under its
+    /// header, returned on an arrow with no source and no target.
+    /// </summary>
+    private TransitionArrow ParseTransitionArrow(bool clausesOnly = false)
     {
         var loc = Loc;
-        var (sources, fromInit) = ParseTransitionSources();
-
-        Expect(TokenKind.Arrow, "in the transition",
-            help: "transition arrows are written `Source => Target`");
-        var target = ParseTransitionTarget();
-
-        // Each clause may sit on its own line. The newlines before a token
-        // that starts no clause stay, as the separator to the next member.
-        // `when` comes first (#744): it decides whether the arrow is taken at
-        // all, and the clauses after it run only when it is.
+        var (sources, fromInit) = clausesOnly ? (new List<string>(), false) : ParseTransitionSources();
+        AstNode? target = null;
         AstNode? guard = null;
-        if (NextPastNewlinesIs(TokenKind.When))
+        if (!clausesOnly)
         {
-            SkipNewlines();
-            Advance(); // when
-            // Below the `with` suffix, as the target is (#495): a guard is a
-            // Boolean, which takes no update, so a `with { … }` after it is
-            // the arrow's own update clause.
-            guard = ParseLogicalOr();
+            Expect(TokenKind.Arrow, "in the transition",
+                help: "transition arrows are written `Source => Target`");
+            target = ParseTransitionTarget();
+
+            // Each clause may sit on its own line. The newlines before a token
+            // that starts no clause stay, as the separator to the next member.
+            // `when` comes first (#744): it decides whether the arrow is taken at
+            // all, and the clauses after it run only when it is.
+            if (NextPastNewlinesIs(TokenKind.When))
+            {
+                SkipNewlines();
+                Advance(); // when
+                // Below the `with` suffix, as the target is (#495): a guard is a
+                // Boolean, which takes no update, so a `with { … }` after it is
+                // the arrow's own update clause.
+                guard = ParseLogicalOr();
+            }
         }
 
         var checks = new List<CheckClause>();
@@ -2697,6 +2723,16 @@ public sealed partial class Parser
             EmptyWith = emptyWith,
             Guard = guard,
         });
+    }
+
+    /// <summary>The clauses under a clauses-only transition's header (#744, Q5).</summary>
+    private TransitionArrow ParseTransitionClauses()
+    {
+        var clauses = ParseTransitionArrow(clausesOnly: true);
+        if (clauses.EmptyWith)
+            throw Error("a clauses-only transition's `with { }` sets nothing", Previous,
+                help: "drop the empty `with { }`, or name the fields it sets");
+        return clauses;
     }
 
     /// <summary>Whether the current token is the contextual word <c>otherwise</c>.</summary>

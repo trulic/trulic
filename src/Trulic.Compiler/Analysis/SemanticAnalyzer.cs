@@ -87,6 +87,14 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase -0.5: a union's graph is declared once (#744, Q5). A shape's
+        // or an entity's block over a union that declares its own adds
+        // clauses only; what it may not hold is reported on the blocks as
+        // written, and every later pass reads the field machine the union's
+        // graph and those clauses make.
+        AddAttributedDiagnostics(TransitionDecoration.Check(modules));
+        modules = TransitionDecoration.Expand(modules);
+
         // Phase 0: ADR-0001 — extern declarations are only legal inside an
         // 'extern module', and an extern module may contain only extern
         // declarations plus their supporting error and union types.
@@ -112,8 +120,9 @@ public sealed class SemanticAnalyzer
         // Phase 0.2: reserve the variant name 'Variants' (TRULIC2058). Codegen
         // nests each variant's backing record in a 'Variants' holder, so a
         // user variant of that name would collide in the generated C#.
+        var governedUnions = TransitionOwnership.Governors(modules).Keys.ToList();
         foreach (var module in modules)
-            AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module, governedUnions));
 
         // Phase 0.25: validate optional check-clause labels (#210, TRULIC2074/
         // TRULIC2075) — uniqueness within the containing declaration and label
@@ -730,6 +739,22 @@ public sealed class SemanticAnalyzer
                 .Select(d => d.Diagnostic)
                 .ToList();
             AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
+        }
+
+        // A decorating block's clause stands on every arrow and overload of
+        // its transition (#744, Q5), each a copy at the clause's position, so
+        // a pass that reads every arrow reports one fault once per copy. The
+        // clause is written once: so is what is reported at it.
+        var copied = TransitionDecoration.CopiedClauseSpans(modules);
+        if (copied.Count > 0)
+        {
+            var seen = new HashSet<ModuleDiagnostic>();
+            var once = moduleDiagnostics
+                .Where(d => d.ModuleName is null || !copied.TryGetValue(d.ModuleName, out var spans)
+                    || !TransitionDecoration.Within(d.Diagnostic.Location, spans) || seen.Add(d))
+                .ToList();
+            moduleDiagnostics = once;
+            diagnostics = [.. once.Select(d => d.Diagnostic)];
         }
 
         // Return the symbol table for the first module in input order, or

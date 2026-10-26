@@ -821,11 +821,13 @@ public class RefusalCensusTests
         // by analysis now (a width is a foreign spelling, TRULIC2159), so its
         // refused collection-member VC is never reached. +4 verified with
         // #744's guarded arrows: DeletionStatus in examples/Core.trulic adds
-        // three arrow claims and one fallthrough.
+        // three arrow claims and one fallthrough. +2 verified in #744 PR3:
+        // the AC1 lifecycle probe's guarded `Fail` adds two
+        // arrow-reachability VCs.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 190),
+                ("Verified", 192),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

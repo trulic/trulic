@@ -149,7 +149,8 @@
         "docs": { "type": "string" },
         "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are not allowed)." },
         "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } },
-        "transitionGraph": { "$ref": "#/$defs/transitionGraph", "description": "The union's own `transitions` block, where the whole union value is the state. Omitted when the union declares none." }
+        "transitionGraph": { "$ref": "#/$defs/transitionGraph", "description": "The union's own `transitions` block, where the whole union value is the state. Omitted when the union declares none." },
+        "transitionCoverage": { "$ref": "#/$defs/transitionCoverage", "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module." }
       }
     },
     "enumDecl": {
@@ -216,7 +217,8 @@
             { "type": "null" },
             { "$ref": "#/$defs/transitionGraph" }
           ]
-        }
+        },
+        "transitionCoverage": { "$ref": "#/$defs/transitionCoverage", "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module." }
       }
     },
     "entity": {
@@ -239,7 +241,8 @@
             { "type": "null" },
             { "$ref": "#/$defs/transitionGraph" }
           ]
-        }
+        },
+        "transitionCoverage": { "$ref": "#/$defs/transitionCoverage", "description": "The coverage matrix of the declaration's `transitions` block: what each command does from each state. Omitted when the declaration has no block, the block declares no command, or the governed union's states are not known in this module." }
       }
     },
     "implementBlock": {
@@ -343,6 +346,36 @@
           }
         }
       ]
+    },
+    "transitionCoverage": {
+      "type": "array",
+      "description": "One cell per state and command the command takes part in, row by row: the `init` row first when a command enters from `init`, then the governed union's states in declaration order; within a row, the block's commands in order. A creation command has no cell on a state's row, and a state's command none on the `init` row.",
+      "items": {
+        "type": "object",
+        "required": ["state", "command", "allowed"],
+        "additionalProperties": false,
+        "properties": {
+          "state": { "type": "string", "description": "A state of the governed union, or `init`." },
+          "command": { "type": "string", "description": "The transition's name." },
+          "allowed": { "type": "boolean", "description": "Whether the command lists an arrow from the state. False reads \"not allowed\": the command rejects with the block's `NotAllowed`." },
+          "arrows": {
+            "type": "array",
+            "description": "The state's chain, top down, without an arrow an earlier unguarded arrow already takes. Present when `allowed`.",
+            "items": {
+              "type": "object",
+              "required": ["to"],
+              "additionalProperties": false,
+              "properties": {
+                "to": { "type": "string", "description": "The state the arrow enters; the state itself for `=> unchanged`." },
+                "unchanged": { "type": "boolean", "const": true, "description": "Present when the arrow keeps the state (`=> unchanged`)." },
+                "when": { "type": "string", "description": "The rendered `when` guard. Omitted for an unguarded arrow." }
+              }
+            }
+          },
+          "otherwise": { "type": "string", "description": "The rendered `otherwise rejects` value the chain falls through to when every arrow of it is guarded." },
+          "uncertified": { "type": "boolean", "const": true, "description": "Present when the solver could not state a guard of the chain (its reachability rows were refused, TRULIC3006), so which arrow an input takes is not certified." }
+        }
+      }
     },
     "transitionGraph": {
       "type": "object",

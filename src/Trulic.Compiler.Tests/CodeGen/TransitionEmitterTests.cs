@@ -214,7 +214,16 @@ public class TransitionEmitterTests
         };
     }
 
+    public static bool CanPublish(Doc self) => Publish(self).IsOk;
+
     public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
+    {
+        Doc.Command.Publish => Publish(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };
 """,
             code);
     }
@@ -272,7 +281,16 @@ public class TransitionEmitterTests
         };
     }
 
+    public static bool CanPublish(Doc self) => Publish(self).IsOk;
+
     public static bool IsTerminal(Doc self) => self.Status is DocStatus.Variants.Published;
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
+    {
+        Doc.Command.Publish => Publish(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };
 """,
             code);
     }
@@ -350,7 +368,16 @@ public class TransitionEmitterTests
         };
     }
 
+    public static bool CanComplete(Outer self) => Complete(self).IsOk;
+
     public static bool IsTerminal(Outer self) => self.Status is Status.Variants.Active;
+
+    /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
+    public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Apply(Outer self, Outer.Command command) => command switch
+    {
+        Outer.Command.Complete => Complete(self),
+        _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
+    };
 """,
             code);
     }
@@ -456,5 +483,34 @@ public class TransitionEmitterTests
         Assert.Contains("IBillable charge", code);
         // The raw trait name must not survive as a parameter type.
         Assert.DoesNotContain("Billable charge", code.Replace("IBillable charge", ""));
+    }
+    [Fact]
+    public void ReplayFromACreationCommand_NamesARefusedCommand_ByItsRecord()
+    {
+        // #744 F7: no reflection for the name. One arm per command that does
+        // not create, spelled as Apply spells it.
+        var module = TrulicParser.Parse("""
+            module Test.Created
+
+            union Account {
+              Open
+              Frozen
+              Closed
+
+              transitions {
+                Start: init => Open
+                Freeze: Open => Frozen
+                Close: [Open, Frozen] => Closed
+              }
+            }
+            """);
+        var code = string.Concat(Trulic.Compiler.CodeGen.CodeGenPipeline.EmitProject([module], ["Test.trulic"], config: null)
+            .Select(e => e.SourceText));
+        var replay = code[code.IndexOf("Replay(", StringComparison.Ordinal)..];
+
+        Assert.DoesNotContain("GetType()", code, StringComparison.Ordinal);
+        Assert.Contains("Account.Command.Freeze => ", replay, StringComparison.Ordinal);
+        Assert.Contains("NotAllowed(default!, \"Freeze\")", replay, StringComparison.Ordinal);
+        Assert.Contains("NotAllowed(default!, \"Close\")", replay, StringComparison.Ordinal);
     }
 }

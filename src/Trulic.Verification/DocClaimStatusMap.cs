@@ -23,7 +23,11 @@ namespace Trulic.Verification;
 /// (<c>failed &gt; unverified &gt; refused &gt; verified</c>). Keys are computed
 /// with the same <see cref="DocVerificationStatus.KeyFor"/> the emitters use.
 /// Module-VC rows (<see cref="ModuleVcClaim"/> other than <c>None</c>) are not
-/// function, alias, transition or projection claims and are excluded.</para>
+/// function, alias, transition or projection claims and are excluded, save
+/// one entry: a refused <see cref="ModuleVcClaim.TransitionArrowReachability"/>
+/// row keys <see cref="DocVerificationStatus.Uncertified"/> at its arrow
+/// under <see cref="DocVerificationStatus.Arrow"/>, which the coverage matrix
+/// reads (#744). It reaches no badge and no module rollup.</para>
 ///
 /// <para><see cref="Build"/> keys every claim owner the verification driver
 /// files rows for, which since #787 includes the shape / entity / projection
@@ -57,6 +61,17 @@ public static class DocClaimStatusMap
                 claim.Kind == DocVerificationStatus.Forall
                     ? ForallStatusString(state, claim.SampledCases)
                     : StatusString(state);
+        }
+
+        // A guarded arrow's reachability row the solver refused (#744): the
+        // coverage matrix marks the cells of its chain uncertified. An
+        // answered row adds nothing, and no module-VC row is a claim badge.
+        foreach (var result in results.Where(r =>
+                     r.Claim == ModuleVcClaim.TransitionArrowReachability && r.State == VerificationState.Refused))
+        {
+            map[DocVerificationStatus.KeyFor(
+                result.TargetFunction, DocVerificationStatus.Arrow, result.Line, result.Column)] =
+                DocVerificationStatus.Uncertified;
         }
 
         foreach (var result in results.Where(r =>
