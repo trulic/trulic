@@ -819,11 +819,13 @@ public class RefusalCensusTests
         // -1 verified and 6 -> 5 refused in #1246: IntegerRangePolicy keeps
         // one range, which drops one verified VC, and probe 1150 is refused
         // by analysis now (a width is a foreign spelling, TRULIC2159), so its
-        // refused collection-member VC is never reached.
+        // refused collection-member VC is never reached. +4 verified with
+        // #744's guarded arrows: DeletionStatus in examples/Core.trulic adds
+        // three arrow claims and one fallthrough.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 186),
+                ("Verified", 190),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

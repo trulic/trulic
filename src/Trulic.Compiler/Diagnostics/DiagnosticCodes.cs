@@ -132,6 +132,11 @@ public static class DiagnosticCodes
     /// alongside the result row. Default severity is <c>warning</c> across
     /// forall-claim and module-VC contexts per ADR-0002 §Severity;
     /// overridable per #194 via <c>trulic.json</c>.
+    /// <para>
+    /// A transition's <c>when</c> chain the encoder refuses (#744) reports it
+    /// once, on the transition: which arrow an input takes, and whether one is
+    /// shadowed, is uncertified.
+    /// </para>
     /// </summary>
     public const string ProofRefusedNonExactOperation = "TRULIC3006";
 
@@ -444,6 +449,9 @@ public static class DiagnosticCodes
     /// catch-all has fired, no later arm can be reached, so the dead arm is
     /// almost certainly a mis-ordering. A guarded wildcard (<c>_ when c</c>) does
     /// not shadow — it can fail to fire — so it never triggers this warning.
+    /// The same rule reads a transition's guarded chain (#744): an arrow after
+    /// an unguarded arrow of the same source state, and an <c>otherwise</c>
+    /// every chain closes before, are never taken.
     /// </summary>
     public const string UnreachableMatchArm = "TRULIC2049";
 
@@ -1003,6 +1011,12 @@ public static class DiagnosticCodes
     /// verdict and fires for primitive subjects too, where no variant list
     /// exists to enumerate. A subject the guard-cover proof models is left to
     /// that proof (#605); see <c>TransitionAnalyzer.LeftToGuardCoverProof</c>.
+    /// </para>
+    /// <para>
+    /// A transition's chain over a listed state closes the same way (#744):
+    /// on an unguarded arrow, or on the transition's <c>otherwise rejects</c>.
+    /// A chain whose every arrow is guarded and that has no <c>otherwise</c>
+    /// is this error, at the chain's last arrow.
     /// </para>
     /// <para>
     /// Band-2 membership is by numeric range, not by an explicit list — only
@@ -2066,7 +2080,10 @@ public static class DiagnosticCodes
     /// A transition that enters its target from <c>init</c> (a creation arrow)
     /// on a shape or an entity, or a transition that mixes a creation arrow
     /// with arrows from states (#744). Only a union block creates its state:
-    /// a shape's other fields have no value to start from.
+    /// a shape's other fields have no value to start from. A creation
+    /// transition holds one arrow or a guarded chain; two creation arrows
+    /// with no <c>when</c> guard, of which only the first is ever taken, are
+    /// this error too, and so is <c>init =&gt; unchanged</c>.
     /// </summary>
     public const string CreationArrowNotAllowed = "TRULIC2163";
 

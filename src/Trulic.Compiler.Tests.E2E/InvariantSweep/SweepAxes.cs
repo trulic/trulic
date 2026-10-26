@@ -156,6 +156,14 @@ internal static class SweepAxes
             r => TransitionUse("entity", "  Id: Integer\n", r.TypeName, r.Value)),
         new("union-transition-parameter", "UnionDecl.Transitions.Entries.Params.Type",
             r => UnionTransitionUse(r.TypeName, r.Value)),
+        // A claim about a transition (#744) types a fresh binding by the name
+        // it writes; the claim is never emitted, so analysis answers alone.
+        new("transition-claim-binding", "ShapeDecl.Transitions.ForallBlocks.Bindings.Type",
+            r => TransitionClaimUse("shape", "", r.TypeName)),
+        new("entity-transition-claim-binding", "EntityDecl.Transitions.ForallBlocks.Bindings.Type",
+            r => TransitionClaimUse("entity", "  Id: Integer\n", r.TypeName)),
+        new("union-transition-claim-binding", "UnionDecl.Transitions.ForallBlocks.Bindings.Type",
+            r => UnionTransitionClaimUse(r.TypeName)),
         new("projection-events", "ProjectionDecl.EventUnion",
             r => $"{ProjectionState}\n\nprojection P handles {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n}}"),
         new("projection-rejects", "ProjectionDecl.Rejects",
@@ -263,6 +271,19 @@ internal static class SweepAxes
     /// A parameter of a transition the state union declares itself (#744). The
     /// row's subject is a bare state.
     /// </summary>
+    private static string TransitionClaimUse(string keyword, string identity, string typeName) =>
+        $"union DoorState {{\n  Open\n  Shut\n}}\n\n{keyword} Door {{\n{identity}  Status: DoorState\n\n"
+        + $"  example Opened {{\n{(identity.Length > 0 ? "    Id: 1\n" : "")}    Status: DoorState.Open\n  }}\n\n"
+        + "  transitions on Status {\n    Close: Open => Shut\n\n    verify \"close\" {\n"
+        + "      Close(Door.Opened) is { Status: DoorState.Shut }\n    }\n"
+        + $"    verify \"p\" forall (state, w: {typeName}) {{\n"
+        + "      Close(state) is { Status: DoorState.Shut }\n    }\n  }\n}";
+
+    private static string UnionTransitionClaimUse(string typeName) =>
+        "union DoorState {\n  Open\n  Shut\n\n  transitions {\n    Close: Open => Shut\n\n"
+        + "    verify \"close\" {\n      Close(Open) == Shut\n    }\n"
+        + $"    verify \"p\" forall (state, w: {typeName}) {{\n      Close(state) == Shut\n    }}\n  }}\n}}";
+
     private static string UnionTransitionUse(string typeName, string value) =>
         $"union DoorState {{\n  Open\n  Shut\n\n  transitions {{\n    init Open\n\n"
         + $"    Close(s: {typeName}): Open => Shut\n\n    verify \"close\" {{\n"

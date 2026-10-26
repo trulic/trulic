@@ -125,17 +125,26 @@ public static class VerifyLabelAnalyzer
                     foreach (var b in transitions.VerifyBlocks)
                         yield return new Block(index, $"the transitions of shape `{shape.Name}`", b.Name, b.Location,
                             RowEntries(b, (i, n) => VerifyEntryNaming.EntryName(shape.Name, b.Name, i, n)));
+                    foreach (var b in transitions.ForallBlocks)
+                        yield return new Block(index, $"the transitions of shape `{shape.Name}`", b.Name, b.Location,
+                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, shape.Name, b.Name)]);
                     break;
                 case EntityDecl { Transitions: { } transitions } entity:
                     foreach (var b in transitions.VerifyBlocks)
                         yield return new Block(index, $"the transitions of entity `{entity.Name}`", b.Name,
                             b.Location,
                             RowEntries(b, (i, n) => VerifyEntryNaming.EntryName(entity.Name, b.Name, i, n)));
+                    foreach (var b in transitions.ForallBlocks)
+                        yield return new Block(index, $"the transitions of entity `{entity.Name}`", b.Name, b.Location,
+                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, entity.Name, b.Name)]);
                     break;
                 case UnionDecl { Transitions: { } transitions } union:
                     foreach (var b in transitions.VerifyBlocks)
                         yield return new Block(index, $"the transitions of union `{union.Name}`", b.Name, b.Location,
                             RowEntries(b, (i, n) => VerifyEntryNaming.EntryName(union.Name, b.Name, i, n)));
+                    foreach (var b in transitions.ForallBlocks)
+                        yield return new Block(index, $"the transitions of union `{union.Name}`", b.Name, b.Location,
+                            [VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, union.Name, b.Name)]);
                     break;
                 case ProjectionDecl projection:
                     foreach (var b in projection.VerifyBlocks)

@@ -70,10 +70,15 @@ public static class GuardCapabilityAnalyzer
     private static IEnumerable<AstNode> TransitionRoots(TransitionsBlock transitions)
     {
         foreach (var entry in transitions.Entries)
+        {
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return otherwise;
             foreach (var arrow in entry.Arrows)
             {
                 if (arrow.TargetVariant is { } target)
                     yield return target;
+                if (arrow.Guard is { } guard)
+                    yield return guard;
                 foreach (var check in arrow.Checks)
                 {
                     yield return check.Condition;
@@ -82,6 +87,7 @@ public static class GuardCapabilityAnalyzer
                 foreach (var update in arrow.WithUpdates)
                     yield return update;
             }
+        }
     }
 
     private static void CheckScope(

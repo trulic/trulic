@@ -553,6 +553,8 @@ internal sealed class SmtExprEncoder
                 return EncodeQualifiedProjection(q, env);
             case MatchExpr m:
                 return EncodeMatch(m, env);
+            case WithExpr w:
+                return EncodeWith(w, env);
             default:
                 if (_fallback is not null)
                 {
@@ -736,6 +738,14 @@ internal sealed class SmtExprEncoder
         if (b.Operator is "&&" or "and" or "||" or "or")
         {
             return EncodeShortCircuit(b, env);
+        }
+
+        // A union value compared with one of its payload-free variants
+        // (`reason == FailureReason.Permanent`, #744) is a test of the variant,
+        // the recogniser a match arm reads, not an equality over the union.
+        if (b.Operator is "==" or "!=" && TryEncodeVariantTest(b, env) is { } test)
+        {
+            return b.Operator == "==" ? test : _ctx.MkNot(test);
         }
 
         var (left, right) = EncodeOperands(b, env, expectedBaseType);
@@ -949,6 +959,11 @@ internal sealed class SmtExprEncoder
                 $"equality over `{typeName}` is refused: this encoder has no module context, so the type's "
                 + "declared equality (§3.7.5) cannot be established",
                 VerificationFailureReason.EqualityInexpressible);
+        }
+
+        if (VariantEquality(left, right, typeName, path, ref budget) is { } sameVariant)
+        {
+            return sameVariant;
         }
 
         var plan = _equality.PlanFor(typeName);
@@ -1272,6 +1287,7 @@ internal sealed class SmtExprEncoder
         // honest instead of inventing a value for it.
         if (!env.TryGetValue(qualified.Parts[0], out var current))
         {
+            if (TryEncodeVariantValue(qualified) is { } variantValue) return variantValue;
             throw new EncoderUnknownException(
                 $"qualified name `{string.Join(".", qualified.Parts)}` is not a bound value projection");
         }
@@ -1455,6 +1471,17 @@ internal sealed class SmtExprEncoder
         if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
 
+        // A field of a conditional record (an `if`, a `match`, a
+        // transition's arrows) is read branch by branch, so each branch's
+        // read is an input's, with its range, or a computed one, without
+        // (IsInput). One read off the whole conditional would carry one
+        // answer for both.
+        if (obj.IsITE && obj.Sort is UninterpretedSort)
+        {
+            var arms = obj.Args;
+            return Ite((BoolExpr)arms[0], EncodeProjection(arms[1], memberName), EncodeProjection(arms[2], memberName));
+        }
+
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
         // sort. The range is driven by the member's *declared type* when a
@@ -1480,6 +1507,19 @@ internal sealed class SmtExprEncoder
             _projections[key] = func;
         }
         var app = _ctx.MkApp(func, obj);
+        // A field's range is assumed only of an input (IsInput). Read off a
+        // value the body computed, it is what the computation produced, and
+        // assuming it would narrow the computation, and through it the
+        // input, to the values that fit (#744): the computation owes it
+        // instead (EncodeWith, TrackArithmetic). The read keeps its width and
+        // base type, so arithmetic over it is still checked.
+        if (!IsInput(obj))
+        {
+            SeedIntWidth(app, width);
+            SeedBaseType(app, baseTypeName);
+            return app;
+        }
+        _inputs.Add(app.Id);
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
         return RecordProjectionDomain(
@@ -1714,6 +1754,8 @@ internal sealed class SmtExprEncoder
     private readonly Dictionary<(uint Sort, string Union, string Variant), FuncDecl> _recognisers = new();
     private readonly Dictionary<(uint Sort, string Union, string Variant, string Field), FuncDecl> _payloadAccessors = new();
 
+    private const string UnmatchedPrefix = "__match_unmatched_";
+
     // Serial for the constant a match falls through to. Named per match so two
     // matches never share one, which would relate two unrelated fall-throughs.
     private int _unmatchedSerial;
@@ -1727,10 +1769,13 @@ internal sealed class SmtExprEncoder
     /// arms fold right-to-left into <c>ite(pattern ∧ guard, body, rest)</c>,
     /// which is first-match semantics: arm <c>i</c> is reached only where no
     /// earlier arm matched, exactly as the emitted <c>switch</c> runs.</para>
-    /// <para>A union subject stays on the UNINTERPRETED family, and its
-    /// equality stays inexpressible: this widens what the encoder can READ off
-    /// a union, not how it compares two of them (ADR-0028's warning applied to
-    /// datatypes). Each variant gets an uninterpreted recogniser
+    /// <para>A union subject stays on the UNINTERPRETED family: this widens
+    /// what the encoder can READ off a union, not how it compares two of them
+    /// (ADR-0028's warning applied to datatypes). Equality is expressible only
+    /// over a union whose variants all carry no payload, where two values are
+    /// equal exactly when the same recogniser holds of both
+    /// (<see cref="VariantEquality"/>, #744); a payload-bearing union's stays
+    /// refused. Each variant gets an uninterpreted recogniser
     /// <c>is_U_V(subject)</c>, and each payload field an uninterpreted accessor
     /// <c>U_V_Field(subject)</c>. Two axioms are recorded for the subject:
     /// EXCLUSIVITY (no two recognisers hold) and EXHAUSTIVENESS (some recogniser
@@ -1831,7 +1876,8 @@ internal sealed class SmtExprEncoder
         // condition true and this constant is unreachable; it exists because Z3
         // needs a total term, not because the match has a default.
         var unmatched = _ctx.MkConst(
-            $"__match_unmatched_{_unmatchedSerial++}", bodies[^1].Sort);
+            $"{UnmatchedPrefix}{_unmatchedSerial++}", bodies[^1].Sort);
+        _computed.Add(unmatched.Id);
 
         var result = unmatched;
         for (var i = bodies.Count - 1; i >= 0; i--)
@@ -2164,6 +2210,15 @@ internal sealed class SmtExprEncoder
         }
 
         var app = _ctx.MkApp(PayloadAccessorFor(subject, union, variant, field, baseType), subject);
+        // As a field's range (EncodeProjection), a payload's is assumed only
+        // of an input's.
+        if (!IsInput(subject))
+        {
+            SeedIntWidth(app, WidthForBaseType(baseType));
+            SeedBaseType(app, baseType);
+            return app;
+        }
+        _inputs.Add(app.Id);
         return RecordProjectionDomain(
             app,
             $"{variant}.{field}",
@@ -2195,6 +2250,224 @@ internal sealed class SmtExprEncoder
         _payloadAccessors[key] = decl;
         return decl;
     }
+
+    /// <summary>
+    /// <c>value == U.V</c> for a payload-free variant <c>V</c> of a union
+    /// <c>U</c> this tier has the effective variants of, where <c>value</c>
+    /// encodes as a term of <c>U</c>: the recogniser of <c>V</c> over the term.
+    /// Null when the comparison is not that shape, so it encodes as before.
+    /// </summary>
+    private BoolExpr? TryEncodeVariantTest(BinaryExpr b, IReadOnlyDictionary<string, Expr> env)
+    {
+        foreach (var (value, named) in new[] { (b.Left, b.Right), (b.Right, b.Left) })
+        {
+            if (named is not QualifiedIdentifierExpr { Parts.Count: >= 2 } q || env.ContainsKey(q.Parts[0]))
+                continue;
+            var variant = q.Parts[^1];
+            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+            if (_variants?.VariantsOf(union) is not { } variants
+                || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+                continue;
+            var term = Encode(value, env);
+            if (!string.Equals(BaseTypeOf(term), union, StringComparison.Ordinal))
+                continue;
+            RecordVariantAxioms(term, union, variants);
+            return (BoolExpr)_ctx.MkApp(RecogniserFor(term, union, variant), term);
+        }
+        return null;
+    }
+
+    private const string WithPrefix = "__with_";
+
+    // Serial for the record a `with` builds. Named per occurrence, so two
+    // updates never share one value.
+    private int _withSerial;
+
+    // The constants this encoder mints for a value the body computes, by
+    // term id: a `with`'s record and a `match`'s unmatched value. Every other
+    // constant is a free input of the question asked.
+    private readonly HashSet<uint> _computed = new();
+
+    // The reads already found to be inputs' (IsInput), by term id.
+    private readonly HashSet<uint> _inputs = new();
+
+    /// <summary>
+    /// Whether <paramref name="term"/> is an INPUT, the only kind of value
+    /// whose declared range is assumed (#744): a free constant the question
+    /// quantifies over (a parameter, a <c>forall</c> binding, a generator's
+    /// input) that this encoder did not mint for a computed value, a field
+    /// or payload read off an input, or a conditional whose branches are all
+    /// inputs. A literal time constant is pinned to its value, so it is one
+    /// too. Everything else is computed: a <c>with</c>, a conditional with a
+    /// computed branch, a field of a computed record, an inlined call's
+    /// result, arithmetic. Its range is not assumed; where the host would
+    /// throw on leaving it, the computation records an obligation.
+    /// <para>The rule is an allow-list on purpose. A computed value that
+    /// reached an assumed range by a route the old deny-list did not name
+    /// (a nested field, a conditional, a call) hid a reachable overflow;
+    /// here an unnamed route only loses an assumption, which can refuse a
+    /// claim but never prove a false one.</para>
+    /// </summary>
+    private bool IsInput(Expr term)
+    {
+        if (_inputs.Contains(term.Id)) return true;
+        if (_computed.Contains(term.Id)) return false;
+        if (term.IsConst && term.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED)
+            return true;
+        if (term.IsITE) return IsInput(term.Args[1]) && IsInput(term.Args[2]);
+        return false;
+    }
+
+    /// <summary>
+    /// <c>base with { F: v, … }</c> over a shape or entity: a fresh value of
+    /// the record's sort whose every declared field reads the update, or the
+    /// base's own field where the update names none (#744). The field reads
+    /// are the projections a member access encodes as, so a row comparing the
+    /// result field by field, or by its declared equality, reads the same
+    /// terms. A nested path or an indexed update refuses with the form named.
+    /// </summary>
+    private Expr EncodeWith(WithExpr with, IReadOnlyDictionary<string, Expr> env)
+    {
+        var baseTerm = Encode(with.Base, env);
+        var typeName = BaseTypeOf(baseTerm)
+            ?? (IsOpaque(baseTerm.Sort) ? SmtTypeMapping.TypeNameForOpaqueSort(baseTerm.Sort) : null);
+        if (typeName is null || _equality?.DeclaredFieldsOf(typeName) is not { Count: > 0 } fields)
+        {
+            throw new EncoderUnknownException(
+                "expression form `WithExpr` is not encoded over a value that is not a shape or entity this module can see");
+        }
+
+        var updates = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        foreach (var assignment in with.Assignments)
+        {
+            if (assignment is not FieldAssignment { Path.Count: 1 } field)
+            {
+                throw new EncoderUnknownException(
+                    "expression form `WithExpr` is not encoded with a nested or indexed field path");
+            }
+            updates[field.Path[0]] = field.Value;
+        }
+
+        var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
+        SeedBaseType(result, typeName);
+        _computed.Add(result.Id);
+        foreach (var name in fields)
+        {
+            var read = EncodeProjection(result, name);
+            var value = updates.TryGetValue(name, out var update)
+                ? Encode(update, env, _equality.FieldBaseType(typeName, name))
+                : EncodeProjection(baseTerm, name);
+            if (read is RealExpr && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            if (read.Sort != value.Sort)
+            {
+                throw MismatchedSorts("a `with` update sets", read, value,
+                    VerificationFailureReason.RefusedOperator);
+            }
+            _domainAxioms.Add(_ctx.MkEq(read, value));
+            // The field holds the update only if the update fits it: an
+            // obligation under the path that evaluates the update, as an
+            // arithmetic result's is (ADR-0009). A field the update leaves
+            // keeps the base's value, which is in range already.
+            if (update is not null && value is ArithExpr computed && FieldRange(computed, BaseTypeOf(read)) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
+        }
+        return result;
+    }
+
+    /// <summary>The runtime range a field of <paramref name="baseTypeName"/>
+    /// holds, as <see cref="RecordProjectionDomain"/> assumes it of a field
+    /// read off an input: a timeline's host domain, the <c>Decimal</c> value
+    /// bound, or an integer width. Null for a type with no such bound.</summary>
+    private static RuntimeRange? FieldRange(ArithExpr term, string? baseTypeName)
+    {
+        if (baseTypeName is null) return null;
+        if (term.IsReal)
+            return SmtTypeMapping.DecimalDomain(baseTypeName) is not null ? DecimalRange : null;
+        if (SmtTypeMapping.TemporalDomain(baseTypeName) is not null)
+            return RangeFor(IntWidth.Bits64, baseTypeName);
+        return WidthForBaseType(baseTypeName) is var width && width != IntWidth.Unset ? RangeFor(width) : null;
+    }
+
+    /// <summary>The term a member read off <paramref name="obj"/> encodes as.</summary>
+    internal Expr Project(Expr obj, string memberName) => EncodeProjection(obj, memberName);
+
+    /// <summary>The prefix of the constant a payload-free variant value
+    /// encodes as; the encoder minted it, so a counter-example leaves it out.</summary>
+    internal const string VariantValuePrefix = "__variant_";
+
+    /// <summary>
+    /// Whether a model symbol is one this encoder minted for its own reading
+    /// of a union (a variant value, a recogniser, a payload accessor, a
+    /// match's fall-through) rather than an input of the claim.
+    /// </summary>
+    internal bool IsMintedSymbol(string name) =>
+        name.StartsWith(VariantValuePrefix, StringComparison.Ordinal)
+        || name.StartsWith(UnmatchedPrefix, StringComparison.Ordinal)
+        || name.StartsWith(WithPrefix, StringComparison.Ordinal)
+        || _recognisers.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
+        || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
+
+    /// <summary>
+    /// A payload-free variant named as a value (<c>Status.Paid</c>, or the
+    /// <c>Status.Variants.Paid</c> spelling a pattern takes): one constant of
+    /// the union's sort whose recogniser holds, with the union's variant
+    /// axioms. Every value of that variant is that value, because the variant
+    /// carries nothing to tell two apart (§3.7.5). Null when the name is not
+    /// such a variant of a union this tier has the effective variants of, so
+    /// the caller refuses as before (#744).
+    /// </summary>
+    private Expr? TryEncodeVariantValue(QualifiedIdentifierExpr q)
+    {
+        if (q.Parts.Count < 2) return null;
+        var variant = q.Parts[^1];
+        var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+        if (_variants?.VariantsOf(union) is not { } variants
+            || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+        {
+            return null;
+        }
+        var term = _ctx.MkConst($"{VariantValuePrefix}{union}_{variant}", SmtTypeMapping.SortFor(_ctx, union));
+        SeedBaseType(term, union);
+        RecordVariantAxioms(term, union, variants);
+        if (_domainAxiomSeen.Add(("variant:" + variant, term.Id)))
+            _domainAxioms.Add((BoolExpr)_ctx.MkApp(RecogniserFor(term, union, variant), term));
+        return term;
+    }
+
+    /// <summary>
+    /// Equality over a union whose effective variants are all payload-free:
+    /// the two values are the same variant (§3.7.5), one recogniser holding
+    /// over both. A union with a payload-bearing variant answers null, and its
+    /// equality stays refused, since its payloads would need a sort each.
+    /// </summary>
+    private BoolExpr? VariantEquality(Expr left, Expr right, string union, string? path, ref int budget)
+    {
+        if (_variants?.VariantsOf(union) is not { Count: > 0 } variants
+            || variants.Any(v => v.PayloadFields.Count > 0))
+        {
+            return null;
+        }
+        if (--budget < 0)
+        {
+            throw new EncoderRefusalException(
+                $"equality at `{path}` is refused: expanding it to the declared equality (§3.7.5) exceeds "
+                + $"the {MaxEqualityConjuncts}-comparison budget",
+                VerificationFailureReason.EqualityInexpressible);
+        }
+        RecordVariantAxioms(left, union, variants);
+        RecordVariantAxioms(right, union, variants);
+        var same = variants
+            .Select(v => (BoolExpr)_ctx.MkAnd(
+                (BoolExpr)_ctx.MkApp(RecogniserFor(left, union, v.Name), left),
+                (BoolExpr)_ctx.MkApp(RecogniserFor(right, union, v.Name), right)))
+            .ToArray();
+        return same.Length == 1 ? same[0] : _ctx.MkOr(same);
+    }
+
+    /// <summary>Constrain a union-typed input to be exactly one of its
+    /// effective variants, as a matched subject is (#744 guarded chains).</summary>
+    internal void AssertVariantDomain(Expr subject, string union, IReadOnlyList<EffectiveVariant> variants) =>
+        RecordVariantAxioms(subject, union, variants);
 
     /// <summary>
     /// Record the two facts that make the recognisers describe a union value

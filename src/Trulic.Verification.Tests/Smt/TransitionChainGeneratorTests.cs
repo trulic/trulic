@@ -1,0 +1,429 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// The guarded-chain claim families (#744): each arrow of a transition's
+/// <c>when</c> chain is taken for some input (a fully shadowed arrow is a
+/// defect), a chain closed by <c>otherwise rejects</c> reports the inputs that
+/// fall through with a witness, and a chain the encoder refuses is uncertified
+/// (TRULIC3006).
+/// </summary>
+public class TransitionChainGeneratorTests
+{
+    /// <summary>Generate the module VCs of a fixture analysis admits: the
+    /// claims are read on programs production would compile, rows included,
+    /// since a guarded transition owes a row per target.</summary>
+    private static ModuleVcGenerator.Output Run(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0, "the fixture must analyse clean:\n" + string.Join("\n", errors));
+        return ModuleVcGenerator.Run([module], ["test.trulic"]);
+    }
+
+    private const string Header = """
+        module Test.Chains
+
+        union FailureReason {
+          Transient
+          Permanent
+        }
+
+        error JobError {
+          GaveUp
+        }
+
+        """;
+
+    private static string Machine(string entries) => Header + $$"""
+        union Job {
+          Candidate
+          Failed
+          Manual
+          Done
+
+          transitions {
+        {{entries}}
+          }
+        }
+        """;
+
+    [Fact]
+    public void AClosedChainsFallthrough_IsReportedWithAWitness()
+    {
+        var output = Run(Machine("""
+                Fail(reason: FailureReason, attempts: Integer) {
+                  Candidate => Manual when reason == Permanent || attempts >= 3
+                  Candidate => Failed when attempts == 1
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "fail" {
+                  Fail(Candidate, FailureReason.Permanent, 1) == Manual
+                  Fail(Candidate, FailureReason.Transient, 1) == Failed
+                  Fail(Candidate, FailureReason.Transient, 0) rejects JobError.GaveUp
+                }
+            """));
+
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.Equal(VerificationState.Verified, fallthrough.State);
+        Assert.Equal("vc.fallthrough.Job.Fail.Candidate", fallthrough.EntryName);
+        Assert.Matches(
+            "^transition 'Fail' in union 'Job' falls through to `otherwise rejects JobError.GaveUp` from "
+            + "'Candidate', e\\.g\\. reason = Transient, attempts = -?[0-9]+$",
+            fallthrough.Message);
+        var witness = Assert.IsType<WitnessModel>(fallthrough.Witness);
+        Assert.Equal("Transient", witness.Fields!["reason"].VariantName);
+        var attempts = long.Parse(witness.Fields!["attempts"].PrimitiveValue!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(attempts is < 3 and not 1, $"attempts = {attempts} does not fall through");
+
+        Assert.All(
+            output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability),
+            r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Empty(output.Diagnostics);
+    }
+
+    [Fact]
+    public void AnArrowTheEarlierGuardsCover_IsAVerifiedDefect()
+    {
+        var output = Run(Machine("""
+                Fail(attempts: Integer) {
+                  Candidate => Manual when attempts >= 3
+                  Candidate => Done when attempts >= 5
+                  Candidate => Failed
+                }
+
+                verify "fail" {
+                  Fail(Candidate, 3) == Manual
+                  Fail(Candidate, 5) == Done
+                  Fail(Candidate, 1) == Failed
+                }
+            """));
+
+        var arrows = output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).ToList();
+        Assert.Equal(3, arrows.Count);
+        var shadowed = Assert.Single(arrows, r => r.State == VerificationState.Failed);
+        Assert.Equal("vc.arrow.Job.Fail.Candidate.1", shadowed.EntryName);
+        Assert.Equal(VerificationFailureReason.TransitionArrowUnreachable, shadowed.Reason);
+        Assert.Equal(
+            "an arrow of transition 'Fail' in union 'Job' is never taken from 'Candidate': the earlier "
+            + "arrows' guards already hold for every input its guard admits",
+            shadowed.Message);
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+    }
+
+    [Fact]
+    public void AnOtherwiseNoInputReaches_IsAVerifiedDefect()
+    {
+        var output = Run(Machine("""
+                Fail(attempts: Integer) {
+                  Candidate => Manual when attempts >= 3
+                  Candidate => Failed when attempts < 3
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "fail" {
+                  Fail(Candidate, 3) == Manual
+                  Fail(Candidate, 1) == Failed
+                  Fail(Candidate, 0) rejects JobError.GaveUp
+                }
+            """));
+
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.Equal(VerificationState.Failed, fallthrough.State);
+        Assert.Equal(VerificationFailureReason.TransitionArrowUnreachable, fallthrough.Reason);
+        Assert.Contains("is never reached from 'Candidate'", fallthrough.Message);
+    }
+
+    [Fact]
+    public void ARefusedGuardDomain_IsUncertified_WithOneWarningOnTheTransition()
+    {
+        var output = Run(Machine("""
+                Tag(label: String) {
+                  Candidate => Done when label < "m"
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "tag" {
+                  Tag(Candidate, "a") == Done
+                  Tag(Candidate, "z") rejects JobError.GaveUp
+                }
+            """));
+
+        var rows = output.Results.Where(r => r.Claim is ModuleVcClaim.TransitionArrowReachability
+            or ModuleVcClaim.TransitionFallthrough).ToList();
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Refused, r.State));
+        var warning = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.StartsWith(
+            "The guards of transition 'Tag' in union 'Job' are uncertified: the solver refuses them (",
+            warning.Message);
+    }
+
+    [Fact]
+    public void AGuardedCreationChain_AndAFieldMachinesGuard_AreProved()
+    {
+        var output = Run(Header + """
+            union Phase {
+              Open
+              Escalated
+            }
+
+            shape Ticket {
+              Status: Phase
+              Count: Integer
+
+              example Low {
+                Status: Phase.Open
+                Count: 1
+              }
+
+              transitions on Status {
+                Bump(n: Integer) {
+                  Open => Escalated when Count + n > 3
+                  Open => Open when Count + n > 10
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "bump" {
+                  Bump(Ticket.Low, 3) is { Status: Phase.Escalated }
+                  Bump(Ticket.Low, 20) is { Status: Phase.Open }
+                  Bump(Ticket.Low, 0) rejects JobError.GaveUp
+                }
+              }
+            }
+
+            union Job {
+              Low
+              High
+
+              transitions {
+                Submit(priority: Integer) {
+                  init => High when priority > 5
+                  init => Low
+                }
+
+                verify "submit" {
+                  Submit(9) == High
+                  Submit(1) == Low
+                }
+              }
+            }
+            """);
+
+        // `Count + n > 10` implies `Count + n > 3`: the second arrow is shadowed.
+        var bump = output.Results.Where(r => r.TargetFunction == "Test.Chains.Ticket.Bump").ToList();
+        Assert.Equal(VerificationState.Failed,
+            bump.Single(r => r.EntryName == "vc.arrow.Ticket.Bump.Open.1").State);
+        Assert.Equal(VerificationState.Verified,
+            bump.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough).State);
+
+        var submit = output.Results.Where(r => r.TargetFunction == "Test.Chains.Job.Submit").ToList();
+        Assert.Equal(["vc.arrow.Job.Submit.init.0", "vc.arrow.Job.Submit.init.1"], submit.Select(r => r.EntryName));
+        Assert.All(submit, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void AnUnguardedTransition_HasNoChainClaim()
+    {
+        var output = Run(Machine("""
+                Fail: Candidate => Failed
+            """));
+        Assert.DoesNotContain(output.Results, r => r.Claim is ModuleVcClaim.TransitionArrowReachability
+            or ModuleVcClaim.TransitionFallthrough);
+    }
+
+    private static string Door(string checks, string arrows, string rows) => Header + $$"""
+        union Phase {
+          Open
+          Shut
+          Locked
+        }
+
+        error DoorError {
+          Negative
+        }
+
+        shape Door {
+          Status: Phase
+          Count: Integer
+        {{checks}}
+
+          example Open1 {
+            Status: Phase.Open
+            Count: 1
+          }
+
+          transitions on Status {
+            Bump(n: Integer) {
+        {{arrows}}
+            }
+
+            verify "bump" {
+        {{rows}}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AGuardThatReadsTheGovernedField_SeesTheChainsSourceState()
+    {
+        // From `Shut` the first guard always holds, so the second arrow is
+        // dead there; from `Open` it is taken when `n <= 3`.
+        var output = Run(Door(
+            "",
+            """
+                  [Open, Shut] => Locked when Status == Phase.Shut || n > 3
+                  [Open, Shut] => Shut
+            """,
+            """
+                  Bump(Door.Open1, 5) is { Status: Phase.Locked }
+                  Bump(Door.Open1, 1) is { Status: Phase.Shut }
+            """));
+
+        var states = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability)
+            .ToDictionary(r => r.EntryName, r => r.State);
+        Assert.Equal(
+            new Dictionary<string, VerificationState>
+            {
+                ["vc.arrow.Door.Bump.Open.0"] = VerificationState.Verified,
+                ["vc.arrow.Door.Bump.Open.1"] = VerificationState.Verified,
+                ["vc.arrow.Door.Bump.Shut.0"] = VerificationState.Verified,
+                ["vc.arrow.Door.Bump.Shut.1"] = VerificationState.Failed,
+            },
+            states);
+    }
+
+    [Fact]
+    public void AGuardTheHostsChecksRuleOut_IsAnArrowNoInputTakes()
+    {
+        // `check Count >= 0` holds for every `Door`, so `Count < 0` is never true.
+        var output = Run(Door(
+            "  check Count >= 0 rejects DoorError.Negative",
+            """
+                  Open => Locked when Count < 0
+                  Open => Shut when n > 3
+                  otherwise rejects JobError.GaveUp
+            """,
+            """
+                  Bump(Door.Open1, 1) is { Status: Phase.Locked }
+                  Bump(Door.Open1, 5) is { Status: Phase.Shut }
+                  Bump(Door.Open1, 0) rejects JobError.GaveUp
+            """));
+
+        var arrows = output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).ToList();
+        Assert.Equal(VerificationState.Failed, arrows.Single(r => r.EntryName == "vc.arrow.Door.Bump.Open.0").State);
+        Assert.Equal(VerificationState.Verified, arrows.Single(r => r.EntryName == "vc.arrow.Door.Bump.Open.1").State);
+        // The fallthrough witness is a `Door` the checks admit.
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.Equal(VerificationState.Verified, fallthrough.State);
+    }
+
+    [Fact]
+    public void AHostCheckTheEncoderCannotState_IsLeftOut_AndTheChainIsStillAnswered()
+    {
+        // Ordering two `String` values is outside the encoder; the invariant
+        // is dropped, which only widens the search, so both arrows stay
+        // reachable and the chain is not uncertified.
+        var output = Run(Header + """
+            union Phase {
+              Open
+              Shut
+              Locked
+            }
+
+            error DoorError {
+              Unnamed
+            }
+
+            shape Door {
+              Status: Phase
+              Label: String
+              check Label > "a" rejects DoorError.Unnamed
+
+              example Open1 {
+                Status: Phase.Open
+                Label: "front"
+              }
+
+              transitions on Status {
+                Bump(n: Integer) {
+                  Open => Locked when n > 3
+                  Open => Shut
+                }
+
+                verify "bump" {
+                  Bump(Door.Open1, 5) is { Status: Phase.Locked }
+                  Bump(Door.Open1, 1) is { Status: Phase.Shut }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [VerificationState.Verified, VerificationState.Verified],
+            output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).Select(r => r.State));
+        Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+    }
+
+    /// <summary>Two overloads of one name each have a guarded chain from the
+    /// same source. Their arrow and fallthrough claims carry the overload's
+    /// place in the block, as its hidden claim function does, so neither
+    /// result is stored over the other's (#744).</summary>
+    [Fact]
+    public void GuardedOverloads_HaveDistinctEntryAndTargetNames()
+    {
+        var output = Run(Header + """
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer) {
+                  Off => On when x > 0
+                  otherwise rejects JobError.GaveUp
+                }
+                Go(x: Integer, y: Integer) {
+                  Off => Dim when x > y
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "go" {
+                  Go(Off, 1) == On
+                  Go(Off, 0) rejects JobError.GaveUp
+                  Go(Off, 2, 1) == Dim
+                  Go(Off, 1, 2) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var chains = output.Results
+            .Where(r => r.Claim is ModuleVcClaim.TransitionArrowReachability or ModuleVcClaim.TransitionFallthrough)
+            .Select(r => (r.EntryName, r.TargetFunction))
+            .OrderBy(r => r.EntryName, System.StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(
+            [
+                ("vc.arrow.Light.Go_0.Off.0", "Test.Chains.Light.Go_0"),
+                ("vc.arrow.Light.Go_1.Off.0", "Test.Chains.Light.Go_1"),
+                ("vc.fallthrough.Light.Go_0.Off", "Test.Chains.Light.Go_0"),
+                ("vc.fallthrough.Light.Go_1.Off", "Test.Chains.Light.Go_1"),
+            ],
+            chains);
+    }
+}

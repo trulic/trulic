@@ -67,6 +67,17 @@ public static class VerifyCodeLensProvider
                     break;
             }
         }
+
+        // A transitions block's claim (#744) sits above its own block: it is
+        // about one transition, and it reports under its host.
+        foreach (var (_, host, transitions, _) in TransitionClaims.Blocks(module))
+        {
+            foreach (var block in transitions.ForallBlocks)
+                lenses.Add(new VerifyCodeLens(
+                    host, block.Location.Line, block.Location.Column,
+                    BuildTitle([store.TryGet(
+                        sourceFile, VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, host, block.Name))])));
+        }
         return lenses;
     }
 

@@ -238,6 +238,9 @@ internal static class GovernanceViews
         foreach (var vb in transitions.VerifyBlocks)
             foreach (var req in vb.Fulfills)
                 Add(byId, req, new Anchor(module, "verification", string.Empty, vb.Name, owner, null));
+        foreach (var fb in transitions.ForallBlocks)
+            foreach (var req in fb.Fulfills)
+                Add(byId, req, new Anchor(module, "verification", string.Empty, fb.Name, owner, null));
 
         foreach (var entry in transitions.Entries)
         {
@@ -255,7 +258,10 @@ internal static class GovernanceViews
     {
         var sources = string.Join("|", arrow.SourceVariants);
         var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
-        return $"{sources} -> {target}";
+        // A guarded arrow (#744) is told apart from its siblings by its guard.
+        return arrow.Guard is { } guard
+            ? $"{sources} -> {target} when {TrulicExpressionFormatter.Format(guard)}"
+            : $"{sources} -> {target}";
     }
 
     private static void CollectShapeOrEntityTagApplications(

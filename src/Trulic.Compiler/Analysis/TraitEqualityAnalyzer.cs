@@ -138,6 +138,7 @@ public static class TraitEqualityAnalyzer
 
             foreach (var arrow in entry.Arrows)
             {
+                Walk(arrow.Guard, scope, table, diagnostics, analysis);
                 WalkChecks(arrow.Checks, scope, table, diagnostics, analysis);
                 Walk(arrow.TargetVariant, scope, table, diagnostics, analysis);
                 foreach (var update in arrow.WithUpdates)

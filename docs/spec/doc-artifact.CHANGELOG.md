@@ -14,7 +14,21 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.25 — 2026-10 (current)
+## 0.26 — 2026-10 (current)
+
+Guarded arrows (#744). A `transitions` edge carries `when`, the rendered
+guard, when its arrow is guarded; the arrows of one transition are read top
+down and the first whose guard holds is taken. A `transitionGraph` gains an
+optional `otherwise` array: for each guarded chain closed by
+`otherwise rejects E.Member`, the source (`init` for a creation chain), the
+transition's `name` and the rendered `rejects` value. `moduleVcClaim` gains
+`transitionArrowReachability` and `transitionFallthrough`, mirroring the two
+new runtime claim families. A `transitionGraph` gains an optional
+`forallClaims` array in a function's `forallClaim` shape: the block's
+`verify … forall` claims, each about one transition over its parameters and
+the state, with the outcome filed under the declaring union, shape or entity.
+
+## 0.25 — 2026-10
 
 One `transitions` construct (#744). A `transitionGraph` describes a union's
 own transitions block as well as a shape's or an entity's, so a `union`

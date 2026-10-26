@@ -212,12 +212,29 @@ public static class ProofConjectureDispatcher
             // drifted) or orphaned (the claim was renamed/deleted).
             var moduleClaimKeys = new HashSet<ulong>();
 
+            // A transitions block's claims (#744) are answered through the
+            // hidden function of the transition each is about, built here over
+            // the normalized tree and never added to the module.
+            var transitionClaims = new Dictionary<ForallBlock, TransitionClaimFunctions.Claim>(
+                ReferenceEqualityComparer.Instance);
+            foreach (var claim in TransitionClaimFunctions.Build(module, analysis))
+                transitionClaims[claim.Source] = claim;
+
             foreach (var decl in module.Declarations)
             {
-                if (decl is not FunctionDecl fn) continue;
                 cancellationToken.ThrowIfCancellationRequested();
+                IEnumerable<(string Owner, ForallBlock Source, FunctionDecl? Fn, ForallBlock? Block, string? Refusal)> claims =
+                    decl switch
+                    {
+                        FunctionDecl fn => fn.ForallBlocks.Select(b => (fn.Name, b, (FunctionDecl?)fn, (ForallBlock?)b, (string?)null)),
+                        _ => TransitionClaims.Blocks(module)
+                            .Where(t => ReferenceEquals(t.Declaration, decl))
+                            .SelectMany(t => t.Transitions.ForallBlocks)
+                            .Select(b => transitionClaims[b])
+                            .Select(c => (c.Host, c.Source, c.Function, c.Block, c.Refusal)),
+                    };
 
-                foreach (var block in fn.ForallBlocks)
+                foreach (var (owner, source, claimFn, claimBlock, refusal) in claims)
                 {
                     // Observe cancellation between individual claims, not only
                     // between functions/modules (#425): in the LSP edit lane a
@@ -227,17 +244,18 @@ public static class ProofConjectureDispatcher
                     cancellationToken.ThrowIfCancellationRequested();
                     // The descriptor the manifest emits for this claim must
                     // carry the same name, so both sides ask the one owner
-                    // (ADR-0024).
+                    // (ADR-0024). A transitions block's claim is named and
+                    // grouped under its host, as the block's verify rows are.
                     var entryName = VerifyEntryNaming.ClaimEntryName(
-                        RuntimeClaimKind.Forall, fn.Name, block.Name);
-                    var targetFunction = $"{module.Name}.{fn.Name}";
-                    var claimKey = ClaimKey(module.Name, fn.Name, block);
+                        RuntimeClaimKind.Forall, owner, source.Name);
+                    var targetFunction = $"{module.Name}.{owner}";
+                    var claimKey = ClaimKey(module.Name, owner, source);
                     moduleClaimKeys.Add(claimKey);
                     if (skipTargets?.Contains(targetFunction) == true)
                     {
                         skipped.Add(new SkippedClaim(
                             entryName, targetFunction, RuntimeClaimKind.Forall, sourceFile,
-                            block.Location.Line, block.Location.Column));
+                            source.Location.Line, source.Location.Column));
                         continue;
                     }
 
@@ -254,28 +272,40 @@ public static class ProofConjectureDispatcher
                     }
 
                     var capturedModule = module;
-                    var capturedFn = fn;
-                    var capturedBlock = block;
+                    var capturedFn = claimFn;
+                    var capturedBlock = claimBlock;
+                    var capturedSource = source;
                     var seed = targetHashes is not null
                         ? claimKey
-                        : SeedFor(module.Name, fn.Name, block.Name);
+                        : SeedFor(module.Name, owner, source.Name);
+                    Func<ClaimSlot> discharge = capturedFn is null || capturedBlock is null
+                        ? () => new ClaimSlot(
+                            new VerificationResult(
+                                EntryName: entryName,
+                                SourceFile: sourceFile,
+                                Line: capturedSource.Location.Line,
+                                Column: capturedSource.Location.Column,
+                                State: VerificationState.Refused,
+                                Message: $"refused by the proof tier: {refusal}",
+                                TargetFunction: targetFunction,
+                                Reason: VerificationFailureReason.RefusedOperator),
+                            capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
+                        : () => DischargeForall(
+                            capturedBlock, capturedFn, capturedModule, analysis, analysisGate, externTaint,
+                            collectProofEvidence, verifiedProofQuerySink is not null, seed,
+                            entryName, sourceFile, targetFunction);
                     work.Add(new ClaimWork(
                         capturedModule.Name,
                         claimKey,
-                        capturedBlock.Name,
-                        capturedFn.Name,
+                        capturedSource.Name,
+                        owner,
                         sourceFile,
-                        capturedBlock.Location.Line,
-                        capturedBlock.Location.Column,
+                        capturedSource.Location.Line,
+                        capturedSource.Location.Column,
                         entryName,
                         targetFunction,
                         hit,
-                        hit is not null
-                            ? null
-                            : () => DischargeForall(
-                                capturedBlock, capturedFn, capturedModule, analysis, analysisGate, externTaint,
-                                collectProofEvidence, verifiedProofQuerySink is not null, seed,
-                                entryName, sourceFile, targetFunction)));
+                        hit is not null ? null : discharge));
                 }
             }
 

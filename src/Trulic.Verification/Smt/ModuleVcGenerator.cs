@@ -157,6 +157,10 @@ public static class ModuleVcGenerator
                 subjects,
                 DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis),
                 analysisGate);
+            AddWithAnalysisGate(
+                subjects,
+                TransitionChainGenerator.CollectSubjects(module, sourceFile, analysis),
+                analysisGate);
         }
         return subjects;
     }

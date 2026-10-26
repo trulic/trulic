@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -448,9 +448,15 @@ public class ProseSeverityClaimTests
         // errors in one item (2026 was a warning), and the benefits list whose
         // guardrail item restated TRULIC2092 left with the retired keyword;
         // item 12 still states it.
-        Assert.Equal(136, harvest.Claims.Count());
-        // 19 -> 18 warnings in #744: TRULIC2026 is an error now.
-        Assert.Equal(18, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 136 -> 140 with #744's guarded arrows: §3.6.1 states TRULIC2097's
+        // error for an open chain and TRULIC2049's warning for a dead arrow,
+        // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
+        // 140 -> 142 with #744's claims about a transition: §6.9.6 states
+        // TRULIC2002's and TRULIC2128's error for a claim row.
+        Assert.Equal(142, harvest.Claims.Count());
+        // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
+        // with the guarded arrows: TRULIC2049's warning for a dead arrow.
+        Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

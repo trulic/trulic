@@ -185,6 +185,43 @@ public class MutationVariantGoldenTests
         }
         """;
 
+    /// <summary>A guarded chain (#744): each arrow's target steps, each
+    /// guard is dropped and negated, and each arrow swaps with the next arrow
+    /// that shares a source with it.</summary>
+    private const string GuardedFixture = """
+        module Probe.MutationGuarded
+
+        error JobError {
+          GaveUp
+        }
+
+        union Job {
+          Candidate
+          Failed
+          Manual
+
+          transitions {
+            Submit(priority: Integer) {
+              init => Candidate when priority > 5
+              init => Failed
+            }
+            Fail(attempts: Integer) {
+              Candidate => Manual when attempts >= 3
+              Candidate => Failed when attempts >= 1
+              otherwise rejects JobError.GaveUp
+            }
+
+            verify "chains" {
+              Submit(9) == Candidate
+              Submit(1) == Failed
+              Fail(Candidate, 3) == Manual
+              Fail(Candidate, 1) == Failed
+              Fail(Candidate, 0) rejects JobError.GaveUp
+            }
+          }
+        }
+        """;
+
     private const string IntrinsicsFixture = """
         module Probe.MutationIntrinsics
 
@@ -237,6 +274,7 @@ public class MutationVariantGoldenTests
     [InlineData("rejects", RejectsFixture)]
     [InlineData("table", TableFixture)]
     [InlineData("transitions", TransitionsFixture)]
+    [InlineData("guarded", GuardedFixture)]
     [InlineData("intrinsics", IntrinsicsFixture)]
     public void Variants_MatchGolden(string fixture, string source)
     {
@@ -261,6 +299,7 @@ public class MutationVariantGoldenTests
     [InlineData(RejectsFixture)]
     [InlineData(TableFixture)]
     [InlineData(TransitionsFixture)]
+    [InlineData(GuardedFixture)]
     [InlineData(IntrinsicsFixture)]
     public void EveryVariantModule_DiffersFromTheOriginal(string source)
     {
@@ -285,6 +324,7 @@ public class MutationVariantGoldenTests
     [InlineData(RejectsFixture)]
     [InlineData(TableFixture)]
     [InlineData(TransitionsFixture)]
+    [InlineData(GuardedFixture)]
     [InlineData(IntrinsicsFixture)]
     public void Generation_IsDeterministic(string source)
     {
@@ -391,7 +431,7 @@ public class MutationVariantGoldenTests
                 ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 1),
                 ("Probe.MutationSubjectKinds.IsPositive", MutationSubjectKind.Function, 1),
                 ("Probe.MutationSubjectKinds.KindProjection", MutationSubjectKind.Projection, 1),
-                ("Probe.MutationSubjectKinds.KindState", MutationSubjectKind.Union, 1),
+                ("Probe.MutationSubjectKinds.KindState", MutationSubjectKind.Union, 2),
                 ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 1),
             },
             byTarget);

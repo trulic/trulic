@@ -442,7 +442,5 @@ by the `verify.failOn` policy occurred.
 
 ## Trust
 
-| Kind | Declaration | Rests on | Reason |
-|------|-------------|----------|--------|
-| accepted survivor | `WorstOf` | `RelationalSwap >= -> > #1` | Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand. |
+No trust entries.
 

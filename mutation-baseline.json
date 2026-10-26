@@ -2,28 +2,28 @@
   "SchemaVersion": "0.2",
   "Declarations": {
     "Commerce.Orders.AmountDue": {
-      "Logic": "68d7f2d73557461c",
-      "Rows": "32afaa33c007509e"
+      "Logic": "884cbe482b638b44",
+      "Rows": "79965e1d14136cc6"
     },
     "Commerce.Orders.IsOverdue": {
-      "Logic": "ad9fd706073cf835",
-      "Rows": "7e0c718b4c5636c7"
+      "Logic": "985461b8ae7c9862",
+      "Rows": "e989f9089c1b2d3b"
     },
     "Commerce.Orders.Money": {
       "Logic": "301f5876977b7794",
-      "Rows": "e408afeb5bf80ee0"
+      "Rows": "7a183d934316af75"
     },
     "Commerce.Orders.Order": {
-      "Logic": "74ce6a29c9e50b86",
-      "Rows": "e4dc70701c211ce0"
+      "Logic": "5520a4ed5feab9e8",
+      "Rows": "4297f4e9424199b1"
     },
     "Commerce.Orders.OrderError": {
       "Logic": "2ac980371f13da41",
-      "Rows": "69c58b83ef1f79e2"
+      "Rows": "82acbcf86a03bb4a"
     },
     "Commerce.Orders.OrderStatus": {
       "Logic": "827110ce4b9d07e8",
-      "Rows": "e4dc70701c211ce0"
+      "Rows": "4297f4e9424199b1"
     },
     "Examples.AdvancedPatterns.ApiResult": {
       "Logic": "3d1652db2afbb6d2",
@@ -106,20 +106,20 @@
       "Rows": "60b42830c67315d7"
     },
     "Examples.Core.AddItem": {
-      "Logic": "66693bd479ba7431",
-      "Rows": "8192446d8b56d9d4"
+      "Logic": "380d767584e49b8c",
+      "Rows": "902ce367685d7924"
     },
     "Examples.Core.ApplyDiscount": {
       "Logic": "f59c40a253af621e",
-      "Rows": "3b92f73c141a258c"
+      "Rows": "2781cfd62a1daf0f"
     },
     "Examples.Core.Audit": {
       "Logic": "d430b39a3321b440",
-      "Rows": "ee38b36ee893ce75"
+      "Rows": "dd418c3b5ba0277c"
     },
     "Examples.Core.Billable": {
       "Logic": "e695e44a5b59a36c",
-      "Rows": "e6fa8737528471a2"
+      "Rows": "0e245eebdc63933d"
     },
     "Examples.Core.Channel": {
       "Logic": "21ea76234d381f21",
@@ -133,37 +133,49 @@
       "Logic": "51d30fd421444fc9",
       "Rows": "21f1cb9dbd686d11"
     },
+    "Examples.Core.DeletionError": {
+      "Logic": "5d5a664b4ddc3eb1",
+      "Rows": "0cea78bbfe606449"
+    },
+    "Examples.Core.DeletionStatus": {
+      "Logic": "4551082962096695",
+      "Rows": "0cea78bbfe606449"
+    },
+    "Examples.Core.FailureReason": {
+      "Logic": "5acdb1bf2ded2744",
+      "Rows": "0cea78bbfe606449"
+    },
     "Examples.Core.Flags": {
       "Logic": "038371861c3e6122",
-      "Rows": "6764cfa12299c2f4"
+      "Rows": "7e77f036e4f93578"
     },
     "Examples.Core.ItemLimitError": {
       "Logic": "d8c5c3b35dbd71a3",
-      "Rows": "8192446d8b56d9d4"
+      "Rows": "902ce367685d7924"
     },
     "Examples.Core.LineItem": {
       "Logic": "e45789081d2a08f9",
-      "Rows": "a29d6cbcb677cd0d"
+      "Rows": "251705a10b51f2ad"
     },
     "Examples.Core.MarkPriority": {
-      "Logic": "5dfcbb702b259696",
-      "Rows": "baf889fdf3bbe1e8"
+      "Logic": "88bc62f1769bd2c6",
+      "Rows": "879700a139a875d3"
     },
     "Examples.Core.MathError": {
       "Logic": "5c4d806db47190bd",
       "Rows": "3a2cc340de68400d"
     },
     "Examples.Core.Order": {
-      "Logic": "74ce6a29c9e50b86",
-      "Rows": "e4dc70701c211ce0"
+      "Logic": "5520a4ed5feab9e8",
+      "Rows": "4297f4e9424199b1"
     },
     "Examples.Core.OrderError": {
       "Logic": "2ac980371f13da41",
-      "Rows": "69c58b83ef1f79e2"
+      "Rows": "82acbcf86a03bb4a"
     },
     "Examples.Core.OrderStatus": {
       "Logic": "827110ce4b9d07e8",
-      "Rows": "e4dc70701c211ce0"
+      "Rows": "4297f4e9424199b1"
     },
     "Examples.Core.PageCount": {
       "Logic": "8c466ae16605213b",
@@ -186,20 +198,20 @@
       "Rows": "7386a1b28b557dcd"
     },
     "Examples.EventsAndProjections.DiscountedTotal": {
-      "Logic": "54bf13d9c5880396",
-      "Rows": "37e8ac5aeab24d6f"
+      "Logic": "11227df52332b647",
+      "Rows": "72a4c80db9f509da"
     },
     "Examples.EventsAndProjections.LedgerError": {
       "Logic": "c3fa96309730b2d6",
       "Rows": "f294dc9bb4c47ea8"
     },
     "Examples.EventsAndProjections.Order": {
-      "Logic": "74ce6a29c9e50b86",
-      "Rows": "e4dc70701c211ce0"
+      "Logic": "5520a4ed5feab9e8",
+      "Rows": "4297f4e9424199b1"
     },
     "Examples.EventsAndProjections.OrderError": {
       "Logic": "2ac980371f13da41",
-      "Rows": "69c58b83ef1f79e2"
+      "Rows": "82acbcf86a03bb4a"
     },
     "Examples.EventsAndProjections.OrderEvent": {
       "Logic": "54de61170387cc2d",
@@ -207,15 +219,15 @@
     },
     "Examples.EventsAndProjections.OrderStatus": {
       "Logic": "827110ce4b9d07e8",
-      "Rows": "e4dc70701c211ce0"
+      "Rows": "4297f4e9424199b1"
     },
     "Examples.EventsAndProjections.PaymentLedger": {
       "Logic": "b8ecded2caf40e04",
       "Rows": "f294dc9bb4c47ea8"
     },
     "Examples.EventsAndProjections.SubmitOrder": {
-      "Logic": "06f1dcdb197e31e9",
-      "Rows": "69c58b83ef1f79e2"
+      "Logic": "a577a8f4b91edc8c",
+      "Rows": "82acbcf86a03bb4a"
     },
     "Examples.FunctionImports.BoundedValue": {
       "Logic": "4f6b8cf905778de8",
@@ -315,7 +327,7 @@
     },
     "Examples.PropertyVerification.ApplyDiscount": {
       "Logic": "f59c40a253af621e",
-      "Rows": "3b92f73c141a258c"
+      "Rows": "2781cfd62a1daf0f"
     },
     "Examples.PropertyVerification.Double": {
       "Logic": "7e8b1b1d0b457163",
@@ -335,23 +347,23 @@
     },
     "Examples.Shared.Email": {
       "Logic": "3b783f598902f1c4",
-      "Rows": "686da6348182b9b8"
+      "Rows": "5522b7b2ec675839"
     },
     "Examples.Shared.Money": {
       "Logic": "301f5876977b7794",
-      "Rows": "e408afeb5bf80ee0"
+      "Rows": "7a183d934316af75"
     },
     "Examples.Shared.Quantity": {
       "Logic": "8977417cd88f8c1c",
-      "Rows": "25bbb2223f5f30fa"
+      "Rows": "7e727f9bcf34155e"
     },
     "Examples.Shared.Rate": {
       "Logic": "a9c46225d1a8f4bd",
-      "Rows": "b3fe1e22beb0b99b"
+      "Rows": "6b96b40904411045"
     },
     "Examples.Shared.Sku": {
       "Logic": "a80ff93ea1732560",
-      "Rows": "2a2685268a94f5b0"
+      "Rows": "64b73b91d411573f"
     },
     "Examples.Shared.ZipCode": {
       "Logic": "124dc95c425b5c16",
@@ -927,15 +939,15 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncoding": {
       "Logic": "de1e1d2f1faee8c0",
-      "Rows": "3d9339ab9167e718"
+      "Rows": "2c06366fbf7994da"
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor": {
       "Logic": "dc7fd0af16506baf",
-      "Rows": "28f747d72fc460b2"
+      "Rows": "caba4e78fe1c8d3b"
     },
     "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality": {
       "Logic": "c798439ae8871582",
-      "Rows": "3d9339ab9167e718"
+      "Rows": "2c06366fbf7994da"
     },
     "Trulic.Verification.SmtEncodingPolicy.RefusalCause": {
       "Logic": "3609e4c976217d01",
@@ -951,19 +963,19 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.SmtSort": {
       "Logic": "474f947dd7524af8",
-      "Rows": "bd9ddae0d2382585"
+      "Rows": "2b10a1b63f4d7af7"
     },
     "Trulic.Verification.SmtEncodingPolicy.SortFamily": {
       "Logic": "f86767042e7be922",
-      "Rows": "b9e3e431ed26bda6"
+      "Rows": "e343c56ccb0faef6"
     },
     "Trulic.Verification.SmtEncodingPolicy.TypeDeclKind": {
       "Logic": "635b6b9a9255dee7",
-      "Rows": "28f747d72fc460b2"
+      "Rows": "caba4e78fe1c8d3b"
     },
     "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality": {
       "Logic": "736035685b5ad357",
-      "Rows": "743b2f0e2a3d86b1"
+      "Rows": "869334112c89dad6"
     },
     "Trulic.Verification.VerificationPolicy.ClaimKind": {
       "Logic": "bc9efc402aff62fb",
@@ -1075,15 +1087,7 @@
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
       "Logic": "e6088321b8bb4399",
-      "Rows": "2c690d41bd876411",
-      "Accepted": [
-        {
-          "Op": "RelationalSwap",
-          "Edit": ">= -> >",
-          "Occurrence": 1,
-          "Reason": "Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand."
-        }
-      ]
+      "Rows": "2c690d41bd876411"
     }
   }
 }

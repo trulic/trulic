@@ -59,14 +59,28 @@ public static class ManifestEmitter
         || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
 
     /// <summary>
-    /// The functions carrying a <c>verify … forall</c> claim, in
-    /// declaration order. Claims hang off function declarations only — a
-    /// transition or projection cannot declare one — so this is the whole
-    /// descriptor source.
+    /// The declarations carrying a <c>verify … forall</c> claim, in
+    /// declaration order, each with the owner its claims are named and
+    /// grouped under: a function, and the host of a transitions block (#744),
+    /// whose claims group under the host as its verify rows do. A projection
+    /// cannot declare one, so this is the whole descriptor source.
     /// </summary>
-    private static IEnumerable<FunctionDecl> ClaimBearingFunctions(ModuleDecl module) =>
-        module.Declarations.OfType<FunctionDecl>()
-            .Where(f => f.ForallBlocks.Count > 0);
+    private static IEnumerable<(string Owner, IReadOnlyList<ForallBlock> Blocks)> ClaimOwners(ModuleDecl module)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var (owner, blocks) = declaration switch
+            {
+                FunctionDecl f => (f.Name, f.ForallBlocks),
+                ShapeDecl { Transitions: { } t } s => (s.Name, t.ForallBlocks),
+                EntityDecl { Transitions: { } t } e => (e.Name, t.ForallBlocks),
+                UnionDecl { Transitions: { } t } u => (u.Name, t.ForallBlocks),
+                _ => (null, null),
+            };
+            if (owner is not null && blocks is { Count: > 0 })
+                yield return (owner, blocks);
+        }
+    }
 
     /// <summary>
     /// Emits the per-module manifest. <paramref name="sourceFile"/> is
@@ -344,10 +358,10 @@ public static class ManifestEmitter
         // emission alongside the verify rows, so a module whose only
         // obligations are forall claims still emits a manifest that lists
         // them instead of an assembly with no verification surface.
-        var claimBearingFunctions = ClaimBearingFunctions(module).ToList();
+        var claimOwners = ClaimOwners(module).ToList();
 
         if (functions.Count == 0 && aliases.Count == 0 && transitionsWithVerify.Count == 0
-            && projectionsWithVerify.Count == 0 && claimBearingFunctions.Count == 0)
+            && projectionsWithVerify.Count == 0 && claimOwners.Count == 0)
             yield break;
 
         var sb = new StringBuilder();
@@ -416,8 +430,8 @@ public static class ManifestEmitter
         sb.AppendLine();
         sb.AppendLine($"    public static readonly {EmittedFrameworkTypeNames.IReadOnlyList}<{EmittedTypeNames.ClaimDescriptor}> ClaimDescriptors = new {EmittedTypeNames.ClaimDescriptor}[]");
         sb.AppendLine("    {");
-        foreach (var func in claimBearingFunctions)
-            EmitClaimDescriptors(sb, func, module, sourceFile);
+        foreach (var (owner, blocks) in claimOwners)
+            EmitClaimDescriptors(sb, owner, blocks, module, sourceFile);
         sb.AppendLine("    };");
         sb.AppendLine("}");
 
@@ -637,7 +651,8 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Emits one <see cref="Trulic.Runtime.Verification.ClaimDescriptor"/> per
-    /// <c>verify … forall</c> block on <paramref name="func"/>
+    /// <c>verify … forall</c> block of <paramref name="owner"/> (a function, or
+    /// the host of a transitions block)
     /// — the order <c>ProofConjectureDispatcher</c> walks them, so the
     /// descriptor list and the verifier's result list line up.
     /// <para>
@@ -648,16 +663,16 @@ public static class ManifestEmitter
     /// </para>
     /// </summary>
     private static void EmitClaimDescriptors(
-        StringBuilder sb, FunctionDecl func, ModuleDecl module, string sourceFile)
+        StringBuilder sb, string owner, IReadOnlyList<ForallBlock> blocks, ModuleDecl module, string sourceFile)
     {
         // Same fully-qualified grouping key the verify rows use, so a consumer
-        // can group a declined claim with the rows it ran for that function.
-        var targetFunction = $"{module.Name}.{func.Name}";
+        // can group a declined claim with the rows it ran for that owner.
+        var targetFunction = $"{module.Name}.{owner}";
 
-        foreach (var block in func.ForallBlocks)
+        foreach (var block in blocks)
         {
             EmitClaimDescriptor(
-                sb, ClaimKind.Forall, func.Name, block.Name, block.Location, sourceFile, targetFunction);
+                sb, ClaimKind.Forall, owner, block.Name, block.Location, sourceFile, targetFunction);
         }
     }
 

@@ -1,0 +1,287 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// The proof tier's reading of a <c>transitions</c> block's
+/// <c>verify … forall</c> claims (#744). Each claim is about one transition,
+/// and the tier answers it the way it answers a function's claim: through a
+/// hidden function that does what the transition does, with the claim
+/// attached in function-row form. Z3, the sampler, the cache and the result
+/// row then treat it as any other claim.
+/// <para>
+/// The function exists only here. It is built from the NORMALIZED module the
+/// dispatcher walks, after the transition rewrite has rooted the host's
+/// fields as <c>self.Field</c>, so its state parameter is <c>self</c> and the
+/// arrows' guards, checks and updates read it unchanged. It is never added to
+/// a module the compiler emits, documents or serves to the editor.
+/// </para>
+/// <para>
+/// The function, for a transition <c>E(p…)</c> of a host <c>H</c>:
+/// <c>pure (self: H, p…): H</c>, with one <c>check</c> that holds exactly
+/// when the transition succeeds (a listed source, the first arrow whose guard
+/// holds, and that arrow's own checks), and a body returning the target of
+/// that arrow: the variant for a union's block, <c>self with { F: Target, … }</c>
+/// for a shape's or an entity's, <c>self</c> for <c>unchanged</c>. A claim
+/// assumes its function's checks, so it is a claim about the inputs on which
+/// the transition succeeds; a rejection is a <c>rejects</c> row's business. A
+/// creation transition takes no state.
+/// </para>
+/// </summary>
+internal static class TransitionClaimFunctions
+{
+    /// <summary>The name the state parameter takes; the transition rewrite
+    /// roots a field read on it.</summary>
+    private const string Self = "self";
+
+    /// <summary>One claim: the host and the source block it reports under,
+    /// and either the function and block the tier discharges or the reason it
+    /// cannot be built.</summary>
+    internal sealed record Claim(
+        string Host,
+        ForallBlock Source,
+        FunctionDecl? Function,
+        ForallBlock? Block,
+        string? Refusal);
+
+    /// <summary>The name of the hidden function of a transition. It is no
+    /// name a declaration can take, so no call in the module can reach it.</summary>
+    internal static string FunctionName(string host, string entry) => $"{HiddenPrefix}{host}_{entry}";
+
+    /// <summary>The entry's name, with its place in the block where the name
+    /// is overloaded (#744), so two overloads' functions do not collide. The
+    /// guarded-chain claims of <see cref="TransitionChainGenerator"/> take the
+    /// same name, so their results are stored apart too.</summary>
+    internal static string OverloadName(TransitionsBlock transitions, TransitionEntry entry) =>
+        transitions.Entries.Count(e => e.Name == entry.Name) > 1
+            ? $"{entry.Name}_{transitions.Entries.ToList().IndexOf(entry)}"
+            : entry.Name;
+
+    private const string HiddenPrefix = "__transition_";
+
+    /// <summary>Whether a function is one this class built. Its rows pass
+    /// every input as an argument, so a parameter no binding claims is read
+    /// by nothing and is no input of the claim.</summary>
+    internal static bool IsHidden(FunctionDecl function) =>
+        function.Name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
+
+    /// <summary>
+    /// Every transitions-block claim of <paramref name="module"/>, in
+    /// declaration order, each built over the module's own (normalized) tree.
+    /// </summary>
+    public static IReadOnlyList<Claim> Build(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var claims = new List<Claim>();
+        foreach (var (declaration, host, transitions, hostType) in TransitionClaims.Blocks(module))
+        {
+            foreach (var block in transitions.ForallBlocks)
+            {
+                var entry = TransitionClaims.EntryOf(block, transitions);
+                var name = block.Assertions.Select(TransitionClaims.RowEntryName).FirstOrDefault(n => n is not null);
+                claims.Add(entry is not null
+                    ? Build(declaration, host, hostType, transitions, entry, block, analysis)
+                    : name is not null && transitions.Entries.Any(e => e.Name == name)
+                        ? new Claim(host, block, null, null, $"the claim's rows select no single overload of `{name}`")
+                        : new Claim(host, block, null, null, "the claim calls no transition this block declares"));
+            }
+        }
+        return claims;
+    }
+
+    private static Claim Build(
+        AstNode declaration, string host, TypeRef hostType, TransitionsBlock transitions,
+        TransitionEntry entry, ForallBlock block, ModuleAnalysis analysis)
+    {
+        Claim Refuse(string why) => new(host, block, null, null, why);
+
+        if (transitions.Capabilities.Count > 0)
+            return Refuse("a transition of a block that uses capabilities is not encoded");
+
+        // The union the state ranges over: the host for a union's block, the
+        // governed field's type for a shape's or an entity's.
+        string? union;
+        if (transitions.TargetField is not { } field)
+        {
+            union = host;
+        }
+        else
+        {
+            var fields = declaration switch
+            {
+                ShapeDecl s => s.Fields,
+                EntityDecl e => e.Fields,
+                _ => [],
+            };
+            union = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type
+                is { } declared ? analysis.BaseTypeName(declared) : null;
+        }
+        if (union is null || analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants)
+            return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
+
+        var at = block.Location;
+        var state = transitions.TargetField is { } governed
+            ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
+            : new IdentifierExpr(Self, at);
+
+        AstNode Variant(string name) => new QualifiedIdentifierExpr([union, "Variants", name], at);
+        AstNode True() => new LiteralExpr(LiteralKind.Boolean, "true", at);
+        AstNode False() => new LiteralExpr(LiteralKind.Boolean, "false", at);
+        AstNode And(AstNode left, AstNode right) => new BinaryExpr(left, "&&", right, at);
+        AstNode Or(AstNode left, AstNode right) => new BinaryExpr(left, "||", right, at);
+
+        // Each arrow, top down: when it is taken, whether its checks pass,
+        // and what it yields.
+        var taken = new List<(AstNode When, AstNode Checks, AstNode Yields)>();
+        foreach (var arrow in entry.Arrows)
+        {
+            AstNode? source = null;
+            if (!arrow.FromInit)
+            {
+                foreach (var name in arrow.SourceVariants)
+                {
+                    var test = name == "_" ? True() : new BinaryExpr(state, "==", Variant(name), at);
+                    source = source is null ? test : Or(source, test);
+                }
+            }
+            var when = (source, arrow.Guard) switch
+            {
+                (null, null) => True(),
+                (null, { } guard) => guard,
+                ({ } s, null) => s,
+                ({ } s, { } guard) => And(s, guard),
+            };
+            var checks = arrow.Checks.Count == 0
+                ? True()
+                : arrow.Checks.Select(c => c.Condition).Aggregate(And);
+
+            AstNode? target = null;
+            if (arrow.TargetVariant is { } written)
+            {
+                if (VariantName(written, union, variants) is not { } name)
+                    return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
+                target = Variant(name);
+            }
+            AstNode yields;
+            if (transitions.TargetField is { } targetField)
+            {
+                var updates = new List<AstNode>();
+                if (target is not null) updates.Add(new FieldAssignment([targetField], target, at));
+                updates.AddRange(arrow.WithUpdates);
+                yields = updates.Count == 0
+                    ? new IdentifierExpr(Self, at)
+                    : new WithExpr(new IdentifierExpr(Self, at), updates, at);
+            }
+            else
+            {
+                if (arrow.WithUpdates.Count > 0)
+                    return Refuse($"an arrow of `{entry.Name}` updates fields of a union value");
+                yields = target ?? new IdentifierExpr(Self, at);
+            }
+            taken.Add((when, checks, yields));
+        }
+        if (taken.Count == 0)
+            return Refuse($"`{entry.Name}` has no arrow");
+
+        // First match: arrow i is read only where no earlier arrow was taken.
+        // The value past the last arrow is never read, since the check
+        // excludes it; it is any value of the result's type.
+        AstNode accepts = False();
+        AstNode value = entry.IsCreation ? taken[^1].Yields : new IdentifierExpr(Self, at);
+        for (var i = taken.Count - 1; i >= 0; i--)
+        {
+            accepts = new IfExpr(taken[i].When, taken[i].Checks, accepts, at);
+            value = new IfExpr(taken[i].When, taken[i].Yields, value, at);
+        }
+
+        var parameters = new List<ParamDecl>();
+        if (!entry.IsCreation)
+            parameters.Add(new ParamDecl(Self, hostType, [], at));
+        parameters.AddRange(entry.Params);
+
+        var function = new FunctionDecl(
+            FunctionKind.Pure,
+            FunctionName(host, OverloadName(transitions, entry)),
+            parameters,
+            hostType,
+            Rejects: null,
+            Capabilities: [],
+            Checks: [new CheckClause($"{entry.Name} succeeds", accepts, new IdentifierExpr("NotAllowed", at), null, at)],
+            VerifyBlocks: [],
+            Body: new Block([new ReturnStatement(value, at)], null, at),
+            Doc: null,
+            Fulfills: [],
+            at);
+
+        var bindings = block.Bindings
+            .Select(b => b with { Type = TransitionClaims.BindingType(b, entry, hostType) })
+            .ToList();
+        var bound = new HashSet<string>(bindings.Select(b => b.Name), StringComparer.Ordinal);
+        var rows = new List<VerifyAssertion>();
+        foreach (var row in block.Assertions)
+        {
+            if (row.Inputs is not [CallExpr call])
+                return Refuse("a row of the claim is not a call of the transition");
+            if (call.Arguments.Any(a => a is FieldAssignment))
+                return Refuse("a row of the claim passes a named argument");
+            if (call.Arguments.Count != parameters.Count)
+                return Refuse($"a row of the claim passes {call.Arguments.Count} argument(s) where `{entry.Name}` takes {parameters.Count}");
+            var inputs = call.Arguments
+                .Select((argument, i) => Qualify(argument, parameters[i].Type, bound, analysis))
+                .ToList();
+            var expected = row.Expected;
+            if (expected.EqualityValue is { } equal)
+                expected = expected with { EqualityValue = Qualify(equal, hostType, bound, analysis) };
+            if (expected.PatternItems is { } items)
+                expected = expected with
+                {
+                    PatternItems = items
+                        .Select(item => item.Field is { Path.Count: 1 } f
+                            && analysis.MemberBaseTypeName(host, f.Path[0]) is { } fieldType
+                            ? item with { Field = f with { Value = Qualify(f.Value, TypeRef.Simple(fieldType), bound, analysis) } }
+                            : item)
+                        .ToList(),
+                };
+            rows.Add(new VerifyAssertion(inputs, expected, row.Location));
+        }
+
+        var claim = block with { Bindings = bindings, Assertions = rows };
+        return new Claim(host, block, function with { ForallBlocks = [claim] }, claim, null);
+    }
+
+    /// <summary>The payload-free variant of <paramref name="union"/> a target
+    /// names, bare or qualified, or null.</summary>
+    private static string? VariantName(AstNode written, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        var name = written switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr q when q.Parts.Count >= 2
+                && (q.Parts[^2] == union || (q.Parts.Count >= 3 && q.Parts[^2] == "Variants" && q.Parts[^3] == union))
+                => q.Parts[^1],
+            _ => null,
+        };
+        return name is not null && variants.Any(v => v.Name == name && v.PayloadFields.Count == 0) ? name : null;
+    }
+
+    /// <summary>
+    /// A row value in a slot of a union type, written as a bare variant of
+    /// that union (the rows of a block may name its own union's variants
+    /// bare), in the spelling the encoder reads a variant value in. Any other
+    /// value is returned as written.
+    /// </summary>
+    private static AstNode Qualify(AstNode value, TypeRef slot, HashSet<string> bound, ModuleAnalysis analysis)
+    {
+        if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
+        var union = analysis.BaseTypeName(slot);
+        if (analysis.EffectiveVariantsOf(union) is not { } variants
+            || !variants.Any(v => v.Name == id.Name && v.PayloadFields.Count == 0))
+        {
+            return value;
+        }
+        return new QualifiedIdentifierExpr([union, "Variants", id.Name], id.Location);
+    }
+}

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
@@ -73,6 +74,7 @@ internal static class MutationVariantGenerator
                 foreach (var site in sites)
                     AddSiteVariants(ctx, site, root.TargetFqn);
             }
+            AddArrowEdits(ctx, declaration);
         }
 
         return ctx.Results;
@@ -656,16 +658,130 @@ internal static class MutationVariantGenerator
         }
     }
 
+    // ---- Arrow edits (#744) ---------------------------------------------------
+
+    /// <summary>
+    /// The arrow operators of a transitions block: step each arrow's target to
+    /// the next declared zero-payload state, drop and negate each guard, and
+    /// swap each arrow with the next arrow that shares a source with it. These
+    /// edit the arrow structure rather than an expression, so they walk the
+    /// block itself, not a code root. The target step resolves the target
+    /// against the block's own state union (the union itself, or the type of
+    /// the <c>on</c> field) and declines when that union cannot be named.
+    /// </summary>
+    private static void AddArrowEdits(Context ctx, AstNode declaration)
+    {
+        var (name, transitions, stateUnion) = declaration switch
+        {
+            UnionDecl { Transitions: { } t } union => (union.Name, t, union.Name),
+            ShapeDecl { Transitions: { } t } shape => (shape.Name, t, FieldTypeName(shape.Fields, t.TargetField)),
+            EntityDecl { Transitions: { } t } entity => (entity.Name, t, FieldTypeName(entity.Fields, t.TargetField)),
+            _ => (null, null, null),
+        };
+        if (name is null || transitions is null) return;
+        var targetFqn = $"{ctx.Module.Name}.{name}";
+        var domain = stateUnion is null ? null : SingleDomainNamed(ctx, stateUnion);
+
+        foreach (var entry in transitions.Entries)
+        {
+            for (var i = 0; i < entry.Arrows.Count; i++)
+            {
+                var arrow = entry.Arrows[i];
+                if (domain is not null && arrow.TargetVariant is { } target)
+                    AddArrowTargetSwap(ctx, domain, arrow, target, targetFqn);
+
+                if (arrow.Guard is { } guard)
+                {
+                    var written = TrulicExpressionFormatter.Format(guard);
+                    Emit(ctx, arrow, arrow with { Guard = null }, MutationOp.ArrowGuardEdit, targetFqn,
+                        ArrowText(arrow), ArrowText(arrow with { Guard = null }),
+                        guard.Location, guard.End);
+                    var negated = new UnaryExpr("!", guard, guard.Location);
+                    Emit(ctx, guard, negated, MutationOp.ArrowGuardEdit, targetFqn,
+                        $"when {written}", $"when {TrulicExpressionFormatter.Format(negated)}");
+                }
+
+                for (var j = i + 1; j < entry.Arrows.Count; j++)
+                {
+                    if (!TransitionChains.SourcesOf(entry.Arrows[j]).Intersect(TransitionChains.SourcesOf(arrow)).Any())
+                        continue;
+                    var arrows = new List<TransitionArrow>(entry.Arrows);
+                    (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
+                    Emit(ctx, entry, entry with { Arrows = arrows }, MutationOp.ArrowReorder, targetFqn,
+                        $"{ArrowText(arrow)}; {ArrowText(entry.Arrows[j])}",
+                        $"{ArrowText(entry.Arrows[j])}; {ArrowText(arrow)}",
+                        arrow.Location, entry.Arrows[j].End);
+                    break;
+                }
+            }
+        }
+    }
+
+    private static string? FieldTypeName(IReadOnlyList<FieldDecl> fields, string? field)
+    {
+        if (field is null) return null;
+        foreach (var f in fields)
+            if (string.Equals(f.Name, field, StringComparison.Ordinal))
+                return f.Type.TypeArgs.Count == 0 ? f.Type.Name : null;
+        return null;
+    }
+
+    private static void AddArrowTargetSwap(
+        Context ctx, VariantDomain domain, TransitionArrow arrow, AstNode target, string targetFqn)
+    {
+        var variantName = target switch
+        {
+            IdentifierExpr id when !ExpressionTypes.IsWildcard(id) => id.Name,
+            QualifiedIdentifierExpr q when q.Parts.Count == 2
+                && string.Equals(q.Parts[0], domain.Name, StringComparison.Ordinal) => q.Parts[1],
+            _ => null,
+        };
+        if (variantName is null || domain.PayloadOf(variantName) is not { Count: 0 }) return;
+        var declared = DeclaredVariantNames(ctx, domain);
+        if (declared is null) return;
+
+        // The next declared zero-payload state, cyclically: the same step a
+        // table cell or a match arm result takes.
+        var order = new List<string>();
+        foreach (var v in domain.EffectiveVariants)
+            if (v.Fields.Count == 0 && declared.Contains(v.Name))
+                order.Add(v.Name);
+        var index = order.IndexOf(variantName);
+        if (index < 0 || order.Count < 2) return;
+        var replacement = RenameVariant(target, order[(index + 1) % order.Count]);
+        if (replacement is null) return;
+        Emit(ctx, target, replacement, MutationOp.ArrowTargetSwap, targetFqn,
+            ArrowText(arrow), ArrowText(arrow with { TargetVariant = replacement }));
+    }
+
+    /// <summary>An arrow as a report shows it: <c>A, B => C when g</c>.</summary>
+    private static string ArrowText(TransitionArrow arrow)
+    {
+        var sources = string.Join(", ", TransitionChains.SourcesOf(arrow));
+        var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
+        return arrow.Guard is { } guard
+            ? $"{sources} => {target} when {TrulicExpressionFormatter.Format(guard)}"
+            : $"{sources} => {target}";
+    }
+
     // ---- Emission -------------------------------------------------------------
 
     private static void Emit(
         Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
-        string original, string replacementText)
+        string original, string replacementText) =>
+        Emit(ctx, target, replacement, op, targetFqn, original, replacementText, target.Location, target.End);
+
+    /// <summary>Emit an edit whose span is not the replaced node's own: an
+    /// arrow edit replaces the arrow or the entry that holds the edited
+    /// part.</summary>
+    private static void Emit(
+        Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
+        string original, string replacementText, SourceLocation location, SourceLocation? end)
     {
         var rewritten = MutationRewriter.ReplaceInModule(ctx.Module, target, replacement);
         if (rewritten is null) return; // not in an executable position — decline
         ctx.Results.Add(new MutationVariant(
-            rewritten, targetFqn, op, target.Location, target.End, original, replacementText,
+            rewritten, targetFqn, op, location, end, original, replacementText,
             ctx.SubjectKind));
     }
 

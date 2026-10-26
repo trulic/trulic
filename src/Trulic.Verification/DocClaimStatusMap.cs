@@ -182,15 +182,21 @@ public static class DocClaimStatusMap
                     case ShapeDecl s when s.Transitions is { } st:
                         foreach (var claim in VerifyClaims(module, byTarget, s.Name, st.VerifyBlocks))
                             yield return claim;
+                        foreach (var claim in ForallClaims(module, byTarget, s.Name, st.ForallBlocks))
+                            yield return claim;
                         break;
 
                     case EntityDecl e when e.Transitions is { } et:
                         foreach (var claim in VerifyClaims(module, byTarget, e.Name, et.VerifyBlocks))
                             yield return claim;
+                        foreach (var claim in ForallClaims(module, byTarget, e.Name, et.ForallBlocks))
+                            yield return claim;
                         break;
 
                     case UnionDecl u when u.Transitions is { } ut:
                         foreach (var claim in VerifyClaims(module, byTarget, u.Name, ut.VerifyBlocks))
+                            yield return claim;
+                        foreach (var claim in ForallClaims(module, byTarget, u.Name, ut.ForallBlocks))
                             yield return claim;
                         break;
 
@@ -209,7 +215,30 @@ public static class DocClaimStatusMap
         var target = module.Name + "." + f.Name;
         var rows = byTarget[target].ToList();
 
-        foreach (var b in f.ForallBlocks)
+        foreach (var claim in ForallClaimsFrom(module, rows, target, f.ForallBlocks))
+            yield return claim;
+
+        foreach (var claim in VerifyClaimsFrom(module, rows, target, f.VerifyBlocks))
+            yield return claim;
+    }
+
+    /// <summary>A transitions block's claims (#744), filed under the host as
+    /// its verify rows are.</summary>
+    private static IEnumerable<Claim> ForallClaims(
+        ModuleDecl module, ILookup<string, VerificationResult> byTarget,
+        string declName, IReadOnlyList<ForallBlock> blocks)
+    {
+        if (blocks.Count == 0) yield break;
+
+        var target = module.Name + "." + declName;
+        foreach (var claim in ForallClaimsFrom(module, byTarget[target].ToList(), target, blocks))
+            yield return claim;
+    }
+
+    private static IEnumerable<Claim> ForallClaimsFrom(
+        ModuleDecl module, List<VerificationResult> rows, string target, IReadOnlyList<ForallBlock> blocks)
+    {
+        foreach (var b in blocks)
         {
             var matches = rows.Where(r => IsKind(r, DocVerificationStatus.Forall) && At(r, b.Location)).ToList();
             var state = Fold(matches);
@@ -221,9 +250,6 @@ public static class DocClaimStatusMap
             yield return new Claim(module.Name, target, DocVerificationStatus.Forall, b.Location.Line, b.Location.Column,
                 state, sampled);
         }
-
-        foreach (var claim in VerifyClaimsFrom(module, rows, target, f.VerifyBlocks))
-            yield return claim;
     }
 
     private static IEnumerable<Claim> VerifyClaims(

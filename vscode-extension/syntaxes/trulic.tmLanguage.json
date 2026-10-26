@@ -326,16 +326,10 @@
           }
         },
         {
-          "comment": "`=> unchanged` keeps the state. `unchanged` is a contextual word in the target position, so it takes a constant scope (#744).",
-          "match": "(=>)\\s*(unchanged)\\b",
-          "captures": {
-            "1": {
-              "name": "keyword.operator.arrow.trulic"
-            },
-            "2": {
-              "name": "constant.language.unchanged.trulic"
-            }
-          }
+          "include": "#otherwiseRejects"
+        },
+        {
+          "include": "#unchangedTarget"
         },
         {
           "comment": "A transition with no parameters: the one-line head `Ship: Paid => Shipped` or the block head `Toggle {` (#744).",
@@ -351,6 +345,9 @@
         },
         {
           "include": "#using"
+        },
+        {
+          "include": "#transitionEntryBody"
         },
         {
           "include": "#block"
@@ -374,6 +371,81 @@
           "include": "#identTypes"
         }
       ]
+    },
+    "transitionEntryBody": {
+      "comment": "A block-form transition's arrows (#744): the shared braced group, plus the contextual `otherwise rejects` and `=> unchanged` its members write.",
+      "name": "meta.block.trulic",
+      "begin": "\\{",
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.section.block.begin.trulic"
+        }
+      },
+      "end": "\\}|(?=^(?:@|///|(?:module|import|rationale|type|trait|union|enum|error|shape|entity|pure|contextual|extern|public|tag|projection)\\b))",
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.section.block.end.trulic"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#otherwiseRejects"
+        },
+        {
+          "include": "#unchangedTarget"
+        },
+        {
+          "include": "#docComments"
+        },
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#strings"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#keywords"
+        },
+        {
+          "include": "#constants"
+        },
+        {
+          "include": "#operators"
+        },
+        {
+          "include": "#identTypes"
+        },
+        {
+          "include": "#block"
+        }
+      ]
+    },
+    "otherwiseRejects": {
+      "comment": "`otherwise rejects E.Member` closes a guarded chain. `otherwise` is a contextual word read only before `rejects`, not a lexer keyword, so it takes a modifier scope there, as `ever` does (#744).",
+      "match": "\\b(otherwise)\\s+(rejects)\\b",
+      "captures": {
+        "1": {
+          "name": "storage.modifier.otherwise.trulic"
+        },
+        "2": {
+          "name": "keyword.control.trulic"
+        }
+      }
+    },
+    "unchangedTarget": {
+      "comment": "`=> unchanged` keeps the state. `unchanged` is a contextual word in the target position, so it takes a constant scope (#744).",
+      "match": "(=>)\\s*(unchanged)\\b",
+      "captures": {
+        "1": {
+          "name": "keyword.operator.arrow.trulic"
+        },
+        "2": {
+          "name": "constant.language.unchanged.trulic"
+        }
+      }
     },
     "transitionFunctions": {
       "comment": "A parameter list. See `#pureFns`. Anchored at the line start: a target that carries a payload (`=> Cancelled(reason)`) on a one-line arrow is not a transition head (#744).",

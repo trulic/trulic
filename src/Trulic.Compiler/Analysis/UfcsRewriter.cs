@@ -1123,7 +1123,25 @@ internal static class UfcsRewriter
         var verifyBlocks = transitions.VerifyBlocks
             .Select(vb => RewriteVerifyBlock(vb, shapeFieldScope, functionsByName, typeFieldsByName))
             .ToList();
-        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks };
+        // A claim row (#744) sees its bindings, which shadow a field of the
+        // same name, typed as the analysis types them.
+        var host = TypeRef.Simple(hostTypeName, transitions.Location);
+        var forallBlocks = transitions.ForallBlocks
+            .Select(block =>
+            {
+                var scope = CopyScope(shapeFieldScope);
+                foreach (var binding in TransitionClaims.Scope(block, transitions, host).Types)
+                    scope[binding.Key] = binding.Value;
+                var where = block.Where is null
+                    ? null
+                    : RewriteExpr(block.Where, CopyScope(scope), functionsByName, typeFieldsByName);
+                var assertions = block.Assertions
+                    .Select(a => RewriteVerifyAssertion(a, CopyScope(scope), functionsByName, typeFieldsByName))
+                    .ToList();
+                return block with { Where = where, Assertions = assertions };
+            })
+            .ToList();
+        return transitions with { Entries = entries, VerifyBlocks = verifyBlocks, ForallBlocks = forallBlocks };
     }
 
     private static TransitionEntry RewriteTransitionEntry(
@@ -1167,8 +1185,12 @@ internal static class UfcsRewriter
             .Select(a => RewriteTransitionArrow(a, scope, functionsByName, typeFieldsByName))
             .ToList();
 
+        var otherwise = entry.OtherwiseRejects is { } o
+            ? RewriteExpr(o, CopyScope(scope), functionsByName, typeFieldsByName)
+            : null;
+
         _transitionFieldRefs = prevFieldRefs;
-        return entry with { Arrows = arrows };
+        return entry with { Arrows = arrows, OtherwiseRejects = otherwise };
     }
 
     /// <summary>
@@ -1195,6 +1217,10 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
+        var guard = arrow.Guard is { } g
+            ? RewriteExpr(g, CopyScope(scope), functionsByName, typeFieldsByName)
+            : null;
+
         var checks = arrow.Checks
             .Select(c => RewriteCheckClause(c, scope, functionsByName, typeFieldsByName))
             .ToList();
@@ -1216,7 +1242,7 @@ internal static class UfcsRewriter
             }
             : arrow.TargetVariant;
 
-        return arrow with { TargetVariant = target, Checks = checks, WithUpdates = withUpdates };
+        return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };
     }
 
     private static ProjectionDecl RewriteProjectionDecl(

@@ -25,6 +25,11 @@ union PostStatus {
       [Draft, Review] => Archived
     }
     Touch: [Draft, Review] => unchanged
+    Recheck(score: Integer) {
+      Review => Published when score >= 80
+      Review => Draft when score >= 20
+      otherwise rejects PostError.TooShort(score)
+    }
 
     never Published => Draft because "history stays"
     never ever [Archived, Published] => Draft

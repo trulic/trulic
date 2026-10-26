@@ -1304,6 +1304,11 @@ public static class DocumentationMarkdownEmitter
             }
             sb.Append('\n');
         }
+        // A claim over a transition (#744) reads as a function's does, under
+        // the host its status is filed under.
+        if (transitions.ForallBlocks.Count > 0)
+            WriteForallSection(sb, transitions.ForallBlocks, config, diagnostics, verificationStatus,
+                targetDeclaration, redactedInputIndexes: null, inferredOf);
     }
 
     /// <summary>

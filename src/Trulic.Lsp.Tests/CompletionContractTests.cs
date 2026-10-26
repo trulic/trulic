@@ -152,7 +152,7 @@ public class CompletionContractTests
 
         Assert.Equal(
             ["init", "never", "ever", "unchanged", "verify", "using", "check", "rejects", "with",
-             "because", "fulfills", "NotAllowed"],
+             "because", "fulfills", "NotAllowed", "when", "otherwise"],
             completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label));
         Assert.Equal(
             ["Open", "Closed"],
@@ -216,8 +216,9 @@ public class CompletionContractTests
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
 
-        // `ever`, `unchanged` and `NotAllowed` are read by position, not reserved.
-        string[] contextual = ["ever", "unchanged", "NotAllowed"];
+        // `ever`, `unchanged`, `NotAllowed` and `otherwise` are read by
+        // position, not reserved.
+        string[] contextual = ["ever", "unchanged", "NotAllowed", "otherwise"];
         foreach (var keyword in completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label))
             Assert.True(
                 Token.Keywords.ContainsKey(keyword) || contextual.Contains(keyword),
