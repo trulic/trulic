@@ -2261,10 +2261,10 @@ slot is the `List<T>` case, and over a `Loaded<Integer>` the arm
 `List<Integer> xs` matches it, as `Map<String, T>`, `Option<T>` and
 `List<List<T>>` cases are spelled for their instantiation. An arm spelled
 for another instantiation, `List<String> xs` there, names no case of the
-subject and is **`TRULIC2100`**. An arm matches the case the union holds, not
-the type of the value inside it: with `shape Card : Totalled` and
-`union Pay(Card, Totalled)`, a `Totalled` that is a card fills the
-`Totalled` case, and the arm `Card c` does not match it. Exhaustiveness,
+subject and is **`TRULIC2100`**. An arm matches by the type of the value
+the union holds, which the declaration rules below keep from fitting two
+cases: with `union Pay(Totalled, Invoice)`, a card held by the `Totalled`
+case matches `Totalled t`. Exhaustiveness,
 reachability and the redundant-arm rule read a type case, a container case
 among them, as they read a variant, so a match over every case needs no
 `_`, and a second arm for one case is **`TRULIC2086`**:
@@ -2301,9 +2301,24 @@ pure Amount(t: Tender): Integer
 
 **The declaration refuses cases it could not tell apart.** Two cases that
 one value could fill alike are **`TRULIC2166`** (error, non-overridable) at
-the second: a type listed twice, an inline case named like a type case, and
-two cases that an instantiation of the union's type parameters could make
-one type (`union Pair<T>(List<T>, List<Integer>)`). An alias beside its base
+the second: a type listed twice, an inline case named like a type case, two
+cases that an instantiation of the union's type parameters could make one
+type (`union Pair<T>(List<T>, List<Integer>)`), and two cases one of which
+is a subtype of the other. The subtypes are a shape or an entity beside a
+trait it declares (`union Pay(Card, Totalled)` with
+`shape Card : Totalled`, in either order, and `Box<Integer>` beside
+`Totalled` with `shape Box<T> : Totalled`), and two traits that one shape
+or entity declares both of. The shapes read are those of every module
+compiled together: one in the union's module or in a module it imports is
+reported at the union, and one in any other module, which the union cannot
+see, at that shape, at the second of the two traits it declares, naming the
+union. A trait beside a type that does not declare it is legal,
+`union Pay(Totalled, Invoice)`, and so are two traits no shape declares
+both of. A trait declares no other trait, an alias over a shape is a type of
+its own that declares nothing, and a container is invariant on the host, so
+`union Hand(List<Card>, List<Totalled>)` is legal. A host type that
+implements both traits' interfaces outside Trulic is held as whichever case
+filled it and matched as the first of the two cases listed. An alias beside its base
 is no overlap, since every value has its own type and that case wins:
 `union Mail(Email, String)` is legal. A bare type parameter as a case is
 **`TRULIC2167`** (error, non-overridable), because an instantiation could

@@ -586,4 +586,152 @@ public class TypeUnionTests
         Assert.Contains("Totalled", error.Message, StringComparison.Ordinal);
         Assert.Contains("Pay", error.Message, StringComparison.Ordinal);
     }
+
+    /// <summary>The traits and declarations of the subtype cells below: a
+    /// shape, an entity and a generic shape that declare <c>Totalled</c>, a
+    /// shape that declares nothing, and one that declares both traits.</summary>
+    private const string Traits = """
+        trait Totalled {
+          Number: Integer
+        }
+
+        trait Named {
+          Label: String
+        }
+
+        shape Card : Totalled {
+          Number: Integer
+        }
+
+        shape Invoice {
+          Total: Integer
+        }
+
+        entity Account : Totalled {
+          Id: Uuid
+          Number: Integer
+        }
+
+        shape Box<T> : Totalled {
+          Number: Integer
+          Item: T
+        }
+
+        shape Badge : Named {
+          Label: String
+        }
+
+        """;
+
+    private const string Both = """
+        shape Both : Totalled, Named {
+          Number: Integer
+          Label: String
+        }
+
+        """;
+
+    /// <summary>
+    /// A case that is a subtype of another case (#1241, D8b): a match reads
+    /// the case by the type of the value held, and a card is also a
+    /// <c>Totalled</c>, so <c>union Pay(Card, Totalled)</c> could not tell
+    /// which case holds it. A shape or an entity beside a trait it declares,
+    /// in either order and at any distance, an instantiation of a generic
+    /// shape that declares it, and two traits one shape declares both of are
+    /// refused at the second case.
+    /// </summary>
+    [Theory]
+    [InlineData("union Pay(Card, Totalled)", "Totalled", "`Card` declares the trait `Totalled`")]
+    [InlineData("union Pay(Totalled, Card)", "Card", "`Card` declares the trait `Totalled`")]
+    [InlineData("union Pay(Totalled, Invoice, Card)", "Card", "`Card` declares the trait `Totalled`")]
+    [InlineData("union Pay(Account, Totalled)", "Totalled", "`Account` declares the trait `Totalled`")]
+    [InlineData("union Pay(Box<Integer>, Totalled)", "Totalled", "`Box<Integer>` declares the trait `Totalled`")]
+    [InlineData("union Pay<T>(Box<T>, Totalled)", "Totalled", "`Box<T>` declares the trait `Totalled`")]
+    [InlineData("union Either(Totalled, Named)", "Named", "`Both` declares both `Totalled` and `Named`")]
+    public void ACaseThatIsASubtypeOfAnotherCase_IsRefusedAtTheDeclaration(string union, string second, string reason)
+    {
+        var source = Traits + Both + union + "\n";
+        var errors = Errors(source);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.UnionCaseOverlap, error.Code);
+        Assert.Equal(LineOf(source, "union ") + 2, error.Location.Line);
+        Assert.Equal(union.LastIndexOf(second, StringComparison.Ordinal) + 1, error.Location.Column);
+        Assert.Contains(reason, error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Cases with no subtype relation are accepted (#1241, D8b): a trait
+    /// beside a shape that does not declare it, two traits no shape declares
+    /// both of, a shape beside a trait it does not declare, an alias over a
+    /// shape beside the shape's trait (the alias is a type of its own and
+    /// declares nothing), and lists of a shape and of its trait (a container
+    /// is invariant, so neither list is the other).
+    /// </summary>
+    [Fact]
+    public void CasesWithNoSubtypeRelation_AreAccepted()
+    {
+        var errors = Errors(Traits + """
+            type Gift: Card
+
+            union Pay(Totalled, Invoice)
+
+            union Either(Totalled, Named)
+
+            union Mixed(Card, Named)
+
+            union Wrapped(Gift, Totalled)
+
+            union Hand(List<Card>, List<Totalled>)
+            """);
+
+        Assert.True(errors.Count == 0, Render(errors));
+    }
+
+    /// <summary>
+    /// Two trait cases that a shape of another module declares both of
+    /// (#1241, D8b). The rule reads every module of the compilation. A shape
+    /// in a module the union's module imports is refused at the union; a
+    /// shape in a module the union cannot see, one that imports it or one
+    /// that does not, is refused at that shape, at the second trait it
+    /// declares, naming the union.
+    /// </summary>
+    [Theory]
+    [InlineData(true, "Test.Pay", 5, 24)]
+    [InlineData(false, "Test.Later", 4, 24)]
+    public void TwoTraitCasesAShapeElsewhereDeclaresBothOf_AreRefusedOnce(bool imported, string module, int line, int column)
+    {
+        var traits = """
+            module Test.Traits
+
+            trait Totalled {
+              Number: Integer
+            }
+
+            trait Named {
+              Label: String
+            }
+            """;
+        var pay = (imported ? "module Test.Pay\n\nimport Test.Traits { Totalled, Named }\nimport Test.Later { Both }\n"
+                            : "module Test.Pay\n\nimport Test.Traits { Totalled, Named }\n\n")
+            + "union Either(Totalled, Named)\n";
+        var later = "module Test.Later\n\nimport Test.Traits { Totalled, Named }\nshape Both : Totalled, Named {\n"
+            + "  Number: Integer\n  Label: String\n}\n";
+
+        var result = SemanticAnalyzer.Analyze([TrulicParser.Parse(traits), TrulicParser.Parse(pay), TrulicParser.Parse(later)]);
+        var errors = result.ModuleDiagnostics
+            .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
+                        && d.Diagnostic.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .ToList();
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.UnionCaseOverlap, error.Diagnostic.Code);
+        Assert.Equal(module, error.ModuleName);
+        Assert.Equal((line, column), (error.Diagnostic.Location.Line, error.Diagnostic.Location.Column));
+        Assert.Contains(imported ? "`Test.Later.Both` declares both" : "union `Test.Pay.Either`",
+            error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    private static int LineOf(string source, string text) =>
+        source[..source.IndexOf(text, StringComparison.Ordinal)].Count(c => c == '\n') + 1;
 }

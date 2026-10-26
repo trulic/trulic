@@ -2085,12 +2085,20 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// Two cases of one union that a value could fill alike (#1241, D8b): a
-    /// type listed twice, a type case beside an inline case of its name, or
-    /// two cases one instantiation of the union's parameters could make one
-    /// type (<c>union Pair&lt;T&gt;(List&lt;T&gt;, List&lt;Cents&gt;)</c>). The
-    /// declaration is refused where it lists the second. An alias beside its
-    /// base is no overlap: each value fills the case of its own type
-    /// (<c>union Exact(Cents, Integer)</c> is legal).
+    /// type listed twice, a type case beside an inline case of its name, two
+    /// cases one instantiation of the union's parameters could make one type
+    /// (<c>union Pair&lt;T&gt;(List&lt;T&gt;, List&lt;Cents&gt;)</c>), or two
+    /// cases one of which is a subtype of the other: a shape or entity beside
+    /// a trait it declares (<c>union Pay(Card, Totalled)</c> with
+    /// <c>shape Card : Totalled</c>), and two traits one shape or entity of
+    /// the compilation declares both of. A match reads the case by the type
+    /// of the value held, so such a value could not tell its case. The
+    /// declaration is refused where it lists the second; a shape that
+    /// declares two trait cases of a union whose module cannot see it is
+    /// refused at the shape, at the second trait. An alias beside its base is
+    /// no overlap: each value fills the case of its own type
+    /// (<c>union Exact(Cents, Integer)</c> is legal), and neither is a trait
+    /// beside a type that does not declare it.
     /// </summary>
     public const string UnionCaseOverlap = "TRULIC2166";
 

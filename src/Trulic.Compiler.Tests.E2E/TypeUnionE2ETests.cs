@@ -117,17 +117,116 @@ public class TypeUnionE2ETests
     }
 
     /// <summary>
-    /// A case is read by the wrapper's tag, not by the held value's runtime
-    /// type (#1241, Codex P1). A card is a <c>Totalled</c>, so a
-    /// <c>Totalled</c> that is a card fills the <c>Totalled</c> case, and a
-    /// card fills the <c>Card</c> case; a C# type pattern over <c>Value</c>
-    /// alone would let each arm take the other's value, whichever comes
-    /// first.
+    /// A case is read by the type of the value it holds (#1241, D8b): a
+    /// <c>Totalled</c> case holds a card or a bill, and the arm
+    /// <c>Totalled t</c> matches either, beside an <c>Invoice</c> that
+    /// declares no trait; two trait cases no shape declares both of are told
+    /// apart the same way, in either arm order. The emitted patterns read
+    /// <c>Value</c> and no tag. A union where one case is a subtype of
+    /// another is refused at the declaration, below.
     /// </summary>
     [Fact]
-    public void ACaseIsReadByItsTag_NotByTheHeldValuesType()
+    public void ATraitCase_IsReadByTheValueItHolds()
     {
-        var rows = ListSlotElementGridTests.RunRows(["""
+        const string source = """
+            module Test.Held
+
+            trait Totalled {
+              Number: Integer
+            }
+
+            trait Named {
+              Label: String
+            }
+
+            shape Card : Totalled {
+              Number: Integer
+            }
+
+            shape Bill : Totalled {
+              Number: Integer
+            }
+
+            shape Badge : Named {
+              Label: String
+            }
+
+            shape Invoice {
+              Total: Integer
+            }
+
+            union Pay(Totalled, Invoice)
+
+            union Either(Totalled, Named)
+
+            pure Amount(p: Pay): Integer {
+              return match p {
+                Invoice i => i.Total
+                Totalled t => t.Number
+              };
+            }
+
+            pure NamedFirst(e: Either): Integer {
+              return match e {
+                Named n => 0
+                Totalled t => t.Number
+              };
+            }
+
+            pure TotalledFirst(e: Either): Integer {
+              return match e {
+                Totalled t => t.Number
+                Named n => 0
+              };
+            }
+
+            pure OfACard(card: Card): Integer
+              verify "card" { (Card { Number: 3 }) == 3 }
+            {
+              return Amount(card);
+            }
+
+            pure OfABill(bill: Bill): Integer
+              verify "bill" { (Bill { Number: 4 }) == 4 }
+            {
+              return Amount(bill);
+            }
+
+            pure OfAnInvoice(invoice: Invoice): Integer
+              verify "invoice" { (Invoice { Total: 40 }) == 40 }
+            {
+              return Amount(invoice);
+            }
+
+            pure HeldAsATotal(t: Totalled): Integer
+              verify "total" { (Card { Number: 5 }) == 10 }
+            {
+              return NamedFirst(t) + TotalledFirst(t);
+            }
+
+            pure HeldAsANamed(badge: Badge): Integer
+              verify "named" { (Badge { Label: "x" }) == 0 }
+            {
+              return NamedFirst(badge) + TotalledFirst(badge);
+            }
+            """;
+
+        Assert.Equal(["card: Pass", "bill: Pass", "invoice: Pass", "total: Pass", "named: Pass"], RunClean(source));
+        var emitted = string.Concat(EmittedSources(source));
+        Assert.DoesNotContain("{ Case: ", emitted, StringComparison.Ordinal);
+        Assert.Contains("{ Value: ", emitted, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The program the tag used to tell apart (#1241, Codex P1) is refused
+    /// at the declaration now (D8b): a card is also a <c>Totalled</c>, so
+    /// <c>union Pay(Card, Totalled)</c> could not tell from the value which
+    /// case holds it, and TRULIC2166 names the relation at the second case.
+    /// </summary>
+    [Fact]
+    public void ACaseThatIsASubtypeOfAnother_IsRefusedAtTheDeclaration()
+    {
+        var error = Assert.Single(Errors("""
             module Test.Tagged
 
             trait Totalled {
@@ -147,36 +246,26 @@ public class TypeUnionE2ETests
               };
             }
 
-            pure TotalFirst(p: Pay): Integer {
-              return match p {
-                Totalled t => 2
-                Card c => 1
-              };
-            }
-
             pure HeldAsATotal(t: Totalled): Integer
               verify "cardfirst" { (Card { Number: 3 }) == 2 }
             {
               return CardFirst(t);
             }
+            """), d => d.Code != DiagnosticCodes.MissingHappyPathVerification);
 
-            pure HeldAsACard(card: Card): Integer
-              verify "totalfirst" { (Card { Number: 3 }) == 1 }
-            {
-              return TotalFirst(card);
-            }
-            """], withActual: true);
-
-        Assert.Equal(["cardfirst: Pass", "totalfirst: Pass"], rows);
+        Assert.Equal(DiagnosticCodes.UnionCaseOverlap, error.Code);
+        Assert.Equal((11, 17), (error.Location.Line, error.Location.Column));
+        Assert.Contains("`Card` declares the trait `Totalled`", error.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// The same for a container whose host type is covariant (#1241, review
-    /// S3): a <c>List&lt;Card&gt;</c> is an <c>IReadOnlyList&lt;Totalled&gt;</c>
-    /// on the host, so only the tag tells the two cases apart.
+    /// A list of a shape beside a list of its trait (#1241, review S3, D8b):
+    /// a container is invariant on the host (<c>TrulicList&lt;T&gt;</c> is a
+    /// struct), so neither list is the other, the union is legal, and the
+    /// held value's type tells the two cases apart.
     /// </summary>
     [Fact]
-    public void ACovariantContainerCase_IsReadByItsTag()
+    public void ListsOfAShapeAndOfItsTrait_AreToldApartByTheHeldValue()
     {
         var rows = RunClean("""
             module Test.Hand
@@ -543,6 +632,14 @@ public class TypeUnionE2ETests
     private static List<Diagnostic> Errors(string source) =>
         [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)];
+
+    private static IEnumerable<string> EmittedSources(string source)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        return CodeGenPipeline
+            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
+            .Select(e => e.SourceText);
+    }
 
     private static object Parse(Type type, IReadOnlyDictionary<string, object?> input)
     {

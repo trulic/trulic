@@ -76,7 +76,8 @@ public class VariantOwnershipRatchetTests
                 (3, "raw is right: tag applications attach to declared variants, and a union's transitions "
                     + "block (#744) carries `fulfills` rows like a shape's"),
             ["src/Trulic.Compiler/Analysis/TypeUnionAnalyzer.cs"] =
-                (1, "raw is right: validates the type cases the author DECLARED on each union of the module "
+                (2, "raw is right: validates the type cases the author DECLARED on each union of the module, "
+                    + "and reads the trait cases DECLARED by the unions of modules that cannot see one of its shapes "
                     + "(#1241, D8b); no variant is resolved, and a case's type is bound through ModuleAnalysis"),
             ["src/Trulic.Compiler/Analysis/Binding/Typer.Joins.cs"] =
                 (1, "raw is right for the D4 join's candidate set only: which visible unions list types as cases "

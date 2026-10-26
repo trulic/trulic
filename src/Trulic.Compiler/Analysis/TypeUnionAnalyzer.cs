@@ -9,15 +9,22 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// The declaration rules of a union that lists types as its cases (#1241,
 /// D8b). A value fills the case whose type is its own, else the one case it
-/// converts to, so two cases a value could fill alike leave nothing to pick:
-/// a type listed twice, a type case beside an inline case of its name, and
-/// two cases an instantiation of the union's parameters could make one type
-/// are refused where the second is listed (TRULIC2166). An alias beside its
-/// base is no overlap: each value has its own type, and that case wins
-/// (<c>union Mail(Email, String)</c>). A bare type parameter is refused as a
-/// case (TRULIC2167): an instantiation could make it any other case. An
-/// inline case may not take the name of a member of the struct the union
-/// emits as (TRULIC2169).
+/// converts to, and a match reads the case by the type of the value held, so
+/// two cases a value could fill alike leave nothing to pick: a type listed
+/// twice, a type case beside an inline case of its name, two cases an
+/// instantiation of the union's parameters could make one type, and two
+/// cases one of which is a subtype of the other are refused where the second
+/// is listed (TRULIC2166). The subtypes are a shape or an entity beside a
+/// trait it declares, and two traits that one shape or entity of the
+/// compilation declares both: one in the union's module or in a module it
+/// imports is reported at the union, and one in any other module at the
+/// shape or entity, where the second trait is declared. A trait declares no
+/// other trait, and a container is invariant on the host, so neither adds a
+/// relation. An alias beside its base is no overlap: each value has its own
+/// type, and that case wins (<c>union Mail(Email, String)</c>). A bare type
+/// parameter is refused as a case (TRULIC2167): an instantiation could make
+/// it any other case. An inline case may not take the name of a member of
+/// the struct the union emits as (TRULIC2169).
 /// </summary>
 internal static class TypeUnionAnalyzer
 {
@@ -44,7 +51,7 @@ internal static class TypeUnionAnalyzer
                     continue;
                 }
                 var bound = analysis.BindType(typeCase);
-                if (Overlap(name, typeCase, bound, seen, parameters) is { } earlier)
+                if (Overlap(name, typeCase, bound, seen, parameters, module, analysis) is { } earlier)
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.UnionCaseOverlap,
@@ -73,6 +80,8 @@ internal static class TypeUnionAnalyzer
                         variant.Location);
             }
         }
+        foreach (var diagnostic in ImplementersOfTwoCases(module, analysis))
+            yield return diagnostic;
     }
 
     /// <summary>Why the case <paramref name="name"/> overlaps an earlier
@@ -80,7 +89,9 @@ internal static class TypeUnionAnalyzer
     private static string? Overlap(
         string name, TypeRef type, BoundType? bound,
         List<(string Name, TypeRef Type, BoundType? Bound)> earlier,
-        HashSet<string> parameters)
+        HashSet<string> parameters,
+        ModuleDecl module,
+        ModuleAnalysis analysis)
     {
         foreach (var other in earlier)
         {
@@ -90,8 +101,134 @@ internal static class TypeUnionAnalyzer
             if (Unify(type, other.Type, parameters))
                 return $"an instantiation could make `{other.Name}` and `{name}` one type, so a value of it would "
                     + "fill two cases. List cases no instantiation can make equal.";
+            if (bound is null || other.Bound is null)
+                continue;
+            var (declaration, otherDeclaration) = (analysis.DeclarationOf(bound), analysis.DeclarationOf(other.Bound));
+            if (TraitOf(declaration) is { } trait && Declares(otherDeclaration, trait, analysis))
+                return Subtype(other.Name, name);
+            if (TraitOf(otherDeclaration) is { } otherTrait && Declares(declaration, otherTrait, analysis))
+                return Subtype(name, other.Name);
+            if (TraitOf(declaration) is { } second && TraitOf(otherDeclaration) is { } first
+                && Implementers(analysis)
+                    .FirstOrDefault(holder => Sees(module, holder.Module)
+                        && Declares(holder, first, analysis) && Declares(holder, second, analysis)) is { } both)
+                return $"`{Spelled(both, module)}` declares both `{other.Name}` and `{name}`, so a value of it would "
+                    + "fill two cases, and the case it is held by could not be told from the value. List one of the two traits.";
         }
         return null;
+    }
+
+    private static string Subtype(string subtype, string trait) =>
+        $"`{subtype}` declares the trait `{trait}`, so a value of `{subtype}` is also a `{trait}` and would fill "
+        + "both cases, and the case it is held by could not be told from the value. List one of them.";
+
+    /// <summary>
+    /// A shape or entity of this module that declares two traits a union of
+    /// a module it is not visible to lists as cases (#1241, D8b). That union
+    /// cannot see it, so it is refused here, at the second trait it declares:
+    /// a value of it would fill both cases.
+    /// </summary>
+    private static IEnumerable<Diagnostic> ImplementersOfTwoCases(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var holders = module.Declarations
+            .Select(declaration => declaration switch
+            {
+                ShapeDecl shape => (declaration, shape.Name, Traits: shape.TraitImpls),
+                EntityDecl entity => (declaration, entity.Name, Traits: entity.TraitImpls),
+                _ => (declaration, Name: (string?)null, Traits: (IReadOnlyList<TypeRef>)[]),
+            })
+            .Where(holder => holder.Name is not null && holder.Traits.Count >= 2)
+            .ToList();
+        if (holders.Count == 0)
+            yield break;
+        foreach (var owner in analysis.VisibleModules)
+        {
+            if (Sees(owner, module))
+                continue;
+            foreach (var union in owner.Declarations.OfType<UnionDecl>())
+            {
+                var traitCases = union.TypeCases
+                    .Select(typeCase => (Case: typeCase, Trait: analysis.BindTypeIn(typeCase, owner.Name) is { } bound
+                        ? TraitOf(analysis.DeclarationOf(bound))
+                        : null))
+                    .Where(entry => entry.Trait is not null)
+                    .ToList();
+                if (traitCases.Count < 2)
+                    continue;
+                foreach (var holder in holders)
+                {
+                    TypeRef? first = null;
+                    foreach (var written in holder.Traits)
+                    {
+                        if (analysis.BindTypeIn(written, module.Name) is not { } bound
+                            || TraitOf(analysis.DeclarationOf(bound)) is not { } trait
+                            || !traitCases.Any(entry => ReferenceEquals(entry.Trait, trait)))
+                            continue;
+                        if (first is null)
+                        {
+                            first = written;
+                            continue;
+                        }
+                        yield return new Diagnostic(
+                            DiagnosticCodes.UnionCaseOverlap,
+                            $"union `{owner.Name}.{union.Name}` lists `{UnionCases.NameOf(first)}` and "
+                            + $"`{UnionCases.NameOf(written)}` as two cases, and `{holder.Name}` declares both, so a "
+                            + $"value of `{holder.Name}` would fill both cases, and the case it is held by could not be "
+                            + $"told from the value. Declare one of the two traits, or list one of them in `{union.Name}`.",
+                            DiagnosticSeverity.Error,
+                            written.Location);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    /// <summary>Whether a union declared in <paramref name="owner"/> sees
+    /// the declarations of <paramref name="other"/>: its own, and those of
+    /// a module it imports.</summary>
+    private static bool Sees(ModuleDecl owner, ModuleDecl other) =>
+        string.Equals(owner.Name, other.Name, StringComparison.Ordinal)
+        || owner.Imports.Any(import => string.Equals(import.ModulePath, other.Name, StringComparison.Ordinal));
+
+    private static TraitDecl? TraitOf(BoundTypeDeclaration? declaration) => declaration?.Declaration as TraitDecl;
+
+    /// <summary>Whether the shape or entity <paramref name="holder"/>
+    /// declares <paramref name="trait"/>. An alias over a shape is a type of
+    /// its own on the host and declares nothing.</summary>
+    private static bool Declares(BoundTypeDeclaration? holder, TraitDecl trait, ModuleAnalysis analysis)
+    {
+        var traits = holder?.Declaration switch
+        {
+            ShapeDecl shape => shape.TraitImpls,
+            EntityDecl entity => entity.TraitImpls,
+            _ => null,
+        };
+        return traits is not null && traits.Any(written =>
+            analysis.BindTypeIn(written, holder!.Module.Name) is { } bound
+            && ReferenceEquals(TraitOf(analysis.DeclarationOf(bound)), trait));
+    }
+
+    /// <summary>Every shape and entity of the compilation.</summary>
+    private static IEnumerable<BoundTypeDeclaration> Implementers(ModuleAnalysis analysis) =>
+        analysis.VisibleModules.SelectMany(owner => owner.Declarations
+            .Where(declaration => declaration is ShapeDecl or EntityDecl)
+            .Select(declaration => new BoundTypeDeclaration(owner, declaration, declaration switch
+            {
+                ShapeDecl shape => shape.TypeParams.Count,
+                EntityDecl entity => entity.TypeParams.Count,
+                _ => 0,
+            })));
+
+    private static string Spelled(BoundTypeDeclaration holder, ModuleDecl module)
+    {
+        var name = holder.Declaration switch
+        {
+            ShapeDecl shape => shape.Name,
+            EntityDecl entity => entity.Name,
+            _ => "?",
+        };
+        return string.Equals(holder.Module.Name, module.Name, StringComparison.Ordinal) ? name : $"{holder.Module.Name}.{name}";
     }
 
     /// <summary>Whether two written types could be one type at some
