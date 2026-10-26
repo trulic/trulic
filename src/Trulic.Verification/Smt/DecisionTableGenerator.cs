@@ -84,11 +84,12 @@ internal static class DecisionTableGenerator
         foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
             // A decorating clause's copy on another arrow (#744, Q5) owes
-            // what the clause as written owes, under its one name.
+            // what the clause as written owes, under its one name; a copy
+            // that reads it at other types owes its own, named apart.
             if (root.Copy) continue;
             foreach (var site in BoundSites.Collect(root, analysis, static n => n is TableExpr))
-                CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
-                    root.SyntacticExhaustiveness, (TableExpr)site.Node, site.Guards, site.Lets, subjects);
+                CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.EntryScope ?? root.ContextName,
+                    root.TargetFqn, root.SyntacticExhaustiveness, (TableExpr)site.Node, site.Guards, site.Lets, subjects);
         }
         return subjects;
     }
@@ -98,6 +99,7 @@ internal static class DecisionTableGenerator
         ModuleAnalysis analysis,
         IReadOnlyDictionary<string, string> scope,
         string context,
+        string named,
         string targetFqn,
         bool syntacticExhaustiveness,
         TableExpr table,
@@ -106,7 +108,7 @@ internal static class DecisionTableGenerator
         List<ModuleVcSubject> subjects)
     {
         ModuleVcSubject Coverage() => new(
-            EntryName: $"vc.table.coverage.{context}.{table.Location.Line}_{table.Location.Column}",
+            EntryName: $"vc.table.coverage.{named}.{table.Location.Line}_{table.Location.Column}",
             SourceFile: sourceFile,
             Line: table.Location.Line,
             Column: table.Location.Column,
@@ -122,7 +124,7 @@ internal static class DecisionTableGenerator
         {
             var row = table.Rows[rowIndex];
             return new ModuleVcSubject(
-                EntryName: $"vc.table.reach.{context}.{row.Location.Line}_{row.Location.Column}",
+                EntryName: $"vc.table.reach.{named}.{row.Location.Line}_{row.Location.Column}",
                 SourceFile: sourceFile,
                 Line: row.Location.Line,
                 Column: row.Location.Column,
@@ -204,7 +206,7 @@ internal static class DecisionTableGenerator
             var rowIndex = i;
             var row = table.Rows[i];
             subjects.Add(new ModuleVcSubject(
-                EntryName: $"vc.table.reach.{context}.{row.Location.Line}_{row.Location.Column}",
+                EntryName: $"vc.table.reach.{named}.{row.Location.Line}_{row.Location.Column}",
                 SourceFile: sourceFile,
                 Line: row.Location.Line,
                 Column: row.Location.Column,

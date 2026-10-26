@@ -67,7 +67,12 @@ internal enum CodeRootKind
 /// decorating block's clause on an arrow after the first it stands on
 /// (<see cref="TransitionArrow.ClauseCopy"/>, #744 Q5) where it reads the same
 /// scope and entry preconditions as the clause as written: it owes nothing
-/// the written one does not, so an obligation is generated for it once.
+/// the written one does not, so an obligation is generated for it once. A
+/// copy that reads a name of the clause at another type is its own
+/// obligation, and <see cref="EntryScope"/> names it apart: the host, then
+/// its overload's <see cref="TransitionChains.OverloadName"/>, the key the
+/// chain VCs and the coverage matrix file an overload under. Null elsewhere,
+/// where an obligation is named by <see cref="ContextName"/>.
 /// </summary>
 internal readonly record struct CodeRoot(
     AstNode Node,
@@ -79,7 +84,8 @@ internal readonly record struct CodeRoot(
     CodeRootKind Kind,
     IReadOnlyDictionary<string, TypeRef>? Types = null,
     string? CheckLabel = null,
-    bool Copy = false);
+    bool Copy = false,
+    string? EntryScope = null);
 
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
@@ -275,10 +281,14 @@ internal static class CodeRootEnumerator
             {
                 if (arrow.Inherited && !arrow.ClauseCopy)
                     writtenScopes[entry.Name] = types;
+                // The arrows of one overload share its scope, so a copy past
+                // its first arrow reads the clause as that arrow does.
                 var copy = arrow.ClauseCopy
-                    && writtenScopes.TryGetValue(entry.Name, out var written)
-                    && written.All(name => types.TryGetValue(name.Key, out var type)
-                        && type.Format() == name.Value.Format());
+                    && (!ReferenceEquals(arrow, entry.Arrows[0])
+                        || (writtenScopes.TryGetValue(entry.Name, out var written)
+                            && written.All(name => types.TryGetValue(name.Key, out var type)
+                                && type.Format() == name.Value.Format())));
+                var entryScope = arrow.ClauseCopy && !copy ? $"{name}.{TransitionChains.OverloadName(transitions, entry)}" : null;
                 // A chain is read top down (#744): an arrow runs only where no
                 // earlier arrow of its source's chain fired, so all of it reads
                 // under the earlier guards' negations. Its `when` guard runs
@@ -301,10 +311,10 @@ internal static class CodeRootEnumerator
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
-                        check.Label, copy);
+                        check.Label, copy, entryScope);
                     var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
                     yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy);
+                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy, EntryScope: entryScope);
                     arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
                 }
                 // The target new-state is a postfix expression (ParseTransitionTarget),
@@ -317,7 +327,7 @@ internal static class CodeRootEnumerator
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
                 foreach (var update in arrow.WithUpdates)
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope);
             }
             // `otherwise rejects E.Member` (#744) runs when a listed source
             // matched and no arrow of its chain fired.
