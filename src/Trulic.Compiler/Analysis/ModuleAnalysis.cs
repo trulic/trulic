@@ -1768,24 +1768,6 @@ internal sealed class ModuleAnalysis
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
 
-    public bool ValueFitsSlot(TypeRef value, TypeRef slot)
-    {
-        var valueScope = ScopeOf(value);
-        var slotScope = ScopeOf(slot);
-        if (SameDeclaredIdentity(value, valueScope, slot, slotScope)) return true;
-        if (value.TypeArgs.Count > 0 || slot.TypeArgs.Count > 0) return false;
-        if (AliasChainContains(value, valueScope, slot, slotScope)
-            || AliasChainContains(slot, slotScope, value, valueScope))
-            return true;
-        if (AliasInScope(value, valueScope) is not null || AliasInScope(slot, slotScope) is not null)
-            return false;
-        var valueBase = ResolveBaseTypeRefFrom(value, valueScope)?.Base.Name ?? value.Name;
-        var slotBase = ResolveBaseTypeRefFrom(slot, slotScope)?.Base.Name ?? slot.Name;
-        return ConversionLattice.Governs(valueBase, slotBase)
-            ? ConversionLattice.Accepts(valueBase, slotBase)
-            : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
-    }
-
     public BoundType? BindType(TypeRef type) =>
         _boundTypes.TryGetValue(type, out var bound)
             ? bound
@@ -2342,27 +2324,6 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    public bool HasDeclaredEquality(TypeRef type)
-    {
-        var scope = ScopeOf(type);
-        var seen = new HashSet<(string Module, string Type)>();
-        while (seen.Add((scope.Name, type.Name)))
-        {
-            var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
-            if (declaring is null) return true;
-            var declaration = declaring.Declarations.FirstOrDefault(candidate =>
-                string.Equals(DeclaredTypeName(candidate), type.Name, StringComparison.Ordinal));
-            if (declaration is TypeAliasDecl alias)
-            {
-                type = alias.BaseType;
-                scope = declaring;
-                continue;
-            }
-            return declaration is not TraitDecl;
-        }
-        return false;
-    }
-
     /// <summary>
     /// The §3.7.5 declared-equality model of a visible shape or entity: which
     /// declared fields decide equality for a value of that type. Returns
@@ -2805,26 +2766,6 @@ internal sealed class ModuleAnalysis
     public string BaseTypeName(string typeName, int maxDepth = 32) =>
         BaseTypeName(TypeRef.Simple(typeName), maxDepth);
 
-    public TypeRef? ResolveBaseTypeRef(TypeRef type, int maxDepth = 32)
-        => ResolveBaseTypeRefWithDepth(type, maxDepth)?.Base;
-
-    public ResolvedTypeRef? ResolveBaseTypeRefWithDepth(TypeRef type, int maxDepth = 32)
-    {
-        var current = type;
-        var scope = ScopeOf(type);
-        for (var i = 0; i < maxDepth; i++)
-        {
-            if (_ambiguousFieldAliases.Contains(current.Name)) return null;
-            var declaring = VariantDomains.TypeDeclaringModule(scope, current.Name, _moduleLookup);
-            var alias = declaring?.Declarations.OfType<TypeAliasDecl>()
-                .FirstOrDefault(candidate => string.Equals(candidate.Name, current.Name, StringComparison.Ordinal));
-            if (alias is null) return new ResolvedTypeRef(current, i);
-            current = alias.BaseType;
-            scope = declaring!;
-        }
-        return null;
-    }
-
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
 
@@ -2905,66 +2846,6 @@ internal sealed class ModuleAnalysis
             if (!SameIdentity(left.TypeArguments[i], right.TypeArguments[i]))
                 return false;
         return true;
-    }
-
-    private bool SameDeclaredIdentity(
-        TypeRef left, ModuleDecl leftScope, TypeRef right, ModuleDecl rightScope)
-    {
-        if (!string.Equals(left.Name, right.Name, StringComparison.Ordinal)
-            || left.TypeArgs.Count != right.TypeArgs.Count)
-        {
-            return false;
-        }
-        var leftOwner = VariantDomains.TypeDeclaringModule(leftScope, left.Name, _moduleLookup);
-        var rightOwner = VariantDomains.TypeDeclaringModule(rightScope, right.Name, _moduleLookup);
-        if (leftOwner is null != (rightOwner is null)
-            || leftOwner is not null && !string.Equals(leftOwner.Name, rightOwner!.Name, StringComparison.Ordinal))
-        {
-            return false;
-        }
-        for (var i = 0; i < left.TypeArgs.Count; i++)
-            if (!SameDeclaredIdentity(
-                left.TypeArgs[i], ScopeOf(left.TypeArgs[i]),
-                right.TypeArgs[i], ScopeOf(right.TypeArgs[i])))
-                return false;
-        return true;
-    }
-
-    private bool AliasChainContains(
-        TypeRef type, ModuleDecl scope, TypeRef candidate, ModuleDecl candidateScope, int maxDepth = 32)
-    {
-        var current = type;
-        var currentScope = scope;
-        for (var i = 0; i < maxDepth; i++)
-        {
-            var alias = AliasInScope(current, currentScope);
-            if (alias is null) return false;
-            currentScope = VariantDomains.TypeDeclaringModule(currentScope, current.Name, _moduleLookup)!;
-            current = alias.BaseType;
-            if (SameDeclaredIdentity(current, currentScope, candidate, candidateScope)) return true;
-        }
-        return false;
-    }
-
-    private TypeAliasDecl? AliasInScope(TypeRef type, ModuleDecl scope)
-    {
-        var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
-        return declaring?.Declarations.OfType<TypeAliasDecl>()
-            .FirstOrDefault(candidate => string.Equals(candidate.Name, type.Name, StringComparison.Ordinal));
-    }
-
-    private ResolvedTypeRef? ResolveBaseTypeRefFrom(
-        TypeRef type, ModuleDecl scope, int maxDepth = 32)
-    {
-        var current = type;
-        for (var i = 0; i < maxDepth; i++)
-        {
-            var alias = AliasInScope(current, scope);
-            if (alias is null) return new ResolvedTypeRef(current, i);
-            scope = VariantDomains.TypeDeclaringModule(scope, current.Name, _moduleLookup)!;
-            current = alias.BaseType;
-        }
-        return null;
     }
 
     private static Dictionary<TypeRef, ModuleDecl> BuildTypeScopes(

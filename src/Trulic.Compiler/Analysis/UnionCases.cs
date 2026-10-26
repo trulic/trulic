@@ -127,12 +127,4 @@ internal static class UnionCases
         return true;
     }
 
-    /// <summary>The type case named <paramref name="caseName"/> of
-    /// <paramref name="union"/>, or null where it lists none.</summary>
-    public static TypeRef? TypeCaseNamed(UnionDecl union, string caseName) =>
-        union.TypeCases.FirstOrDefault(type => string.Equals(NameOf(type), caseName, StringComparison.Ordinal));
-
-    /// <summary>Whether <paramref name="union"/> lists a type among its
-    /// cases, so it emits as a wrapper rather than a record hierarchy (D7).</summary>
-    public static bool HasTypeCases(UnionDecl union) => union.TypeCases.Count > 0;
 }

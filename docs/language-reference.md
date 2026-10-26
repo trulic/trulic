@@ -2356,7 +2356,10 @@ visible union that lists both types as cases.
 **Host form and wire form.** A union with a type case emits as a
 `readonly struct` that holds the case's value: an implicit conversion and a
 constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
-and the inline cases under `Variants` as for any union. Its JSON form is
+and the inline cases under `Variants` as for any union, each with an
+implicit conversion from its record, so an inline case a pattern narrowed
+fills its union (`Cash c => Worth(c)` with `Worth` taking the union). Its
+JSON form is
 tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
 "Card", "value": { "Number": 5 } }`, where the tag is the case's name and
 an inline case's value is the map of its payload fields. The value is in

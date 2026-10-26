@@ -152,4 +152,24 @@ public class UnionEmitterTests
             code);
     }
 
+    /// <summary>
+    /// A union with type cases emitted on its own, with no parser registry
+    /// (#1241, D8): its converter reads through the union's Parse members
+    /// and writes the tag beside the value as the host writes it, and as a
+    /// domain event it is one.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AUnionWithTypeCases_WithoutAParserRegistry_WritesTheHostForm(bool isDomainEvent)
+    {
+        var decl = TrulicParser.Parse("module M\n\nshape Card {\n  Number: Integer\n}\n\nunion Pay(Card) {\n  Cash(Amount: Integer)\n}\n")
+            .Declarations.OfType<UnionDecl>().Single();
+
+        var code = UnionEmitter.EmitUnion(decl, isDomainEvent);
+
+        Assert.Contains("JsonException(\"Pay reads through its Parse members\")", code, StringComparison.Ordinal);
+        Assert.Contains("writer.WriteString(\"case\", value.Case);", code, StringComparison.Ordinal);
+        Assert.Equal(isDomainEvent, code.Contains(EmittedTypeNames.IDomainEvent, StringComparison.Ordinal));
+    }
 }

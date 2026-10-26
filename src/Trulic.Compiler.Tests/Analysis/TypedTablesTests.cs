@@ -154,6 +154,6 @@ public class TypedTablesTests
             .Statements.OfType<ReturnStatement>().Single().Value;
 
         Assert.Same(first, shared);
-        Assert.Equal("Integer", shared.TypeOf(ret)?.Type.Format());
+        Assert.Equal("Integer", shared.TypeOf(ret)!.Type.Format());
     }
 }

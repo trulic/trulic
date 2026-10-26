@@ -72,24 +72,13 @@ public static class ValueNameCaseRewriter
         if (flagged.All(f => f.Count == 0))
             return unchanged;
 
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory);
-        if (analysis.Analyses is not { } analyses)
-            return unchanged;
-
-        var results = new List<RewriteResult>(sources.Count);
-        for (var i = 0; i < sources.Count; i++)
-        {
-            if (flagged[i].Count == 0)
-            {
-                results.Add(unchanged[i]);
-                continue;
-            }
-            var rewritten = i < analyses.Modules.Count ? analyses.Modules[i] : null;
-            results.Add(rewritten is null
+        // The analysis keeps one rewritten module per source, in order.
+        var analyses = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory).Analyses!;
+        return sources
+            .Select((source, i) => flagged[i].Count == 0
                 ? unchanged[i]
-                : Apply(sources[i], Edits(modules[i], rewritten, analyses.For(rewritten))));
-        }
-        return results;
+                : Apply(source, Edits(modules[i], analyses.Modules[i], analyses.For(analyses.Modules[i]))))
+            .ToList();
     }
 
     /// <summary>Every edit in one module: for each top-level declaration that
@@ -155,12 +144,6 @@ public static class ValueNameCaseRewriter
                      && !subjectFields.Contains(path.Parts[0]):
                 edits.Add((path.Location, path.Parts[0], to));
                 break;
-            case CallExpr { Target: IdentifierExpr target } call
-                when renames.ContainsKey(target.Name) && IsValue(typed.SymbolOf(target), target.Name, scope):
-                edits.Add((target.Location, target.Name, renames[target.Name]));
-                foreach (var argument in call.Arguments)
-                    Reads(argument, typed, scope, subjectFields, valueHeads, renames, edits);
-                return;
         }
         foreach (var child in AstWalk.Children(node))
             Reads(child, typed, scope, subjectFields, valueHeads, renames, edits);
@@ -204,7 +187,7 @@ public static class ValueNameCaseRewriter
     /// null when none does there.</summary>
     private static string? WordAt(string source, int start)
     {
-        if (start < 0 || start >= source.Length || !IsWordChar(source[start])
+        if (start >= source.Length || !IsWordChar(source[start])
             || (start > 0 && IsWordChar(source[start - 1])))
             return null;
         var end = start;

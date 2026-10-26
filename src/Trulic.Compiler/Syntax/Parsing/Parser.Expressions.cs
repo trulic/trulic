@@ -535,13 +535,12 @@ public sealed partial class Parser
                 var fields = ParseConstructFields(isMap: false, out var trailingComma);
                 SkipNewlines();
                 ExpectMemberListClose(TokenKind.RBrace, "to close the case's payload", "payload fields");
-                var typeRef = head switch
-                {
-                    TypeCasePattern typeCase => typeCase.Type,
-                    IdentifierExpr id => new TypeRef(id.Name, [], id.Location) { End = id.End },
-                    QualifiedIdentifierExpr qid => new TypeRef(string.Join(".", qid.Parts), [], qid.Location) { End = qid.End },
-                    _ => throw new InvalidOperationException("unreachable"),
-                };
+                // The head is one of the three the branch admits.
+                var typeRef = head is TypeCasePattern typeCase
+                    ? typeCase.Type
+                    : head is IdentifierExpr id
+                        ? new TypeRef(id.Name, [], id.Location) { End = id.End }
+                        : new TypeRef(string.Join(".", ((QualifiedIdentifierExpr)head).Parts), [], head.Location) { End = head.End };
                 matched = new ConstructExpr(typeRef, fields, head.Location) { TrailingComma = trailingComma, End = PrevEnd };
             }
         }

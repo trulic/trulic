@@ -112,9 +112,6 @@ public static partial class ExpressionEmitter
     /// <summary>Sets (or clears, with <c>null</c>) the source path for <c>#line</c> mapping.</summary>
     public static void SetSourceFile(string? path) => _sourceFile = path;
 
-    /// <summary>Whether <c>#line</c> source mapping is active for the current emit.</summary>
-    public static bool SourceMappingActive => _sourceFile is not null;
-
     /// <summary>
     /// A <c>#line N "path"</c> directive (with trailing newline) pointing at a
     /// statement's source location, or empty when mapping is off or the
@@ -1331,24 +1328,6 @@ public static partial class ExpressionEmitter
     private static bool IsVariantConstruction(AstNode target) =>
         (_typeAnalysis is { } analysis ? Analysis.VariantConstructionAnalyzer.NamesAVariant(target, analysis) : null)
             ?? _variantCalls?.IsVariantConstruction(target) is true;
-
-    /// <summary>
-    /// Registers one module's variant scope — <paramref name="scope"/> is the
-    /// module followed by the modules it imports. Both the factory registry
-    /// (which lowers a construction) and the call resolver (which decides
-    /// whether a target IS one) come from this single list, so an emit can
-    /// never have one without the other. Returns the variant-domain index it
-    /// built, so a caller with a further consumer of the SAME scope (the
-    /// sibling-call qualifier's context) reads this one instead of building a
-    /// second index that could drift.
-    /// </summary>
-    internal static Analysis.VariantDomainIndex SetVariantScope(IReadOnlyList<Ast.ModuleDecl> scope)
-    {
-        var index = Analysis.VariantDomains.BuildIndex(scope);
-        SetVariantFactories(BuildVariantFactories(index));
-        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(scope);
-        return index;
-    }
 
     /// <summary>
     /// Registers the variant scope with the domain population filtered by the
@@ -5639,7 +5618,7 @@ public static partial class ExpressionEmitter
         if (SourceTypeOf(branching) is { } recorded
             && Analysis.Binding.ResultFlow.Leaves(branching).Any(result =>
                 result is not (ReturnStatement or RejectStatement)
-                && (SourceTypeOf(result is ExprStatement { Expression: var inner } ? inner : result) is not { } own
+                && (SourceTypeOf(result) is not { } own
                     || !Analysis.ModuleAnalysis.SameType(own, recorded))))
             return recorded;
         // Else the join the typing pass judged the results at.
@@ -5691,7 +5670,7 @@ public static partial class ExpressionEmitter
         _typeAnalysis?.ResolveBaseType(target)?.Base.Identity
             is Analysis.BoundTypeIdentity.BuiltIn { Name: "Bytes" }
         && Analysis.Binding.ResultFlow.Leaves(value).Any(leaf =>
-            (leaf is ExprStatement { Expression: var inner } ? inner : leaf) is ListExpr);
+            leaf is ListExpr);
 
     /// <summary>The value's <c>if</c>, <c>match</c> or <c>table</c> lowering
     /// with every result coerced at <paramref name="slot"/> (EmitBranchValue).</summary>
@@ -5878,8 +5857,7 @@ public static partial class ExpressionEmitter
             return null;
         if (Analysis.Binding.ResultFlow.Branches(value))
             return SourceTypeOf(value) is { } joined && Analysis.ModuleAnalysis.SameType(joined, slot)
-                && !Analysis.Binding.ResultFlow.Leaves(value).Any(leaf => SourceTypeOf(
-                    leaf is ExprStatement { Expression: var inner } ? inner : leaf) is { } own
+                && !Analysis.Binding.ResultFlow.Leaves(value).Any(leaf => SourceTypeOf(leaf) is { } own
                     && !Analysis.ModuleAnalysis.SameType(own, slot))
                 ? null
                 : EmitResultsAtSlot(value, slot);
@@ -5952,10 +5930,9 @@ public static partial class ExpressionEmitter
             : null;
     }
 
+    // TypeUnionAt resolved the union to a declaration with type cases.
     private static string ValuePattern(Analysis.BoundType union, string casePattern) =>
-        _typeAnalysis?.ResolvedDeclarationOf(union)?.Declaration is UnionDecl decl
-            ? TypeUnionValuePattern(decl, casePattern)
-            : $"{{ Value: {casePattern} }}";
+        TypeUnionValuePattern((UnionDecl)_typeAnalysis!.ResolvedDeclarationOf(union)!.Declaration, casePattern);
 
     /// <summary>
     /// The pattern that matches a value of <paramref name="union"/> holding

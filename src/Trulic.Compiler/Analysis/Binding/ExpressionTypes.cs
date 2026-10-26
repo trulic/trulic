@@ -2210,14 +2210,6 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// A numeric literal (or its unary negation) that SPELLS
-    /// <paramref name="slotBase"/>, for verify-row expectations that are not a
-    /// <see cref="BinaryExpr"/>.
-    /// </summary>
-    public static bool NumericLiteralSpellsBase(AstNode node, string slotBase) =>
-        AsNumericLiteral(node) is { } lit && LiteralSpellsBase(lit, slotBase);
-
-    /// <summary>
     /// What an arithmetic operator over two base primitives denotes when a
     /// temporal operand is involved.
     /// </summary>

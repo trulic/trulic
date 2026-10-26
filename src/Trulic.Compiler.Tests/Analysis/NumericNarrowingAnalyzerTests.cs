@@ -1880,6 +1880,35 @@ public class NumericNarrowingAnalyzerTests
     }
 
     /// <summary>
+    /// A <c>with</c> update writes a field slot of its base's type (#1147),
+    /// and answers identity per slot as a construction does, whether the
+    /// base is spelled bare or through the module qualifier the import
+    /// binds: the slot whose declared name drifts is declined, and a
+    /// plain <c>Integer</c> one is checked.
+    /// </summary>
+    [Theory]
+    [InlineData("Count", "")]
+    [InlineData("Count", "Lib.")]
+    [InlineData("Integer", "")]
+    [InlineData("Integer", "Lib.")]
+    public void AWithUpdate_AnswersIdentityPerSlot_InEitherOwnerSpelling(string written, string qualifier)
+    {
+        var library = $"module Test.Lib\ntype Count: Decimal\nshape Box {{\n  Size: {written}\n  Other: Decimal\n}}";
+        var consumer = "module Test.Narrow\nimport Test.Lib { Box }\ntype Count: Integer\n"
+            + $"pure F(a: Integer): Box {{ return {qualifier}Box {{ Size: 1, Other: 1.0 }} with {{ Size: a / 2 }}; }}";
+
+        var diags = AnalyzeWith(consumer, library);
+
+        if (written == "Count")
+        {
+            Assert.Empty(diags);
+            return;
+        }
+        var d = Assert.Single(diags);
+        Assert.Contains("'Integer'", d.Message);
+    }
+
+    /// <summary>
     /// A qualified variant construction and a qualified error form are firing
     /// positions the corpus is no evidence for (AGENTS.md): it holds no such
     /// spelling this rule can fire on, so the silence is written out here

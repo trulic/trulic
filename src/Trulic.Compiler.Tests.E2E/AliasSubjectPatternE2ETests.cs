@@ -137,6 +137,34 @@ public class AliasSubjectPatternE2ETests
           };
         }
 
+        /// A name at the top binds the alias value as its type states (#1241,
+        /// D16), so the subject stays the alias and each other arm reads
+        /// through its `Value`.
+        pure Kept(s: StatusAlias): Integer
+          verify "kept" {
+            (Status.Draft) == 0
+            (Status.Active(7)) == 7
+          }
+        {
+          return match s {
+            Draft => 0
+            held => Positional(held)
+          };
+        }
+
+        /// The same in a decision TABLE column.
+        pure KeptTabled(s: StatusAlias): Integer
+          verify "kept tabled" {
+            (Status.Draft) == 0
+            (Status.Active(7)) == 7
+          }
+        {
+          return table (s) {
+            (Draft) => 0
+            (held) => Positional(held)
+          };
+        }
+
         /// A GUARDED arm over an alias subject: the guard reads the payload the
         /// pattern bound, so subject unwrap and binding must agree.
         pure Guarded(s: StatusAlias): Integer
@@ -262,6 +290,16 @@ public class AliasSubjectPatternE2ETests
         var f = Function(function);
         Assert.Equal(42L, (long)f.Invoke(null, [Status("Active", 42L)])!);
         Assert.Equal(-1L, (long)f.Invoke(null, [Status("Draft")])!);
+    }
+
+    [Theory]
+    [InlineData("Kept")]
+    [InlineData("KeptTabled")]
+    public void ANameAtTheTop_KeepsTheAlias_AndTheOtherArmsReadThroughIt(string function)
+    {
+        var f = Function(function);
+        Assert.Equal(0L, (long)f.Invoke(null, [Status("Draft")])!);
+        Assert.Equal(7L, (long)f.Invoke(null, [Status("Active", 7L)])!);
     }
 
     [Fact]

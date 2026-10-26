@@ -63,6 +63,44 @@ public class TypeUnionLspTests
         Assert.Equal("type case of Tender", completions[0].Detail);
     }
 
+    /// <summary>
+    /// Where the cases are offered: at an arm's head, also just after the
+    /// opening brace on the <c>match</c> line, and nowhere else: not on the
+    /// subject, not inside a guard, not after a pattern's first token, and
+    /// not in a <c>match</c> whose subject is no union.
+    /// </summary>
+    [Theory]
+    [InlineData("return match t {‸\n  Card c => 1\n  _ => 0\n};", true)]
+    [InlineData("return match t‸ {\n  Card c => 1\n  _ => 0\n};", false)]
+    [InlineData("return match t {\n  Card c when c.Number > ‸0 => 1\n  _ => 0\n};", false)]
+    [InlineData("return match t {\n  Card ‸c => 1\n  _ => 0\n};", false)]
+    [InlineData("let n = 1;\nreturn match n {\n  ‸\n  _ => 0\n};", false)]
+    public void TheCases_AreOfferedAtAnArmsHeadOnly(string body, bool offered)
+    {
+        var lines = ("""
+            module Test.Tender
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Tender(Card, List<Integer>) {
+              Cash(Amount: Integer)
+            }
+
+            pure Amount(t: Tender): Integer
+            {
+            """ + "\n" + body + "\n}").Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(Marker));
+        var column = lines[line].IndexOf(Marker) + 1;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, string.Join('\n', lines).Replace(Marker.ToString(), "", StringComparison.Ordinal));
+
+        var completions = CompletionProvider.GetCompletions(workspace, Uri, line + 1, column);
+
+        Assert.Equal(offered, completions.Any(c => c.Label == "List<Integer>"));
+    }
+
     [Fact]
     public void AnArmBody_IsNoArmHead_AndCompletesAsABody()
     {

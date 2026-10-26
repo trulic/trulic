@@ -181,6 +181,35 @@ public class MatchEncodingTests
     }
 
     /// <summary>
+    /// A type case's named payload, field by field: a wildcard field binds
+    /// nothing, a case that binds and destructures binds the value it holds
+    /// and reads its field from that value, and a literal field is a form
+    /// this tier does not encode, so it refuses naming the form rather than
+    /// matching too often.
+    /// </summary>
+    [Theory]
+    [InlineData("Card { Number: _ } => true", VerificationState.Verified, null)]
+    [InlineData("Card c { Number: n } => c.Number == n && n > 5", VerificationState.Verified, null)]
+    [InlineData("Card { Number: 5 } => true\n    Card => false", VerificationState.Refused, "match arm payload pattern `LiteralExpr`")]
+    public void ATypeCasesNamedPayload_IsReadFieldByField(string arm, VerificationState state, string? refusal)
+    {
+        var run = Verify(
+            "module Match.TypeCasePayload\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + $"    {arm}\n"
+            + "    Invoice => false\n"
+            + "  } rejects \"a card\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Box");
+        Assert.True(result.State == state, $"{result.State}: {result.Message}");
+        if (refusal is not null)
+            Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// A value of a case type at a slot of the union is the case's
     /// constructor applied to it (#1241, D8): a call that passes a card where
     /// the union is expected matches the card's arm and reads that card, so

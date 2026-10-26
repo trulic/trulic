@@ -46,14 +46,69 @@ public class FoldStepSlotTests
         Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         var typed = Table(result);
         var leaves = ResultFlow.Leaves(StepBody(result))
-            .Select(leaf => leaf is ExprStatement { Expression: var inner } ? inner : leaf)
             .ToDictionary(leaf => Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(leaf));
         var (element, accumulator) = (leaves["x"], leaves["acc"]);
 
-        Assert.Equal("Decimal", typed.SlotAt(element)?.Type.Format());
+        Assert.Equal("Decimal", typed.SlotAt(element)!.Type.Format());
         Assert.IsType<Conversion.Widen>(typed.ConversionAt(element));
-        Assert.Equal("Decimal", typed.SlotAt(accumulator)?.Type.Format());
+        Assert.Equal("Decimal", typed.SlotAt(accumulator)!.Type.Format());
         Assert.IsType<Conversion.None>(typed.ConversionAt(accumulator));
+    }
+
+    /// <summary>
+    /// A step that builds a list with a branch inside it lands each result
+    /// of that branch at the list's element, however the list is built: an
+    /// item added to the accumulator, a list literal, and a
+    /// <c>List.Repeat</c> item (<see cref="TypedModule.ResultsAt"/>).
+    /// </summary>
+    [Fact]
+    public void ABranchInsideAListTheStepBuilds_IsCheckedAtTheElement()
+    {
+        var result = Analyze("""
+            pure Scaled(xs: List<Integer>): List<Decimal>
+            {
+              return xs.fold([0.5], acc => x => if (x > 1) {
+                acc.add(if (x > 2) { x } else { 3 })
+              } else {
+                if (x > 0) { [if (x > 5) { x } else { 4 }] } else { List.Repeat(if (x < 0) { x } else { 7 }, 2) }
+              });
+            }
+            """);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var typed = Table(result);
+        var function = result.Modules.Single().Declarations.OfType<FunctionDecl>().Single();
+        var constants = Nodes(function.Body!).OfType<LiteralExpr>()
+            .Where(literal => literal.RawValue is "3" or "4" or "7")
+            .ToList();
+
+        Assert.Equal(3, constants.Count);
+        Assert.All(constants, constant => Assert.Equal("Decimal", typed.SlotAt(constant)!.Type.Format()));
+    }
+
+    /// <summary>The other side: a list the step builds whose branch yields
+    /// another declaration is refused at that result.</summary>
+    [Fact]
+    public void ABranchInsideAListTheStepBuilds_OfAnotherDeclaration_IsRefused()
+    {
+        var result = Analyze("""
+            shape A {
+              N: Integer
+            }
+
+            shape B {
+              N: Integer
+            }
+
+            pure Pick(xs: List<Integer>, a: A, b: B): List<A>
+            {
+              return xs.fold([a], acc => x => acc.add(if (x > 1) { b } else { a }));
+            }
+            """);
+
+        var refusal = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, refusal.Code);
     }
 
     [Fact]

@@ -118,6 +118,26 @@ public class MapCallbackVariantPatternTests
         Assert.All(errors, d => Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, d.Code));
     }
 
+    /// <summary>A callback whose call has a receiver nothing types has no
+    /// type at all, so a variant arm over it answers to no union
+    /// (TRULIC2124), bare or with a payload; a wildcard arm is not one.</summary>
+    [Fact]
+    public void AVariantArmOverACallbackOfAnUntypedReceiver_IsRefused()
+    {
+        var errors = Diagnostics(Module("""
+            pure Walk(n: Integer): Boolean {
+              return missing.any(x => match x {
+                Online => true
+                Offline(_) => true
+                _ => false
+              });
+            }
+            """)).Where(d => d.Code == DiagnosticCodes.VariantPatternOverUntypedCallback).ToList();
+
+        Assert.Equal(["Online", "Offline"], errors.Select(d => d.Message.Split('\'')[1]));
+        Assert.All(errors, d => Assert.Contains("'x' is a callback parameter", d.Message, StringComparison.Ordinal));
+    }
+
     /// <summary>The arm over the entry's VALUE answers to the value's union,
     /// so the remedy is clean. <c>MapCallbackSilenceTests.MatchingTheEntryValue_RunsClean</c>
     /// runs it through emit and the host.</summary>
