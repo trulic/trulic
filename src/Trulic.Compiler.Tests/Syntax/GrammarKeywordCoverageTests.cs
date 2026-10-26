@@ -46,6 +46,11 @@ public class GrammarKeywordCoverageTests
         }
     }
 
+    private static readonly HashSet<string> RetiredKeywords = new(StringComparer.Ordinal)
+    {
+        RetiredTransitionSpellings.Projection,
+    };
+
     [Fact]
     public void EveryLexerKeyword_AppearsInTheGrammar()
     {
@@ -53,6 +58,10 @@ public class GrammarKeywordCoverageTests
         var blob = string.Join("\n", patterns);
 
         var missing = Token.Keywords.Keys
+            // A retired declaration keyword (#744) is still lexed, so analysis
+            // can refuse it and `compile fix` can rewrite it, but the grammar
+            // gives it no scope (RetiredTransitionVocabularyTests holds that).
+            .Where(kw => !RetiredKeywords.Contains(kw))
             // A keyword is "covered" when it appears as a whole word in some
             // grammar pattern (a keyword/type/constant/operator alternation).
             .Where(kw => !Regex.IsMatch(blob, $@"(?<![A-Za-z]){Regex.Escape(kw)}(?![A-Za-z])"))
