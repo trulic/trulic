@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { builtInGenericNames, builtInTypeNames, lexerKeywords } from "./compilerFacts";
+import { builtInGenericNames, builtInTypeNames, lexerKeywords, retiredSpellings } from "./compilerFacts";
 import {
   builtInAsVariant,
   genericOverValue,
@@ -23,7 +23,11 @@ import {
 } from "./grammarInvariants";
 import { REPO_ROOT, Token, loadTrulicGrammar, paintedScope, tokenizeWith } from "./tokenizer";
 
-const KEYWORDS = lexerKeywords();
+// A retired word (#744) is still a lexer keyword, so `compile fix` can read
+// it, but the grammar gives it no scope: the formatter's snapshots that keep a
+// retired `projection` as written are not unhighlighted keywords.
+const RETIRED = retiredSpellings();
+const KEYWORDS = new Set([...lexerKeywords()].filter((word) => !RETIRED.has(word)));
 const BUILT_IN_TYPES = new Set([...builtInTypeNames(), ...builtInGenericNames()]);
 
 const trackedSources = execFileSync("git", ["ls-files", "-z", "*.trulic"], {

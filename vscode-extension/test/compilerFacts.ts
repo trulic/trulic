@@ -22,6 +22,13 @@ const PARSER_CS = join(
   "Parsing",
   "Parser.Declarations.cs",
 );
+const RETIRED_SPELLINGS_CS = join(
+  REPO_ROOT,
+  "src",
+  "Trulic.Compiler",
+  "Syntax",
+  "RetiredTransitionSpellings.cs",
+);
 
 /** `impl` binds a host file on the module line, so it opens no line of its own.
  * Every other keyword the file-header scan finds opens a top-level line. */
@@ -143,6 +150,32 @@ export function topLevelDeclarationKeywords(): Set<string> {
   });
   const headers = [...fileHeaderKeywords()].filter((word) => !NOT_A_LINE_OPENER.has(word));
   return atLeast("top-level declaration keywords", new Set([...words, ...headers]), 15);
+}
+
+/** The `const string Name = "word";` values of a C# source, in order. */
+export function parseStringConstants(source: string): Set<string> {
+  const words = [...source.matchAll(/\bconst\s+string\s+\w+\s*=\s*"([^"]*)"\s*;/g)].map((m) => m[1]);
+  return new Set(words);
+}
+
+/**
+ * The retired `transitions` vocabulary (#744), read from the `compile fix`
+ * rename table `RetiredTransitionSpellings`. The parser still reads each word
+ * so the fix can rewrite it; the grammar gives none of them a scope.
+ */
+export function retiredSpellings(): Set<string> {
+  return atLeast("retired spellings", parseStringConstants(readFileSync(RETIRED_SPELLINGS_CS, "utf-8")), 4);
+}
+
+/**
+ * The words that open a live top-level declaration: `topLevelDeclarationKeywords`
+ * less a retired one (`projection`, which the parser still dispatches so that
+ * analysis can refuse it and `compile fix` can merge it). The grammar's
+ * recovery boundary is compared against this set.
+ */
+export function liveTopLevelDeclarationKeywords(): Set<string> {
+  const retired = retiredSpellings();
+  return new Set([...topLevelDeclarationKeywords()].filter((word) => !retired.has(word)));
 }
 
 /** `SymbolTable.BuiltInTypeNames`. */

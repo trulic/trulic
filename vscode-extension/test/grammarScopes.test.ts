@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as textmate from "vscode-textmate";
-import { lexerKeywords, topLevelDeclarationKeywords } from "./compilerFacts";
+import { lexerKeywords, liveTopLevelDeclarationKeywords } from "./compilerFacts";
 import {
   Token,
   endsOnItsOwnLine,
@@ -462,13 +462,6 @@ describe("P4 — operators inside every body that holds an expression", () => {
     expect(scopeOf(all, "Dump")).toBe("entity.name.function.transition.trulic");
     expect(scopeOf(all, "Mark")).toBe("entity.name.function.transition.trulic");
     expect(scopeOf(all, "check")).toBe("keyword.control.trulic");
-  });
-
-  it("scopes `:` at a projection body level", () => {
-    const all = tokens(
-      ["projection Dash handles OrderEvent {", "  CustomerId: 0", "}"].join("\n"),
-    );
-    expect(scopeOf(all, ":")).toBe("punctuation.separator.keyvalue.trulic");
   });
 });
 
@@ -1338,10 +1331,6 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     ["an example", ["shape Order {", "  example Draft {", "    Total: 20.00"]],
     ["an implement block", ["entity Order {", "  implement Billable {", "    Total = Total"]],
     [
-      "a projection",
-      ["projection Dash handles OrderEvent {", "  when Sent(evt) {", "    return state;"],
-    ],
-    [
       "a transitions body",
       ["entity Order {", "  transitions on Status {", "    Pay(a: Money) {", "      Draft => Paid"],
     ],
@@ -1417,27 +1406,6 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     expect(allScopesOn(all, "Payload")).toContain("meta.example.trulic");
   });
 
-  it("keeps a projection body open over its member blocks", () => {
-    const all = tokens(
-      [
-        "projection Dash handles OrderEvent {",
-        "  init {",
-        "    Count: 0,",
-        "  }",
-        "  when Sent(evt) {",
-        "    return state;",
-        "  }",
-        '  verify "counts" {',
-        "    [Sent] is { Count: 1 }",
-        "  }",
-        "}",
-      ].join("\n"),
-    );
-    for (const word of ["init", "when", "verify"]) {
-      expect(allScopesOn(all, word), word).toContain("meta.projection.trulic");
-    }
-  });
-
   it("carries one boundary, spelled the same on every rule that recovers", () => {
     // The population is every begin/end rule in the grammar, nested ones
     // included, so a rule that recovers from under a `patterns` list cannot
@@ -1454,7 +1422,6 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "externFns",
       "handlesGroup",
       "implementBlock",
-      "projectionDefs",
       "pureFns",
       "shapeDefs",
       "traitDefs",
@@ -1469,7 +1436,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
     ]);
     const lists = ends.map(([, end]) => /\(\?:@\|\/\/\/\|\(\?:([a-z|]+)\)/.exec(end)?.[1] ?? "");
     expect(new Set(lists).size).toBe(1);
-    expect(lists[0].split("|").sort()).toEqual([...topLevelDeclarationKeywords()].sort());
+    expect(lists[0].split("|").sort()).toEqual([...liveTopLevelDeclarationKeywords()].sort());
   });
 
   it.each([

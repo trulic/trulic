@@ -73,6 +73,21 @@ public class RetiredTransitionVocabularyTests
                     RegexOptions.CultureInvariant),
                 path => path.StartsWith("docs/adr/", StringComparison.Ordinal) || RetiredProjectionPaths.Contains(path)));
 
+    /// <summary>
+    /// The editor grammar holds no prose, so there the bare word is the
+    /// declaration: no rule, scope or recovery boundary may name the retired
+    /// <c>projection</c> (acceptance criterion 9, issue PR 4: "the grammar
+    /// loses the projection body"). The declaration-head pattern above cannot
+    /// see a rule name, a scope or a keyword alternation.
+    /// </summary>
+    [Fact]
+    public void TheRetiredProjectionWord_IsNotInTheEditorGrammar() =>
+        Assert.Equal(
+            [],
+            Offenders(
+                new Regex(Regex.Escape(RetiredTransitionSpellings.Projection), RegexOptions.CultureInvariant | RegexOptions.IgnoreCase),
+                path => !path.StartsWith("vscode-extension/syntaxes/", StringComparison.Ordinal)));
+
     /// <summary>Each listed file still spells the declaration, so the list
     /// cannot keep a file that no longer needs its place.</summary>
     [Fact]
