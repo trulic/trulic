@@ -497,6 +497,56 @@ public class TransitionHandlesTests
         Assert.Equal("Rejection 'NotOpen' is declared on fact 'Ledger.Paid' but has no verification", rejection.Message);
     }
 
+    /// <summary>
+    /// Every fact a <c>rejects</c> row stops before is reported, not only the
+    /// first: the successor of the retired projection test
+    /// <c>RejectionRow_EveryDeadHandler_IsReported_NotJustTheFirst</c>, whose
+    /// handlers are facts here and whose rejecting handler is a fact's
+    /// <c>check</c>.
+    /// </summary>
+    [Fact]
+    public void ARejectsRow_LeavesEveryFactAfterTheRejectingOneOwed_NotJustTheFirst()
+    {
+        var owed = OwedRows("""
+            module Test.P
+
+            error E1 {
+              Boom
+            }
+
+            union Ev {
+              A(N: Integer)
+              B(N: Integer)
+              C(N: Integer)
+            }
+
+            shape S {
+              T: Integer
+
+              transitions {
+                init { T: 0 }
+                handles Ev rejects E1 {
+                  A(evt): _ => unchanged
+                    check evt.N > 1 rejects E1.Boom
+                  B(evt): _ => with { T: T + evt.N * 7 }
+                  C(evt): _ => with { T: T - evt.N }
+                }
+
+                verify "one row claims all three" {
+                  [Ev.A { N: 1 }, Ev.B { N: 2 }, Ev.C { N: 3 }] rejects E1.Boom
+                }
+              }
+            }
+            """).OrderBy(d => d.Location.Line).ToList();
+
+        Assert.Equal(2, owed.Count);
+        Assert.All(owed, d => Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, d.Code));
+        Assert.StartsWith("Fact 'S.B' moves the state, but no row of facts takes it", owed[0].Message, StringComparison.Ordinal);
+        Assert.Equal(21, owed[0].Location.Line);
+        Assert.StartsWith("Fact 'S.C' moves the state, but no row of facts takes it", owed[1].Message, StringComparison.Ordinal);
+        Assert.Equal(22, owed[1].Location.Line);
+    }
+
     private static string Order(string init, string extra = "") => $$"""
         module Test.Order
 
