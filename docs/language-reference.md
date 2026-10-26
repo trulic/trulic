@@ -3847,7 +3847,7 @@ shape UserDashboard {
 
 **Host Mapping**: the generated `<Name>Transitions` class exposes `Initial`, `Apply(state, event)` and `Replay(events)`.
 
-**`projection` is retired.** The `projection Name handles Union { … }` declaration this section described is `TRULIC2160`. `trulic compile fix` merges a projection into the shape of its name in the same module, its `init` becoming the record seed and each handler a fact, when each handler is `return state;` or `return state with { … };`; it leaves any other projection as written and names why. `state.Field` in a handler becomes `Field`. A handler that runs statements is left to its author: write it as a fact whose `with` calls a `pure` function.
+**`projection` is retired.** The `projection Name handles Union { … }` declaration this section described is `TRULIC2160`. `trulic compile fix` merges a projection into the shape of its name in the same module, its `init` becoming the record seed and each handler a fact, when each handler is `return state;` or `return state with { … };`; it leaves any other projection as written and names why, among them one whose rows replay no fact a moving handler becomes (a fact that moves the state owes a row, `TRULIC3001`). The merged group names a union, as a `handles` group must: a projection over an alias names the union it renames, and when that union lives in another module and its name is not in scope, the fix adds it to the module's import of that module, or adds `import M { Union }`. `state.Field` in a handler becomes `Field`. A handler that runs statements is left to its author: write it as a fact whose `with` calls a `pure` function.
 
 ### The Error Channel
 

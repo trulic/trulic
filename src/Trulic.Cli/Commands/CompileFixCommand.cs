@@ -105,14 +105,31 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 return 1;
             }
 
-            // The retired `projection` (#744): merged into the shape of its
-            // name as that shape's `transitions` block, or left as written
-            // with the reason.
-            var merged = ProjectionMergeRewriter.Rewrite(grammar.Output);
+            pending.Add((filePath, fileName, original, grammar.Output,
+                namespaceStripped + result.Applied + grammar.Applied));
+            systemSources.Add(grammar.Output);
+            systemPaths.Add(filePath);
+        }
+
+        // Phase 1b, over the system: the retired `projection` (#744), merged
+        // into the shape of its name as that shape's `transitions` block, or
+        // left as written with the reason. It reads every module, because a
+        // projection over an alias is merged as `handles` the union the alias
+        // renames, wherever that union is declared. A skipped file joins the
+        // system as written and is not rewritten.
+        var merges = ProjectionMergeRewriter.Rewrite(
+            systemSources, system.Config, systemPaths, system.Directory);
+        var mergeByPath = new Dictionary<string, (ProjectionMergeRewriter.RewriteResult Result, string Input)>(StringComparer.Ordinal);
+        for (var i = 0; i < systemPaths.Count; i++)
+            mergeByPath[systemPaths[i]] = (merges[i], systemSources[i]);
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var merged = mergeByPath[filePath].Result;
             if (merged.Output is null)
             {
                 AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
-                DiagnosticOutput.WriteParseDiagnostics(merged.Diagnostics, grammar.Output, fileName);
+                DiagnosticOutput.WriteParseDiagnostics(merged.Diagnostics, input, fileName);
                 return 1;
             }
             foreach (var reason in merged.Refused)
@@ -120,10 +137,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 AnsiConsole.MarkupLine($"  [yellow]left as written[/] {Markup.Escape(fileName)}: {Markup.Escape(reason)}");
                 projectionsLeft++;
             }
-            pending.Add((filePath, fileName, original, merged.Output,
-                namespaceStripped + result.Applied + grammar.Applied + merged.Applied));
-            systemSources.Add(merged.Output);
-            systemPaths.Add(filePath);
+            pending[i] = (filePath, fileName, original, merged.Output, fixes + merged.Applied);
+            systemSources[systemPaths.IndexOf(filePath)] = merged.Output;
         }
 
         // Phase 2, over the system: the one foreign spelling with a fix

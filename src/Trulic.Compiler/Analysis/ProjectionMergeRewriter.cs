@@ -18,11 +18,24 @@ namespace Trulic.Compiler.Analysis;
 /// <c>return state with { … };</c> (<c>_ =&gt; with { … }</c>, each
 /// <c>state.Field</c> read as <c>Field</c>).
 /// <para>
+/// A <c>handles</c> group names a union itself (an alias is
+/// <c>TRULIC2004</c>), so a projection over an alias of a union is merged
+/// as <c>handles</c> the union the alias renames, found through
+/// <see cref="TransitionAnalyzer.ResolveThroughAliases"/> over every
+/// module's table. A type reference takes no module qualifier, so when the
+/// union lives in another module and its name is not in scope here, the
+/// merge lists it in this module's import of that module, or adds
+/// <c>import M { Union }</c> when there is none. The fix never writes a
+/// group the next compile refuses.
+/// </para>
+/// <para>
 /// A projection is left as written, and named in
 /// <see cref="RewriteResult.Refused"/>, when the module declares no shape of
 /// its name, when that shape already has a <c>transitions</c> block, when a
-/// handler's body is anything else, or when a comment outside its verify
-/// blocks would be lost. The analysis error on <c>projection</c> stays on it.
+/// handler's body is anything else, when a comment outside its verify
+/// blocks would be lost, when its events are not a union or an alias of
+/// one, or when the union's name means something else in this module. The
+/// analysis error on <c>projection</c> stays on it.
 /// </para>
 /// <para>
 /// A surgical text edit, like <see cref="VerifyGrammarRewriter"/>: the
@@ -40,19 +53,81 @@ public static class ProjectionMergeRewriter
 
     private readonly record struct Edit(int Start, int End, string NewText);
 
-    public static RewriteResult Rewrite(string source)
-    {
-        if (source is null) throw new ArgumentNullException(nameof(source));
-        var lex = Lexer.Tokenize(source);
-        if (lex.Diagnostics.Count > 0)
-            return new RewriteResult(null, 0, [], lex.Diagnostics);
-        var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
-        if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return new RewriteResult(null, 0, [], parseDiagnostics);
+    /// <summary>The merge over a system of one module.</summary>
+    public static RewriteResult Rewrite(string source) => Rewrite([source])[0];
 
+    /// <summary>
+    /// The merge over a whole system, one result per source in order. The
+    /// other sources are read only to resolve an alias a projection handles
+    /// (<paramref name="config"/>, <paramref name="paths"/> and
+    /// <paramref name="configDirectory"/> give module identity in folder
+    /// mode, as a system build passes them).
+    /// </summary>
+    public static IReadOnlyList<RewriteResult> Rewrite(
+        IReadOnlyList<string> sources,
+        Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<string>? paths = null,
+        string? configDirectory = null)
+    {
+        if (sources is null) throw new ArgumentNullException(nameof(sources));
+        var results = new RewriteResult?[sources.Count];
+        var parsed = new List<(int Index, ModuleDecl Module)>();
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var source = sources[i] ?? throw new ArgumentNullException(nameof(sources));
+            var lex = Lexer.Tokenize(source);
+            if (lex.Diagnostics.Count > 0)
+            {
+                results[i] = new RewriteResult(null, 0, [], lex.Diagnostics);
+                continue;
+            }
+            var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+            if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                results[i] = new RewriteResult(null, 0, [], parseDiagnostics);
+                continue;
+            }
+            parsed.Add((i, module));
+        }
+
+        // Module identity, then each module's table with its imports, as
+        // SemanticAnalyzer builds them: the alias walk answers each hop in
+        // the scope of the module that wrote it.
+        var parsedPaths = paths is not null && paths.Count == sources.Count
+            ? parsed.Select(p => paths[p.Index]).ToList()
+            : [];
+        var (modules, _) = ModuleIdentityResolver.Resolve(
+            parsed.Select(p => p.Module).ToList(), parsedPaths, config, configDirectory);
+        var tables = new Dictionary<string, SymbolTable>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            var table = new SymbolTable(module.Name);
+            table.Register(module);
+            tables[module.Name] = table;
+        }
+        foreach (var module in modules)
+            foreach (var import in module.Imports)
+                if (!string.Equals(import.ModulePath, module.Name, StringComparison.Ordinal)
+                    && tables.TryGetValue(import.ModulePath, out var imported))
+                    tables[module.Name].ImportFrom(imported, import);
+
+        for (var k = 0; k < parsed.Count; k++)
+        {
+            var module = modules[k];
+            results[parsed[k].Index] = RewriteModule(
+                sources[parsed[k].Index], module, tables.TryGetValue(module.Name, out var own) ? own : null, tables);
+        }
+        return results!;
+    }
+
+    private static RewriteResult RewriteModule(
+        string source, ModuleDecl module, SymbolTable? table, IReadOnlyDictionary<string, SymbolTable> tables)
+    {
         var lineStarts = LineStartOffsets(source);
         var edits = new List<Edit>();
         var refused = new List<string>();
+        var merged = 0;
+        var imported = new HashSet<string>(StringComparer.Ordinal);
         var shapes = module.Declarations.OfType<ShapeDecl>()
             .GroupBy(shape => shape.Name, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
@@ -68,7 +143,13 @@ public static class ProjectionMergeRewriter
                 refused.Add($"projection '{projection.Name}': `shape {projection.Name}` already has a `transitions` block");
                 continue;
             }
-            if (Merge(source, lineStarts, projection, out var block, out var reason) is not { } removal)
+            if (Handles(source, lineStarts, module, projection, table, tables, imported, out var import, out var events)
+                is not { } handles)
+            {
+                refused.Add($"projection '{projection.Name}': {events}");
+                continue;
+            }
+            if (Merge(source, lineStarts, projection, handles, out var block, out var reason) is not { } removal)
             {
                 refused.Add($"projection '{projection.Name}': {reason}");
                 continue;
@@ -81,6 +162,12 @@ public static class ProjectionMergeRewriter
             var close = Offset(lineStarts, source.Length, shapeEnd.Line, shapeEnd.Column) - 1;
             edits.Add(new Edit(close, close, block));
             edits.Add(removal);
+            if (import is { } importEdit)
+            {
+                edits.Add(importEdit);
+                imported.Add(handles);
+            }
+            merged++;
         }
 
         if (edits.Count == 0)
@@ -91,13 +178,13 @@ public static class ProjectionMergeRewriter
             output.Remove(edit.Start, edit.End - edit.Start);
             output.Insert(edit.Start, edit.NewText);
         }
-        return new RewriteResult(output.ToString(), edits.Count / 2, refused, []);
+        return new RewriteResult(output.ToString(), merged, refused, []);
     }
 
     /// <summary>The <c>transitions</c> block a projection becomes, and the
     /// edit that removes it; null, with the reason, when it cannot.</summary>
     private static Edit? Merge(
-        string source, int[] lineStarts, ProjectionDecl projection, out string block, out string reason)
+        string source, int[] lineStarts, ProjectionDecl projection, string handles, out string block, out string reason)
     {
         block = "";
         reason = "";
@@ -137,16 +224,33 @@ public static class ProjectionMergeRewriter
             sb.Append(string.Join(", ", seed.Select(field => Text(source, lineStarts, field))));
             sb.Append(" }\n");
         }
-        sb.Append("    handles ").Append(projection.EventUnion.Format());
+        sb.Append("    handles ").Append(handles);
         if (projection.Rejects is { } rejects)
             sb.Append(" rejects ").Append(rejects.Format());
         sb.Append(" {\n");
+        // A fact that moves the state owes a row of facts that takes it
+        // (TRULIC3001), read as ContractValidator reads it; a projection owed
+        // none, and the merge cannot write the row.
+        var taken = new HashSet<string>(
+            projection.VerifyBlocks.SelectMany(verify => verify.Assertions)
+                .Select(TransitionFacts.SequenceOf)
+                .SelectMany(sequence => sequence?.Elements ?? [])
+                .Select(RejectionForms.QualifiedVariantOf)
+                .OfType<string>(),
+            StringComparer.Ordinal);
         foreach (var handler in projection.Handlers)
         {
             if (Fact(source, lineStarts, handler) is not { } fact)
             {
                 reason = $"the handler for '{handler.EventVariantName}' is not `return state;` or `return state with {{ ... }};`, " +
                     "so it has no arrow to become; write it as a fact by hand";
+                return null;
+            }
+            if (!fact.EndsWith("_ => unchanged", StringComparison.Ordinal) && !taken.Contains(handler.EventVariantName))
+            {
+                reason = $"the handler for '{handler.EventVariantName}' moves the state, but no verify row replays it, " +
+                    $"and a fact that moves the state owes a row of facts (TRULIC3001); add a row with " +
+                    $"`{handles}.{handler.EventVariantName}` in it, then run `compile fix` again";
                 return null;
             }
             sb.Append("      ").Append(fact).Append('\n');
@@ -165,6 +269,72 @@ public static class ProjectionMergeRewriter
         if (stop < source.Length && source[stop] == '\n' && (start == 0 || source[start - 1] == '\n'))
             stop++;
         return new Edit(start, stop, "");
+    }
+
+    /// <summary>
+    /// The union the merged group names: the projection's own event type when
+    /// it is a union, else the union its alias renames. When that union's
+    /// name is not in scope here, <paramref name="import"/> is the edit that
+    /// brings it in. Null, with the reason in <paramref name="reason"/>, when
+    /// no group this module can write names it.
+    /// </summary>
+    private static string? Handles(
+        string source, int[] lineStarts, ModuleDecl module, ProjectionDecl projection, SymbolTable? table,
+        IReadOnlyDictionary<string, SymbolTable> tables, HashSet<string> imported, out Edit? import, out string reason)
+    {
+        import = null;
+        reason = "";
+        var written = projection.EventUnion.Format();
+        if (table is null || table.ResolveType(projection.EventUnion.Name)?.Declaration is UnionDecl)
+            return written;
+        if (TransitionAnalyzer.ResolveThroughAliases(projection.EventUnion.Name, table, tables) is not { } union)
+        {
+            reason = $"its events, `{written}`, are not a union or an alias of one, and a `handles` group names a union";
+            return null;
+        }
+        var home = tables.Values.FirstOrDefault(t =>
+            ReferenceEquals(t.ResolveOwnType(union.Name)?.Declaration, union))?.ModuleName;
+        var here = table.ResolveType(union.Name);
+        if (ReferenceEquals(here?.Declaration, union) || imported.Contains(union.Name))
+            return union.Name;
+        if (here is not null || home is null)
+        {
+            reason = $"its events are union '{(home is null ? "" : home + ".")}{union.Name}', which `{union.Name}` here does not name; "
+                + $"rename what this module calls `{union.Name}`, then run `compile fix` again";
+            return null;
+        }
+
+        // A type is never written with a module qualifier: the union's name
+        // joins this module's import of its module, or a new import.
+        var listed = module.Imports
+            .Where(i => string.Equals(i.ModulePath, home, StringComparison.Ordinal) && i.TypeList.Count > 0)
+            .OrderBy(i => (i.Location.Line, i.Location.Column))
+            .FirstOrDefault();
+        if (listed is not null)
+        {
+            var at = Offset(lineStarts, source.Length, listed.Location.Line, listed.Location.Column);
+            var open = source.IndexOf('{', at);
+            var close = open < 0 ? -1 : source.IndexOf('}', open);
+            if (close < 0)
+            {
+                reason = $"the import of `{home}` has no list to add `{union.Name}` to";
+                return null;
+            }
+            var end = close;
+            while (end > open + 1 && char.IsWhiteSpace(source[end - 1]))
+                end--;
+            import = new Edit(end, end, $", {union.Name}");
+            return union.Name;
+        }
+        var after = module.Imports.Count > 0
+            ? module.Imports.OrderBy(i => (i.Location.Line, i.Location.Column)).Last().Location
+            : module.Location;
+        var lineEnd = source.IndexOf('\n', Offset(lineStarts, source.Length, after.Line, after.Column));
+        if (lineEnd < 0)
+            lineEnd = source.Length;
+        import = new Edit(lineEnd, lineEnd,
+            (module.Imports.Count > 0 ? "\n" : "\n\n") + $"import {home} {{ {union.Name} }}");
+        return union.Name;
     }
 
     /// <summary>A handler as a fact line, or null when its body is not one

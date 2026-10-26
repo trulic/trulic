@@ -122,6 +122,143 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(1, exit);
     }
 
+    // A projection over an alias of a union (#744): `handles` names the union
+    // itself (TRULIC2004 on an alias), so the merge writes the union the alias
+    // renames. The fix never writes what the next compile refuses.
+    private const string Tally = """
+        module App
+
+        union Ev {
+          Bump
+          Reset
+        }
+
+        type Feed: Ev
+
+        shape Tally {
+          Count: Integer
+        }
+
+        projection Tally handles Feed {
+          init {
+            Count: 0,
+          }
+
+          when Bump(e) {
+            return state with { Count: state.Count + 1 };
+          }
+
+          when Reset(e) {
+            return state with { Count: 0 };
+          }
+
+          verify "counts bumps and resets" {
+            [Ev.Bump, Ev.Bump] is { Count: 2 }
+            [Ev.Bump, Ev.Reset] is { Count: 0 }
+          }
+        }
+        """;
+
+    // The union and its alias in another module, the import naming only the
+    // alias: the union's own name is not in scope until the import lists it.
+    private const string Lib = """
+        module Lib
+
+        union Ev {
+          Bump
+          Reset
+        }
+
+        type Feed: Ev
+        """;
+
+    private static string AppOver(string imports) =>
+        Tally.Replace("union Ev {\n  Bump\n  Reset\n}\n\ntype Feed: Ev\n\n", "", StringComparison.Ordinal)
+            .Replace("module App\n", "module App\n\n" + imports + "\n", StringComparison.Ordinal)
+            .Replace("Ev.Bump", "Lib.Ev.Bump", StringComparison.Ordinal)
+            .Replace("Ev.Reset", "Lib.Ev.Reset", StringComparison.Ordinal)
+            .Replace("Lib.Lib.", "Lib.", StringComparison.Ordinal);
+
+    private void AssertMergedAndCompilesClean(string path, string expectedHandles)
+    {
+        var (exit, output) = RunFix();
+        Assert.True(exit == 0, output);
+        var written = File.ReadAllText(path);
+        Assert.DoesNotContain("projection", written, StringComparison.Ordinal);
+        Assert.Contains(expectedHandles, written, StringComparison.Ordinal);
+        Assert.DoesNotContain("handles Feed", written, StringComparison.Ordinal);
+
+        var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.DoesNotContain("TRULIC2004", compileOutput, StringComparison.Ordinal);
+        Assert.True(compiled == 0, compileOutput);
+
+        // `--check` round-trips: the merged system has nothing left to fix.
+        var (checkExit, checkOutput) = RunFix("--check");
+        Assert.True(checkExit == 0, checkOutput);
+        Assert.Equal(written, File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void AProjectionOverAnAliasOfAUnion_MergesToTheUnion_AndCompilesClean()
+    {
+        var path = Write("a.trulic", Tally);
+        AssertMergedAndCompilesClean(path, "handles Ev {");
+    }
+
+    [Fact]
+    public void AProjectionOverAnImportedAlias_MergesToTheUnion_ListingItInTheImport()
+    {
+        Write("lib.trulic", Lib);
+        var path = Write("app.trulic", AppOver("import Lib { Feed }"));
+        AssertMergedAndCompilesClean(path, "handles Ev {");
+        Assert.Contains("import Lib { Ev, Feed }", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectionOverAnAliasOfAUnionTwoModulesAway_MergesToTheUnion_ImportingIt()
+    {
+        Write("base.trulic", "module Base\n\nunion Ev {\n  Bump\n  Reset\n}\n");
+        Write("lib.trulic", "module Lib\n\nimport Base { Ev }\n\ntype Feed: Ev\n");
+        var path = Write("app.trulic", AppOver("import Lib { Feed }").Replace("Lib.Ev.", "Base.Ev.", StringComparison.Ordinal));
+        AssertMergedAndCompilesClean(path, "handles Ev {");
+        Assert.Contains("import Base { Ev }", File.ReadAllText(path), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AProjectionOverAnAliasWhoseUnionsNameIsTakenHere_IsLeftAsWritten_WithTheReason()
+    {
+        Write("lib.trulic", Lib);
+        var source = AppOver("import Lib { Feed }").Replace(
+            "shape Tally {", "shape Ev {\n  N: Integer\n}\n\nshape Tally {", StringComparison.Ordinal);
+        var path = Write("app.trulic", source);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "projection 'Tally': its events are union 'Lib.Ev', which `Ev` here does not name; "
+                + "rename what this module calls `Ev`, then run `compile fix` again",
+            output.Replace("\n", " ", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(source, File.ReadAllText(path));
+    }
+
+    // A fact that moves the state owes a row of facts that takes it
+    // (TRULIC3001), which a projection never owed: the merge cannot invent
+    // the row, so it leaves the projection as written and says which.
+    [Fact]
+    public void AProjectionWhoseRowsSkipAMovingHandler_IsLeftAsWritten_WithTheReason()
+    {
+        var source = Tally.Replace("    [Ev.Bump, Ev.Reset] is { Count: 0 }\n", "", StringComparison.Ordinal);
+        Assert.NotEqual(Tally, source);
+        var path = Write("a.trulic", source);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains(
+            "projection 'Tally': the handler for 'Reset' moves the state, but no verify row replays it",
+            output, StringComparison.Ordinal);
+        Assert.Equal(source, File.ReadAllText(path));
+    }
+
     [Fact]
     public void Default_RewritesInPlace_AndIsIdempotent()
     {
