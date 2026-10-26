@@ -61,7 +61,12 @@ public static class SubjectKeywordAnalyzer
         foreach (var c in checks) { Flag(c.Condition, false, diagnostics); Flag(c.RejectsExpr, false, diagnostics); }
         if (transitions is not null)
         {
-            foreach (var arrow in transitions.Entries.SelectMany(entry => entry.Arrows))
+            // The record seed and a fact's arrows (#744) lower code as a
+            // command's arrows do, and `it` is no subject of theirs either.
+            foreach (var assignment in transitions.InitRecord ?? [])
+                Flag(assignment, false, diagnostics);
+            foreach (var arrow in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
+                .SelectMany(entry => entry.Arrows))
             {
                 Flag(arrow.Inherited ? null : arrow.TargetVariant, false, diagnostics);
                 Flag(arrow.Guard, false, diagnostics);

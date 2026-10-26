@@ -400,87 +400,35 @@ public static class VariantConstructionAnalyzer
     // Module-wide expression traversal
     // -------------------------------------------------------------------------
 
-    /// <summary>Every expression / statement root reachable from a module's
-    /// declarations. Descendants are enumerated from these via
-    /// <see cref="AstWalk.Children"/>.</summary>
+    /// <summary>
+    /// Every expression / statement root reachable from a module's
+    /// declarations: the shared enumeration
+    /// (<see cref="Binding.ExpressionRootEnumerator.Enumerate"/>), so a
+    /// position that lowers code — a record seed, a fact's guard, checks,
+    /// target and <c>with</c> (#744) — is checked here the day it is an
+    /// expression root anywhere, rather than when this walk learns of it. A
+    /// decorating block's clause stands on each arrow it decorates, so a node
+    /// is taken once. Field defaults, which no enumeration roots, are added.
+    /// Descendants are enumerated from these via <see cref="AstWalk.Children"/>.
+    /// </summary>
     internal static IEnumerable<AstNode> RootNodes(ModuleDecl module)
     {
+        var seen = new HashSet<AstNode>(RejectionSites.ReferenceComparer<AstNode>.Instance);
+        foreach (var root in Binding.ExpressionRootEnumerator.Enumerate(module))
+            if (seen.Add(root.Node))
+                yield return root.Node;
         foreach (var decl in module.Declarations)
         {
-            switch (decl)
+            var fields = decl switch
             {
-                case FunctionDecl fn:
-                    foreach (var n in FunctionRoots(fn)) yield return n;
-                    break;
-                case ShapeDecl s:
-                    foreach (var n in StructureRoots(s.Fields, s.Checks, s.Transitions, s.Examples)) yield return n;
-                    break;
-                case EntityDecl e:
-                    foreach (var n in StructureRoots(e.Fields, e.Checks, e.Transitions, e.Examples)) yield return n;
-                    break;
-                case UnionDecl u:
-                    foreach (var n in StructureRoots([], [], u.Transitions, [])) yield return n;
-                    break;
-                case ExampleBlock ex:
-                    foreach (var a in ex.Assignments) yield return a;
-                    break;
-                case TypeAliasDecl alias:
-                    foreach (var c in alias.Checks) { yield return c.Condition; yield return c.RejectsExpr; }
-                    foreach (var n in alias.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
-                    break;
-            }
+                ShapeDecl s => s.Fields,
+                EntityDecl e => e.Fields,
+                _ => [],
+            };
+            foreach (var field in fields)
+                if (field.Default is { } value && seen.Add(value))
+                    yield return value;
         }
-    }
-
-    private static IEnumerable<AstNode> FunctionRoots(FunctionDecl fn)
-    {
-        foreach (var c in fn.Checks) { yield return c.Condition; yield return c.RejectsExpr; }
-        if (fn.Body is not null) yield return fn.Body;
-        foreach (var n in fn.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
-        foreach (var n in fn.ForallBlocks.SelectMany(b => b.Assertions).SelectMany(AssertionNodes)) yield return n;
-    }
-
-    private static IEnumerable<AstNode> StructureRoots(
-        IReadOnlyList<FieldDecl> fields, IReadOnlyList<CheckClause> checks,
-        TransitionsBlock? transitions, IReadOnlyList<ExampleBlock> examples)
-    {
-        foreach (var f in fields)
-            if (f.Default is not null) yield return f.Default;
-        foreach (var c in checks) { yield return c.Condition; yield return c.RejectsExpr; }
-        if (transitions is not null)
-        {
-            foreach (var entry in transitions.Entries)
-                foreach (var arrow in entry.Arrows)
-                {
-                    if (!arrow.Inherited && arrow.TargetVariant is { } target) yield return target;
-                    if (arrow.Guard is { } guard) yield return guard;
-                    foreach (var chk in arrow.Checks) { yield return chk.Condition; yield return chk.RejectsExpr; }
-                    foreach (var upd in arrow.WithUpdates) yield return upd;
-                }
-            foreach (var entry in transitions.Entries)
-                if (entry.OtherwiseRejects is { } otherwise) yield return otherwise;
-            foreach (var n in transitions.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
-        }
-        foreach (var ex in examples)
-            foreach (var a in ex.Assignments) yield return a;
-    }
-
-    private static IEnumerable<AstNode> AssertionRoots(VerifyBlock block) =>
-        block.Assertions.SelectMany(AssertionNodes);
-
-    private static IEnumerable<AstNode> AssertionNodes(VerifyAssertion a)
-    {
-        foreach (var input in a.Inputs) yield return input;
-        var e = a.Expected;
-        if (e.EqualityValue is not null) yield return e.EqualityValue;
-        if (e.RejectsValue is not null) yield return e.RejectsValue;
-        if (e.EmitsValues is not null) foreach (var v in e.EmitsValues) yield return v;
-        if (e.PatternItems is not null)
-            foreach (var item in e.PatternItems)
-            {
-                if (item.Field is not null) yield return item.Field;
-                if (item.Predicate is not null) yield return item.Predicate;
-            }
     }
 
     /// <summary>

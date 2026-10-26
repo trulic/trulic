@@ -323,10 +323,14 @@ public static class EntityIdentityAnalyzer
 
         if (entity.Transitions is { } transitions)
         {
-            foreach (var entry in transitions.Entries)
+            // A fact (#744) binds its variant, and its arrows read the fields
+            // as a command's do.
+            foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
             {
                 foreach (var param in entry.Params)
                     names.Add(param.Name);
+                if (entry.Binding is { } binding)
+                    names.Add(binding);
 
                 CollectBindings(entry.OtherwiseRejects);
                 foreach (var arrow in entry.Arrows)

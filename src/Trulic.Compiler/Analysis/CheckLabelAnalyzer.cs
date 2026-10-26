@@ -64,10 +64,11 @@ public static class CheckLabelAnalyzer
             return;
 
         // A transitions block is a single label scope spanning every arrow of
-        // every entry, distinct from the declaration's own invariant checks.
-        // A decorating block's clause is declared once, however many arrows
-        // its copies stand on (#744, Q5).
+        // every entry and every fact (#744), distinct from the declaration's
+        // own invariant checks. A decorating block's clause is declared once,
+        // however many arrows its copies stand on (#744, Q5).
         var arrowChecks = transitions.Entries
+            .Concat(transitions.Handles.SelectMany(group => group.Facts))
             .SelectMany(e => e.Arrows)
             .Where(a => !a.ClauseCopy)
             .SelectMany(a => a.Checks)
