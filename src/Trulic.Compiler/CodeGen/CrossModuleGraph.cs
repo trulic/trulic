@@ -146,10 +146,10 @@ internal static class CrossModuleGraph
                             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
                     break;
                 case ShapeDecl s:
-                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks, s.Transitions)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks, s.Transitions?.Handles ?? [])) yield return n;
                     break;
                 case EntityDecl en:
-                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks, en.Transitions)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks, en.Transitions?.Handles ?? [])) yield return n;
                     break;
                 case FunctionDecl f:
                     foreach (var p in f.Params)
@@ -171,14 +171,17 @@ internal static class CrossModuleGraph
     /// carries the trait name as a bare identifier already — the parser
     /// forbids qualified paths there — so it resolves through the same
     /// unqualified-name lookup used for every other reference. A
-    /// <c>transitions</c> block's <c>handles</c> groups name the event
-    /// unions a read model folds (#744), the reference a retired
-    /// <c>projection</c> carried.</summary>
+    /// <c>transitions</c> block's <c>handles</c> groups
+    /// (<paramref name="handles"/>) name the event unions a read model folds
+    /// (#744), the reference a retired <c>projection</c> carried. Like the
+    /// other inputs it takes the block's list, not the block: this helper
+    /// lowers a shape and an entity alike, and a node parameter would make it
+    /// a co-lowered witness of the two (CoLoweredKindConvergenceTests).</summary>
     private static IEnumerable<string> CollectFromShapeOrEntity(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<TypeRef> traitImpls,
         IReadOnlyList<ImplementBlock> implementBlocks,
-        TransitionsBlock? transitions)
+        IReadOnlyList<HandlesGroup> handles)
     {
         foreach (var f in fields)
             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
@@ -186,7 +189,7 @@ internal static class CrossModuleGraph
             foreach (var n in FlattenTypeRef(t)) yield return n;
         foreach (var b in implementBlocks)
             yield return b.TraitName;
-        foreach (var group in transitions?.Handles ?? [])
+        foreach (var group in handles)
             foreach (var n in FlattenTypeRef(group.Union)) yield return n;
     }
 
