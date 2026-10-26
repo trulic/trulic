@@ -61,6 +61,7 @@ ModuleDecl @1:1-46:3
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
             Doc: DocComment @17:5-17:25
               Text: "Creates a post."
             EmptyParens: false
@@ -108,6 +109,7 @@ ModuleDecl @1:1-46:3
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
             Doc: <null>
             EmptyParens: false
             IsCreation: false
@@ -138,6 +140,7 @@ ModuleDecl @1:1-46:3
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
               [1] TransitionArrow @25:7-25:34
                 SourceVariants: ["Draft", "Review"]
                 TargetVariant: IdentifierExpr @25:26-25:34
@@ -151,6 +154,7 @@ ModuleDecl @1:1-46:3
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
             Doc: <null>
             EmptyParens: false
             IsCreation: false
@@ -174,6 +178,7 @@ ModuleDecl @1:1-46:3
                 IsUnchanged: true
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
             Doc: <null>
             EmptyParens: false
             IsCreation: false
@@ -210,6 +215,7 @@ ModuleDecl @1:1-46:3
                     Kind: Integer
                     RawValue: "80"
                 Inherited: false
+                ClauseCopy: false
               [1] TransitionArrow @30:7-30:39
                 SourceVariants: ["Review"]
                 TargetVariant: IdentifierExpr @30:17-30:22
@@ -229,6 +235,7 @@ ModuleDecl @1:1-46:3
                     Kind: Integer
                     RawValue: "20"
                 Inherited: false
+                ClauseCopy: false
             Doc: <null>
             EmptyParens: false
             IsCreation: false
@@ -336,6 +343,7 @@ ModuleDecl @1:1-46:3
         InitState: <null>
         ForallBlocks: []
         Decorated: false
+        Decorating: false
         LentErrorUnion: <null>
   Rationale: <null>
   IsExtern: false

@@ -303,6 +303,7 @@ ModuleDecl @1:1-197:3
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
             Doc: <null>
             EmptyParens: false
             IsCreation: false
@@ -327,6 +328,7 @@ ModuleDecl @1:1-197:3
                 IsUnchanged: false
                 Guard: <null>
                 Inherited: false
+                ClauseCopy: false
             Doc: <null>
             EmptyParens: false
             IsCreation: false
@@ -346,6 +348,7 @@ ModuleDecl @1:1-197:3
         InitState: <null>
         ForallBlocks: []
         Decorated: false
+        Decorating: false
         LentErrorUnion: <null>
       Examples: [1]
         [0] ExampleBlock @110:3-115:4
