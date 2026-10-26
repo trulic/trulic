@@ -509,6 +509,28 @@ public class TypeUnionE2ETests
             var read = JsonSerializer.Deserialize(json, mail);
             Assert.Equal(json, JsonSerializer.Serialize(read, mail));
         }
+
+        // The scalars the writer spells by hand (review recheck, nit 1): a
+        // Uuid, a Date, a Time with and without a fraction, and Bytes as
+        // base64, each back to the same text.
+        var raw = Compile("""
+            module Test.Raw
+
+            union Raw(Uuid, Date, Time, Bytes)
+            """).GetType("Test.Raw.Raw") ?? throw new InvalidOperationException("Raw not emitted");
+
+        foreach (var json in new[]
+        {
+            """{"case":"Uuid","value":"0f8fad5b-d9cb-469f-a165-70867728950e"}""",
+            """{"case":"Date","value":"2024-05-01"}""",
+            """{"case":"Time","value":"10:30:00"}""",
+            """{"case":"Time","value":"10:30:00.25"}""",
+            """{"case":"Bytes","value":"AQID"}""",
+        })
+        {
+            var read = JsonSerializer.Deserialize(json, raw);
+            Assert.Equal(json, JsonSerializer.Serialize(read, raw));
+        }
     }
 
     /// <summary>

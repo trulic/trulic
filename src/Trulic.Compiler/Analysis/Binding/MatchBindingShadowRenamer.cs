@@ -177,6 +177,7 @@ internal static class MatchBindingShadowRenamer
             for (var a = 0; a < entry.Arrows.Count; a++)
             {
                 var arrow = entry.Arrows[a];
+                var guard = arrow.Guard is { } g ? RewriteRoot(g, bound, counter) : null;
                 var checks = RewriteChecks(arrow.Checks, bound, counter);
                 var target = arrow.TargetVariant is { } targetVariant
                     ? RewriteRoot(targetVariant, bound, counter)
@@ -197,11 +198,13 @@ internal static class MatchBindingShadowRenamer
                     updates?.Add(nextUpdate);
                 }
                 var nextArrow = checks == arrow.Checks
+                    && ReferenceEquals(guard, arrow.Guard)
                     && ReferenceEquals(target, arrow.TargetVariant)
                     && updates is null
                     ? arrow
                     : arrow with
                     {
+                        Guard = guard,
                         Checks = checks,
                         TargetVariant = target,
                         WithUpdates = updates ?? arrow.WithUpdates,
@@ -213,7 +216,10 @@ internal static class MatchBindingShadowRenamer
                 }
                 arrows?.Add(nextArrow);
             }
-            var nextEntry = arrows is null ? entry : entry with { Arrows = arrows };
+            var otherwise = entry.OtherwiseRejects is { } o ? RewriteRoot(o, bound, counter) : null;
+            var nextEntry = arrows is null && ReferenceEquals(otherwise, entry.OtherwiseRejects)
+                ? entry
+                : entry with { Arrows = arrows ?? entry.Arrows, OtherwiseRejects = otherwise };
             if (!ReferenceEquals(nextEntry, entry) && entries is null)
             {
                 entries = new List<TransitionEntry>(transitions.Entries.Count);

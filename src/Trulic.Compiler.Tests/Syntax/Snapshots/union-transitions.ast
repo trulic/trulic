@@ -1,4 +1,4 @@
-ModuleDecl @1:1-41:3
+ModuleDecl @1:1-46:3
   Name: "Test.UnionTransitions"
   Imports: []
   Declarations: [2]
@@ -18,7 +18,7 @@ ModuleDecl @1:1-41:3
               Default: <null>
           Doc: <null>
       Doc: <null>
-    [1] UnionDecl @8:1-41:2
+    [1] UnionDecl @8:1-46:2
       Name: "PostStatus"
       TypeParams: []
       Variants: [4]
@@ -41,10 +41,10 @@ ModuleDecl @1:1-41:3
       Doc: DocComment @7:1-7:60
         Text: "A post's lifecycle, declared on the state type (#744)."
       TypeCases: []
-      Transitions: TransitionsBlock @14:3-40:4
+      Transitions: TransitionsBlock @14:3-45:4
         TargetField: <null>
         Capabilities: ["Moment"]
-        Entries: [4]
+        Entries: [5]
           [0] TransitionEntry @18:5-18:25
             Name: "Write"
             Params: []
@@ -60,10 +60,13 @@ ModuleDecl @1:1-41:3
                 FromInit: true
                 EmptyWith: false
                 IsUnchanged: false
+                Guard: <null>
             Doc: DocComment @17:5-17:25
               Text: "Creates a post."
             EmptyParens: false
             IsCreation: true
+            OtherwiseRejects: <null>
+            OtherwiseLocation: <null>
           [1] TransitionEntry @19:5-22:25
             Name: "Submit"
             Params: [1]
@@ -101,9 +104,12 @@ ModuleDecl @1:1-41:3
                 FromInit: false
                 EmptyWith: false
                 IsUnchanged: false
+                Guard: <null>
             Doc: <null>
             EmptyParens: false
             IsCreation: false
+            OtherwiseRejects: <null>
+            OtherwiseLocation: <null>
           [2] TransitionEntry @23:5-26:6
             Name: "Decide"
             Params: [1]
@@ -125,6 +131,7 @@ ModuleDecl @1:1-41:3
                 FromInit: false
                 EmptyWith: false
                 IsUnchanged: false
+                Guard: <null>
               [1] TransitionArrow @25:7-25:34
                 SourceVariants: ["Draft", "Review"]
                 TargetVariant: IdentifierExpr @25:26-25:34
@@ -136,9 +143,12 @@ ModuleDecl @1:1-41:3
                 FromInit: false
                 EmptyWith: false
                 IsUnchanged: false
+                Guard: <null>
             Doc: <null>
             EmptyParens: false
             IsCreation: false
+            OtherwiseRejects: <null>
+            OtherwiseLocation: <null>
           [3] TransitionEntry @27:5-27:40
             Name: "Touch"
             Params: []
@@ -153,18 +163,77 @@ ModuleDecl @1:1-41:3
                 FromInit: false
                 EmptyWith: false
                 IsUnchanged: true
+                Guard: <null>
             Doc: <null>
             EmptyParens: false
             IsCreation: false
+            OtherwiseRejects: <null>
+            OtherwiseLocation: <null>
+          [4] TransitionEntry @28:5-32:6
+            Name: "Recheck"
+            Params: [1]
+              [0] ParamDecl @28:13-28:27
+                Name: "score"
+                Type: TypeRef @28:20-28:27
+                  Name: "Integer"
+                  TypeArgs: []
+                Tags: []
+            Arrows: [2]
+              [0] TransitionArrow @29:7-29:43
+                SourceVariants: ["Review"]
+                TargetVariant: IdentifierExpr @29:17-29:26
+                  Name: "Published"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+                FromInit: false
+                EmptyWith: false
+                IsUnchanged: false
+                Guard: BinaryExpr @29:32-29:43
+                  Left: IdentifierExpr @29:32-29:37
+                    Name: "score"
+                  Operator: ">="
+                  Right: LiteralExpr @29:41-29:43
+                    Kind: Integer
+                    RawValue: "80"
+              [1] TransitionArrow @30:7-30:39
+                SourceVariants: ["Review"]
+                TargetVariant: IdentifierExpr @30:17-30:22
+                  Name: "Draft"
+                Checks: []
+                WithUpdates: []
+                Fulfills: []
+                WithTrailingComma: false
+                FromInit: false
+                EmptyWith: false
+                IsUnchanged: false
+                Guard: BinaryExpr @30:28-30:39
+                  Left: IdentifierExpr @30:28-30:33
+                    Name: "score"
+                  Operator: ">="
+                  Right: LiteralExpr @30:37-30:39
+                    Kind: Integer
+                    RawValue: "20"
+            Doc: <null>
+            EmptyParens: false
+            IsCreation: false
+            OtherwiseRejects: CallExpr @31:25-31:50
+              Target: QualifiedIdentifierExpr @31:25-31:43
+                Parts: ["PostError", "TooShort"]
+              Arguments: [1]
+                [0] IdentifierExpr @31:44-31:49
+                  Name: "score"
+            OtherwiseLocation: SourceLocation { Line = 31, Column = 7 }
         Never: [2]
-          [0] NeverTransitionEntry @29:5-29:53
+          [0] NeverTransitionEntry @34:5-34:53
             SourceVariants: ["Published"]
             TargetVariant: "Draft"
             Because: "history stays"
             Ever: false
             FromInit: false
             RetiredKeyword: false
-          [1] NeverTransitionEntry @30:5-30:46
+          [1] NeverTransitionEntry @35:5-35:46
             SourceVariants: ["Archived", "Published"]
             TargetVariant: "Draft"
             Because: <null>
@@ -172,22 +241,22 @@ ModuleDecl @1:1-41:3
             FromInit: false
             RetiredKeyword: false
         VerifyBlocks: [2]
-          [0] VerifyBlock @32:5-35:6
+          [0] VerifyBlock @37:5-40:6
             Name: "review"
             Assertions: [2]
-              [0] VerifyAssertion @33:7-33:35
+              [0] VerifyAssertion @38:7-38:35
                 Inputs: [1]
-                  [0] CallExpr @33:7-33:25
-                    Target: IdentifierExpr @33:7-33:13
+                  [0] CallExpr @38:7-38:25
+                    Target: IdentifierExpr @38:7-38:13
                       Name: "Submit"
                     Arguments: [2]
-                      [0] IdentifierExpr @33:14-33:19
+                      [0] IdentifierExpr @38:14-38:19
                         Name: "Draft"
-                      [1] LiteralExpr @33:21-33:24
+                      [1] LiteralExpr @38:21-38:24
                         Kind: Integer
                         RawValue: "120"
-                Expected: VerifyExpectation @33:26-33:35
-                  EqualityValue: IdentifierExpr @33:29-33:35
+                Expected: VerifyExpectation @38:26-38:35
+                  EqualityValue: IdentifierExpr @38:29-38:35
                     Name: "Review"
                   PatternItems: <null>
                   RejectsValue: <null>
@@ -197,21 +266,21 @@ ModuleDecl @1:1-41:3
                   TrailingComma: false
                   NotTagged: false
                 SubjectExplicit: false
-              [1] VerifyAssertion @34:7-34:51
+              [1] VerifyAssertion @39:7-39:51
                 Inputs: [1]
-                  [0] CallExpr @34:7-34:24
-                    Target: IdentifierExpr @34:7-34:13
+                  [0] CallExpr @39:7-39:24
+                    Target: IdentifierExpr @39:7-39:13
                       Name: "Submit"
                     Arguments: [2]
-                      [0] IdentifierExpr @34:14-34:19
+                      [0] IdentifierExpr @39:14-39:19
                         Name: "Draft"
-                      [1] LiteralExpr @34:21-34:23
+                      [1] LiteralExpr @39:21-39:23
                         Kind: Integer
                         RawValue: "10"
-                Expected: VerifyExpectation @34:25-34:51
+                Expected: VerifyExpectation @39:25-39:51
                   EqualityValue: <null>
                   PatternItems: <null>
-                  RejectsValue: QualifiedIdentifierExpr @34:33-34:51
+                  RejectsValue: QualifiedIdentifierExpr @39:33-39:51
                     Parts: ["PostError", "TooShort"]
                   EmitsValues: <null>
                   TaggedWith: <null>
@@ -221,24 +290,24 @@ ModuleDecl @1:1-41:3
                 SubjectExplicit: false
             Fulfills: []
             Doc: <null>
-          [1] VerifyBlock @37:5-39:6
+          [1] VerifyBlock @42:5-44:6
             Name: "refusals"
             Assertions: [1]
-              [0] VerifyAssertion @38:7-38:47
+              [0] VerifyAssertion @43:7-43:47
                 Inputs: [1]
-                  [0] CallExpr @38:7-38:28
-                    Target: IdentifierExpr @38:7-38:13
+                  [0] CallExpr @43:7-43:28
+                    Target: IdentifierExpr @43:7-43:13
                       Name: "Submit"
                     Arguments: [2]
-                      [0] IdentifierExpr @38:14-38:22
+                      [0] IdentifierExpr @43:14-43:22
                         Name: "Archived"
-                      [1] LiteralExpr @38:24-38:27
+                      [1] LiteralExpr @43:24-43:27
                         Kind: Integer
                         RawValue: "120"
-                Expected: VerifyExpectation @38:29-38:47
+                Expected: VerifyExpectation @43:29-43:47
                   EqualityValue: <null>
                   PatternItems: <null>
-                  RejectsValue: IdentifierExpr @38:37-38:47
+                  RejectsValue: IdentifierExpr @43:37-43:47
                     Name: "NotAllowed"
                   EmitsValues: <null>
                   TaggedWith: <null>
@@ -249,6 +318,7 @@ ModuleDecl @1:1-41:3
             Fulfills: []
             Doc: <null>
         InitState: <null>
+        ForallBlocks: []
   Rationale: <null>
   IsExtern: false
   ImplPaths: []

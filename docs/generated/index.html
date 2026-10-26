@@ -520,6 +520,91 @@ not an exhaustive catalog.</p>
 <li><strong><code>Cancelled</code>(Reason: String)</strong></li>
 </ul>
 </div>
+<div class="decl" id="d-Examples.Core.FailureReason" data-name="failurereason">
+<h3><code>FailureReason</code></h3>
+<p>Why a deletion attempt failed.</p>
+<ul>
+<li><strong><code>Transient</code></strong></li>
+<li><strong><code>Permanent</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.Core.DeletionStatus" data-name="deletionstatus">
+<h3><code>DeletionStatus</code></h3>
+<p>Where the deletion of a stored record stands. The host keeps the status
+column; the union decides where an attempt goes next. The arrows of one
+transition are read top down, and a listed state whose guards all fail
+takes <code>otherwise</code>, so <code>NotAllowed</code> is only for a state a transition does
+not list.</p>
+<ul>
+<li><strong><code>NotAttempted</code></strong></li>
+<li><strong><code>DeletionCandidate</code></strong></li>
+<li><strong><code>Deleted</code></strong></li>
+<li><strong><code>Failed</code></strong></li>
+<li><strong><code>NeedsManualDeletion</code></strong></li>
+</ul>
+<p><strong>State transitions:</strong></p>
+<pre class="mermaid">
+flowchart LR
+    NotAttempted
+    DeletionCandidate
+    Deleted
+    Failed
+    NeedsManualDeletion
+    __start((" "))
+    __start --&gt; NotAttempted
+    NotAttempted --&gt;|"MarkForReview"| DeletionCandidate
+    DeletionCandidate --&gt;|"Succeed"| Deleted
+    DeletionCandidate --&gt;|"Fail when reason == Permanent #124;#124; attempts #gt;= 3"| NeedsManualDeletion
+    DeletionCandidate --&gt;|"Fail"| Failed
+    Failed --&gt;|"Retry when attempts #lt; 3"| DeletionCandidate
+    Deleted -.-&gt;|"never, by any route: a late failure never undoes a deletion"| Failed
+    linkStyle 6 stroke:red,stroke-dasharray:5 5
+</pre>
+<p><strong>Starts as:</strong> <code>NotAttempted</code></p>
+<p><strong>Final states:</strong> <code>Deleted</code>, <code>NeedsManualDeletion</code></p>
+<p><strong>Never:</strong></p>
+<ul>
+<li><code>Deleted</code> never reaches <code>Failed</code>, by any route — a late failure never undoes a deletion</li>
+</ul>
+<p><strong>Verified transitions:</strong></p>
+<ul>
+<li><strong>review</strong> <em>[verified]</em>
+<ul>
+<li><code>MarkForReview(NotAttempted)</code> == DeletionCandidate — inferred: <code>MarkForReview(NotAttempted): DeletionStatus</code>, <code>DeletionCandidate: DeletionStatus</code></li>
+<li><code>Succeed(DeletionCandidate)</code> == Deleted — inferred: <code>Succeed(DeletionCandidate): DeletionStatus</code>, <code>Deleted: DeletionStatus</code></li>
+<li><code>Succeed</code> is not allowed while <code>NotAttempted</code></li>
+</ul>
+</li>
+<li><strong>failures</strong> <em>[verified]</em>
+<ul>
+<li><code>Fail(DeletionCandidate, FailureReason.Permanent, 1)</code> == NeedsManualDeletion — inferred: <code>Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus</code>, <code>NeedsManualDeletion: DeletionStatus</code></li>
+<li><code>Fail(DeletionCandidate, FailureReason.Transient, 3)</code> == NeedsManualDeletion — inferred: <code>Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus</code>, <code>NeedsManualDeletion: DeletionStatus</code></li>
+<li><code>Fail(DeletionCandidate, FailureReason.Transient, 2)</code> == Failed — inferred: <code>Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus</code>, <code>Failed: DeletionStatus</code></li>
+<li><code>Fail</code> is not allowed while <code>Deleted</code></li>
+</ul>
+</li>
+<li><strong>retries</strong> <em>[verified]</em>
+<ul>
+<li><code>Retry(Failed, 2)</code> == DeletionCandidate — inferred: <code>Retry(Failed, 2): DeletionStatus</code>, <code>DeletionCandidate: DeletionStatus</code></li>
+<li><code>Retry(Failed, 3)</code> rejects DeletionError.GaveUp — inferred: <code>Retry(Failed, 3): DeletionStatus</code></li>
+<li><code>Retry</code> is not allowed while <code>DeletionCandidate</code></li>
+</ul>
+</li>
+</ul>
+<p><strong>Forall claims:</strong></p>
+<ul>
+<li><strong>a permanent failure needs a person</strong> <em>[proven]</em> — <code>forall (state, attempts)</code>
+<ul>
+<li><code>Fail(state, FailureReason.Permanent, attempts)</code> == NeedsManualDeletion — inferred: <code>Fail(state, FailureReason.Permanent, attempts): DeletionStatus</code>, <code>NeedsManualDeletion: DeletionStatus</code></li>
+</ul>
+</li>
+<li><strong>a retry returns to review</strong> <em>[proven]</em> — <code>forall (state, attempts)</code>
+<ul>
+<li><code>Retry(state, attempts)</code> == DeletionCandidate — inferred: <code>Retry(state, attempts): DeletionStatus</code>, <code>DeletionCandidate: DeletionStatus</code></li>
+</ul>
+</li>
+</ul>
+</div>
 <h2>Enums</h2>
 <div class="decl" id="d-Examples.Core.Channel" data-name="channel">
 <h3><code>Channel</code></h3>
@@ -562,6 +647,13 @@ produce — whole-module verification checks this (rejection completeness).</p>
 the author's own domain error rather than a built-in.</p>
 <ul>
 <li><strong><code>DivideByZero</code></strong></li>
+</ul>
+</div>
+<div class="decl" id="d-Examples.Core.DeletionError" data-name="deletionerror">
+<h3><code>DeletionError</code></h3>
+<p>The rejection of a retry that has run out of attempts.</p>
+<ul>
+<li><strong><code>GaveUp</code></strong></li>
 </ul>
 </div>
 <h2>Shapes</h2>
@@ -696,6 +788,7 @@ flowchart LR
 <ul>
 <li><strong>lifecycle transitions</strong> <em>[verified]</em>
 <ul>
+<li><code>Confirm(Order.Draft)</code> is { Status: OrderStatus.Confirmed } — inferred: <code>Confirm(Order.Draft): Order</code></li>
 <li><code>Pay(Order.Confirmed, 20.00)</code> is { Status: OrderStatus.Paid } — inferred: <code>Pay(Order.Confirmed, 20.00): Order</code></li>
 <li><code>Pay(Order.Confirmed, 19.99)</code> rejects OrderError.InvalidPayment — inferred: <code>Pay(Order.Confirmed, 19.99): Order</code></li>
 <li><code>Ship(Order.Paid)</code> is { Status: OrderStatus.Shipped } — inferred: <code>Ship(Order.Paid): Order</code></li>
@@ -4279,7 +4372,7 @@ block-level status: failed &gt; unverified &gt; refused &gt; verified.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Trulic.Verification.VerificationPolicy.WorstOf" data-name="worstof" data-trust="acceptedsurvivor">
+<div class="decl" id="d-Trulic.Verification.VerificationPolicy.WorstOf" data-name="worstof">
 <h3><code>pure WorstOf(a: VerificationState, b: VerificationState): VerificationState</code></h3>
 <p>Fold two outcomes into the one that dominates the block badge.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
@@ -4469,14 +4562,7 @@ by the <code>verify.failOn</code> policy occurred.</p>
 </ul>
 </div>
 <h2>Trust</h2>
-<table>
-<thead>
-<tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
-</thead>
-<tbody>
-<tr><td>accepted survivor</td><td><code>WorstOf</code></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
-</tbody>
-</table>
+<p>No trust entries.</p>
 </section>
 <section id="m-Trulic.Verification.MutationPolicy" class="page module">
 <h1>Module: Trulic.Verification.MutationPolicy</h1>
@@ -5651,7 +5737,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
 </table>
 </section>
@@ -5667,7 +5752,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
-<tr><td>Trulic.Verification.VerificationPolicy</td><td><a href="#d-Trulic.Verification.VerificationPolicy.WorstOf"><code>WorstOf</code></a></td><td><code>RelationalSwap &gt;= -&gt; &gt; #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand.</td></tr>
 </tbody>
 </table>
 </section>

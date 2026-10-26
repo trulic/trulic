@@ -71,9 +71,12 @@ public static class SubjectKeywordAnalyzer
             foreach (var arrow in transitions.Entries.SelectMany(entry => entry.Arrows))
             {
                 Flag(arrow.TargetVariant, false, diagnostics);
+                Flag(arrow.Guard, false, diagnostics);
                 foreach (var chk in arrow.Checks) { Flag(chk.Condition, false, diagnostics); Flag(chk.RejectsExpr, false, diagnostics); }
                 foreach (var upd in arrow.WithUpdates) Flag(upd, false, diagnostics);
             }
+            foreach (var entry in transitions.Entries)
+                Flag(entry.OtherwiseRejects, false, diagnostics);
             // Transition verifies name the transition explicitly; `it` is not theirs.
             foreach (var a in transitions.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
         }

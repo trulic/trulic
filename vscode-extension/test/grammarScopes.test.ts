@@ -375,6 +375,30 @@ describe("P4 — operators inside every body that holds an expression", () => {
     ]);
   });
 
+  // #744: a guarded chain reads `when` on an arrow and closes with the
+  // contextual `otherwise rejects`.
+  it("scopes a guarded chain and its otherwise", () => {
+    const all = tokens(
+      [
+        "union Job {",
+        "  Running",
+        "  Dead",
+        "",
+        "  transitions {",
+        "    Fail(attempts: Integer) {",
+        "      Running => Dead when attempts >= 3",
+        "      otherwise rejects JobError.Retry",
+        "    }",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "when")).toBe("keyword.declaration.trulic");
+    expect(scopeOf(all, "otherwise")).toBe("storage.modifier.otherwise.trulic");
+    expect(scopeOf(all, "rejects")).toBe("keyword.control.trulic");
+    expect(scopeOf(all, "Fail")).toBe("entity.name.function.transition.trulic");
+  });
+
   it("scopes `:` at a projection body level", () => {
     const all = tokens(
       ["projection Dash handles OrderEvent {", "  CustomerId: 0", "}"].join("\n"),
@@ -1368,6 +1392,7 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "pureFns",
       "shapeDefs",
       "traitDefs",
+      "transitionEntryBody",
       "transitionFunctions",
       "transitions",
       "typeDefs",

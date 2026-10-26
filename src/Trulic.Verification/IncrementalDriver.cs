@@ -439,8 +439,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                         // manifest splits multi-assertion blocks with a
                         // _CaseN suffix), matching ManifestEmitter exactly.
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.VerifyBlocks, targetHashes);
-                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn, targetHashes,
-                            evidenceLocationFingerprint);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, fn.Name, fn.ForallBlocks,
+                            targetHashes, evidenceLocationFingerprint);
                         break;
                     case TypeAliasDecl alias when alias.VerifyBlocks.Count > 0:
                         AddAliasVerifyEntries(
@@ -451,14 +451,23 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     // entity (TargetFunction = Module.Decl), and projection
                     // verifies under the projection — both emitted by
                     // ManifestEmitter.
-                    case ShapeDecl s when s.Transitions is { VerifyBlocks.Count: > 0 } st:
-                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, s.Name, st.VerifyBlocks, targetHashes);
+                    case ShapeDecl s when s.Transitions is { } st:
+                        if (st.VerifyBlocks.Count > 0)
+                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, s.Name, st.VerifyBlocks, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, s.Name, st.ForallBlocks,
+                            targetHashes, evidenceLocationFingerprint);
                         break;
-                    case EntityDecl e when e.Transitions is { VerifyBlocks.Count: > 0 } et:
-                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, e.Name, et.VerifyBlocks, targetHashes);
+                    case EntityDecl e when e.Transitions is { } et:
+                        if (et.VerifyBlocks.Count > 0)
+                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, e.Name, et.VerifyBlocks, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, e.Name, et.ForallBlocks,
+                            targetHashes, evidenceLocationFingerprint);
                         break;
-                    case UnionDecl u when u.Transitions is { VerifyBlocks.Count: > 0 } ut:
-                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.VerifyBlocks, targetHashes);
+                    case UnionDecl u when u.Transitions is { } ut:
+                        if (ut.VerifyBlocks.Count > 0)
+                            AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.VerifyBlocks, targetHashes);
+                        AddProofConjectureEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.ForallBlocks,
+                            targetHashes, evidenceLocationFingerprint);
                         break;
                     case ProjectionDecl p when p.VerifyBlocks.Count > 0:
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, p.Name, p.VerifyBlocks, targetHashes);
@@ -652,20 +661,21 @@ public sealed class IncrementalDriver : IIncrementalDriver
         List<EntryDescriptor> entries,
         string file,
         string moduleName,
-        FunctionDecl fn,
+        string owner,
+        IReadOnlyList<ForallBlock> blocks,
         IReadOnlyDictionary<string, ulong> targetHashes,
         ulong? evidenceLocationFingerprint)
     {
-        var fqn = $"{moduleName}.{fn.Name}";
+        var fqn = $"{moduleName}.{owner}";
 
         // Claim descriptors mirror ProofClaimKeys' cache-key formula: editing
         // only the claim text, or a declaration the claim references (see
         // FoldReferencedDependencies), must register as a change or the live
         // path keeps showing the previous claim's outcome.
-        foreach (var forall in fn.ForallBlocks)
+        foreach (var forall in blocks)
         {
             entries.Add(new EntryDescriptor(
-                Name: VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, fn.Name, forall.Name),
+                Name: VerifyEntryNaming.ClaimEntryName(ClaimKind.Forall, owner, forall.Name),
                 SourceFile: file,
                 Line: forall.Location.Line,
                 Column: forall.Location.Column,
@@ -673,8 +683,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 Kind: EntryKind.Forall,
                 Tier: VcTier.Fast,
                 LogicHash: evidenceLocationFingerprint is ulong locations
-                    ? LogicHasher.Combine(ProofClaimKeys.For(moduleName, fn.Name, forall, targetHashes), locations)
-                    : ProofClaimKeys.For(moduleName, fn.Name, forall, targetHashes)));
+                    ? LogicHasher.Combine(ProofClaimKeys.For(moduleName, owner, forall, targetHashes), locations)
+                    : ProofClaimKeys.For(moduleName, owner, forall, targetHashes)));
         }
     }
 

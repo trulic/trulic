@@ -106,8 +106,10 @@ internal static class ResultOutput
             AnsiConsole.MarkupLine($"       expected [green]{Markup.Escape(result.Expected ?? "?")}[/]");
             AnsiConsole.MarkupLine($"       actual   [red]{Markup.Escape(result.Actual ?? "?")}[/]");
         }
+        // A passing row that carries a witness names the inputs it found: a
+        // guarded chain's fallthrough to `otherwise` (#744).
         if (result.Message is not null
-            && (result.State != VerificationState.Verified || CarriesADomainNote(result)))
+            && (result.State != VerificationState.Verified || CarriesADomainNote(result) || result.Witness is not null))
         {
             AnsiConsole.MarkupLine($"       {Markup.Escape(result.Message)}");
         }

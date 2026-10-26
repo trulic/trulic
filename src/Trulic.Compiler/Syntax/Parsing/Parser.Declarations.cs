@@ -732,11 +732,14 @@ public sealed partial class Parser
     /// opens the condition after a label.
     /// </para>
     /// <para>
-    /// <c>-</c> is held against that answer while a <c>check</c> condition may
-    /// hold a non-<c>Boolean</c>
+    /// <c>-</c> is held against that answer. It was held while a <c>check</c>
+    /// condition could hold a non-<c>Boolean</c>
     /// (<c>probes/996-check-condition-is-never-boolean</c>), which is what would
-    /// accept <c>check "high" - 1</c>. <c>CheckLabelContinuationTests</c> crosses
-    /// this rule against the owner and names the hold-back.
+    /// have accepted <c>check "high" - 1</c>. A condition is now a
+    /// <c>Boolean</c> (TRULIC2004, #744), so the hold-back no longer guards
+    /// against a host failure; removing it changes which programs parse and is
+    /// left to its own change. <c>CheckLabelContinuationTests</c> crosses this
+    /// rule against the owner and names the hold-back.
     /// </para>
     /// <para>
     /// The PRINTER asks the same question of the first token it is about to
@@ -1775,9 +1778,9 @@ public sealed partial class Parser
             : (IReadOnlyList<string>)Array.Empty<string>();
         if (Kind == TokenKind.Forall)
             throw Error(
-                "`forall` is only allowed on a function's `verify` block",
+                "`forall` is only allowed on a function's or a `transitions` block's `verify` block",
                 Current,
-                help: "state the universal claim on the function it is about, or write example rows here: `verify \"...\" { ... }`");
+                help: "state the universal claim on the function or the transition it is about, or write example rows here: `verify \"...\" { ... }`");
         Expect(TokenKind.LBrace, "to open the verify block");
         return (name, fulfills);
     }
@@ -2177,7 +2180,37 @@ public sealed partial class Parser
     // Forall blocks (#200)
     // -------------------------------------------------------------------------
 
-    private ForallBlock ParseForallBlock()
+    private ForallBlock ParseForallBlock() =>
+        ParseForallBlock(
+            static kind => kind is TokenKind.LParen or TokenKind.It,
+            parser => parser.ParseFunctionVerifyAssertion(forall: true));
+
+    /// <summary>
+    /// A <c>verify … forall</c> block in a <c>transitions</c> block (#744). Its
+    /// rows call one transition, <c>Fail(state, attempts) == Failed</c>, over
+    /// the bindings: the claim is about that transition, and a row that calls
+    /// another is a parse error at the row's transition name.
+    /// </summary>
+    private ForallBlock ParseTransitionForallBlock()
+    {
+        string? entry = null;
+        return ParseForallBlock(
+            static kind => kind == TokenKind.TypeIdentifier,
+            parser =>
+            {
+                var head = parser.Current;
+                entry ??= head.Value;
+                if (!string.Equals(entry, head.Value, StringComparison.Ordinal))
+                    throw parser.Error(
+                        $"a `verify … forall` block states a claim about one transition, and this row calls `{head.Value}` after `{entry}`",
+                        head,
+                        help: $"move the `{head.Value}` rows to a `verify … forall` block of their own");
+                return parser.ParseTransitionVerifyAssertion(forall: true);
+            });
+    }
+
+    private ForallBlock ParseForallBlock(
+        Func<TokenKind, bool> startsRow, Func<Parser, VerifyAssertion> parseRow)
     {
         var loc = Loc;
         Advance(); // verify
@@ -2204,9 +2237,9 @@ public sealed partial class Parser
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
-        while (Kind is TokenKind.LParen or TokenKind.It)
+        while (startsRow(Kind))
         {
-            assertions.Add(ParseFunctionVerifyAssertion(forall: true));
+            assertions.Add(parseRow(this));
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -2290,6 +2323,7 @@ public sealed partial class Parser
         var entries = new List<TransitionEntry>();
         var never = new List<NeverTransitionEntry>();
         var verifies = new List<VerifyBlock>();
+        var foralls = new List<ForallBlock>();
         string? initState = null;
         SourceLocation? initLocation = null;
 
@@ -2311,6 +2345,15 @@ public sealed partial class Parser
             else if ((Kind == TokenKind.Never || IsRetiredForbidden) && doc is null)
             {
                 ParseNeverMember(never);
+            }
+            else if (Kind == TokenKind.Verify && IsForallVerify())
+            {
+                if (doc is not null)
+                    throw Error(
+                        "a doc comment cannot describe a `verify … forall` block",
+                        Current,
+                        help: "use `//` for a regular comment, or move the doc comment before a `verify` block without `forall`");
+                foralls.Add(ParseTransitionForallBlock());
             }
             else if (Kind == TokenKind.Verify)
             {
@@ -2343,6 +2386,7 @@ public sealed partial class Parser
         {
             InitState = initState,
             InitLocation = initLocation,
+            ForallBlocks = foralls,
         });
     }
 
@@ -2568,6 +2612,28 @@ public sealed partial class Parser
             ConsumeMemberSep();
         }
 
+        // `otherwise rejects E.Member` closes the guarded chains (#744). It is
+        // the block's last member: an arrow after it could never be reached.
+        AstNode? otherwise = null;
+        SourceLocation? otherwiseLocation = null;
+        if (IsOtherwise())
+        {
+            var otherwiseLoc = Loc;
+            Advance(); // otherwise
+            Expect(TokenKind.Rejects, "after `otherwise`",
+                help: "a transition's guarded chain closes with `otherwise rejects E.Member`");
+            otherwiseLocation = otherwiseLoc;
+            otherwise = ParseExpr();
+            ConsumeMemberSep();
+            if (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init || IsOtherwise())
+            {
+                throw Error(
+                    $"`otherwise` is the last member of the transition `{name.Value}`",
+                    Current,
+                    help: "move the arrow above `otherwise rejects …`: the arrows are read top down and `otherwise` takes what none of them took");
+            }
+        }
+
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the transition `{name.Value}`");
         return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc)
@@ -2575,6 +2641,8 @@ public sealed partial class Parser
             Doc = doc,
             OpeningBraceLocation = new SourceLocation(openingBrace.Line, openingBrace.Column),
             EmptyParens = emptyParens,
+            OtherwiseRejects = otherwise,
+            OtherwiseLocation = otherwiseLocation,
         });
     }
 
@@ -2620,6 +2688,19 @@ public sealed partial class Parser
 
         // Each clause may sit on its own line. The newlines before a token
         // that starts no clause stay, as the separator to the next member.
+        // `when` comes first (#744): it decides whether the arrow is taken at
+        // all, and the clauses after it run only when it is.
+        AstNode? guard = null;
+        if (NextPastNewlinesIs(TokenKind.When))
+        {
+            SkipNewlines();
+            Advance(); // when
+            // Below the `with` suffix, as the target is (#495): a guard is a
+            // Boolean, which takes no update, so a `with { … }` after it is
+            // the arrow's own update clause.
+            guard = ParseLogicalOr();
+        }
+
         var checks = new List<CheckClause>();
         while (NextPastNewlinesIs(TokenKind.Check))
         {
@@ -2654,8 +2735,12 @@ public sealed partial class Parser
             WithTrailingComma = withTrailingComma,
             FromInit = fromInit,
             EmptyWith = emptyWith,
+            Guard = guard,
         });
     }
+
+    /// <summary>Whether the current token is the contextual word <c>otherwise</c>.</summary>
+    private bool IsOtherwise() => Kind == TokenKind.Identifier && Current.Value == "otherwise";
 
     private VerifyBlock ParseTransitionVerifyBlock(DocComment? doc = null)
     {
@@ -2679,7 +2764,7 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    private VerifyAssertion ParseTransitionVerifyAssertion()
+    private VerifyAssertion ParseTransitionVerifyAssertion(bool forall = false)
     {
         var loc = Loc;
         var name = Advance(); // TypeIdentifier (dispatched by caller)
@@ -2695,6 +2780,11 @@ public sealed partial class Parser
         var call = Spanned(new CallExpr(callee, args, loc));
 
         SkipNewlines();
+        if (forall && Kind == TokenKind.Rejects)
+            throw Error(
+                "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
+                Current,
+                help: "move the row to a `verify` block without `forall`: `verify \"...\" { Ship(Draft) rejects NotAllowed }`");
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
         return Spanned(new VerifyAssertion([call], expectation, loc));
     }

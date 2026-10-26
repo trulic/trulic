@@ -40,6 +40,11 @@ internal sealed partial class Typer
     private readonly HashSet<AstNode> _rejectionTargets = new(ByReference.Instance);
     private readonly HashSet<AstNode> _variantTests = new(ByReference.Instance);
 
+    /// <summary>The conditions a value must be <c>Boolean</c> to fill: a
+    /// <c>check</c> clause's and a transition arrow's <c>when</c> guard, each
+    /// with the words a mismatch names it by (#744).</summary>
+    private readonly Dictionary<AstNode, string> _conditions = new(ByReference.Instance);
+
     private bool? _unmarked;
 
     /// <summary>Whether this tree carries no handling form (§4.2): the
@@ -322,7 +327,7 @@ internal sealed partial class Typer
     {
         foreach (var check in checks)
         {
-            Slot(check.Condition, Boolean(check.Condition));
+            Condition(check.Condition, "a `check` condition");
             Rejection(check.RejectsExpr, rejects);
         }
     }
@@ -387,8 +392,22 @@ internal sealed partial class Typer
                 : owner
             : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
         foreach (var entry in transitions.Entries)
+        {
+            // `otherwise rejects E.Member` (#744) joins the block's channel
+            // like a check's rejection.
+            if (entry.OtherwiseRejects is { } otherwise)
+            {
+                Self(otherwise, owner);
+                Target(otherwise);
+            }
             foreach (var arrow in entry.Arrows)
             {
+                // A guard (#744) is a Boolean over the parameters and the state.
+                if (arrow.Guard is { } guard)
+                {
+                    Condition(guard, "a `when` guard");
+                    Self(guard, owner);
+                }
                 // `=> unchanged` (#744) names no target.
                 if (arrow.TargetVariant is { } target)
                 {
@@ -397,7 +416,7 @@ internal sealed partial class Typer
                 }
                 foreach (var check in arrow.Checks)
                 {
-                    Slot(check.Condition, Boolean(check.Condition));
+                    Condition(check.Condition, "a `check` condition");
                     Self(check.Condition, owner);
                     Self(check.RejectsExpr, owner);
                     Target(check.RejectsExpr);
@@ -409,33 +428,47 @@ internal sealed partial class Typer
                         Slot(update.Value, _analysis.MemberTypeOf(owner, update.Path[0]));
                 }
             }
-        foreach (var block in transitions.VerifyBlocks)
-            foreach (var assertion in block.Assertions)
+        }
+        // A claim block's rows (#744) call the transition as a verify row
+        // does, over its bindings; its `where` is a Boolean.
+        var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
+            .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
+        var claimRows = new HashSet<VerifyAssertion>(
+            transitions.ForallBlocks.SelectMany(block => block.Assertions), ByReference.Instance);
+        foreach (var assertion in rows)
+        {
+            if (assertion.TransitionHead() is { Target: IdentifierExpr target } head)
             {
-                if (assertion.TransitionHead() is { Target: IdentifierExpr target } head)
+                // A generic union's row (#744, C5) reads its state and a
+                // parameter typed `T` over the union's own parameters, so
+                // the values the row passes pin the instantiation.
+                var generic = transitions.TargetField is null && state is { TypeArguments.Count: > 0 }
+                    && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
+                    ? state
+                    : null;
+                // A claim row is never emitted: only a verify row's slots go
+                // in the table.
+                var bound = TransitionRowSlots(head, name, transitions);
+                var rowSlots = claimRows.Contains(assertion)
+                    ? bound.Select(entry => entry.Slot).Where(slot => slot.Declared is not null).ToList()
+                    : Row(assertion, bound);
+                var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
+                foreach (var slot in rowSlots)
+                    slots[slot.Input] = generic is null ? slot.Type
+                        : slot.Kind == RowSlotKind.Receiver ? generic
+                        : generic.TypeArguments.FirstOrDefault(a => a.Type.Name == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
+                          ?? slot.Type;
+                _transitionHeads[head] = new TransitionHead(
+                    owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)])
                 {
-                    // A generic union's row (#744, C5) reads its state and a
-                    // parameter typed `T` over the union's own parameters, so
-                    // the values the row passes pin the instantiation.
-                    var generic = transitions.TargetField is null && state is { TypeArguments.Count: > 0 }
-                        && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
-                        ? state
-                        : null;
-                    var slots = new Dictionary<AstNode, BoundType?>(ByReference.Instance);
-                    foreach (var slot in Row(assertion, TransitionRowSlots(head, name, transitions)))
-                        slots[slot.Input] = generic is null ? slot.Type
-                            : slot.Kind == RowSlotKind.Receiver ? generic
-                            : generic.TypeArguments.FirstOrDefault(a => a.Type.Name == slot.Declared!.Name && slot.Declared.TypeArgs.Count == 0)
-                              ?? slot.Type;
-                    _transitionHeads[head] = new TransitionHead(
-                        owner, target.Name, slots, [.. transitions.Entries.Select(entry => entry.Name)])
-                    {
-                        Generic = generic,
-                        Expected = assertion.Expected,
-                    };
-                }
-                Expectation(assertion.Expected, owner, null, transitionRow: true);
+                    Generic = generic,
+                    Expected = assertion.Expected,
+                };
             }
+            Expectation(assertion.Expected, owner, null, transitionRow: true);
+        }
+        foreach (var block in transitions.ForallBlocks)
+            if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
     }
 
     /// <summary>A root that reads <c>self</c>, the shape or entity it
@@ -475,6 +508,14 @@ internal sealed partial class Typer
     private LetStatement? _unannotated;
 
     private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+    /// <summary>A condition fills a <c>Boolean</c> slot, and a value of
+    /// another type there is TRULIC2004 rather than a host compile failure.</summary>
+    private void Condition(AstNode node, string clause)
+    {
+        Slot(node, Boolean(node));
+        _conditions[node] = clause;
+    }
 
     /// <summary>The typed table of <paramref name="module"/>, read as if
     /// <paramref name="unannotated"/> wrote no type: the editor greys an
@@ -639,20 +680,29 @@ internal sealed partial class Typer
         foreach (var function in _module.Declarations.OfType<FunctionDecl>())
             foreach (var block in function.ForallBlocks)
                 foreach (var binding in block.Bindings)
-                {
-                    var declared = binding.Type
-                        ?? function.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type;
-                    // A binding with no type of its own takes the one its
-                    // uses give (D12); nothing pinning it is TRULIC3009.
-                    var bound = declared is null
-                        ? _bindingTypes.TryGetValue(binding, out var inferred) ? inferred : null
-                        : _analysis.BindType(declared);
-                    _typed.RecordType(binding, bound);
-                    if (bound is null && declared is not null)
-                        _typed.ReportHole(TypeNotInferred(binding, $"the type of `{binding.Name}` cannot be inferred here"), binding, [binding]);
-                    if (binding.Type is not null)
-                        _typed.RecordType(binding.Type, _analysis.BindType(binding.Type));
-                }
+                    TypeForallBinding(binding, binding.Type
+                        ?? function.Params.FirstOrDefault(p => string.Equals(p.Name, binding.Name, StringComparison.Ordinal))?.Type);
+        foreach (var (_, _, transitions, host) in TransitionClaims.Blocks(_module))
+            foreach (var block in transitions.ForallBlocks)
+            {
+                var entry = TransitionClaims.EntryOf(block, transitions);
+                foreach (var binding in block.Bindings)
+                    TypeForallBinding(binding, TransitionClaims.BindingType(binding, entry, host));
+            }
+    }
+
+    private void TypeForallBinding(ForallBinding binding, TypeRef? declared)
+    {
+        // A binding with no type of its own takes the one its uses give
+        // (D12); nothing pinning it is TRULIC3009.
+        var bound = declared is null
+            ? _bindingTypes.TryGetValue(binding, out var inferred) ? inferred : null
+            : _analysis.BindType(declared);
+        _typed.RecordType(binding, bound);
+        if (bound is null && declared is not null)
+            _typed.ReportHole(TypeNotInferred(binding, $"the type of `{binding.Name}` cannot be inferred here"), binding, [binding]);
+        if (binding.Type is not null)
+            _typed.RecordType(binding.Type, _analysis.BindType(binding.Type));
     }
 
     /// <summary>The bound sites of one root, by node and by place: a tree the
@@ -882,6 +932,26 @@ internal sealed partial class Typer
             if (_holeNodes.Add(node)) _holes.Add((node, message, code));
         }
 
+        /// <summary>A condition whose type is known and is not <c>Boolean</c>
+        /// (an alias of it counts) is TRULIC2004 at the condition. An untyped
+        /// one is already a hole of its own. The slot rule's TRULIC2115 for
+        /// the same scalar (#1241) gives way to it, since this one names the
+        /// clause.</summary>
+        private void BooleanCondition(AstNode node, BoundType? type, string clause)
+        {
+            if (type is null
+                || _analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" })
+                return;
+            var message = $"{char.ToUpperInvariant(clause[0])}{clause[1..]} must be a `Boolean`, but "
+                + $"`{TrulicExpressionFormatter.Format(node)}` has the type `{type.Type.Format()}`";
+            var misfit = _holes.FindIndex(hole => ReferenceEquals(hole.Node, node)
+                && hole.Code == DiagnosticCodes.ScalarSlotTypeMismatch);
+            if (misfit >= 0)
+                _holes[misfit] = (node, message, DiagnosticCodes.TypeMismatch);
+            else
+                Hole(node, message, DiagnosticCodes.TypeMismatch);
+        }
+
         /// <summary>Takes back the holes raised from <paramref name="start"/>
         /// up to <paramref name="end"/>: a result walked again at the join of
         /// its branch's results.</summary>
@@ -1035,7 +1105,7 @@ internal sealed partial class Typer
                     return;
                 case IfStatement conditional:
                 {
-                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
                     var then = env;
                     Statement(conditional.ThenBlock, ref then, null);
                     if (conditional.ElseBlock is not null)
@@ -1166,6 +1236,7 @@ internal sealed partial class Typer
                     _typed.RecordConversion(node, conversion, expected);
                 else
                     _typed.RecordConversion(node, Conversion.None.Instance);
+                if (typer._conditions.TryGetValue(node, out var clause)) BooleanCondition(node, type, clause);
                 if (node is BinaryExpr binary)
                     OperandReads(binary);
                 return type;
@@ -2115,8 +2186,9 @@ internal sealed partial class Typer
                     typer._rowSlots.Add(binary.Right);
                     if (binary.Operator is "&&" or "||" or "and" or "or")
                     {
-                        Value(binary.Left, env, Boolean(binary.Left));
-                        Value(binary.Right, env, Boolean(binary.Right));
+                        var operand = $"an operand of `{binary.Operator}`";
+                        Value(binary.Left, env, Condition(binary.Left, operand));
+                        Value(binary.Right, env, Condition(binary.Right, operand));
                         return;
                     }
                     // Two lists of constants compare at their joined type
@@ -2154,11 +2226,12 @@ internal sealed partial class Typer
                     return;
                 }
                 case UnaryExpr unary:
-                    Value(unary.Operand, env, unary.Operator is "not" or "!" ? Boolean(unary.Operand) : null);
+                    Value(unary.Operand, env,
+                        unary.Operator is "not" or "!" ? Condition(unary.Operand, $"the operand of `{unary.Operator}`") : null);
                     return;
                 case IfExpr conditional:
                 {
-                    Value(conditional.Condition, env, Boolean(conditional.Condition));
+                    Value(conditional.Condition, env, Condition(conditional.Condition, "an `if` condition"));
                     var mark = _holes.Count;
                     BoundType? then, otherwise;
                     int middle;
@@ -2569,7 +2642,8 @@ internal sealed partial class Typer
                         ? errors
                         : subject;
                 Pattern(arm.Pattern, armSubject, binders, bodySite);
-                if (arm.Guard is not null) Value(arm.Guard, armEnv, Boolean(arm.Guard));
+                if (arm.Guard is not null)
+                    BooleanCondition(arm.Guard, Value(arm.Guard, armEnv, Boolean(arm.Guard)), "a `when` guard");
                 var start = _holes.Count;
                 if (Value(arm.Body, armEnv, HoleShaped(arm.Body) ? holeSlot : expected) is null)
                     untyped.Add((arm.Body, armEnv, start, _holes.Count));
@@ -3110,6 +3184,16 @@ internal sealed partial class Typer
             node is LiteralExpr { Kind: not LiteralKind.None } literal ? LiteralType(literal, null) : null;
 
         private BoundType Boolean(AstNode at) => _analysis.BuiltInType("Boolean", at.Location);
+
+        /// <summary>The <c>Boolean</c> slot of a condition inside a body: an
+        /// <c>if</c> condition, or an operand of <c>&amp;&amp;</c>,
+        /// <c>||</c> or <c>!</c>. A value of another type there is TRULIC2004
+        /// at the condition, by the rule a <c>check</c> condition has (#744).</summary>
+        private BoundType Condition(AstNode node, string clause)
+        {
+            typer._conditions[node] = clause;
+            return Boolean(node);
+        }
 
         /// <summary>Type argument <paramref name="index"/> of a built-in
         /// container <paramref name="slot"/> is, through any alias over it.</summary>

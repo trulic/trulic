@@ -131,7 +131,7 @@ public static class MermaidEmitter
                     if (validate && source != StartNode)
                         ValidateState(source, "source", statusUnion.Name, arrow.Location, diagnostics);
 
-                    var edge = $"    {source} -->|{Label(entry.Name)}| {targetName}";
+                    var edge = $"    {source} -->|{EdgeLabel(entry.Name, arrow.Guard)}| {targetName}";
                     if (!drawn.Add(edge))
                         continue;
                     sb.AppendLine(edge);
@@ -167,10 +167,20 @@ public static class MermaidEmitter
 
         return new MermaidResult(sb.ToString(), diagnostics);
 
-        // An edge label is a quoted string, so a character the flowchart
-        // grammar reads (`|`, `"`) cannot end it early.
+        // An edge label is a quoted string, and `"` becomes `#quot;` so it
+        // cannot end the string. `|` becomes `#124;`: the edge's `|…|`
+        // delimiters close on it even inside the quotes, so a guard's
+        // `a || b` or a `because` text with a pipe would end the label early.
         static string Label(string text) =>
-            "\"" + SanitizeLabel(text).Replace("\"", "#quot;") + "\"";
+            "\"" + SanitizeLabel(text).Replace("\"", "#quot;").Replace("|", "#124;") + "\"";
+
+        // A guarded edge (#744) carries its condition. `<` and `>` become
+        // entity codes so Mermaid does not read them as markup.
+        static string EdgeLabel(string entryName, AstNode? guard) =>
+            guard is null
+                ? Label(entryName)
+                : Label($"{entryName} when {TrulicExpressionFormatter.Format(guard)}")
+                    .Replace("<", "#lt;").Replace(">", "#gt;");
 
         void ValidateState(string name, string role, string unionName, SourceLocation location, List<Diagnostic> diags)
         {

@@ -3,12 +3,15 @@ module Test.Forall
 union Status {
   Draft
   Paid
+  Refunded
 
   transitions {
     Pay: Draft => Paid
+    Refund: Paid => Refunded
 
-    verify "pay" forall (state: Status) {
+    verify "pay and refund" forall (state: Status) {
       Pay(state) == Paid
+      Refund(state) == Refunded
     }
   }
 }

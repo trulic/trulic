@@ -328,9 +328,11 @@ public static class EntityIdentityAnalyzer
                 foreach (var param in entry.Params)
                     names.Add(param.Name);
 
+                CollectBindings(entry.OtherwiseRejects);
                 foreach (var arrow in entry.Arrows)
                 {
                     CollectBindings(arrow.TargetVariant);
+                    CollectBindings(arrow.Guard);
                     foreach (var check in arrow.Checks)
                     {
                         CollectBindings(check.Condition);

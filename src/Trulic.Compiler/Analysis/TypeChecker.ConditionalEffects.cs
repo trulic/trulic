@@ -117,7 +117,15 @@ public sealed partial class TypeChecker
         foreach (var entry in transitions.Entries)
         {
             foreach (var arrow in entry.Arrows)
+            {
+                // A `when` guard (#744) is lowered as a switch-arm predicate,
+                // with no statement to hoist a call ahead of, like a check.
+                if (arrow.Guard is { } guard)
+                    RefuseEffectfulCallsInCheck(guard, null, anyRejection: true,
+                        $"Transition '{entry.Name}' of {owner}", module, functionsByName, matchSubject: false,
+                        clause: "a `when` guard");
                 RefuseEffectfulCallsInChecks(arrow.Checks, null, $"Transition '{entry.Name}' of {owner}", module, functionsByName);
+            }
         }
     }
 
@@ -145,14 +153,15 @@ public sealed partial class TypeChecker
     /// </summary>
     private void RefuseEffectfulCallsInCheck(
         AstNode node, TypeRef? callerRejects, bool anyRejection, string host, ModuleDecl module,
-        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject)
+        Dictionary<string, FunctionDecl> functionsByName, bool matchSubject,
+        string clause = "a `check` clause")
     {
         if (node is CallExpr call
             && EffectOf(call, callerRejects, module, functionsByName, matchSubject, anyRejection) is { } effect)
         {
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EffectfulCallInCheckClause,
-                $"{host} calls {effect} in a `check` clause, which is a precondition and cannot "
+                $"{host} calls {effect} in {clause}, which is a precondition and cannot "
                 + "carry the call's effect; bind the call in the body and test its value there",
                 DiagnosticSeverity.Error,
                 call.Location));
@@ -160,7 +169,8 @@ public sealed partial class TypeChecker
         foreach (var child in AstWalk.EvaluatedChildren(node))
         {
             RefuseEffectfulCallsInCheck(child, callerRejects, anyRejection, host, module, functionsByName,
-                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject));
+                matchSubject: node is MatchExpr { Handling: not null } match && ReferenceEquals(child, match.Subject),
+                clause);
         }
     }
 

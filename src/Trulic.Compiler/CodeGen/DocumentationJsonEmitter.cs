@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.26";
+    internal const string ArtifactVersion = "0.27";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -992,6 +992,9 @@ public static class DocumentationJsonEmitter
                     if (arrow.IsUnchanged)
                         w.WriteBoolean("unchanged", true);
                     w.WriteString("name", entry.Name);
+                    // A `when` guard (#744): the edge is taken only when it holds.
+                    if (arrow.Guard is { } guard)
+                        w.WriteString("when", TrulicExpressionFormatter.Format(guard));
                     WriteDoc(w, entry.Doc);
                     // Arrow-level guards carry any `because` rationale
                     // attached to a transition check. Emit them alongside
@@ -1014,6 +1017,26 @@ public static class DocumentationJsonEmitter
             }
         }
         w.WriteEndArray();
+
+        // `otherwise rejects` (#744): the rejection a listed source takes when
+        // no guard of its chain holds. Omitted when no transition has one.
+        var fallthrough = transitions.Entries
+            .Where(entry => entry.OtherwiseRejects is not null)
+            .SelectMany(entry => TransitionChains.OpenSources(entry).Select(source => (Entry: entry, Source: source)))
+            .ToList();
+        if (fallthrough.Count > 0)
+        {
+            w.WriteStartArray("otherwise");
+            foreach (var (entry, source) in fallthrough)
+            {
+                w.WriteStartObject();
+                w.WriteString("from", source == TransitionChains.Init ? TransitionGraph.Entry : source);
+                w.WriteString("name", entry.Name);
+                w.WriteString("rejects", TrulicExpressionFormatter.Format(entry.OtherwiseRejects!));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
 
         // `never` claims (#744): `ever` marks `never ever`, no route at all.
         w.WriteStartArray("never");
@@ -1062,6 +1085,19 @@ public static class DocumentationJsonEmitter
                 }
                 w.WriteEndObject();
             }
+            w.WriteEndArray();
+        }
+
+        // A claim over a transition (#744), in a function's `forallClaims`
+        // shape, filed under the host.
+        if (transitions.ForallBlocks.Count > 0)
+        {
+            w.WriteStartArray("forallClaims");
+            foreach (var p in transitions.ForallBlocks)
+                WriteForallBlock(w, p,
+                    StatusFor(verificationStatus, targetDeclaration, DocVerificationStatus.Forall, p.Location),
+                    EvidenceFor(verificationStatus, targetDeclaration, DocVerificationStatus.Forall, p.Location),
+                    redactedInputIndexes: null, typeOf);
             w.WriteEndArray();
         }
 

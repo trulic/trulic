@@ -164,9 +164,8 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> ClaimValueRoots(ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
-            if (decl is FunctionDecl fn)
-                foreach (var root in ClaimRootsOf(fn, RootFilter.ValueReferencesOnly))
-                    yield return root;
+            foreach (var root in ClaimRootsOf(decl, RootFilter.ValueReferencesOnly))
+                yield return root;
     }
 
     /// <summary>
@@ -183,18 +182,38 @@ internal static class ExpressionRootEnumerator
     public static IEnumerable<ExpressionRoot> ClaimRoots(ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
-            if (decl is FunctionDecl fn)
-                foreach (var root in ClaimRootsOf(fn, RootFilter.None))
-                    yield return root;
+            foreach (var root in ClaimRootsOf(decl, RootFilter.None))
+                yield return root;
     }
 
-    /// <summary>Every claim block a function carries. The single list of
-    /// claim-block owners.</summary>
-    private static IEnumerable<ExpressionRoot> ClaimRootsOf(FunctionDecl fn, RootFilter filter)
+    /// <summary>Every claim block a declaration carries: a function's, and a
+    /// transitions block's (#744). The single list of claim-block owners.</summary>
+    private static IEnumerable<ExpressionRoot> ClaimRootsOf(AstNode decl, RootFilter filter)
     {
-        foreach (var block in fn.ForallBlocks)
-            foreach (var root in QuantifiedRoots(block.Bindings, block.Where, block.Assertions, fn, filter))
+        if (decl is FunctionDecl fn)
+        {
+            foreach (var block in fn.ForallBlocks)
+                foreach (var root in QuantifiedRoots(block.Bindings, block.Where, block.Assertions, fn, filter))
+                    yield return root;
+            yield break;
+        }
+        var (transitions, host) = decl switch
+        {
+            ShapeDecl s => (s.Transitions, TypeRef.Simple(s.Name, s.Location)),
+            EntityDecl e => (e.Transitions, TypeRef.Simple(e.Name, e.Location)),
+            UnionDecl u => (u.Transitions, TypeRef.Simple(u.Name, u.Location)),
+            _ => (null, null),
+        };
+        if (transitions is null || host is null) yield break;
+        foreach (var block in transitions.ForallBlocks)
+        {
+            var (scope, types) = TransitionClaims.Scope(block, transitions, host);
+            if (block.Where is not null)
+                yield return new ExpressionRoot(block.Where, scope, types);
+            foreach (var root in AssertionRoots(
+                block.Assertions, scope, filter, transitionRows: true, types, predicateSubject: host))
                 yield return root;
+        }
     }
 
     private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, RootFilter filter)
@@ -258,18 +277,27 @@ internal static class ExpressionRootEnumerator
                 foreach (var root in TransitionVerifyRoots(
                              shape.Transitions, filter, TypeRef.Simple(shape.Name, shape.Location)))
                     yield return root;
+                if (!filter.HasFlag(RootFilter.Emitted))
+                    foreach (var root in ClaimRootsOf(shape, filter))
+                        yield return root;
                 break;
 
             case EntityDecl entity:
                 foreach (var root in TransitionVerifyRoots(
                              entity.Transitions, filter, TypeRef.Simple(entity.Name, entity.Location)))
                     yield return root;
+                if (!filter.HasFlag(RootFilter.Emitted))
+                    foreach (var root in ClaimRootsOf(entity, filter))
+                        yield return root;
                 break;
 
             case UnionDecl union:
                 foreach (var root in TransitionVerifyRoots(
                              union.Transitions, filter, TypeRef.Simple(union.Name, union.Location)))
                     yield return root;
+                if (!filter.HasFlag(RootFilter.Emitted))
+                    foreach (var root in ClaimRootsOf(union, filter))
+                        yield return root;
                 break;
 
             case ProjectionDecl projection:

@@ -1,0 +1,137 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// The guarded chains of a transition (#744). The arrows of one transition are
+/// read top down, and the first whose source matches and whose <c>when</c>
+/// holds is taken. The arrows that list a source form that source's chain. A
+/// chain closes on an unguarded arrow; a chain with no unguarded arrow closes
+/// only on the transition's <c>otherwise rejects</c>, and without one it is
+/// TRULIC2097. A creation transition has one chain, keyed <see cref="Init"/>.
+/// </summary>
+internal static class TransitionChains
+{
+    /// <summary>The chain key of a creation transition's arrows.</summary>
+    internal const string Init = "init";
+
+    /// <summary>The sources a transition lists, in order of first appearance.</summary>
+    internal static IReadOnlyList<string> Sources(TransitionEntry entry)
+    {
+        var sources = new List<string>();
+        foreach (var arrow in entry.Arrows)
+            foreach (var source in SourcesOf(arrow))
+                if (!sources.Contains(source))
+                    sources.Add(source);
+        return sources;
+    }
+
+    /// <summary>The chain keys one arrow belongs to.</summary>
+    internal static IEnumerable<string> SourcesOf(TransitionArrow arrow) =>
+        arrow.FromInit ? [Init] : arrow.SourceVariants;
+
+    /// <summary>The arrows of one source's chain, top down.</summary>
+    internal static IReadOnlyList<TransitionArrow> Chain(TransitionEntry entry, string source) =>
+        entry.Arrows.Where(arrow => SourcesOf(arrow).Contains(source)).ToList();
+
+    /// <summary>The sources whose chain no unguarded arrow closes. Each one
+    /// falls through to <c>otherwise</c>, or is a TRULIC2097 error.</summary>
+    internal static IReadOnlyList<string> OpenSources(TransitionEntry entry) =>
+        Sources(entry)
+            .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
+            .ToList();
+
+    /// <summary>Whether any arrow of the transition carries a guard.</summary>
+    internal static bool IsGuarded(TransitionEntry entry) =>
+        entry.Arrows.Any(arrow => arrow.Guard is not null);
+
+    /// <summary>
+    /// The syntactic rules of a block's chains (#744): a chain over a listed
+    /// source must close (TRULIC2097, the rule <c>match</c> has); an arrow an
+    /// earlier unguarded arrow of the same source already takes is unreachable
+    /// (TRULIC2049); an <c>otherwise</c> no chain falls through to is
+    /// unreachable too. A guard that an earlier guard implies is a shadow only
+    /// the solver can see; the fallthrough proof reports it.
+    /// </summary>
+    internal static IEnumerable<Diagnostic> Diagnose(
+        string declKind, string declName, TransitionsBlock transitions)
+    {
+        foreach (var entry in transitions.Entries)
+        {
+            var open = OpenSources(entry);
+            if (entry.OtherwiseRejects is null)
+            {
+                foreach (var source in open)
+                {
+                    var from = source == Init ? "`init`" : $"'{source}'";
+                    yield return new Diagnostic(
+                        DiagnosticCodes.GuardedArmCannotCloseMatch,
+                        $"Transition '{entry.Name}' in {declKind} '{declName}' does not close its chain from {from}: " +
+                            "every arrow from it carries a `when` guard, so when the guards are false no arrow " +
+                            "is taken, and `NotAllowed` is only for a state the transition does not list",
+                        DiagnosticSeverity.Error,
+                        Chain(entry, source)[^1].Location)
+                    {
+                        Help = "end the chain with an unguarded arrow, or end the transition's block with " +
+                            "`otherwise rejects E.Member`",
+                    };
+                }
+            }
+            else if (open.Count == 0)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.UnreachableMatchArm,
+                    $"The `otherwise` of transition '{entry.Name}' in {declKind} '{declName}' is never reached: " +
+                        "every chain closes on an unguarded arrow",
+                    DiagnosticSeverity.Warning,
+                    entry.OtherwiseLocation ?? entry.OtherwiseRejects.Location)
+                {
+                    Help = "remove the `otherwise`, or put a `when` guard on the arrow that closes the chain",
+                };
+            }
+
+            foreach (var arrow in entry.Arrows)
+            {
+                // A creation chain closed before its last arrow is TRULIC2163's.
+                var dead = SourcesOf(arrow)
+                    .Where(source => source != Init && ArmShadowed(entry, arrow, source))
+                    .ToList();
+                if (dead.Count == 0)
+                    continue;
+                var from = string.Join(", ", dead.Select(source => source == Init ? "`init`" : $"'{source}'"));
+                yield return new Diagnostic(
+                    DiagnosticCodes.UnreachableMatchArm,
+                    $"An arrow of transition '{entry.Name}' in {declKind} '{declName}' is never taken from {from}: " +
+                        "an earlier arrow from there has no `when` guard and is taken first",
+                    DiagnosticSeverity.Warning,
+                    arrow.Location)
+                {
+                    Help = "move the arrow above the unguarded one, or remove it",
+                };
+            }
+        }
+    }
+
+    /// <summary>Whether an earlier unguarded arrow of the transition already
+    /// takes <paramref name="source"/>, so <paramref name="arrow"/>'s arm for it
+    /// is dead. The emitter leaves such an arm out: a C# switch refuses an arm
+    /// an earlier one subsumes (CS8510).</summary>
+    internal static bool ArmShadowed(TransitionEntry entry, TransitionArrow arrow, string source)
+    {
+        foreach (var earlier in entry.Arrows)
+        {
+            if (ReferenceEquals(earlier, arrow))
+                return false;
+            if (earlier.Guard is null && SourcesOf(earlier).Contains(source))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether every arm of <paramref name="arrow"/> is dead.</summary>
+    internal static bool Shadowed(TransitionEntry entry, TransitionArrow arrow) =>
+        SourcesOf(arrow).All(source => ArmShadowed(entry, arrow, source));
+}

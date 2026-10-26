@@ -690,6 +690,40 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, again);
     }
 
+    /// <summary>A claim about a transition binds a value name (#744's
+    /// claims, merged into D16): the fix renames the binding and its reads in
+    /// the <c>where</c> clause and the rows. (A binding spelled like a
+    /// parameter of the block once lowercased is declined, as every rename
+    /// that could capture a value name of its declaration is.)</summary>
+    [Fact]
+    public void Fix_RenamesATransitionClaimsBinding_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            union Job {
+              Candidate
+              Failed
+
+              transitions {
+                Fail(n: Integer): Candidate => Failed
+
+                verify "fails" forall (state, Tries: Integer) where Tries > 0 {
+                  Fail(state, Tries) == Failed
+                }
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("forall (state, tries: Integer) where tries > 0 {", written, StringComparison.Ordinal);
+        Assert.Contains("Fail(state, tries) == Failed", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
     /// <summary>The error path of two names with one value spelling (#1241,
     /// review S2): <c>ID</c> and <c>Id</c> both suggest <c>id</c>, so the
     /// first takes it and the second keeps its spelling and its diagnostic,

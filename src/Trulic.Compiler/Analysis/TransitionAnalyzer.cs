@@ -162,6 +162,45 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// A <c>verify … forall</c> row (#744) calls a transition the block
+    /// declares, with the state (none for a creation transition) and one
+    /// argument for each parameter. A claim row is never emitted, so the host
+    /// compiler that refuses a verify row's wrong call never sees it: an
+    /// unknown name is TRULIC2002 and a wrong count TRULIC2128, as for any
+    /// call.
+    /// </summary>
+    private static IEnumerable<Diagnostic> ClaimRowCalls(
+        string declKind, string declName, TransitionsBlock transitions)
+    {
+        foreach (var row in transitions.ForallBlocks.SelectMany(block => block.Assertions))
+        {
+            if (row.Inputs is not [CallExpr { Target: IdentifierExpr target } call])
+                continue;
+            // A name may be overloaded (#744): the row's count must be one
+            // that some overload takes.
+            var named = transitions.Entries
+                .Where(e => string.Equals(e.Name, target.Name, StringComparison.Ordinal))
+                .ToList();
+            if (named.Count == 0)
+            {
+                yield return new Diagnostic(
+                    DiagnosticCodes.UndefinedSymbol,
+                    $"`{target.Name}` names no transition of {declKind} '{declName}'",
+                    DiagnosticSeverity.Error,
+                    target.Location)
+                {
+                    Help = $"call one of: {string.Join(", ", transitions.Entries.Select(e => e.Name).Distinct())}",
+                };
+                continue;
+            }
+            // The count a verify row takes, without capabilities: a claim
+            // on a block that uses them is not encoded.
+            if (RowArity(transitions, target.Name, call, capabilities: false) is { } wrong)
+                yield return wrong;
+        }
+    }
+
+    /// <summary>
     /// A transition verify row (#744) passes the state (none for a creation
     /// transition), one argument for each parameter, then any of the block's
     /// capabilities; with an overloaded name, a count one of the overloads
@@ -234,9 +273,9 @@ public static class TransitionAnalyzer
     private static IEnumerable<Diagnostic> UnresolvedRejectionTargets(
         string declKind, string declName, TransitionsBlock transitions, SymbolTable symbols)
     {
-        foreach (var check in transitions.Entries.SelectMany(e => e.Arrows).SelectMany(a => a.Checks))
+        foreach (var payload in TransitionRejections.RejectionPayloads(transitions))
         {
-            IReadOnlyList<string>? parts = check.RejectsExpr switch
+            IReadOnlyList<string>? parts = payload switch
             {
                 CallExpr { Target: QualifiedIdentifierExpr q } => q.Parts,
                 QualifiedIdentifierExpr q => q.Parts,
@@ -255,7 +294,7 @@ public static class TransitionAnalyzer
                     + $"'{written}' names no error union in scope; declare it as an 'error' "
                     + "or import the module that declares it",
                 DiagnosticSeverity.Error,
-                check.RejectsExpr.Location);
+                payload.Location);
         }
     }
 
@@ -275,6 +314,8 @@ public static class TransitionAnalyzer
             return diagnostics;
 
         diagnostics.AddRange(RetiredSpellings(transitions));
+        diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
+        diagnostics.AddRange(ClaimRowCalls(declKind, declName, transitions));
 
         // #415: a block's helpers return a single typed Result<Shape, U>, so its
         // arrows may reject at most one domain error union. Mixing unions has no

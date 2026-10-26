@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -23,6 +24,9 @@ internal enum CodeRootKind
     TransitionTarget,
     /// <summary>A transition arrow's <c>with</c>-update value.</summary>
     TransitionWithUpdate,
+    /// <summary>A transition arrow's <c>when</c> guard (#744): a Boolean
+    /// condition that decides whether the arrow is taken.</summary>
+    TransitionGuard,
     /// <summary>
     /// A projection's <c>init</c> block.
     /// <para>
@@ -237,11 +241,22 @@ internal static class CodeRootEnumerator
             AddCapabilities(transitions.Capabilities, scope, types);
             foreach (var arrow in entry.Arrows)
             {
+                // A chain is read top down (#744): an arrow runs only where no
+                // earlier arrow of its source's chain fired, so all of it reads
+                // under the earlier guards' negations. Its `when` guard runs
+                // first; everything else on the arrow runs only once it held.
+                var excluded = EarlierGuardsFailed(entry, arrow);
+                var arrowPassed = new List<PathGuard>(excluded);
+                if (arrow.Guard is { } guard)
+                {
+                    yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types);
+                    arrowPassed.Add(new PathGuard(guard, Negated: false));
+                }
                 // The arrow's own `check`s sequence like a function's: check_i is
                 // evaluated under earlier checks passed; its rejects payload under
                 // (earlier passed ∧ ¬check_i); and the TARGET payload + with-updates
                 // run only when EVERY arrow check passed (the transition succeeds).
-                var arrowPassed = new List<PathGuard>();
                 foreach (var check in arrow.Checks)
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
@@ -263,7 +278,65 @@ internal static class CodeRootEnumerator
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types);
             }
+            // `otherwise rejects E.Member` (#744) runs when a listed source
+            // matched and no arrow of its chain fired.
+            if (entry.OtherwiseRejects is { } otherwise)
+                yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: FallthroughGuards(entry), CodeRootKind.RejectionPayload, types);
         }
+    }
+
+    /// <summary>
+    /// The guards that failed wherever <paramref name="arrow"/> runs: for each
+    /// source whose chain reaches it, the guards of the arrows above it in
+    /// that chain, kept only where every such source's chain has them. The
+    /// condition is the disjunction over the sources, and a path guard is a
+    /// conjunction, so the shared ones are what it can state; for an arrow of
+    /// one source they are exact. A source an earlier unguarded arrow takes
+    /// never reaches it and adds nothing.
+    /// </summary>
+    private static List<PathGuard> EarlierGuardsFailed(TransitionEntry entry, TransitionArrow arrow)
+    {
+        List<AstNode>? shared = null;
+        foreach (var source in TransitionChains.SourcesOf(arrow))
+        {
+            if (TransitionChains.ArmShadowed(entry, arrow, source))
+                continue;
+            var above = TransitionChains.Chain(entry, source)
+                .TakeWhile(earlier => !ReferenceEquals(earlier, arrow))
+                .Select(earlier => earlier.Guard!)
+                .ToList();
+            shared = shared is null ? above : SharedGuards(shared, above);
+        }
+        return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
+    }
+
+    /// <summary>
+    /// The guards of <paramref name="shared"/> that <paramref name="chain"/>
+    /// also writes, compared by what they say (LogicHasher.NormalForm), not by
+    /// node: two chains that each write `when go` exclude the same condition.
+    /// Every guard of one transition is read in that transition's scope (its
+    /// parameters over the host's fields), so the same normal form names the
+    /// same values.
+    /// </summary>
+    private static List<AstNode> SharedGuards(List<AstNode> shared, List<AstNode> chain)
+    {
+        var written = new HashSet<string>(chain.Select(LogicHasher.NormalForm), System.StringComparer.Ordinal);
+        return shared.Where(guard => written.Contains(LogicHasher.NormalForm(guard))).ToList();
+    }
+
+    /// <summary>The guards that failed wherever the transition falls through
+    /// to its <c>otherwise</c>: every guard of an open source's chain, kept
+    /// only where every open source's chain has it.</summary>
+    private static List<PathGuard> FallthroughGuards(TransitionEntry entry)
+    {
+        List<AstNode>? shared = null;
+        foreach (var source in TransitionChains.OpenSources(entry))
+        {
+            var chain = TransitionChains.Chain(entry, source).Select(arrow => arrow.Guard!).ToList();
+            shared = shared is null ? chain : SharedGuards(shared, chain);
+        }
+        return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
     }
 
     private static IEnumerable<CodeRoot> CheckRoots(

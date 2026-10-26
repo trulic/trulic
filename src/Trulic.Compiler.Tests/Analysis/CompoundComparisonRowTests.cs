@@ -37,11 +37,23 @@ public class CompoundComparisonRowTests
                 DiagnosticCodes.UndefinedScalarArithmetic,
                 "`Integer >= Boolean` is not an operation this language defines. A `Boolean` is not a quantity, so it does not combine with an `Integer`. A `Boolean` compares with `==` and `!=` and nothing else.",
                 6, 5),
+            // The row reads `(n) >= (0 || (n) <= 0)`, so `0` is also an
+            // operand of `||` that is no `Boolean` (#744).
+            orderingOperand => AssertDiagnostic(
+                orderingOperand,
+                DiagnosticCodes.TypeMismatch,
+                "An operand of `||` must be a `Boolean`, but `0` has the type `Integer`",
+                6, 12),
             equality => AssertDiagnostic(
                 equality,
                 DiagnosticCodes.MismatchedScalarEquality,
                 "`Decimal == Boolean` is not an equality this language defines. A `Decimal` is not a `Boolean`, and this language defines no conversion between them.",
-                13, 5));
+                13, 5),
+            equalityOperand => AssertDiagnostic(
+                equalityOperand,
+                DiagnosticCodes.TypeMismatch,
+                "An operand of `||` must be a `Boolean`, but `1.0` has the type `Decimal`",
+                13, 14));
     }
 
     [Fact]

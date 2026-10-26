@@ -24,7 +24,26 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.6 — 2026-10 (current)
+## 0.7 — 2026-10 (current)
+
+Guarded arrows (#744). Two claim families and one reason for a transition's
+`when` chain, whose arrows are read top down, first match wins.
+
+- **`ModuleVcClaim.TransitionArrowReachability` (new).** One row per arrow of a
+  guarded chain: some input takes it. A fully shadowed arrow is `Failed`.
+- **`ModuleVcClaim.TransitionFallthrough` (new).** One row per chain that
+  `otherwise rejects` closes. `Verified` when some input falls through, and the
+  row carries that input as its `Witness` and in its `Message`
+  (`… e.g. reason = Transient, attempts = 2`). An `otherwise` no input reaches
+  is `Failed`.
+- **`VerificationFailureReason.TransitionArrowUnreachable` (new).** The reason
+  on both `Failed` outcomes.
+- **`Witness` on a `Verified` row.** A fallthrough row is the first `Verified`
+  row that carries a witness; every other `Verified` row still has none.
+- A chain the encoder refuses is `Refused` with the refusal's own reason, and
+  the build reports TRULIC3006 on the transition: its arrows are uncertified.
+
+## 0.6 — 2026-10
 
 Adds `SampledCases`, because one claim kind now has two ways to be `Verified`
 (#922). The `proof` and `conjecture` blocks are gone. A universal claim is a

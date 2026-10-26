@@ -70,6 +70,11 @@ internal sealed class DeclaredEqualityModel
     public string? FieldBaseType(string typeName, string fieldName)
         => _analysis.MemberBaseTypeName(typeName, fieldName);
 
+    /// <summary>Every declared field of a shape or entity, in declaration
+    /// order, or null when the name is no record this module can see.</summary>
+    public IReadOnlyList<string>? DeclaredFieldsOf(string typeName)
+        => _analysis.IsAmbiguousAggregate(typeName) ? null : _analysis.AggregateEqualityFor(typeName)?.DeclaredFields;
+
     /// <summary>The equality plan for a resolved (alias-collapsed) type name.</summary>
     public Plan PlanFor(string typeName)
     {
