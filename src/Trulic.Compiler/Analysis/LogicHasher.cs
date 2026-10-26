@@ -224,6 +224,22 @@ public static class LogicHasher
         return NodeHash(node, PropertiesOf);
     }
 
+    /// <summary>
+    /// The normal form <see cref="NodeHash(AstNode)"/> hashes: the node's
+    /// structure, names, operators and literals, with locations and comments
+    /// stripped. Two nodes have the same normal form exactly when they say
+    /// the same thing in the same scope, so a caller that compares
+    /// expressions written in one scope compares these strings rather than
+    /// keeping a second comparer (#744).
+    /// </summary>
+    internal static string NormalForm(AstNode node)
+    {
+        if (node is null) throw new ArgumentNullException(nameof(node));
+        var sb = new StringBuilder(256);
+        Normalize(node, sb, PropertiesOf);
+        return sb.ToString();
+    }
+
     private static ulong NodeHash(AstNode node, Func<Type, PropertyInfo[]> propertiesOf)
     {
         var sb = new StringBuilder(256);
