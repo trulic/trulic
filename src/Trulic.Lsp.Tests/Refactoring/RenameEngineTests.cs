@@ -622,6 +622,57 @@ public class RenameEngineTests
         Assert.Contains("evt", outcome.Refusal.Message);
     }
 
+    // A record seed (`init { ... }`, #744) names the record's own fields and
+    // reads values like any construction: a rename of a field, a variant or a
+    // function it uses must rewrite the seed too (Codex P2 on #1269).
+    private const string SeedModule = """
+        module Rn.Seed
+
+        union Phase {
+          Open
+          Shut
+        }
+
+        union Tick {
+          Bumped(By: Integer)
+        }
+
+        pure Start(): Integer
+        {
+          return 0;
+        }
+
+        shape Meter {
+          Status: Phase
+          Count: Integer
+
+          transitions on Status {
+            init { Status: Phase.Open, Count: Start() }
+            Close: Open => Shut
+            handles Tick {
+              Bumped(t): _ => unchanged with { Count: Count + t.By }
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData(19, 4, "Ticks", "    init { Status: Phase.Open, Ticks: Start() }")]
+    [InlineData(18, 4, "State", "    init { State: Phase.Open, Count: Start() }")]
+    [InlineData(4, 4, "Opened", "    init { Status: Phase.Opened, Count: Start() }")]
+    [InlineData(12, 7, "Origin", "    init { Status: Phase.Open, Count: Origin() }")]
+    public void Rename_RewritesARecordSeed(int line, int column, string newName, string seed)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///seed.trulic", SeedModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///seed.trulic", line, column, newName);
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(SeedModule, outcome.Edits!, "file:///seed.trulic").Split('\n');
+        Assert.Equal(seed, rewritten[21]);
+    }
+
     // -------------------------------------------------------------------------
     // Rename: entity identity-field sync (#386)
     //

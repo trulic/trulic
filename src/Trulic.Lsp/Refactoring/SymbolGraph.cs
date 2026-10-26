@@ -468,6 +468,13 @@ internal sealed class DocumentSymbolWalker
         if (transitions.InitState is { } init && transitions.InitLocation is { } initLocation)
             WalkVariantNames([init], unionTypeName, initLocation);
 
+        // A record seed (`init { ... }`, #744) builds the declaring record:
+        // each path names one of its fields, and each value is read with no
+        // locals, before any transition or fact runs.
+        if (transitions.InitRecord is { } seed)
+            WithLocals(entityName, [], () =>
+                WalkFieldAssignments(seed, entityName, transitions.InitLocation ?? transitions.Location, UsageKind.ValuePosition));
+
         var entityLocals = FieldsAsLocals(fields);
 
         foreach (var entry in transitions.Entries)
