@@ -233,7 +233,10 @@ internal static class TypeUnionAnalyzer
 
     /// <summary>Whether two written types could be one type at some
     /// instantiation of the union's parameters: a parameter stands for any
-    /// type, and otherwise the names and arguments agree.</summary>
+    /// type, and otherwise the names and arguments agree. Two equal names with
+    /// no arguments agree (the <c>String</c> keys of <c>Map&lt;String, T&gt;</c>
+    /// and <c>Map&lt;String, Integer&gt;</c>); two cases written alike are
+    /// refused as one listed twice before this is asked.</summary>
     private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters)
     {
         var leftParameter = left.TypeArgs.Count == 0 && parameters.Contains(left.Name);
@@ -245,6 +248,6 @@ internal static class TypeUnionAnalyzer
         for (var i = 0; i < left.TypeArgs.Count; i++)
             if (!Unify(left.TypeArgs[i], right.TypeArgs[i], parameters))
                 return false;
-        return left.TypeArgs.Count > 0;
+        return true;
     }
 }
