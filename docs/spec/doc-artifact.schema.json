@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.26; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.27; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.26",
-      "description": "Artifact schema version. Pinned to `0.26` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.27",
+      "description": "Artifact schema version. Pinned to `0.27` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -396,6 +396,11 @@
           },
           "description": "Transition-level `verify` blocks declared inside the transitions block. Same shape as function verifications, `status` included: the verification driver files these rows under the declaring shape or entity, so a transition claim carries its own outcome. Omitted when the block declares none."
         },
+        "forallClaims": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/forallClaim" },
+          "description": "`verify … forall` blocks declared inside the transitions block (#744), in a function's `forallClaims` shape: each states a claim about one transition over its parameters and the state, and carries its own outcome, filed under the declaring union, shape or entity. Omitted when the block declares none."
+        },
         "transitions": {
           "type": "array",
           "items": {
@@ -407,11 +412,26 @@
               "to": { "type": "string", "description": "The target state. Equal to `from` when `unchanged` is true." },
               "unchanged": { "type": "boolean", "description": "Present and true for an arrow written `=> unchanged`: the command runs and keeps the state, so the edge adds nothing to the graph." },
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
+              "when": { "type": "string", "description": "Rendered `when` guard (e.g. `attempts >= 3`): the arrow is taken only when it holds, and the arrows of one transition are read top down. Omitted for an unguarded arrow." },
               "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
               "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }
           }
+        },
+        "otherwise": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "name", "rejects"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string", "description": "A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain." },
+              "name": { "type": "string", "description": "Named transition (e.g. `Fail`)." },
+              "rejects": { "type": "string", "description": "Rendered `otherwise rejects` value: what the transition rejects with when no guard of the chain holds." }
+            }
+          },
+          "description": "The `otherwise rejects` fallthrough of each guarded chain. Omitted when no transition declares `otherwise`."
         },
         "never": {
           "type": "array",
@@ -716,7 +736,7 @@
         "shape": { "type": "string", "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
         "projection": { "type": "string", "description": "Projection name. Present only when `kind` is `verification` and the block sits in that projection." },
-        "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
+        "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability", "transitionArrowReachability", "transitionFallthrough"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
       }
     },
     "tagGovernanceEntry": {

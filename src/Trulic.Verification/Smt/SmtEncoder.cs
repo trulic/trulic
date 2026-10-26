@@ -431,7 +431,7 @@ internal sealed class SmtEncoder : IDisposable
         // constant table.
         foreach (var param in Function.Params)
         {
-            if (env.Has(param.Name)) continue;
+            if (env.Has(param.Name) || TransitionClaimFunctions.IsHidden(Function)) continue;
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
             var paramWidth = BindIntoSlot(z3Const, param.Type, param.Name);
@@ -440,6 +440,8 @@ internal sealed class SmtEncoder : IDisposable
             AddRepresentableInputBound(z3Const, param.Type);
             env.Bind(param.Name, z3Const);
         }
+
+        var unionInputs = UnionInputs(proof, env);
 
         // Antecedents restrict the quantified domain to inputs the claim is
         // actually about. Everything gathered here is assumed true when the
@@ -546,7 +548,10 @@ internal sealed class SmtEncoder : IDisposable
         // Unverified, instead of hanging compilation / CI.
         using var solver = SolverBounds.NewSolver(_ctx);
         solver.Assert(_ctx.MkNot(fullGoal));
-        var status = solver.Check(goals.Cast<Expr>().Concat(recordFields.Select(f => f.Value)).ToArray());
+        var status = solver.Check(goals.Cast<Expr>()
+            .Concat(recordFields.Select(f => f.Value))
+            .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
+            .ToArray());
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
             : null;
@@ -559,7 +564,8 @@ internal sealed class SmtEncoder : IDisposable
             Status.UNSATISFIABLE => BuildVerifiedResult(
                 assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
                 primaryQuery, captureVerifiedQuery),
-            Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof, recordFields),
+            Status.SATISFIABLE => BuildFailure(
+                solver.Model, goals, proof, recordFields, unionInputs, _exprEncoder.IsMintedSymbol),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
             // carry Z3's own reason string so the two are visible downstream.
@@ -833,9 +839,19 @@ internal sealed class SmtEncoder : IDisposable
     // renders it on the LSP / CLI surfaces.
     private static DischargeResult BuildFailure(
         RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof,
-        IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields)
+        IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
+        IReadOnlyList<UnionInput> unionInputs, Func<string, bool> minted)
     {
-        var bindings = ExtractBindings(model);
+        var bindings = ExtractBindings(model, minted);
+        // A union input reads as the variant whose recogniser the model sets,
+        // not as the solver's name for an element of an uninterpreted sort.
+        foreach (var input in unionInputs)
+        {
+            var index = bindings.FindIndex(b => string.Equals(b.Name, input.Name, StringComparison.Ordinal));
+            var variant = input.Recognisers
+                .FirstOrDefault(r => string.Equals(model.Eval(r.Test), "true", StringComparison.Ordinal)).Variant;
+            if (index >= 0 && variant is not null) bindings[index] = (input.Name, variant);
+        }
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
         var rowLabel = rowIndex >= 0
             ? $"assertion row {rowIndex + 1} (line {rowLine})"
@@ -868,6 +884,36 @@ internal sealed class SmtEncoder : IDisposable
             DischargeStatus.Failed, detail,
             VerificationFailureReason.ProofDisproven,
             WithRecordFields(BuildWitness(shown, omitted), model, recordFields));
+    }
+
+    /// <summary>A quantified input of a union type, with the recogniser test
+    /// of each of its variants, registered with the check so a counter-example
+    /// names the variant (#744).</summary>
+    private sealed record UnionInput(string Name, IReadOnlyList<(string Variant, Expr Test)> Recognisers);
+
+    /// <summary>
+    /// Each binding and parameter whose type is a union this tier has the
+    /// effective variants of. Such an input is one of its variants and not two
+    /// of them, the facts a matched subject carries, so they are asserted for
+    /// every union input rather than only for a matched one.
+    /// </summary>
+    private List<UnionInput> UnionInputs(ForallBlock proof, Environment env)
+    {
+        var inputs = new List<UnionInput>();
+        var names = proof.Bindings.Select(b => (b.Name, Type: ResolveBindingType(b)))
+            .Concat(Function.Params.Select(p => (p.Name, Type: (TypeRef?)p.Type)))
+            .DistinctBy(n => n.Name, StringComparer.Ordinal);
+        foreach (var (name, type) in names)
+        {
+            if (type is null || !env.TryGet(name, out var term)) continue;
+            var union = _analysis.BaseTypeName(type);
+            if (_analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants) continue;
+            _exprEncoder.AssertVariantDomain(term, union, variants);
+            inputs.Add(new UnionInput(name, variants
+                .Select(v => (v.Name, (Expr)_ctx.MkApp(_exprEncoder.RecogniserFor(term, union, v.Name), term)))
+                .ToList()));
+        }
+        return inputs;
     }
 
     /// <summary>
@@ -1136,21 +1182,32 @@ internal sealed class SmtEncoder : IDisposable
             // rejecting functions; treat such assertions as undischarged.
             throw new EncoderUnknownException("`rejects` expectations are not yet encoded by the SMT tier");
         }
-        if (expectation.EqualityValue is null)
+        Expr? rhsValue = null;
+        BoolExpr? patternComparison = null;
+        if (expectation.PatternItems is { Count: > 0 } items && !CompareCalleeRejections)
         {
-            throw new EncoderUnknownException("expectation has no comparable value");
+            var patternStart = _exprEncoder.OverflowObligations.Count;
+            patternComparison = EncodePattern(items, lhsValue, env);
+            regions.Add(new DefectRegion(patternStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
         }
+        else
+        {
+            if (expectation.EqualityValue is null)
+            {
+                throw new EncoderUnknownException("expectation has no comparable value");
+            }
 
-        var rhsStart = _exprEncoder.OverflowObligations.Count;
-        var rhsValue = Encode(
-            expectation.EqualityValue, env,
-            _analysis.BaseTypeName(Function.ReturnType));
-        regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
+            var rhsStart = _exprEncoder.OverflowObligations.Count;
+            rhsValue = Encode(
+                expectation.EqualityValue, env,
+                _analysis.BaseTypeName(Function.ReturnType));
+            regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
-        if (CompareCalleeRejections)
-            return CompareCalls(
-                assertion, calleeMark, bodyCalleeEnd, lhsValue, rhsValue,
-                rowPreconditions, trackedRowPreconditions, regions);
+            if (CompareCalleeRejections)
+                return CompareCalls(
+                    assertion, calleeMark, bodyCalleeEnd, lhsValue, rhsValue,
+                    rowPreconditions, trackedRowPreconditions, regions);
+        }
 
         // Fold this row's callee preconditions into the row GOAL (not the defect
         // antecedents) and drop them — and their parallel floors — from the
@@ -1167,7 +1224,7 @@ internal sealed class SmtEncoder : IDisposable
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
         }
 
-        var comparison = BuildComparison(lhsValue, rhsValue, expectation.ComparisonOp);
+        var comparison = patternComparison ?? BuildComparison(lhsValue, rhsValue!, expectation.ComparisonOp);
         var goal = rowPreconditions.Count switch
         {
             0 => comparison,
@@ -1182,6 +1239,46 @@ internal sealed class SmtEncoder : IDisposable
             assertion.Location.Line,
             assertion.Location.Column,
             regions);
+    }
+
+    /// <summary>
+    /// An <c>is { … }</c> row over the function's result (#744): each
+    /// <c>Path: value</c> item compares the field the path reads with the
+    /// value by the field's declared equality, and each predicate item reads
+    /// the result's fields by their bare names, as the row's emitted check
+    /// does. The row holds when every item does.
+    /// </summary>
+    private BoolExpr EncodePattern(IReadOnlyList<VerifyPatternItem> items, Expr result, Environment env)
+    {
+        var resultType = _analysis.BaseTypeName(Function.ReturnType);
+        var conjuncts = new List<BoolExpr>(items.Count);
+        foreach (var item in items)
+        {
+            if (item.Field is { } field)
+            {
+                var (term, type) = (result, resultType);
+                foreach (var segment in field.Path)
+                {
+                    term = _exprEncoder.Project(term, segment);
+                    type = type is null ? null : _analysis.MemberBaseTypeName(type, segment);
+                }
+                var value = Encode(field.Value, env, type);
+                conjuncts.Add(_exprEncoder.Equate(term, value, type));
+            }
+            else if (item.Predicate is { } predicate)
+            {
+                var scope = new Dictionary<string, Expr>(env.Table, StringComparer.Ordinal);
+                if (resultType is not null && _analysis.AggregateEqualityFor(resultType) is { } record)
+                    foreach (var name in record.DeclaredFields)
+                        scope[name] = _exprEncoder.Project(result, name);
+                if (Encode(predicate, Environment.Wrap(scope)) is not BoolExpr holds)
+                    throw new EncoderUnknownException("an `is { … }` predicate did not encode as Boolean");
+                conjuncts.Add(holds);
+            }
+        }
+        if (conjuncts.Count == 0)
+            throw new EncoderUnknownException("an `is { … }` row states nothing the encoder reads");
+        return conjuncts.Count == 1 ? conjuncts[0] : _ctx.MkAnd(conjuncts.ToArray());
     }
 
     /// <summary>
@@ -1859,13 +1956,13 @@ internal sealed class SmtEncoder : IDisposable
     // Z3-render noise. Sorted by name (Ordinal) so the counter-example renders
     // identically across runs and processes — the same determinism contract
     // WitnessPrettyPrinter holds for the structured witness.
-    private static List<(string Name, string Value)> ExtractBindings(RemoteModel model)
+    private static List<(string Name, string Value)> ExtractBindings(RemoteModel model, Func<string, bool> minted)
     {
         var bindings = new List<(string Name, string Value)>();
         foreach (var binding in model.Bindings)
         {
             var name = binding.Name;
-            if (IsEncoderInternal(name)) continue;
+            if (IsEncoderInternal(name) || minted(name)) continue;
             bindings.Add((name, binding.Value));
         }
         bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));

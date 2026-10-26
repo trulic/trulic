@@ -120,6 +120,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.GenericExample",
+        "docs/language-reference.md#Docs.GuardedArrows",
         "docs/language-reference.md#Docs.HandlingForm",
         "docs/language-reference.md#Docs.Inference",
         "docs/language-reference.md#Docs.LetUses",
@@ -349,6 +350,9 @@ public class DocsSnippetsCompilationTests
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),
         ("docs/language-reference.md#Docs.GenericExample", 1),
+        // §3.6.1's guarded arrows (#744): two chains, a row per target and
+        // the `otherwise` rejection, and the claim about `Fail` (§6.9.6).
+        ("docs/language-reference.md#Docs.GuardedArrows", 5),
         ("docs/language-reference.md#Docs.HandlingForm", 6),
         ("docs/language-reference.md#Docs.Inference", 3),
         ("docs/language-reference.md#Docs.LetUses", 1),
@@ -538,8 +542,10 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(6, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(7, claims.Count);
+        // 6 -> 10 with §3.6.1's guarded arrows (#744): three arrow claims and
+        // one fallthrough claim.
+        Assert.Equal(10, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(11, claims.Count);
     }
 
     [Fact]

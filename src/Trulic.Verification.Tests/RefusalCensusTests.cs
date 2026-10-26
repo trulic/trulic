@@ -826,10 +826,12 @@ public class RefusalCensusTests
         // refused collection-member VC is never reached.
         // 187 -> 189 in #1241 (D16): probe 1109 is analysis-clean now that a
         // lowercase name binds, so its two table-reach VCs run, and verify.
+        // +4 verified with #744's guarded arrows: DeletionStatus in
+        // examples/Core.trulic adds three arrow claims and one fallthrough.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 188),
+                ("Verified", 192),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

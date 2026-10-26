@@ -127,7 +127,7 @@ public static class TransitionEmitter
             {
                 EmitTransitionMethod(
                     sb, selfType, typeParamList, fields, state, errorType,
-                    entry, trans.Capabilities, renames, context);
+                    entry, trans.Capabilities, renames, context, stateUnion);
             }
             finally
             {
@@ -159,6 +159,16 @@ public static class TransitionEmitter
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
+    /// <summary>The pattern that reads one state: the variant's record, read
+    /// through the union value as a match arm reads a case
+    /// (<see cref="ExpressionEmitter.TypeUnionValuePattern"/>), so a union
+    /// with type cases reads it from its <c>Value</c> (#1241, D8; review S1).</summary>
+    private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
+    {
+        var record = CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
+        return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
+    }
+
     /// <summary>
     /// <c>IsTerminal(self)</c>: whether the state is final in the block's
     /// graph (<see cref="TransitionGraph.FinalStates"/>, #936).
@@ -179,7 +189,7 @@ public static class TransitionEmitter
         var body = finals.Count == 0
             ? "false"
             : $"{state.Read} is " + string.Join(" or ",
-                finals.Select(f => CommonEmitter.VariantBackingType($"{state.Type}.{f}")));
+                finals.Select(f => StatePattern(state, f, stateUnion)));
         sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
         sb.AppendLine();
     }
@@ -285,7 +295,8 @@ public static class TransitionEmitter
         TransitionEntry entry,
         IReadOnlyList<string> capabilities,
         IReadOnlyDictionary<string, string> renames,
-        EmitContext? context)
+        EmitContext? context,
+        UnionDecl? stateUnion)
     {
         // A creation transition (`Start: init => X`, union blocks only) takes
         // no state: it enters its target from nothing.
@@ -327,10 +338,7 @@ public static class TransitionEmitter
 
         if (creation)
         {
-            var arrow = entry.Arrows[0];
-            sb.Append("        return ");
-            EmitOutcome(sb, arrow, Success(arrow, fields, state, selfType), selfType, errorType, "        ");
-            sb.AppendLine(";");
+            EmitCreationChain(sb, entry, fields, state, selfType, errorType);
             sb.AppendLine("    }");
             sb.AppendLine();
             return;
@@ -339,12 +347,19 @@ public static class TransitionEmitter
         sb.AppendLine($"        return {state.Read} switch");
         sb.AppendLine("        {");
 
+        // A C# switch expression reads its arms top down and takes the first
+        // whose pattern and `when` hold: the first-match rule of a guarded
+        // chain (#744). The analyzer refuses an arm an earlier unguarded arm
+        // of the same source shadows, which C# would reject (CS8510).
         foreach (var arrow in entry.Arrows)
         {
             var success = Success(arrow, fields, state, selfType);
+            var guard = arrow.Guard is { } written ? $" when ({ExpressionEmitter.Emit(written)})" : "";
             foreach (var sourceVariant in arrow.SourceVariants)
             {
-                sb.Append($"            {CommonEmitter.VariantBackingType($"{state.Type}.{sourceVariant}")} =>");
+                if (TransitionChains.ArmShadowed(entry, arrow, sourceVariant))
+                    continue;
+                sb.Append($"            {StatePattern(state, sourceVariant, stateUnion)}{guard} =>");
                 if (arrow.Checks.Count > 0)
                 {
                     sb.AppendLine();
@@ -359,11 +374,52 @@ public static class TransitionEmitter
             }
         }
 
+        // A listed source whose guards all fail takes `otherwise rejects`;
+        // `NotAllowed` is only for a source the transition does not list.
+        if (entry.OtherwiseRejects is { } otherwise)
+            foreach (var source in TransitionChains.OpenSources(entry))
+                sb.AppendLine($"            {StatePattern(state, source, stateUnion)} => " +
+                    $"{Rejected(otherwise, selfType, errorType)},");
+
         sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
     }
+
+    /// <summary>
+    /// A creation transition's chain (#744): it takes no state, so its guards
+    /// read as a ternary chain, first match wins. The chain closes on an
+    /// unguarded arrow or on <c>otherwise rejects</c>; the analyzer refuses
+    /// one that closes on neither (TRULIC2097) and an arrow after the close.
+    /// </summary>
+    private static void EmitCreationChain(
+        StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
+        string selfType, string errorType)
+    {
+        sb.Append("        return ");
+        foreach (var arrow in entry.Arrows)
+        {
+            var success = Success(arrow, fields, state, selfType);
+            if (arrow.Guard is not { } guard)
+            {
+                EmitOutcome(sb, arrow, success, selfType, errorType, "        ");
+                sb.AppendLine(";");
+                return;
+            }
+            sb.AppendLine($"({ExpressionEmitter.Emit(guard)})");
+            sb.Append("            ? (");
+            EmitOutcome(sb, arrow, success, selfType, errorType, "              ");
+            sb.AppendLine(")");
+            sb.Append("            : ");
+        }
+        sb.AppendLine(entry.OtherwiseRejects is { } otherwise
+            ? $"{Rejected(otherwise, selfType, errorType)};"
+            : $"throw new global::System.InvalidOperationException(\"transition '{entry.Name}' has no arrow whose guard holds\");");
+    }
+
+    private static string Rejected(AstNode otherwise, string selfType, string errorType) =>
+        $"{EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.Rejected({ExpressionEmitter.Emit(otherwise)}))";
 
     /// <summary>
     /// The value an arrow that passes its checks produces: the target state

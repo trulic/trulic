@@ -803,6 +803,8 @@ public static class UndefinedReferenceAnalyzer
 
             foreach (var arrow in entry.Arrows)
             {
+                if (arrow.Guard is { } guard)
+                    Walk(guard, Scope(scope), context);
                 foreach (var check in arrow.Checks)
                     WalkCheck(check, scope, context);
                 foreach (var update in arrow.WithUpdates)
@@ -810,6 +812,8 @@ public static class UndefinedReferenceAnalyzer
                 if (arrow.TargetVariant is { } target)
                     WalkTransitionTarget(target, scope, context);
             }
+            if (entry.OtherwiseRejects is { } otherwise)
+                WalkRejection(otherwise, Scope(scope), context);
 
             context.SelfMembers = null;
         }

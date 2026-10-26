@@ -79,6 +79,39 @@ public class ValueNameCaseTests
         Assert.Equal((line, column), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 
+    /// <summary>
+    /// A binding of a claim about a transition is a value name, as a
+    /// function's <c>forall</c> binding is (#744's claims, merged into D16).
+    /// </summary>
+    [Fact]
+    public void ATransitionClaimsBinding_IsAValueName()
+    {
+        var diagnostics = Analyze(ClaimMachine("Tries"));
+
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.PascalCaseValueName);
+        Assert.Contains("The forall binding 'Tries' is a value", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Contains("rename it to 'tries'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal((10, 35), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.DoesNotContain(Analyze(ClaimMachine("tries")), d => d.Code == DiagnosticCodes.PascalCaseValueName);
+    }
+
+    private static string ClaimMachine(string binding) => $$"""
+        module Probe.App
+
+        union Job {
+          Candidate
+          Failed
+
+          transitions {
+            Fail(tries: Integer): Candidate => Failed
+
+            verify "fails" forall (state, {{binding}}: Integer) where {{binding}} > 0 {
+              Fail(state, {{binding}}) == Failed
+            }
+          }
+        }
+        """;
+
     /// <summary>A parameter named like its own type was the Color Color
     /// rule's case; it is now one refusal, and the reads that the rule
     /// resolved still resolve, so nothing cascades.</summary>

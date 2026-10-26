@@ -14,8 +14,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The C# host axis (#1241, D7, AC3, AC9): the emitted code of a union with
 /// inline cases is a <c>closed</c> record on C# 15 and the abstract record
 /// before it, a union with type cases is a C# <c>union</c> declaration on
-/// C# 15 and the wrapper struct before it (and on every host where a case is
-/// a trait), with one wire form on all, and every program that passes check
+/// C# 15 and the wrapper struct before it, a trait case included, with one
+/// wire form on all, and every program that passes check
 /// compiles on every host. On C# 15 a host switch over every variant or
 /// every case needs no <c>_</c>; on <c>net10.0</c> the emitted code carries
 /// the attribute a closed record needs and the two types a union declaration
@@ -116,6 +116,31 @@ public class CSharpHostAxisTests
         var host = CSharpHostAxis.Named(name);
 
         Assert.Equal(host.Expected, host.Host);
+    }
+
+    /// <summary>
+    /// The generator asks the compiler whether each feature compiles at the
+    /// project's effective version (review N1): in the Roslyn the tests run,
+    /// <c>closed</c> and <c>union</c> are keywords it knows but features it
+    /// has only at <c>preview</c> (<c>closed</c> parses at C# 14 and is a
+    /// binding error there, CS8652), so every other version, the newest
+    /// released ones included, reads as C# 14 on a runtime of either kind.
+    /// </summary>
+    [Theory]
+    [InlineData(LanguageVersion.Latest)]
+    [InlineData(LanguageVersion.Default)]
+    [InlineData(LanguageVersion.LatestMajor)]
+    [InlineData(LanguageVersion.CSharp14)]
+    [InlineData(LanguageVersion.CSharp12)]
+    public void AVersionWhereNeitherFeatureParses_IsCSharp14(LanguageVersion language)
+    {
+        foreach (var references in new[] { CSharpHostAxis.Net10CSharp15.References, CSharpHostAxis.Net11CSharp15.References })
+        {
+            var host = Trulic.SourceGenerator.TrulicGenerator.HostOf(new CSharpParseOptions(language), CSharpCompilation.Create(
+                "Host", [], references, RoslynReferences.NrtStrictOptions));
+
+            Assert.Equal(CSharpHost.CSharp14, host);
+        }
     }
 
     [Theory]
@@ -262,6 +287,72 @@ public class CSharpHostAxisTests
         Assert.Equal(10L, Call("EitherOfATotal", Make("Card", 5L)));
         Assert.Equal(0L, Call("EitherOfANamed", Make("Badge", "x")));
     }
+
+    /// <summary>
+    /// A union with type cases and a <c>transitions</c> block (#744, #1241
+    /// D8; review S1) builds and runs on each host: the struct reads a state
+    /// through its <c>Value</c> and the union declaration reads it as a
+    /// pattern over its value, in the entry's switch, the guarded arrow, the
+    /// fallthrough and <c>IsTerminal</c>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AUnionWithTypeCases_RunsItsTransitions_OnEachHost(string name)
+    {
+        var host = CSharpHostAxis.Named(name);
+        var (compilation, emitted) = Build(host, MachineModule, []);
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"{name} did not build");
+        if (!host.Runs)
+            return;
+        var assembly = Assembly.Load(pe.ToArray());
+        var transitions = assembly.GetType("Test.Machine.PostTransitions")!;
+        object Ok(object result)
+        {
+            Assert.True((bool)result.GetType().GetProperty("IsOk")!.GetValue(result)!, $"{result}");
+            return result.GetType().GetProperty("Value")!.GetValue(result)!;
+        }
+        string CaseOf(object post) => (string)post.GetType().GetProperty("Case")!.GetValue(post)!;
+        object Call(string entry, params object[] args) => transitions.GetMethod(entry)!.Invoke(null, args)!;
+
+        var draft = Ok(Call("Write"));
+        Assert.Equal("Draft", CaseOf(draft));
+        Assert.Equal("Draft", CaseOf(Ok(Call("Publish", draft, 0L))));
+        var published = Ok(Call("Publish", draft, 1L));
+        Assert.Equal("Published", CaseOf(published));
+        Assert.True((bool)Call("IsTerminal", published));
+        Assert.False((bool)Call("IsTerminal", draft));
+        var refused = Call("Publish", published, 1L);
+        Assert.False((bool)refused.GetType().GetProperty("IsOk")!.GetValue(refused)!);
+    }
+
+    private const string MachineModule = """
+        module Test.Machine
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Post(Card) {
+          Draft
+          Published
+
+          transitions {
+            Write: init => Draft
+            Publish(n: Integer) {
+              Draft => Published when n > 0
+              Draft => Draft
+            }
+
+            verify "publish" {
+              Publish(Draft, 1) == Published
+              Publish(Draft, 0) == Draft
+              Publish(Published, 1) rejects NotAllowed
+            }
+          }
+        }
+        """;
 
     private const string TraitModule = """
         module Test.Held

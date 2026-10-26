@@ -1,5 +1,5 @@
 {
-  "version": "0.26",
+  "version": "0.27",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -1001,6 +1001,330 @@
               ]
             }
           ]
+        },
+        {
+          "name": "FailureReason",
+          "docs": "Why a deletion attempt failed.",
+          "variants": [
+            {
+              "name": "Transient"
+            },
+            {
+              "name": "Permanent"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Transient",
+              "kind": "inline"
+            },
+            {
+              "name": "Permanent",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "DeletionStatus",
+          "docs": "Where the deletion of a stored record stands. The host keeps the status\ncolumn; the union decides where an attempt goes next. The arrows of one\ntransition are read top down, and a listed state whose guards all fail\ntakes `otherwise`, so `NotAllowed` is only for a state a transition does\nnot list.",
+          "variants": [
+            {
+              "name": "NotAttempted"
+            },
+            {
+              "name": "DeletionCandidate"
+            },
+            {
+              "name": "Deleted"
+            },
+            {
+              "name": "Failed"
+            },
+            {
+              "name": "NeedsManualDeletion"
+            }
+          ],
+          "cases": [
+            {
+              "name": "NotAttempted",
+              "kind": "inline"
+            },
+            {
+              "name": "DeletionCandidate",
+              "kind": "inline"
+            },
+            {
+              "name": "Deleted",
+              "kind": "inline"
+            },
+            {
+              "name": "Failed",
+              "kind": "inline"
+            },
+            {
+              "name": "NeedsManualDeletion",
+              "kind": "inline"
+            }
+          ],
+          "transitionGraph": {
+            "startStates": [
+              "NotAttempted"
+            ],
+            "finalStates": [
+              "Deleted",
+              "NeedsManualDeletion"
+            ],
+            "transitions": [
+              {
+                "from": "NotAttempted",
+                "to": "DeletionCandidate",
+                "name": "MarkForReview"
+              },
+              {
+                "from": "DeletionCandidate",
+                "to": "Deleted",
+                "name": "Succeed"
+              },
+              {
+                "from": "DeletionCandidate",
+                "to": "NeedsManualDeletion",
+                "name": "Fail",
+                "when": "reason == Permanent || attempts >= 3"
+              },
+              {
+                "from": "DeletionCandidate",
+                "to": "Failed",
+                "name": "Fail"
+              },
+              {
+                "from": "Failed",
+                "to": "DeletionCandidate",
+                "name": "Retry",
+                "when": "attempts < 3"
+              }
+            ],
+            "otherwise": [
+              {
+                "from": "Failed",
+                "name": "Retry",
+                "rejects": "DeletionError.GaveUp"
+              }
+            ],
+            "never": [
+              {
+                "from": "Deleted",
+                "to": "Failed",
+                "ever": true,
+                "reason": "a late failure never undoes a deletion"
+              }
+            ],
+            "verifications": [
+              {
+                "name": "review",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "MarkForReview(NotAttempted)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "DeletionCandidate",
+                      "valueType": "DeletionStatus"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Succeed(DeletionCandidate)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "Deleted",
+                      "valueType": "DeletionStatus"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Succeed(NotAttempted)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed",
+                      "valueType": "ValidationError"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "failures",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Fail(DeletionCandidate, FailureReason.Permanent, 1)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "NeedsManualDeletion",
+                      "valueType": "DeletionStatus"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Fail(DeletionCandidate, FailureReason.Transient, 3)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "NeedsManualDeletion",
+                      "valueType": "DeletionStatus"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Fail(DeletionCandidate, FailureReason.Transient, 2)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "Failed",
+                      "valueType": "DeletionStatus"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Fail(Deleted, FailureReason.Transient, 1)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed",
+                      "valueType": "ValidationError"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "retries",
+                "status": "verified",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Retry(Failed, 2)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "DeletionCandidate",
+                      "valueType": "DeletionStatus"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Retry(Failed, 3)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "DeletionError.GaveUp",
+                      "valueType": "DeletionError"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Retry(DeletionCandidate, 1)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed",
+                      "valueType": "ValidationError"
+                    }
+                  }
+                ]
+              }
+            ],
+            "forallClaims": [
+              {
+                "name": "a permanent failure needs a person",
+                "status": "proven",
+                "bindings": [
+                  {
+                    "name": "state"
+                  },
+                  {
+                    "name": "attempts"
+                  }
+                ],
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Fail(state, FailureReason.Permanent, attempts)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "NeedsManualDeletion",
+                      "valueType": "DeletionStatus"
+                    }
+                  }
+                ]
+              },
+              {
+                "name": "a retry returns to review",
+                "status": "proven",
+                "bindings": [
+                  {
+                    "name": "state"
+                  },
+                  {
+                    "name": "attempts"
+                  }
+                ],
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Retry(state, attempts)"
+                    ],
+                    "inputTypes": [
+                      "DeletionStatus"
+                    ],
+                    "expected": {
+                      "kind": "equality",
+                      "value": "DeletionCandidate",
+                      "valueType": "DeletionStatus"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       ],
       "enums": [
@@ -1085,6 +1409,15 @@
           "variants": [
             {
               "name": "DivideByZero"
+            }
+          ]
+        },
+        {
+          "name": "DeletionError",
+          "docs": "The rejection of a retry that has run out of attempts.",
+          "variants": [
+            {
+              "name": "GaveUp"
             }
           ]
         }
@@ -1421,6 +1754,23 @@
                 "name": "lifecycle transitions",
                 "status": "verified",
                 "assertions": [
+                  {
+                    "inputs": [
+                      "Confirm(Order.Draft)"
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Confirmed"
+                        }
+                      ]
+                    }
+                  },
                   {
                     "inputs": [
                       "Pay(Order.Confirmed, 20.00)"
@@ -17995,14 +18345,7 @@
         }
       ],
       "projections": [],
-      "trust": [
-        {
-          "kind": "acceptedSurvivor",
-          "declaration": "WorstOf",
-          "subject": "RelationalSwap >= -> > #1",
-          "reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand."
-        }
-      ]
+      "trust": []
     },
     {
       "name": "Trulic.Verification.MutationPolicy",

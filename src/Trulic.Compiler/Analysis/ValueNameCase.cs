@@ -123,6 +123,11 @@ public static class ValueNameCase
         foreach (var entry in transitions.Entries)
             foreach (var parameter in entry.Params)
                 add("parameter", parameter.Name, parameter.Location);
+        // A claim about a transition binds its values as a function's
+        // `forall` does (#744's claims, merged into D16).
+        foreach (var block in transitions.ForallBlocks)
+            foreach (var binding in block.Bindings)
+                add("forall binding", binding.Name, binding.Location);
     }
 
     private static void Walk(AstNode node, Action<string, string, SourceLocation> add)

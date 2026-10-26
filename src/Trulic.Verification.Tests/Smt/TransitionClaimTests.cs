@@ -1,0 +1,284 @@
+using System;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Verification;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// A <c>transitions</c> block's <c>verify … forall</c> claim (#744, R2.6) is
+/// discharged like a function's: through a hidden function that does what the
+/// transition does. The claim reports under its host, by its own name, and
+/// the hidden function's name reaches no result. A union machine and a field
+/// machine are both covered; a transition the tier cannot build is refused
+/// with the reason, never proven.
+/// </summary>
+public class TransitionClaimTests
+{
+    private static ProofConjectureDispatcher.Output Run(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0, "the fixture must analyse clean:\n" + string.Join("\n", errors));
+        return ProofConjectureDispatcher.Run([module], ["test.trulic"]);
+    }
+
+    private static VerificationResult Claim(ProofConjectureDispatcher.Output output, string entry) =>
+        Assert.Single(output.Results, r => r.EntryName == entry);
+
+    private const string UnionMachine = """
+        module Test.Claims
+
+        error JobError {
+          GaveUp
+        }
+
+        union Job {
+          Candidate
+          Failed
+          Done
+
+          transitions {
+            Fail(attempts: Integer) {
+              Candidate => Failed when attempts >= 3
+                check attempts < 10 rejects JobError.GaveUp
+              Candidate => Candidate
+            }
+            Finish: Candidate => Done
+
+            verify "f" {
+              Fail(Candidate, 3) == Failed
+              Fail(Candidate, 0) == Candidate
+              Fail(Candidate, 10) rejects JobError.GaveUp
+              Fail(Done, 1) rejects NotAllowed
+              Finish(Candidate) == Done
+            }
+            verify "three attempts fail a candidate" forall (state, attempts) where attempts >= 3 {
+              Fail(state, attempts) == Failed
+            }
+            verify "fail keeps a candidate below three" forall (state: Job, attempts: Integer) where attempts < 3 {
+              Fail(state, attempts) == Candidate
+            }
+            verify "fail never fails" forall (state, attempts) {
+              Fail(state, attempts) == Candidate
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AUnionMachinesClaims_AreProvenOrFailed_UnderTheHost()
+    {
+        var output = Run(UnionMachine);
+
+        var three = Claim(output, "forall_Job_three_attempts_fail_a_candidate");
+        Assert.Equal(VerificationState.Verified, three.State);
+        Assert.Equal("Test.Claims.Job", three.TargetFunction);
+        Assert.Equal(
+            VerificationState.Verified,
+            Claim(output, "forall_Job_fail_keeps_a_candidate_below_three").State);
+
+        // The claim assumes the transition succeeds: the source is a
+        // `Candidate` and the check holds, so the witness is a candidate the
+        // first arrow takes, written as its variant.
+        var never = Claim(output, "forall_Job_fail_never_fails");
+        Assert.Equal(VerificationState.Failed, never.State);
+        Assert.Contains("state = Candidate", never.Message, StringComparison.Ordinal);
+        Assert.Matches(@"attempts = [3-9]\b", never.Message);
+    }
+
+    [Fact]
+    public void TheHiddenFunction_ReachesNoResultAndNoDiagnostic()
+    {
+        var output = Run(UnionMachine);
+
+        Assert.All(output.Results, r =>
+        {
+            Assert.DoesNotContain("__transition", r.EntryName, StringComparison.Ordinal);
+            Assert.DoesNotContain("__transition", r.TargetFunction, StringComparison.Ordinal);
+            Assert.DoesNotContain("__transition", r.Message ?? "", StringComparison.Ordinal);
+        });
+        Assert.All(output.Diagnostics, d =>
+            Assert.DoesNotContain("__transition", d.Message, StringComparison.Ordinal));
+    }
+
+    private const string FieldMachine = """
+        module Test.Claims
+
+        error OrderError {
+          Short
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Shipped
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Total: Integer
+          PaidAmount: Integer
+
+          transitions on Status {
+            Pay(amount: Integer) {
+              Draft => Paid when amount >= Total
+                with { PaidAmount: amount }
+              otherwise rejects OrderError.Short
+            }
+            Ship: Paid => Shipped
+
+            verify "pay" {
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 4) rejects OrderError.Short
+              Pay(Order { Status: OrderStatus.Paid, Total: 5, PaidAmount: 5 }, 4) rejects NotAllowed
+              Ship(Order { Status: OrderStatus.Paid, Total: 5, PaidAmount: 5 }) is { Status: OrderStatus.Shipped }
+            }
+            verify "a paid order covers its total" forall (state, amount) {
+              Pay(state, amount) is { Status: Paid, PaidAmount: amount }
+            }
+            verify "pay keeps the total" forall (state, amount) {
+              Pay(state, amount) is { Total: state.Total }
+            }
+            verify "shipping keeps the payment" forall (state) {
+              Ship(state) == state with { Status: OrderStatus.Shipped }
+            }
+            verify "pay records the total" forall (state, amount) {
+              Pay(state, amount) is { PaidAmount: state.Total }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AFieldMachinesClaims_ReadTheGovernedFieldAndTheUpdates()
+    {
+        var output = Run(FieldMachine);
+
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Order_a_paid_order_covers_its_total").State);
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Order_pay_keeps_the_total").State);
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Order_shipping_keeps_the_payment").State);
+
+        // `amount >= Total` lets an order be overpaid, so the recorded payment
+        // is not always the total.
+        var records = Claim(output, "forall_Order_pay_records_the_total");
+        Assert.Equal(VerificationState.Failed, records.State);
+        Assert.Equal("Test.Claims.Order", records.TargetFunction);
+    }
+
+    [Fact]
+    public void ClaimsOnTwoOverloadsOfAName_AreEachAboutTheirOwn()
+    {
+        // `Go(x)` comes before `Go(x, y)`. Each claim is proven against the
+        // overload its rows call, and a false claim on the second fails.
+        var output = Run("""
+            module Test.Claims
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+
+                verify "go" {
+                  Go(Off, 1) is On
+                  Go(Off, 1, 2) is Dim
+                }
+                verify "one argument turns on" forall (state, x) {
+                  Go(state, x) == On
+                }
+                verify "two arguments dim" forall (state, x, y) {
+                  Go(state, x, y) == Dim
+                }
+                verify "two arguments turn on" forall (state, x, y) {
+                  Go(state, x, y) == On
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Light_one_argument_turns_on").State);
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Light_two_arguments_dim").State);
+        Assert.Equal(VerificationState.Failed, Claim(output, "forall_Light_two_arguments_turn_on").State);
+    }
+
+    [Fact]
+    public void AnArrowIntoAPayloadState_IsRefusedWithItsReason_NotProven()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            union Job {
+              Candidate
+              Failed(Reason: String)
+
+              transitions {
+                Fail(reason: String) {
+                  Candidate => Failed(reason)
+                }
+
+                verify "f" {
+                  Fail(Candidate, "x") == Failed("x")
+                }
+                verify "fail records the reason" forall (state, reason) {
+                  Fail(state, reason) == Failed(reason)
+                }
+              }
+            }
+            """);
+
+        var refused = Claim(output, "forall_Job_fail_records_the_reason");
+        Assert.Equal(VerificationState.Refused, refused.State);
+        Assert.Contains(
+            "an arrow of `Fail` enters a state with a payload",
+            refused.Message,
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AGuardedArrowsUpdateThatCanOverflow_IsRefused_NotProven()
+    {
+        // The transition's function is a conditional over its arrows; the
+        // claim reads the count off it, and the update can overflow.
+        var output = Run("""
+            module Test.Claims
+
+            union Phase {
+              Open
+            }
+
+            shape Counter {
+              Phase: Phase
+              Count: Integer
+
+              transitions on Phase {
+                Bump(go: Boolean) {
+                  Open => Open when go
+                    with { Count: Count + 1 }
+                  Open => Open
+                }
+
+                verify "bump" {
+                  Bump(Counter { Phase: Phase.Open, Count: 1 }, true) is { Phase: Phase.Open, Count: 2 }
+                  Bump(Counter { Phase: Phase.Open, Count: 1 }, false) is { Phase: Phase.Open, Count: 1 }
+                }
+                verify "a taken bump adds one" forall (state, go) where go {
+                  Bump(state, go) == state with { Count: state.Count + 1 }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Refused, Claim(output, "forall_Counter_a_taken_bump_adds_one").State);
+    }
+}

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -70,48 +71,27 @@ public sealed class EncoderTypeMessageTests : IDisposable
             refusal.Message);
     }
 
-    [Theory]
-    [InlineData("&&", "expected boolean operand, got List")]
-    public void ListResults_ReportTheProductionDiagnosticInTrulicVocabulary(
-        string @operator,
-        string encoderMessage)
+    /// <summary>
+    /// A list operand of <c>&amp;&amp;</c> never reaches the encoder either:
+    /// an operand of a Boolean operator fills a <c>Boolean</c> slot, so
+    /// analysis refuses it at the operand (TRULIC2004, #744). The encoder's
+    /// own message for a non-Boolean operand is pinned above.
+    /// </summary>
+    [Fact]
+    public void ListOperandsOfABooleanOperator_AreRefusedBeforeTheProof()
     {
-        var source = Source(@operator);
-        var analysis = Analyze(source);
-        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var analysis = Analyze(Source("&&"));
 
-        File.WriteAllText(Path.Combine(_tempDir, "module.trulic"), source);
-        var run = VerifyRunner.Run(_tempDir);
-
-        var expectedDiagnostic =
-            $"Forall claim 'operand type' on `Test.EncoderType.Keep` undischarged: encoder could not translate construct: {encoderMessage}";
-        Assert.Collection(
-            run.Diagnostics,
-            d =>
-            {
-                Assert.Equal(DiagnosticCodes.ProofUndischarged, d.Code);
-                Assert.Equal(expectedDiagnostic, d.Message);
-                Assert.Equal(DiagnosticSeverity.Error, d.Severity);
-                Assert.Equal(new SourceLocation(5, 3), d.Location);
-                Assert.Equal(1, d.Length);
-            });
-
-        Assert.Collection(
-            run.Results,
-            result =>
-            {
-                Assert.Equal("Keep_happy", result.EntryName);
-                Assert.Equal(VerificationState.Verified, result.State);
-                Assert.Null(result.Reason);
-                Assert.Null(result.Message);
-            },
-            result =>
-            {
-                Assert.Equal("forall_Keep_operand_type", result.EntryName);
-                Assert.Equal(VerificationState.Unverified, result.State);
-                Assert.Equal(VerificationFailureReason.EncoderError, result.Reason);
-                Assert.Equal("encoder could not translate construct: " + encoderMessage, result.Message);
-            });
+        Assert.Equal(
+            [
+                (DiagnosticCodes.TypeMismatch, new SourceLocation(5, 43),
+                    "An operand of `&&` must be a `Boolean`, but `xs.take(1)` has the type `List<Integer>`"),
+                (DiagnosticCodes.TypeMismatch, new SourceLocation(5, 57),
+                    "An operand of `&&` must be a `Boolean`, but `xs.drop(1)` has the type `List<Integer>`"),
+            ],
+            analysis.Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => (d.Code, d.Location, d.Message)));
     }
 
     private static AnalysisResult Analyze(string source) =>

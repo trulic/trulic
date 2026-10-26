@@ -367,7 +367,8 @@ public class RefusalReasonTests : IDisposable
     /// says which answer each site gives, and it fails on a site that moves
     /// from one family to the other.</para>
     /// <para>The counts are the measurement #897 asked for: the equality family
-    /// is the six sites where an <c>==</c> is being expanded, and every other
+    /// is the seven sites where an <c>==</c> is being expanded (the seventh is
+    /// the budget of a payload-free union's variant equality, #744), and every other
     /// refusal the encoder raises — a projection, an operand, a slot, an
     /// ordering, a member — is an operator the tier cannot state.</para>
     /// </remarks>
@@ -419,7 +420,7 @@ public class RefusalReasonTests : IDisposable
         Assert.Equal(
             new (string Reason, int Sites)[]
             {
-                ("EqualityInexpressible", 6),
+                ("EqualityInexpressible", 7),
                 ("RefusedOperator", 12),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)

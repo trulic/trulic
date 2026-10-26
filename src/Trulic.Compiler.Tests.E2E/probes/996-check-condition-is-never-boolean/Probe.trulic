@@ -1,9 +1,8 @@
 module Probe
 
-// No rule requires a `check` condition to be `Boolean`. Analysis is silent and
-// the emitted guard negates a number. This is why `-` stays on
-// `StringContinuesAsCondition`: reading `check "high" - 1` as a labelled check
-// would route a second program here, from a TRULIC2117 refusal.
+// A `check` condition is a `Boolean` (#744). This one holds an `Integer`, and
+// analysis reports TRULIC2004 at the condition. Before that rule analysis was
+// silent and the emitted guard negated a number (C# CS0023).
 
 error AgeError {
   InvalidAge

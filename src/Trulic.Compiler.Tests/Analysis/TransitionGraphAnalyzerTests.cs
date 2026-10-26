@@ -512,8 +512,8 @@ public class TransitionGraphAnalyzerTests
         var hit = Assert.Single(TransitionGraphAnalyzer.Analyze(union));
         Assert.Equal(DiagnosticCodes.CreationArrowNotAllowed, hit.Code);
         Assert.Equal(
-            "Transition 'Start' in union 'Status' has 2 creation arrows; "
-            + "a creation transition has exactly one `init => State` arrow",
+            "Transition 'Start' in union 'Status' has 2 creation arrows and no `when` guard, "
+            + "so only the first is ever taken",
             hit.Message);
         Assert.Equal(8, hit.Location.Line);
     }

@@ -43,6 +43,22 @@ public enum ModuleVcClaim
     /// shadow it.
     /// </summary>
     DecisionTableReachability,
+
+    /// <summary>
+    /// Guarded-arrow reachability (#744): under first match each arrow of a
+    /// transition's guarded chain is taken for some input
+    /// (<c>gᵢ ∧ ¬(g₁ ∨ … ∨ gᵢ₋₁)</c> SAT). A fully shadowed arrow is
+    /// <c>Failed</c> (<see cref="VerificationFailureReason.TransitionArrowUnreachable"/>).
+    /// </summary>
+    TransitionArrowReachability,
+
+    /// <summary>
+    /// Guarded-chain fallthrough (#744): the inputs a chain closed by
+    /// <c>otherwise rejects</c> leaves to it, reported with a witness on a
+    /// <c>Verified</c> row. An <c>otherwise</c> no input reaches is
+    /// <c>Failed</c>.
+    /// </summary>
+    TransitionFallthrough,
 }
 
 /// <summary>
@@ -263,6 +279,15 @@ public enum VerificationFailureReason
     /// wildcard row (or bounding the domain) closes it.
     /// </summary>
     TableDomainOpen,
+
+    /// <summary>
+    /// A member of a guarded chain (#744) is never taken: an arrow whose guard
+    /// the earlier arrows' guards cover for every input it admits (or that no
+    /// input satisfies), or an <c>otherwise</c> the chain's guards leave no
+    /// input for. Dead under first match, as an unreachable decision-table row
+    /// is; the outcome is <c>Failed</c> carrying this reason.
+    /// </summary>
+    TransitionArrowUnreachable,
 }
 
 /// <summary>
@@ -277,7 +302,9 @@ public sealed record ConsumedRef(string Symbol, ulong ContentHash);
 /// <summary>
 /// A counter-example value the solver returned on SAT-failure. Populated
 /// on <see cref="VerificationFailureReason.InvariantViolated"/> and
-/// <see cref="VerificationFailureReason.MatchInputUncovered"/>; null on
+/// <see cref="VerificationFailureReason.MatchInputUncovered"/>, and on a
+/// verified <see cref="ModuleVcClaim.TransitionFallthrough"/> row as the input
+/// that reaches <c>otherwise</c> (#744); null on
 /// UNSAT-failures (dead variant, uninhabited type) where there is no
 /// witness to render.
 ///

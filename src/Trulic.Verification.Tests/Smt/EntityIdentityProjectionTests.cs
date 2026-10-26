@@ -341,12 +341,15 @@ pure SameBasket(x: Basket, y: Basket): Boolean
     [Fact]
     public void Refuses_EqualityOverShapeWithUnionField()
     {
+        // A union with a payload-bearing variant has no equality the encoder
+        // expands; a payload-free one compares by variant (#744), and
+        // UnionValueEncodingTests holds that side.
         var r = Discharge(@"
 module T
 
 union Status {
   Draft
-  Paid
+  Paid(Amount: Integer)
 }
 
 shape Invoice {
@@ -568,7 +571,7 @@ module T
 
 union Duration {
   Short
-  Long
+  Long(Days: Integer)
 }
 
 shape Window {

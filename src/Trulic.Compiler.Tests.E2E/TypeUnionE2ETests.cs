@@ -300,6 +300,60 @@ public class TypeUnionE2ETests
         Assert.Equal(["cards: Pass"], rows);
     }
 
+    /// <summary>
+    /// A union with type cases declares a <c>transitions</c> block like any
+    /// union (#744, #1241 D8; review S1): its entries and its rows run on the
+    /// host, on the union's own block and on a shape field it types, through
+    /// a guarded arrow (#1253) and a fallthrough, and a value held by a type
+    /// case is no listed state, so it is <c>NotAllowed</c>.
+    /// </summary>
+    [Fact]
+    public void AUnionWithTypeCases_RunsItsTransitions()
+    {
+        var rows = RunClean("""
+            module Test.Posts
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Post(Card) {
+              Draft
+              Published
+
+              transitions {
+                Write: init => Draft
+                Publish(n: Integer) {
+                  Draft => Published when n > 0
+                  Draft => Draft
+                }
+
+                verify "publish" {
+                  Publish(Draft, 1) == Published
+                  Publish(Draft, 0) == Draft
+                  Publish(Published, 1) rejects NotAllowed
+                  Publish(Card { Number: 3 }, 1) rejects NotAllowed
+                }
+              }
+            }
+
+            shape Page {
+              Title: String
+              State: Post
+
+              transitions on State {
+                Release: Draft => Published
+
+                verify "release" {
+                  Release(Page { Title: "a", State: Draft }) == Page { Title: "a", State: Published }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(["Case1: Pass", "Case2: Pass", "Case3: Pass", "Case4: Pass", "release: Pass"], rows);
+    }
+
     private static readonly JsonSerializerOptions Unescaped =
         new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -638,6 +692,28 @@ public class TypeUnionE2ETests
         {
             var read = JsonSerializer.Deserialize(json, mail);
             Assert.Equal(json, JsonSerializer.Serialize(read, mail));
+        }
+
+        // The scalars the writer spells by hand (review recheck, nit 1): a
+        // Uuid, a Date, a Time with and without a fraction, and Bytes as
+        // base64, each back to the same text.
+        var raw = CompileOn("""
+            module Test.Raw
+
+            union Raw(Uuid, Date, Time, Bytes)
+            """, cell).Assembly.GetType("Test.Raw.Raw") ?? throw new InvalidOperationException("Raw not emitted");
+
+        foreach (var json in new[]
+        {
+            """{"case":"Uuid","value":"0f8fad5b-d9cb-469f-a165-70867728950e"}""",
+            """{"case":"Date","value":"2024-05-01"}""",
+            """{"case":"Time","value":"10:30:00"}""",
+            """{"case":"Time","value":"10:30:00.25"}""",
+            """{"case":"Bytes","value":"AQID"}""",
+        })
+        {
+            var read = JsonSerializer.Deserialize(json, raw);
+            Assert.Equal(json, JsonSerializer.Serialize(read, raw));
         }
     }
 

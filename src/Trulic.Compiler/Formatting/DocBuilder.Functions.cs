@@ -72,8 +72,7 @@ internal sealed partial class DocBuilder
         }
         foreach (var p in f.ForallBlocks)
             AddSpec(p.Location.Line, FunctionSpecCategory.Forall, p.Location.Line, true,
-                () => BuildForall(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
-                    p.OpeningBraceLocation?.Line ?? p.Location.Line, p.End?.Line ?? p.Location.Line));
+                () => BuildForall(p, VerifyInputStyle.Function));
 
         var captured = new List<(FunctionSpecCategory Category, int Sequence, List<LeadingLine> Leading, Doc Content)>();
         foreach (var item in pending.OrderBy(item => item.SourceLine).ThenBy(item => item.Sequence))
@@ -320,6 +319,10 @@ internal sealed partial class DocBuilder
     // Forall
     // -------------------------------------------------------------------------
 
+    private Doc BuildForall(ForallBlock block, VerifyInputStyle style) =>
+        BuildForall(block.Name, block.Bindings, block.Where, block.Assertions, block.Fulfills,
+            block.OpeningBraceLocation?.Line ?? block.Location.Line, block.End?.Line ?? block.Location.Line, style);
+
     private Doc BuildForall(
         string name,
         IReadOnlyList<ForallBinding> bindings,
@@ -327,7 +330,8 @@ internal sealed partial class DocBuilder
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyList<string> fulfills,
         int headerLine,
-        int closingLine)
+        int closingLine,
+        VerifyInputStyle style)
     {
         var sb = new StringBuilder("verify " + Quote(name) + " ");
         if (fulfills.Count > 0)
@@ -342,7 +346,7 @@ internal sealed partial class DocBuilder
 
         var rows = assertions
             .Select(a => new MemberItem(a.Location.Line, a.Location.Line,
-                () => BuildAssertion(a, VerifyInputStyle.Function)))
+                () => BuildAssertion(a, style)))
             .ToList();
         return BracedMembers(header, headerLine, rows, closingLine);
     }
@@ -389,6 +393,9 @@ internal sealed partial class DocBuilder
         foreach (var v in t.VerifyBlocks)
             members.Add(new MemberItem(v.Doc?.Location.Line ?? v.Location.Line, v.Location.Line,
                 () => BuildVerifyBlock(v, VerifyInputStyle.Transition)));
+        foreach (var p in t.ForallBlocks)
+            members.Add(new MemberItem(p.Location.Line, p.Location.Line,
+                () => BuildForall(p, VerifyInputStyle.Transition)));
         members.Sort((a, b) => a.TopLine.CompareTo(b.TopLine));
         // Blank lines are the author's (#744): one-line transitions read as a
         // table, so the printer keeps the source's grouping rather than
@@ -408,7 +415,7 @@ internal sealed partial class DocBuilder
         var header = e.Params.Count == 0 ? T(e.Name) : Doc.Concat(T(e.Name), ParamList(e.Params));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
-        if (e.Arrows.Count == 1
+        if (e.Arrows.Count == 1 && e.OtherwiseRejects is null
             && (endLine == e.Location.Line || !_trivia.HasCommentBetween(e.Location.Line, endLine)))
         {
             body = Doc.Concat(header, T(": "), BuildTransitionArrow(e.Arrows[0]));
@@ -418,6 +425,9 @@ internal sealed partial class DocBuilder
             var arrows = e.Arrows
                 .Select(a => new MemberItem(a.Location.Line, a.Location.Line, () => BuildTransitionArrow(a)))
                 .ToList();
+            if (e.OtherwiseRejects is { } otherwise)
+                arrows.Add(new MemberItem(otherwise.Location.Line, otherwise.Location.Line,
+                    () => Doc.Concat(T("otherwise rejects "), Expr(otherwise))));
             body = BracedMembers(header, e.OpeningBraceLocation?.Line ?? e.Location.Line, arrows, endLine);
         }
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
@@ -428,6 +438,8 @@ internal sealed partial class DocBuilder
         var head = Doc.Concat(
             T(SourceList(arrow.SourceVariants, arrow.FromInit) + " => "),
             arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
+        if (arrow.Guard is { } guard)
+            head = Doc.Concat(head, T(" when "), Expr(guard));
 
         var extras = new List<Doc>();
         foreach (var c in arrow.Checks)

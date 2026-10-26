@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Verification.Mutation;
@@ -30,20 +31,25 @@ public static class DocTrustEntries
         var entries = new List<ModuleTrustEntry>();
         foreach (var module in modules)
         {
-            foreach (var function in module.Declarations.OfType<FunctionDecl>())
+            // A function's claims, and a transitions block's (#744), which
+            // file under the host.
+            var owners = module.Declarations.OfType<FunctionDecl>()
+                .Select(f => (Owner: f.Name, Blocks: f.ForallBlocks))
+                .Concat(TransitionClaims.Blocks(module).Select(t => (Owner: t.Host, Blocks: t.Transitions.ForallBlocks)));
+            foreach (var (owner, blocks) in owners)
             {
-                var rows = byTarget[module.Name + "." + function.Name].ToList();
-                foreach (var claim in function.ForallBlocks)
+                var rows = byTarget[module.Name + "." + owner].ToList();
+                foreach (var claim in blocks)
                 {
                     var row = rows.FirstOrDefault(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)
                         && r.Line == claim.Location.Line && r.Column == claim.Location.Column);
                     if (row is null) continue;
                     if (row.State == VerificationState.Refused)
                         entries.Add(new ModuleTrustEntry(module.Name, new TrustEntry(
-                            TrustKind.Refused, function.Name, claim.Name, row.Message ?? "no reason recorded")));
+                            TrustKind.Refused, owner, claim.Name, row.Message ?? "no reason recorded")));
                     else if (row.State == VerificationState.Verified && row.SampledCases is { } cases)
                         entries.Add(new ModuleTrustEntry(module.Name, new TrustEntry(
-                            TrustKind.Sampled, function.Name, claim.Name, SampledReason(row.Message, cases))));
+                            TrustKind.Sampled, owner, claim.Name, SampledReason(row.Message, cases))));
                 }
             }
         }

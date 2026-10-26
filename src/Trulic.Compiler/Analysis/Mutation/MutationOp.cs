@@ -60,4 +60,20 @@ internal enum MutationOp
 
     /// <summary>Remove the contextual capability from a collated sort.</summary>
     CollationCapabilityElision,
+
+    /// <summary>Step a transition arrow's TARGET state to the next declared
+    /// zero-payload variant of the state union (#744): the edit that sends an
+    /// input to the wrong state while every guard and check still holds.</summary>
+    ArrowTargetSwap,
+
+    /// <summary>Drop a transition arrow's <c>when</c> guard, or negate it
+    /// (#744). Dropping it lets the arrow take every input of its source, so the
+    /// arrows after it are never reached; negating it takes the arrow for
+    /// exactly the inputs it refused.</summary>
+    ArrowGuardEdit,
+
+    /// <summary>Swap a transition arrow with the next arrow of the same
+    /// transition that shares a source with it (#744): the first match wins, so
+    /// the order of a guarded chain is part of its meaning.</summary>
+    ArrowReorder,
 }

@@ -112,29 +112,75 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     /// </summary>
     internal static CSharpHost HostOf(ParseOptions parseOptions, Compilation compilation)
     {
-        // C# 15 has no enum member in the Roslyn this generator builds against;
-        // its number is 1500, and `preview` is above it.
-        const int CSharp15 = 1500;
-        if (parseOptions is not Microsoft.CodeAnalysis.CSharp.CSharpParseOptions csharp
-            || (int)csharp.LanguageVersion < CSharp15
-            || Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetContextualKeywordKind("closed")
-                == Microsoft.CodeAnalysis.CSharp.SyntaxKind.None)
-        {
+        // Each feature is asked of the compiler that runs this generator, at
+        // the project's effective language version: a declaration that uses
+        // it compiles there with no error the same declaration does not have
+        // at `preview` (review N1). A compiler that knows a keyword but keeps
+        // its feature in preview at this version reads as not having it.
+        if (parseOptions is not Microsoft.CodeAnalysis.CSharp.CSharpParseOptions csharp)
             return CSharpHost.CSharp14;
-        }
+        var closedTypes = HasFeature(csharp.LanguageVersion, ClosedProbe);
+        var unionTypes = HasFeature(csharp.LanguageVersion, UnionProbe);
+        if (!closedTypes && !unionTypes)
+            return CSharpHost.CSharp14;
         bool Declares(string metadataName) =>
             compilation.GetTypeByMetadataName(metadataName) is { } type
             && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly);
-        var unionTypes = Microsoft.CodeAnalysis.CSharp.SyntaxFacts.GetContextualKeywordKind("union")
-            != Microsoft.CodeAnalysis.CSharp.SyntaxKind.None;
         return new CSharpHost(
-            ClosedTypes: true,
-            HasClosedTypeAttribute: Declares("System.Runtime.CompilerServices.IsClosedTypeAttribute"),
+            ClosedTypes: closedTypes,
+            HasClosedTypeAttribute: closedTypes && Declares("System.Runtime.CompilerServices.IsClosedTypeAttribute"),
             UnionTypes: unionTypes,
             HasUnionSupport: unionTypes
                 && Declares("System.Runtime.CompilerServices.UnionAttribute")
                 && Declares("System.Runtime.CompilerServices.IUnion"));
     }
+
+    private const string ClosedProbe = "public closed record R;";
+    private const string UnionProbe = "public union U(int, string);";
+
+    /// <summary>The answers of <see cref="HasFeature"/>: they depend on the
+    /// version and the compiler that runs this generator only, so each is
+    /// asked once per process.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        (Microsoft.CodeAnalysis.CSharp.LanguageVersion, string), bool> Features = new();
+
+    /// <summary>
+    /// Whether <paramref name="probe"/>'s feature is available at
+    /// <paramref name="version"/> in the compiler that runs this generator.
+    /// The probe must parse clean at <c>preview</c>, where every feature the
+    /// compiler knows is on, and compile at <paramref name="version"/> with
+    /// the errors it has at <c>preview</c> and no other: a feature the
+    /// version lacks is a parse error (a token the grammar does not have
+    /// there) or a binding error (the feature's language-version error), and
+    /// a check of the parse alone would miss the second (<c>closed</c> on
+    /// Roslyn 5.9 at C# 14). The probe compiles with no references, so both
+    /// sides share the errors of a missing core library.
+    /// </summary>
+    private static bool HasFeature(Microsoft.CodeAnalysis.CSharp.LanguageVersion version, string probe) =>
+        Features.GetOrAdd((version, probe), static key =>
+        {
+            var (atVersion, source) = key;
+            var preview = Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview;
+            if (Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(
+                    source, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(preview))
+                .GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                return false;
+            }
+            return ErrorsAt(atVersion, source) == ErrorsAt(preview, source);
+        });
+
+    private static string ErrorsAt(Microsoft.CodeAnalysis.CSharp.LanguageVersion version, string probe) =>
+        string.Join(",", Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+                "TrulicFeatureProbe",
+                [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(
+                    probe, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(version))],
+                options: new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct()
+            .OrderBy(id => id, System.StringComparer.Ordinal));
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {

@@ -497,6 +497,12 @@ public sealed partial class TypeChecker
             foreach (var param in entry.Params)
                 CheckTypeRef(param.Type);
 
+        // A claim about a transition (#744) writes a binding's type as a
+        // function's claim does.
+        foreach (var binding in (transitions?.ForallBlocks ?? []).SelectMany(block => block.Bindings))
+            if (binding.Type is not null)
+                CheckTypeRef(binding.Type);
+
         // Trait conformance. Resolve every implemented trait first so a
         // cross-trait field conflict (#397 case 1) — two traits requiring the
         // same underlying field at incompatible types — is reported once at the
@@ -876,6 +882,10 @@ public sealed partial class TypeChecker
         foreach (var entry in union.Transitions?.Entries ?? [])
             foreach (var param in entry.Params)
                 CheckTypeRef(param.Type);
+
+        foreach (var binding in (union.Transitions?.ForallBlocks ?? []).SelectMany(block => block.Bindings))
+            if (binding.Type is not null)
+                CheckTypeRef(binding.Type);
 
         foreach (var tp in union.TypeParams)
             _typeParamsInScope.Remove(tp);

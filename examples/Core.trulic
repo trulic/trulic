@@ -149,6 +149,7 @@ entity Order : Billable {
     never Cancelled => Paid because "Payment cannot process on cancelled orders"
 
     verify "lifecycle transitions" {
+      Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
       Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
       Ship(Order.Paid) is { Status: OrderStatus.Shipped }
@@ -187,6 +188,74 @@ entity Order : Billable {
     Total: 20.00
     Flags: Flags.Default
     Audit: Audit.Initial
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Guarded arrows — the first arrow whose `when` holds is taken
+// -----------------------------------------------------------------------------
+
+/// Why a deletion attempt failed.
+union FailureReason {
+  Transient
+  Permanent
+}
+
+/// The rejection of a retry that has run out of attempts.
+error DeletionError {
+  GaveUp
+}
+
+/// Where the deletion of a stored record stands. The host keeps the status
+/// column; the union decides where an attempt goes next. The arrows of one
+/// transition are read top down, and a listed state whose guards all fail
+/// takes `otherwise`, so `NotAllowed` is only for a state a transition does
+/// not list.
+union DeletionStatus {
+  NotAttempted
+  DeletionCandidate
+  Deleted
+  Failed
+  NeedsManualDeletion
+
+  transitions {
+    init NotAttempted
+
+    MarkForReview: NotAttempted => DeletionCandidate
+    Succeed: DeletionCandidate => Deleted
+    Fail(reason: FailureReason, attempts: Integer) {
+      DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3
+      DeletionCandidate => Failed
+    }
+    Retry(attempts: Integer) {
+      Failed => DeletionCandidate when attempts < 3
+      otherwise rejects DeletionError.GaveUp
+    }
+
+    never ever Deleted => Failed because "a late failure never undoes a deletion"
+
+    verify "review" {
+      MarkForReview(NotAttempted) == DeletionCandidate
+      Succeed(DeletionCandidate) == Deleted
+      Succeed(NotAttempted) rejects NotAllowed
+    }
+    verify "failures" {
+      Fail(DeletionCandidate, FailureReason.Permanent, 1) == NeedsManualDeletion
+      Fail(DeletionCandidate, FailureReason.Transient, 3) == NeedsManualDeletion
+      Fail(DeletionCandidate, FailureReason.Transient, 2) == Failed
+      Fail(Deleted, FailureReason.Transient, 1) rejects NotAllowed
+    }
+    verify "retries" {
+      Retry(Failed, 2) == DeletionCandidate
+      Retry(Failed, 3) rejects DeletionError.GaveUp
+      Retry(DeletionCandidate, 1) rejects NotAllowed
+    }
+    verify "a permanent failure needs a person" forall (state, attempts) {
+      Fail(state, FailureReason.Permanent, attempts) == NeedsManualDeletion
+    }
+    verify "a retry returns to review" forall (state, attempts) {
+      Retry(state, attempts) == DeletionCandidate
+    }
   }
 }
 

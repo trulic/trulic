@@ -5941,16 +5941,6 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
-    /// Whether the union at a pattern position emits as a C# <c>union</c>
-    /// declaration on this emission's host (#1241, D7): the rule the union's
-    /// own emission reads (<see cref="UnionEmitter.EmitsAsUnionDeclaration"/>).
-    /// </summary>
-    private static bool IsUnionDeclaration(Analysis.BoundType union) =>
-        _host is { } host && _typeAnalysis is { } analysis
-        && analysis.ResolvedDeclarationOf(union)?.Declaration is UnionDecl decl
-        && UnionEmitter.EmitsAsUnionDeclaration(decl, host);
-
-    /// <summary>
     /// A case pattern over a union with type cases (#1241, D7, D8): the
     /// wrapper's <c>Value</c> matched against the case. A type case is a type
     /// pattern over the case's type, <c>{ Value: Card c }</c>, or a property
@@ -5973,17 +5963,35 @@ public static partial class ExpressionEmitter
             if (binding.Case is IdentifierExpr { Name: "_" }
                 || TypeUnionCaseInner(binding.Case, at.Union, at.Domain) is not { } matched)
                 return null;
-            var binder = CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name);
-            return IsUnionDeclaration(at.Union)
-                ? $"{matched} {binder}"
-                : $"{{ Value: {matched} {binder} }}";
+            return ValuePattern(at.Union, $"{matched} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)}");
         }
-        if (TypeUnionCaseInner(pattern, at.Union, at.Domain) is not { } inner)
-            return null;
-        return IsUnionDeclaration(at.Union)
-            ? inner
-            : $"{{ Value: {inner} }}";
+        return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner
+            ? ValuePattern(at.Union, inner)
+            : null;
     }
+
+    private static string ValuePattern(Analysis.BoundType union, string casePattern) =>
+        _typeAnalysis?.ResolvedDeclarationOf(union)?.Declaration is UnionDecl decl
+            ? TypeUnionValuePattern(decl, casePattern)
+            : $"{{ Value: {casePattern} }}";
+
+    /// <summary>
+    /// The pattern that matches a value of <paramref name="union"/> holding
+    /// what <paramref name="casePattern"/> matches (#1241, D7, D8): a union
+    /// with type cases emits as a struct that holds its case's value before
+    /// C# 15, so the case is read from its <c>Value</c>; on a host where it
+    /// is a C# <c>union</c> declaration (the rule its own emission reads,
+    /// <see cref="UnionEmitter.EmitsAsUnionDeclaration"/>), a pattern over
+    /// it already applies to its value, and <c>{ Value: … }</c> would be
+    /// CS0117. Any other union is its record hierarchy, and the pattern is
+    /// the case's own. One spelling for a match arm and for a transition's
+    /// state (#744, review S1).
+    /// </summary>
+    internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
+        union.TypeCases.Count > 0
+        && !(_host is { } host && UnionEmitter.EmitsAsUnionDeclaration(union, host))
+            ? $"{{ Value: {casePattern} }}"
+            : casePattern;
 
     private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {

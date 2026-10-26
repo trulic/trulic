@@ -4984,4 +4984,157 @@ pure Fee(z: String): Integer {
   return 0;
 }
 ";
+
+    // ------------------------------------------------------------------
+    // A guarded chain is read top down (#744): an arrow runs only where no
+    // earlier arrow of its source's chain fired, so its guard, checks,
+    // target and updates, and the `otherwise` payload, are analysed under
+    // the earlier guards' negations.
+    // ------------------------------------------------------------------
+
+    private static string Gate(string transitions) => @"
+module Test.Tables
+
+union Door {
+  Open
+  Shut
+  Closed
+}
+
+error GateErr {
+  Bad(Code: Integer)
+}
+
+shape Gate {
+  Status: Door
+  Count: Integer
+
+  transitions on Status {
+" + transitions + @"
+  }
+}
+";
+
+    [Fact]
+    public void AFallbacksUpdate_IsReadWhereTheEarlierGuardFailed()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Open => Open
+        with { Count: table (go) { (false) => 0 } }
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void ALaterGuard_IsReadWhereTheEarlierGuardFailed()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Open => Shut when table (go) { (false) => true }
+      Open => Open
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void AFallbacksCheck_AndItsPayload_AreReadWhereTheEarlierGuardFailed()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Open => Shut
+        check Count >= 0 rejects GateErr.Bad(table (go) { (false) => 1 })
+        check table (go) { (false) => true } rejects GateErr.Bad(2)
+    }
+"));
+        Assert.Equal(2, Coverage(results).Count);
+        Assert.All(Coverage(results), cov => Assert.Equal(VerificationState.Verified, cov.State));
+    }
+
+    [Fact]
+    public void AnOtherwisePayload_IsReadWhereEveryGuardFailed()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      otherwise rejects GateErr.Bad(table (go) { (false) => 1 })
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void AnArrowOverTwoSources_KeepsOnlyTheExclusionsBothChainsShare()
+    {
+        // From `Shut` no earlier arrow excludes `go`, so the update's table
+        // runs with `go` true there and its gap is real.
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      [Open, Shut] => Open
+        with { Count: table (go) { (false) => 0 } }
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    /// <summary>Two chains that each exclude the same condition, written
+    /// twice, share the exclusion: the guards are compared by what they say,
+    /// not by which node wrote them (#744).</summary>
+    [Fact]
+    public void AnArrowOverTwoSources_SharesAGuardBothChainsWrite()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Shut => Closed when go
+      [Open, Shut] => Open
+        with { Count: table (go) { (false) => 0 } }
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void AnOtherwiseOverTwoSources_SharesAGuardBothChainsWrite()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Shut => Closed when go
+      otherwise rejects GateErr.Bad(table (go) { (false) => 1 })
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void AnArrowOverTwoSources_WhoseChainsWriteDifferentGuards_KeepsItsGap()
+    {
+        // From `Shut` the earlier guard is `!go`, so the update runs with
+        // `go` true there.
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Shut => Closed when !go
+      [Open, Shut] => Open
+        with { Count: table (go) { (false) => 0 } }
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
 }

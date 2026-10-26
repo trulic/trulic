@@ -302,9 +302,12 @@ ModuleDecl @1:1-197:3
                 FromInit: false
                 EmptyWith: false
                 IsUnchanged: false
+                Guard: <null>
             Doc: <null>
             EmptyParens: false
             IsCreation: false
+            OtherwiseRejects: <null>
+            OtherwiseLocation: <null>
           [1] TransitionEntry @103:5-105:6
             Name: "Pay"
             Params: []
@@ -320,9 +323,12 @@ ModuleDecl @1:1-197:3
                 FromInit: false
                 EmptyWith: false
                 IsUnchanged: false
+                Guard: <null>
             Doc: <null>
             EmptyParens: false
             IsCreation: false
+            OtherwiseRejects: <null>
+            OtherwiseLocation: <null>
         Never: [1]
           [0] NeverTransitionEntry @107:5-107:59
             SourceVariants: ["Paid"]
@@ -333,6 +339,7 @@ ModuleDecl @1:1-197:3
             RetiredKeyword: false
         VerifyBlocks: []
         InitState: <null>
+        ForallBlocks: []
       Examples: [1]
         [0] ExampleBlock @110:3-115:4
           Name: "Draft"

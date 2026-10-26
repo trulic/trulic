@@ -6,7 +6,8 @@ namespace Trulic.Compiler.Tests.Syntax;
 /// <summary>
 /// The parse errors of the universal-claim syntax: the removed <c>proof</c> and
 /// <c>conjecture</c> keywords, a <c>rejects</c> row inside <c>forall</c>, and a
-/// <c>forall</c> on a verify block that is not a function's.
+/// <c>forall</c> on a verify block that is neither a function's nor a
+/// <c>transitions</c> block's.
 /// </summary>
 public class VerifyForallRemovedKeywordTests
 {
@@ -77,34 +78,36 @@ public class VerifyForallRemovedKeywordTests
     }
 
     [Fact]
-    public void ForallOnATransitionVerify_IsAParseError()
+    public void ForallOnAProjectionVerify_IsAParseError()
     {
         var error = SingleError("""
             module Test.Removed
 
-            union Status {
-              Draft
-              Paid
+            union Counted {
+              Added
             }
 
-            entity Order {
-              Id: Uuid
-              Status: Status
+            shape Tally {
+              Count: Integer
+            }
 
-              transitions on Status {
-                Pay {
-                  Draft => Paid
-                }
+            projection Tally handles Counted {
+              init {
+                Count: 0,
+              }
 
-                verify "pay" forall (order: Order) {
-                  Pay(order) is { Status: Status.Paid }
-                }
+              when Added(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              verify "adds" forall (n: Integer) {
+                [] == Tally { Count: 0 }
               }
             }
             """);
 
-        Assert.Equal("`forall` is only allowed on a function's `verify` block", error.Message);
-        Assert.Equal(17, error.Location.Line);
-        Assert.Equal(18, error.Location.Column);
+        Assert.Equal("`forall` is only allowed on a function's or a `transitions` block's `verify` block", error.Message);
+        Assert.Equal(20, error.Location.Line);
+        Assert.Equal(17, error.Location.Column);
     }
 }

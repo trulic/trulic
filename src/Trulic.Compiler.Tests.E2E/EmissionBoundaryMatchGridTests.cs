@@ -497,6 +497,11 @@ public class EmissionBoundaryMatchGridTests
                 "a proof or conjecture row is not in EmittedRoots at all: the SMT encoder and "
                 + "the sampler discharge it, so no host diagnostic exists for these rules to "
                 + "replace",
+            ["ClaimRootsOf"] =
+                "a transitions block's claim (#744) is not in EmittedRoots either: its `where` "
+                + "and rows reach only the SMT encoder and the sampler, through a function the "
+                + "proof tier builds and never emits, so no host diagnostic exists for these "
+                + "rules to replace",
         };
 
     /// <summary>

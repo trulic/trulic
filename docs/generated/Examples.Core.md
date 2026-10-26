@@ -30,6 +30,78 @@ Any entity with a monetary total that can be priced.
 - **`Shipped`**
 - **`Cancelled`(Reason: String)**
 
+### `FailureReason`
+
+Why a deletion attempt failed.
+
+- **`Transient`**
+- **`Permanent`**
+
+### `DeletionStatus`
+
+Where the deletion of a stored record stands. The host keeps the status
+column; the union decides where an attempt goes next. The arrows of one
+transition are read top down, and a listed state whose guards all fail
+takes `otherwise`, so `NotAllowed` is only for a state a transition does
+not list.
+
+- **`NotAttempted`**
+- **`DeletionCandidate`**
+- **`Deleted`**
+- **`Failed`**
+- **`NeedsManualDeletion`**
+
+**State transitions:**
+
+```mermaid
+flowchart LR
+    NotAttempted
+    DeletionCandidate
+    Deleted
+    Failed
+    NeedsManualDeletion
+    __start((" "))
+    __start --> NotAttempted
+    NotAttempted -->|"MarkForReview"| DeletionCandidate
+    DeletionCandidate -->|"Succeed"| Deleted
+    DeletionCandidate -->|"Fail when reason == Permanent #124;#124; attempts #gt;= 3"| NeedsManualDeletion
+    DeletionCandidate -->|"Fail"| Failed
+    Failed -->|"Retry when attempts #lt; 3"| DeletionCandidate
+    Deleted -.->|"never, by any route: a late failure never undoes a deletion"| Failed
+    linkStyle 6 stroke:red,stroke-dasharray:5 5
+```
+
+**Starts as:** `NotAttempted`
+
+**Final states:** `Deleted`, `NeedsManualDeletion`
+
+**Never:**
+
+- `Deleted` never reaches `Failed`, by any route — a late failure never undoes a deletion
+
+**Verified transitions:**
+
+- **review** _[verified]_
+  - `MarkForReview(NotAttempted)` == DeletionCandidate — inferred: `MarkForReview(NotAttempted): DeletionStatus`, `DeletionCandidate: DeletionStatus`
+  - `Succeed(DeletionCandidate)` == Deleted — inferred: `Succeed(DeletionCandidate): DeletionStatus`, `Deleted: DeletionStatus`
+  - `Succeed` is not allowed while `NotAttempted`
+- **failures** _[verified]_
+  - `Fail(DeletionCandidate, FailureReason.Permanent, 1)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Permanent, 1): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
+  - `Fail(DeletionCandidate, FailureReason.Transient, 3)` == NeedsManualDeletion — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 3): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
+  - `Fail(DeletionCandidate, FailureReason.Transient, 2)` == Failed — inferred: `Fail(DeletionCandidate, FailureReason.Transient, 2): DeletionStatus`, `Failed: DeletionStatus`
+  - `Fail` is not allowed while `Deleted`
+- **retries** _[verified]_
+  - `Retry(Failed, 2)` == DeletionCandidate — inferred: `Retry(Failed, 2): DeletionStatus`, `DeletionCandidate: DeletionStatus`
+  - `Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus`
+  - `Retry` is not allowed while `DeletionCandidate`
+
+**Forall claims:**
+
+- **a permanent failure needs a person** _[proven]_ — `forall (state, attempts)`
+  - `Fail(state, FailureReason.Permanent, attempts)` == NeedsManualDeletion — inferred: `Fail(state, FailureReason.Permanent, attempts): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
+- **a retry returns to review** _[proven]_ — `forall (state, attempts)`
+  - `Retry(state, attempts)` == DeletionCandidate — inferred: `Retry(state, attempts): DeletionStatus`, `DeletionCandidate: DeletionStatus`
+
 ## Enums
 
 ### `Channel`
@@ -68,6 +140,12 @@ The rejection a divisor guard carries. Division by zero is a defect
 the author's own domain error rather than a built-in.
 
 - **`DivideByZero`**
+
+### `DeletionError`
+
+The rejection of a retry that has run out of attempts.
+
+- **`GaveUp`**
 
 ## Shapes
 
@@ -201,6 +279,7 @@ flowchart LR
 **Verified transitions:**
 
 - **lifecycle transitions** _[verified]_
+  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order`
   - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
   - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`
   - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order`

@@ -524,7 +524,9 @@ public static class CSharpEmitter
                 types.Any(t => TypeRefUsesDateOrTime(t.BaseType))
                 || shapes.SelectMany(s => s.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
                 || entities.SelectMany(e => e.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
-                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type));
+                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
+                // A union's type case is parsed as its type is (#1241, D8).
+                || unions.SelectMany(u => u.TypeCases).Any(TypeRefUsesDateOrTime);
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
         }
     }

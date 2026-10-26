@@ -518,7 +518,9 @@ public class DocClaimStatusMapTests
     {
         // The third carrier axis. The two gates above derive verify-block and
         // transitions carriers; a forall-carrying owner added anywhere but
-        // FunctionDecl would be dropped in silence, with no gate firing.
+        // FunctionDecl would be dropped in silence, with no gate firing. A
+        // transitions block carries its claims about a transition (#744), and
+        // the walk reads them through ForallClaimsFrom.
         var carriers = typeof(ModuleDecl).Assembly.GetTypes()
             .Where(t => t.GetProperties().Any(pr =>
                 pr.PropertyType == typeof(IReadOnlyList<ForallBlock>)))
@@ -526,7 +528,7 @@ public class DocClaimStatusMapTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Equal(new[] { "FunctionDecl" }, carriers);
+        Assert.Equal(new[] { "FunctionDecl", "TransitionsBlock" }, carriers);
     }
 
     [Theory]
