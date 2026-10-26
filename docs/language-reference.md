@@ -2304,7 +2304,9 @@ pure Amount(t: Tender): Integer
 one value could fill alike are **`TRULIC2166`** (error, non-overridable) at
 the second: a type listed twice, an inline case named like a type case, two
 cases that an instantiation of the union's type parameters could make one
-type (`union Pair<T>(List<T>, List<Integer>)`), and two cases one of which
+type (`union Pair<T>(List<T>, List<Integer>)`, and
+`union Held<T>(Map<String, T>, Map<String, Integer>)`, whose keys agree;
+`Map<String, T>` beside `Map<Integer, T>` is legal), and two cases one of which
 is a subtype of the other. The subtypes are a shape or an entity beside a
 trait it declares (`union Pay(Card, Totalled)` with
 `shape Card : Totalled`, in either order, and `Box<Integer>` beside
@@ -7749,6 +7751,8 @@ pure Combine(a: @PII String, b: @Secret String): String {
 ```
 
 Propagation is structural: binary operators, branches of `if`/`match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
+
+A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does.
 
 Data flowing into a field not tagged for it — a shape construct, a `with` update, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
 

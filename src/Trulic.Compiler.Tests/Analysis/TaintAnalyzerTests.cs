@@ -3683,4 +3683,73 @@ public class TaintAnalyzerTests
     [InlineData("let m = C.Mark.Spot { Where: \"x\" };\n  return match m {\n    Spot(w) => w\n  };")]
     public void APayloadOfAConstructedUnimportedUnion_TakesItsDeclaredFieldTag(string body) =>
         Assert.Single(Leaks(body, "@PII"));
+
+    private static List<Diagnostic> CaseLeaks(string body)
+    {
+        var source = $$"""
+            module Test.Pay
+
+            tag PII propagates
+            tag Public
+
+            /// A card.
+            shape Card {
+              @PII
+              Number: String
+              Brand: String
+            }
+
+            /// An invoice.
+            shape Invoice {
+              Total: Integer
+            }
+
+            /// A payment.
+            union Pay(Card, Invoice) {
+              Cash(@PII Note: String, Memo: String)
+            }
+
+            /// A bag that may hold a card.
+            union Bag(Option<Card>, Invoice)
+
+            /// Shows one.
+            pure Shown(p: Pay, b: Bag): @Public String
+            {
+              {{body}}
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var leaks = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation
+                        && d.Message.Contains("@PII") && d.Message.Contains("'Shown'"))
+            .ToList();
+        // The fixture is clean apart from the leak each row is about.
+        var others = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !leaks.Contains(d)
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(others.Count == 0, string.Join("\n", others));
+        return leaks;
+    }
+
+    // A name a case binds holds the value the case narrows to (#1241): `Card c`
+    // over a `Pay` is a `Card`, so `c.Number` takes the field's @PII; an
+    // inline case's field takes its payload's tag; a card held by an
+    // `Option<Card>` case and unwrapped by `Some(c)` is a `Card` too.
+    [Theory]
+    [InlineData("return match p {\n    Card c => c.Number\n    _ => \"x\"\n  };")]
+    [InlineData("return match p {\n    Cash c => c.Note\n    _ => \"x\"\n  };")]
+    [InlineData("return match b {\n    Option<Card> o => match o {\n      Some(c) => c.Number\n      None => \"none\"\n    }\n    _ => \"x\"\n  };")]
+    public void AFieldOfANarrowedCase_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(CaseLeaks(body));
+
+    // The same reads of untagged fields stay clean: the case's type, not a
+    // blanket taint, decides.
+    [Theory]
+    [InlineData("return match p {\n    Card c => c.Brand\n    _ => \"x\"\n  };")]
+    [InlineData("return match p {\n    Cash c => c.Memo\n    _ => \"x\"\n  };")]
+    [InlineData("return match b {\n    Option<Card> o => match o {\n      Some(c) => c.Brand\n      None => \"none\"\n    }\n    _ => \"x\"\n  };")]
+    public void AnUntaggedFieldOfANarrowedCase_StaysClean(string body) =>
+        Assert.Empty(CaseLeaks(body));
 }

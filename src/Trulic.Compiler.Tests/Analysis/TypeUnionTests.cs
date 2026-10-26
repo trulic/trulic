@@ -465,6 +465,8 @@ public class TypeUnionTests
     [Theory]
     [InlineData("listed twice", "union Twice(Card, Card)", 10)]
     [InlineData("an instantiation could make one", "union Pair<T>(List<T>, List<Integer>)", 10)]
+    [InlineData("one beside an equal key", "union Held<T>(Map<String, T>, Map<String, Integer>)", 10)]
+    [InlineData("one a level down", "union Deep<T>(List<List<T>>, List<List<Integer>>)", 10)]
     [InlineData("an inline case of a type case's name", "union Tender(Card) {\n  Card(Code: String)\n}", 11)]
     public void TwoCasesOneValueCouldFill_AreRefusedAtTheDeclaration(string kind, string union, int line)
     {
@@ -496,6 +498,8 @@ public class TypeUnionTests
             union Amount(Cents, List<Cents>)
 
             union Exact(Cents, Integer)
+
+            union Keyed<T>(Map<String, T>, Map<Integer, T>)
 
             union Tender(Card, Invoice) {
               Cash(Amount: Integer)
