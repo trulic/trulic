@@ -34,6 +34,13 @@ internal static class TypeUnionAnalyzer
         {
             if (union.TypeCases.Count == 0)
                 continue;
+            if (CodeGen.UnionEmitter.ReservedTypeUnionNames.Contains(union.Name))
+                yield return new Diagnostic(
+                    DiagnosticCodes.TypeUnionMemberName,
+                    $"union `{union.Name}` lists types as its cases, so it emits as a struct, and inside that struct "
+                    + $"the member `{union.Name}` it declares or inherits would hide the type's own name. Rename the union.",
+                    DiagnosticSeverity.Error,
+                    union.Location);
             var parameters = new HashSet<string>(union.TypeParams, StringComparer.Ordinal);
             var seen = new List<(string Name, TypeRef Type, BoundType? Bound)>();
             foreach (var typeCase in union.TypeCases)

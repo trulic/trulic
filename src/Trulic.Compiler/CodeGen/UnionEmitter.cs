@@ -255,6 +255,21 @@ public static class UnionEmitter
         "Parse", "ParseDraft", "ParseAt", "GetType", "MemberwiseClone", "ReferenceEquals",
     };
 
+    /// <summary>
+    /// The names a union with type cases cannot take itself (TRULIC2169):
+    /// inside the struct it emits as, a member of that name hides the type,
+    /// so a member the struct declares is CS0542 and one it inherits from
+    /// <c>object</c> is CS0119 where the generated code names the type.
+    /// <c>Variants</c> is the class its inline cases' records sit in.
+    /// <c>CompareTo</c> is implemented explicitly and stays free.
+    /// </summary>
+    internal static readonly HashSet<string> ReservedTypeUnionNames = new(StringComparer.Ordinal)
+    {
+        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
+        "Parse", "ParseDraft", "ParseAt", "Variants",
+        "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
+    };
+
     /// <summary>A case tag as the C# string literal the wrapper's <c>Case</c> returns.</summary>
     internal static string Quote(string value) =>
         "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";

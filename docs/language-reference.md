@@ -2341,8 +2341,13 @@ emits as (below): `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`,
 `ToString`, `CompareTo`, `Parse`, `ParseDraft`, `ParseAt`, `GetType`,
 `MemberwiseClone` and `ReferenceEquals`. The case's factory would sit
 beside that member, so the declaration is **`TRULIC2169`** (error,
-non-overridable) at the case. A union that lists no type emits no such
-struct, and its inline cases keep those names.
+non-overridable) at the case. The union itself may not take the name of a
+member its struct declares or inherits, nor `Variants`: `Value`, `Case`,
+`TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`,
+`ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals` and
+`Finalize`. Inside the struct the member would hide the type's own name,
+so `union Value(Card)` is `TRULIC2169` at the union. A union that lists no
+type emits no such struct, and its inline cases keep those names.
 
 A union with type cases declares a `transitions` block as any union does
 (§3.6.1), and a shape's block may govern a field of its type. The states
@@ -2367,8 +2372,9 @@ the form its own type's parser reads, at any depth: an alias as its base
 value (`{ "case": "Email", "value": "a@b" }`), a shape or an entity as the
 map of its fields, an enum as its wire string, an inline union tagged with
 `$type` beside its payload fields, and a union with type cases tagged with
-`case` again. An `Option` reads absent or `null` as `None`, whether it is
-an inline case's field or a type case's type. `Parse`, `ParseDraft` and
+`case` again; a map key that is a shape or a union is the JSON text of
+its form (§3.9.6). An `Option` reads absent or `null` as `None`, whether
+it is an inline case's field or a type case's type. `Parse`, `ParseDraft` and
 the host's `JsonSerializer` read this form, and `JsonSerializer` writes
 it, so a value round-trips through either. A tag the union does not list
 is the parse error `UnknownUnionTag`, which names the cases. A case over
@@ -3382,6 +3388,13 @@ written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
 copy with one key replaced or inserted, and `keys`/`values` read it back as a
 `List` each, in ascending key order (§3.12). `keys` and `values` share one
 order, so a key and its value stay aligned when read as two projections.
+At the boundary a map is a JSON object, whose property names are text: a
+key that is a scalar, or an alias over one, is its own text, and a key
+that is a shape or a union is the JSON text of its own form (§3.5.3), so
+a `Map<Point, String>` key is `{"X":1,"Y":2}`. `Parse` and `ParseDraft`
+read that text, a text in no such form is the parse error
+`InvalidFormat` at the entry, and the JSON form of a union with type
+cases writes that text, so such a map round-trips through it.
 
 A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
 element is an entry (§3.12), which no expression builds, so a `Map`

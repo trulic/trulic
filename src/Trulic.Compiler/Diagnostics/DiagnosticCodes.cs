@@ -2142,7 +2142,10 @@ public static class DiagnosticCodes
     /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
     /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>. The case's
     /// factory would sit beside that member on the host. The declaration is
-    /// refused at the case; rename it.
+    /// refused at the case; rename it. The union itself may not take such a
+    /// name either (<see cref="CodeGen.UnionEmitter.ReservedTypeUnionNames"/>,
+    /// <c>union Value(Card)</c>): inside the struct the member would hide the
+    /// type. That is refused at the union.
     /// </summary>
     public const string TypeUnionMemberName = "TRULIC2169";
 
