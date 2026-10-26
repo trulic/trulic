@@ -49,6 +49,24 @@ internal static class TransitionChains
             .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
             .ToList();
 
+    /// <summary>The entry's name, with its place in the block where the name
+    /// is overloaded (#744), so two overloads' claim functions and chain rows
+    /// do not collide.</summary>
+    internal static string OverloadName(TransitionsBlock block, TransitionEntry entry) =>
+        block.Entries.Count(e => e.Name == entry.Name) > 1
+            ? $"{entry.Name}_{block.Entries.ToList().IndexOf(entry)}"
+            : entry.Name;
+
+    /// <summary>
+    /// The name a chain's verification rows are filed under (#744): the
+    /// module-qualified name of the declaration whose block holds the
+    /// transition, then its <see cref="OverloadName"/>. The chain generator
+    /// files each row under it and the coverage matrix reads the row back
+    /// under it, so the two build it here and cannot drift.
+    /// </summary>
+    internal static string ChainOwner(string owner, TransitionsBlock block, TransitionEntry entry) =>
+        owner + "." + OverloadName(block, entry);
+
     /// <summary>Whether any arrow of the transition carries a guard.</summary>
     internal static bool IsGuarded(TransitionEntry entry) =>
         entry.Arrows.Any(arrow => arrow.Guard is not null);

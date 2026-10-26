@@ -636,7 +636,11 @@ public static class DocumentationMarkdownEmitter
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames, inferredOf);
             if (s.Transitions is not null)
-                WriteTransitionDiagram(sb, s.Transitions, MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf);
+            {
+                var statusUnion = MermaidEmitter.ResolveStatusUnion(s.Transitions, s.Fields, module, moduleLookup);
+                WriteTransitionDiagram(sb, s.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, s.Name), verificationStatus, inferredOf,
+                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+            }
         }
     }
 
@@ -663,7 +667,11 @@ public static class DocumentationMarkdownEmitter
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames, inferredOf);
             if (e.Transitions is not null)
-                WriteTransitionDiagram(sb, e.Transitions, MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup), config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf);
+            {
+                var statusUnion = MermaidEmitter.ResolveStatusUnion(e.Transitions, e.Fields, module, moduleLookup);
+                WriteTransitionDiagram(sb, e.Transitions, statusUnion, config, diagnostics, TargetOf(moduleName, e.Name), verificationStatus, inferredOf,
+                    TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
+            }
         }
     }
 
@@ -1154,7 +1162,8 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         string targetDeclaration,
         IReadOnlyDictionary<string, string>? verificationStatus,
-        Func<AstNode, string?> inferredOf)
+        Func<AstNode, string?> inferredOf,
+        (UnionDecl Decl, string Target)? union = null)
     {
         // Only the DIAGRAM depends on there being edges to draw. A block that
         // declares nothing but a `verify` still owns a claim the rollup folds
@@ -1168,7 +1177,7 @@ public static class DocumentationMarkdownEmitter
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
         if (!transitions.WholeRecord)
         {
-            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus);
+            WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
             if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0)
                 WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
         }
@@ -1220,7 +1229,8 @@ public static class DocumentationMarkdownEmitter
         TransitionsBlock transitions,
         UnionDecl statusUnion,
         string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus)
+        IReadOnlyDictionary<string, string>? verificationStatus,
+        (UnionDecl Decl, string Target)? union)
     {
         var commands = TransitionCoverage.Commands(transitions);
         var states = TransitionGraph.Of(transitions, statusUnion).States;
@@ -1237,7 +1247,7 @@ public static class DocumentationMarkdownEmitter
             foreach (var command in commands)
             {
                 sb.Append(' ');
-                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus) is not { } cell)
+                if (TransitionCoverage.CellOf(transitions, state, command, targetDeclaration, verificationStatus, union) is not { } cell)
                     sb.Append('—');
                 else if (!cell.Allowed)
                     sb.Append("not allowed");
