@@ -483,6 +483,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, TypeUnionAnalyzer.Analyze(module, analyses.For(module)));
 
+        // Phase 11c: a declaration named after a member of the C# type it
+        // emits as, or a field named after its own type (#1241, TRULIC2169).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, HostMemberNameAnalyzer.Analyze(module));
+
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation
         // (#200, TRULIC3009).

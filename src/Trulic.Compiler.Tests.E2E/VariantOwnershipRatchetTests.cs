@@ -107,6 +107,8 @@ public class VariantOwnershipRatchetTests
             // Raw is right — author-facing validation and rendering (#613 table 1).
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (3, "raw is right: validates the names the author declared (union, error and enum members)"),
+            ["src/Trulic.Compiler/Analysis/HostMemberNameAnalyzer.cs"] =
+                (2, "raw is right: validates the payload field names the author declared against their case (#1241)"),
             ["src/Trulic.Compiler/Analysis/ForeignSpellingRewriter.cs"] =
                 (2, "raw is right: the `compile fix` rename declines when the author declared the name, "
                     + "a union or error variant among them (#1246)"),

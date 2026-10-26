@@ -614,6 +614,31 @@ identifier, not a reserved word. Case-based classification means a script
 without case (Hangul, CJK) yields identifiers, not type names. `foreach` is a
 reserved word, so a value cannot take the name.
 
+**Names the host type holds.** A declaration emits as a C# type, and on the
+host a member may not share its type's name (CS0542), while a member the type
+inherits from `object` hides the type wherever the generated code names it
+(CS0119). So each kind of declaration may not take the name of a member of the
+type it emits as, and the declaration is **`TRULIC2169`** (error,
+non-overridable):
+
+| Kind | Names it may not take |
+|---|---|
+| `shape`, `entity` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Validate` |
+| `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseDraft`, `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `error` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Variants` |
+| `enum` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Validate` |
+
+`Validate` is held for a shape, an entity or an alias without a `check` too,
+so adding a check later cannot break the name. A trait emits as an interface
+and holds none of these. A field may not take the name of its own shape or
+entity (`shape Code { Code: String }`), nor a payload field the name of its
+inline case (`Spot(Spot: String)`); each is `TRULIC2169` at the field. Each
+table sits beside the emitter of its kind, and a test compiles every name in
+it against that emitter's output, so the table and the generated type cannot
+drift apart.
+
 ## 3. Type System & Host Mapping (Illustrative)
 
 Trulic employs a structural type system that can be mapped to idiomatic, safe host-language types.
@@ -2005,7 +2030,9 @@ mix both.
   `union <Name>(Type1, ...) { Variant1, ... }` for both.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
   A type case is named by its type as written, less a module qualifier:
-  `Card`, `List<Money>`.
+  `Card`, `List<Money>`. A union may not take the name of a member of the
+  type it emits as (`union Equals { … }`), nor a payload field its case's
+  name (`TRULIC2169`, §2.3).
 - **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
 - **Host Mapping**: a union of inline cases emits as a closed record
   hierarchy; a union with a type case emits as a wrapper (§3.5.3).
@@ -2349,7 +2376,8 @@ member its struct declares or inherits, nor `Variants`: `Value`, `Case`,
 `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals` and
 `Finalize`. Inside the struct the member would hide the type's own name,
 so `union Value(Card)` is `TRULIC2169` at the union. A union that lists no
-type emits no such struct, and its inline cases keep those names.
+type emits no such struct, and its inline cases keep those names; the
+union's own name follows the table for a union of inline cases (§2.3).
 
 A union with type cases declares a `transitions` block as any union does
 (§3.6.1), and a shape's block may govern a field of its type. The states
@@ -2397,8 +2425,8 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
-- **Naming**: Shape property names are PascalCase (C#-style properties).
-- **Host Mapping (Proposed)**: Map to host-language record/struct types.
+- **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Validate`), nor a field the shape's own name; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
+- **Host Mapping (Proposed)**: Map to host-language record/struct types. A field whose type holds a `Map` carries a JSON converter, so the host's `JsonSerializer` writes and reads it in the form `Parse` reads (§3.9.6) rather than as the host's array of `{ "Key": …, "Value": … }` objects.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 - **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there: an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
@@ -3396,7 +3424,13 @@ that is a shape or a union is the JSON text of its own form (§3.5.3), so
 a `Map<Point, String>` key is `{"X":1,"Y":2}`. `Parse` and `ParseDraft`
 read that text, a text in no such form is the parse error
 `InvalidFormat` at the entry, and the JSON form of a union with type
-cases writes that text, so such a map round-trips through it.
+cases writes that text, so such a map round-trips through it. A shape's
+or an entity's field whose type holds a map (`Map<String, Integer>`,
+`List<Map<…>>`, `Option<Map<…>>`) is written by the host's
+`JsonSerializer` in that same form, an object keyed by each key's text with
+each value in the form its parser reads, and read back through the field's
+parser, so `JsonSerializer` and `Parse` agree on it. A generic shape's
+fields keep the host's form, as a generic union carries no converter.
 
 A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
 element is an entry (§3.12), which no expression builds, so a `Map`

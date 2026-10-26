@@ -8,6 +8,24 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
+    /// <summary>
+    /// The names a shape cannot take (TRULIC2169): the members of the record
+    /// it emits as, each of which would sit beside the type's own name
+    /// (CS0542). The record declares <c>Equals</c>, <c>GetHashCode</c>,
+    /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c> and
+    /// <c>Deconstruct</c>, the boundary parsers <c>Parse</c>,
+    /// <c>ParseDraft</c> and <c>ParseAt</c>, and <c>Validate</c> once the
+    /// shape has a <c>check</c>; the name is held for a shape without one, so
+    /// a check added later cannot break it. <c>CompareTo</c> is implemented
+    /// explicitly and stays free. <c>HostMemberNameTests</c> compiles each
+    /// against the emitted record, so the table follows the emitter.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
+        "Parse", "ParseDraft", "ParseAt", "Validate",
+    };
+
     /// <param name="docCrefs">
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
@@ -27,11 +45,14 @@ public static class ShapeEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        // Record parameters
+        // Record parameters; a field whose type holds a map is written and
+        // read in the form its parser reads (#1241).
+        var converters = WireFormWriter.FieldConverters(name, decl.TypeParams, decl.Fields, parserRegistry);
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
-                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls);
+                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
+                    + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
                 return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}";
             }));
 
@@ -85,6 +106,7 @@ public static class ShapeEmitter
 
         sb.AppendLine("}");
         EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        sb.Append(converters.Classes);
         return sb.ToString();
     }
 

@@ -311,6 +311,29 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}}}");
     }
 
+    /// <summary>
+    /// A static <c>ParseValue(object? input, string path, bool draft)</c> that
+    /// reads a value of the field type <paramref name="type"/> as the
+    /// declaration's own parser reads that field (#1241): the read side of a
+    /// field's JSON converter (<see cref="WireFormWriter.FieldConverters"/>).
+    /// </summary>
+    internal static string EmitValueParser(TypeRef type, Registry registry, bool redact)
+    {
+        var resultType = registry.Render(type);
+        var sb = new StringBuilder();
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseValue(object? input, string path, bool draft)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
+        sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
+        sb.AppendLine($"        {resultType} value = default!;");
+        sb.AppendLine("        bool ok = false;");
+        EmitParseValue(sb, "        ", "input", "path", type, "value", registry,
+            new HashSet<string>(StringComparer.Ordinal), t => registry.Render(t), redact, "ok", new Ctr());
+        sb.AppendLine($"        return ok && errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(value) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
+        sb.AppendLine("    }");
+        return sb.ToString();
+    }
+
     /// <summary>Generates fresh, collision-free local-variable suffixes.</summary>
     private sealed class Ctr
     {

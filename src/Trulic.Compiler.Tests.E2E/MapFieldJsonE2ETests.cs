@@ -1,0 +1,125 @@
+using System.Reflection;
+using System.Text.Json;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// A shape's or an entity's field whose type holds a map is written by the
+/// host's <c>JsonSerializer</c> in the form <c>Parse</c> reads (#1241): a map
+/// is an object keyed by each key's text (a shape key as the JSON text of its
+/// form), its values in their parsers' form, at any depth (a list of maps, an
+/// optional map). Before, the host wrote a map as an array of
+/// <c>{ "Key": …, "Value": … }</c> objects, which no parser reads.
+/// </summary>
+public class MapFieldJsonE2ETests
+{
+    private const string Module = """
+        module Test.Maps
+
+        type Code: String
+
+        type Cents: Integer
+
+        shape Point {
+          X: Integer
+          Y: Integer
+        }
+
+        union Dir {
+          North
+          Ahead(Steps: Integer)
+        }
+
+        shape Keys {
+          ByName: Map<String, Integer>
+          ByCode: Map<Code, Cents>
+          ByPoint: Map<Point, String>
+          Nested: List<Map<String, Integer>>
+          Maybe: Option<Map<Integer, Dir>>
+          Plain: Integer
+        }
+
+        entity Ledger {
+          Id: Uuid
+          Totals: Map<String, Cents>
+        }
+        """;
+
+    private const string KeysJson =
+        """{"ByName":{"a":1,"b":2},"ByCode":{"k":5},"ByPoint":{"{\u0022X\u0022:1,\u0022Y\u0022:2}":"p"},"Nested":[{"x":1},{}],"Maybe":{"3":{"$type":"Ahead","Steps":4},"7":{"$type":"North"}},"Plain":9}""";
+
+    [Fact]
+    public void AShapesMapFields_RoundTripThroughJsonSerializerAndParse()
+    {
+        var keys = Compile(Module).GetType("Test.Maps.Keys", throwOnError: true)!;
+
+        var parsed = Parse(keys, KeysJson);
+        var written = JsonSerializer.Serialize(parsed, keys);
+
+        Assert.Equal(KeysJson, written);
+        Assert.Equal(parsed, Parse(keys, written));
+        Assert.Equal(parsed, JsonSerializer.Deserialize(written, keys));
+    }
+
+    [Fact]
+    public void AnEntitysMapField_RoundTripsThroughJsonSerializerAndParse()
+    {
+        var ledger = Compile(Module).GetType("Test.Maps.Ledger", throwOnError: true)!;
+        const string json = """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Totals":{"food":12,"rent":800}}""";
+
+        var parsed = Parse(ledger, json);
+        var written = JsonSerializer.Serialize(parsed, ledger);
+
+        Assert.Equal(json, written);
+        Assert.Equal(parsed, Parse(ledger, written));
+        Assert.Equal(parsed, JsonSerializer.Deserialize(written, ledger));
+    }
+
+    /// <summary>A map field the parser refuses is refused by the host read too,
+    /// naming the field.</summary>
+    [Fact]
+    public void AMapFieldItsParserRefuses_IsAJsonException()
+    {
+        var ledger = Compile(Module).GetType("Test.Maps.Ledger", throwOnError: true)!;
+
+        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Totals":[{"Key":"food","Value":12}]}""", ledger));
+        Assert.Contains("Ledger.Totals", error.Message, StringComparison.Ordinal);
+    }
+
+    private static object Parse(Type type, string json)
+    {
+        var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
+        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
+        var errors = ((System.Collections.IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!)
+            .Cast<object>().Select(e => e.ToString());
+        Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, string.Join("; ", errors));
+        return result.GetType().GetProperty("Value")!.GetValue(result)!;
+    }
+
+    private static Assembly Compile(string source)
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0, "Analysis rejected the fixture:\n" + string.Join("\n", errors));
+        var emitted = CodeGenPipeline
+            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "MapField_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The fixture did not compile");
+        return Assembly.Load(peStream.ToArray());
+    }
+}

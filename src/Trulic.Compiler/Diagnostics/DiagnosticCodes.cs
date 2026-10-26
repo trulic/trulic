@@ -2137,17 +2137,29 @@ public static class DiagnosticCodes
     public const string AmbiguousUnionCase = "TRULIC2168";
 
     /// <summary>
-    /// An inline case of a union with type cases named after a member of the
-    /// struct the union emits as (#1241, D8): <c>Value</c>, <c>Case</c>,
+    /// A declaration named after a member of the C# type it emits as, or a
+    /// member named after its own declaration (#1241). On the host a member
+    /// may not share its enclosing type's name (CS0542), and a member the
+    /// type inherits from <c>object</c> hides the type where the generated
+    /// code names it (CS0119). Each emitted kind keeps its table beside its
+    /// emitter: <see cref="CodeGen.ShapeEmitter.ReservedNames"/>,
+    /// <see cref="CodeGen.EntityEmitter.ReservedNames"/>,
+    /// <see cref="CodeGen.UnionEmitter.ReservedUnionNames"/>,
+    /// <see cref="CodeGen.UnionEmitter.ReservedTypeUnionNames"/>,
+    /// <see cref="CodeGen.UnionEmitter.ReservedErrorNames"/>,
+    /// <see cref="CodeGen.EnumEmitter.ReservedNames"/> and
+    /// <see cref="CodeGen.TypeEmitter.ReservedNames"/>: <c>shape Equals</c>,
+    /// <c>union Variants { … }</c> and <c>type Value: Integer</c> are refused at
+    /// the declaration. A field of a shape or an entity named after the
+    /// declaration (<c>shape Code { Code: String }</c>) is refused at the
+    /// field. An inline case of a union with type cases named after a member
+    /// of the struct the union emits as (<c>Value</c>, <c>Case</c>,
     /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
-    /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>. The case's
-    /// factory would sit beside that member on the host. The declaration is
-    /// refused at the case; rename it. The union itself may not take such a
-    /// name either (<see cref="CodeGen.UnionEmitter.ReservedTypeUnionNames"/>,
-    /// <c>union Value(Card)</c>): inside the struct the member would hide the
-    /// type. That is refused at the union.
+    /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>) is refused at
+    /// the case: its factory would sit beside that member. Rename the
+    /// declaration, the field or the case.
     /// </summary>
-    public const string TypeUnionMemberName = "TRULIC2169";
+    public const string HostMemberName = "TRULIC2169";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
