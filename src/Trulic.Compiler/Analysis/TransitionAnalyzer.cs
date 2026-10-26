@@ -604,7 +604,7 @@ public static class TransitionAnalyzer
                 DiagnosticSeverity.Error,
                 start.Value.Location)
             {
-                Help = $"name a state: `{governed}: {(stateUnion.Variants.Count > 0 ? stateUnion.Variants[0].Name : "State")}`",
+                Help = $"name a state: `{governed}: {(stateUnion.Variants is [var first, ..] ? first.Name : "State")}`",
             };
         else if (transitions.StartState is { } named && !stateUnion.Variants.Any(v => v.Name == named))
             yield return new Diagnostic(

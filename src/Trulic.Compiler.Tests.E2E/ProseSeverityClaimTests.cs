@@ -453,7 +453,10 @@ public class ProseSeverityClaimTests
         // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
         // 140 -> 142 with #744's claims about a transition: §6.9.6 states
         // TRULIC2002's and TRULIC2128's error for a claim row.
-        Assert.Equal(142, harvest.Claims.Count());
+        // 142 -> 145 with #744's facts (PR 4): §3.6.1 states TRULIC2095 for a
+        // `check` in a group without `rejects`, and its obligations rule puts
+        // TRULIC3001 and TRULIC3002 beside a fact's `rejects` row.
+        Assert.Equal(145, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));

@@ -772,6 +772,11 @@ internal static class GateProvenanceAudit
                 NoClaim, "",
                 "one guarded union machine and one guarded field machine, run through their "
                 + "entries and verify rows, with a reordered chain as the control"),
+            ["TransitionHandlesExecutionTests"] = new(
+                NoClaim, "",
+                "a read model, a union machine and two field machines with facts, driven through "
+                + "the generated Initial, Apply and Replay and their verify rows, with a rejecting "
+                + "fact and a state-seeded machine that has no Replay as the controls"),
             ["TransitionHostApiExecutionTests"] = new(
                 NoClaim, "",
                 "one union machine and one field machine, driven through the generated Can, "

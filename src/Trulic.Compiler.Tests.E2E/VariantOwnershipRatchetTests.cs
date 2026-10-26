@@ -117,8 +117,9 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
-                    + "the transition graph reads the declared states of its union (#744)"),
+                (5, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "the transition graph reads the declared states of its union (#744), and a fact's `_` "
+                    + "arrow draws an edge from each of them (#744, PR 4)"),
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
                 (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
                     + "the transition graph reads the declared states of its union (#744)"),
@@ -132,10 +133,12 @@ public class VariantOwnershipRatchetTests
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (2, "raw is right: the declared states of a transitions target union and a projection's "
+                (5, "raw is right: the declared states of a transitions target union and a projection's "
                     + "declared event variants, both author-declared surfaces; every name-resolution path "
                     + "routes through VariantDomains (#613). Ratcheted 3 -> 2 in #744: no member is injected "
-                    + "into a transition's error union, so the clash check went away"),
+                    + "into a transition's error union, so the clash check went away. 2 -> 5 in #744 PR 4: a "
+                    + "handles group's facts are checked against the declared states, and a record seed's "
+                    + "governed field must name one (TRULIC2006, and its help names the first)"),
             ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
                 (2, "raw is right: validates the tag applications the author wrote on declared variant fields "
                     + "(injected variants carry no tags); the variant payload lookup routes through the owner"),
