@@ -607,6 +607,121 @@ pure Maybe(s: Counter, go: Boolean): Counter
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
     }
 
+    // ----------------------------------------------------------------------
+    // The range of a field is assumed only of an INPUT: a parameter, a
+    // binding, or a field read off one, however deep. Everything a body
+    // computes (a `with`, a conditional, a field of a computed record, a
+    // call's result) owes its range instead (#744). Each test below is a
+    // route by which a computed value once reached an assumed range.
+    // ----------------------------------------------------------------------
+
+    private const string OuterShape = @"
+module T
+
+shape Counter {
+  Count: Integer
+}
+
+shape Outer {
+  Inner: Counter
+}
+";
+
+    [Fact]
+    public void ANestedWithUpdate_IsRefusedRatherThanProven()
+    {
+        // The claim's equality reads Count off the outer record's Inner,
+        // a record the body computed.
+        var r = Discharge(OuterShape + @"
+pure Bump(s: Outer): Outer
+  verify ""bump moves the count"" forall (s) {
+    (s) != s
+  }
+{
+  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
+}
+");
+        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Refused, $"{r.Outcome}: {r.Detail}");
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+    }
+
+    [Fact]
+    public void ANestedWithUpdate_ReadThroughACall_IsRefusedRatherThanProven()
+    {
+        // The callee reads the computed Inner off its argument; its result
+        // is a field of a computed record, inlined.
+        var r = Discharge(OuterShape + @"
+pure InnerOf(o: Outer): Counter {
+  return o.Inner;
+}
+
+pure Bump(s: Outer): Counter
+  verify ""bump moves the count"" forall (s) {
+    (s) != s.Inner
+  }
+{
+  return InnerOf(s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } });
+}
+");
+        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Refused, $"{r.Outcome}: {r.Detail}");
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+    }
+
+    [Fact]
+    public void ANestedWithUpdate_UnderAConditional_IsRefusedRatherThanProven()
+    {
+        // Count is read off the conditional's Inner: a conditional of a
+        // computed field and an input's field.
+        var r = Discharge(OuterShape + @"
+pure Maybe(s: Outer, go: Boolean): Outer
+  verify ""a taken bump moves the count"" forall (s, go) where go {
+    (s, go) != s
+  }
+{
+  if (go) {
+    return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
+  }
+  return s;
+}
+");
+        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Refused, $"{r.Outcome}: {r.Detail}");
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+    }
+
+    [Fact]
+    public void ABoundedNestedWithUpdate_IsStillProven()
+    {
+        // An input's nested field keeps its range: only the computed value
+        // owes one, and the `where` bounds it.
+        var r = Discharge(OuterShape + @"
+pure Bump(s: Outer): Outer
+  verify ""bump moves the count"" forall (s) where s.Inner.Count < 1000 {
+    (s) != s
+  }
+{
+  return s with { Inner: s.Inner with { Count: s.Inner.Count + 1 } };
+}
+");
+        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
+    }
+
+    [Fact]
+    public void AnInputsNestedField_KeepsItsRange()
+    {
+        // No computed value: the nested read of an input is an input, and
+        // its range is assumed, so a claim only the range makes true holds.
+        var r = Discharge(OuterShape + @"
+pure Top(s: Outer): Integer
+  verify ""the count is at most the top"" forall (s) {
+    (s) <= 9223372036854775807
+  }
+{
+  return s.Inner.Count;
+}
+");
+        Assert.True(r.Outcome == ProofDischargeEngine.Outcome.Verified, $"{r.Outcome}: {r.Detail}");
+    }
+
     [Fact]
     public void ABoundedWithUpdate_IsStillProven()
     {
