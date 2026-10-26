@@ -137,4 +137,80 @@ public class DecoratedClauseVcTests
              LineOf(DoorModule, "Go(m: Integer)"), LineOf(DoorModule, "Go(m: Integer)")],
             invariants.OrderBy(r => r.EntryName).Select(r => r.Line));
     }
+
+    /// <summary>A union whose two overloads of <c>Bump</c> type <c>k</c>
+    /// apart, decorated by a clause that reads <c>k</c> in a table and in a
+    /// guarded match.</summary>
+    private const string Overloads = """
+        module Test.Overloads
+
+        union Phase {
+          Open
+          Shut
+
+          transitions {
+            Bump(k: Integer): Open => Open
+            Bump(k: Decimal, x: Integer): Shut => Shut
+
+            verify "bump" {
+              Bump(Open, 1) == Open
+              Bump(Shut, 1.5, 1) == Shut
+            }
+          }
+        }
+
+        shape Door {
+          Phase: Phase
+          N: Integer
+          M: Integer
+
+          example Fresh {
+            Phase: Phase.Open
+            N: 1
+            M: 1
+          }
+
+          transitions on Phase {
+            Bump
+              with {
+                N: table (k) {
+                  (< 10) => 1
+                  (_) => 2
+                },
+                M: match k {
+                  _ when k >= 0 => 3
+                  _ when k < 0 => 4
+                }
+              }
+
+            verify "bump" {
+              Bump(Door.Fresh, 1) is { N: 1, M: 3 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AClauseAnOverloadReadsAtOtherTypes_OwesItsOwnVcs_NamedApartByTheOverload()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Overloads)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var results = ModuleVcGenerator.Run(analysis.Modules, ["overloads.trulic"]).Results;
+
+        var lines = Overloads.Split('\n');
+        var table = $"{LineOf(Overloads, "N: table (k)")}_{lines[LineOf(Overloads, "N: table (k)") - 1].IndexOf("table", StringComparison.Ordinal) + 1}";
+        var match = $"{LineOf(Overloads, "M: match k")}_{lines[LineOf(Overloads, "M: match k") - 1].IndexOf("match", StringComparison.Ordinal) + 1}";
+        // The written clause keeps the host's name; the copy on the second
+        // overload, where `k` is a Decimal, is named by that overload.
+        Assert.Equal(
+            [$"vc.table.coverage.Door.{table}", $"vc.table.coverage.Door.Bump_1.{table}"],
+            results.Where(r => r.EntryName.StartsWith("vc.table.coverage.", StringComparison.Ordinal))
+                .Select(r => r.EntryName).Order(StringComparer.Ordinal));
+        Assert.Equal(
+            [$"vc.match.Door.{match}", $"vc.match.Door.Bump_1.{match}"],
+            results.Where(r => r.EntryName.StartsWith("vc.match.", StringComparison.Ordinal))
+                .Select(r => r.EntryName).Order(StringComparer.Ordinal));
+        // Every result survives a store keyed as the editor's is, by file and name.
+        Assert.Equal(results.Count, results.Select(r => (r.SourceFile, r.EntryName)).Distinct().Count());
+    }
 }
