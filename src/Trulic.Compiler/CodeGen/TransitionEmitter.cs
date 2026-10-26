@@ -127,7 +127,7 @@ public static class TransitionEmitter
             {
                 EmitTransitionMethod(
                     sb, selfType, typeParamList, fields, state, errorType,
-                    entry, trans.Capabilities, renames, context);
+                    entry, trans.Capabilities, renames, context, stateUnion);
             }
             finally
             {
@@ -159,6 +159,16 @@ public static class TransitionEmitter
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
+    /// <summary>The pattern that reads one state: the variant's record, read
+    /// through the union value as a match arm reads a case
+    /// (<see cref="ExpressionEmitter.TypeUnionValuePattern"/>), so a union
+    /// with type cases reads it from its <c>Value</c> (#1241, D8; review S1).</summary>
+    private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
+    {
+        var record = CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
+        return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
+    }
+
     /// <summary>
     /// <c>IsTerminal(self)</c>: whether the state is final in the block's
     /// graph (<see cref="TransitionGraph.FinalStates"/>, #936).
@@ -179,7 +189,7 @@ public static class TransitionEmitter
         var body = finals.Count == 0
             ? "false"
             : $"{state.Read} is " + string.Join(" or ",
-                finals.Select(f => CommonEmitter.VariantBackingType($"{state.Type}.{f}")));
+                finals.Select(f => StatePattern(state, f, stateUnion)));
         sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
         sb.AppendLine();
     }
@@ -285,7 +295,8 @@ public static class TransitionEmitter
         TransitionEntry entry,
         IReadOnlyList<string> capabilities,
         IReadOnlyDictionary<string, string> renames,
-        EmitContext? context)
+        EmitContext? context,
+        UnionDecl? stateUnion)
     {
         // A creation transition (`Start: init => X`, union blocks only) takes
         // no state: it enters its target from nothing.
@@ -348,7 +359,7 @@ public static class TransitionEmitter
             {
                 if (TransitionChains.ArmShadowed(entry, arrow, sourceVariant))
                     continue;
-                sb.Append($"            {CommonEmitter.VariantBackingType($"{state.Type}.{sourceVariant}")}{guard} =>");
+                sb.Append($"            {StatePattern(state, sourceVariant, stateUnion)}{guard} =>");
                 if (arrow.Checks.Count > 0)
                 {
                     sb.AppendLine();
@@ -367,7 +378,7 @@ public static class TransitionEmitter
         // `NotAllowed` is only for a source the transition does not list.
         if (entry.OtherwiseRejects is { } otherwise)
             foreach (var source in TransitionChains.OpenSources(entry))
-                sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{state.Type}.{source}")} => " +
+                sb.AppendLine($"            {StatePattern(state, source, stateUnion)} => " +
                     $"{Rejected(otherwise, selfType, errorType)},");
 
         sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");

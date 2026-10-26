@@ -5945,12 +5945,28 @@ public static partial class ExpressionEmitter
             if (binding.Case is IdentifierExpr { Name: "_" }
                 || TypeUnionCaseInner(binding.Case, at.Union, at.Domain) is not { } matched)
                 return null;
-            return $"{{ Value: {matched} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)} }}";
+            return ValuePattern(at.Union, $"{matched} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)}");
         }
         return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner
-            ? $"{{ Value: {inner} }}"
+            ? ValuePattern(at.Union, inner)
             : null;
     }
+
+    private static string ValuePattern(Analysis.BoundType union, string casePattern) =>
+        _typeAnalysis?.ResolvedDeclarationOf(union)?.Declaration is UnionDecl decl
+            ? TypeUnionValuePattern(decl, casePattern)
+            : $"{{ Value: {casePattern} }}";
+
+    /// <summary>
+    /// The pattern that matches a value of <paramref name="union"/> holding
+    /// what <paramref name="casePattern"/> matches (#1241, D8): a union with
+    /// type cases emits as a struct that holds its case's value, so the case
+    /// is read from its <c>Value</c>; any other union is its record
+    /// hierarchy, and the pattern is the case's own. One spelling for a
+    /// match arm and for a transition's state (#744, review S1).
+    /// </summary>
+    internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
+        union.TypeCases.Count > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
 
     private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {

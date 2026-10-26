@@ -2344,6 +2344,11 @@ beside that member, so the declaration is **`TRULIC2169`** (error,
 non-overridable) at the case. A union that lists no type emits no such
 struct, and its inline cases keep those names.
 
+A union with type cases declares a `transitions` block as any union does
+(§3.6.1), and a shape's block may govern a field of its type. The states
+are its inline cases: a value held by a type case is in no state an arrow
+lists, so every transition refuses it with `NotAllowed`.
+
 **Branches of two cases join at the union** (§3.15.6): with no slot,
 `if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
 visible union that lists both types as cases.

@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
@@ -29,6 +30,55 @@ public class TransitionEmitterTests
         Assert.Equal(
             expected.ReplaceLineEndings("\n").TrimEnd(),
             actual.ReplaceLineEndings("\n").TrimEnd());
+
+    /// <summary>
+    /// A union with type cases emits as a struct that holds its case's value
+    /// (#1241, D8), so a transition reads its state through <c>Value</c>, as
+    /// a match over it does, on the union's own block and on a field it types
+    /// (#744; review S1: <c>Post.Variants.Draft</c> against the struct was
+    /// CS8121). A guarded arrow (#1253) reads it the same way.
+    /// </summary>
+    [Fact]
+    public void AUnionWithTypeCases_ReadsItsStateThroughItsValue()
+    {
+        var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Posts
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Post(Card) {
+              Draft
+              Published
+
+              transitions {
+                Write: init => Draft
+                Publish(n: Integer) {
+                  Draft => Published when n > 0
+                  Draft => Draft
+                }
+              }
+            }
+
+            shape Page {
+              State: Post
+
+              transitions on State {
+                Release: Draft => Published
+              }
+            }
+            """)]).Modules;
+
+        var code = string.Concat(CodeGenPipeline.EmitProject(modules, ["Posts.trulic"], config: null)
+            .Select(file => file.SourceText));
+
+        Assert.Contains("{ Value: Post.Variants.Draft } when ((n > 0)) =>", code, StringComparison.Ordinal);
+        Assert.Contains("IsTerminal(Post self) => self is { Value: Post.Variants.Published };", code, StringComparison.Ordinal);
+        Assert.Contains("return self.State switch", code, StringComparison.Ordinal);
+        Assert.Contains("IsTerminal(Page self) => self.State is { Value: Post.Variants.Published };", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(" Post.Variants.Draft =>", code, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void SimpleTransition_GeneratesMethod()
