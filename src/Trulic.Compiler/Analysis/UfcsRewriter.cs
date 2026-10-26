@@ -173,7 +173,7 @@ internal static class UfcsRewriter
     /// table's constant and relational patterns match against the alias's
     /// primitive base. The base may itself be an alias
     /// (<c>type Cents: Integer; type Amount: Cents</c>), so the chain is walked
-    /// to the underlying primitive — see <see cref="AliasUnwrapDepth"/>.
+    /// to the underlying primitive — see <see cref="AliasChainOf"/>.
     /// </summary>
     [ThreadStatic]
     private static Dictionary<string, AliasEntry>? _aliasBaseByName;
@@ -2818,65 +2818,6 @@ internal static class UfcsRewriter
 
 
     /// <summary>
-    /// The intrinsic member name a call invokes, or <see langword="null"/> when
-    /// the target is not a member call ON A VALUE. Both spellings:
-    /// <c>ns.contains(x)</c> parses as a member access, <c>Items.contains(x)</c>
-    /// (capitalized receiver) as a dotted path.
-    /// <para>
-    /// The RECEIVER is what decides, not the segments: a dotted name is a member
-    /// path exactly when its head is a value, and the segments alone never say
-    /// which. A member access is one by construction; a dotted path qualifies
-    /// only when this pass can type its receiver, so a module path
-    /// (<c>Alpha.Lib.every(n)</c>) is refused by the same test that admits
-    /// <c>Items.every(n)</c>.
-    /// </para>
-    /// <para>
-    /// The NAME is then decisive, and that rests on a grammar invariant rather
-    /// than on luck: every declared-name position — function, field, variant,
-    /// alias — requires a <c>TypeIdentifier</c>, so no user-declared name can be
-    /// lower-case, and no user function can be called <c>contains</c> or
-    /// <c>every</c> at all. <c>IntrinsicNamesCannotBeUserDeclared</c> pins that,
-    /// because it is the premise this classification stands on and it would
-    /// otherwise be invisible in a passing fixture.
-    /// </para>
-    /// </summary>
-    private static string? IntrinsicMemberName(
-        CallExpr call,
-        IReadOnlyDictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        switch (call.Target)
-        {
-            case MemberAccessExpr member:
-                return member.MemberName;
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
-            {
-                var receiver = new QualifiedIdentifierExpr(
-                    [.. path.Parts.Take(path.Parts.Count - 1)], path.Location);
-                var receiverType = path.Parts.Count == 2
-                    ? (scope.TryGetValue(path.Parts[0], out var head) ? head : null)
-                    : TryResolveExprType(receiver, scope, functionsByName, typeFieldsByName);
-                return receiverType is null ? null : path.Parts[^1];
-            }
-            default:
-                return null;
-        }
-    }
-
-    private static AstNode? IntrinsicReceiver(
-        AstNode target,
-        IReadOnlyDictionary<string, TypeRef> scope) => target switch
-    {
-        MemberAccessExpr member => member.Object,
-        QualifiedIdentifierExpr { Parts.Count: 2 } path when scope.ContainsKey(path.Parts[0]) =>
-            new IdentifierExpr(path.Parts[0], path.Location),
-        QualifiedIdentifierExpr { Parts.Count: > 2 } path =>
-            new QualifiedIdentifierExpr([.. path.Parts.Take(path.Parts.Count - 1)], path.Location),
-        _ => null,
-    };
-
-    /// <summary>
     /// The union/error type a two-segment variant VALUE
     /// (<c>Channel.RowFailure</c>) or variant CONSTRUCTION target
     /// (<c>Status.Ready(…)</c>) denotes, or null — the rewriter's mirror of
@@ -3648,26 +3589,6 @@ internal static class UfcsRewriter
     };
 
     /// <summary>
-    /// The number of <c>.Value</c> unwraps needed to reach the underlying
-    /// primitive of <paramref name="type"/>: 1 for an alias directly over a
-    /// primitive, more when the alias's base is itself an alias
-    /// (<c>type Cents: Integer; type Amount: Cents</c>). Relational and constant
-    /// C# patterns only apply to the primitive, so an alias-typed match/table
-    /// subject must be unwrapped the full chain depth or the emitted switch is
-    /// uncompilable.
-    /// <para>
-    /// A LOOKUP, not a walk. <see cref="BuildVisibleAliasIndex"/> unfolds each
-    /// chain once, per link in the scope of the module that declared that link,
-    /// and records the hop count on the entry — so this reader and
-    /// <see cref="ResolveVariantDomain"/> cannot arrive at different depths for
-    /// one chain. Two loops with two termination rules was the shape that
-    /// unwrapped a subject whose patterns had gone unqualified; there is now one
-    /// walk and it runs at index-build time.
-    /// </para>
-    /// </summary>
-    private static int AliasUnwrapDepth(TypeRef? type) => AliasChainOf(type)?.Depth ?? 0;
-
-    /// <summary>
     /// The alias chain a type OCCURRENCE resolves through — the ONE reader for
     /// "is this an alias, and how deep". It is
     /// <see cref="SubjectAliasEntry"/>'s answer, so identity outranks the
@@ -3694,7 +3615,7 @@ internal static class UfcsRewriter
     /// One visible alias, with its chain already unfolded: the base the author
     /// wrote, the type the chain ENDS at, and how many <c>.Value</c> unwraps
     /// reach it. Resolved once at index-build time so every reader — the
-    /// <c>.Value</c> unwraps, <see cref="AliasUnwrapDepth"/> and
+    /// <c>.Value</c> unwraps, <see cref="AliasChainOf"/> and
     /// <see cref="ResolvesToBoolean"/> — reads one answer instead of walking
     /// separately and disagreeing (#602).
     /// </summary>
@@ -4362,7 +4283,7 @@ internal static class UfcsRewriter
     /// <summary>
     /// Whether a declared type is <c>Boolean</c>, following its alias chain
     /// (<c>type Flag: Boolean</c>) to the base — the same walk
-    /// <see cref="AliasUnwrapDepth"/> makes, and the same one
+    /// <see cref="AliasChainOf"/> makes, and the same one
     /// <c>TransitionAnalyzer.ResolveSubjectDomain</c> makes over the symbol
     /// table, so an alias-typed match subject is recognised identically by
     /// TRULIC2097 and by codegen. A generic instantiation

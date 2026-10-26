@@ -47,62 +47,18 @@ internal enum TerminalKind
 }
 
 /// <summary>
-/// The subject resolver for consumers with no domain model of their own. It ADAPTS <c>VariantDomains.DomainThroughAliases</c>
-/// — the owner of "walk this type name's alias chain and say whether it lands
-/// on a union or a terminal" — and derives nothing: the alias walk, the
-/// effective-variant enumeration and the built-in question all stay there.
-/// For a bound type, <see cref="ResolveBound"/> adapts <see cref="ModuleAnalysis"/>
-/// the same way.
+/// The subject resolver for consumers with no domain model of their own: what
+/// a BOUND type denotes (<see cref="ResolveBound"/>), adapted from
+/// <see cref="ModuleAnalysis"/>, which owns the alias walk, the declaration
+/// lookup and the effective-variant enumeration; this derives nothing.
 /// <para>
 /// A consumer that already owns a domain model adapts THAT instead, next to it,
 /// rather than re-deriving resolution here — <c>TransitionAnalyzer</c>'s
 /// literal-pattern rule does exactly that.
 /// </para>
 /// </summary>
-internal sealed class DeclaredTypeSubjects(
-    SymbolTable symbols,
-    IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-    string? consumingModule,
-    ModuleAnalysis? analysis = null,
-    VariantDomains.InjectionScope? injectionScope = null)
+internal static class DeclaredTypeSubjects
 {
-    /// <summary>
-    /// The bound answer where the module analysis can bind the position's
-    /// declared type, so an <c>Option</c> payload type carries its type argument
-    /// and a nested <c>Some(…)</c> is typed; the name answer otherwise.
-    /// </summary>
-    public DeclaredTypeSubject? ResolvePosition(TypeRef declaredType) =>
-        analysis is not null && injectionScope is not null
-        && analysis.BindType(declaredType) is { } bound
-        && ResolveBound(bound, analysis, injectionScope) is { } subject
-            ? subject
-            : Resolve(declaredType.Name);
-
-    public DeclaredTypeSubject? Resolve(string declaredTypeName)
-    {
-        if (moduleLookup is null || consumingModule is null)
-        {
-            // No module set: the single-symbol-table path. A union reached
-            // here still enumerates through the variant-domain owner.
-            var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
-            if (entry is null)
-                return null;
-            return VariantDomains.DomainOf(entry, symbols) is { } local
-                ? Union(local)
-                : Terminal(
-                    declaredTypeName,
-                    KindOf(declaredTypeName, entry.Declaration is BuiltInMarker, entry.Declaration));
-        }
-
-        var domain = VariantDomains.DomainThroughAliases(
-            declaredTypeName, symbols, moduleLookup, consumingModule, out var terminal);
-        if (domain is not null)
-            return Union(domain);
-        return terminal is { } scoped
-            ? Terminal(scoped.Name, KindOf(scoped.Name, scoped.IsBuiltIn, scoped.Declaration))
-            : null;
-    }
-
     /// <summary>
     /// The subject a BOUND type denotes: the binder's answer for an expression,
     /// so an intrinsic result and an alias whose base an import hides both
@@ -169,11 +125,6 @@ internal sealed class DeclaredTypeSubjects(
             : declaration is ShapeDecl or EntityDecl
                 ? TerminalKind.Aggregate
                 : TerminalKind.Other;
-
-    /// <summary>The subject a pattern over a union already in hand is
-    /// checked against: the handling form's error union (§4.2), read in the
-    /// module that declares it.</summary>
-    public static DeclaredTypeSubject OfUnion(VariantDomain domain) => Union(domain);
 
     private static DeclaredTypeSubject Union(VariantDomain domain) =>
         new(new PatternSubjectIdentity(

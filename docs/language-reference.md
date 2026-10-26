@@ -2371,9 +2371,11 @@ visible union that lists both types as cases.
 **Host form and wire form.** A union with a type case emits as a
 `readonly struct` that holds the case's value: an implicit conversion and a
 constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
-and the inline cases under `Variants` as for any union. Where the project
-compiles with C# 15 or later, on a compiler that knows `union`, it emits
-as a C# `union` declaration over the same cases instead, `public union
+and the inline cases under `Variants` as for any union, each with an
+implicit conversion from its record, so an inline case a pattern narrowed
+fills its union (`Cash c => Worth(c)` with `Worth` taking the union).
+Where the project compiles with C# 15 or later, on a compiler that knows
+`union`, it emits as a C# `union` declaration over the same cases instead, `public union
 Payment(Card, Invoice, Payment.Variants.Cash)`, so a C# `switch` over every
 case needs no `_` arm (`Card c => …`, `Payment.Variants.Cash k => …`). The
 compiler writes the constructors, the conversions and `Value`; `Case`,

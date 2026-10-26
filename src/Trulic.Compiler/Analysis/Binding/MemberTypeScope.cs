@@ -37,10 +37,6 @@ internal sealed class MemberTypeScope(
     private ImportBindings? _bindings;
     private bool _derived;
 
-    public IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup => moduleLookup;
-
-    public string? ConsumingModule => consumingModule;
-
     /// <summary>Null only where there is genuinely no module path — no import
     /// can contradict a prefix there, so every prefix is accepted.</summary>
     public ImportBindings? Bindings

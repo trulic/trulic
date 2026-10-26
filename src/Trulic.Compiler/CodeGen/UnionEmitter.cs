@@ -153,6 +153,13 @@ public static class UnionEmitter
                 {
                     sb.AppendLine($"    public static readonly {self} {variant.Name} = new {self}({(declaration ? "" : $"{i}, ")}new Variants.{variant.Name}());");
                 }
+                // A case a pattern narrowed fills its union (#1241, D16):
+                // `Cash c => Worth(c)` passes the case's record where the
+                // union is the slot, as a variant of a union of inline cases
+                // is its union's subtype. A union declaration lists the
+                // record as a case, so the compiler writes the conversion.
+                if (!declaration)
+                    sb.AppendLine($"    public static implicit operator {self}({type} value) => new {self}({i}, value);");
                 sb.AppendLine($"    public bool TryGet(out {type} value)");
             }
             else if (declaration)

@@ -2684,7 +2684,7 @@ internal sealed partial class Typer
 
         private static bool HoldsOpenMap(AstNode result) =>
             ResultFlow.Leaves(result).Any(leaf =>
-                (leaf is ExprStatement { Expression: var inner } ? inner : leaf) is ConstructExpr construct && OpenMap(construct));
+                leaf is ConstructExpr construct && OpenMap(construct));
 
         /// <summary>
         /// Walks again, at the join of all results, each result that took no

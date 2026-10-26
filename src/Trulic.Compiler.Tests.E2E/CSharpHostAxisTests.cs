@@ -327,6 +327,59 @@ public class CSharpHostAxisTests
         Assert.False((bool)refused.GetType().GetProperty("IsOk")!.GetValue(refused)!);
     }
 
+    /// <summary>
+    /// An inline case a pattern narrowed fills its union on each host
+    /// (#1241, D16): the struct converts the case's record to the union, and
+    /// the union declaration lists the record as a case, so its compiler
+    /// writes the conversion.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void ANarrowedInlineCase_FillsItsUnion_OnEachHost(string name)
+    {
+        var host = CSharpHostAxis.Named(name);
+        var (compilation, emitted) = Build(host, PurseModule, []);
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"{name} did not build");
+        if (!host.Runs)
+            return;
+        var assembly = Assembly.Load(pe.ToArray());
+        var functions = assembly.GetType("Test.Narrowed.NarrowedFunctions")!;
+        var cash = assembly.GetType("Test.Narrowed.Purse")!.GetMethod("Cash")!.Invoke(null, [6L])!;
+        Assert.Equal(6L, functions.GetMethod("Kept")!.Invoke(null, [cash]));
+    }
+
+    private const string PurseModule = """
+        module Test.Narrowed
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Purse(Card) {
+          Cash(Amount: Integer)
+        }
+
+        pure Worth(p: Purse): Integer
+          verify "a card" { (Card { Number: 3 }) == 3 }
+        {
+          return match p {
+            Card c => c.Number
+            Cash(amount) => amount
+          };
+        }
+
+        pure Kept(p: Purse): Integer
+          verify "cash passed on" { (Purse.Cash(6)) == 6 }
+        {
+          return match p {
+            Cash c => Worth(c)
+            Card k => 0
+          };
+        }
+        """;
+
     private const string MachineModule = """
         module Test.Machine
 

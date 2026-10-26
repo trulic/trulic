@@ -50,6 +50,20 @@ public class PatternGrammarParserTests
         Assert.Equal("n", Assert.IsType<IdentifierExpr>(construct.Assignments[0].Value).Name);
     }
 
+    /// <summary>A qualified case and a case with type arguments take a named
+    /// payload after the name as a bare case does, typed by the head as
+    /// written.</summary>
+    [Theory]
+    [InlineData("Pay.Card c { Number: n }", "Pay.Card")]
+    [InlineData("Box<Integer> b { Item: n }", "Box<Integer>")]
+    public void ANamedPayloadAfterTheName_IsTypedByTheHeadAsWritten(string pattern, string type)
+    {
+        var named = Assert.IsType<BindingPattern>(Arm(pattern));
+        var construct = Assert.IsType<ConstructExpr>(named.Case);
+        Assert.Equal(type, construct.Type.Format());
+        Assert.Equal("n", Assert.IsType<IdentifierExpr>(construct.Assignments[0].Value).Name);
+    }
+
     [Fact]
     public void SomeWithoutAPayload_IsTheCaseOverAnyValue()
     {

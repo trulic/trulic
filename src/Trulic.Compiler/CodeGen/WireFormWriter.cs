@@ -278,30 +278,33 @@ internal static class WireFormWriter
                 if (ScalarText(scalar, expr) is { } text)
                     return text;
             }
-            if (type.Identity is BoundTypeIdentity.Declared && _analysis.DeclarationOf(type) is { } declaration)
-            {
-                if (declaration.Declaration is TypeAliasDecl alias
-                    && _analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase)
-                    return KeyText(aliasBase, expr + ".Value");
-                if (declaration.Declaration is EnumDecl)
-                    return $"{EmittedTypeNames.ForEnumBoundary(registry.Render(type))}.Format({expr})";
-            }
+            // An enum is no map key: it does not order (TRULIC2125).
+            if (type.Identity is BoundTypeIdentity.Declared
+                && _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl alias } declaration
+                && _analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase)
+                return KeyText(aliasBase, expr + ".Value");
             return $"{expr}.ToString()";
         }
 
         /// <summary>A scalar written as a JSON string, as its parser reads
         /// it; null for a scalar that is no string.</summary>
-        private static string? ScalarText(string scalar, string expr) => scalar switch
+        private static string? ScalarText(string scalar, string expr) =>
+            ScalarTexts.TryGetValue(scalar, out var text) ? text(expr) : null;
+
+        /// <summary>Each scalar its parser reads from a JSON string, with the
+        /// text it is written as. A table rather than a <c>switch</c>: a
+        /// string switch compiles to hash and length tests whose
+        /// combinations no input reaches.</summary>
+        private static readonly Dictionary<string, Func<string, string>> ScalarTexts = new(StringComparer.Ordinal)
         {
-            "String" => expr,
-            "Uuid" => $"{expr}.ToString()",
-            "Instant" => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            "LocalDateTime" => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            "Date" => $"{expr}.ToString(\"yyyy-MM-dd\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            "Time" => $"{expr}.ToString(\"HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            "Duration" => $"{expr}.ToString(\"c\", {EmittedFrameworkTypeNames.InvariantCulture})",
-            "Bytes" => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
-            _ => null,
+            ["String"] = expr => expr,
+            ["Uuid"] = expr => $"{expr}.ToString()",
+            ["Instant"] = expr => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            ["LocalDateTime"] = expr => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            ["Date"] = expr => $"{expr}.ToString(\"yyyy-MM-dd\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            ["Time"] = expr => $"{expr}.ToString(\"HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            ["Duration"] = expr => $"{expr}.ToString(\"c\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
         };
 
         private static void HostForm(StringBuilder sb, string ind) =>

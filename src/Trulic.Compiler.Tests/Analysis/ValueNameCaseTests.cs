@@ -282,6 +282,45 @@ public class ValueNameCaseTests
         Assert.Same(source, result.Output);
     }
 
+    /// <summary>A <c>forall</c> binding is renamed with its reads, in the
+    /// condition and the row, as a parameter is.</summary>
+    [Fact]
+    public void TheRename_ReachesAForallBinding()
+    {
+        var result = ValueNameCaseRewriter.Rewrite(
+            "module Probe.App\n\npure F(x: Integer): Integer\n  verify \"id\" forall (N: Integer) where N > 0 {\n    (N) == N\n  }\n{\n  return x;\n}");
+
+        Assert.Equal(
+            "module Probe.App\n\npure F(x: Integer): Integer\n  verify \"id\" forall (n: Integer) where n > 0 {\n    (n) == n\n  }\n{\n  return x;\n}",
+            result.Output);
+        Assert.DoesNotContain(Analyze(result.Output), d => d.Code == DiagnosticCodes.PascalCaseValueName);
+    }
+
+    /// <summary>Over a system, each source keeps its own result: a source
+    /// with nothing to rename comes back as it was, beside one that is
+    /// renamed, and a system with nothing to rename is not analyzed.</summary>
+    [Fact]
+    public void TheRename_OverASystem_LeavesEachSourceWithNothingToRename()
+    {
+        const string lib = "module Probe.Lib\n\npure Twice(n: Integer): Integer {\n  return n * 2;\n}\n";
+        const string app = "module Probe.App\n\nimport Probe.Lib\n\npure F(Amount: Integer): Integer {\n  return Twice(Amount);\n}\n";
+        const string clean = "module Probe.App\n\nimport Probe.Lib\n\npure F(amount: Integer): Integer {\n  return Twice(amount);\n}\n";
+
+        var renamed = ValueNameCaseRewriter.Rewrite([app, lib]);
+        Assert.Equal(clean, renamed[0].Output);
+        Assert.Equal(2, renamed[0].Applied);
+        Assert.Same(lib, renamed[1].Output);
+        Assert.Equal(0, renamed[1].Applied);
+
+        var untouched = ValueNameCaseRewriter.Rewrite([lib, clean]);
+        Assert.Same(lib, untouched[0].Output);
+        Assert.Same(clean, untouched[1].Output);
+    }
+
+    [Fact]
+    public void TheRename_RefusesNoSources() =>
+        Assert.Throws<ArgumentNullException>(() => ValueNameCaseRewriter.Rewrite((IReadOnlyList<string>)null!));
+
     [Fact]
     public void TheRename_LeavesASourceThatDoesNotParse()
     {

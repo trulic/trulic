@@ -97,6 +97,208 @@ public class TypeUnionE2ETests
         Assert.Equal(["card: Pass", "invoice: Pass", "cash: Pass", "spelling: Pass"], rows);
     }
 
+    /// <summary>
+    /// A branching value at a slot of a union with type cases lands each
+    /// result at its own case (#1241, D8): an <c>if</c> and a <c>match</c>
+    /// whose results are a card and an invoice, a number that converts to a
+    /// case, and a list of such results built by a literal, by
+    /// <c>List.Repeat</c> and by <c>add</c> at a <c>List</c> slot of the
+    /// union. Results that are the union already land as they are.
+    /// </summary>
+    [Fact]
+    public void ABranchingValue_LandsEachResultAtItsCase()
+    {
+        var rows = ListSlotElementGridTests.RunRows([$$"""
+            module Test.Branch
+
+            {{Pay}}
+
+            union Amount(Decimal, String)
+
+            pure Pick(n: Integer): Pay
+              verify "if" { (1) == Pay.Card(Card { Number: 1 }) }
+              verify "else" { (0) == Pay.Invoice(Invoice { Total: 0 }) }
+            {
+              let c = Card { Number: n };
+              let i = Invoice { Total: n };
+              return if (n > 0) { c } else { i };
+            }
+
+            pure Matched(n: Integer): Pay
+              verify "match" { (0) == Pay.Card(Card { Number: 0 }) }
+              verify "nested" { (5) == Pay.Invoice(Invoice { Total: 5 }) }
+              verify "cash" { (-1) == Pay.Cash(-1) }
+            {
+              return match n {
+                0 => Card { Number: 0 }
+                _ => if (n > 0) { Invoice { Total: n } } else { Pay.Cash(n) }
+              };
+            }
+
+            pure Same(p: Pay, q: Pay, b: Boolean): Pay
+              verify "already the union" { (Pay.Cash(1), Card { Number: 2 }, false) == Pay.Card(Card { Number: 2 }) }
+            {
+              return if (b) { p } else { q };
+            }
+
+            pure Widened(n: Integer, b: Boolean): Amount
+              verify "a number" { (4, true) == Amount.Decimal(4.0) }
+              verify "a text" { (4, false) == Amount.String("ab") }
+            {
+              return if (b) { n } else { "ab" };
+            }
+
+            pure Listed(n: Integer, b: Boolean): List<Pay>
+              verify "a literal" { (1, true) == [Pay.Card(Card { Number: 1 }), Pay.Invoice(Invoice { Total: 1 })] }
+              verify "repeated" { (2, false) == [Pay.Card(Card { Number: 2 }), Pay.Card(Card { Number: 2 })] }
+            {
+              let c = Card { Number: n };
+              let i = Invoice { Total: n };
+              return if (b) { [c, i] } else { List.Repeat(c, n) };
+            }
+
+            pure Added(n: Integer, b: Boolean): List<Pay>
+              verify "added" { (1, true) == [Pay.Invoice(Invoice { Total: 1 }), Pay.Card(Card { Number: 1 })] }
+              verify "kept" { (1, false) == [Pay.Invoice(Invoice { Total: 1 })] }
+            {
+              let c = Card { Number: n };
+              let ps: List<Pay> = [Invoice { Total: n }];
+              return if (b) { ps.add(c) } else { ps };
+            }
+            """], withActual: true);
+
+        Assert.Equal(
+            ["if: Pass", "else: Pass", "match: Pass", "nested: Pass", "cash: Pass", "union: Pass",
+             "number: Pass", "text: Pass", "literal: Pass", "repeated: Pass", "added: Pass", "kept: Pass"],
+            rows);
+    }
+
+    /// <summary>
+    /// A case is destructured through the fields its type declares (#1241,
+    /// D8): a shape case and an entity case by a property pattern, a constant
+    /// in a field narrowing the arm, and an inline case by its payload's
+    /// names beside its positional form.
+    /// </summary>
+    [Fact]
+    public void ACaseIsDestructuredThroughItsFields()
+    {
+        var rows = ListSlotElementGridTests.RunRows(["""
+            module Test.Fields
+
+            shape Card {
+              Number: Integer
+            }
+
+            entity Account {
+              Id: Uuid
+              Code: String
+            }
+
+            union Held(Card, Account) {
+              Cash(Amount: Integer)
+            }
+
+            pure Read(h: Held): Integer
+              verify "a constant field" { (Card { Number: 5 }) == 50 }
+              verify "a bound field" { (Card { Number: 2 }) == 2 }
+              verify "a named payload" { (Cash(0)) == -1 }
+              verify "a positional payload" { (Cash(4)) == 4 }
+            {
+              return match h {
+                Card { Number: 5 } => 50
+                Card { Number: n } => n
+                Account { Code: "a" } => 1
+                Account a => 0
+                Cash { Amount: 0 } => -1
+                Cash(amount) => amount
+              };
+            }
+            """], withActual: true);
+
+        Assert.Equal(["field: Pass", "field: Pass", "payload: Pass", "payload: Pass"], rows);
+    }
+
+    /// <summary>
+    /// A name bound to an inline case reads that case's payload, and fills
+    /// the union where the union is the slot (#1241, D16), in a union of
+    /// inline cases, in a generic one at its instantiation, and beside a
+    /// type case, where the case is no type case the value converts to.
+    /// </summary>
+    [Fact]
+    public void ANarrowedCase_ReadsItsPayloadAndFillsItsUnion()
+    {
+        var rows = ListSlotElementGridTests.RunRows(["""
+            module Test.Narrow
+
+            union Shape {
+              Circle(Radius: Integer)
+              Square(Side: Integer)
+            }
+
+            union Box<T> {
+              Full(Item: T)
+              Empty
+            }
+
+            pure Doubled(s: Shape): Integer
+              verify "a square" { (Shape.Square(3)) == 6 }
+            {
+              return match s {
+                Square(side) => side * 2
+                _ => 0
+              };
+            }
+
+            pure Size(s: Shape): Integer
+              verify "a circle" { (Shape.Circle(2)) == 2 }
+              verify "a square passed on" { (Shape.Square(4)) == 8 }
+            {
+              return match s {
+                Circle c => c.Radius
+                Square q => Doubled(q)
+              };
+            }
+
+            pure Held(b: Box<Integer>): Integer
+              verify "a full box" { (Box.Full(7)) == 7 }
+              verify "an empty box" { (Box.Empty) == 0 }
+            {
+              return match b {
+                Full f => f.Item
+                Empty => 0
+              };
+            }
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Purse(Card) {
+              Cash(Amount: Integer)
+            }
+
+            pure Worth(p: Purse): Integer
+              verify "a card is worth its number" { (Card { Number: 3 }) == 3 }
+            {
+              return match p {
+                Card c => c.Number
+                Cash(amount) => amount
+              };
+            }
+
+            pure Kept(p: Purse): Integer
+              verify "cash passed on" { (Purse.Cash(6)) == 6 }
+            {
+              return match p {
+                Cash c => Worth(c)
+                Card k => 0
+              };
+            }
+            """], withActual: true);
+
+        Assert.Equal(["square: Pass", "circle: Pass", "on: Pass", "box: Pass", "box: Pass", "number: Pass", "on: Pass"], rows);
+    }
+
     [Fact]
     public void AContainerCase_IsMatchedByItsSpelling()
     {
@@ -631,7 +833,7 @@ public class TypeUnionE2ETests
 
             {{Pay}}
             """, cell).Assembly;
-        var pay = assembly.GetType("Test.Wire.Pay") ?? throw new InvalidOperationException("Pay not emitted");
+        var pay = assembly.GetType("Test.Wire.Pay")!;
 
         foreach (var (input, json) in new (Dictionary<string, object?> Input, string Json)[]
         {
@@ -718,6 +920,83 @@ public class TypeUnionE2ETests
     }
 
     /// <summary>
+    /// Every kind of value a case can hold is written in the form its parser
+    /// reads, and reads back to the same text (#1241, D8): each scalar, an
+    /// enum by its wire string, an alias by its base, a shape and an entity
+    /// through their fields, a list of options, and a map keyed by each kind
+    /// of key (a number, a Boolean, a scalar string, an alias). A
+    /// text the parser refuses is a parse error, not a value.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void EveryKindOfValue_RoundTripsThroughTheTaggedWireForm(string host)
+    {
+        var value = CompileOn("""
+            module Test.Kinds
+
+            type Code: String
+            type Count: Integer
+
+            enum Tier {
+              Gold
+              Silver as "silver_tier"
+            }
+
+            shape Box {
+              Id: Uuid
+              At: LocalDateTime
+              When: Instant
+              Price: Decimal
+              Ok: Boolean
+              Tier: Tier
+              Took: Duration
+              Count: Count
+              Tiers: List<Option<Tier>>
+            }
+
+            entity Account {
+              Id: Uuid
+              Code: Code
+            }
+
+            shape Keys {
+              ByInteger: Map<Integer, String>
+              ByDecimal: Map<Decimal, String>
+              ByBoolean: Map<Boolean, String>
+              ByUuid: Map<Uuid, String>
+              ByDate: Map<Date, String>
+              ByTime: Map<Time, String>
+              ByCode: Map<Code, String>
+              ByCount: Map<Count, Integer>
+            }
+
+            union Held(Integer, Decimal, Boolean, LocalDateTime, Instant, Duration, Tier, Count, Box, Account, Keys)
+            """, CSharpHostAxis.Named(host)).Assembly.GetType("Test.Kinds.Held", throwOnError: true)!;
+
+        foreach (var json in new[]
+        {
+            """{"case":"Integer","value":7}""",
+            """{"case":"Decimal","value":2.5}""",
+            """{"case":"Boolean","value":true}""",
+            """{"case":"LocalDateTime","value":"2024-05-01T10:30:00"}""",
+            """{"case":"Instant","value":"2024-05-01T10:30:00Z"}""",
+            """{"case":"Duration","value":"1.02:03:04"}""",
+            """{"case":"Tier","value":"silver_tier"}""",
+            """{"case":"Count","value":3}""",
+            """{"case":"Box","value":{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","At":"2024-05-01T10:30:00","When":"2024-05-01T10:30:00.5Z","Price":9.75,"Ok":false,"Tier":"Gold","Took":"00:00:05","Count":2,"Tiers":["Gold",null,"silver_tier"]}}""",
+            """{"case":"Account","value":{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Code":"a-1"}}""",
+            """{"case":"Keys","value":{"ByInteger":{"1":"a","20":"b"},"ByDecimal":{"1.5":"c"},"ByBoolean":{"false":"n","true":"y"},"ByUuid":{"0f8fad5b-d9cb-469f-a165-70867728950e":"d"},"ByDate":{"2024-05-01":"e"},"ByTime":{"10:30:00":"f"},"ByCode":{"k":"h"},"ByCount":{"4":5}}}""",
+        })
+        {
+            var read = JsonSerializer.Deserialize(json, value);
+            Assert.Equal(json, JsonSerializer.Serialize(read, value));
+        }
+
+        var refused = ParseErrors(value, new Dictionary<string, object?> { ["case"] = "Tier", ["value"] = "Bronze" });
+        Assert.Equal("UnknownEnumValue at \"value\"", Assert.Single(refused));
+    }
+
+    /// <summary>
     /// An optional value reads absent or null as <c>None</c> (null, absent and
     /// <c>None</c> are one, #379), whether it is an inline case's field (#1241,
     /// Codex P2) or a type case whose type is an <c>Option</c> (review S3), as
@@ -735,7 +1014,7 @@ public class TypeUnionE2ETests
               Cash(Amount: Integer, Note: Option<String>)
             }
             """, CSharpHostAxis.Named(host)).Assembly;
-        var tip = assembly.GetType("Test.Wire.Tip") ?? throw new InvalidOperationException("Tip not emitted");
+        var tip = assembly.GetType("Test.Wire.Tip")!;
 
         foreach (var input in new Dictionary<string, object?>[]
         {

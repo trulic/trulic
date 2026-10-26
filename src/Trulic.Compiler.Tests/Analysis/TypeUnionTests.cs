@@ -500,6 +500,37 @@ public class TypeUnionTests
         Assert.True(reported.Count == 1 && reported[0].Location.Line == line, Render(All(source)));
     }
 
+    /// <summary>
+    /// A case written with its type arguments over a subject that is no
+    /// union with type cases names no case (<c>TRULIC2100</c>, the error
+    /// path); over a subject that does not type, the subject's own error is
+    /// the one reported, and the arm adds none.
+    /// </summary>
+    [Theory]
+    [InlineData("n", "`List<Integer>` is no case of `Integer`")]
+    [InlineData("missing", null)]
+    public void ACaseWithTypeArguments_OverASubjectWithNoSuchCase_NamesNone(string subject, string? message)
+    {
+        var source = $$"""
+            pure F(n: Integer): Integer {
+              return match {{subject}} {
+                List<Integer> xs => 1
+                _ => 0
+              };
+            }
+            """;
+
+        var reported = All(source).Where(d => d.Code == DiagnosticCodes.UnknownVariantPattern).ToList();
+
+        if (message is null)
+        {
+            Assert.True(reported.Count == 0, Render(All(source)));
+            Assert.Contains(Errors(source), d => d.Message.Contains("missing", StringComparison.Ordinal));
+        }
+        else
+            Assert.True(reported.Count == 1 && reported[0].Message.Contains(message, StringComparison.Ordinal), Render(All(source)));
+    }
+
     private static string GenericContainer(string caseType, string value, string pattern) => $$"""
         shape Card {
           Number: Integer
@@ -555,7 +586,7 @@ public class TypeUnionTests
         Assert.True(errors.Count == 0, Render(errors));
         var let = Table(result).Module.Declarations.OfType<FunctionDecl>()
             .SelectMany(f => Nodes(f.Body!)).OfType<LetStatement>().Single();
-        Assert.Equal("Pay", Table(result).TypeOf(let.Value)?.Type.Name);
+        Assert.Equal("Pay", Table(result).TypeOf(let.Value)!.Type.Name);
     }
 
     [Fact]
@@ -730,6 +761,50 @@ public class TypeUnionTests
         Assert.Equal((line, column), (error.Diagnostic.Location.Line, error.Diagnostic.Location.Column));
         Assert.Contains(imported ? "`Test.Later.Both` declares both" : "union `Test.Pay.Either`",
             error.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A case name spelled at an instantiation names the declared case it
+    /// instantiates (#1241, D8): each parameter stands for one type wherever
+    /// it occurs, and a spelling that does not parse as a type, or has
+    /// another arity or text after it, names no case.
+    /// </summary>
+    [Theory]
+    [InlineData("List<Integer>", 0, true)]
+    [InlineData("List<List<Integer>>", 0, true)]
+    [InlineData("Map<Integer, Integer>", 1, true)]
+    [InlineData("Map<Integer, String>", 1, false)]
+    [InlineData("Map<Integer>", 1, false)]
+    [InlineData("Card", 2, true)]
+    [InlineData("Card<Integer>", 2, false)]
+    [InlineData("List<Integer", 0, false)]
+    [InlineData("List<Integer>x", 0, false)]
+    [InlineData("List<>", 0, false)]
+    [InlineData("List<Integer,>", 0, false)]
+    [InlineData("", 0, false)]
+    public void ASpelledCaseName_NamesTheCaseItInstantiates(string spelled, int caseIndex, bool names)
+    {
+        var union = TrulicParser.Parse("""
+            module Test.Spell
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Held<T>(List<T>, Map<T, T>, Card)
+            """).Declarations.OfType<UnionDecl>().Single();
+
+        Assert.Equal(names, UnionCases.Spells(union.TypeCases[caseIndex], spelled, union.TypeParams));
+    }
+
+    /// <summary>The formatter keeps a union's type cases in its head, with
+    /// no brace where it has no inline case (#1241, D8).</summary>
+    [Theory]
+    [InlineData("module Test.Fmt\n\nunion Pay(Card, List<Card>)\n")]
+    [InlineData("module Test.Fmt\n\nunion Pay(Card) {\n    Cash(Amount: Integer)\n}\n")]
+    public void AUnionWithTypeCases_FormatsAsItIsWritten(string source)
+    {
+        Assert.Equal(source, Trulic.Compiler.Formatting.Formatter.FormatOrThrow(source), StringComparer.Ordinal);
     }
 
     private static int LineOf(string source, string text) =>

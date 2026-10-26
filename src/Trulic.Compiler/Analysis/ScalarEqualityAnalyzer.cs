@@ -162,7 +162,7 @@ public static class ScalarEqualityAnalyzer
             var baseOf = ExpressionTypes.BuiltInBaseOfParts(
                 operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
             return ResultFlow.Leaves(operand).All(leaf =>
-                baseOf(leaf is ExprStatement { Expression: var inner } ? inner : leaf) is not { } baseType
+                baseOf(leaf) is not { } baseType
                 || IsNumber(baseType));
         }
     }

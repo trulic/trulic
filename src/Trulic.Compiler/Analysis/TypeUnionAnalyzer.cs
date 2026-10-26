@@ -110,9 +110,10 @@ internal static class TypeUnionAnalyzer
                 return Subtype(name, other.Name);
             if (TraitOf(declaration) is { } second && TraitOf(otherDeclaration) is { } first
                 && Implementers(analysis)
-                    .FirstOrDefault(holder => Sees(module, holder.Module)
-                        && Declares(holder, first, analysis) && Declares(holder, second, analysis)) is { } both)
-                return $"`{Spelled(both, module)}` declares both `{other.Name}` and `{name}`, so a value of it would "
+                    .FirstOrDefault(entry => Sees(module, entry.Holder.Module)
+                        && Declares(entry.Holder, first, analysis) && Declares(entry.Holder, second, analysis))
+                    is { Holder: { } both, Name: var bothName })
+                return $"`{Spelled(both.Module, bothName, module)}` declares both `{other.Name}` and `{name}`, so a value of it would "
                     + "fill two cases, and the case it is held by could not be told from the value. List one of the two traits.";
         }
         return null;
@@ -209,27 +210,19 @@ internal static class TypeUnionAnalyzer
             && ReferenceEquals(TraitOf(analysis.DeclarationOf(bound)), trait));
     }
 
-    /// <summary>Every shape and entity of the compilation.</summary>
-    private static IEnumerable<BoundTypeDeclaration> Implementers(ModuleAnalysis analysis) =>
-        analysis.VisibleModules.SelectMany(owner => owner.Declarations
-            .Where(declaration => declaration is ShapeDecl or EntityDecl)
-            .Select(declaration => new BoundTypeDeclaration(owner, declaration, declaration switch
-            {
-                ShapeDecl shape => shape.TypeParams.Count,
-                EntityDecl entity => entity.TypeParams.Count,
-                _ => 0,
-            })));
-
-    private static string Spelled(BoundTypeDeclaration holder, ModuleDecl module)
-    {
-        var name = holder.Declaration switch
+    /// <summary>Every shape and entity of the compilation, with its
+    /// name.</summary>
+    private static IEnumerable<(BoundTypeDeclaration Holder, string Name)> Implementers(ModuleAnalysis analysis) =>
+        analysis.VisibleModules.SelectMany(owner => owner.Declarations.SelectMany(declaration => declaration switch
         {
-            ShapeDecl shape => shape.Name,
-            EntityDecl entity => entity.Name,
-            _ => "?",
-        };
-        return string.Equals(holder.Module.Name, module.Name, StringComparison.Ordinal) ? name : $"{holder.Module.Name}.{name}";
-    }
+            ShapeDecl shape => new[] { (new BoundTypeDeclaration(owner, shape, shape.TypeParams.Count), shape.Name) },
+            EntityDecl entity => new[] { (new BoundTypeDeclaration(owner, entity, entity.TypeParams.Count), entity.Name) },
+            _ => [],
+        }));
+
+    /// <summary>A holder's name as <paramref name="module"/> writes it.</summary>
+    private static string Spelled(ModuleDecl owner, string name, ModuleDecl module) =>
+        string.Equals(owner.Name, module.Name, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";
 
     /// <summary>Whether two written types could be one type at some
     /// instantiation of the union's parameters: a parameter stands for any
