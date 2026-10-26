@@ -322,6 +322,70 @@ public class TransitionHandlesTests
             unreachable.Message);
     }
 
+    private static string Seeded(string init) => $$"""
+        module Test.Seeded
+
+        union OrderStatus {
+          Draft
+          Paid
+        }
+
+        union OrderEvent {
+          PaymentCaptured
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Payments: Integer
+
+          transitions on Status {
+            {{init}}
+            Pay: Draft => Paid
+            handles OrderEvent {
+              PaymentCaptured {
+                Draft => Paid
+                  with { Payments: Payments + 1 }
+                Paid => unchanged
+              }
+            }
+
+            verify "facts" {
+              [OrderEvent.PaymentCaptured] is { Status: OrderStatus.Paid, Payments: 1 }
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A field machine's <c>init State</c> is its start node only (D7): it
+    /// seeds no record, so the facts a block handles have nothing to fold
+    /// from. A field machine that handles facts is seeded by a record, and
+    /// the refusal says how to write it, once, for the cause rather than for
+    /// each row.
+    /// </summary>
+    [Fact]
+    public void AFieldMachineThatHandlesFacts_IsSeededByARecord_NotByAState()
+    {
+        Assert.Empty(Errors(Seeded("init { Status: Draft, Payments: 0 }")));
+
+        var state = Assert.Single(Errors(Seeded("init Draft")));
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, state.Code);
+        Assert.Equal(
+            "`init Draft` in the `transitions on Status` block of shape 'Order' is its start state only, "
+                + "but the block handles facts, which fold from a record that `init Draft` does not seed",
+            state.Message);
+        Assert.Equal("write the record the facts fold from: `init { Status: Draft, ... }`, setting every field", state.Help);
+
+        // A block with no `init` seeds no record either.
+        var none = Assert.Single(Errors(Seeded("")));
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, none.Code);
+        Assert.Equal(
+            "the `transitions on Status` block of shape 'Order' handles facts, which fold from a record, "
+                + "but it seeds none",
+            none.Message);
+        Assert.Equal("write the record the facts fold from: `init { Status: <State>, ... }`, setting every field", none.Help);
+    }
+
     [Fact]
     public void ARecordSeed_AndACreationArrow_AreNotBoth()
     {

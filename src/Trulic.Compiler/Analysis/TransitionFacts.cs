@@ -62,11 +62,44 @@ internal static class TransitionFacts
         block.InitRecord is not null || (block.TargetField is null && !block.WholeRecord && block.InitState is not null);
 
     /// <summary>
+    /// A field machine that handles facts is seeded by a record (#744). Its
+    /// <c>init State</c> is the start node only (D7): it seeds no record, so
+    /// <c>Replay</c> and every row of facts would have nothing to fold from,
+    /// and a fact that moves the state could never discharge the row it owes.
+    /// One refusal for the cause, so each row does not repeat it.
+    /// </summary>
+    private static Diagnostic? Unseeded(string declKind, string declName, TransitionsBlock transitions)
+    {
+        if (transitions.TargetField is not { } field || transitions.Handles.Count == 0 || transitions.InitRecord is not null)
+            return null;
+        if (transitions.InitState is { } state && !transitions.Decorating)
+            return new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"`init {state}` in the `transitions on {field}` block of {declKind} '{declName}' is its start state only, " +
+                    $"but the block handles facts, which fold from a record that `init {state}` does not seed",
+                DiagnosticSeverity.Error,
+                transitions.InitLocation ?? transitions.Location)
+            {
+                Help = $"write the record the facts fold from: `init {{ {field}: {state}, ... }}`, setting every field",
+            };
+        return new Diagnostic(
+            DiagnosticCodes.InvalidTransitionState,
+            $"the `transitions on {field}` block of {declKind} '{declName}' handles facts, which fold from a record, " +
+                "but it seeds none",
+            DiagnosticSeverity.Error,
+            transitions.Handles[0].Location)
+        {
+            Help = $"write the record the facts fold from: `init {{ {field}: {transitions.InitState ?? "<State>"}, ... }}`, setting every field",
+        };
+    }
+
+    /// <summary>
     /// The rules of a block's fact rows: a sequence folds through one group,
     /// from the block's seed. <c>RejectionRowAnalyzer</c> owns its
     /// <c>rejects</c> expectation, against the group's channel.
     /// </summary>
-    private static IEnumerable<Diagnostic> SequenceRows(string declKind, string declName, TransitionsBlock transitions)
+    private static IEnumerable<Diagnostic> SequenceRows(
+        string declKind, string declName, TransitionsBlock transitions, bool seedRefused)
     {
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
@@ -81,7 +114,7 @@ internal static class TransitionFacts
                         : $"a row of facts in {declKind} '{declName}' names no union of its `handles` groups; qualify its first fact",
                     DiagnosticSeverity.Error,
                     assertion.Location);
-            else if (!HasSeed(transitions))
+            else if (!HasSeed(transitions) && !seedRefused)
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidTransitionState,
                     $"a row of facts in {declKind} '{declName}' folds from the block's `init`, which the block does not seed",
@@ -104,7 +137,10 @@ internal static class TransitionFacts
         string declKind, string declName, TransitionsBlock transitions, IReadOnlyList<string>? states,
         SymbolTable symbols)
     {
-        foreach (var diagnostic in SequenceRows(declKind, declName, transitions))
+        var unseeded = Unseeded(declKind, declName, transitions);
+        if (unseeded is not null)
+            yield return unseeded;
+        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null))
             yield return diagnostic;
         var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
         foreach (var group in transitions.Handles)

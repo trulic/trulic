@@ -2409,7 +2409,7 @@ shape CustomerDashboard {
 
 **The record seed**
 
-`init { Field: value, … }` seeds a shape's or entity's block with a record. It sets every field (`TRULIC2153` names one it leaves unset), and its values are built from nothing, so no field is in scope. On a field machine its governed field is the start node and must be a state of the field's union (`TRULIC2006`); `init State` there names the start node only, and seeds nothing. A union's block starts in a state, so its `init` names one.
+`init { Field: value, … }` seeds a shape's or entity's block with a record. It sets every field (`TRULIC2153` names one it leaves unset), and its values are built from nothing, so no field is in scope. On a field machine its governed field is the start node and must be a state of the field's union (`TRULIC2006`); `init State` there names the start node only, and seeds nothing. Facts fold from a record, so a field machine that `handles` facts is seeded by `init { … }`: `init State` there, or no `init` at all, is `TRULIC2006`, which names the record to write (`init { Status: Draft, ... }`). A union's block starts in a state, so its `init` names one.
 
 **Guarded arrows**
 
