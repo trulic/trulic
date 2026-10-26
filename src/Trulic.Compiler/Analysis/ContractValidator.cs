@@ -249,12 +249,16 @@ public sealed class ContractValidator
     }
 
     /// <summary>
-    /// The rows a block's facts owe (#744): a fact arrow that moves the state
-    /// (a target, or a <c>with</c>) owes a row of facts that takes its fact,
-    /// and each rejection a fact's <c>check</c> names owes a <c>rejects</c>
-    /// row. A row takes every fact of its sequence, except that a
-    /// <c>rejects</c> row stops at the first fact that can reject, as
-    /// <c>Replay</c> does.
+    /// The rows a block's facts owe (#744). A fact's arrows owe a row for
+    /// each distinct target, as a guarded command's do: a row whose last fact
+    /// is the fact and whose result is the target (on a field machine, the
+    /// governed field its pattern, record or <c>with</c> sets). An arrow that
+    /// keeps the state and sets fields (<c>=&gt; with { … }</c>) owes a row
+    /// that takes its fact. Each rejection a fact's <c>check</c> names owes a
+    /// <c>rejects</c> row. A row takes every fact of its sequence, except
+    /// that a <c>rejects</c> row stops at the first fact that can reject, as
+    /// <c>Replay</c> does. An arrow an earlier unguarded arrow takes first
+    /// owes nothing (TRULIC2049 says so).
     /// </summary>
     private void ValidateFacts(string declName, TransitionsBlock transitions)
     {
@@ -265,6 +269,8 @@ public sealed class ContractValidator
                 .Where(fact => fact.Arrows.Any(arrow => arrow.Checks.Count > 0))
                 .Select(fact => (group, fact.Name))));
         var taken = new HashSet<(HandlesGroup, string)>();
+        // The last fact of an `is` row, with the state the row ends in.
+        var ended = new HashSet<(HandlesGroup, string, string)>();
         var rejections = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
@@ -282,6 +288,9 @@ public sealed class ContractValidator
                 if (rejects is not null && rejectCapable.Contains((group, fact)))
                     break;
             }
+            if (rejects is null && sequence.Elements.Count > 0 && FactOf(sequence.Elements[^1]) is { } last
+                && RowTarget(assertion.Expected, transitions.TargetField) is { } end)
+                ended.Add((group, last, end));
         }
 
         foreach (var group in transitions.Handles)
@@ -289,24 +298,45 @@ public sealed class ContractValidator
             if (group.Rejects is { } contract)
                 ValidateFactContract(declName, group, contract);
             var owedFacts = new HashSet<string>(StringComparer.Ordinal);
+            var owedTargets = new HashSet<(string, string)>();
             var owedRejections = new HashSet<string>(StringComparer.Ordinal);
             foreach (var fact in group.Facts)
             {
-                var moves = fact.Arrows.FirstOrDefault(arrow =>
-                    (arrow.TargetVariant is not null && !arrow.IsUnchanged) || arrow.WithUpdates.Count > 0);
-                if (moves is not null && !taken.Contains((group, fact.Name)) && owedFacts.Add(fact.Name))
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.MissingHappyPathVerification,
-                        $"Fact '{declName}.{fact.Name}' moves the state, but no row of facts takes it: " +
-                            "a fact arrow that moves the state owes a sequence",
-                        DiagnosticSeverity.Error,
-                        moves.Location)
+                var named = $"`{group.Union.Name}.{fact.Name}`";
+                foreach (var arrow in fact.Arrows)
+                {
+                    if (arrow.FromInit || (arrow.FromAny
+                            ? TransitionChains.FactArmShadowed(group, fact.Name, arrow, null)
+                            : TransitionChains.FactArmSources(group, fact.Name, arrow, null).Count == 0))
+                        continue;
+                    if (arrow.TargetVariant is { } target)
                     {
-                        Help = TransitionFacts.HasSeed(transitions)
-                            ? $"add a row of facts with `{group.Union.Name}.{fact.Name}` in it"
-                            : $"a row of facts folds from the block's seed, so seed it with `init {{ Field: value, ... }}` " +
-                                $"and add a row with `{group.Union.Name}.{fact.Name}` in it",
-                    });
+                        if (ExtractVariantName(target) is not { } end
+                            || ended.Contains((group, fact.Name, end)) || !owedTargets.Add((fact.Name, end)))
+                            continue;
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.MissingHappyPathVerification,
+                            $"Fact '{declName}.{fact.Name}' has no row of facts that ends with it in '{end}': " +
+                                "a fact arrow that moves the state owes a row for each distinct target",
+                            DiagnosticSeverity.Error,
+                            arrow.Location)
+                        {
+                            Help = FactRowHelp(transitions, $"add a row of facts that ends with {named} and whose result is '{end}'"),
+                        });
+                    }
+                    else if (arrow.WithUpdates.Count > 0 && !taken.Contains((group, fact.Name)) && owedFacts.Add(fact.Name))
+                    {
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.MissingHappyPathVerification,
+                            $"Fact '{declName}.{fact.Name}' moves the state, but no row of facts takes it: " +
+                                "a fact arrow that moves the state owes a sequence",
+                            DiagnosticSeverity.Error,
+                            arrow.Location)
+                        {
+                            Help = FactRowHelp(transitions, $"add a row of facts with {named} in it"),
+                        });
+                    }
+                }
                 foreach (var check in fact.Arrows.SelectMany(arrow => arrow.Checks))
                 {
                     if (ExtractVariantName(check.RejectsExpr) is not { } variant
@@ -326,6 +356,13 @@ public sealed class ContractValidator
         // may call a module function, so it credits no fact.
         static string? FactOf(AstNode element) => RejectionForms.QualifiedVariantOf(element);
     }
+
+    /// <summary>The help of an owed row of facts: <paramref name="row"/>, after
+    /// the seed to write when the block has none to fold from.</summary>
+    private static string FactRowHelp(TransitionsBlock transitions, string row) =>
+        TransitionFacts.HasSeed(transitions)
+            ? row
+            : $"a row of facts folds from the block's seed, so seed it with `init {{ Field: value, ... }}`, and {row}";
 
     /// <summary>
     /// A <c>handles</c> group's <c>rejects</c> contract (#744), held as a

@@ -203,6 +203,7 @@ public class TransitionHandlesTests
             verify "power" {
               [PowerEvent.Surge] == Broken
               [PowerEvent.Restored] == Lit
+              [PowerEvent.Surge, PowerEvent.Restored] == Broken
             }
           }
         }
@@ -284,7 +285,8 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
         Assert.Equal(
-            "Fact 'Lamp.Surge' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence",
+            "Fact 'Lamp.Surge' has no row of facts that ends with it in 'Broken': " +
+                "a fact arrow that moves the state owes a row for each distinct target",
             error.Message);
         // `Restored: _ => unchanged` moves nothing, so it owes nothing.
         Assert.Empty(OwedRows(Lamp(Covered, """
@@ -292,6 +294,46 @@ public class TransitionHandlesTests
                   [PowerEvent.Restored, PowerEvent.Surge] == Broken
                 }
             """)));
+    }
+
+    /// <summary>
+    /// A fact's arrows owe a row each per distinct target, as a guarded
+    /// command's do: a row whose last fact is the fact and whose result is the
+    /// target. A row that ends on another fact, or in another state, does not
+    /// pin the arrow down.
+    /// </summary>
+    [Fact]
+    public void AFactOwesARowForEachDistinctTarget_EndingWithItInThatTarget()
+    {
+        const string facts = """
+                  Surge: Off => On
+                  Surge: On => Broken
+                  Surge: Broken => unchanged
+                  Restored: _ => unchanged
+            """;
+        static string Rows(string rows) => $$"""
+                verify "power" {
+            {{rows}}
+                }
+            """;
+
+        var bothOwed = OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge, PowerEvent.Restored] == On")));
+        Assert.Equal(
+            [
+                "Fact 'Lamp.Surge' has no row of facts that ends with it in 'On': " +
+                    "a fact arrow that moves the state owes a row for each distinct target",
+                "Fact 'Lamp.Surge' has no row of facts that ends with it in 'Broken': " +
+                    "a fact arrow that moves the state owes a row for each distinct target",
+            ],
+            bothOwed.Select(d => d.Message));
+        Assert.Equal(
+            "add a row of facts that ends with `PowerEvent.Surge` and whose result is 'Broken'",
+            bothOwed[1].Help);
+
+        var broken = Assert.Single(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge] == On"))));
+        Assert.Contains("in 'Broken'", broken.Message, StringComparison.Ordinal);
+
+        Assert.Empty(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge] == On\n      [PowerEvent.Surge, PowerEvent.Surge] == Broken"))));
     }
 
     /// <summary>
