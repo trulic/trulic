@@ -244,4 +244,41 @@ public class TransitionClaimTests
             refused.Message,
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void AGuardedArrowsUpdateThatCanOverflow_IsRefused_NotProven()
+    {
+        // The transition's function is a conditional over its arrows; the
+        // claim reads the count off it, and the update can overflow.
+        var output = Run("""
+            module Test.Claims
+
+            union Phase {
+              Open
+            }
+
+            shape Counter {
+              Phase: Phase
+              Count: Integer
+
+              transitions on Phase {
+                Bump(go: Boolean) {
+                  Open => Open when go
+                    with { Count: Count + 1 }
+                  Open => Open
+                }
+
+                verify "bump" {
+                  Bump(Counter { Phase: Phase.Open, Count: 1 }, true) is { Phase: Phase.Open, Count: 2 }
+                  Bump(Counter { Phase: Phase.Open, Count: 1 }, false) is { Phase: Phase.Open, Count: 1 }
+                }
+                verify "a taken bump adds one" forall (state, go) where go {
+                  Bump(state, go) == state with { Count: state.Count + 1 }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Refused, Claim(output, "forall_Counter_a_taken_bump_adds_one").State);
+    }
 }

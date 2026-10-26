@@ -1128,6 +1128,10 @@ internal sealed class SmtExprEncoder
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
+        // A record a `with` computed stays computed through a conditional,
+        // so a field read off the result does not assume its range.
+        if (IsComputedRecord(thenBranch) || IsComputedRecord(elseBranch))
+            _computedConditionals.Add(result.Id);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
         // Seeding both branches merges through `NarrowerDomain`. This is the
         // path that makes two names meet on one term.
@@ -1471,6 +1475,17 @@ internal sealed class SmtExprEncoder
         if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
 
+        // A conditional with a `with`-built record in a branch (an `if`, a
+        // `match`, a transition's arrows) is read branch by branch: the
+        // branch the update built carries no assumed range, and an input's
+        // branch keeps its own. One read off the whole conditional would
+        // assume the range of whichever branch is taken (#744).
+        if (_computedConditionals.Contains(obj.Id) && obj.IsITE)
+        {
+            var arms = obj.Args;
+            return Ite((BoolExpr)arms[0], EncodeProjection(arms[1], memberName), EncodeProjection(arms[2], memberName));
+        }
+
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
         // sort. The range is driven by the member's *declared type* when a
@@ -1496,6 +1511,17 @@ internal sealed class SmtExprEncoder
             _projections[key] = func;
         }
         var app = _ctx.MkApp(func, obj);
+        // A field of a record a `with` built holds what the update computed,
+        // so its range is the update's obligation (EncodeWith), never an
+        // assumption: assumed, it would narrow the update, and through it the
+        // input, to the values that fit (#744). It keeps its width and base
+        // type, so arithmetic over it is still checked.
+        if (_withResults.Contains(obj.Id))
+        {
+            SeedIntWidth(app, width);
+            SeedBaseType(app, baseTypeName);
+            return app;
+        }
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
         return RecordProjectionDomain(
@@ -2249,6 +2275,17 @@ internal sealed class SmtExprEncoder
     // updates never share one value.
     private int _withSerial;
 
+    // The records a `with` built, by term id: a field read off one carries no
+    // domain axioms (EncodeProjection).
+    private readonly HashSet<uint> _withResults = new();
+
+    // The conditionals one of whose branches is such a record, or another
+    // such conditional, by term id: a field read off one is read per branch.
+    private readonly HashSet<uint> _computedConditionals = new();
+
+    private bool IsComputedRecord(Expr term) =>
+        _withResults.Contains(term.Id) || _computedConditionals.Contains(term.Id);
+
     /// <summary>
     /// <c>base with { F: v, … }</c> over a shape or entity: a fresh value of
     /// the record's sort whose every declared field reads the update, or the
@@ -2281,6 +2318,7 @@ internal sealed class SmtExprEncoder
 
         var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
         SeedBaseType(result, typeName);
+        _withResults.Add(result.Id);
         foreach (var name in fields)
         {
             var read = EncodeProjection(result, name);
@@ -2294,8 +2332,28 @@ internal sealed class SmtExprEncoder
                     VerificationFailureReason.RefusedOperator);
             }
             _domainAxioms.Add(_ctx.MkEq(read, value));
+            // The field holds the update only if the update fits it: an
+            // obligation under the path that evaluates the update, as an
+            // arithmetic result's is (ADR-0009). A field the update leaves
+            // keeps the base's value, which is in range already.
+            if (update is not null && value is ArithExpr computed && FieldRange(computed, BaseTypeOf(read)) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
         }
         return result;
+    }
+
+    /// <summary>The runtime range a field of <paramref name="baseTypeName"/>
+    /// holds, as <see cref="RecordProjectionDomain"/> assumes it of a field
+    /// read off an input: a timeline's host domain, the <c>Decimal</c> value
+    /// bound, or an integer width. Null for a type with no such bound.</summary>
+    private static RuntimeRange? FieldRange(ArithExpr term, string? baseTypeName)
+    {
+        if (baseTypeName is null) return null;
+        if (term.IsReal)
+            return SmtTypeMapping.DecimalDomain(baseTypeName) is not null ? DecimalRange : null;
+        if (SmtTypeMapping.TemporalDomain(baseTypeName) is not null)
+            return RangeFor(IntWidth.Bits64, baseTypeName);
+        return WidthForBaseType(baseTypeName) is var width && width != IntWidth.Unset ? RangeFor(width) : null;
     }
 
     /// <summary>The term a member read off <paramref name="obj"/> encodes as.</summary>

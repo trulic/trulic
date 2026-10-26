@@ -83,10 +83,10 @@ public class UnionValueEncodingTests
               verify "d" {
                 (Account { Balance: 1, Limit: 5 }, 2) is { Balance: 3, Limit: 5 }
               }
-              verify "deposit keeps the limit" forall (a: Account, n: Integer) {
+              verify "deposit keeps the limit" forall (a: Account, n: Integer) where a.Balance <= 1000000 && n <= 1000000 && a.Balance >= 0 && n >= 0 {
                 (a, n) is { Limit: a.Limit }
               }
-              verify "deposit adds" forall (a: Account, n: Integer) {
+              verify "deposit adds" forall (a: Account, n: Integer) where a.Balance <= 1000000 && n <= 1000000 && a.Balance >= 0 && n >= 0 {
                 (a, n) == a with { Balance: a.Balance + n }
               }
             {
@@ -94,6 +94,8 @@ public class UnionValueEncodingTests
             }
             """);
 
+        // The inputs are bounded: `a.Balance + n` must fit the field, and an
+        // unbounded update is refused for its overflow (SmtDefectFreedomTests).
         Assert.Equal(VerificationState.Verified, Claim(output, "forall_Deposit_deposit_keeps_the_limit").State);
         Assert.Equal(VerificationState.Verified, Claim(output, "forall_Deposit_deposit_adds").State);
     }
