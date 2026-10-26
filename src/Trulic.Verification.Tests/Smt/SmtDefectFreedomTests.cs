@@ -587,6 +587,27 @@ pure Maybe(s: Counter, go: Boolean): Counter
     }
 
     [Fact]
+    public void AWithUpdateUnderAConditional_IsRefusedRatherThanProven()
+    {
+        // The result is the conditional, not the update, and the claim reads
+        // its field: that read must not assume the field fits either.
+        var r = Discharge(CounterShape + @"
+pure Maybe(s: Counter, go: Boolean): Counter
+  verify ""a taken update moves the count"" forall (s, go) where go {
+    (s, go) != s
+  }
+{
+  if (go) {
+    return s with { Count: s.Count + 1 };
+  }
+  return s;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+    }
+
+    [Fact]
     public void ABoundedWithUpdate_IsStillProven()
     {
         var r = Discharge(CounterShape + @"

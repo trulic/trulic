@@ -1128,6 +1128,10 @@ internal sealed class SmtExprEncoder
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
+        // A record a `with` computed stays computed through a conditional,
+        // so a field read off the result does not assume its range.
+        if (IsComputedRecord(thenBranch) || IsComputedRecord(elseBranch))
+            _computedConditionals.Add(result.Id);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
         // Seeding both branches merges through `NarrowerDomain`. This is the
         // path that makes two names meet on one term.
@@ -1470,6 +1474,17 @@ internal sealed class SmtExprEncoder
         // back as a plain Expr, so an `is SeqExpr` test silently never fires.
         if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
+
+        // A conditional with a `with`-built record in a branch (an `if`, a
+        // `match`, a transition's arrows) is read branch by branch: the
+        // branch the update built carries no assumed range, and an input's
+        // branch keeps its own. One read off the whole conditional would
+        // assume the range of whichever branch is taken (#744).
+        if (_computedConditionals.Contains(obj.Id) && obj.IsITE)
+        {
+            var arms = obj.Args;
+            return Ite((BoolExpr)arms[0], EncodeProjection(arms[1], memberName), EncodeProjection(arms[2], memberName));
+        }
 
         // Member access on uninterpreted-sort values is encoded as an
         // uninterpreted function `Field_<Member>(obj)` with a per-name range
@@ -2263,6 +2278,13 @@ internal sealed class SmtExprEncoder
     // The records a `with` built, by term id: a field read off one carries no
     // domain axioms (EncodeProjection).
     private readonly HashSet<uint> _withResults = new();
+
+    // The conditionals one of whose branches is such a record, or another
+    // such conditional, by term id: a field read off one is read per branch.
+    private readonly HashSet<uint> _computedConditionals = new();
+
+    private bool IsComputedRecord(Expr term) =>
+        _withResults.Contains(term.Id) || _computedConditionals.Contains(term.Id);
 
     /// <summary>
     /// <c>base with { F: v, … }</c> over a shape or entity: a fresh value of
