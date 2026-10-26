@@ -271,12 +271,16 @@ public sealed partial class TypeChecker
         CallExpr call, TypeRef? callerRejects, ModuleDecl module,
         Dictionary<string, FunctionDecl> functionsByName, bool matchSubject, bool anyRejection = false)
     {
-        // A civil conversion the caller's channel carries (#797).
+        // A civil conversion the caller's channel carries (#797), or, with
+        // `anyRejection`, any rejecting conversion where the position carries
+        // no channel: a `with` value or a declaration's `check` lowers it as a
+        // plain value, which the host refused (TRULIC0001).
         if (_conversions is not null && _conversions.TryGetValue(call, out var member))
         {
             return !matchSubject
-                   && callerRejects is not null
-                   && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)
+                   && (anyRejection
+                       || (callerRejects is not null
+                           && string.Equals(callerRejects.Name, member.Rejects, StringComparison.Ordinal)))
                 ? $"{TemporalRejection.Describe(member)} (which rejects '{member.Rejects}')"
                 : null;
         }

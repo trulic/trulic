@@ -495,6 +495,89 @@ public class CallSiteEffectLoweringE2ETests
             refusal.Location);
     }
 
+    /// <summary>
+    /// A civil conversion that rejects (#797) is a rejecting site as a call
+    /// is. Where the position carries no channel, a fact's <c>with</c> above
+    /// all (the cell the retired projection rejection tests held), it is
+    /// refused with one <c>TRULIC2141</c> at the conversion; it reached the
+    /// host as <c>TRULIC0001</c> (a <c>Result</c> where the value was
+    /// expected). A command's <c>with</c> and a shape's <c>check</c> took the
+    /// same route.
+    /// </summary>
+    [Theory]
+    [InlineData("fact-with", "Fact 'A' of shape 'S'", "a `with` update")]
+    [InlineData("command-with", "Transition 'Close' of entity 'S'", "a `with` update")]
+    [InlineData("shape-check", "Shape 'S'", "a `check` clause")]
+    public void ARejectingCivilConversionWhereNoChannelCarriesIt_IsRefusedAtTheConversion(
+        string position, string host, string clause)
+    {
+        const string conversion = "At.at(Zone.Of(\"Europe/Stockholm\"))";
+        var declaration = position switch
+        {
+            "fact-with" => $$"""
+                union Ev {
+                  A(At: LocalDateTime)
+                }
+
+                shape S {
+                  W: Instant
+
+                  transitions {
+                    init { W: Instant("2000-01-01T00:00:00Z") }
+
+                    handles Ev {
+                      A(evt): _ => with { W: evt.{{conversion}} }
+                    }
+
+                    verify "at" {
+                      [Ev.A { At: LocalDateTime("2026-01-10T10:00") }] is { W: Instant("2026-01-10T09:00:00Z") }
+                    }
+                  }
+                }
+                """,
+            "command-with" => $$"""
+                union Phase {
+                  Open
+                  Closed
+                }
+
+                entity S(Id) {
+                  Id: String
+                  W: Instant
+                  At: LocalDateTime
+                  Phase: Phase
+
+                  transitions on Phase {
+                    Close: Open => Closed
+                      with { W: {{conversion}} }
+
+                    verify "close" {
+                      Close(S { Id: "a", W: Instant("2000-01-01T00:00:00Z"), At: LocalDateTime("2026-01-10T10:00"), Phase: Phase.Open }) is { W: Instant("2026-01-10T09:00:00Z") }
+                    }
+                  }
+                }
+                """,
+            _ => $$"""
+                shape S {
+                  At: LocalDateTime
+                  check {{conversion}} > Instant("2000-01-01T00:00:00Z") rejects "late"
+                }
+                """,
+        };
+        var source = $"module Cs.Civil\n\n{declaration}\n";
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.StartsWith($"{host} calls `", refusal.Message, StringComparison.Ordinal);
+        Assert.Contains($"(which rejects 'DaylightSavingFault') in {clause}", refusal.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            1 + source[..source.IndexOf(".at(", StringComparison.Ordinal)].Count(c => c == '\n'),
+            refusal.Location.Line);
+    }
+
     [Fact]
     public void AQuietCallInACheckClause_IsClean_AndGuardsTheHost()
     {

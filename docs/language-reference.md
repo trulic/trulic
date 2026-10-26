@@ -4757,8 +4757,10 @@ A transition arrow's target payload and `with` values, every position of a
 fact, and a block's `init { … }` record are lowered as values too, and a fact
 and the record seed carry no intents, so a rejecting or emitting call there is
 **`TRULIC2141`** as well (`probes/694-a-fact-calls-an-emitting-function`),
-outside the handling form below. Bind the call in a function body and test its
-value there.
+outside the handling form below. A civil conversion that rejects
+(`at.at(zone)`, §3.1) is such a call: where the position carries no channel,
+a `with` value or the `check` of a declaration, it is **`TRULIC2141`** at the
+conversion. Bind the call in a function body and test its value there.
 
 A rejecting call that does not emit and is the SUBJECT of a `match` is the
 handling form (§4.2) and is not propagated: its arms see the kinds and the
