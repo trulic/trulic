@@ -83,6 +83,9 @@ internal static class DecisionTableGenerator
         var subjects = new List<ModuleVcSubject>();
         foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
+            // A decorating clause's copy on another arrow (#744, Q5) owes
+            // what the clause as written owes, under its one name.
+            if (root.Copy) continue;
             foreach (var site in BoundSites.Collect(root, analysis, static n => n is TableExpr))
                 CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
                     root.SyntacticExhaustiveness, (TableExpr)site.Node, site.Guards, site.Lets, subjects);

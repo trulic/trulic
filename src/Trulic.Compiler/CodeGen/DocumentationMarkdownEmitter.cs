@@ -1178,11 +1178,14 @@ public static class DocumentationMarkdownEmitter
         if (!transitions.WholeRecord)
         {
             WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
-            if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0)
+            // A decorating block draws its union's graph, which a union whose
+            // every transition creates still has.
+            if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || transitions.Handles.Count > 0
+                || TransitionDecoration.Decorates(transitions))
                 WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
         }
 
-        WriteTransitionFulfills(sb, shown, config, diagnostics);
+        WriteTransitionFulfills(sb, shown, transitions, config, diagnostics);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
@@ -1352,23 +1355,36 @@ public static class DocumentationMarkdownEmitter
 
     private static void WriteTransitionFulfills(
         StringBuilder sb,
+        TransitionsBlock shown,
         TransitionsBlock transitions,
         TrulicProjectConfig config,
         List<Diagnostic> diagnostics)
     {
-        var linked = transitions.Entries
+        var linked = shown.Entries
             .SelectMany(e => e.Arrows.Where(a => a.Fulfills.Count > 0).Select(a => (Entry: e, Arrow: a)))
             .ToList();
         if (linked.Count == 0) return;
 
+        // A decorating block (#744, Q5) shows each of its union's arrows with
+        // the union's references and its own. The union's page warns for the
+        // union's; the block warns once for each reference it writes, at the
+        // transition that writes it, since an arrow's position is the union's
+        // and its clauses are copies of the one written.
+        var decorating = TransitionDecoration.Decorates(transitions);
+        List<Diagnostic> shownDiagnostics = decorating ? [] : diagnostics;
         sb.Append("**Transition requirements:**\n\n");
         foreach (var (entry, arrow) in linked)
         {
-            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, diagnostics, arrow.Location));
+            var rendered = arrow.Fulfills.Select(x => RenderFulfillsRef(x, config, shownDiagnostics, arrow.Location));
             sb.Append("- **").Append(entry.Name).Append(": ").Append(GovernanceViews.FormatArrow(arrow))
               .Append("** — fulfills ").Append(string.Join(", ", rendered)).Append('\n');
         }
         sb.Append('\n');
+        if (!decorating) return;
+        foreach (var entry in transitions.Entries)
+            foreach (var arrow in entry.Arrows.Where(arrow => !arrow.ClauseCopy))
+                foreach (var id in arrow.Fulfills)
+                    RenderFulfillsRef(id, config, diagnostics, TransitionDecoration.SiteOf(transitions, entry, arrow));
     }
 
     /// <summary>

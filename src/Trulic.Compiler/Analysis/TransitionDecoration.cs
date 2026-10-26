@@ -301,10 +301,14 @@ public static class TransitionDecoration
             foreach (var governor in governors)
             {
                 var block = TransitionOwnership.BlockOf(governor.Host)!;
+                // The decorations already put on an arrow: the next overload
+                // a decoration stands on carries a copy of its clauses.
+                var written = new HashSet<AstNode>(ByReference.Instance);
                 // A block Check refused, a second one included, is left out,
                 // so the refusal is the only diagnostic it raises.
                 var kept = refused.Contains(governor.Host) ? null : block with
                 {
+                    Decorating = true,
                     // The union's entry, so the shape's graph has the union's
                     // final states (Replay stays the union's).
                     InitState = union.Transitions.InitState,
@@ -320,7 +324,8 @@ public static class TransitionDecoration
                         .Select(lent => Inherit(
                             lent.Entry, lent.At,
                             block.Entries.FirstOrDefault(e => e.Name == lent.Entry.Name && e.Clauses is not null),
-                            InstanceArguments(union, governor.Host, block)))],
+                            InstanceArguments(union, governor.Host, block),
+                            written))],
                 };
                 replacements[governor.Host] = governor.Host switch
                 {
@@ -341,9 +346,65 @@ public static class TransitionDecoration
     }
 
     /// <summary>Whether <paramref name="block"/> is a decorating block as
-    /// <see cref="Expand"/> wrote it: its arrows are its union's.</summary>
-    public static bool Decorates(TransitionsBlock block) =>
-        block.Entries.Any(entry => entry.Arrows.Any(arrow => arrow.Inherited));
+    /// <see cref="Expand"/> wrote it (<see cref="TransitionsBlock.Decorating"/>):
+    /// its graph is its union's, even where the union lends it no arrow.</summary>
+    public static bool Decorates(TransitionsBlock block) => block.Decorating;
+
+    /// <summary>
+    /// The spans of a decorating block's transitions whose clauses stand on
+    /// more than one arrow (<see cref="TransitionArrow.ClauseCopy"/>), by
+    /// module: a pass that reads every arrow reads each clause there once per
+    /// copy, so what it reports there twice alike it reports once.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<(SourceLocation Start, SourceLocation End)>> CopiedClauseSpans(
+        IReadOnlyList<ModuleDecl> modules)
+    {
+        var spans = new Dictionary<string, IReadOnlyList<(SourceLocation, SourceLocation)>>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            var own = new List<(SourceLocation, SourceLocation)>();
+            foreach (var block in module.Declarations.Select(TransitionOwnership.BlockOf))
+            {
+                if (block is not { Decorating: true })
+                    continue;
+                foreach (var entry in block.Entries)
+                {
+                    if (!entry.Arrows.Any(arrow => arrow.ClauseCopy))
+                        continue;
+                    var clauses = entry.Arrows.SelectMany(ClauseNodes).ToList();
+                    var end = clauses.Select(node => node.End ?? node.Location)
+                        .Aggregate(entry.End ?? entry.Location, (latest, at) => Later.Compare(at, latest) > 0 ? at : latest);
+                    own.Add((entry.Location, end));
+                }
+            }
+            if (own.Count > 0)
+                spans[module.Name] = own;
+        }
+        return spans;
+
+        static IEnumerable<AstNode> ClauseNodes(TransitionArrow arrow) =>
+            [.. arrow.Checks, .. arrow.WithUpdates];
+    }
+
+    private static readonly Comparer<SourceLocation> Later = Comparer<SourceLocation>.Create(
+        (a, b) => a.Line != b.Line ? a.Line.CompareTo(b.Line) : a.Column.CompareTo(b.Column));
+
+    /// <summary>Whether <paramref name="at"/> lies in one of
+    /// <paramref name="spans"/>, both ends included.</summary>
+    public static bool Within(SourceLocation at, IReadOnlyList<(SourceLocation Start, SourceLocation End)> spans) =>
+        spans.Any(span => Later.Compare(span.Start, at) <= 0 && Later.Compare(at, span.End) <= 0);
+
+    /// <summary>
+    /// Where a pass reports what <paramref name="arrow"/> of
+    /// <paramref name="entry"/> owes in <paramref name="block"/>: the arrow,
+    /// or for an inherited arrow (#744, Q5), whose position is the union's
+    /// and may be in another module, the transition the decorating block
+    /// writes, or the block itself where it writes none.
+    /// </summary>
+    public static SourceLocation SiteOf(TransitionsBlock block, TransitionEntry entry, TransitionArrow arrow) =>
+        !arrow.Inherited ? arrow.Location
+        : entry.Arrows.Any(a => a.Checks.Count > 0 || a.WithUpdates.Count > 0 || a.Fulfills.Count > 0) ? entry.Location
+        : block.Location;
 
     /// <summary>
     /// One transition of the union with the shape's clauses for it, if any:
@@ -355,11 +416,15 @@ public static class TransitionDecoration
     /// show them (<see cref="Displayed"/>).
     /// </summary>
     private static TransitionEntry Inherit(
-        TransitionEntry declared, int at, TransitionEntry? decoration, IReadOnlyDictionary<string, TypeRef> instance)
+        TransitionEntry declared, int at, TransitionEntry? decoration, IReadOnlyDictionary<string, TypeRef> instance,
+        HashSet<AstNode> written)
     {
         var clauses = decoration?.Clauses;
+        // The first arrow of the first overload the decoration stands on
+        // holds its clauses as written; every other arrow holds a copy.
+        var first = decoration is not null && written.Add(decoration);
         var arrows = declared.Arrows
-            .Select(arrow => new TransitionArrow(
+            .Select((arrow, index) => new TransitionArrow(
                 arrow.SourceVariants,
                 arrow.TargetVariant is { } target ? AstClone.Deep(target) : null,
                 [.. (clauses?.Checks ?? []).Select(AstClone.Deep)],
@@ -371,6 +436,7 @@ public static class TransitionDecoration
                 FromInit = arrow.FromInit,
                 WithTrailingComma = clauses?.WithTrailingComma ?? false,
                 Inherited = true,
+                ClauseCopy = decoration is not null && !(first && index == 0),
             })
             .ToList();
         return new TransitionEntry(

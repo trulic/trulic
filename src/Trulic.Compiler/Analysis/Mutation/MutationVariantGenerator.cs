@@ -87,8 +87,9 @@ internal static class MutationVariantGenerator
     /// The roots of a decorating block (#744, Q5) that are not the shape's to
     /// mutate: an inherited arrow's target is the union's (its guards and
     /// checks are not on the shape at all), and the shape's own clauses are
-    /// mutated once, at the first arrow of the transition, with every copy
-    /// edited alike (<see cref="ClauseCopies"/>).
+    /// mutated once, where they are written (the first arrow of the first
+    /// overload of the transition), with every copy on the other arrows and
+    /// overloads edited alike (<see cref="ClauseCopies"/>).
     /// </summary>
     private static HashSet<AstNode> InheritedRoots(AstNode declaration)
     {
@@ -101,12 +102,10 @@ internal static class MutationVariantGenerator
         };
         foreach (var entry in block?.Entries ?? [])
         {
-            if (!entry.Arrows.Any(arrow => arrow.Inherited)) continue;
-            for (var a = 0; a < entry.Arrows.Count; a++)
+            foreach (var arrow in entry.Arrows.Where(arrow => arrow.Inherited))
             {
-                var arrow = entry.Arrows[a];
                 if (arrow.TargetVariant is { } target) roots.Add(target);
-                if (a == 0) continue;
+                if (!arrow.ClauseCopy) continue;
                 foreach (var check in arrow.Checks)
                 {
                     roots.Add(check.Condition);
@@ -120,11 +119,12 @@ internal static class MutationVariantGenerator
     }
 
     /// <summary>
-    /// Each node of a decorating block's own clauses on the first arrow of a
-    /// transition (#744, Q5), with the same node on every other arrow of it:
-    /// the block's clause is one clause, so the variant that edits it edits
-    /// every copy, and a row through any arrow of the transition tells it
-    /// apart.
+    /// Each node of a decorating block's own clauses where they are written
+    /// (#744, Q5), with the same node on every copy of them, on the other
+    /// arrows of the transition and on its other overloads
+    /// (<see cref="TransitionArrow.ClauseCopy"/>): the block's clause is one
+    /// clause, so the variant that edits it edits every copy, and a row
+    /// through any arrow of any overload tells it apart.
     /// </summary>
     private static Dictionary<AstNode, List<AstNode>> ClauseCopies(AstNode declaration)
     {
@@ -135,12 +135,17 @@ internal static class MutationVariantGenerator
             EntityDecl entity => entity.Transitions,
             _ => null,
         };
+        var written = new Dictionary<string, TransitionArrow>(System.StringComparer.Ordinal);
         foreach (var entry in block?.Entries ?? [])
         {
-            if (entry.Arrows.Count < 2 || !entry.Arrows.Any(arrow => arrow.Inherited)) continue;
-            var first = entry.Arrows[0];
-            foreach (var other in entry.Arrows.Skip(1))
+            foreach (var other in entry.Arrows.Where(arrow => arrow.Inherited))
             {
+                if (!other.ClauseCopy)
+                {
+                    written[entry.Name] = other;
+                    continue;
+                }
+                if (!written.TryGetValue(entry.Name, out var first)) continue;
                 var own = first.Checks.Zip(other.Checks, (check, copy) => (check, copy));
                 foreach (var (check, copy) in own)
                 {
