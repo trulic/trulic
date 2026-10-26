@@ -281,7 +281,9 @@ public sealed class ContractValidator
         var taken = new HashSet<(HandlesGroup, string)>();
         // The last fact of an `is` row, with the state the row ends in.
         var ended = new HashSet<(HandlesGroup, string, string)>();
-        var rejections = new HashSet<string>(StringComparer.Ordinal);
+        // A `rejects` row's rejection, keyed by the group it folds through:
+        // two groups may reject with same-named variants of different unions.
+        var rejections = new HashSet<(HandlesGroup, string)>();
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
             if (TransitionFacts.SequenceOf(assertion) is not { } sequence
@@ -289,7 +291,7 @@ public sealed class ContractValidator
                 continue;
             var rejects = assertion.Expected.RejectsValue;
             if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
-                rejections.Add(rejection);
+                rejections.Add((group, rejection));
             foreach (var element in sequence.Elements)
             {
                 if (FactOf(element) is not { } fact)
@@ -354,7 +356,7 @@ public sealed class ContractValidator
                 foreach (var check in fact.Arrows.SelectMany(arrow => arrow.Checks))
                 {
                     if (ExtractVariantName(check.RejectsExpr) is not { } variant
-                        || rejections.Contains(variant) || !owedRejections.Add(variant))
+                        || rejections.Contains((group, variant)) || !owedRejections.Add(variant))
                         continue;
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.MissingRejectionVerification,

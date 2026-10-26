@@ -577,6 +577,68 @@ public class TransitionHandlesTests
         Assert.Empty(OwedRows(tally.Replace("ROW", "  [B.Hit] is { Count: 10 }", StringComparison.Ordinal)));
     }
 
+    /// <summary>
+    /// A <c>rejects</c> row credits the rejection of the group it folds
+    /// through: two groups may reject with same-named variants of different
+    /// unions, and a row of one does not discharge the other's (Codex P2 on
+    /// #1269).
+    /// </summary>
+    [Fact]
+    public void ARejectsRowCreditsItsOwnGroupsRejection_NotASameNamedVariantOfAnother()
+    {
+        const string gate = """
+            module Test.Gate
+
+            union A {
+              Hit
+            }
+
+            union B {
+              Hit
+            }
+
+            error E1 {
+              Nope
+            }
+
+            error E2 {
+              Nope
+            }
+
+            shape Gate {
+              Open: Boolean
+              Count: Integer
+
+              transitions {
+                init { Open: false, Count: 0 }
+                handles A rejects E1 {
+                  Hit: _ => with { Count: Count + 1 }
+                    check Open rejects E1.Nope
+                }
+                handles B rejects E2 {
+                  Hit: _ => with { Count: Count + 10 }
+                    check Open rejects E2.Nope
+                }
+
+                verify "gate" {
+                  [A.Hit] rejects E1.Nope
+                ROW
+                }
+              }
+            }
+            """;
+
+        var owed = OwedRows(gate.Replace("ROW", "", StringComparison.Ordinal))
+            .Where(d => d.Code == DiagnosticCodes.MissingRejectionVerification)
+            .ToList();
+        var nope = Assert.Single(owed);
+        Assert.Equal("Rejection 'Nope' is declared on fact 'Gate.Hit' but has no verification", nope.Message);
+        Assert.Equal(31, nope.Location.Line); // group B's `check Open rejects E2.Nope`
+        Assert.DoesNotContain(
+            OwedRows(gate.Replace("ROW", "  [B.Hit] rejects E2.Nope", StringComparison.Ordinal)),
+            d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+    }
+
     private const string Ledger = """
         module Test.Ledger
 
