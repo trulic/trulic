@@ -5091,4 +5091,54 @@ shape Gate {
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
+
+    /// <summary>Two chains that each exclude the same condition, written
+    /// twice, share the exclusion: the guards are compared by what they say,
+    /// not by which node wrote them (#744).</summary>
+    [Fact]
+    public void AnArrowOverTwoSources_SharesAGuardBothChainsWrite()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Shut => Closed when go
+      [Open, Shut] => Open
+        with { Count: table (go) { (false) => 0 } }
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void AnOtherwiseOverTwoSources_SharesAGuardBothChainsWrite()
+    {
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Shut => Closed when go
+      otherwise rejects GateErr.Bad(table (go) { (false) => 1 })
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void AnArrowOverTwoSources_WhoseChainsWriteDifferentGuards_KeepsItsGap()
+    {
+        // From `Shut` the earlier guard is `!go`, so the update runs with
+        // `go` true there.
+        var results = RunResults(Gate(@"
+    Pass(go: Boolean) {
+      Open => Closed when go
+      Shut => Closed when !go
+      [Open, Shut] => Open
+        with { Count: table (go) { (false) => 0 } }
+    }
+"));
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
 }

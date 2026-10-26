@@ -331,9 +331,7 @@ internal static class CodeRootEnumerator
                 .TakeWhile(earlier => !ReferenceEquals(earlier, arrow))
                 .Select(earlier => earlier.Guard!)
                 .ToList();
-            shared = shared is null
-                ? above
-                : shared.Where(g => above.Any(a => ReferenceEquals(a, g))).ToList();
+            shared = shared is null ? above : SharedGuards(shared, above);
         }
         return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
     }
@@ -362,6 +360,20 @@ internal static class CodeRootEnumerator
         return guards;
     }
 
+    /// <summary>
+    /// The guards of <paramref name="shared"/> that <paramref name="chain"/>
+    /// also writes, compared by what they say (LogicHasher.NormalForm), not by
+    /// node: two chains that each write `when go` exclude the same condition.
+    /// Every guard of one transition is read in that transition's scope (its
+    /// parameters over the host's fields), so the same normal form names the
+    /// same values.
+    /// </summary>
+    private static List<AstNode> SharedGuards(List<AstNode> shared, List<AstNode> chain)
+    {
+        var written = new HashSet<string>(chain.Select(LogicHasher.NormalForm), System.StringComparer.Ordinal);
+        return shared.Where(guard => written.Contains(LogicHasher.NormalForm(guard))).ToList();
+    }
+
     /// <summary>The guards that failed wherever the transition falls through
     /// to its <c>otherwise</c>: every guard of an open source's chain, kept
     /// only where every open source's chain has it.</summary>
@@ -371,9 +383,7 @@ internal static class CodeRootEnumerator
         foreach (var source in TransitionChains.OpenSources(entry))
         {
             var chain = TransitionChains.Chain(entry, source).Select(arrow => arrow.Guard!).ToList();
-            shared = shared is null
-                ? chain
-                : shared.Where(g => chain.Any(a => ReferenceEquals(a, g))).ToList();
+            shared = shared is null ? chain : SharedGuards(shared, chain);
         }
         return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
     }
