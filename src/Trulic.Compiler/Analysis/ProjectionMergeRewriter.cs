@@ -34,8 +34,12 @@ namespace Trulic.Compiler.Analysis;
 /// its name, when that shape already has a <c>transitions</c> block, when a
 /// handler's body is anything else, when a comment outside its verify
 /// blocks would be lost, when its events are not a union or an alias of
-/// one, or when the union's name means something else in this module. The
-/// analysis error on <c>projection</c> stays on it.
+/// one, when the union's name means something else in this module, or when
+/// the merged module adds an error to the system's analysis, which is the
+/// reason given: a fact is not a handler, so a rejecting call in a
+/// <c>with</c> (TRULIC2141) or a moving fact no row takes (TRULIC3001) is
+/// refused after the merge though the projection was accepted. The analysis
+/// error on <c>projection</c> stays on it.
 /// </para>
 /// <para>
 /// A surgical text edit, like <see cref="VerifyGrammarRewriter"/>: the
@@ -111,17 +115,57 @@ public static class ProjectionMergeRewriter
                     && tables.TryGetValue(import.ModulePath, out var imported))
                     tables[module.Name].ImportFrom(imported, import);
 
+        // The merge is accepted only when the merged module adds no error to
+        // the system's analysis: a fact is not a handler, and what a handler
+        // could do a fact may not (a rejecting call in a `with` is TRULIC2141,
+        // a moving fact owes a row TRULIC3001). The errors are compared as a
+        // multiset of code and message, so the projection's own TRULIC2160,
+        // which the merge removes, is never new.
+        Dictionary<(string Code, string Message), int>? baseline = null;
+        var raw = parsed.Select(p => p.Module).ToList();
+        string? Refusal(int k, string merged)
+        {
+            var (candidate, parseDiagnostics) = TrulicParser.TryParse(merged);
+            if (candidate is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                return "merged, it would not parse; write the `transitions` block by hand";
+            baseline ??= Errors(SemanticAnalyzer.Analyze(raw, config, parsedPaths, configDirectory));
+            var system = raw.ToList();
+            system[k] = candidate;
+            var after = SemanticAnalyzer.Analyze(system, config, parsedPaths, configDirectory);
+            var left = baseline.ToDictionary(entry => entry.Key, entry => entry.Value);
+            foreach (var error in after.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                var key = (error.Code, error.Message);
+                if (left.TryGetValue(key, out var count) && count > 0)
+                {
+                    left[key] = count - 1;
+                    continue;
+                }
+                return $"merged, the next compile would refuse it: {error.Code} {error.Message}; "
+                    + "change the projection so its merge compiles, then run `compile fix` again, or write the `transitions` block by hand";
+            }
+            return null;
+        }
+
         for (var k = 0; k < parsed.Count; k++)
         {
             var module = modules[k];
+            var at = k;
             results[parsed[k].Index] = RewriteModule(
-                sources[parsed[k].Index], module, tables.TryGetValue(module.Name, out var own) ? own : null, tables);
+                sources[parsed[k].Index], module, tables.TryGetValue(module.Name, out var own) ? own : null, tables,
+                merged => Refusal(at, merged));
         }
         return results!;
     }
 
+    private static Dictionary<(string Code, string Message), int> Errors(AnalysisResult analysis) =>
+        analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
+            .GroupBy(d => (d.Code, d.Message))
+            .ToDictionary(group => group.Key, group => group.Count());
+
     private static RewriteResult RewriteModule(
-        string source, ModuleDecl module, SymbolTable? table, IReadOnlyDictionary<string, SymbolTable> tables)
+        string source, ModuleDecl module, SymbolTable? table, IReadOnlyDictionary<string, SymbolTable> tables,
+        Func<string, string?> refusal)
     {
         var lineStarts = LineStartOffsets(source);
         var edits = new List<Edit>();
@@ -160,25 +204,34 @@ public static class ProjectionMergeRewriter
                 continue;
             }
             var close = Offset(lineStarts, source.Length, shapeEnd.Line, shapeEnd.Column) - 1;
-            edits.Add(new Edit(close, close, block));
-            edits.Add(removal);
+            var these = new List<Edit> { new(close, close, block), removal };
             if (import is { } importEdit)
+                these.Add(importEdit);
+            if (refusal(Apply(source, [.. edits, .. these])) is { } why)
             {
-                edits.Add(importEdit);
-                imported.Add(handles);
+                refused.Add($"projection '{projection.Name}': {why}");
+                continue;
             }
+            edits.AddRange(these);
+            if (import is not null)
+                imported.Add(handles);
             merged++;
         }
 
         if (edits.Count == 0)
             return new RewriteResult(source, 0, refused, []);
+        return new RewriteResult(Apply(source, edits), merged, refused, []);
+    }
+
+    private static string Apply(string source, IEnumerable<Edit> edits)
+    {
         var output = new StringBuilder(source);
         foreach (var edit in edits.OrderByDescending(e => e.Start).ThenByDescending(e => e.End))
         {
             output.Remove(edit.Start, edit.End - edit.Start);
             output.Insert(edit.Start, edit.NewText);
         }
-        return new RewriteResult(output.ToString(), merged, refused, []);
+        return output.ToString();
     }
 
     /// <summary>The <c>transitions</c> block a projection becomes, and the
@@ -228,29 +281,12 @@ public static class ProjectionMergeRewriter
         if (projection.Rejects is { } rejects)
             sb.Append(" rejects ").Append(rejects.Format());
         sb.Append(" {\n");
-        // A fact that moves the state owes a row of facts that takes it
-        // (TRULIC3001), read as ContractValidator reads it; a projection owed
-        // none, and the merge cannot write the row.
-        var taken = new HashSet<string>(
-            projection.VerifyBlocks.SelectMany(verify => verify.Assertions)
-                .Select(TransitionFacts.SequenceOf)
-                .SelectMany(sequence => sequence?.Elements ?? [])
-                .Select(RejectionForms.QualifiedVariantOf)
-                .OfType<string>(),
-            StringComparer.Ordinal);
         foreach (var handler in projection.Handlers)
         {
             if (Fact(source, lineStarts, handler) is not { } fact)
             {
                 reason = $"the handler for '{handler.EventVariantName}' is not `return state;` or `return state with {{ ... }};`, " +
                     "so it has no arrow to become; write it as a fact by hand";
-                return null;
-            }
-            if (!fact.EndsWith("_ => unchanged", StringComparison.Ordinal) && !taken.Contains(handler.EventVariantName))
-            {
-                reason = $"the handler for '{handler.EventVariantName}' moves the state, but no verify row replays it, " +
-                    $"and a fact that moves the state owes a row of facts (TRULIC3001); add a row with " +
-                    $"`{handles}.{handler.EventVariantName}` in it, then run `compile fix` again";
                 return null;
             }
             sb.Append("      ").Append(fact).Append('\n');

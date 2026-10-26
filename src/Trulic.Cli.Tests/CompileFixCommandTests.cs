@@ -243,7 +243,8 @@ public sealed class CompileFixCommandTests : IDisposable
 
     // A fact that moves the state owes a row of facts that takes it
     // (TRULIC3001), which a projection never owed: the merge cannot invent
-    // the row, so it leaves the projection as written and says which.
+    // the row, so it leaves the projection as written and names the error
+    // the merged module would raise.
     [Fact]
     public void AProjectionWhoseRowsSkipAMovingHandler_IsLeftAsWritten_WithTheReason()
     {
@@ -254,9 +255,60 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains(
-            "projection 'Tally': the handler for 'Reset' moves the state, but no verify row replays it",
-            output, StringComparison.Ordinal);
+            "projection 'Tally': merged, the next compile would refuse it: TRULIC3001 Fact 'Tally.Reset' moves the state, but no row of facts takes it",
+            output.ReplaceLineEndings(" "), StringComparison.Ordinal);
         Assert.Equal(source, File.ReadAllText(path));
+    }
+
+    // A projection's handler could call a function that rejects into its
+    // contract (#370); a fact's `with` is a value, so the same call there is
+    // TRULIC2141. The merge is checked by analysing the merged module, so it
+    // leaves the projection as written and names the first new error.
+    [Fact]
+    public void AProjectionWhoseHandlerCallsARejectingFunction_IsLeftAsWritten_WithTheFirstNewError()
+    {
+        const string source = """
+            module Exp.Ledger
+
+            union LedgerEvent {
+              Paid(Amount: Integer)
+            }
+
+            error LedgerError {
+              Negative
+            }
+
+            pure Checked(n: Integer): Integer
+              rejects LedgerError
+              check n >= 0 rejects LedgerError.Negative
+            {
+              return n;
+            }
+
+            shape Ledger {
+              Total: Integer
+            }
+
+            projection Ledger handles LedgerEvent rejects LedgerError {
+              init { Total: 0, }
+              when Paid(evt) { return state with { Total: state.Total + Checked(evt.Amount) }; }
+
+              verify "adds" {
+                [LedgerEvent.Paid { Amount: 2 }] is { Total: 2 }
+                [LedgerEvent.Paid { Amount: -1 }] rejects LedgerError.Negative
+              }
+            }
+            """;
+        var path = Write("a.trulic", source);
+        var (exit, output) = RunFix();
+
+        // Left as written is not a failure without `--check`.
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "projection 'Ledger': merged, the next compile would refuse it: TRULIC2141 Fact 'Paid' of shape 'Ledger' calls 'Checked' (which rejects 'LedgerError')",
+            output.ReplaceLineEndings(" "), StringComparison.Ordinal);
+        Assert.Contains("projection Ledger handles LedgerEvent rejects LedgerError {", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.DoesNotContain("transitions", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     [Fact]

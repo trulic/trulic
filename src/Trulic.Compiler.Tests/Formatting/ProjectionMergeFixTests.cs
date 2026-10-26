@@ -120,12 +120,15 @@ public class ProjectionMergeFixTests
     }
 
     /// <summary>
-    /// A <c>rejects</c> row in a projection without a contract merges as it is
-    /// written, and the merged block's refusal is the current one: the group
-    /// declares no <c>rejects</c>, so the row is TRULIC2007 (UndeclaredRejection).
+    /// A <c>rejects</c> row in a projection without a contract would merge
+    /// into a group that declares no <c>rejects</c>, where the row is
+    /// TRULIC2007 (UndeclaredRejection). The merge is checked by analysing
+    /// the merged module, so the projection is left as written and that error
+    /// is the reason (review B4: <c>compile fix</c> never writes code the next
+    /// compile refuses).
     /// </summary>
     [Fact]
-    public void AProjectionsRejectsRowWithoutAContract_Merges_AndIsRefusedAsAnUndeclaredRejection()
+    public void AProjectionsRejectsRowWithoutAContract_IsLeftAsWritten_NamingTheUndeclaredRejection()
     {
         var source = Dashboard.Replace("\r\n", "\n", StringComparison.Ordinal)
             .Replace("module M\n", "module M\n\nerror DashError {\n  Late\n}\n", StringComparison.Ordinal)
@@ -136,15 +139,14 @@ public class ProjectionMergeFixTests
                     [OrderEvent.Reserved] rejects DashError.Late
                 """.TrimEnd('\n'), StringComparison.Ordinal);
 
-        var fixedOnce = Fix(source);
+        var result = Rewrite(source);
 
-        Assert.Equal(1, Rewrite(source).Applied);
-        Assert.Contains("    [OrderEvent.Reserved] rejects DashError.Late\n", fixedOnce, StringComparison.Ordinal);
-        Assert.Equal(
-            [DiagnosticCodes.UndeclaredRejection],
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(fixedOnce)]).Diagnostics
-                .Where(d => d.Severity == DiagnosticSeverity.Error)
-                .Select(d => d.Code));
+        Assert.Equal(source, result.Output);
+        Assert.Equal(0, result.Applied);
+        var reason = Assert.Single(result.Refused);
+        Assert.StartsWith(
+            $"projection 'Dashboard': merged, the next compile would refuse it: {DiagnosticCodes.UndeclaredRejection} ",
+            reason, StringComparison.Ordinal);
     }
 
     [Theory]
