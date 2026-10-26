@@ -300,9 +300,8 @@ public sealed class MutationBatchTests : IDisposable
         Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
         try
         {
-            var winner = await Task.WhenAny(run, Task.Delay(WaitBudget));
-            Assert.True(ReferenceEquals(winner, run), "the runner hung on a non-returning batch run");
-            var report = await run;
+            // A TimeoutException: the runner hung on a non-returning batch run.
+            var report = await run.WaitAsync(WaitBudget);
             Assert.Contains(report.Variants, v => v.Outcome == MutationVariantOutcome.Unassessed);
             Assert.All(report.Variants, v => Assert.True(
                 v.Outcome == MutationVariantOutcome.Unassessed || v.ExecutedRowCount == 0,
@@ -587,8 +586,8 @@ public sealed class MutationBatchTests : IDisposable
         var run = Task.Run(() => runner.Run(baseline, Options()));
         Assert.True(stage.Entered.Wait(WaitBudget), "the batch was never entered");
         var dispose = Task.Run(runner.Dispose);
-        var winner = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(200)));
-        Assert.False(ReferenceEquals(winner, dispose), "Dispose returned while a batch run was in flight");
+        // Dispose must not return while a batch run is in flight.
+        await Assert.ThrowsAsync<TimeoutException>(() => dispose.WaitAsync(TimeSpan.FromMilliseconds(200)));
         Assert.DoesNotContain("disposed", stage.Events);
 
         stage.Release.Set();

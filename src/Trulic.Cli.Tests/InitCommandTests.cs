@@ -279,6 +279,6 @@ public sealed class InitCommandTests : IDisposable
         var (exit, _) = RunInit(fresh);
 
         Assert.Equal(0, exit);
-        Assert.True(File.Exists(Path.Combine(fresh, Path.Combine("domain", "Sample.trulic"))));
+        Assert.True(File.Exists(Path.Combine(fresh, "domain", "Sample.trulic")));
     }
 }

@@ -50,14 +50,11 @@ public class DotnetCliTests : IClassFixture<DotnetCliTests.NoisyChild>
         var run = Task.Run(() => DotnetCli.Run(
             $"\"{_child.Assembly}\" {ErrorBytes} {OutputBytes}", _child.OutputDirectory));
 
-        var finished = await Task.WhenAny(run, Task.Delay(Patience));
-
-        Assert.True(ReferenceEquals(finished, run),
-            $"DotnetCli.Run did not return within {Patience.TotalSeconds:F0}s. The child "
-            + $"wrote {ErrorBytes} bytes to standard error, which fills the pipe while the "
-            + "parent is blocked draining standard output; neither side can then progress.");
-
-        var result = await run;
+        // A TimeoutException: DotnetCli.Run did not return within the
+        // patience. The child writes ErrorBytes bytes to standard error, which
+        // fills the pipe while the parent is blocked draining standard output;
+        // neither side can then progress.
+        var result = await run.WaitAsync(Patience);
 
         Assert.Equal(0, result.ExitCode);
         // Whole output, not a length: a read that drops or interleaves bytes

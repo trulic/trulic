@@ -35,11 +35,9 @@ public class VerificationSchedulerConcurrencyTests
 
         fake.SetAffected("M.A");
         var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
-        var completed = await Task.WhenAny(secondEdit, Task.Delay(TimeSpan.FromSeconds(5)));
-
-        Assert.True(completed == secondEdit,
-            "Re-edit stalled behind the in-flight discharge it was supposed to preempt.");
-        await secondEdit;
+        // A TimeoutException: the re-edit stalled behind the in-flight
+        // discharge it was supposed to preempt.
+        await secondEdit.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(fake.LastExecuteWasCancelled,
             "Superseding edit did not cancel the in-flight discharge's token.");
 
@@ -60,9 +58,9 @@ public class VerificationSchedulerConcurrencyTests
         // Dispose cancels then drains; the gated discharge unwinds on
         // cancellation. Must not throw and must not deadlock.
         var dispose = Task.Run(scheduler.Dispose);
-        var completed = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromSeconds(8)));
-        Assert.True(completed == dispose, "Dispose did not drain in bounded time.");
-        await dispose; // surfaces any exception thrown during drain
+        // A TimeoutException: Dispose did not drain in bounded time. Any
+        // exception thrown during the drain surfaces here too.
+        await dispose.WaitAsync(TimeSpan.FromSeconds(8));
 
         await edit;
     }
@@ -82,9 +80,9 @@ public class VerificationSchedulerConcurrencyTests
         // lock, so the discharge can't republish for the removed file and the
         // close path doesn't stall.
         var remove = scheduler.RemoveModuleAsync("a.trulic");
-        var completed = await Task.WhenAny(remove, Task.Delay(TimeSpan.FromSeconds(5)));
-        Assert.True(completed == remove, "RemoveModuleAsync stalled behind the in-flight discharge.");
-        await remove;
+        // A TimeoutException: RemoveModuleAsync stalled behind the in-flight
+        // discharge.
+        await remove.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.True(fake.LastExecuteWasCancelled,
             "RemoveModuleAsync did not cancel the file's in-flight discharge.");
