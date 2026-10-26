@@ -267,7 +267,9 @@ internal static class CodeRootEnumerator
                 // earlier arrow of its source's chain fired, so all of it reads
                 // under the earlier guards' negations. Its `when` guard runs
                 // first; everything else on the arrow runs only once it held.
-                var excluded = EarlierGuardsFailed(entry, arrow);
+                var excluded = group is null
+                    ? EarlierGuardsFailed(entry, arrow)
+                    : EarlierFactGuardsFailed(group, entry, arrow);
                 var arrowPassed = new List<PathGuard>(excluded);
                 if (arrow.Guard is { } guard)
                 {
@@ -334,6 +336,30 @@ internal static class CodeRootEnumerator
                 : shared.Where(g => above.Any(a => ReferenceEquals(a, g))).ToList();
         }
         return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
+    }
+
+    /// <summary>
+    /// The guards that failed wherever a fact's <paramref name="arrow"/> runs
+    /// (#744, PR 4). A variant's arrows are read top down across every member
+    /// that names it, so an earlier arrow of any of those members counts when
+    /// it leaves every state this arrow leaves: a <c>_</c> arrow, or one that
+    /// lists each of this arrow's states. An earlier arrow from fewer states
+    /// guards nothing here, since this arrow also runs from the others.
+    /// </summary>
+    private static List<PathGuard> EarlierFactGuardsFailed(
+        HandlesGroup group, TransitionEntry fact, TransitionArrow arrow)
+    {
+        var guards = new List<PathGuard>();
+        foreach (var (_, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
+        {
+            if (ReferenceEquals(earlier, arrow))
+                break;
+            var leavesEvery = earlier.FromAny
+                || !arrow.FromAny && arrow.SourceVariants.All(source => earlier.SourceVariants.Contains(source));
+            if (earlier.Guard is { } guard && leavesEvery)
+                guards.Add(new PathGuard(guard, Negated: true));
+        }
+        return guards;
     }
 
     /// <summary>The guards that failed wherever the transition falls through
