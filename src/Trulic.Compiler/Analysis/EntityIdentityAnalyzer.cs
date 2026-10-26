@@ -331,7 +331,7 @@ public static class EntityIdentityAnalyzer
                 CollectBindings(entry.OtherwiseRejects);
                 foreach (var arrow in entry.Arrows)
                 {
-                    CollectBindings(arrow.TargetVariant);
+                    CollectBindings(arrow.Inherited ? null : arrow.TargetVariant);
                     CollectBindings(arrow.Guard);
                     foreach (var check in arrow.Checks)
                     {

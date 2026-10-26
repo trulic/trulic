@@ -127,7 +127,7 @@ public static class TransitionEmitter
             {
                 EmitTransitionMethod(
                     sb, selfType, typeParamList, fields, state, errorType,
-                    entry, trans.Capabilities, renames, context, stateUnion);
+                    entry, trans.Capabilities, renames, context, trans.Decorated, stateUnion);
             }
             finally
             {
@@ -136,7 +136,231 @@ public static class TransitionEmitter
         }
 
         EmitIsTerminal(sb, declName, typeParams, declarationTypeParameterNames, fields, trans, stateUnion);
+
+        // `Apply` and `Replay` (#744) close over the declaring type's command
+        // union, so a generic owner keeps only its entries and questions: its
+        // type arguments are the host's to name per call. A block whose
+        // entries overload a name has no one command per entry (probe 839),
+        // so it keeps its entries and questions too.
+        if (TransitionOwnership.GeneratesCommands(trans, typeParams))
+        {
+            var state = StateOf(declName, fields, statusField);
+            var channel = ChannelTypeOf(trans, state.Type);
+            var commandType = declName + "." + CommandUnion;
+            var commands = trans.Entries.ToList();
+            EmitApply(sb, declName, channel, commandType, commands, trans.Capabilities, state);
+            // A field machine has no seed for a whole record until a block can
+            // declare one, so only a union block replays.
+            if (statusField is null && trans.InitState is { } init)
+                EmitReplay(sb, declName, channel, commandType, init, trans.Capabilities);
+            else if (statusField is null && commands.Any(e => e.IsCreation))
+                EmitReplayFromCreation(sb, declName, channel, commandType, commands, trans.Capabilities);
+        }
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// The nested <c>Command</c> union of a block (#744), as members of the
+    /// type the block governs (<c>DeletionStatus.Command</c>,
+    /// <c>Order.Command</c>): one record per transition, creation transitions
+    /// included, with its parameters. Empty when the block generates none
+    /// (<see cref="TransitionOwnership.GeneratesCommands"/>).
+    /// </summary>
+    public static string EmitCommandMembers(
+        IReadOnlyList<string> typeParams, TransitionsBlock? transitions, EmitContext? context = null)
+    {
+        if (transitions is null || !TransitionOwnership.GeneratesCommands(transitions, typeParams))
+            return "";
+        var sb = new StringBuilder();
+        EmitCommandUnion(sb, transitions.Entries, context);
+        return sb.ToString().TrimEnd() + "\n";
+    }
+
+    /// <summary>
+    /// <c>Can&lt;Entry&gt;</c> (#744): whether the entry succeeds for the same
+    /// arguments, so a check that rejects answers false as the entry does.
+    /// </summary>
+    private static void EmitCan(
+        StringBuilder sb, TransitionEntry entry, string typeParamList, string paramStr,
+        IReadOnlyList<string> capabilities)
+    {
+        var args = new List<string>();
+        if (!entry.IsCreation) args.Add("self");
+        args.AddRange(entry.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
+        args.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        sb.AppendLine($"    public static bool {CanName(entry.Name)}{typeParamList}({paramStr}) => {entry.Name}{typeParamList}({string.Join(", ", args)}).IsOk;");
+        sb.AppendLine();
+    }
+
+    private static string CanName(string entry) => TransitionOwnership.CanName(entry);
+
+    private const string CommandUnion = TransitionOwnership.CommandUnion;
+
+    /// <summary>
+    /// The names a shape, entity or union cannot take while its
+    /// <c>transitions</c> block generates the nested command union
+    /// (<see cref="TransitionOwnership.GeneratesCommands"/>), TRULIC2169: the
+    /// nested type would share the type's name (CS0542).
+    /// <c>HostMemberNameTests</c> compiles it against the emitted type.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedCommandNames = [TransitionOwnership.CommandUnion];
+
+    /// <summary>
+    /// The property a command record carries for a transition parameter: the
+    /// parameter's name in Pascal case, or as written when that would take
+    /// the record's own name (CS0542).
+    /// </summary>
+    private static string CommandField(TransitionEntry entry, ParamDecl parameter)
+    {
+        var pascal = CommonEmitter.ToPascalCase(parameter.Name);
+        return string.Equals(pascal, entry.Name, StringComparison.Ordinal)
+            ? CommonEmitter.EscapeCSharpIdentifier(parameter.Name)
+            : pascal;
+    }
+
+    /// <summary>
+    /// <c>Command</c> (#744): one record per transition that takes a state,
+    /// carrying the transition's parameters, for a host that queues or
+    /// stores commands and applies them later.
+    /// </summary>
+    private static void EmitCommandUnion(StringBuilder sb, IReadOnlyList<TransitionEntry> commands, EmitContext? context)
+    {
+        if (commands.Count == 0) return;
+        sb.AppendLine("    /// <summary>A command of this type's transitions block: one record per transition, with its parameters.</summary>");
+        sb.AppendLine($"    public abstract record {CommandUnion}");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        private {CommandUnion}() {{ }}");
+        foreach (var entry in commands)
+        {
+            var fields = string.Join(", ", entry.Params.Select(p =>
+                $"{CommonEmitter.ResolveType(p.Type, context)} {CommandField(entry, p)}"));
+            sb.AppendLine();
+            sb.AppendLine($"        /// <summary>The <c>{entry.Name}</c> transition.</summary>");
+            sb.AppendLine($"        public sealed record {entry.Name}({fields}) : {CommandUnion};");
+        }
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// <c>Apply(state, command)</c> (#744): runs the transition the command
+    /// names, with its result, so a refused command is the entry's own
+    /// rejection. A creation command meets a state that already exists, so it
+    /// is not allowed there.
+    /// </summary>
+    private static void EmitApply(
+        StringBuilder sb, string selfType, string channel, string commandType, List<TransitionEntry> commands,
+        IReadOnlyList<string> capabilities, StateAccess state)
+    {
+        if (commands.Count == 0) return;
+        var parameters = new List<string> { $"{selfType} self", $"{commandType} command" };
+        parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+        var capabilityArgs = capabilities.Select(CommonEmitter.CapabilityReference).ToList();
+        sb.AppendLine("    /// <summary>Runs the transition <paramref name=\"command\"/> names on <paramref name=\"self\"/>.</summary>");
+        sb.AppendLine($"    public static {EmittedTypeNames.Result}<{selfType}, {channel}> Apply({string.Join(", ", parameters)}) => command switch");
+        sb.AppendLine("    {");
+        foreach (var entry in commands)
+        {
+            // Each case is a declaration pattern (`X.Command.Go _`), which C#
+            // binds as a type: a bare type pattern is read as an expression
+            // first, where a type named after a member of `object` (`shape
+            // GetType`) would be that method (CS0119).
+            if (entry.IsCreation)
+            {
+                sb.AppendLine($"        {commandType}.{entry.Name} _ => {EmittedTypeNames.Result}.Error<{selfType}, {channel}>(new {channel}.NotAllowed({state.Read}, \"{entry.Name}\")),");
+                continue;
+            }
+            var args = new List<string> { "self" };
+            args.AddRange(entry.Params.Select(p => $"__command.{CommandField(entry, p)}"));
+            args.AddRange(capabilityArgs);
+            var binder = entry.Params.Count == 0 ? " _" : " __command";
+            sb.AppendLine($"        {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
+        }
+        sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(command)),");
+        sb.AppendLine("    };");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// <c>Replay(commands)</c> (#744): applies the commands in order from the
+    /// block's declared <c>init</c> state and stops at the first rejection.
+    /// </summary>
+    private static void EmitReplay(
+        StringBuilder sb, string selfType, string channel, string commandType, string init, IReadOnlyList<string> capabilities)
+    {
+        var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
+        parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+        var applyArgs = new List<string> { "__state", "__command" };
+        applyArgs.AddRange(capabilities.Select(CommonEmitter.CapabilityReference));
+        var result = $"{EmittedTypeNames.Result}<{selfType}, {channel}>";
+        sb.AppendLine($"    /// <summary>Applies <paramref name=\"commands\"/> in order from <c>{init}</c>; the first rejection is the result.</summary>");
+        sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        {selfType} __state = {selfType}.{init};");
+        sb.AppendLine($"        foreach ({commandType} __command in commands)");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            {result} __next = Apply({string.Join(", ", applyArgs)});");
+        sb.AppendLine("            if (!__next.IsOk) return __next;");
+        sb.AppendLine("            __state = __next.Value;");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{selfType}, {channel}>(__state);");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+    }
+
+    /// <summary>
+    /// <c>Replay(commands)</c> on a union block whose entry is a creation
+    /// transition (#744): the first command must be a creation command, which
+    /// enters the first state, and the rest apply in order from it; the first
+    /// rejection is the result. Before anything is created there is no state,
+    /// so a first command that does not create, or an empty list, is
+    /// <c>NotAllowed</c> with a null state, under the command's name or
+    /// <c>init</c>.
+    /// </summary>
+    private static void EmitReplayFromCreation(
+        StringBuilder sb, string selfType, string channel, string commandType,
+        List<TransitionEntry> commands, IReadOnlyList<string> capabilities)
+    {
+        var parameters = new List<string> { $"{EmittedFrameworkTypeNames.IEnumerable}<{commandType}> commands" };
+        parameters.AddRange(capabilities.Select(CommonEmitter.CapabilityParameter));
+        var capabilityArgs = capabilities.Select(CommonEmitter.CapabilityReference).ToList();
+        var applyArgs = new List<string> { "__state", "__command" };
+        applyArgs.AddRange(capabilityArgs);
+        var result = $"{EmittedTypeNames.Result}<{selfType}, {channel}>";
+        string NotAllowed(string command) =>
+            $"{EmittedTypeNames.Result}.Error<{selfType}, {channel}>(new {channel}.NotAllowed(default!, {command}))";
+        sb.AppendLine("    /// <summary>Applies <paramref name=\"commands\"/> in order, the first a creation command; the first rejection is the result.</summary>");
+        sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
+        sb.AppendLine("    {");
+        // A flag, not a null state: a union with type cases is a struct
+        // (#1241), whose `T?` is Nullable<T> and passes to no `T` slot.
+        sb.AppendLine($"        {selfType} __state = default!;");
+        sb.AppendLine("        bool __created = false;");
+        sb.AppendLine($"        foreach ({commandType} __command in commands)");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            {result} __next = __created");
+        sb.AppendLine($"                ? Apply({string.Join(", ", applyArgs)})");
+        sb.AppendLine("                : __command switch");
+        sb.AppendLine("                {");
+        foreach (var entry in commands.Where(e => e.IsCreation))
+        {
+            var args = entry.Params.Select(p => $"__create.{CommandField(entry, p)}").Concat(capabilityArgs);
+            var binder = entry.Params.Count == 0 ? " _" : " __create";
+            sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
+        }
+        // A command that does not create meets no state yet: not allowed,
+        // under its own name, spelled per command as Apply spells it.
+        foreach (var entry in commands.Where(e => !e.IsCreation))
+            sb.AppendLine($"                    {commandType}.{entry.Name} _ => {NotAllowed($"\"{entry.Name}\"")},");
+        sb.AppendLine($"                    _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(commands)),");
+        sb.AppendLine("                };");
+        sb.AppendLine("            if (!__next.IsOk) return __next;");
+        sb.AppendLine("            __state = __next.Value;");
+        sb.AppendLine("            __created = true;");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        return __created ? {EmittedTypeNames.Result}.Ok<{selfType}, {channel}>(__state) : {NotAllowed("\"init\"")};");
+        sb.AppendLine("    }");
+        sb.AppendLine();
     }
 
     /// <summary>The C# type of the state a block governs (#744): the union
@@ -296,7 +520,8 @@ public static class TransitionEmitter
         IReadOnlyList<string> capabilities,
         IReadOnlyDictionary<string, string> renames,
         EmitContext? context,
-        UnionDecl? stateUnion)
+        bool decorated = false,
+        UnionDecl? stateUnion = null)
     {
         // A creation transition (`Start: init => X`, union blocks only) takes
         // no state: it enters its target from nothing.
@@ -326,7 +551,10 @@ public static class TransitionEmitter
         var paramStr = string.Join(", ", parameters);
         var result = $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
 
-        sb.AppendLine($"    public static {result} {entry.Name}{typeParamList}({paramStr})");
+        // A decorated union's entries are internal (#744, Q5): the shape that
+        // holds the data produces its states, and the union keeps the
+        // questions, which read them, and its own verify rows.
+        sb.AppendLine($"    {(decorated ? "internal" : "public")} static {result} {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // The offset comes from the value, never from the machine (#724). An
         // entry method is a generated ingress, so its instant-bearing
@@ -341,6 +569,17 @@ public static class TransitionEmitter
             EmitCreationChain(sb, entry, fields, state, selfType, errorType);
             sb.AppendLine("    }");
             sb.AppendLine();
+            EmitCan(sb, entry, typeParamList, paramStr, capabilities);
+            return;
+        }
+
+        if (state.Field is not null && stateUnion?.Transitions is { } unionBlock
+            && entry.Arrows.Any(arrow => arrow.Inherited))
+        {
+            EmitDecoratingEntry(sb, entry, fields, state, selfType, errorType, stateUnion, unionBlock);
+            sb.AppendLine("    }");
+            sb.AppendLine();
+            EmitCan(sb, entry, typeParamList, paramStr, capabilities);
             return;
         }
 
@@ -385,6 +624,43 @@ public static class TransitionEmitter
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();
+        EmitCan(sb, entry, typeParamList, paramStr, capabilities);
+    }
+
+    /// <summary>
+    /// The body of a decorating block's entry (#744, Q5): the union's own
+    /// entry moves the governed field, with the union's guards, checks and
+    /// <c>otherwise</c> read where they were written, and passes on its
+    /// rejection; then the shape's own checks, each arrow's alike, and the
+    /// new state with the shape's own <c>with</c> updates. The block's
+    /// channel is the union's when the union rejects (one error union per
+    /// block), so a rejection passes through; otherwise the union can only
+    /// say <c>NotAllowed</c>, which the shape says in its own channel.
+    /// </summary>
+    private static void EmitDecoratingEntry(
+        StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
+        string selfType, string errorType, UnionDecl stateUnion, TransitionsBlock unionBlock)
+    {
+        // A generic union's entries are generic methods: the shape calls the
+        // one at the instance its field holds (`BoxTransitions.Fill<long>`).
+        var generic = state.Type.IndexOf('<');
+        var unionTransitions = (generic < 0 ? state.Type : state.Type[..generic]) + "Transitions";
+        var instance = generic < 0 ? "" : state.Type[generic..];
+        var args = new List<string> { state.Read };
+        args.AddRange(entry.Params.Take(TransitionDecoration.LentParameterCount(entry, stateUnion))
+            .Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
+        args.AddRange(unionBlock.Capabilities.Select(CommonEmitter.CapabilityReference));
+        var unionChannel = ChannelTypeOf(unionBlock, state.Type);
+        var passedOn = string.Equals(unionChannel, errorType, StringComparison.Ordinal)
+            ? "__moved.Error"
+            : $"new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")";
+        sb.AppendLine($"        {EmittedTypeNames.Result}<{state.Type}, {unionChannel}> __moved = {unionTransitions}.{entry.Name}{instance}({string.Join(", ", args)});");
+        sb.AppendLine($"        if (!__moved.IsOk) return {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>({passedOn});");
+        // Every arrow carries the shape's clauses alike.
+        var own = entry.Arrows[0];
+        sb.Append("        return ");
+        EmitOutcome(sb, own, Success(own, fields, state, selfType, movedTo: "__moved.Value"), selfType, errorType, "        ");
+        sb.AppendLine(";");
     }
 
     /// <summary>
@@ -425,13 +701,19 @@ public static class TransitionEmitter
     /// The value an arrow that passes its checks produces: the target state
     /// (the whole value on a union block, the governed field and the
     /// <c>with</c> updates on a shape block), or the current value for
-    /// <c>unchanged</c>.
+    /// <c>unchanged</c>. <paramref name="movedTo"/> is the state a decorating
+    /// entry's union already moved to.
     /// </summary>
     private static string Success(
-        TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType)
+        TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
+        string? movedTo = null)
     {
         var updates = new List<string>();
-        if (arrow.TargetVariant is { } targetVariant)
+        if (movedTo is not null)
+        {
+            updates.Add($"{state.Field} = {movedTo}");
+        }
+        else if (arrow.TargetVariant is { } targetVariant)
         {
             // Qualify the target variant with the union type so the generated
             // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).

@@ -66,6 +66,21 @@ public class MapFieldJsonE2ETests
         Assert.Equal(parsed, JsonSerializer.Deserialize(written, keys));
     }
 
+    /// <summary>An optional map that holds none is written as <c>null</c>,
+    /// which the host read and <c>Parse</c> both read as none.</summary>
+    [Fact]
+    public void AnOptionalMapHoldingNone_RoundTripsAsNull()
+    {
+        var keys = Compile(Module).GetType("Test.Maps.Keys", throwOnError: true)!;
+        const string json = """{"ByName":{},"ByCode":{},"ByPoint":{},"Nested":[],"Maybe":null,"Plain":1}""";
+
+        var parsed = Parse(keys, json);
+        var written = JsonSerializer.Serialize(parsed, keys);
+
+        Assert.Equal(json, written);
+        Assert.Equal(parsed, JsonSerializer.Deserialize(written, keys));
+    }
+
     [Fact]
     public void AnEntitysMapField_RoundTripsThroughJsonSerializerAndParse()
     {
@@ -90,6 +105,116 @@ public class MapFieldJsonE2ETests
         var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
             """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Totals":[{"Key":"food","Value":12}]}""", ledger));
         Assert.Contains("Ledger.Totals", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A generic shape's or entity's map field is written in the same form
+    /// (#1241): the map an object keyed by each key's text, and a value of a
+    /// type parameter in the form the host gives the type argument, as it
+    /// gives a field of that type. (A type parameter orders nothing, so it is
+    /// never a key, TRULIC2125.) <c>Parse</c> reads it with the caller's
+    /// parser for the type argument, here <c>Integer</c>'s, <c>String</c>'s
+    /// and <c>Point</c>'s own.
+    /// </summary>
+    private const string Generic = """
+        module Test.Boxes
+
+        shape Point {
+          X: Integer
+          Y: Integer
+        }
+
+        shape Box<T> {
+          ByName: Map<String, T>
+          ByPoint: Map<Point, T>
+          Nested: List<Map<String, T>>
+          Maybe: Option<Map<String, T>>
+          One: T
+        }
+
+        entity Bag<T> {
+          Id: Uuid
+          Items: Map<String, T>
+        }
+        """;
+
+    public static TheoryData<string, string, string> GenericCases() => new()
+    {
+        { "Box", "Integer", """{"ByName":{"a":1,"b":2},"ByPoint":{"{\u0022X\u0022:1,\u0022Y\u0022:2}":3},"Nested":[{"x":4},{}],"Maybe":{"m":6},"One":5}""" },
+        { "Box", "Point", """{"ByName":{"a":{"X":1,"Y":2}},"ByPoint":{},"Nested":[],"Maybe":null,"One":{"X":0,"Y":0}}""" },
+        { "Box", "String", """{"ByName":{"a":"x"},"ByPoint":{"{\u0022X\u0022:0,\u0022Y\u0022:7}":"q"},"Nested":[{"n":"y"}],"Maybe":{},"One":"z"}""" },
+        { "Bag", "Integer", """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Items":{"food":12,"rent":800}}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(GenericCases))]
+    public void AGenericDeclarationsMapFields_RoundTripThroughJsonSerializerAndParse(string declaration, string argument, string json)
+    {
+        var assembly = Compile(Generic);
+        var (closed, parser) = Instantiate(assembly, declaration, argument);
+
+        var parsed = Parse(closed, json, parser);
+        var written = JsonSerializer.Serialize(parsed, closed);
+
+        Assert.Equal(json, written);
+        Assert.Equal(parsed, Parse(closed, written, parser));
+        Assert.Equal(parsed, JsonSerializer.Deserialize(written, closed));
+    }
+
+    /// <summary>A generic map field the parser refuses is refused by the
+    /// host read too, naming the field.</summary>
+    [Fact]
+    public void AGenericMapFieldItsParserRefuses_IsAJsonException()
+    {
+        var (bag, _) = Instantiate(Compile(Generic), "Bag", "Integer");
+
+        var error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Items":{"food":"twelve"}}""", bag));
+        Assert.Contains("Bag.Items", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The closed type and the parser <c>Parse</c> takes for its
+    /// type argument: <c>Integer</c>'s and <c>String</c>'s read the scalar,
+    /// <c>Point</c>'s is its own <c>ParseAt</c>.</summary>
+    private static (Type Closed, Delegate Parser) Instantiate(Assembly assembly, string declaration, string argument)
+    {
+        var open = assembly.GetType($"Test.Boxes.{declaration}`1", throwOnError: true)!;
+        switch (argument)
+        {
+            case "Integer":
+                return (open.MakeGenericType(typeof(long)), (Func<object?, string, bool, Trulic.Runtime.ParseResult<long>>)((raw, path, draft) =>
+                    Unwrap(raw) is long value
+                        ? Trulic.Runtime.ParseResult.Success(value)
+                        : Trulic.Runtime.ParseResult.Failure<long>(new Trulic.Runtime.ParseError(path, "InvalidFormat"))));
+            case "String":
+                return (open.MakeGenericType(typeof(string)), (Func<object?, string, bool, Trulic.Runtime.ParseResult<string>>)((raw, path, draft) =>
+                    Unwrap(raw) is string value
+                        ? Trulic.Runtime.ParseResult.Success(value)
+                        : Trulic.Runtime.ParseResult.Failure<string>(new Trulic.Runtime.ParseError(path, "InvalidFormat"))));
+            default:
+                var point = assembly.GetType("Test.Boxes.Point", throwOnError: true)!;
+                var parseAt = point.GetMethod("ParseAt", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)!;
+                var func = typeof(Func<,,,>).MakeGenericType(
+                    typeof(object), typeof(string), typeof(bool), typeof(Trulic.Runtime.ParseResult<>).MakeGenericType(point));
+                return (open.MakeGenericType(point), parseAt.CreateDelegate(func));
+        }
+    }
+
+    private static object? Unwrap(object? raw) => raw switch
+    {
+        JsonElement { ValueKind: JsonValueKind.Number } number when number.TryGetInt64(out var value) => value,
+        JsonElement { ValueKind: JsonValueKind.String } text => text.GetString(),
+        _ => raw,
+    };
+
+    private static object Parse(Type type, string json, Delegate parser)
+    {
+        var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
+        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input, parser])!;
+        var errors = ((System.Collections.IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!)
+            .Cast<object>().Select(e => e.ToString());
+        Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, string.Join("; ", errors));
+        return result.GetType().GetProperty("Value")!.GetValue(result)!;
     }
 
     private static object Parse(Type type, string json)

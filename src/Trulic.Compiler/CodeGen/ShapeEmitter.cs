@@ -30,7 +30,7 @@ public static class ShapeEmitter
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.
     /// </param>
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null)
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyDictionary<string, string>? docCrefs = null, EmitContext? context = null, IReadOnlyDictionary<string, string>? genericParameterNames = null, string? nestedMembers = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -102,6 +102,14 @@ public static class ShapeEmitter
         {
             sb.AppendLine();
             sb.Append(parsers);
+        }
+
+        // Members another emitter nests in the type: a transitions block's
+        // command union (#744).
+        if (!string.IsNullOrEmpty(nestedMembers))
+        {
+            sb.AppendLine();
+            sb.Append(nestedMembers);
         }
 
         sb.AppendLine("}");

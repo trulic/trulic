@@ -544,7 +544,7 @@ public sealed partial class TypeChecker
         TypeRef? stateType,
         IReadOnlyDictionary<string, string> scope)
     {
-        if (arrow.TargetVariant is not (CallExpr or ConstructExpr)
+        if (arrow.Inherited || arrow.TargetVariant is not (CallExpr or ConstructExpr)
             || BareVariantSpelling(arrow.TargetVariant) is not { } name)
         {
             return;

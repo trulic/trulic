@@ -724,6 +724,52 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, again);
     }
 
+    /// <summary>A clauses-only transition of a shape's block over a union
+    /// that declares its own graph (#744's decorated unions): its parameter
+    /// and the reads in its clauses are renamed, once, though the clauses
+    /// are copied into the union's transition.</summary>
+    [Fact]
+    public void Fix_RenamesADecoratingTransitionParameter_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+
+              transitions {
+                Pay: Draft => Paid
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(Amount: Integer)
+                  check Amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: Amount }
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Pay(amount: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("check amount == Total rejects OrderError.WrongAmount", written, StringComparison.Ordinal);
+        Assert.Contains("with { PaidAmount: amount }", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
     /// <summary>The error path of two names with one value spelling (#1241,
     /// review S2): <c>ID</c> and <c>Id</c> both suggest <c>id</c>, so the
     /// first takes it and the second keeps its spelling and its diagnostic,

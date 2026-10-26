@@ -1,0 +1,813 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The host API a <c>transitions</c> block generates (#744), compiled through
+/// Roslyn and RUN: a <c>Can&lt;Command&gt;</c> question per transition, the
+/// nested <c>Command</c> union, <c>Apply(state, command)</c>,
+/// <c>Replay(commands)</c> from <c>init</c>, and a status column's
+/// <c>Parse(string)</c> and <c>Name</c>. A stateless machine is driven from a
+/// queue of commands, as a host that owns the status column drives it.
+/// </summary>
+public class TransitionHostApiExecutionTests
+{
+    private const string Lifecycle = """
+        module Probe.HostApi
+
+        union FailureReason {
+          Transient
+          Permanent
+        }
+
+        union DeletionStatus {
+          NotAttempted
+          DeletionCandidate
+          Deleted
+          Failed
+          NeedsManualDeletion
+
+          transitions {
+            init NotAttempted
+            MarkForReview: NotAttempted => DeletionCandidate
+            Succeed: DeletionCandidate => Deleted
+            Fail(reason: FailureReason, attempts: Integer) {
+              DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3
+              DeletionCandidate => Failed
+            }
+            Retry: Failed => DeletionCandidate
+
+            verify "path" {
+              MarkForReview(NotAttempted) == DeletionCandidate
+              Succeed(DeletionCandidate) == Deleted
+              Fail(DeletionCandidate, FailureReason.Permanent, 1) == NeedsManualDeletion
+              Fail(DeletionCandidate, FailureReason.Transient, 1) == Failed
+              Retry(Failed) == DeletionCandidate
+              Succeed(NotAttempted) rejects NotAllowed
+            }
+          }
+        }
+        """;
+
+    private static readonly string[] States =
+        ["NotAttempted", "DeletionCandidate", "Deleted", "Failed", "NeedsManualDeletion"];
+
+    private sealed class Machine(Assembly assembly, string module, string owner)
+    {
+        public Type Owner { get; } = assembly.GetType($"{module}.{owner}")!;
+        public Type Transitions { get; } = assembly.GetType($"{module}.{owner}Transitions")!;
+
+        public object State(string name) =>
+            Owner.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        public object Variant(string union, string name) =>
+            Owner.Assembly.GetType($"{Owner.Namespace}.{union}")!
+                .GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        public MethodInfo? Method(string name) =>
+            Transitions.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+
+        public object Call(string name, params object[] args) => Method(name)!.Invoke(null, args)!;
+
+        /// <summary>The nested command union, which lives on the type the block governs (#744 Q5).</summary>
+        public Type Commands => Owner.GetNestedType("Command")!;
+
+        public object Command(string entry, params object[] args) =>
+            Activator.CreateInstance(Commands.GetNestedType(entry)!, args)!;
+    }
+
+    private static object Property(object value, string name) =>
+        value.GetType().GetProperty(name)!.GetValue(value)!;
+
+    [Fact]
+    public void Can_AnswersWhetherTheEntryWouldSucceed_ForEveryState()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        bool Can(string entry, params object[] args) => (bool)machine.Call("Can" + entry, args);
+
+        Assert.Equal(
+            [true, false, false, false, false],
+            States.Select(s => Can("MarkForReview", machine.State(s))));
+        Assert.Equal(
+            [false, true, false, false, false],
+            States.Select(s => Can("Succeed", machine.State(s))));
+        Assert.Equal(
+            [false, false, false, true, false],
+            States.Select(s => Can("Retry", machine.State(s))));
+        var permanent = machine.Variant("FailureReason", "Permanent");
+        Assert.Equal(
+            [false, true, false, false, false],
+            States.Select(s => Can("Fail", machine.State(s), permanent, 1L)));
+        // Each question agrees with its entry on every state.
+        foreach (var state in States)
+        {
+            Assert.Equal(
+                (bool)Property(machine.Call("Succeed", machine.State(state)), "IsOk"),
+                Can("Succeed", machine.State(state)));
+        }
+    }
+
+    [Fact]
+    public void AQueueOfCommands_DrivesTheMachine_ThroughApply()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        var queue = new Queue<object>([
+            machine.Command("MarkForReview"),
+            machine.Command("Fail", machine.Variant("FailureReason", "Transient"), 1L),
+            machine.Command("Retry"),
+            machine.Command("Succeed"),
+        ]);
+
+        var state = machine.State("NotAttempted");
+        var visited = new List<string>();
+        while (queue.Count > 0)
+        {
+            var result = machine.Call("Apply", state, queue.Dequeue());
+            Assert.True((bool)Property(result, "IsOk"));
+            state = Property(result, "Value");
+            visited.Add(state.GetType().Name);
+        }
+        Assert.Equal(["DeletionCandidate", "Failed", "DeletionCandidate", "Deleted"], visited);
+
+        // A command the state does not list is the entry's own refusal.
+        var refused = machine.Call("Apply", machine.State("NotAttempted"), machine.Command("Succeed"));
+        Assert.False((bool)Property(refused, "IsOk"));
+        Assert.Equal("NotAllowed(NotAttempted, Succeed)", Property(refused, "Error").ToString());
+
+        // A command record carries the transition's parameters by name.
+        var fail = machine.Command("Fail", machine.Variant("FailureReason", "Permanent"), 4L);
+        Assert.Equal(4L, Property(fail, "Attempts"));
+        Assert.Equal(["Fail", "MarkForReview", "Retry", "Succeed"],
+            machine.Commands.GetNestedTypes().Select(t => t.Name).Order());
+        // The command union is the state type's, not the transitions class's.
+        Assert.Null(machine.Transitions.GetNestedType("Command"));
+    }
+
+    [Fact]
+    public void Replay_FoldsFromInit_AndStopsAtTheFirstRejection()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        object Replay(params object[] commands)
+        {
+            var list = Array.CreateInstance(machine.Commands, commands.Length);
+            for (var i = 0; i < commands.Length; i++) list.SetValue(commands[i], i);
+            return machine.Call("Replay", list);
+        }
+
+        var empty = Replay();
+        Assert.Equal(machine.State("NotAttempted"), Property(empty, "Value"));
+
+        var deleted = Replay(machine.Command("MarkForReview"), machine.Command("Succeed"));
+        Assert.Equal(machine.State("Deleted"), Property(deleted, "Value"));
+
+        // The second command is refused, so the third is never applied.
+        var stopped = Replay(machine.Command("MarkForReview"), machine.Command("Retry"), machine.Command("Succeed"));
+        Assert.False((bool)Property(stopped, "IsOk"));
+        Assert.Equal("NotAllowed(DeletionCandidate, Retry)", Property(stopped, "Error").ToString());
+    }
+
+    /// <summary>
+    /// A union with type cases (#1241) that declares its graph runs the same
+    /// host API: it emits as a struct, so each state is read through the
+    /// value it holds, and a value a type case holds is no listed state. Its
+    /// states carry no names alone, so it is no status column: no
+    /// <c>Name</c>, and its <c>Parse</c> is its boundary parser's.
+    /// </summary>
+    [Fact]
+    public void AUnionWithTypeCases_RunsTheHostApi()
+    {
+        var assembly = Compile("""
+            module Probe.HostApi
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Post(Card) {
+              Draft
+              Published
+              Archived
+
+              transitions {
+                init Draft
+                Publish: Draft => Published
+                Archive: Published => Archived
+
+                verify "path" {
+                  Publish(Draft) == Published
+                  Archive(Published) == Archived
+                }
+              }
+            }
+            """);
+        var machine = new Machine(assembly, "Probe.HostApi", "Post");
+        var card = Activator.CreateInstance(machine.Owner, Activator.CreateInstance(assembly.GetType("Probe.HostApi.Card")!, 3L))!;
+
+        Assert.True((bool)machine.Call("CanPublish", machine.State("Draft")));
+        Assert.False((bool)machine.Call("CanPublish", machine.State("Published")));
+        Assert.False((bool)machine.Call("CanPublish", card));
+
+        var applied = machine.Call("Apply", machine.State("Draft"), machine.Command("Publish"));
+        Assert.Equal(machine.State("Published"), Property(applied, "Value"));
+
+        var commands = Array.CreateInstance(machine.Commands, 2);
+        commands.SetValue(machine.Command("Publish"), 0);
+        commands.SetValue(machine.Command("Archive"), 1);
+        Assert.Equal(machine.State("Archived"), Property(machine.Call("Replay", commands), "Value"));
+
+        Assert.True((bool)machine.Call("IsTerminal", machine.State("Archived")));
+        Assert.False((bool)machine.Call("IsTerminal", machine.State("Draft")));
+        Assert.Null(machine.Owner.GetProperty("Name"));
+    }
+
+    private const string Created = """
+        module Probe.Created
+
+        error OpenError {
+          TooSmall
+        }
+
+        union Account {
+          Open
+          Frozen
+          Closed
+
+          transitions {
+            Start(deposit: Integer) {
+              init => Open when deposit >= 10
+              otherwise rejects OpenError.TooSmall
+            }
+            Freeze: Open => Frozen
+            Close: [Open, Frozen] => Closed
+
+            verify "life" {
+              Start(10) == Open
+              Start(5) rejects OpenError.TooSmall
+              Freeze(Open) == Frozen
+              Close(Frozen) == Closed
+              Close(Closed) rejects NotAllowed
+            }
+          }
+        }
+        """;
+
+    private static object ReplayOf(Machine machine, params object[] commands)
+    {
+        var list = Array.CreateInstance(machine.Commands, commands.Length);
+        for (var i = 0; i < commands.Length; i++) list.SetValue(commands[i], i);
+        return machine.Call("Replay", list);
+    }
+
+    [Fact]
+    public void ACreationEntry_JoinsTheCommandUnion_AndReplayStartsFromIt()
+    {
+        var machine = new Machine(Compile(Created), "Probe.Created", "Account");
+
+        Assert.Equal(["Close", "Freeze", "Start"], machine.Commands.GetNestedTypes().Select(t => t.Name).Order());
+        var closed = ReplayOf(machine, machine.Command("Start", 10L), machine.Command("Freeze"), machine.Command("Close"));
+        Assert.Equal(machine.State("Closed"), Property(closed, "Value"));
+
+        // The creation entry's own rejection stops the fold.
+        var small = ReplayOf(machine, machine.Command("Start", 5L), machine.Command("Freeze"));
+        Assert.False((bool)Property(small, "IsOk"));
+        Assert.Equal("TooSmall", Property(Property(small, "Error"), "RejectedError").GetType().Name);
+    }
+
+    [Fact]
+    public void Replay_WhoseFirstCommandDoesNotCreate_IsNotAllowed_WithNoState()
+    {
+        var machine = new Machine(Compile(Created), "Probe.Created", "Account");
+
+        var first = ReplayOf(machine, machine.Command("Freeze"));
+        Assert.False((bool)Property(first, "IsOk"));
+        Assert.Equal("NotAllowed(, Freeze)", Property(first, "Error").ToString());
+
+        // Nothing was created: the fold never left `init`.
+        var empty = ReplayOf(machine);
+        Assert.Equal("NotAllowed(, init)", Property(empty, "Error").ToString());
+
+        // A second creation command meets a state and is not allowed there.
+        var twice = ReplayOf(machine, machine.Command("Start", 10L), machine.Command("Start", 20L));
+        Assert.Equal("NotAllowed(Open, Start)", Property(twice, "Error").ToString());
+    }
+
+    [Fact]
+    public void AStatusColumn_RoundTrips_ThroughNameAndParse()
+    {
+        var machine = new Machine(Compile(Lifecycle), "Probe.HostApi", "DeletionStatus");
+        var parse = machine.Owner.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(string)])!;
+
+        foreach (var name in States)
+        {
+            var state = machine.State(name);
+            Assert.Equal(name, Property(state, "Name"));
+            var parsed = parse.Invoke(null, [name])!;
+            Assert.True((bool)Property(parsed, "IsSuccess"));
+            Assert.Equal(state, Property(parsed, "Value"));
+        }
+
+        var unknown = parse.Invoke(null, ["Archived"])!;
+        Assert.False((bool)Property(unknown, "IsSuccess"));
+        var error = Assert.Single((IEnumerable<ParseError>)Property(unknown, "Errors"));
+        Assert.Equal("UnknownUnionTag", error.Code);
+    }
+
+    [Fact]
+    public void WithoutInit_NoReplayIsGenerated_ButApplyIs()
+    {
+        var machine = new Machine(Compile("""
+            module Probe.NoInit
+
+            union Light {
+              Red
+              Green
+
+              transitions {
+                Go: Red => Green
+                Stop: Green => Red
+              }
+            }
+            """), "Probe.NoInit", "Light");
+
+        Assert.Null(machine.Method("Replay"));
+        Assert.NotNull(machine.Method("Apply"));
+        Assert.Equal(machine.State("Green"), Property(machine.Call("Apply", machine.State("Red"), machine.Command("Go")), "Value"));
+    }
+
+    [Fact]
+    public void AFieldMachine_AsksWithItsChecks_AndAppliesCommandsToTheRecord()
+    {
+        var assembly = Compile("""
+            module Probe.FieldHost
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer): Draft => Paid
+                  check amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: amount }
+                Ship: Paid => Shipped
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 4) rejects OrderError.WrongAmount
+                }
+              }
+            }
+            """);
+        var machine = new Machine(assembly, "Probe.FieldHost", "Order");
+        var status = assembly.GetType("Probe.FieldHost.OrderStatus")!;
+        object Status(string name) => status.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var order = Activator.CreateInstance(machine.Owner, Status("Draft"), 5L, 0L)!;
+
+        // `Can` is true exactly when the entry succeeds: the check counts.
+        Assert.True((bool)machine.Call("CanPay", order, 5L));
+        Assert.False((bool)machine.Call("CanPay", order, 4L));
+        Assert.False((bool)machine.Call("CanShip", order));
+
+        var paid = Property(machine.Call("Apply", order, machine.Command("Pay", 5L)), "Value");
+        Assert.Equal(Status("Paid"), Property(paid, "Status"));
+        Assert.Equal(5L, Property(paid, "PaidAmount"));
+
+        // A field machine has no seed for a whole record, so no `Replay`.
+        Assert.Null(machine.Method("Replay"));
+        // The governed union is a status column.
+        Assert.Equal("Paid", Property(Status("Paid"), "Name"));
+    }
+
+    private const string Decorated = """
+        module Probe.Decorated
+
+        error OrderError {
+          WrongAmount
+          BadStamp
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Shipped
+
+          transitions {
+            Pay(at: Integer): Draft => Paid
+              check at > 0 rejects OrderError.BadStamp
+            Ship: Paid => Shipped
+
+            verify "lifecycle" {
+              Pay(Draft, 1) is Paid
+              Pay(Draft, 0) rejects OrderError.BadStamp
+              Ship(Paid) is Shipped
+            }
+          }
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Total: Integer
+          PaidAmount: Integer
+
+          transitions on Status {
+            Pay(amount: Integer)
+              check amount == Total rejects OrderError.WrongAmount
+              with { PaidAmount: amount }
+
+            verify "pay" {
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 1, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+              Pay(Order { Status: OrderStatus.Draft, Total: 5, PaidAmount: 0 }, 1, 4) rejects OrderError.WrongAmount
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ADecoratedUnion_KeepsItsQuestions_AndNoProducer()
+    {
+        // #744 Q5, AC5: once a shape decorates the union's graph, the union
+        // answers `Can` and `IsTerminal`, and nothing outside the assembly
+        // can produce one of its states through it.
+        var union = new Machine(Compile(Decorated), "Probe.Decorated", "OrderStatus");
+
+        Assert.True((bool)union.Call("CanPay", union.State("Draft"), 1L));
+        Assert.False((bool)union.Call("CanPay", union.State("Draft"), 0L));
+        Assert.False((bool)union.Call("CanShip", union.State("Draft")));
+        Assert.True((bool)union.Call("IsTerminal", union.State("Shipped")));
+
+        Assert.Null(union.Method("Pay"));
+        Assert.Null(union.Method("Ship"));
+        var pay = union.Transitions.GetMethod("Pay", BindingFlags.NonPublic | BindingFlags.Static)!;
+        Assert.True(pay.IsAssembly);
+        Assert.Null(union.Method("Apply"));
+        Assert.Null(union.Method("Replay"));
+        Assert.Null(union.Owner.GetNestedType("Command"));
+    }
+
+    [Fact]
+    public void TheDecoratingShape_HoldsTheProducers_WithTheUnionsParametersFirst()
+    {
+        var assembly = Compile(Decorated);
+        var machine = new Machine(assembly, "Probe.Decorated", "Order");
+        var status = new Machine(assembly, "Probe.Decorated", "OrderStatus");
+        var order = Activator.CreateInstance(machine.Owner, status.State("Draft"), 5L, 0L)!;
+
+        // `at` is the union's, `amount` the shape's: both checks count.
+        Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
+        Assert.False((bool)machine.Call("CanPay", order, 0L, 5L));
+        Assert.False((bool)machine.Call("CanPay", order, 1L, 4L));
+        Assert.False((bool)machine.Call("CanShip", order));
+
+        var stamp = machine.Call("Pay", order, 0L, 5L);
+        Assert.Equal("BadStamp", Property(Property(stamp, "Error"), "RejectedError").GetType().Name);
+        var amount = machine.Call("Pay", order, 1L, 4L);
+        Assert.Equal("WrongAmount", Property(Property(amount, "Error"), "RejectedError").GetType().Name);
+
+        var paid = Property(machine.Call("Apply", order, machine.Command("Pay", 1L, 5L)), "Value");
+        Assert.Equal(status.State("Paid"), Property(paid, "Status"));
+        Assert.Equal(5L, Property(paid, "PaidAmount"));
+        var shipped = Property(machine.Call("Apply", paid, machine.Command("Ship")), "Value");
+        Assert.Equal(status.State("Shipped"), Property(shipped, "Status"));
+
+        Assert.Equal(["Pay", "Ship"], machine.Commands.GetNestedTypes().Select(t => t.Name).Order());
+        Assert.Equal(1L, Property(machine.Command("Pay", 1L, 5L), "At"));
+        // A field machine has no seed for a whole record, so no `Replay`.
+        Assert.Null(machine.Method("Replay"));
+    }
+
+    [Fact]
+    public void TheIssuesExample_ShapeClausesRejectTheShapesErrorUnion_WhenTheUnionRejectsNothing()
+    {
+        // #744 F2, the issue's example (with Decimal for Money): the union owns the graph and rejects
+        // nothing; the shape's clauses reject its own error union. Its rows
+        // run.
+        const string source = """
+            module Probe.IssueExample
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                Ship: Paid => Shipped
+
+                verify "lifecycle" {
+                  Pay(Draft) is Paid
+                  Ship(Paid) is Shipped
+                }
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Decimal
+              PaidAmount: Decimal
+
+              transitions on Status {
+                Pay(amount: Decimal)
+                  check amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: amount }
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5.00, PaidAmount: 0.00 }, 5.00) is { Status: OrderStatus.Paid, PaidAmount: 5.00 }
+                  Pay(Order { Status: OrderStatus.Draft, Total: 5.00, PaidAmount: 0.00 }, 4.00) rejects OrderError.WrongAmount
+                }
+              }
+            }
+            """;
+        var rows = RunRows(source);
+        Assert.Equal(["lifecycle", "pay"], rows.Select(row => row.Block).Distinct().Order());
+        Assert.All(rows, row => Assert.True(row.Passed, row.Block));
+    }
+
+    [Fact]
+    public void TheDecoratingShape_AnswersIsTerminal_AsItsUnionDoes()
+    {
+        // #744 F5: `Found` is entered, but no route from `init` reaches it.
+        var assembly = Compile("""
+            module Probe.Terminal
+
+            union OrderStatus {
+              Draft
+              Paid
+              Lost
+              Found
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                Recover: Lost => Found
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+
+              transitions on Status { }
+            }
+            """);
+        var union = new Machine(assembly, "Probe.Terminal", "OrderStatus");
+        var shape = new Machine(assembly, "Probe.Terminal", "Order");
+        bool ShapeIsTerminal(string state) =>
+            (bool)shape.Call("IsTerminal", Activator.CreateInstance(shape.Owner, union.State(state))!);
+        foreach (var state in new[] { "Draft", "Paid", "Lost", "Found" })
+            Assert.Equal((bool)union.Call("IsTerminal", union.State(state)), ShapeIsTerminal(state));
+        Assert.False(ShapeIsTerminal("Found"));
+        Assert.True(ShapeIsTerminal("Paid"));
+    }
+
+    [Fact]
+    public void ADecoratingShapeInAnotherModule_RunsTheUnionsGuard_ThroughTheUnionsEntry()
+    {
+        // Recheck F1, probe G: the union's guard calls `Big`, a function of
+        // the union's module the shape's module does not import. The shape's
+        // entry asks the union's internal entry for the move, then applies
+        // its own clauses; its rows, and a row through the union's own
+        // `rejects`, run.
+        var assembly = CompileModules(
+            """
+            module Cross.Lifecycle
+
+            error StampError {
+              BadStamp
+            }
+
+            pure Big(n: Integer): Boolean
+              verify "big" {
+                (10) == true
+                (9) == false
+              }
+            {
+              return n > 9;
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Shipped
+
+              transitions {
+                Pay(at: Integer) {
+                  Draft => Shipped when Big(at)
+                  Draft => Paid
+                }
+                Ship(at: Integer): Paid => Shipped
+                  check at > 0 rejects StampError.BadStamp
+
+                verify "lifecycle" {
+                  Pay(Draft, 10) is Shipped
+                  Pay(Draft, 1) is Paid
+                  Ship(Paid, 1) is Shipped
+                  Ship(Paid, 0) rejects StampError.BadStamp
+                }
+              }
+            }
+            """,
+            """
+            module Cross.Order
+
+            import Cross.Lifecycle { OrderStatus, StampError }
+
+            shape Order {
+              Status: OrderStatus
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  with { PaidAmount: amount }
+
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft, PaidAmount: 0 }, 1, 5) is { Status: OrderStatus.Paid, PaidAmount: 5 }
+                  Pay(Order { Status: OrderStatus.Draft, PaidAmount: 0 }, 10, 5) is { Status: OrderStatus.Shipped, PaidAmount: 5 }
+                  Ship(Order { Status: OrderStatus.Paid, PaidAmount: 5 }, 0) rejects StampError.BadStamp
+                  Ship(Order { Status: OrderStatus.Draft, PaidAmount: 5 }, 1) rejects NotAllowed
+                }
+              }
+            }
+            """);
+        var rows = EmittedManifest.EntriesIn(assembly)
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Block, Passed: context.Outcome == VerifyOutcome.Pass);
+            })
+            .ToList();
+        Assert.Contains(rows, row => row.Block == "pay");
+        Assert.All(rows, row => Assert.True(row.Passed, row.Block));
+
+        var machine = new Machine(assembly, "Cross.Order", "Order");
+        var status = new Machine(assembly, "Cross.Lifecycle", "OrderStatus");
+        var order = Activator.CreateInstance(machine.Owner, status.State("Draft"), 0L)!;
+        Assert.Equal(status.State("Shipped"), Property(Property(machine.Call("Pay", order, 10L, 5L), "Value"), "Status"));
+        Assert.True((bool)machine.Call("CanPay", order, 1L, 5L));
+        Assert.False((bool)machine.Call("CanShip", order, 1L));
+    }
+
+    [Fact]
+    public void AShapeDecoratingAGenericUnionInstance_TakesTheInstancesParameterTypes()
+    {
+        // Codex E1: `Content: Box<Integer>` decorates `Box<T>`. The union's
+        // `v: T` is `v: Integer` on the shape, and the shape's entry calls
+        // the union's entry at that instance.
+        var assembly = Compile("""
+            module Probe.GenericDecorated
+
+            union Box<T> {
+              Empty
+              Full(V: T)
+
+              transitions {
+                Make: init => Empty
+                Fill(v: T): Empty => Full(v)
+                Clear: Full => Empty
+              }
+            }
+
+            shape Crate {
+              Content: Box<Integer>
+              Count: Integer
+
+              transitions on Content {
+                Fill(n: Integer)
+                  with { Count: n }
+
+                verify "fill" {
+                  Fill(Crate { Content: Box.Empty, Count: 0 }, 7, 1) is { Count: 1 }
+                }
+              }
+            }
+            """);
+        Assert.All(EmittedManifest.EntriesIn(assembly), entry =>
+        {
+            var context = new RecordingRunContext();
+            entry.Run(context);
+            Assert.Equal(VerifyOutcome.Pass, context.Outcome);
+        });
+
+        var crate = assembly.GetType("Probe.GenericDecorated.Crate")!;
+        var fill = assembly.GetType("Probe.GenericDecorated.CrateTransitions")!
+            .GetMethod("Fill", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal([crate, typeof(long), typeof(long)], fill.GetParameters().Select(p => p.ParameterType));
+
+        var make = assembly.GetType("Probe.GenericDecorated.BoxTransitions")!
+            .GetMethod("Make", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(typeof(long));
+        var empty = Property(make.Invoke(null, [])!, "Value");
+        var filled = Property(fill.Invoke(null, [Activator.CreateInstance(crate, empty, 0L)!, 7L, 2L])!, "Value");
+        Assert.Equal(2L, Property(filled, "Count"));
+        Assert.Equal(7L, Property(Property(filled, "Content"), "V"));
+    }
+
+    [Fact]
+    public void ADecoratingShape_OverAnOverloadedTransition_CallsTheOverloadItTakes()
+    {
+        // Codex E4: the union's `Go(x)` comes before `Go(x, y)`. The shape's
+        // two-parameter `Go` passes both on, to the union's `Go(x, y)`.
+        var assembly = Compile("""
+            module Probe.Overloaded
+
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+              }
+            }
+
+            shape Lamp {
+              State: Light
+
+              transitions on State { }
+            }
+            """);
+        var lamp = new Machine(assembly, "Probe.Overloaded", "Lamp");
+        var light = new Machine(assembly, "Probe.Overloaded", "Light");
+        var off = Activator.CreateInstance(lamp.Owner, light.State("Off"))!;
+        object Go(params object[] args) =>
+            Property(lamp.Transitions.GetMethod("Go", [lamp.Owner, .. args.Select(a => a.GetType())])!
+                .Invoke(null, [off, .. args])!, "Value");
+
+        Assert.Equal(light.State("On"), Property(Go(1L), "State"));
+        Assert.Equal(light.State("Dim"), Property(Go(1L, 2L), "State"));
+    }
+
+    private static Assembly CompileModules(params string[] sources)
+    {
+        var modules = sources.Select(source => TrulicParser.Parse(source)).ToList();
+        var analysis = SemanticAnalyzer.Analyze(modules);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code} {d.Location.Line},{d.Location.Column}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(
+            analysis.Modules, [.. modules.Select((m, i) => $"Module{i}.trulic")], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "TransitionHostApi_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "transition host API");
+        return Assembly.Load(pe.ToArray());
+    }
+
+    private static List<(string Block, bool Passed)> RunRows(string source) =>
+        EmittedManifest.EntriesIn(Compile(source))
+            .Select(entry =>
+            {
+                var context = new RecordingRunContext();
+                entry.Run(context);
+                return (entry.Block, context.Outcome == VerifyOutcome.Pass);
+            })
+            .ToList();
+
+    private static Assembly Compile(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Probe.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "TransitionHostApi_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "transition host API");
+        return Assembly.Load(pe.ToArray());
+    }
+}

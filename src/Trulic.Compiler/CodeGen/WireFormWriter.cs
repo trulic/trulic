@@ -47,32 +47,48 @@ internal static class WireFormWriter
     /// which no parser reads; through its converter such a field is written in
     /// the form its parser reads, a map as an object keyed by each key's text
     /// (as the wire form of a union with type cases writes it), and read back
-    /// through that parser. A generic declaration gets none: its fields' types
-    /// are not known until an instantiation.
+    /// through that parser.
     /// </summary>
+    /// <remarks>
+    /// A generic declaration's converter is generic over its type parameters
+    /// (<c>__T0</c>, …), and the attribute names a factory that closes it
+    /// over the arguments the field's type is instantiated with, since an
+    /// attribute cannot name a type parameter. A value of a type parameter is
+    /// written and read as the host's <c>JsonSerializer</c> writes and reads
+    /// the type argument, as it does a field of that type; a type parameter is
+    /// never a map key (it orders nothing, TRULIC2125).
+    /// </remarks>
     internal static (IReadOnlyDictionary<string, string> Attributes, string Classes) FieldConverters(
         string declaration, IReadOnlyList<string> typeParams, IReadOnlyList<FieldDecl> fields, ParserEmitter.Registry? registry)
     {
         var attributes = new Dictionary<string, string>(StringComparer.Ordinal);
         var classes = new StringBuilder();
-        if (registry is null || typeParams.Count > 0)
+        if (registry is null)
             return (attributes, "");
+        var arguments = typeParams
+            .Select((source, index) => (source, emitted: "__T" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            .ToDictionary(pair => pair.source, pair => pair.emitted, StringComparer.Ordinal);
+        string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
+        var generic = typeParams.Count > 0 ? $"<{string.Join(", ", arguments.Values)}>" : "";
+        var open = typeParams.Count > 0 ? $"<{new string(',', typeParams.Count - 1)}>" : "";
         foreach (var field in fields)
         {
             if (!HoldsMap(field.Type) || registry.Bind(field.Type) is not { } type)
                 continue;
             var name = $"__Trulic{declaration}_{field.Name}Form";
-            var self = registry.Render(type);
-            var writers = new Writers(registry);
+            var self = registry.Render(type, Substitute);
+            var writers = new Writers(registry, Substitute);
             var redact = field.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
+            var argumentParsers = string.Concat(arguments.Values.Select(emitted =>
+                $", (object? __raw, string __path, bool __draft) => ReadArgument<{emitted}>(__raw, __path, options)"));
             classes.AppendLine();
             classes.AppendLine(CommonEmitter.CoverageExclusionAttribute);
-            classes.AppendLine($"internal sealed class {name} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
+            classes.AppendLine($"internal sealed class {name}{generic} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
             classes.AppendLine("{");
             classes.AppendLine($"    public override {self} Read(ref {EmittedFrameworkTypeNames.Utf8JsonReader} reader, {EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
             classes.AppendLine("    {");
             classes.AppendLine($"        using {EmittedFrameworkTypeNames.JsonDocument} document = {EmittedFrameworkTypeNames.JsonDocument}.ParseValue(ref reader);");
-            classes.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = ParseValue(document.RootElement.Clone(), \"\", false);");
+            classes.AppendLine($"        {EmittedTypeNames.ParseResult}<{self}> parsed = ParseValue({EmittedTypeNames.ParseSupportClass}.Unwrap(document.RootElement.Clone()), \"\", false{argumentParsers});");
             classes.AppendLine("        if (parsed.IsSuccess) return parsed.Value;");
             classes.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"not a {declaration}.{field.Name}\");");
             classes.AppendLine("    }");
@@ -82,12 +98,98 @@ internal static class WireFormWriter
             classes.AppendLine($"        {writers.Write(type, "value")}");
             classes.AppendLine("    }");
             classes.AppendLine();
-            classes.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact));
+            classes.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, typeParams, Substitute));
+            if (typeParams.Count > 0)
+                EmitReadArgument(classes);
             writers.EmitMethods(classes);
             classes.AppendLine("}");
+            if (typeParams.Count > 0)
+            {
+                EmitFactory(classes, name, open);
+                name += "Factory";
+            }
             attributes[field.Name] = $"[property: {EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}))] ";
         }
         return (attributes, classes.ToString());
+    }
+
+    /// <summary>
+    /// <c>ReadArgument</c>: a value of a type parameter read as the host's
+    /// <c>JsonSerializer</c> reads the type argument. The value arrives as the
+    /// parser hands it on, a scalar unwrapped or a JSON element.
+    /// </summary>
+    private static void EmitReadArgument(StringBuilder sb)
+    {
+        sb.AppendLine();
+        sb.AppendLine($"    private static {EmittedTypeNames.ParseResult}<__TArgument> ReadArgument<__TArgument>(object? raw, string path, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        try");
+        sb.AppendLine("        {");
+        sb.AppendLine($"            byte[] json = raw is {EmittedFrameworkTypeNames.JsonElement} element");
+        sb.AppendLine($"                ? {EmittedFrameworkTypeNames.Encoding}.UTF8.GetBytes(element.GetRawText())");
+        sb.AppendLine($"                : {EmittedFrameworkTypeNames.JsonSerializer}.SerializeToUtf8Bytes(raw, options);");
+        sb.AppendLine($"            __TArgument? value = {EmittedFrameworkTypeNames.JsonSerializer}.Deserialize<__TArgument>(json, options);");
+        sb.AppendLine($"            if (value is not null) return {EmittedTypeNames.ParseResult}.Success<__TArgument>(value);");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.JsonException})");
+        sb.AppendLine("        {");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        catch ({EmittedFrameworkTypeNames.NotSupportedException})");
+        sb.AppendLine("        {");
+        sb.AppendLine("        }");
+        sb.AppendLine($"        return {EmittedTypeNames.ParseResult}.Failure<__TArgument>(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\"));");
+        sb.AppendLine("    }");
+    }
+
+    /// <summary>
+    /// The factory the attribute of a generic declaration's map field names:
+    /// it matches the field's type, as the converter writes it over its own
+    /// type parameters, against the type the host asks for, and closes the
+    /// converter over the arguments that match.
+    /// </summary>
+    private static void EmitFactory(StringBuilder sb, string converter, string open)
+    {
+        var definition = $"typeof({converter}{open})";
+        sb.AppendLine();
+        sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
+        sb.AppendLine($"internal sealed class {converter}Factory : {EmittedFrameworkTypeNames.JsonConverterFactory}");
+        sb.AppendLine("{");
+        sb.AppendLine($"    public override bool CanConvert({EmittedFrameworkTypeNames.Type} typeToConvert) => Arguments(typeToConvert) is not null;");
+        sb.AppendLine();
+        sb.AppendLine($"    public override {EmittedFrameworkTypeNames.JsonConverterOf}? CreateConverter({EmittedFrameworkTypeNames.Type} typeToConvert, {EmittedFrameworkTypeNames.JsonSerializerOptions} options) =>");
+        sb.AppendLine($"        ({EmittedFrameworkTypeNames.JsonConverterOf}){EmittedFrameworkTypeNames.Activator}.CreateInstance({definition}.MakeGenericType(Arguments(typeToConvert)!))!;");
+        sb.AppendLine();
+        sb.AppendLine($"    private static {EmittedFrameworkTypeNames.Type}[]? Arguments({EmittedFrameworkTypeNames.Type} closed)");
+        sb.AppendLine("    {");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.Type} field = {definition}.BaseType!.GetGenericArguments()[0];");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.Type}?[] arguments = new {EmittedFrameworkTypeNames.Type}?[{definition}.GetGenericArguments().Length];");
+        sb.AppendLine("        if (!Match(field, closed, arguments)) return null;");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.Type}[] bound = new {EmittedFrameworkTypeNames.Type}[arguments.Length];");
+        sb.AppendLine("        for (int i = 0; i < arguments.Length; i++)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            if (arguments[i] is null) return null;");
+        sb.AppendLine("            bound[i] = arguments[i]!;");
+        sb.AppendLine("        }");
+        sb.AppendLine("        return bound;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+        sb.AppendLine($"    private static bool Match({EmittedFrameworkTypeNames.Type} open, {EmittedFrameworkTypeNames.Type} closed, {EmittedFrameworkTypeNames.Type}?[] arguments)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (open.IsGenericParameter)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            int position = open.GenericParameterPosition;");
+        sb.AppendLine("            if (arguments[position] is null) arguments[position] = closed;");
+        sb.AppendLine("            return arguments[position] == closed;");
+        sb.AppendLine("        }");
+        sb.AppendLine("        if (!open.IsGenericType) return open == closed;");
+        sb.AppendLine("        if (!closed.IsGenericType || open.GetGenericTypeDefinition() != closed.GetGenericTypeDefinition()) return false;");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.Type}[] openArguments = open.GetGenericArguments();");
+        sb.AppendLine($"        {EmittedFrameworkTypeNames.Type}[] closedArguments = closed.GetGenericArguments();");
+        sb.AppendLine("        for (int i = 0; i < openArguments.Length; i++)");
+        sb.AppendLine("            if (!Match(openArguments[i], closedArguments[i], arguments)) return false;");
+        sb.AppendLine("        return true;");
+        sb.AppendLine("    }");
+        sb.AppendLine("}");
     }
 
     /// <summary>Whether <paramref name="type"/> is a map or holds one in a
@@ -95,8 +197,10 @@ internal static class WireFormWriter
     private static bool HoldsMap(TypeRef type) =>
         type.Name == "Map" || type.TypeArgs.Any(HoldsMap);
 
-    private sealed class Writers(ParserEmitter.Registry registry)
+    private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
     {
+        private string Render(BoundType type) => registry.Render(type, substitute);
+
         private readonly ModuleAnalysis _analysis = registry.Analysis;
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
         private readonly List<(string Name, BoundType Type, bool Key)> _pending = [];
@@ -112,7 +216,7 @@ internal static class WireFormWriter
                 {
                     // A shape or union key is the JSON text of its own form,
                     // which the map's parser reads back (ParseSupport.KeyValue).
-                    sb.AppendLine($"    private static string {name}({registry.Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+                    sb.AppendLine($"    private static string {name}({Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
                     sb.AppendLine("    {");
                     sb.AppendLine($"        {EmittedFrameworkTypeNames.MemoryStream} buffer = new {EmittedFrameworkTypeNames.MemoryStream}();");
                     sb.AppendLine($"        using ({EmittedFrameworkTypeNames.Utf8JsonWriter} writer = new {EmittedFrameworkTypeNames.Utf8JsonWriter}(buffer)) {{ {Write(type, "value")} }}");
@@ -120,7 +224,7 @@ internal static class WireFormWriter
                     sb.AppendLine("    }");
                     continue;
                 }
-                sb.AppendLine($"    private static void {name}({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {registry.Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+                sb.AppendLine($"    private static void {name}({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
                 sb.AppendLine("    {");
                 Body(sb, "        ", type);
                 sb.AppendLine("    }");
@@ -151,7 +255,7 @@ internal static class WireFormWriter
         /// <paramref name="type"/>, or its text as a map key.</summary>
         private string Method(BoundType type, bool key)
         {
-            var rendered = (key ? "key " : "") + registry.Render(type);
+            var rendered = (key ? "key " : "") + Render(type);
             if (!_names.TryGetValue(rendered, out var name))
             {
                 name = (key ? "__Key" : "__Write") + _names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -176,7 +280,7 @@ internal static class WireFormWriter
                     {
                         var element = Local();
                         sb.AppendLine($"{ind}writer.WriteStartArray();");
-                        sb.AppendLine($"{ind}foreach ({registry.Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element)} }}");
+                        sb.AppendLine($"{ind}foreach ({Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element)} }}");
                         sb.AppendLine($"{ind}writer.WriteEndArray();");
                         return;
                     }
@@ -184,7 +288,7 @@ internal static class WireFormWriter
                     {
                         var entry = Local();
                         sb.AppendLine($"{ind}writer.WriteStartObject();");
-                        sb.AppendLine($"{ind}foreach ({EmittedFrameworkTypeNames.KeyValuePair}<{registry.Render(type.TypeArguments[0])}, {registry.Render(type.TypeArguments[1])}> {entry} in value)");
+                        sb.AppendLine($"{ind}foreach ({EmittedFrameworkTypeNames.KeyValuePair}<{Render(type.TypeArguments[0])}, {Render(type.TypeArguments[1])}> {entry} in value)");
                         sb.AppendLine($"{ind}{{");
                         sb.AppendLine($"{ind}    writer.WritePropertyName({KeyText(type.TypeArguments[0], entry + ".Key")});");
                         sb.AppendLine($"{ind}    {Write(type.TypeArguments[1], entry + ".Value")}");
@@ -208,7 +312,7 @@ internal static class WireFormWriter
                     Fields(sb, ind, type, FieldsOf(node!));
                     return;
                 case Kind.Enum:
-                    sb.AppendLine($"{ind}writer.WriteStringValue({EmittedTypeNames.ForEnumBoundary(registry.Render(type))}.Format(value));");
+                    sb.AppendLine($"{ind}writer.WriteStringValue({EmittedTypeNames.ForEnumBoundary(Render(type))}.Format(value));");
                     return;
                 case Kind.TypeUnion:
                     TaggedBody(sb, ind, type, (UnionDecl)node!);
@@ -252,7 +356,7 @@ internal static class WireFormWriter
         public void TaggedBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl)
         {
             var module = _analysis.DeclaringModuleOf(union)?.Name;
-            var self = registry.Render(union);
+            var self = Render(union);
             sb.AppendLine($"{ind}writer.WriteStartObject();");
             sb.AppendLine($"{ind}writer.WriteString(\"case\", value.Case);");
             sb.AppendLine($"{ind}writer.WritePropertyName(\"value\");");
@@ -265,7 +369,7 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}    case {Quote(tag)}:");
                 if (_analysis.CaseTypeOf(union, tag, _analysis.VariantInjectionScope()) is { } caseType)
                 {
-                    sb.AppendLine($"{ind}        value.TryGet(out {registry.Render(caseType)} {held});");
+                    sb.AppendLine($"{ind}        value.TryGet(out {Render(caseType)} {held});");
                     sb.AppendLine($"{ind}        {Write(caseType, held)}");
                 }
                 else
@@ -295,7 +399,7 @@ internal static class WireFormWriter
         /// fields of its variant.</summary>
         private void InlineBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, string module)
         {
-            var self = registry.Render(union);
+            var self = Render(union);
             sb.AppendLine($"{ind}writer.WriteStartObject();");
             sb.AppendLine($"{ind}switch (value)");
             sb.AppendLine($"{ind}{{");

@@ -3,6 +3,7 @@ namespace Trulic.Compiler.CodeGen;
 /// <summary>Framework types and members that generated C# names directly.</summary>
 internal static class EmittedFrameworkTypeNames
 {
+    internal const string Activator = "global::System.Activator";
     internal const string Attribute = "global::System.Attribute";
     internal const string AttributeTargets = "global::System.AttributeTargets";
     internal const string AttributeUsageAttribute = "global::System.AttributeUsageAttribute";
@@ -36,6 +37,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string LinqEnumerable = "global::System.Linq.Enumerable";
     internal const string Math = "global::System.Math";
     internal const string NumberStyles = "global::System.Globalization.NumberStyles";
+    internal const string NotSupportedException = "global::System.NotSupportedException";
     internal const string KeyValuePair = "global::System.Collections.Generic.KeyValuePair";
     internal const string List = "global::System.Collections.Generic.List";
     internal const string OperationCanceledException = "global::System.OperationCanceledException";
@@ -46,6 +48,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string JsonValueKind = "global::System.Text.Json.JsonValueKind";
     internal const string JsonConverterAttribute = "global::System.Text.Json.Serialization.JsonConverterAttribute";
     internal const string JsonConverterOf = "global::System.Text.Json.Serialization.JsonConverter";
+    internal const string JsonConverterFactory = "global::System.Text.Json.Serialization.JsonConverterFactory";
     internal const string JsonDocument = "global::System.Text.Json.JsonDocument";
     internal const string JsonException = "global::System.Text.Json.JsonException";
     internal const string JsonSerializer = "global::System.Text.Json.JsonSerializer";
@@ -59,6 +62,7 @@ internal static class EmittedFrameworkTypeNames
 
     internal static IReadOnlyCollection<string> Owned =>
     [
+        Activator,
         Attribute,
         AttributeTargets,
         AttributeUsageAttribute,
@@ -93,6 +97,7 @@ internal static class EmittedFrameworkTypeNames
         LinqEnumerable,
         Math,
         NumberStyles,
+        NotSupportedException,
         OperationCanceledException,
         StringBuilder,
         MemoryStream,
@@ -101,6 +106,7 @@ internal static class EmittedFrameworkTypeNames
         JsonValueKind,
         JsonConverterAttribute,
         JsonConverterOf,
+        JsonConverterFactory,
         JsonDocument,
         JsonException,
         JsonSerializer,

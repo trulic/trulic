@@ -536,9 +536,14 @@ public class TypeUnionE2ETests
               }
             }
 
+            union Stage(Card) {
+              Draft
+              Published
+            }
+
             shape Page {
               Title: String
-              State: Post
+              State: Stage
 
               transitions on State {
                 Release: Draft => Published

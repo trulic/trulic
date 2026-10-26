@@ -1225,7 +1225,7 @@ internal static class UfcsRewriter
         // value; the HEAD does not, because `TransitionEmitter.QualifyTargetVariant`
         // reads it by shape and a rewrite there changes which qualification it
         // applies (#979).
-        var target = arrow.TargetVariant is CallExpr call
+        var target = !arrow.Inherited && arrow.TargetVariant is CallExpr call
             ? call with
             {
                 Arguments = call.Arguments

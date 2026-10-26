@@ -13,11 +13,20 @@ namespace Trulic.Compiler.Analysis;
 /// entity or inline case, passed check and failed C#. Each kind's table
 /// sits beside its emitter, and <c>HostMemberNameTests</c> compiles every name in it against
 /// that emitter's output, so a member the emitter adds is a test failure
-/// until its table holds it.
+/// until its table holds it. A <c>transitions</c> block adds members of its
+/// own (#744): the nested <c>Command</c> union where the block generates one
+/// (<see cref="TransitionEmitter.ReservedCommandNames"/>), and a status
+/// column's <c>Name</c> and <c>Parse</c>
+/// (<see cref="UnionEmitter.ReservedStatusColumnNames"/>), so those names are
+/// held only by a declaration that generates them.
 /// </summary>
 internal static class HostMemberNameAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
+    /// <param name="module">The module whose declarations are read.</param>
+    /// <param name="governedUnions">The key (<see cref="TransitionOwnership.Key"/>)
+    /// of every union a shape's or an entity's block governs, across the
+    /// compilation: such a union with no payload is a status column.</param>
+    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module, IReadOnlyCollection<string> governedUnions)
     {
         foreach (var declaration in module.Declarations)
         {
@@ -35,7 +44,7 @@ internal static class HostMemberNameAnalyzer
             };
             if (kind is null || name is null || reserved is null)
                 continue;
-            if (reserved.Contains(name))
+            if (reserved.Contains(name) || GeneratedByTransitions(module, declaration, governedUnions).Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
                     $"{kind} `{name}` emits as a C# {form} with a member `{name}` it declares or inherits, and inside "
@@ -58,6 +67,27 @@ internal static class HostMemberNameAnalyzer
                     if (string.Equals(field.Name, @case.Name, StringComparison.Ordinal))
                         yield return SelfNamedField(field, $"the case `{@case.Name}` of {kind} `{name}`");
         }
+    }
+
+    /// <summary>The members a declaration's <c>transitions</c> block, or a
+    /// block that governs it, adds to the type it emits as.</summary>
+    private static List<string> GeneratedByTransitions(
+        ModuleDecl module, AstNode declaration, IReadOnlyCollection<string> governedUnions)
+    {
+        var (typeParams, block) = declaration switch
+        {
+            ShapeDecl shape => (shape.TypeParams, shape.Transitions),
+            EntityDecl entity => (entity.TypeParams, entity.Transitions),
+            UnionDecl union => (union.TypeParams, union.Transitions),
+            _ => ((IReadOnlyList<string>)[], null),
+        };
+        var generated = new List<string>();
+        if (block is not null && TransitionOwnership.GeneratesCommands(block, typeParams))
+            generated.AddRange(TransitionEmitter.ReservedCommandNames);
+        if (declaration is UnionDecl status
+            && TransitionOwnership.IsStatusColumn(status, governedUnions.Contains(TransitionOwnership.Key(module, status))))
+            generated.AddRange(UnionEmitter.ReservedStatusColumnNames);
+        return generated;
     }
 
     private static Diagnostic SelfNamedField(FieldDecl field, string owner) =>

@@ -95,6 +95,53 @@ public class ValueNameCaseTests
         Assert.DoesNotContain(Analyze(ClaimMachine("tries")), d => d.Code == DiagnosticCodes.PascalCaseValueName);
     }
 
+    /// <summary>
+    /// A parameter of a clauses-only transition, which a shape's block over a
+    /// union that declares its own graph adds (#744's decorated unions,
+    /// merged into D16), is a value name as any transition parameter is, and
+    /// is refused once although the block's clauses are copied into the
+    /// union's transition.
+    /// </summary>
+    [Fact]
+    public void ADecoratingTransitionParameter_IsAValueName()
+    {
+        var diagnostics = Analyze(DecoratedMachine("Amount"));
+
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.PascalCaseValueName);
+        Assert.Contains("rename it to 'amount'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal((22, 9), (diagnostic.Location.Line, diagnostic.Location.Column));
+        Assert.DoesNotContain(Analyze(DecoratedMachine("amount")), d => d.Code == DiagnosticCodes.PascalCaseValueName);
+    }
+
+    internal static string DecoratedMachine(string parameter) => $$"""
+        module Probe.App
+
+        error OrderError {
+          WrongAmount
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+
+          transitions {
+            Pay: Draft => Paid
+          }
+        }
+
+        shape Order {
+          Status: OrderStatus
+          Total: Integer
+          PaidAmount: Integer
+
+          transitions on Status {
+            Pay({{parameter}}: Integer)
+              check {{parameter}} == Total rejects OrderError.WrongAmount
+              with { PaidAmount: {{parameter}} }
+          }
+        }
+        """;
+
     private static string ClaimMachine(string binding) => $$"""
         module Probe.App
 

@@ -43,7 +43,11 @@ public static class CSharpEmitter
         string? sourceFile = null,
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
         CommonEmitter.EnumerateWithOwnedContext(EmitCore(
-            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+            // Alone, the module is the whole program: a shape that decorates
+            // its union's graph (#744, Q5) emits the field machine it makes,
+            // as EmitProject emits it.
+            allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
+            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,
@@ -334,14 +338,18 @@ public static class CSharpEmitter
 
         // Emit unions, each with its own transitions class when it declares
         // a graph (#744).
+        var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
+            var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var body = UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
                 isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
                     .Any(visible => visible.Declarations.OfType<TraitDecl>()
-                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))));
+                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
+                statusColumn: statusColumn,
+                nestedMembers: TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);
@@ -383,7 +391,8 @@ public static class CSharpEmitter
             var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -411,7 +420,8 @@ public static class CSharpEmitter
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
                 decl, identityFields, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)

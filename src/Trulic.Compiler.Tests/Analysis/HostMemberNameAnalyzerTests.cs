@@ -118,4 +118,99 @@ public class HostMemberNameAnalyzerTests
         Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
         Assert.Equal(line, error.Location.Line);
     }
+
+    private const string Phase = "union Phase {\n  Open\n  Done\n}\n";
+
+    /// <summary>A union whose own block generates commands (#744).</summary>
+    private static string CommandUnion(string name) =>
+        $"union {name} {{\n  Open(K: Integer)\n  Done\n\n  transitions {{\n    Finish: Open => Done\n  }}\n}}\n";
+
+    /// <summary>A union whose own block makes it a status column and
+    /// generates commands (#744).</summary>
+    private static string StatusUnion(string name) =>
+        $"union {name} {{\n  Open\n  Done\n\n  transitions {{\n    init Open\n    Finish: Open => Done\n  }}\n}}\n";
+
+    /// <summary>A payload-free union a shape's block governs: a status column
+    /// with no block of its own (#744).</summary>
+    private static string GovernedUnion(string name) =>
+        $"union {name} {{\n  Open\n  Done\n}}\n\nshape Holder {{\n  State: {name}\n\n  transitions on State {{\n    Finish: Open => Done\n  }}\n}}\n";
+
+    /// <summary>A union that declares its graph, decorated by a shape: the
+    /// shape generates the producers, so the union no command union (#744).</summary>
+    private static string DecoratedUnion(string name) =>
+        $"union {name} {{\n  Open\n  Done\n\n  transitions {{\n    init Open\n    Finish: Open => Done\n  }}\n}}\n\n"
+        + $"shape Holder {{\n  State: {name}\n  N: Integer\n\n  transitions on State {{\n    Finish\n      with {{ N: 1 }}\n  }}\n}}\n";
+
+    private static string BlockShape(string name) =>
+        Phase + $"\nshape {name} {{\n  State: Phase\n\n  transitions on State {{\n    Finish: Open => Done\n  }}\n}}\n";
+
+    private static string BlockEntity(string name) =>
+        Phase + $"\nentity {name} {{\n  Id: Uuid\n  State: Phase\n\n  transitions on State {{\n    Finish: Open => Done\n  }}\n}}\n";
+
+    private static string DecoratingShape(string name) =>
+        "union Phase {\n  Open\n  Done\n\n  transitions {\n    init Open\n    Finish: Open => Done\n  }\n}\n\n"
+        + $"shape {name} {{\n  State: Phase\n  N: Integer\n\n  transitions on State {{\n    Finish\n      with {{ N: 1 }}\n  }}\n}}\n";
+
+    private static string BlockTypeUnion(string name) =>
+        $"union {name}(Card) {{\n  Open\n  Done\n\n  transitions {{\n    Finish: Open => Done\n  }}\n}}\n";
+
+    private static readonly Dictionary<string, Func<string, string>> Machines = new(StringComparer.Ordinal)
+    {
+        ["command union"] = CommandUnion,
+        ["status union"] = StatusUnion,
+        ["governed union"] = GovernedUnion,
+        ["decorated union"] = DecoratedUnion,
+        ["shape with a block"] = BlockShape,
+        ["entity with a block"] = BlockEntity,
+        ["decorating shape"] = DecoratingShape,
+        ["type union with a block"] = BlockTypeUnion,
+    };
+
+    /// <summary>
+    /// A <c>transitions</c> block adds members to the type it governs (#744):
+    /// the nested <c>Command</c> union where the block generates commands,
+    /// and a status column's <c>Name</c> and <c>Parse</c>. A declaration that
+    /// generates one cannot take its name.
+    /// </summary>
+    [Theory]
+    [InlineData("command union", "Command")]
+    [InlineData("status union", "Command")]
+    [InlineData("status union", "Name")]
+    [InlineData("governed union", "Name")]
+    [InlineData("decorated union", "Name")]
+    [InlineData("shape with a block", "Command")]
+    [InlineData("entity with a block", "Command")]
+    [InlineData("decorating shape", "Command")]
+    [InlineData("type union with a block", "Command")]
+    public void ADeclarationNamedAfterAMemberItsTransitionsGenerate_IsRefused(string machine, string name)
+    {
+        var errors = Errors(Machines[machine](name));
+
+        var error = Assert.Single(errors, e => e.Code == DiagnosticCodes.HostMemberName);
+        Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
+        Assert.True(errors.Count == 1, string.Join("\n", errors.Select(e => $"{e.Code}: {e.Message}")));
+    }
+
+    /// <summary>
+    /// Without the member the name is free: a union with no block and no
+    /// governor is no status column and generates no commands; a decorated
+    /// union's commands are its decorator's; a union with a payload is no
+    /// status column; a type union is none either, since its type cases
+    /// carry values; a generic block, and one whose transitions overload a
+    /// name, generate no command union.
+    /// </summary>
+    [Theory]
+    [InlineData("union Command {\n  Open\n  Done\n}\n")]
+    [InlineData("union Name {\n  Open\n  Done\n}\n")]
+    [InlineData("decorated union", "Command")]
+    [InlineData("command union", "Name")]
+    [InlineData("type union with a block", "Name")]
+    [InlineData("union Command<T> {\n  Open(K: List<T>)\n  Done\n\n  transitions {\n    Finish: Open => Done\n  }\n}\n")]
+    [InlineData("union Command {\n  Open\n  Done\n\n  transitions {\n    Go(k: Integer): Open => Done\n    Go(k: Decimal): Open => Done\n  }\n}\n")]
+    public void ANameNoTransitionsGenerate_IsAccepted(string machineOrSource, string? name = null)
+    {
+        var source = name is null ? machineOrSource : Machines[machineOrSource](name);
+
+        Assert.DoesNotContain(Errors(source), e => e.Code == DiagnosticCodes.HostMemberName);
+    }
 }
