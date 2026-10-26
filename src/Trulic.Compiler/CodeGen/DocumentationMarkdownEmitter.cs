@@ -1650,7 +1650,10 @@ public static class DocumentationMarkdownEmitter
             redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
                 ? DocRedaction.Placeholder
                 : TrulicExpressionFormatter.Format(input)));
-        var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
+        // A row of facts that names its starting state (#744) reads as written.
+        var inputBlock = TransitionFacts.FromStateOf(assertion) is { } from
+            ? $"{TrulicExpressionFormatter.Format(assertion.Inputs[0])} from {TrulicExpressionFormatter.Format(from)}"
+            : assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
         var expected = VerifyExpectationFormatter.Format(assertion.Expected);
         // #1241 (D5): the type of each value whose text does not name it.
         var values = assertion.Inputs

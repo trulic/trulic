@@ -34,10 +34,18 @@ internal static class TransitionFacts
     internal static bool Leaves(TransitionArrow arrow, string? state) =>
         arrow.FromAny || (state is not null && arrow.SourceVariants.Contains(state, StringComparer.Ordinal));
 
-    /// <summary>The fact sequence a verify row folds (<c>[e1, e2] is …</c>),
-    /// or null for a row that calls a transition.</summary>
+    /// <summary>The fact sequence a verify row folds (<c>[e1, e2] is …</c>,
+    /// or <c>[e1, e2] from State is …</c>), or null for a row that calls a
+    /// transition.</summary>
     internal static ListExpr? SequenceOf(VerifyAssertion assertion) =>
-        assertion.Inputs.Count == 1 && assertion.Inputs[0] is ListExpr sequence ? sequence : null;
+        assertion.Inputs.Count is 1 or 2 && assertion.Inputs[0] is ListExpr sequence ? sequence : null;
+
+    /// <summary>The state a row of facts folds from when it says so
+    /// (<c>[e1] from Paid is …</c>, #744), its second input; null for a row
+    /// that folds from the block's seed, or for a row that is no row of
+    /// facts.</summary>
+    internal static AstNode? FromStateOf(VerifyAssertion assertion) =>
+        SequenceOf(assertion) is not null && assertion.Inputs.Count == 2 ? assertion.Inputs[1] : null;
 
     /// <summary>
     /// The group a fact sequence folds through: the block's one group, or the
@@ -107,6 +115,21 @@ internal static class TransitionFacts
             if (SequenceOf(assertion) is not { } sequence)
                 continue;
             var group = GroupOf(transitions, sequence);
+            var from = FromStateOf(assertion);
+            if (from is not null && transitions.WholeRecord)
+            {
+                // A whole record is its one state: there is no other to start from.
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"a row of facts in {declKind} '{declName}' starts `from` a state, but the block governs the whole record, " +
+                        "which is its one state",
+                    DiagnosticSeverity.Error,
+                    from.Location)
+                {
+                    Help = "drop `from …`: the row folds from the `init { … }` record",
+                };
+                continue;
+            }
             if (group is null)
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidTransitionState,
@@ -115,7 +138,9 @@ internal static class TransitionFacts
                         : $"a row of facts in {declKind} '{declName}' names no union of its `handles` groups; qualify its first fact",
                     DiagnosticSeverity.Error,
                     assertion.Location);
-            else if (!HasSeed(transitions) && !seedRefused)
+            // A union block's row that names its state folds from it, seed
+            // or not; a field machine's builds that state into its seed record.
+            else if (!HasSeed(transitions) && !seedRefused && (from is null || transitions.TargetField is not null))
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidTransitionState,
                     $"a row of facts in {declKind} '{declName}' folds from the block's `init`, which the block does not seed",

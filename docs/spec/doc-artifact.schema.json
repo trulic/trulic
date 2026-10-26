@@ -678,6 +678,7 @@
           "items": { "type": "string", "minLength": 1 },
           "description": "The type the typing pass gives each input, as a program writes it, one for each entry of `inputs` (#1241, D5). Omitted when the analysis gives one input no type."
         },
+        "from": { "type": "string", "description": "The state a row of facts folds from when it names one (`[Ev.Refund] from Paid is Refunded`, #744), rendered as source; its one input is then the sequence. Omitted for a row that folds from the block's seed, and for every other row." },
         "expected": {
           "type": "object",
           "required": ["kind"],

@@ -513,6 +513,18 @@
         }
       ]
     },
+    "factRowFrom": {
+      "comment": "`[facts] from State` (#744): a row of facts that folds from the state it names. `from` is a contextual word after the sequence's `]`, so it takes a keyword scope only there.",
+      "match": "(\\])\\s*(from)\\b",
+      "captures": {
+        "1": {
+          "name": "punctuation.section.brackets.end.trulic"
+        },
+        "2": {
+          "name": "keyword.control.from.trulic"
+        }
+      }
+    },
     "unchangedTarget": {
       "comment": "`=> unchanged` keeps the state. `unchanged` is a contextual word in the target position, so it takes a constant scope (#744).",
       "match": "(=>)\\s*(unchanged)\\b",
@@ -645,6 +657,9 @@
         },
         {
           "include": "#comments"
+        },
+        {
+          "include": "#factRowFrom"
         },
         {
           "include": "#block"

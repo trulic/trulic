@@ -562,8 +562,11 @@ public static class ManifestEmitter
 
     /// <summary>
     /// A row of facts (#744) folds its sequence through the block's
-    /// <c>Replay(events)</c>, from its seed, and checks the state it ends in
-    /// or, under the group's <c>rejects</c>, the first rejection.
+    /// <c>Replay(events)</c>, from its seed, or, when it names the state it
+    /// starts <c>from</c>, through <c>Replay(state, events)</c> from that
+    /// state (a field machine's seed record with its governed field set to
+    /// it), and checks the state it ends in or, under the group's
+    /// <c>rejects</c>, the first rejection.
     /// </summary>
     private static void EmitFactSequenceRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions, VerifyAssertion assertion,
@@ -575,7 +578,12 @@ public static class ManifestEmitter
         var eventType = ResolveDomainType(group.Union);
         var stateCs = CommonEmitter.ResolveTypeName(declName);
         var events = sequence.Elements.Select(evt => EmitFactEvent(evt, module, importedModules));
-        var replay = $"{transitionsType}.Replay(new {eventType}[] {{ {string.Join(", ", events)} }})";
+        var eventArray = $"new {eventType}[] {{ {string.Join(", ", events)} }}";
+        var replay = TransitionFacts.FromStateOf(assertion) is { } from
+            ? transitions.TargetField is { } governed
+                ? $"{transitionsType}.Replay({transitionsType}.Initial with {{ {CommonEmitter.EscapeCSharpIdentifier(governed)} = {EmitValue(from)} }}, {eventArray})"
+                : $"{transitionsType}.Replay({EmitValue(from)}, {eventArray})"
+            : $"{transitionsType}.Replay({eventArray})";
 
         if (group.Rejects is not null)
         {

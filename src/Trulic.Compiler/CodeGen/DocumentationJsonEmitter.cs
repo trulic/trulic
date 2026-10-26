@@ -1470,8 +1470,12 @@ public static class DocumentationJsonEmitter
     {
         w.WriteStartObject();
 
+        // A row of facts that names its starting state (#744) writes the
+        // state as `from`; its one input is the sequence.
+        var from = TransitionFacts.FromStateOf(assertion);
+        var inputs = from is null ? assertion.Inputs : [assertion.Inputs[0]];
         w.WriteStartArray("inputs");
-        for (var i = 0; i < assertion.Inputs.Count; i++)
+        for (var i = 0; i < inputs.Count; i++)
         {
             // #406 / ADR-0017: a literal supplied for a `@Secret` parameter is
             // replaced with the redaction placeholder — the value never lands
@@ -1479,13 +1483,15 @@ public static class DocumentationJsonEmitter
             if (redactedInputIndexes is not null && redactedInputIndexes.Contains(i))
                 w.WriteStringValue(DocRedaction.Placeholder);
             else
-                w.WriteStringValue(TrulicExpressionFormatter.Format(assertion.Inputs[i]));
+                w.WriteStringValue(TrulicExpressionFormatter.Format(inputs[i]));
         }
         w.WriteEndArray();
+        if (from is not null)
+            w.WriteString("from", TrulicExpressionFormatter.Format(from));
 
         // #1241 (D5): the type the typing pass gives each input, one for
         // each, omitted when the table holds none for one.
-        var inputTypes = assertion.Inputs.Select(typeOf).ToList();
+        var inputTypes = inputs.Select(typeOf).ToList();
         if (inputTypes.All(type => type is not null))
         {
             w.WriteStartArray("inputTypes");

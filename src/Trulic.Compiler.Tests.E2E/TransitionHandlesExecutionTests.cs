@@ -471,6 +471,97 @@ public class TransitionHandlesExecutionTests
         Assert.Contains(host.Transitions.GetMethods(), m => m.Name == "Apply");
     }
 
+    // A row of facts that names the state it folds from (#744): `is`, `==`
+    // and `rejects` all fold through `Replay(state, events)`, a union block
+    // from the state itself, a field machine from its seed record with the
+    // governed field set to it. A union block needs no seed for such a row.
+    private const string Refunds = """
+        module Probe.Refunds
+
+        error RefundError {
+          TooLate
+        }
+
+        union Ev {
+          Refund
+          Expire
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Refunded
+          Closed
+
+          transitions {
+            Pay: Draft => Paid
+            Close: Paid => Closed
+            handles Ev rejects RefundError {
+              Refund {
+                Paid => Refunded
+                Closed => unchanged
+                  check false rejects RefundError.TooLate
+                _ => unchanged
+              }
+              Expire: _ => unchanged
+            }
+
+            verify "refund" {
+              Pay(Draft) is Paid
+              Close(Paid) is Closed
+              [Ev.Refund] from Paid is Refunded
+              [Ev.Expire, Ev.Refund] from OrderStatus.Paid == Refunded
+              [Ev.Refund] from Closed rejects RefundError.TooLate
+              [Ev.Refund] from Draft == Draft
+            }
+          }
+        }
+
+        union Phase {
+          Open
+          Settled
+          Returned
+        }
+
+        shape Order {
+          Status: Phase
+          Refunds: Integer
+
+          transitions on Status {
+            init { Status: Open, Refunds: 0 }
+            Settle: Open => Settled
+            handles Ev {
+              Refund {
+                Settled => Returned with { Refunds: Refunds + 1 }
+                _ => unchanged
+              }
+              Expire: _ => unchanged
+            }
+
+            verify "order" {
+              Settle(Order { Status: Phase.Open, Refunds: 0 }) is { Status: Phase.Settled }
+              [Ev.Expire] is { Status: Phase.Open }
+              [Ev.Refund, Ev.Refund] from Settled is { Status: Phase.Returned, Refunds: 1 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ARowFromAState_FoldsFromThatState_InEachExpectationForm()
+    {
+        Assert.Equal(
+            [("refund", true), ("refund", true), ("refund", true), ("refund", true), ("refund", true), ("refund", true),
+             ("order", true), ("order", true), ("order", true)],
+            RunRows(Refunds));
+
+        // The row checks the fold: a wrong state fails at run time.
+        var wrong = Refunds.Replace("[Ev.Refund] from Paid is Refunded", "[Ev.Refund] from Paid is Paid", StringComparison.Ordinal);
+        Assert.Contains(("refund", false), RunRows(wrong));
+        var wrongField = Refunds.Replace("Refunds: 1 }", "Refunds: 2 }", StringComparison.Ordinal);
+        Assert.Contains(("order", false), RunRows(wrongField));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>

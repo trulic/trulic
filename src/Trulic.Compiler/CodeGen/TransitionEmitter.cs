@@ -195,9 +195,8 @@ public static class TransitionEmitter
     /// A <c>handles</c> group's host API (#744): <c>Apply(state, event)</c>,
     /// which takes each fact's first arrow whose source matches and whose
     /// guard holds and returns the state, or <c>Result&lt;State, E&gt;</c>
-    /// under the group's <c>rejects</c>; and, with a seed,
-    /// <c>Replay(events)</c> and <c>Replay(state, events)</c>, which stop at
-    /// the first rejection.
+    /// under the group's <c>rejects</c>; <c>Replay(state, events)</c>; and,
+    /// with a seed, <c>Replay(events)</c>. Both stop at the first rejection.
     /// </summary>
     private static void EmitFacts(
         StringBuilder sb, string selfType, IReadOnlyList<FieldDecl> fields, StateAccess state,
@@ -259,10 +258,9 @@ public static class TransitionEmitter
         sb.AppendLine("    }");
         sb.AppendLine();
 
-        if (seed is null)
-            return;
         // A total fold has no rejection to stop at, so only a group with a
-        // `rejects` contract says the first rejection is the result.
+        // `rejects` contract says the first rejection is the result. A fold
+        // from a given state needs no seed; one from the block's `init` does.
         string stops = errorType is null ? "" : "; the first rejection is the result";
         sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order into <paramref name=\"state\"/>{stops}.</summary>");
         sb.AppendLine($"    public static {stepType} Replay({selfType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
@@ -287,6 +285,8 @@ public static class TransitionEmitter
         }
         sb.AppendLine("    }");
         sb.AppendLine();
+        if (seed is null)
+            return;
         sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order from the block's <c>init</c>{stops}.</summary>");
         sb.AppendLine($"    public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => Replay({seed}, events);");
         sb.AppendLine();

@@ -613,4 +613,49 @@ public class HoverHandlerTests
             "```trulic\npure CalculateTotal(order: Order): Money\n```\n---\nCalculates the total for an order.\n",
             result.Markdown);
     }
+
+    /// <summary>
+    /// The state a row of facts names to fold from (#744) is a state of the
+    /// block's union: hovering it shows that union, as hovering the state of
+    /// a transition row does.
+    /// </summary>
+    [Fact]
+    public void Handle_OnTheStateARowOfFactsStartsFrom_ShowsItsUnion()
+    {
+        const string source = """
+            module Test.From
+
+            union Ev {
+              Refund
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Refunded
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                handles Ev {
+                  Refund {
+                    Paid => Refunded
+                    _ => unchanged
+                  }
+                }
+                verify "refund" {
+                  [Ev.Refund] from Paid is Refunded
+                }
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///from.trulic", source);
+
+        // `Paid` after `from` (line 22, columns 24-27)
+        var result = HoverProvider.GetHover(workspace, "file:///from.trulic", 22, 25);
+
+        Assert.NotNull(result);
+        Assert.Contains("OrderStatus", result.Markdown, StringComparison.Ordinal);
+    }
 }

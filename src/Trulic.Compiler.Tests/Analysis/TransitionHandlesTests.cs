@@ -341,15 +341,16 @@ public class TransitionHandlesTests
     }
 
     /// <summary>
-    /// A row of facts folds from the block's seed over fact arrows only, so a
-    /// fact arrow is owed its per-target row only from a state such a row can
-    /// reach. A fact that leaves a state only a command enters (the review's
-    /// e13: `Pay: Draft =&gt; Paid`, `Refund: Paid =&gt; Refunded`) owes no
-    /// row no program could write; the same arrow from a state a row reaches
-    /// still owes one.
+    /// A row of facts folds from the block's seed, or from the state it names
+    /// (<c>[Ev.Refund] from Paid is Refunded</c>). A fact that leaves a state
+    /// only a command enters (the review's e13: <c>Pay: Draft =&gt; Paid</c>,
+    /// <c>Refund: Paid =&gt; Refunded</c>) owes a row for each distinct
+    /// target that starts from such a state, and the help writes one; the
+    /// same arrow from a state a row from the seed reaches owes a row as
+    /// before, which a row from the seed or a <c>from</c> row discharges.
     /// </summary>
     [Fact]
-    public void AFactArrowFromAStateOnlyACommandEnters_OwesNoRow_ThatNoRowOfFactsCouldEnd()
+    public void AFactArrowFromAStateOnlyACommandEnters_OwesAFromRow_FromOneOfThoseStates()
     {
         static string Mixed(string refund, string rows) => $$"""
             module Exp.Mixed
@@ -374,23 +375,35 @@ public class TransitionHandlesTests
                 }
                 verify "pay" {
                   Pay(Draft) is Paid
+                  [Ev.Refund] is Draft
             {{rows}}
                 }
               }
             }
             """;
 
-        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded", "      [Ev.Refund] is Draft")));
-
-        var reached = Assert.Single(OwedRows(Mixed("        [Draft, Paid] => Refunded", "")));
+        var owed = Assert.Single(OwedRows(Mixed("        Paid => Refunded", "")));
         Assert.Equal(
             "Fact 'OrderStatus.Refund' has no row of facts that ends with it in 'Refunded': " +
                 "a fact arrow that moves the state owes a row for each distinct target",
-            reached.Message);
-        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded", "      [Ev.Refund] is Refunded")));
+            owed.Message);
+        Assert.Equal(
+            "no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one " +
+                "and ends with `Ev.Refund` in 'Refunded': `[Ev.Refund] from Paid is Refunded`",
+            owed.Help);
+        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded", "      [Ev.Refund] from Paid is Refunded")));
+        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded", "      [Ev.Refund] from Paid == Refunded")));
 
-        // A field machine starts where its record seed puts the governed field.
-        Assert.Equal([], AllErrors("""
+        var reached = Assert.Single(OwedRows(Mixed("        [Draft, Paid] => Refunded", "")));
+        Assert.Equal(
+            "add a row of facts that ends with `Ev.Refund` and whose result is 'Refunded'",
+            reached.Help);
+        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded", "      [Ev.Refund] is Refunded")));
+        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded", "      [Ev.Refund] from Paid is Refunded")));
+
+        // A field machine starts where its record seed puts the governed
+        // field, and a `from` row sets the governed field of that record.
+        static string Field(string rows) => $$"""
             module Exp.MixedField
 
             union Ev {
@@ -418,10 +431,14 @@ public class TransitionHandlesTests
                 verify "pay" {
                   Pay(Order { Status: OrderStatus.Draft }) is { Status: OrderStatus.Paid }
                   [Ev.Refund] is { Status: OrderStatus.Draft }
+            {{rows}}
                 }
               }
             }
-            """));
+            """;
+        var field = Assert.Single(OwedRows(Field("")));
+        Assert.EndsWith("`[Ev.Refund] from Paid is { Status: Refunded }`", field.Help, StringComparison.Ordinal);
+        Assert.Equal([], AllErrors(Field("      [Ev.Refund] from Paid is { Status: OrderStatus.Refunded }")));
     }
 
     /// <summary>

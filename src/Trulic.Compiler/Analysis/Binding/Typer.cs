@@ -495,6 +495,10 @@ internal sealed partial class Typer
                 var events = group is null ? null : _analysis.BindType(group.Union);
                 foreach (var element in sequence.Elements)
                     Slot(element, events);
+                // A row that names the state it folds from (#744) names one
+                // of the block's states; a whole record has none to name.
+                if (TransitionFacts.FromStateOf(assertion) is { } from && !transitions.WholeRecord)
+                    Slot(from, state);
                 Expectation(assertion.Expected, state is not null && transitions.TargetField is null ? state : owner,
                     group?.Rejects is { } rejects ? _analysis.BindType(rejects) : null);
                 continue;

@@ -51,12 +51,13 @@ public static class CompletionProvider
 
     // Inside a `transitions` block (#744): the members and clauses a block
     // holds. `ever` follows `never`, `unchanged` follows `=>`,
-    // `NotAllowed` is the block's own refusal a verify row names, and
-    // `handles` opens a group of facts.
+    // `NotAllowed` is the block's own refusal a verify row names,
+    // `handles` opens a group of facts, and `from` follows a row of facts'
+    // sequence to name the state it folds from.
     private static readonly string[] TransitionsKeywords =
     [
         "init", "never", "ever", "unchanged", "verify", "using", "check",
-        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise", "handles"
+        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise", "handles", "from"
     ];
 
     public static IReadOnlyList<CompletionItem> GetCompletions(

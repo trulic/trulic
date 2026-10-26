@@ -2952,7 +2952,13 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    /// <summary>A row of facts (#744): <c>[e1, e2] is …</c>, <c>== …</c> or <c>rejects …</c>.</summary>
+    /// <summary>
+    /// A row of facts (#744): <c>[e1, e2] is …</c>, <c>== …</c> or
+    /// <c>rejects …</c>, folding from the block's seed, or
+    /// <c>[e1, e2] from State is …</c>, folding from a state the row names.
+    /// <c>from</c> is a soft keyword: only here, after the sequence, does the
+    /// word start the state. The state is the row's second input.
+    /// </summary>
     private VerifyAssertion ParseFactSequenceRow()
     {
         var loc = Loc;
@@ -2963,8 +2969,16 @@ public sealed partial class Parser
         Expect(TokenKind.RBracket, "to close the sequence of facts");
         var sequence = Spanned(new ListExpr(events, loc) { TrailingComma = trailingComma });
         SkipNewlines();
+        AstNode? from = null;
+        if (Kind == TokenKind.Identifier && Current.Value == "from")
+        {
+            Advance(); // from
+            SkipNewlines();
+            from = ParsePostfixExpr();
+            SkipNewlines();
+        }
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
-        return Spanned(new VerifyAssertion([sequence], expectation, loc));
+        return Spanned(new VerifyAssertion(from is null ? [sequence] : [sequence, from], expectation, loc));
     }
 
     private VerifyAssertion ParseTransitionVerifyAssertion(bool forall = false)

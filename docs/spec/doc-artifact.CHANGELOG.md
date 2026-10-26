@@ -29,7 +29,9 @@ as the Markdown page's fact rows show them, each with `from` (the states it
 is taken from, or `_` on a whole record), `any` for an arrow written from
 `_`, `to` or `unchanged`, its `with` updates, `when` and `checks`. Until
 then a whole-record read model's artifact named its facts and nothing they
-do.
+do. A `verifyAssertion` gains `from`, the state a row of facts names to
+fold from (`[Ev.Refund] from Paid is Refunded`); its `inputs` then hold the
+sequence alone.
 
 ## 0.26 — 2026-10
 

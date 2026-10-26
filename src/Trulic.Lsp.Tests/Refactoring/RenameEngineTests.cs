@@ -673,6 +673,52 @@ public class RenameEngineTests
         Assert.Equal(seed, rewritten[21]);
     }
 
+    // A row of facts that names its starting state (#744) names a variant of
+    // the block's union: renaming the variant rewrites the row.
+    private const string FromRowModule = """
+        module Rn.From
+
+        union Ev {
+          Refund
+        }
+
+        union OrderStatus {
+          Draft
+          Paid
+          Refunded
+
+          transitions {
+            init Draft
+            Pay: Draft => Paid
+            handles Ev {
+              Refund {
+                Paid => Refunded
+                _ => unchanged
+              }
+            }
+            verify "refund" {
+              [Ev.Refund] from Paid is Refunded
+              [Ev.Refund] from OrderStatus.Paid == Refunded
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void Rename_Variant_RewritesTheStateARowOfFactsStartsFrom()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///from.trulic", FromRowModule);
+
+        // "Paid" variant definition (line 9, col 3)
+        var outcome = RenameEngine.Rename(workspace, "file:///from.trulic", 9, 4, "Settled");
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(FromRowModule, outcome.Edits!, "file:///from.trulic").Split('\n');
+        Assert.Equal("      [Ev.Refund] from Settled is Refunded", rewritten[21]);
+        Assert.Equal("      [Ev.Refund] from OrderStatus.Settled == Refunded", rewritten[22]);
+    }
+
     // -------------------------------------------------------------------------
     // Rename: entity identity-field sync (#386)
     //

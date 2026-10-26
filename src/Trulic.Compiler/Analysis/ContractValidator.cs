@@ -69,13 +69,13 @@ public sealed class ContractValidator
                     ValidateAliasVerify(alias, analysis);
                     break;
                 case ShapeDecl shape when shape.Transitions is not null:
-                    ValidateTransitions(shape.Name, shape.Transitions);
+                    ValidateTransitions(shape.Name, shape.Transitions, StatesOf(shape.Transitions, shape.Fields));
                     break;
                 case EntityDecl entity when entity.Transitions is not null:
-                    ValidateTransitions(entity.Name, entity.Transitions);
+                    ValidateTransitions(entity.Name, entity.Transitions, StatesOf(entity.Transitions, entity.Fields));
                     break;
                 case UnionDecl union when union.Transitions is not null:
-                    ValidateTransitions(union.Name, union.Transitions);
+                    ValidateTransitions(union.Name, union.Transitions, [.. union.Variants.Select(variant => variant.Name)]);
                     break;
             }
         }
@@ -176,9 +176,9 @@ public sealed class ContractValidator
     /// plus one verify per declared rejection kind gives strong coverage
     /// without taxing CRUD-style lifecycles.
     /// </summary>
-    private void ValidateTransitions(string declName, TransitionsBlock transitions)
+    private void ValidateTransitions(string declName, TransitionsBlock transitions, IReadOnlyList<string>? states)
     {
-        ValidateFacts(declName, transitions);
+        ValidateFacts(declName, transitions, states);
         var verifyIndex = BuildTransitionVerifyIndex(transitions);
 
         foreach (var entry in transitions.Entries)
@@ -259,18 +259,18 @@ public sealed class ContractValidator
     /// that a <c>rejects</c> row stops at the first fact that can reject, as
     /// <c>Replay</c> does.
     /// <para>
-    /// A row of facts folds from the block's seed over fact arrows only, so
-    /// an arrow owes its row only when a row can take it: from a state the
-    /// fold reaches (<see cref="ReachedByFacts"/>) and that no earlier
-    /// unguarded arrow of its variant leaves first. An arrow taken only from
-    /// a state a command enters owes nothing here, since no row of facts
-    /// could end with it; the mutation gate still reads it. Neither does an
-    /// arrow that is never taken (TRULIC2049 says so). A block with no seed
-    /// folds nothing, so there every arrow that is taken owes its row, and
-    /// the help names the seed to write.
+    /// An arrow owes its row when it is taken from some state: one no earlier
+    /// unguarded arrow of its variant leaves first. An arrow that is never
+    /// taken owes nothing (TRULIC2049 says so). A row folds from the block's
+    /// seed, or from the state it names (<c>[e1] from Paid is …</c>), so an
+    /// arrow taken only from states a row from the seed cannot reach
+    /// (<see cref="ReachedByFacts"/>), states a command enters, owes a
+    /// <c>from</c> row, and the help names one from such a state. A block
+    /// with no seed has no row from the seed, and the help names the seed to
+    /// write.
     /// </para>
     /// </summary>
-    private void ValidateFacts(string declName, TransitionsBlock transitions)
+    private void ValidateFacts(string declName, TransitionsBlock transitions, IReadOnlyList<string>? states)
     {
         // A fact is keyed by its group and its variant: two groups may name a
         // variant alike, and a row folds through one group only.
@@ -318,13 +318,23 @@ public sealed class ContractValidator
                 var named = $"`{group.Union.Name}.{fact.Name}`";
                 foreach (var arrow in fact.Arrows)
                 {
-                    if (arrow.FromInit || !(reached is null
-                            ? arrow.FromAny
-                                ? !TransitionChains.FactArmShadowed(group, fact.Name, arrow, null)
-                                : TransitionChains.FactArmSources(group, fact.Name, arrow, null).Count > 0
-                            : reached.Any(state => TransitionFacts.Leaves(arrow, state)
-                                && !TransitionChains.FactArmShadowed(group, fact.Name, arrow, state))))
+                    if (arrow.FromInit)
                         continue;
+                    // The states the arrow is taken from. A whole record's
+                    // one state is null, which only `_` leaves; where the
+                    // block's states are not known here, `_` stands for them.
+                    IReadOnlyList<string?> takenFrom = transitions.WholeRecord
+                        ? arrow.FromAny && !TransitionChains.FactArmShadowed(group, fact.Name, arrow, null) ? [null] : []
+                        : [.. TransitionChains.FactArmSources(group, fact.Name, arrow, states)];
+                    if (takenFrom.Count == 0)
+                        continue;
+                    // A row from the seed takes the arrow only from a state
+                    // the seed's fold reaches; from any other, a row names
+                    // the state it starts from.
+                    var from = reached is null || takenFrom.Any(reached.Contains)
+                        || takenFrom[0] is not { } start || start == TransitionChains.Any
+                        ? null
+                        : start;
                     if (arrow.TargetVariant is { } target)
                     {
                         if (ExtractVariantName(target) is not { } end
@@ -337,7 +347,9 @@ public sealed class ContractValidator
                             DiagnosticSeverity.Error,
                             arrow.Location)
                         {
-                            Help = FactRowHelp(transitions, $"add a row of facts that ends with {named} and whose result is '{end}'"),
+                            Help = from is null
+                                ? FactRowHelp(transitions, $"add a row of facts that ends with {named} and whose result is '{end}'")
+                                : FromRowHelp(transitions, named, from, end),
                         });
                     }
                     else if (arrow.WithUpdates.Count > 0 && !taken.Contains((group, fact.Name)) && owedFacts.Add(fact.Name))
@@ -349,7 +361,9 @@ public sealed class ContractValidator
                             DiagnosticSeverity.Error,
                             arrow.Location)
                         {
-                            Help = FactRowHelp(transitions, $"add a row of facts with {named} in it"),
+                            Help = from is null
+                                ? FactRowHelp(transitions, $"add a row of facts with {named} in it")
+                                : FromRowHelp(transitions, named, from, null),
                         });
                     }
                 }
@@ -411,6 +425,31 @@ public sealed class ContractValidator
             }
         }
         return reached;
+    }
+
+    /// <summary>The states of a shape's or an entity's block: those of its
+    /// governed field's union, or null on a whole record or where the union
+    /// is not known here.</summary>
+    private IReadOnlyList<string>? StatesOf(TransitionsBlock transitions, IReadOnlyList<FieldDecl> fields) =>
+        transitions.TargetField is { } governed
+            && fields.FirstOrDefault(field => field.Name == governed) is { } field
+            && _symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl union
+            ? [.. union.Variants.Select(variant => variant.Name)]
+            : null;
+
+    /// <summary>The help of an owed row of facts taken only from states a
+    /// row from the seed does not reach (#744): a row that starts
+    /// <c>from</c> one of them, <paramref name="from"/>, and ends in
+    /// <paramref name="end"/>, or that takes the fact when the arrow keeps
+    /// the state.</summary>
+    private static string FromRowHelp(TransitionsBlock transitions, string named, string from, string? end)
+    {
+        var result = end is null ? "{ … }"
+            : transitions.TargetField is { } governed ? $"{{ {governed}: {end} }}" : end;
+        var row = $"`[{named.Trim('`')}] from {from} is {result}`";
+        return end is null
+            ? $"no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one, as {row}"
+            : $"no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one and ends with {named} in '{end}': {row}";
     }
 
     /// <summary>The help of an owed row of facts: <paramref name="row"/>, after
