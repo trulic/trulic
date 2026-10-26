@@ -437,4 +437,55 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.InvalidFieldAccess, error.Code);
     }
+
+    private static string Tally(string handled, string extra) => $$"""
+        module Test.Tally
+
+        union Status {
+          Draft
+          Active
+        }
+
+        {{extra}}
+
+        shape Tally {
+          Latest: Status
+
+          transitions {
+            init { Latest: Status.Draft }
+
+            handles {{handled}} {
+              Draft: _ => unchanged
+              Active: _ => unchanged
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A <c>handles</c> group names the union itself, as <c>transitions on</c>
+    /// reads a field declared with the union (TRULIC2065). An alias of one is
+    /// refused naming the union to write instead.
+    /// </summary>
+    [Theory]
+    [InlineData("type SA: Status", "SA")]
+    [InlineData("type SA: Status\ntype SB: SA", "SB")]
+    public void AHandlesGroupOverAnAliasOfAUnion_IsRefused_NamingTheUnion(string aliases, string handled)
+    {
+        var error = Assert.Single(Errors(Tally(handled, aliases)));
+
+        Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
+        Assert.Equal(
+            $"`handles {handled}` names an alias of union 'Status'; a `handles` group names the union itself: `handles Status`",
+            error.Message);
+    }
+
+    [Fact]
+    public void AHandlesGroupOverATypeThatIsNoUnion_IsRefused()
+    {
+        var error = Assert.Single(Errors(Tally("Count", "type Count: Integer")));
+
+        Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
+        Assert.Equal("`handles Count` names a type that is not a union; a fact is a variant of a union", error.Message);
+    }
 }

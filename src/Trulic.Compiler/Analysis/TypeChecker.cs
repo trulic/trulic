@@ -1404,7 +1404,13 @@ public sealed partial class TypeChecker
             if (events is not null and not UnionDecl)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
-                    $"`handles {group.Union.Name}` names a type that is not a union; a fact is a variant of a union",
+                    // An alias of a union is refused as `transitions on` refuses a
+                    // field declared with one (TRULIC2065): the group names the
+                    // union itself.
+                    TransitionAnalyzer.ResolveThroughAliases(group.Union.Name, _symbols) is { } viaAlias
+                        ? $"`handles {group.Union.Name}` names an alias of union '{viaAlias.Name}'; "
+                            + $"a `handles` group names the union itself: `handles {viaAlias.Name}`"
+                        : $"`handles {group.Union.Name}` names a type that is not a union; a fact is a variant of a union",
                     DiagnosticSeverity.Error,
                     group.Union.Location));
             if (group.Rejects is null)

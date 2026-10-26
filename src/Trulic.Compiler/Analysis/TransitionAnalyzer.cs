@@ -687,7 +687,8 @@ public static class TransitionAnalyzer
     /// <summary>
     /// Follows a type-alias chain to the union declaration it renames, or null
     /// when the chain cannot be followed to one from here. Used only to enrich
-    /// TRULIC2065's message: the transitions block is refused either way, and
+    /// TRULIC2065's message, and TRULIC2004's on a <c>handles</c> group over an
+    /// alias (#744): the block is refused either way, and
     /// the union this finds decides whether the author reads "of type 'SA',
     /// which is an alias of union 'Status'" or the plain "which is not a union".
     /// <para>
@@ -708,7 +709,7 @@ public static class TransitionAnalyzer
     /// exactly what TRULIC2097/2098/2100 and the emitter treat as union-typed.
     /// </para>
     /// </summary>
-    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
+    internal static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
     {
         var step = ScopedStep<UnionDecl>(symbols, (entry, _) => entry.Declaration as UnionDecl);
         return VariantDomains.ResolveThroughAliases<UnionDecl>(
