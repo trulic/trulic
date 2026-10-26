@@ -34,9 +34,9 @@ public static class TransitionDecoration
             .Select(governors => (governors[0].Union, governors));
 
     /// <summary>
-    /// The errors of the clauses-only blocks: an arrow, a <c>never</c> or an
-    /// <c>init</c> in one, or a second one over the same union, is
-    /// TRULIC2003 (the union declares the graph); a member naming no
+    /// The errors of the clauses-only blocks: an arrow, a <c>never</c>, an
+    /// <c>init</c> or a fact's arrow that enters a state in one, or a second
+    /// one over the same union, is TRULIC2003 (the union declares the graph); a member naming no
     /// transition of the union, or a clauses-only member over a union with no
     /// graph, is TRULIC2002; a member adding to a creation transition is
     /// TRULIC2163; a shape parameter named as one of the union's is TRULIC2003.
@@ -128,6 +128,20 @@ public static class TransitionDecoration
                 $"`never` in the `transitions on {block.TargetField}` block of {owner}: union '{union.Name}' declares its graph in its own `transitions` block, so this block adds clauses only",
                 claim.HeaderLocation ?? claim.Location,
                 $"state the claim in union '{union.Name}'");
+        // A fact's arrow that names a target is an edge of the union's graph,
+        // which the union's `never`, reachability and diagrams read from the
+        // union's block alone. A fact that keeps the state (`unchanged`, or
+        // `with { … }` with no target) adds to the shape's record only.
+        foreach (var group in block.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows.Where(arrow => arrow.TargetVariant is not null))
+                    yield return Error(DiagnosticCodes.DuplicateDeclaration,
+                        $"fact '{fact.Name}' of `handles {group.Union.Format()}` in the `transitions on {block.TargetField}` block of {owner} enters a state, "
+                            + $"but union '{union.Name}' declares its graph in its own `transitions` block; this block adds clauses only, "
+                            + "and a fact that enters a state is an arrow of that graph",
+                        arrow.Location,
+                        $"keep the state here (`=> unchanged`, or `=> with {{ ... }}`), or give union '{union.Name}' a transition "
+                            + "for the move and call it from the code that takes the fact");
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var entry in block.Entries)
         {
