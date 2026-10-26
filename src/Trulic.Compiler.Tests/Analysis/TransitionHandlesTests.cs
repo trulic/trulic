@@ -169,6 +169,79 @@ public class TransitionHandlesTests
         Assert.Equal("'never ever Off => Broken' is false: the route Off => Broken reaches 'Broken'", error.Message);
     }
 
+    /// <summary>The arrows of a variant read top down across its members, and
+    /// three that an earlier unguarded arrow takes first: from a listed state,
+    /// from a state of a later list, and a `_` after a `_`.</summary>
+    internal const string ShadowedLamp = """
+        module Test.Shadowed
+
+        union PowerEvent {
+          Surge
+          Restored
+        }
+
+        union LampState {
+          Lit
+          Dim
+          Broken
+
+          transitions {
+            init Lit
+            handles PowerEvent {
+              Surge {
+                _ => Broken
+                Lit => Dim
+              }
+              Restored {
+                Dim => Lit
+                [Dim, Broken] => Broken
+                _ => unchanged
+              }
+              Restored: _ => Lit
+            }
+
+            verify "power" {
+              [PowerEvent.Surge] == Broken
+              [PowerEvent.Restored] == Lit
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A fact's arrow that an earlier unguarded arrow of its variant takes
+    /// first is never taken, as a command's is (TRULIC2049): <c>Apply</c> has
+    /// no arm for it, so the graph has no edge for it either.
+    /// </summary>
+    [Fact]
+    public void AFactArrowAnEarlierUnguardedArrowTakesFirst_IsNeverTaken_AndIsNoEdge()
+    {
+        var warnings = Analyze(ShadowedLamp).Where(d => d.Code == DiagnosticCodes.UnreachableMatchArm).ToList();
+
+        Assert.Equal(
+            [
+                "An arrow of fact 'Surge' in union 'LampState' is never taken from 'Lit': " +
+                    "an earlier arrow from there has no `when` guard and is taken first",
+                "An arrow of fact 'Restored' in union 'LampState' is never taken from 'Dim': " +
+                    "an earlier arrow from there has no `when` guard and is taken first",
+                "An arrow of fact 'Restored' in union 'LampState' is never taken from `_`: " +
+                    "an earlier arrow from there has no `when` guard and is taken first",
+            ],
+            warnings.Select(w => w.Message));
+        Assert.All(warnings, w => Assert.Equal(DiagnosticSeverity.Warning, w.Severity));
+        Assert.Equal([18, 22, 25], warnings.Select(w => w.Location.Line));
+        Assert.DoesNotContain(Analyze(ShadowedLamp), d => d.Severity == DiagnosticSeverity.Error);
+
+        var union = TrulicParser.Parse(ShadowedLamp).Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>()
+            .Single(u => u.Name == "LampState");
+        var graph = TransitionGraph.Of(union.Transitions!, union);
+        Assert.False(graph.HasEdge("Lit", "Dim"));
+        Assert.False(graph.HasEdge("Broken", "Lit"));
+        Assert.True(graph.HasEdge("Dim", "Lit"));
+        Assert.True(graph.HasEdge("Broken", "Broken"));
+        Assert.DoesNotContain("Dim", graph.ReachableFromEntry());
+    }
+
     [Fact]
     public void Never_SeesAFactArrow_AsAnArrow()
     {

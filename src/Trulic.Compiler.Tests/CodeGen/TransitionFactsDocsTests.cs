@@ -143,6 +143,51 @@ public class TransitionFactsDocsTests
         Assert.Contains("AwaitingLock -->|\"Cancel\"| Failed", diagram, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A fact's arrow that an earlier unguarded arrow takes first (TRULIC2049)
+    /// is no arm of <c>Apply</c>, so the docs draw no edge for it and list
+    /// only the sources it is taken from.
+    /// </summary>
+    [Fact]
+    public void AFactArrowNeverTaken_IsNotDrawn_NorListed_NorAnEdgeInDocsJson()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Analysis.TransitionHandlesTests.ShadowedLamp)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var lamp = Section(
+            DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _), "### `LampState`");
+
+        var diagram = lamp[lamp.IndexOf("```mermaid", StringComparison.Ordinal)..];
+        diagram = diagram[..diagram.IndexOf("```\n", 10, StringComparison.Ordinal)];
+        Assert.DoesNotContain("Lit -->|\"Surge\"| Dim", diagram, StringComparison.Ordinal);
+        Assert.DoesNotContain("Dim -->|\"Restored\"| Broken", diagram, StringComparison.Ordinal);
+        Assert.DoesNotContain("-->|\"Restored\"| Lit", diagram.Replace("Dim -->|\"Restored\"| Lit", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("Lit -->|\"Surge\"| Broken", diagram, StringComparison.Ordinal);
+        Assert.Contains("Dim -->|\"Restored\"| Lit", diagram, StringComparison.Ordinal);
+        Assert.Contains("Broken -->|\"Restored\"| Broken", diagram, StringComparison.Ordinal);
+
+        Assert.Contains(
+            "| Fact | Arrow |\n"
+            + "|------|-------|\n"
+            + "| `Surge` | `_ => Broken` |\n"
+            + "| `Restored` | `Dim => Lit` |\n"
+            + "| `Restored` | `Broken => Broken` |\n"
+            + "| `Restored` | `_ => unchanged` |\n\n",
+            lamp, StringComparison.Ordinal);
+
+        using var json = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analysis.Modules, analysis));
+        var union = json.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
+            .Single(u => u.GetProperty("name").GetString() == "LampState");
+        var edges = union.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray()
+            .Select(e => $"{e.GetProperty("from").GetString()} {e.GetProperty("name").GetString()} {e.GetProperty("to").GetString()}")
+            .ToList();
+        Assert.DoesNotContain("Lit Surge Dim", edges);
+        Assert.DoesNotContain("Dim Restored Broken", edges);
+        Assert.DoesNotContain("Broken Restored Lit", edges);
+        Assert.DoesNotContain("Lit Restored Lit", edges);
+        Assert.Contains("Lit Surge Broken", edges);
+        Assert.Contains("Broken Restored Broken", edges);
+    }
+
     [Fact]
     public void DocsJson_NamesTheUnionsABlockHandles()
     {

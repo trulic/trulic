@@ -147,8 +147,10 @@ public static class MermaidEmitter
         }
 
         // A fact's arrow (#744) is an edge labelled with its variant; `_`
-        // leaves every state.
-        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+        // leaves every state. An arm an earlier unguarded arrow takes first
+        // is no arm of `Apply` (TRULIC2049), so it is not drawn.
+        var states = statusUnion.Variants.Select(variant => variant.Name).ToList();
+        foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
         {
             foreach (var arrow in fact.Arrows)
             {
@@ -157,9 +159,7 @@ public static class MermaidEmitter
                 var targetName = CommonEmitter.ResolveVariantName(target);
                 if (validate)
                     ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
-                var sources = arrow.FromAny
-                    ? statusUnion.Variants.Select(variant => variant.Name)
-                    : arrow.SourceVariants;
+                var sources = Analysis.TransitionChains.FactArmSources(group, fact.Name, arrow, states);
                 foreach (var source in sources)
                 {
                     var edge = $"    {source} -->|{EdgeLabel(fact.Name, arrow.Guard)}| {targetName}";

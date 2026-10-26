@@ -992,16 +992,16 @@ public static class DocumentationJsonEmitter
             }
         }
         // A fact arrow with a target (#744) is an edge named after its
-        // variant; `_` leaves every state.
-        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+        // variant; `_` leaves every state. An arm an earlier unguarded arrow
+        // takes first is no arm of `Apply` (TRULIC2049), so it is no edge.
+        var factStates = statusUnion.Variants.Select(variant => variant.Name).ToList();
+        foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
         {
             foreach (var arrow in fact.Arrows)
             {
                 if (arrow.TargetVariant is not { } targetVariant)
                     continue;
-                var sources = arrow.FromAny
-                    ? statusUnion.Variants.Select(variant => variant.Name)
-                    : arrow.SourceVariants;
+                var sources = TransitionChains.FactArmSources(group, fact.Name, arrow, factStates);
                 foreach (var source in sources)
                 {
                     w.WriteStartObject();

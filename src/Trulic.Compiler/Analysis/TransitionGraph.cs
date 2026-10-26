@@ -200,13 +200,16 @@ public sealed class TransitionGraph
         }
 
         // A fact's arrow is an edge as a command's is (#744); `_` leaves
-        // every state.
-        foreach (var arrow in block.Handles.SelectMany(group => group.Facts).SelectMany(fact => fact.Arrows))
+        // every state. An arm an earlier unguarded arrow takes first is no
+        // arm of `Apply` (TRULIC2049), so it is no edge.
+        foreach (var group in block.Handles)
+        foreach (var fact in group.Facts)
+        foreach (var arrow in fact.Arrows)
         {
-            var sources = arrow.FromAny ? states : arrow.SourceVariants;
+            var sources = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
             if (arrow.TargetVariant is not { } target)
             {
-                if (!arrow.FromAny && arrow.SourceVariants is [var only])
+                if (!arrow.FromAny && arrow.SourceVariants is [_] && sources is [var only])
                     kept.Add(only);
                 continue;
             }

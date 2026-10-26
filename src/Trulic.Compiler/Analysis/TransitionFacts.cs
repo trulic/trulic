@@ -13,7 +13,8 @@ namespace Trulic.Compiler.Analysis;
 /// in order, and the first whose source matches and whose <c>when</c> holds
 /// is taken. A fact is never refused, so every (state, variant) pair is
 /// covered by an unguarded arrow (TRULIC2029), and a fact rejects only into
-/// its group's declared <c>rejects</c> union (TRULIC2095).
+/// its group's declared <c>rejects</c> union (TRULIC2095). An arrow an earlier
+/// unguarded arrow takes first is never taken (TRULIC2049).
 /// </summary>
 internal static class TransitionFacts
 {
@@ -196,6 +197,31 @@ internal static class TransitionFacts
                         }
                 }
             }
+
+            // An arrow an earlier unguarded arrow of its variant takes first
+            // is never taken (TRULIC2049), as a command's is. A `_` is dead
+            // only when every state is taken before it.
+            foreach (var variant in VariantsNamed(group))
+                foreach (var (_, arrow) in ArrowsOf(group, variant))
+                {
+                    if (arrow.FromInit)
+                        continue;
+                    var taken = TransitionChains.FactArmSources(group, variant, arrow, states);
+                    var dead = arrow.FromAny
+                        ? taken.Count == 0 ? ["`_`"] : []
+                        : arrow.SourceVariants.Except(taken, StringComparer.Ordinal).Select(source => $"'{source}'").ToList();
+                    if (dead.Count == 0)
+                        continue;
+                    yield return new Diagnostic(
+                        DiagnosticCodes.UnreachableMatchArm,
+                        $"An arrow of fact '{variant}' in {declKind} '{declName}' is never taken from {string.Join(", ", dead)}: " +
+                            "an earlier arrow from there has no `when` guard and is taken first",
+                        DiagnosticSeverity.Warning,
+                        arrow.Location)
+                    {
+                        Help = "move the arrow above the unguarded one, or remove it",
+                    };
+                }
 
             if (union is null)
                 continue;

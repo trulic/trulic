@@ -168,4 +168,42 @@ internal static class TransitionChains
     /// <summary>Whether every arm of <paramref name="arrow"/> is dead.</summary>
     internal static bool Shadowed(TransitionEntry entry, TransitionArrow arrow) =>
         SourcesOf(arrow).All(source => ArmShadowed(entry, arrow, source));
+
+    /// <summary>
+    /// The fact's form of <see cref="ArmShadowed"/> (#744): whether an earlier
+    /// unguarded arrow of <paramref name="variant"/>, read top down across
+    /// every member of <paramref name="group"/> that names it, leaves
+    /// <paramref name="state"/> first, so <paramref name="arrow"/>'s arm from
+    /// it is dead. <c>_</c> leaves every state; a whole record's one state is
+    /// null, which only <c>_</c> leaves. <c>Apply</c> has no such arm, so the
+    /// graph and the docs leave it out too.
+    /// </summary>
+    internal static bool FactArmShadowed(HandlesGroup group, string variant, TransitionArrow arrow, string? state)
+    {
+        foreach (var (_, earlier) in TransitionFacts.ArrowsOf(group, variant))
+        {
+            if (ReferenceEquals(earlier, arrow))
+                return false;
+            if (earlier.Guard is null && TransitionFacts.Leaves(earlier, state))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The states a fact's arrow is taken from (#744): its listed sources, or
+    /// for <c>_</c> every one of <paramref name="states"/>, less each that an
+    /// earlier unguarded arrow takes first. On a whole record
+    /// (<paramref name="states"/> null) a <c>_</c> arrow is taken from the
+    /// record's one state, listed as <see cref="Any"/>, unless an earlier
+    /// <c>_</c> takes it. Empty for an arrow that is never taken.
+    /// </summary>
+    internal static IReadOnlyList<string> FactArmSources(
+        HandlesGroup group, string variant, TransitionArrow arrow, IReadOnlyList<string>? states)
+    {
+        if (arrow.FromAny && states is null)
+            return FactArmShadowed(group, variant, arrow, null) ? [] : [Any];
+        var sources = arrow.FromAny ? states! : arrow.SourceVariants;
+        return [.. sources.Where(source => !FactArmShadowed(group, variant, arrow, source))];
+    }
 }
