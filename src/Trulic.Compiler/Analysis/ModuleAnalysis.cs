@@ -3050,6 +3050,11 @@ internal sealed class ModuleAnalysis
                         break;
                     case UnionDecl union:
                         AddEntryParameters(union.Transitions, scope, union.Name, union.TypeParams);
+                        // A type case names the union's type parameters
+                        // (#1241, D8): `List<T>` in `union Loaded<T>(List<T>,
+                        // Card)` is a list of the instantiation's `T`.
+                        foreach (var typeCase in union.TypeCases)
+                            Add(typeCase, scope, union.Name, union.TypeParams);
                         break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);

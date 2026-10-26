@@ -8,8 +8,8 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <summary>
 /// The C# host decides one word of a union with inline cases (#1241, D7): a
 /// <c>closed</c> record on C# 15 and later, the abstract record before it. A
-/// union with type cases is a C# <c>union</c> declaration on C# 15, unless a
-/// case is a trait, and the wrapper struct otherwise. The emitted code
+/// union with type cases is a C# <c>union</c> declaration on C# 15, a trait
+/// case included, and the wrapper struct otherwise. The emitted code
 /// carries <c>IsClosedTypeAttribute</c> only where a closed record needs it,
 /// and <c>UnionAttribute</c> and <c>IUnion</c> only where a union with type
 /// cases may need them, and the runtime does not declare them.
@@ -57,7 +57,11 @@ public class CSharpHostEmissionTests
           Number: Integer
         }
 
-        union Pay(Card, Totalled)
+        shape Invoice {
+          Total: Integer
+        }
+
+        union Pay(Totalled, Invoice)
         """;
 
     private static T Single<T>(string source) where T : AstNode =>
@@ -99,16 +103,23 @@ public class CSharpHostEmissionTests
             UnionEmitter.EmitUnion(Single<UnionDecl>(Tender), host: CSharpHost.CSharp15WithoutTheAttribute), on15);
     }
 
+    /// <summary>
+    /// A union with a trait case is a union declaration on C# 15 too (#1241,
+    /// D7, D8b): no case's type is a subtype of another's (TRULIC2166), so
+    /// the held value's type names its case, and the wrapper before C# 15.
+    /// </summary>
     [Fact]
-    public void AUnionWithATraitCase_StaysTheWrapper_OnCSharp15()
+    public void AUnionWithATraitCase_IsAUnionDeclaration_OnCSharp15()
     {
         var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(Pay)]).Modules;
 
-        var files = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: CSharpHost.CSharp15).ToList();
+        var on15 = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: CSharpHost.CSharp15).ToList();
+        var before = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: CSharpHost.CSharp14).ToList();
 
-        var pay = files.Single(f => f.HintName == "Pay.g.cs").SourceText;
-        Assert.Contains("public readonly struct Pay", pay, StringComparison.Ordinal);
-        Assert.DoesNotContain("public union", pay, StringComparison.Ordinal);
+        var pay = on15.Single(f => f.HintName == "Pay.g.cs").SourceText;
+        Assert.Contains("public union Pay(", pay, StringComparison.Ordinal);
+        Assert.DoesNotContain("public readonly struct Pay", pay, StringComparison.Ordinal);
+        Assert.Contains("public readonly struct Pay", before.Single(f => f.HintName == "Pay.g.cs").SourceText, StringComparison.Ordinal);
     }
 
     public static TheoryData<string, string, bool> UnionSupport() => new()
@@ -116,6 +127,7 @@ public class CSharpHostEmissionTests
         { "C# 14", Tender, false },
         { "C# 15", Tender, false },
         { "C# 15 without the attribute", Tender, true },
+        { "C# 15 without the attribute", Pay, true },
         { "C# 15 without the attribute", Status, false },
         { "C# 15 without the attribute", Refusal, false },
     };

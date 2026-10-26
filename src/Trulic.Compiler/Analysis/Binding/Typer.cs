@@ -2875,20 +2875,28 @@ internal sealed partial class Typer
                 }
                 // A type case written with its type arguments, `List<Money>`
                 // over a `union Amount(Money, List<Money>)` (#1241, D8b).
+                // A generic union's case is spelled at the subject's own
+                // instantiation: `List<Integer>` over a `Loaded<Integer>` is
+                // its case `List<T>`, and `List<String>` there is no case.
                 case TypeCasePattern typeCasePattern:
                 {
-                    var caseName = UnionCases.NameOf(typeCasePattern.Type);
+                    var spelled = UnionCases.NameOf(typeCasePattern.Type);
                     var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
-                    if (union is not null
-                        && _analysis.VariantDomainOf(union, typer.InjectionScope)?.TypeCaseOf(caseName) is not null)
+                    var domain = union is null ? null : _analysis.VariantDomainOf(union, typer.InjectionScope);
+                    var caseName = domain?.TypeCaseOf(spelled) is not null ? domain.CaseName(spelled) : null;
+                    var caseType = caseName is null ? null : _analysis.CaseTypeOf(union!, caseName, typer.InjectionScope);
+                    if (caseName is not null
+                        && (string.Equals(caseName, spelled, StringComparison.Ordinal)
+                            || caseType is not null && _analysis.BindType(typeCasePattern.Type) is { } written
+                               && ModuleAnalysis.SameType(written, caseType)))
                     {
-                        _typed.RecordSymbol(typeCasePattern, new Symbol.Variant(union, caseName));
+                        _typed.RecordSymbol(typeCasePattern, new Symbol.Variant(union!, caseName!));
                         _typed.RecordType(typeCasePattern, union);
-                        _typed.RecordType(typeCasePattern.Type, _analysis.CaseTypeOf(union, caseName, typer.InjectionScope));
+                        _typed.RecordType(typeCasePattern.Type, caseType);
                     }
                     else
                         Hole(typeCasePattern, subject is null ? null
-                            : $"`{caseName}` is no case of `{subject.Type.Format()}`, so the arm can never match",
+                            : $"`{spelled}` is no case of `{subject.Type.Format()}`, so the arm can never match",
                             DiagnosticCodes.UnknownVariantPattern);
                     return;
                 }

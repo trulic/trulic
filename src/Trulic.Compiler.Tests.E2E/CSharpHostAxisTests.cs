@@ -226,70 +226,123 @@ public class CSharpHostAxisTests
         var before = Build(CSharpHostAxis.Net10CSharp14).Emitted.Single(file => file.HintName == "AxisFunctions.g.cs").SourceText;
         var on15 = Build(CSharpHostAxis.Net10CSharp15).Emitted.Single(file => file.HintName == "AxisFunctions.g.cs").SourceText;
 
-        Assert.Contains("{ Case: \"Card\", Value: global::Test.Axis.Card c }", before, StringComparison.Ordinal);
+        Assert.Contains("{ Value: global::Test.Axis.Card c }", before, StringComparison.Ordinal);
         Assert.DoesNotContain("Case:", on15, StringComparison.Ordinal);
         Assert.Contains("global::Test.Axis.Card c", on15, StringComparison.Ordinal);
     }
 
     /// <summary>
-    /// A union whose case is a trait stays the wrapper struct on C# 15
-    /// (#1241, D7): a union declaration reads the case off the held value's
-    /// type, and a card held in the <c>Totalled</c> case is a card. On the
-    /// wrapper the tag decides, so the card held as a total reads as the
-    /// <c>Totalled</c> case on C# 15 as it does on C# 14.
+    /// A union whose case is a trait is a union declaration on C# 15 too
+    /// (#1241, D7, D8b): no case's type is a subtype of another's
+    /// (TRULIC2166), so the held value's type names its case on every host.
+    /// A card and a bill held by the <c>Totalled</c> case match
+    /// <c>Totalled t</c>, an invoice matches <c>Invoice i</c>, and two trait
+    /// cases no shape declares both of are told apart in either arm order.
     /// </summary>
     [Theory]
     [MemberData(nameof(Hosts))]
-    public void AUnionWithATraitCase_StaysTheWrapper_AndItsTagDecides(string name)
+    public void AUnionWithATraitCase_IsAUnionDeclarationOnCSharp15_AndTheHeldValueDecides(string name)
     {
         var host = CSharpHostAxis.Named(name);
         var (compilation, emitted) = Build(host, TraitModule, []);
 
-        Assert.Contains(emitted, file => file.SourceText.Contains("public readonly struct Pay", StringComparison.Ordinal));
-        Assert.DoesNotContain(emitted, file => file.SourceText.Contains("public union", StringComparison.Ordinal));
+        var pay = emitted.Single(file => file.HintName == "Pay.g.cs").SourceText;
+        Assert.Contains(host.Expected.UnionTypes ? "public union Pay(" : "public readonly struct Pay", pay, StringComparison.Ordinal);
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, $"{name} did not build");
         if (!host.Runs)
             return;
         var assembly = Assembly.Load(pe.ToArray());
-        var card = Activator.CreateInstance(assembly.GetType("Test.Tagged.Card")!, 3L)!;
-        var functions = assembly.GetType("Test.Tagged.TaggedFunctions")!;
-        Assert.Equal(2L, functions.GetMethod("HeldAsATotal")!.Invoke(null, [card]));
-        Assert.Equal(1L, functions.GetMethod("HeldAsACard")!.Invoke(null, [card]));
+        object Make(string type, object value) => Activator.CreateInstance(assembly.GetType($"Test.Held.{type}")!, value)!;
+        var functions = assembly.GetType("Test.Held.HeldFunctions")!;
+        long Call(string function, object argument) => (long)functions.GetMethod(function)!.Invoke(null, [argument])!;
+        Assert.Equal(3L, Call("OfATotal", Make("Card", 3L)));
+        Assert.Equal(4L, Call("OfATotal", Make("Bill", 4L)));
+        Assert.Equal(40L, Call("OfAnInvoice", Make("Invoice", 40L)));
+        Assert.Equal(10L, Call("EitherOfATotal", Make("Card", 5L)));
+        Assert.Equal(0L, Call("EitherOfANamed", Make("Badge", "x")));
     }
 
     private const string TraitModule = """
-        module Test.Tagged
+        module Test.Held
 
         trait Totalled {
           Number: Integer
+        }
+
+        trait Named {
+          Label: String
         }
 
         shape Card : Totalled {
           Number: Integer
         }
 
-        union Pay(Card, Totalled)
+        shape Bill : Totalled {
+          Number: Integer
+        }
 
-        pure CardFirst(p: Pay): Integer
-          verify "a card" { (Card { Number: 3 }) == 1 }
+        shape Badge : Named {
+          Label: String
+        }
+
+        shape Invoice {
+          Total: Integer
+        }
+
+        union Pay(Totalled, Invoice)
+
+        union Either(Totalled, Named)
+
+        pure Amount(p: Pay): Integer
+          verify "an invoice" { (Invoice { Total: 40 }) == 40 }
         {
           return match p {
-            Card c => 1
-            Totalled t => 2
+            Invoice i => i.Total
+            Totalled t => t.Number
           };
         }
 
-        pure HeldAsATotal(t: Totalled): Integer
-          verify "held as a total" { (Card { Number: 3 }) == 2 }
+        pure NamedFirst(e: Either): Integer
+          verify "a named" { (Badge { Label: "x" }) == 0 }
         {
-          return CardFirst(t);
+          return match e {
+            Named n => 0
+            Totalled t => t.Number
+          };
         }
 
-        pure HeldAsACard(card: Card): Integer
-          verify "held as a card" { (Card { Number: 3 }) == 1 }
+        pure TotalledFirst(e: Either): Integer
+          verify "a named last" { (Badge { Label: "x" }) == 0 }
         {
-          return CardFirst(card);
+          return match e {
+            Totalled t => t.Number
+            Named n => 0
+          };
+        }
+
+        pure OfATotal(t: Totalled): Integer
+          verify "a card" { (Card { Number: 3 }) == 3 }
+        {
+          return Amount(t);
+        }
+
+        pure OfAnInvoice(invoice: Invoice): Integer
+          verify "an invoice" { (Invoice { Total: 40 }) == 40 }
+        {
+          return Amount(invoice);
+        }
+
+        pure EitherOfATotal(t: Totalled): Integer
+          verify "a total" { (Card { Number: 5 }) == 10 }
+        {
+          return NamedFirst(t) + TotalledFirst(t);
+        }
+
+        pure EitherOfANamed(badge: Badge): Integer
+          verify "a badge" { (Badge { Label: "x" }) == 0 }
+        {
+          return NamedFirst(badge) + TotalledFirst(badge);
         }
         """;
 

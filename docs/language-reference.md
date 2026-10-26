@@ -2264,10 +2264,17 @@ and `card` alone is **`TRULIC2147`**.
 **A `match` names a type case as it names every case** (§4.7.6): `Card c`
 binds the value, `Card` matches it, and `Card { Number: n }` destructures
 it through the case type's fields. A case with type arguments is written
-with them: `List<Money> xs`. An arm matches the case the union holds, not
-the type of the value inside it: with `shape Card : Totalled` and
-`union Pay(Card, Totalled)`, a `Totalled` that is a card fills the
-`Totalled` case, and the arm `Card c` does not match it. Exhaustiveness,
+with them: `List<Money> xs`. In a generic union, a case over a type
+parameter is filled and matched at the instantiation the slot or subject
+has: with `union Loaded<T>(List<T>, Card)`, `[n, n]` at a `Loaded<Integer>`
+slot is the `List<T>` case, and over a `Loaded<Integer>` the arm
+`List<Integer> xs` matches it, as `Map<String, T>`, `Option<T>` and
+`List<List<T>>` cases are spelled for their instantiation. An arm spelled
+for another instantiation, `List<String> xs` there, names no case of the
+subject and is **`TRULIC2100`**. An arm matches by the type of the value
+the union holds, which the declaration rules below keep from fitting two
+cases: with `union Pay(Totalled, Invoice)`, a card held by the `Totalled`
+case matches `Totalled t`. Exhaustiveness,
 reachability and the redundant-arm rule read a type case, a container case
 among them, as they read a variant, so a match over every case needs no
 `_`, and a second arm for one case is **`TRULIC2086`**:
@@ -2304,9 +2311,24 @@ pure Amount(t: Tender): Integer
 
 **The declaration refuses cases it could not tell apart.** Two cases that
 one value could fill alike are **`TRULIC2166`** (error, non-overridable) at
-the second: a type listed twice, an inline case named like a type case, and
-two cases that an instantiation of the union's type parameters could make
-one type (`union Pair<T>(List<T>, List<Integer>)`). An alias beside its base
+the second: a type listed twice, an inline case named like a type case, two
+cases that an instantiation of the union's type parameters could make one
+type (`union Pair<T>(List<T>, List<Integer>)`), and two cases one of which
+is a subtype of the other. The subtypes are a shape or an entity beside a
+trait it declares (`union Pay(Card, Totalled)` with
+`shape Card : Totalled`, in either order, and `Box<Integer>` beside
+`Totalled` with `shape Box<T> : Totalled`), and two traits that one shape
+or entity declares both of. The shapes read are those of every module
+compiled together: one in the union's module or in a module it imports is
+reported at the union, and one in any other module, which the union cannot
+see, at that shape, at the second of the two traits it declares, naming the
+union. A trait beside a type that does not declare it is legal,
+`union Pay(Totalled, Invoice)`, and so are two traits no shape declares
+both of. A trait declares no other trait, an alias over a shape is a type of
+its own that declares nothing, and a container is invariant on the host, so
+`union Hand(List<Card>, List<Totalled>)` is legal. A host type that
+implements both traits' interfaces outside Trulic is held as whichever case
+filled it and matched as the first of the two cases listed. An alias beside its base
 is no overlap, since every value has its own type and that case wins:
 `union Mail(Email, String)` is legal. A bare type parameter as a case is
 **`TRULIC2167`** (error, non-overridable), because an instantiation could
@@ -2346,12 +2368,12 @@ case needs no `_` arm (`Card c => …`, `Payment.Variants.Cash k => …`). The
 compiler writes the constructors, the conversions and `Value`; `Case`,
 `TryGet`, the inline cases' factories, equality, order, `Parse` and the
 JSON form are the same members as the struct's. A union declaration holds
-nothing but its value, so it reads the case off the value's type, and a
-union whose case is a trait stays the struct on every host: a value held
-in a trait's case can be of a type another case lists, and only the
-struct's tag tells the two apart. A runtime that does not declare
-`UnionAttribute` and `IUnion` (`net10.0`) gets `internal` copies of both in
-the generated code. Its JSON form is
+nothing but its value, so it reads the case off the value's type, as a
+match over the struct does; no case's type is a subtype of another's
+(`TRULIC2166`, above), so that type names one case, a trait case's
+included. A runtime that does not declare `UnionAttribute` and `IUnion`
+(`net10.0`) gets `internal` copies of both in the generated code, where a
+union with type cases is emitted. Its JSON form is
 tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
 "Card", "value": { "Number": 5 } }`, where the tag is the case's name and
 an inline case's value is the map of its payload fields. The value is in
@@ -2363,7 +2385,11 @@ map of its fields, an enum as its wire string, an inline union tagged with
 an inline case's field or a type case's type. `Parse`, `ParseDraft` and
 the host's `JsonSerializer` read this form, and `JsonSerializer` writes
 it, so a value round-trips through either. A tag the union does not list
-is the parse error `UnknownUnionTag`, which names the cases. A generic
+is the parse error `UnknownUnionTag`, which names the cases. A case over
+a type parameter is tagged as the union declares it, so a `Loaded<Integer>`
+holding a list is `{ "case": "List<T>", "value": [1, 2] }` and every
+instantiation reads the same tags (the host's default encoder writes `<`
+and `>` as `\u003C` and `\u003E`, which read the same). A generic
 union, as `Batch<T>`, carries no JSON converter: `JsonSerializer` neither
 reads nor writes it, and it is read through `Parse` with a parser for each
 type argument. A case whose type is a trait has no JSON form of its own:

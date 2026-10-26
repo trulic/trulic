@@ -3705,7 +3705,8 @@ Bytes stays orderless although its host wrapper could gain unrelated members.</p
 as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
 closed record, so a switch over every variant needs no <code>_</code>; any other host
 gets the abstract record with a private constructor. The two forms differ
-by this word only. A union with type cases is <code>TypeUnionDeclaration</code>'s.</p>
+by this word only. A union with type cases is a C# <code>union</code> declaration on a
+host whose C# has union types, and the wrapper struct on any other.</p>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -3713,29 +3714,6 @@ by this word only. A union with type cases is <code>TypeUnionDeclaration</code>'
 <ul>
 <li><code>true</code> == "closed"</li>
 <li><code>false</code> == "abstract"</li>
-</ul>
-</li>
-</ul>
-</div>
-<div class="decl" id="d-Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeUnionDeclaration" data-name="typeuniondeclaration">
-<h3><code>pure TypeUnionDeclaration(unionTypes: Boolean, traitCase: Boolean): Boolean</code></h3>
-<p>Whether a union with type cases emits as a C# <code>union</code> declaration (#1241,
-D7). A host whose C# has union types (C# 15 and later) gets one, so a
-switch over every case needs no <code>_</code>, unless a case is a trait: a union
-declaration holds only the case's value and reads the case off its type,
-and a value held in a trait's case may be of a type another case lists,
-so such a union keeps the wrapper struct, whose tag says the case. Every
-other host gets the wrapper. The members a host reads and the wire form
-are the same in both forms.</p>
-<p><strong>Obligations:</strong> Happy paths 1/1</p>
-<p><strong>Verified behaviors:</strong></p>
-<ul>
-<li><strong>a union declaration on C# 15, unless a case is a trait</strong> <em>[verified]</em>
-<ul>
-<li><code>(true, false)</code> == true</li>
-<li><code>(true, true)</code> == false</li>
-<li><code>(false, false)</code> == false</li>
-<li><code>(false, true)</code> == false</li>
 </ul>
 </li>
 </ul>
@@ -5842,7 +5820,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"><code>CsType</code></a></td><td>Happy paths 5/5</td></tr>
 <tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable"><code>IsOrderable</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.InlineUnionModifier"><code>InlineUnionModifier</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Trulic.Compiler.CodeGen.TypeMappingPolicy</td><td><a href="#d-Trulic.Compiler.CodeGen.TypeMappingPolicy.TypeUnionDeclaration"><code>TypeUnionDeclaration</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"><code>ParseSeverityToken</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"><code>RenderSeverity</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Config.ConfigSeverityPolicy</td><td><a href="#d-Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"><code>ApplyOverride</code></a></td><td>Happy paths 1/1</td></tr>

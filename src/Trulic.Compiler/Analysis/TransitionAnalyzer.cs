@@ -1790,7 +1790,10 @@ public static class TransitionAnalyzer
         // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
         // arms that between them close one payload field cover the variant none
         // of them covers alone.
-        var coveredVariants = MatchArmSubsumption.CoveredVariants(match, payloadOf);
+        // A generic union's case spelled at its instantiation covers the
+        // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
+        var coveredVariants = new HashSet<string>(
+            MatchArmSubsumption.CoveredVariants(match, payloadOf).Select(union.CaseName), StringComparer.Ordinal);
 
         foreach (var variant in union.EffectiveVariants)
         {
@@ -2135,7 +2138,7 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean, payloadOf))
+                match, domain.VariantNames, domain.IsBoolean, payloadOf, domain.CaseName))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -2630,6 +2633,12 @@ public static class TransitionAnalyzer
         /// other subject, and for an Option whose argument does not type.</summary>
         public SubjectDomain? OptionPayload { get; init; }
 
+        /// <summary>The name a union's arm names its case by, as the union
+        /// declares it: a generic union's type case spelled at an
+        /// instantiation names its declared case (#1241, D8). Null where the
+        /// names are the declared ones.</summary>
+        public Func<string, string>? CaseName { get; init; }
+
         public static SubjectDomain Terminal(string? terminalTypeName, bool terminalIsBuiltIn) =>
             new(VariantNames: null,
                 IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
@@ -2652,9 +2661,10 @@ public static class TransitionAnalyzer
         public static SubjectDomain Union(
             string? unionName,
             IReadOnlyCollection<string> variantNames,
-            string? declaringModule = null) =>
+            string? declaringModule = null,
+            Func<string, string>? caseName = null) =>
             new(variantNames, IsBoolean: false,
-                UnionName: unionName, UnionDeclaringModule: declaringModule);
+                UnionName: unionName, UnionDeclaringModule: declaringModule) { CaseName = caseName };
     }
 
     /// <summary>
@@ -2816,7 +2826,8 @@ public static class TransitionAnalyzer
                     : SubjectDomain.Union(
                         domain.Name,
                         domain.EffectiveVariants.Select(v => v.Name).ToList(),
-                        VariantDomains.BuiltInModule);
+                        VariantDomains.BuiltInModule,
+                        domain.CaseName);
                 return string.Equals(builtIn.Name, "Option", StringComparison.Ordinal)
                        && resolved.Base.TypeArguments.Count == 1
                     ? subject with
@@ -2838,7 +2849,8 @@ public static class TransitionAnalyzer
                         : SubjectDomain.Union(
                             domain.Name,
                             domain.EffectiveVariants.Select(v => v.Name).ToList(),
-                            declared.ModuleName);
+                            declared.ModuleName,
+                            domain.CaseName);
                 }
 
                 return declaration is null
@@ -2868,7 +2880,8 @@ public static class TransitionAnalyzer
                 return SubjectDomain.Union(
                     viaOwner.Name,
                     viaOwner.EffectiveVariants.Select(v => v.Name).ToList(),
-                    viaOwner.DeclaringModule);
+                    viaOwner.DeclaringModule,
+                    viaOwner.CaseName);
             }
 
             return scopedTerminal is not { } scoped
@@ -2886,7 +2899,7 @@ public static class TransitionAnalyzer
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
             return SubjectDomain.Union(
                 subject.Name, subject.EffectiveVariants.Select(v => v.Name).ToList(),
-                subject.DeclaringModule);
+                subject.DeclaringModule, subject.CaseName);
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -2916,7 +2929,8 @@ public static class TransitionAnalyzer
             return SubjectDomain.Union(
                 aliasedDomain.Name,
                 aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(),
-                aliasedDomain.DeclaringModule);
+                aliasedDomain.DeclaringModule,
+                aliasedDomain.CaseName);
         }
 
         // Same provenance, read from the entry already resolved: ResolveType

@@ -5943,34 +5943,24 @@ public static partial class ExpressionEmitter
     /// <summary>
     /// Whether the union at a pattern position emits as a C# <c>union</c>
     /// declaration on this emission's host (#1241, D7): the rule the union's
-    /// own emission reads (<see cref="UnionEmitter.EmitsAsUnionDeclaration"/>),
-    /// with each case's type resolved where the union lists it.
+    /// own emission reads (<see cref="UnionEmitter.EmitsAsUnionDeclaration"/>).
     /// </summary>
-    private static bool IsUnionDeclaration(Analysis.BoundType union)
-    {
-        if (_host is not { } host || _typeAnalysis is not { } analysis
-            || analysis.ResolvedDeclarationOf(union)?.Declaration is not UnionDecl decl)
-            return false;
-        var scope = analysis.VariantInjectionScope();
-        return UnionEmitter.EmitsAsUnionDeclaration(decl, host, typeCase =>
-            analysis.CaseTypeOf(union, Analysis.UnionCases.NameOf(typeCase), scope) is { } caseType
-            && analysis.ResolvedDeclarationOf(caseType)?.Declaration is TraitDecl);
-    }
+    private static bool IsUnionDeclaration(Analysis.BoundType union) =>
+        _host is { } host && _typeAnalysis is { } analysis
+        && analysis.ResolvedDeclarationOf(union)?.Declaration is UnionDecl decl
+        && UnionEmitter.EmitsAsUnionDeclaration(decl, host);
 
     /// <summary>
     /// A case pattern over a union with type cases (#1241, D7, D8): the
-    /// wrapper's <c>Case</c> tag, then its <c>Value</c> matched against the
-    /// case. A type case is a type pattern over the case's type,
-    /// <c>{ Case: "Card", Value: Card c }</c>, or a property pattern through
-    /// its fields, <c>{ Case: "Card", Value: Card { Number: 5 } }</c>; an
-    /// inline case is its record under <c>Variants</c>. The tag decides,
-    /// because a value of one case's type can be held by another case: with
-    /// <c>shape Card : Totalled</c> and <c>union Pay(Card, Totalled)</c>, a
-    /// <c>Totalled</c> that is a card fills the <c>Totalled</c> case, and
-    /// <c>Card c</c> must not match it. Where the union is a C# <c>union</c>
-    /// declaration, a pattern over it matches its value already, and no case
-    /// is a trait, so the case's own pattern is the whole of it:
-    /// <c>Card c</c>, <c>Payment.Variants.Cash { Amount: 5 }</c>. Null for a
+    /// wrapper's <c>Value</c> matched against the case. A type case is a type
+    /// pattern over the case's type, <c>{ Value: Card c }</c>, or a property
+    /// pattern through its fields, <c>{ Value: Card { Number: 5 } }</c>; an
+    /// inline case is its record under <c>Variants</c>. The held value's type
+    /// decides: no case's type is a subtype of another's (TRULIC2166), so a
+    /// value fits one case only. Where the union is a C# <c>union</c>
+    /// declaration, a pattern over it matches its value already, so the
+    /// case's own pattern is the whole of it: <c>Card c</c>,
+    /// <c>Payment.Variants.Cash { Amount: 5 }</c>. Null for a
     /// pattern that names no case (a wildcard, a binder) or a position of any
     /// other type.
     /// </summary>
@@ -5985,24 +5975,26 @@ public static partial class ExpressionEmitter
                 return null;
             var binder = CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name);
             return IsUnionDeclaration(at.Union)
-                ? $"{matched.Pattern} {binder}"
-                : $"{{ Case: {UnionEmitter.Quote(matched.Tag)}, Value: {matched.Pattern} {binder} }}";
+                ? $"{matched} {binder}"
+                : $"{{ Value: {matched} {binder} }}";
         }
         if (TypeUnionCaseInner(pattern, at.Union, at.Domain) is not { } inner)
             return null;
         return IsUnionDeclaration(at.Union)
-            ? inner.Pattern
-            : $"{{ Case: {UnionEmitter.Quote(inner.Tag)}, Value: {inner.Pattern} }}";
+            ? inner
+            : $"{{ Value: {inner} }}";
     }
 
-    private static (string Tag, string Pattern)? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
+    private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {
         var name = pattern is TypeCasePattern typeCasePattern
             ? Analysis.UnionCases.NameOf(typeCasePattern.Type)
             : Analysis.MatchArmSubsumption.VariantName(pattern);
         if (name is null || !domain.Declares(name) || _typeAnalysis is not { } analysis)
             return null;
-        return TypeUnionCaseValue(pattern, name, union, domain, analysis) is { } value ? (name, value) : null;
+        // The case as the union declares it: `List<Integer>` over a
+        // `Loaded<Integer>` reads the case `List<T>` (#1241, D8).
+        return TypeUnionCaseValue(pattern, domain.CaseName(name), union, domain, analysis);
     }
 
     private static string? TypeUnionCaseValue(

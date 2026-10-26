@@ -24,7 +24,7 @@ public static class UnionEmitter
                 : null;
             var trait = isTrait ?? (_ => false);
             return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, trait,
-                EmitsAsUnionDeclaration(decl, host ?? CSharpHost.CSharp14, trait));
+                EmitsAsUnionDeclaration(decl, host ?? CSharpHost.CSharp14));
         }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs,
             host ?? CSharpHost.CSharp14);
@@ -32,13 +32,13 @@ public static class UnionEmitter
 
     /// <summary>
     /// Whether a union with type cases emits as a C# <c>union</c> declaration
-    /// on this host (#1241, D7): where the host's C# has union types and no
-    /// case is a trait (<see cref="TypeMappingPolicy.TypeMappingPolicyFunctions.TypeUnionDeclaration"/>).
-    /// A union of inline cases only is a record hierarchy on every host.
+    /// on this host (#1241, D7): wherever the host's C# has union types. A
+    /// trait case is no exception: no case's type is a subtype of another's
+    /// (TRULIC2166), so the held value's type names its case. A union of
+    /// inline cases only is a record hierarchy on every host.
     /// </summary>
-    internal static bool EmitsAsUnionDeclaration(UnionDecl decl, CSharpHost host, Func<TypeRef, bool> isTrait) =>
-        decl.TypeCases.Count > 0
-        && TypeMappingPolicy.TypeMappingPolicyFunctions.TypeUnionDeclaration(host.UnionTypes, decl.TypeCases.Any(isTrait));
+    internal static bool EmitsAsUnionDeclaration(UnionDecl decl, CSharpHost host) =>
+        decl.TypeCases.Count > 0 && host.UnionTypes;
 
     /// <summary>
     /// A union that lists types as its cases (#1241, D7, D8): a struct that
@@ -55,8 +55,8 @@ public static class UnionEmitter
     /// Payment.Variants.Cash)</c>: the compiler writes the constructors, the
     /// conversions and <c>Value</c>, and a C# <c>switch</c> over every case
     /// needs no <c>_</c>. A union holds no field of its own, so the case is
-    /// read from the type of the value it holds; a case whose type is a trait
-    /// cannot be read so, and keeps such a union the struct (see
+    /// read from the type of the value it holds, as a match over the struct
+    /// reads it: no case's type is a subtype of another's (TRULIC2166, see
     /// <see cref="EmitsAsUnionDeclaration"/>). The members a host reads,
     /// <c>Case</c>, <c>TryGet</c>, the inline cases' factories, equality,
     /// order, <c>Parse</c> and the wire form, are the same in both forms.

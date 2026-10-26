@@ -80,7 +80,8 @@ The modifier of the record a union or error with inline cases only emits
 as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
 closed record, so a switch over every variant needs no `_`; any other host
 gets the abstract record with a private constructor. The two forms differ
-by this word only. A union with type cases is `TypeUnionDeclaration`'s.
+by this word only. A union with type cases is a C# `union` declaration on a
+host whose C# has union types, and the wrapper struct on any other.
 
 **Obligations:** Happy paths 1/1
 
@@ -89,27 +90,6 @@ by this word only. A union with type cases is `TypeUnionDeclaration`'s.
 - **closed on C# 15, abstract before it** _[verified]_
   - `true` == "closed"
   - `false` == "abstract"
-
-### `pure TypeUnionDeclaration(unionTypes: Boolean, traitCase: Boolean): Boolean`
-
-Whether a union with type cases emits as a C# `union` declaration (#1241,
-D7). A host whose C# has union types (C# 15 and later) gets one, so a
-switch over every case needs no `_`, unless a case is a trait: a union
-declaration holds only the case's value and reads the case off its type,
-and a value held in a trait's case may be of a type another case lists,
-so such a union keeps the wrapper struct, whose tag says the case. Every
-other host gets the wrapper. The members a host reads and the wire form
-are the same in both forms.
-
-**Obligations:** Happy paths 1/1
-
-**Verified behaviors:**
-
-- **a union declaration on C# 15, unless a case is a trait** _[verified]_
-  - `(true, false)` == true
-  - `(true, true)` == false
-  - `(false, false)` == false
-  - `(false, true)` == false
 
 ## Trust
 

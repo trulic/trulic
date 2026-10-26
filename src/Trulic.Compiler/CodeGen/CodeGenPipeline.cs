@@ -242,8 +242,8 @@ public static class CodeGenPipeline
 
         // A union declaration needs two types its runtime may not declare
         // (#1241, D7): one internal copy for the assembly, where a union with
-        // type cases is emitted. One whose cases include a trait stays the
-        // wrapper, and the copy is then unused.
+        // type cases is emitted. Every such union is a union declaration on
+        // this host, so the copy is emitted exactly where it is used.
         if (host.NeedsUnionSupport
             && orderedModules.Any(module => module.Declarations.Any(declaration =>
                 declaration is UnionDecl { TypeCases.Count: > 0 })))

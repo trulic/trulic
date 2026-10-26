@@ -59,6 +59,74 @@ internal static class UnionCases
             : $"{name}<{string.Join(", ", type.TypeArgs.Select(NameOf))}>";
     }
 
+    /// <summary>
+    /// Whether <paramref name="spelled"/>, a case name as a pattern writes it
+    /// (<see cref="NameOf"/>'s form), names the type case
+    /// <paramref name="declared"/> at some instantiation of the union's
+    /// <paramref name="typeParameters"/>: <c>List&lt;List&lt;Integer&gt;&gt;</c>
+    /// names <c>List&lt;List&lt;T&gt;&gt;</c> with <c>T</c> as <c>Integer</c>.
+    /// A parameter named twice stands for one type.
+    /// </summary>
+    public static bool Spells(TypeRef declared, string spelled, IReadOnlyCollection<string> typeParameters)
+    {
+        var position = 0;
+        return ParseSpelling(spelled, ref position) is { } tree
+               && position == spelled.Length
+               && Fits(declared, tree, typeParameters, new Dictionary<string, string>(StringComparer.Ordinal));
+    }
+
+    private sealed record Spelling(string Name, IReadOnlyList<Spelling> Arguments)
+    {
+        public override string ToString() =>
+            Arguments.Count == 0 ? Name : $"{Name}<{string.Join(", ", Arguments)}>";
+    }
+
+    private static Spelling? ParseSpelling(string text, ref int position)
+    {
+        var start = position;
+        while (position < text.Length && text[position] is not ('<' or '>' or ','))
+            position++;
+        var name = text[start..position].Trim();
+        if (name.Length == 0)
+            return null;
+        var arguments = new List<Spelling>();
+        if (position < text.Length && text[position] == '<')
+        {
+            do
+            {
+                position++;
+                if (ParseSpelling(text, ref position) is not { } argument)
+                    return null;
+                arguments.Add(argument);
+            }
+            while (position < text.Length && text[position] == ',');
+            if (position >= text.Length || text[position] != '>')
+                return null;
+            position++;
+        }
+        return new Spelling(name, arguments);
+    }
+
+    private static bool Fits(
+        TypeRef declared, Spelling spelled, IReadOnlyCollection<string> typeParameters, Dictionary<string, string> bound)
+    {
+        if (declared.TypeArgs.Count == 0 && typeParameters.Contains(declared.Name))
+        {
+            var text = spelled.ToString();
+            if (bound.TryGetValue(declared.Name, out var earlier))
+                return string.Equals(earlier, text, StringComparison.Ordinal);
+            bound[declared.Name] = text;
+            return true;
+        }
+        if (!string.Equals(declared.Name.Split('.')[^1], spelled.Name, StringComparison.Ordinal)
+            || declared.TypeArgs.Count != spelled.Arguments.Count)
+            return false;
+        for (var i = 0; i < declared.TypeArgs.Count; i++)
+            if (!Fits(declared.TypeArgs[i], spelled.Arguments[i], typeParameters, bound))
+                return false;
+        return true;
+    }
+
     /// <summary>The type case named <paramref name="caseName"/> of
     /// <paramref name="union"/>, or null where it lists none.</summary>
     public static TypeRef? TypeCaseNamed(UnionDecl union, string caseName) =>

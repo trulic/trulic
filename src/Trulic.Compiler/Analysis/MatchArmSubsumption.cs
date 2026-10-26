@@ -951,7 +951,8 @@ internal static class MatchArmSubsumption
         MatchExpr match,
         IReadOnlyCollection<string>? subjectVariants,
         bool subjectIsBoolean,
-        PayloadResolver? payloadOf = null)
+        PayloadResolver? payloadOf = null,
+        System.Func<string, string>? caseName = null)
     {
         // ONE pass, and deliberately allocation-free on the path that matters.
         // TransitionAnalyzer asks this for EVERY match in the codebase — the
@@ -1000,8 +1001,10 @@ internal static class MatchArmSubsumption
             // actually supplied that domain; they are independent because a
             // subject is never both a union and Boolean, and making them an
             // if/else would couple two unrelated answers.
+            // A generic union's case spelled at an instantiation covers the
+            // case it names (#1241, D8).
             if (wantVariants && FullyCoveredVariant(arm) is { } variant)
-                (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(variant);
+                (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(caseName?.Invoke(variant) ?? variant);
 
             // The SAME owner each payload field asks, one level up.
             evidence.Add(ExpressionTypes.CaseOf(arm.Pattern));
@@ -1021,6 +1024,8 @@ internal static class MatchArmSubsumption
         if (wantVariants && payloadOf is not null)
         {
             var jointly = CoveredVariants(match, payloadOf);
+            if (caseName is not null)
+                jointly = new HashSet<string>(jointly.Select(caseName), System.StringComparer.Ordinal);
             if (subjectVariants!.All(jointly.Contains))
                 return true;
         }
