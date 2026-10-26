@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis.Binding;
@@ -240,13 +241,16 @@ internal static class CodeRootEnumerator
             AddCapabilities(transitions.Capabilities, scope, types);
             foreach (var arrow in entry.Arrows)
             {
-                // The `when` guard (#744) runs first, whenever the source
-                // matches; everything else on the arrow runs only once it held.
-                var arrowPassed = new List<PathGuard>();
+                // A chain is read top down (#744): an arrow runs only where no
+                // earlier arrow of its source's chain fired, so all of it reads
+                // under the earlier guards' negations. Its `when` guard runs
+                // first; everything else on the arrow runs only once it held.
+                var excluded = EarlierGuardsFailed(entry, arrow);
+                var arrowPassed = new List<PathGuard>(excluded);
                 if (arrow.Guard is { } guard)
                 {
                     yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(), CodeRootKind.TransitionGuard, types);
+                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types);
                     arrowPassed.Add(new PathGuard(guard, Negated: false));
                 }
                 // The arrow's own `check`s sequence like a function's: check_i is
@@ -278,8 +282,51 @@ internal static class CodeRootEnumerator
             // matched and no arrow of its chain fired.
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: new List<PathGuard>(), CodeRootKind.RejectionPayload, types);
+                    InitialGuards: FallthroughGuards(entry), CodeRootKind.RejectionPayload, types);
         }
+    }
+
+    /// <summary>
+    /// The guards that failed wherever <paramref name="arrow"/> runs: for each
+    /// source whose chain reaches it, the guards of the arrows above it in
+    /// that chain, kept only where every such source's chain has them. The
+    /// condition is the disjunction over the sources, and a path guard is a
+    /// conjunction, so the shared ones are what it can state; for an arrow of
+    /// one source they are exact. A source an earlier unguarded arrow takes
+    /// never reaches it and adds nothing.
+    /// </summary>
+    private static List<PathGuard> EarlierGuardsFailed(TransitionEntry entry, TransitionArrow arrow)
+    {
+        List<AstNode>? shared = null;
+        foreach (var source in TransitionChains.SourcesOf(arrow))
+        {
+            if (TransitionChains.ArmShadowed(entry, arrow, source))
+                continue;
+            var above = TransitionChains.Chain(entry, source)
+                .TakeWhile(earlier => !ReferenceEquals(earlier, arrow))
+                .Select(earlier => earlier.Guard!)
+                .ToList();
+            shared = shared is null
+                ? above
+                : shared.Where(g => above.Any(a => ReferenceEquals(a, g))).ToList();
+        }
+        return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
+    }
+
+    /// <summary>The guards that failed wherever the transition falls through
+    /// to its <c>otherwise</c>: every guard of an open source's chain, kept
+    /// only where every open source's chain has it.</summary>
+    private static List<PathGuard> FallthroughGuards(TransitionEntry entry)
+    {
+        List<AstNode>? shared = null;
+        foreach (var source in TransitionChains.OpenSources(entry))
+        {
+            var chain = TransitionChains.Chain(entry, source).Select(arrow => arrow.Guard!).ToList();
+            shared = shared is null
+                ? chain
+                : shared.Where(g => chain.Any(a => ReferenceEquals(a, g))).ToList();
+        }
+        return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
     }
 
     private static IEnumerable<CodeRoot> CheckRoots(
