@@ -95,6 +95,41 @@ public class TransitionFactsDocsTests
         Assert.Contains("a day of orders", dashboard, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A read model's page shows what it folds: the record its <c>init</c>
+    /// seeds and each fact's arrow, as a projection's page showed its
+    /// <c>init</c> and its handlers.
+    /// </summary>
+    [Fact]
+    public void AReadModel_ListsItsInitRecordAndItsFacts()
+    {
+        var dashboard = Section(Markdown(), "### `Dashboard`");
+
+        Assert.Contains("**Initial record:** `OrdersSubmitted: 0`, `TotalPaid: 0`\n", dashboard, StringComparison.Ordinal);
+        Assert.Contains(
+            "| Fact | Arrow |\n"
+            + "|------|-------|\n"
+            + "| `Submitted` | `_ => with { OrdersSubmitted: OrdersSubmitted + 1 }` |\n"
+            + "| `PaymentCaptured(evt)` | `_ => with { TotalPaid: TotalPaid + evt.Amount }` |\n",
+            dashboard, StringComparison.Ordinal);
+    }
+
+    /// <summary>A union's facts list each arrow, from its sources to its
+    /// target or <c>unchanged</c>.</summary>
+    [Fact]
+    public void AUnionsFacts_AreListedArrowByArrow()
+    {
+        var booking = Section(Markdown(), "### `Booking`");
+
+        Assert.Contains(
+            "| `Locked` | `AwaitingLock => Locked` |\n"
+            + "| `Locked` | `_ => unchanged` |\n"
+            + "| `LockFailed` | `AwaitingLock => Failed` |\n"
+            + "| `LockFailed` | `_ => unchanged` |\n",
+            booking, StringComparison.Ordinal);
+        Assert.DoesNotContain("**Initial record:**", booking, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AUnionsFacts_AreEdgesOfItsDiagram_LabelledWithTheirVariant()
     {

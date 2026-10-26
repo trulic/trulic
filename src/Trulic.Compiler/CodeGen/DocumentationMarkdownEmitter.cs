@@ -1090,6 +1090,8 @@ public static class DocumentationMarkdownEmitter
         // no page to explain it — the same disagreement one tier down.
         WriteDecorates(sb, transitions, statusUnion);
         WriteBuiltFrom(sb, transitions);
+        WriteInitRecord(sb, transitions);
+        WriteFacts(sb, transitions);
         // A decorating block shows its union's arrows with its own clauses
         // after the union's (#744, Q5). A whole record is one state, so it
         // has neither the table nor the diagram (#744, D6).
@@ -1121,6 +1123,59 @@ public static class DocumentationMarkdownEmitter
               ? $"`{group.Union.Format()}`"
               : $"`{group.Union.Format()}` (rejects `{group.Rejects.Format()}`)")))
           .Append("\n\n");
+    }
+
+    /// <summary>The record a block's <c>init { … }</c> seeds (#744): a read
+    /// model's first state, as a projection's page showed its <c>init</c>.</summary>
+    private static void WriteInitRecord(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.InitRecord is not { Count: > 0 } record)
+            return;
+        sb.Append("**Initial record:** ")
+          .Append(string.Join(", ", record.Select(assignment =>
+              $"`{EscapePipe(string.Join(".", assignment.Path) + ": " + TrulicExpressionFormatter.Format(assignment.Value))}`")))
+          .Append("\n\n");
+    }
+
+    /// <summary>
+    /// Each fact's arrows (#744), one row each, as written: the sources,
+    /// the target or <c>unchanged</c>, the <c>with</c> updates and the
+    /// guard, then each <c>check</c>. A projection's page listed its
+    /// handlers the same way.
+    /// </summary>
+    private static void WriteFacts(StringBuilder sb, TransitionsBlock transitions)
+    {
+        var facts = transitions.Handles.SelectMany(group => group.Facts).ToList();
+        if (facts.Count == 0)
+            return;
+        sb.Append("| Fact | Arrow |\n|------|-------|\n");
+        foreach (var fact in facts)
+        {
+            var name = fact.Binding is { } binding ? $"{fact.Name}({binding})" : fact.Name;
+            foreach (var arrow in fact.Arrows)
+            {
+                var checks = string.Concat(arrow.Checks.Select(check =>
+                    $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
+                sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(FactArrow(arrow))).Append('`')
+                  .Append(checks).Append(" |\n");
+            }
+        }
+        sb.Append('\n');
+    }
+
+    private static string FactArrow(TransitionArrow arrow)
+    {
+        var source = arrow.FromAny || arrow.SourceVariants.Count == 0 ? "_"
+            : arrow.SourceVariants.Count == 1 ? arrow.SourceVariants[0]
+            : $"[{string.Join(", ", arrow.SourceVariants)}]";
+        var updates = arrow.WithUpdates.Count == 0 ? null
+            : "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
+                $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }";
+        var target = arrow.TargetVariant is { } written
+            ? TrulicExpressionFormatter.Format(written) + (updates is null ? "" : " " + updates)
+            : updates ?? "unchanged";
+        var guard = arrow.Guard is { } condition ? " when " + TrulicExpressionFormatter.Format(condition) : "";
+        return $"{source} => {target}{guard}";
     }
 
     /// <summary>
