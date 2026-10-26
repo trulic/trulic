@@ -257,8 +257,18 @@ public sealed class ContractValidator
     /// that takes its fact. Each rejection a fact's <c>check</c> names owes a
     /// <c>rejects</c> row. A row takes every fact of its sequence, except
     /// that a <c>rejects</c> row stops at the first fact that can reject, as
-    /// <c>Replay</c> does. An arrow an earlier unguarded arrow takes first
-    /// owes nothing (TRULIC2049 says so).
+    /// <c>Replay</c> does.
+    /// <para>
+    /// A row of facts folds from the block's seed over fact arrows only, so
+    /// an arrow owes its row only when a row can take it: from a state the
+    /// fold reaches (<see cref="ReachedByFacts"/>) and that no earlier
+    /// unguarded arrow of its variant leaves first. An arrow taken only from
+    /// a state a command enters owes nothing here, since no row of facts
+    /// could end with it; the mutation gate still reads it. Neither does an
+    /// arrow that is never taken (TRULIC2049 says so). A block with no seed
+    /// folds nothing, so there every arrow that is taken owes its row, and
+    /// the help names the seed to write.
+    /// </para>
     /// </summary>
     private void ValidateFacts(string declName, TransitionsBlock transitions)
     {
@@ -297,6 +307,7 @@ public sealed class ContractValidator
         {
             if (group.Rejects is { } contract)
                 ValidateFactContract(declName, group, contract);
+            var reached = ReachedByFacts(transitions, group);
             var owedFacts = new HashSet<string>(StringComparer.Ordinal);
             var owedTargets = new HashSet<(string, string)>();
             var owedRejections = new HashSet<string>(StringComparer.Ordinal);
@@ -305,9 +316,12 @@ public sealed class ContractValidator
                 var named = $"`{group.Union.Name}.{fact.Name}`";
                 foreach (var arrow in fact.Arrows)
                 {
-                    if (arrow.FromInit || (arrow.FromAny
-                            ? TransitionChains.FactArmShadowed(group, fact.Name, arrow, null)
-                            : TransitionChains.FactArmSources(group, fact.Name, arrow, null).Count == 0))
+                    if (arrow.FromInit || !(reached is null
+                            ? arrow.FromAny
+                                ? !TransitionChains.FactArmShadowed(group, fact.Name, arrow, null)
+                                : TransitionChains.FactArmSources(group, fact.Name, arrow, null).Count > 0
+                            : reached.Any(state => TransitionFacts.Leaves(arrow, state)
+                                && !TransitionChains.FactArmShadowed(group, fact.Name, arrow, state))))
                         continue;
                     if (arrow.TargetVariant is { } target)
                     {
@@ -355,6 +369,46 @@ public sealed class ContractValidator
         // resolved to the handled union (#1116). A bare head no slot resolved
         // may call a module function, so it credits no fact.
         static string? FactOf(AstNode element) => RejectionForms.QualifiedVariantOf(element);
+    }
+
+    /// <summary>
+    /// The states a row of facts of <paramref name="group"/> can be in before
+    /// its next fact (#744): the closure from the block's start state over
+    /// the group's fact arrows, guarded or not, each variant's arrows read top
+    /// down until an unguarded one leaves the state. A row names no command,
+    /// so a state only a command enters is not in it. A whole record is its
+    /// one state, <c>null</c>. Null when the block has no seed to fold from.
+    /// </summary>
+    private static HashSet<string?>? ReachedByFacts(TransitionsBlock transitions, HandlesGroup group)
+    {
+        if (!TransitionFacts.HasSeed(transitions))
+            return null;
+        string? start = null;
+        if (!transitions.WholeRecord && (start = transitions.StartState) is null)
+            return null;
+        var reached = new HashSet<string?> { start };
+        var pending = new Queue<string?>(reached);
+        var variants = TransitionFacts.VariantsNamed(group);
+        while (pending.Count > 0)
+        {
+            var state = pending.Dequeue();
+            foreach (var variant in variants)
+            {
+                foreach (var (_, arrow) in TransitionFacts.ArrowsOf(group, variant))
+                {
+                    if (!TransitionFacts.Leaves(arrow, state))
+                        continue;
+                    var next = !transitions.WholeRecord && arrow.TargetVariant is { } target
+                        ? ExtractVariantName(target) ?? state
+                        : state;
+                    if (reached.Add(next))
+                        pending.Enqueue(next);
+                    if (arrow.Guard is null)
+                        break;
+                }
+            }
+        }
+        return reached;
     }
 
     /// <summary>The help of an owed row of facts: <paramref name="row"/>, after

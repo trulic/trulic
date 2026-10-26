@@ -28,6 +28,10 @@ public class TransitionHandlesTests
     private static IReadOnlyList<Diagnostic> OwedRows(string source) =>
         [.. Analyze(source).Where(IsOwedRow)];
 
+    /// <summary>Every error, owed rows included, as code and message.</summary>
+    private static List<string> AllErrors(string source) =>
+        [.. Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}")];
+
     private static string Lamp(string facts, string extra = "") => $$"""
         module Test.Lamp
 
@@ -334,6 +338,90 @@ public class TransitionHandlesTests
         Assert.Contains("in 'Broken'", broken.Message, StringComparison.Ordinal);
 
         Assert.Empty(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge] == On\n      [PowerEvent.Surge, PowerEvent.Surge] == Broken"))));
+    }
+
+    /// <summary>
+    /// A row of facts folds from the block's seed over fact arrows only, so a
+    /// fact arrow is owed its per-target row only from a state such a row can
+    /// reach. A fact that leaves a state only a command enters (the review's
+    /// e13: `Pay: Draft =&gt; Paid`, `Refund: Paid =&gt; Refunded`) owes no
+    /// row no program could write; the same arrow from a state a row reaches
+    /// still owes one.
+    /// </summary>
+    [Fact]
+    public void AFactArrowFromAStateOnlyACommandEnters_OwesNoRow_ThatNoRowOfFactsCouldEnd()
+    {
+        static string Mixed(string refund, string rows) => $$"""
+            module Exp.Mixed
+
+            union Ev {
+              Refund
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Refunded
+
+              transitions {
+                init Draft
+                Pay: Draft => Paid
+                handles Ev {
+                  Refund {
+            {{refund}}
+                    _ => unchanged
+                  }
+                }
+                verify "pay" {
+                  Pay(Draft) is Paid
+            {{rows}}
+                }
+              }
+            }
+            """;
+
+        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded", "      [Ev.Refund] is Draft")));
+
+        var reached = Assert.Single(OwedRows(Mixed("        [Draft, Paid] => Refunded", "")));
+        Assert.Equal(
+            "Fact 'OrderStatus.Refund' has no row of facts that ends with it in 'Refunded': " +
+                "a fact arrow that moves the state owes a row for each distinct target",
+            reached.Message);
+        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded", "      [Ev.Refund] is Refunded")));
+
+        // A field machine starts where its record seed puts the governed field.
+        Assert.Equal([], AllErrors("""
+            module Exp.MixedField
+
+            union Ev {
+              Refund
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+              Refunded
+            }
+
+            shape Order {
+              Status: OrderStatus
+
+              transitions on Status {
+                init { Status: Draft }
+                Pay: Draft => Paid
+                handles Ev {
+                  Refund {
+                    Paid => Refunded
+                    _ => unchanged
+                  }
+                }
+                verify "pay" {
+                  Pay(Order { Status: OrderStatus.Draft }) is { Status: OrderStatus.Paid }
+                  [Ev.Refund] is { Status: OrderStatus.Draft }
+                }
+              }
+            }
+            """));
     }
 
     /// <summary>
