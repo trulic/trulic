@@ -17,7 +17,12 @@ public static class UnionEmitter
     {
         var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
         if (decl.TypeCases.Count > 0)
-            return EmitTypeUnion(decl, isDomainEvent, parsers, docCrefs, isTrait ?? (_ => false));
+        {
+            var write = parserRegistry is not null && decl.TypeParams.Count == 0
+                ? WireFormWriter.EmitWrite(decl, parserRegistry)
+                : null;
+            return EmitTypeUnion(decl, isDomainEvent, parsers, write, docCrefs, isTrait ?? (_ => false));
+        }
         return EmitAbstractUnion(decl.Name, decl.TypeParams, decl.Variants, decl.Doc, isDomainEvent, parsers, docCrefs);
     }
 
@@ -36,6 +41,7 @@ public static class UnionEmitter
         UnionDecl decl,
         bool isDomainEvent,
         string? parsers,
+        string? write,
         IReadOnlyDictionary<string, string>? docCrefs,
         Func<TypeRef, bool> isTrait)
     {
@@ -187,8 +193,8 @@ public static class UnionEmitter
         sb.AppendLine("}");
 
         // The wire form `{ "case": …, "value": … }`, both ways: the case's
-        // value is written as the host serializes it, and read back through
-        // the union's own parser.
+        // value is written in the form the union's own parser reads
+        // (WireFormWriter), and read back through that parser.
         if (decl.TypeParams.Count > 0)
             return sb.ToString();
         var converterParams = typeParams;
@@ -212,6 +218,12 @@ public static class UnionEmitter
             sb.AppendLine($"        throw new {EmittedFrameworkTypeNames.JsonException}(\"{name} reads through its Parse members\");");
         }
         sb.AppendLine();
+        if (write is not null)
+        {
+            sb.Append(write);
+            sb.AppendLine("}");
+            return sb.ToString();
+        }
         sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
         sb.AppendLine("    {");
         sb.AppendLine("        writer.WriteStartObject();");
@@ -224,7 +236,22 @@ public static class UnionEmitter
         return sb.ToString();
     }
 
-    private static string Quote(string value) =>
+    /// <summary>
+    /// The members of the struct a union with type cases emits as, by name,
+    /// with the members every C# type inherits from <c>object</c>. An inline
+    /// case emits a factory member of its own name on the struct, so a case
+    /// of one of these names would sit beside the member (TRULIC2169).
+    /// <c>Variants</c>, the holder of the inline cases' records, is reserved
+    /// for every union (TRULIC2058) and is not repeated here.
+    /// </summary>
+    internal static readonly HashSet<string> WrapperMemberNames = new(StringComparer.Ordinal)
+    {
+        "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString", "CompareTo",
+        "Parse", "ParseDraft", "ParseAt", "GetType", "MemberwiseClone", "ReferenceEquals",
+    };
+
+    /// <summary>A case tag as the C# string literal the wrapper's <c>Case</c> returns.</summary>
+    internal static string Quote(string value) =>
         "\"" + value.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
     private static string XmlEscape(string value) =>

@@ -171,10 +171,14 @@ internal static partial class ConversionLattice
     /// Which type case of <paramref name="slot"/>'s union a value of
     /// <paramref name="value"/> fills (#1241, D8b), with every case it fills:
     /// a case whose type is the value's own type takes no step, and any other
-    /// takes the one step it converts by. A step that itself enters a union
-    /// is no step here, because a value converts one step only: a <c>Card</c>
-    /// fills a <c>Payment</c>, never a union that lists <c>Payment</c>. Null
-    /// where the slot is no union with type cases.
+    /// takes the one step it converts by. One step means one lattice step
+    /// (review N1): a widening, an alias chain walked down to a base or up to
+    /// an alias (<c>ToBase</c> and <c>ToAlias</c> count their hops as one
+    /// step), or a trait. A path of two steps is no case, so an alias over
+    /// <c>Integer</c> does not fill a <c>Decimal</c> case. A step that enters
+    /// a union is no step here either: a <c>Card</c> fills a
+    /// <c>Payment</c>, never a union that lists <c>Payment</c>. Null where the
+    /// slot is no union with type cases.
     /// </summary>
     internal static (Policy.CaseFit Fit, IReadOnlyList<(string Case, BoundType Type, Conversion Step)> Cases)? TypeCaseFit(
         BoundType value, BoundType slot, ModuleAnalysis analysis)
@@ -195,7 +199,7 @@ internal static partial class ConversionLattice
                     continue;
                 if (ModuleAnalysis.SameType(value, caseType))
                     cases.Add((typeCase.Name, caseType, Conversion.None.Instance));
-                else if (Between(value, caseType, analysis) is { } step && !EntersUnion(step))
+                else if (Between(value, caseType, analysis) is { } step && IsOneStep(step))
                     cases.Add((typeCase.Name, caseType, step));
             }
         }
@@ -211,12 +215,7 @@ internal static partial class ConversionLattice
     [ThreadStatic]
     private static bool _inCaseFit;
 
-    private static bool EntersUnion(Conversion step) => step switch
-    {
-        Conversion.ToCase => true,
-        Conversion.Path(var first, var then) => EntersUnion(first) || EntersUnion(then),
-        _ => false,
-    };
+    private static bool IsOneStep(Conversion step) => step is not (Conversion.Path or Conversion.ToCase);
 
     /// <summary>The case a value fills its union as: the case a pattern
     /// narrowed it to.</summary>

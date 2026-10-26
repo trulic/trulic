@@ -112,9 +112,15 @@ public static class ValueNameCaseRewriter
             var renames = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var site in sites.Where(s => !ValueNameCase.IsValueName(s.Name)))
             {
-                if (ValueNameCase.Suggest(site.Name) is not { } to || taken.Contains(to))
+                if (renames.ContainsKey(site.Name)
+                    || ValueNameCase.Suggest(site.Name) is not { } to
+                    || taken.Contains(to))
                     continue;
+                // A spelling chosen here is taken from then on: `ID` and `Id`
+                // both suggest `id`, and only the first gets it. The second
+                // keeps its TRULIC2165 for the author to name.
                 renames[site.Name] = to;
+                taken.Add(to);
             }
             if (renames.Count == 0)
                 continue;

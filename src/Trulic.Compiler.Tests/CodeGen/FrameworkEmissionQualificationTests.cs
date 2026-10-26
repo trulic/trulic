@@ -75,6 +75,14 @@ public class FrameworkEmissionQualificationTests
         new("ParserEmitter.cs", "TryScalarSupport", "Decimal", 1),
         new("ParserEmitter.cs", "TryScalarSupport", "String", 1),
         new("TemporalMembers.cs", "Table", "DayOfWeek", 3),
+        // Trulic built-in names the wire-form writer reads a type by
+        // (#1241, review S1), not C# it writes.
+        new("WireFormWriter.cs", "Body", "List", 1),
+        new("WireFormWriter.cs", "KeyText", "Boolean", 1),
+        new("WireFormWriter.cs", "KeyText", "Decimal", 1),
+        new("WireFormWriter.cs", "ScalarText", "String", 1),
+        new("WireFormWriter.cs", "Write", "Boolean", 1),
+        new("WireFormWriter.cs", "Write", "Decimal", 1),
     ];
 
     [Fact]

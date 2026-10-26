@@ -70,6 +70,12 @@ public static class ParserEmitter
 
         internal BoundType? Bind(TypeRef type) => _analysis.BindType(type);
 
+        /// <summary>The analysis of the module the parsers are emitted for.</summary>
+        internal ModuleAnalysis Analysis => _analysis;
+
+        /// <summary>A bound type as C#.</summary>
+        internal string Render(BoundType type) => Render(type, substituteTypeParameter: null);
+
         internal bool IsBuiltIn(TypeRef type, string name) =>
             Bind(type)?.Identity is BoundTypeIdentity.BuiltIn builtIn
             && string.Equals(builtIn.Name, name, StringComparison.Ordinal);
@@ -586,7 +592,9 @@ public static class ParserEmitter
             sb.AppendLine($"            case {Quote(UnionCases.NameOf(typeCase))}:");
             sb.AppendLine("            {");
             sb.AppendLine($"                {caseType} __value = default!;");
-            sb.AppendLine($"                if (__raw is null) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
+            sb.AppendLine(IsOption(typeCase, registry)
+                ? $"                if (__raw is null) {{ __value = {NoneOf(typeCase, registry)}; }}"
+                : $"                if (__raw is null) {{ if (!draft || __present) errors.Add(new {EmittedTypeNames.ParseError}(__vp, \"MissingRequired\")); }}");
             sb.AppendLine("                else");
             sb.AppendLine("                {");
             EmitParseValue(sb, "                    ", "__raw", "__vp", typeCase, "__value",
@@ -612,8 +620,17 @@ public static class ParserEmitter
                 var fPath = $"{EmittedTypeNames.ParseSupportClass}.Combine(__vp, {Quote(f.Name)})";
                 var redact = f.Tags.Any(tg => string.Equals(tg.Name, "PII", StringComparison.Ordinal));
                 sb.AppendLine($"                {registry.Render(f.Type)} {fLocal} = default!;");
-                sb.AppendLine($"                bool __present_{f.Name} = fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                if (IsOption(f.Type, registry))
+                {
+                    // Absent or null is None, as an inline union's field reads it.
+                    sb.AppendLine($"                fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
+                    sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
+                }
+                else
+                {
+                    sb.AppendLine($"                bool __present_{f.Name} = fields.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
+                    sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new {EmittedTypeNames.ParseError}({fPath}, \"MissingRequired\")); }}");
+                }
                 sb.AppendLine("                else");
                 sb.AppendLine("                {");
                 EmitParseValue(sb, "                    ", $"__raw_{f.Name}", fPath, f.Type, fLocal,
@@ -631,6 +648,15 @@ public static class ParserEmitter
         sb.AppendLine("    }");
         return sb.ToString();
     }
+
+    /// <summary>Whether a value of this type reads absent or null as
+    /// <c>None</c> (null ≡ absent ≡ None, #379): an <c>Option</c>.</summary>
+    private static bool IsOption(TypeRef type, Registry registry) =>
+        type.TypeArgs.Count == 1 && registry.IsBuiltIn(type, "Option");
+
+    /// <summary>The <c>None</c> of an <c>Option</c> type, as C#.</summary>
+    private static string NoneOf(TypeRef option, Registry registry) =>
+        $"{EmittedTypeNames.Option}.None<{registry.Render(option.TypeArgs[0])}>()";
 
     private static string EmitUnion(UnionDecl decl, Registry registry)
     {
@@ -684,13 +710,12 @@ public static class ParserEmitter
                     // assigned-never-read local (CS0219) in TreatWarningsAsErrors
                     // adopters; discard the assignments instead.
                     sb.AppendLine($"                {fCs} {fLocal} = default!;");
-                    if (f.Type.TypeArgs.Count == 1 && registry.IsBuiltIn(f.Type, "Option"))
+                    if (IsOption(f.Type, registry))
                     {
                         // An absent-or-null optional variant field is None (null ≡
                         // absent ≡ None, #379), not MissingRequired.
-                        var fInner = registry.Render(f.Type.TypeArgs[0]);
                         sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out object? __raw_{f.Name});");
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = {EmittedTypeNames.Option}.None<{fInner}>(); }}");
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = {NoneOf(f.Type, registry)}; }}");
                     }
                     else
                     {

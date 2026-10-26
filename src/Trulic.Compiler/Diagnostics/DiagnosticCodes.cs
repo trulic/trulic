@@ -2073,7 +2073,8 @@ public static class DiagnosticCodes
     // TRULIC2164 is reserved for #744.
 
     /// <summary>
-    /// A value name spelled PascalCase: a parameter, a lambda parameter or a
+    /// A value name spelled PascalCase: a parameter of a function or of a
+    /// transition entry, a lambda parameter, an arm binding or a
     /// <c>forall</c> binding (#1241, D16). A value name starts lowercase or
     /// with <c>_</c>, because a PascalCase name is a type or a case, and a
     /// pattern tells a binding from a case by that alone. The message names
@@ -2109,6 +2110,16 @@ public static class DiagnosticCodes
     /// case: <c>Id.Decimal(n)</c>.
     /// </summary>
     public const string AmbiguousUnionCase = "TRULIC2168";
+
+    /// <summary>
+    /// An inline case of a union with type cases named after a member of the
+    /// struct the union emits as (#1241, D8): <c>Value</c>, <c>Case</c>,
+    /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
+    /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>. The case's
+    /// factory would sit beside that member on the host. The declaration is
+    /// refused at the case; rename it.
+    /// </summary>
+    public const string TypeUnionMemberName = "TRULIC2169";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

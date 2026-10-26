@@ -657,6 +657,60 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Contains("return Amount + amount;", written, StringComparison.Ordinal);
     }
 
+    /// <summary>A union's own transitions block (#744) declares value names
+    /// too: the rename reaches its parameter and every read of it in the
+    /// block.</summary>
+    [Fact]
+    public void Fix_RenamesAUnionTransitionsParameter_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            error DoorError {
+              Weak
+            }
+
+            union Door {
+              Open
+              Shut
+
+              transitions {
+                Close(Force: Integer): Open => Shut
+                  check Force > 0 rejects DoorError.Weak
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Close(force: Integer): Open => Shut", written, StringComparison.Ordinal);
+        Assert.Contains("check force > 0 rejects DoorError.Weak", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>The error path of two names with one value spelling (#1241,
+    /// review S2): <c>ID</c> and <c>Id</c> both suggest <c>id</c>, so the
+    /// first takes it and the second keeps its spelling and its diagnostic,
+    /// rather than both landing on one name.</summary>
+    [Fact]
+    public void Fix_GivesAValueSpelling_ToOnlyOneOfTwoNamesThatShareIt()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Add(ID: Integer, Id: Integer): Integer {
+              return ID + Id;
+            }
+            """);
+        RunFix();
+
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Add(id: Integer, Id: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("return id + Id;", written, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Fix_RenamesTheTypeReferences_BesideABindingOfTheSameName()
     {

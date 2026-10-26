@@ -97,7 +97,7 @@ public class TypeUnionE2ETests
     [Fact]
     public void AContainerCase_IsMatchedByItsSpelling()
     {
-        var rows = ListSlotElementGridTests.RunRows(["""
+        var rows = RunClean("""
             module Test.Amount
 
             union Amount(Integer, List<Integer>)
@@ -111,9 +111,101 @@ public class TypeUnionE2ETests
                 List<Integer> xs => xs.length
               };
             }
-            """], withActual: true);
+            """);
 
         Assert.Equal(["one: Pass", "many: Pass"], rows);
+    }
+
+    /// <summary>
+    /// A case is read by the wrapper's tag, not by the held value's runtime
+    /// type (#1241, Codex P1). A card is a <c>Totalled</c>, so a
+    /// <c>Totalled</c> that is a card fills the <c>Totalled</c> case, and a
+    /// card fills the <c>Card</c> case; a C# type pattern over <c>Value</c>
+    /// alone would let each arm take the other's value, whichever comes
+    /// first.
+    /// </summary>
+    [Fact]
+    public void ACaseIsReadByItsTag_NotByTheHeldValuesType()
+    {
+        var rows = ListSlotElementGridTests.RunRows(["""
+            module Test.Tagged
+
+            trait Totalled {
+              Number: Integer
+            }
+
+            shape Card : Totalled {
+              Number: Integer
+            }
+
+            union Pay(Card, Totalled)
+
+            pure CardFirst(p: Pay): Integer {
+              return match p {
+                Card c => 1
+                Totalled t => 2
+              };
+            }
+
+            pure TotalFirst(p: Pay): Integer {
+              return match p {
+                Totalled t => 2
+                Card c => 1
+              };
+            }
+
+            pure HeldAsATotal(t: Totalled): Integer
+              verify "cardfirst" { (Card { Number: 3 }) == 2 }
+            {
+              return CardFirst(t);
+            }
+
+            pure HeldAsACard(card: Card): Integer
+              verify "totalfirst" { (Card { Number: 3 }) == 1 }
+            {
+              return TotalFirst(card);
+            }
+            """], withActual: true);
+
+        Assert.Equal(["cardfirst: Pass", "totalfirst: Pass"], rows);
+    }
+
+    /// <summary>
+    /// The same for a container whose host type is covariant (#1241, review
+    /// S3): a <c>List&lt;Card&gt;</c> is an <c>IReadOnlyList&lt;Totalled&gt;</c>
+    /// on the host, so only the tag tells the two cases apart.
+    /// </summary>
+    [Fact]
+    public void ACovariantContainerCase_IsReadByItsTag()
+    {
+        var rows = RunClean("""
+            module Test.Hand
+
+            trait Totalled {
+              Number: Integer
+            }
+
+            shape Card : Totalled {
+              Number: Integer
+            }
+
+            union Hand(List<Card>, List<Totalled>)
+
+            pure Kind(h: Hand): Integer {
+              return match h {
+                List<Totalled> ts => 2
+                List<Card> cs => 1
+              };
+            }
+
+            pure OfCards(cards: List<Card>): Integer
+              verify "cards" { ([Card { Number: 3 }]) == 1 }
+            {
+              return Kind(cards);
+            }
+            """);
+
+        Assert.Equal(["cards: Pass"], rows);
     }
 
     [Fact]
@@ -165,6 +257,93 @@ public class TypeUnionE2ETests
             var read = JsonSerializer.Deserialize(json, pay);
             Assert.Equal(parsed, read);
         }
+
+        // A case's value is written in the form its parser reads (review S1):
+        // an alias as its base, an inline union tagged with `$type`, a nested
+        // union with type cases tagged with `case`, a shape through its
+        // fields, each recursively.
+        var mail = Compile($$"""
+            module Test.Mail
+
+            type Email: String
+
+            shape Stamp {
+              At: Instant
+              Took: Duration
+              Tags: List<Email>
+              Note: Option<String>
+            }
+
+            union Shade {
+              Light
+              Dark(Level: Integer)
+            }
+
+            {{Pay}}
+
+            union Mail(Email, String, Shade, Pay, Stamp) {
+              Bounced(Reason: Email, Was: Option<Shade>)
+            }
+            """).GetType("Test.Mail.Mail") ?? throw new InvalidOperationException("Mail not emitted");
+
+        foreach (var json in new[]
+        {
+            """{"case":"Email","value":"a@b"}""",
+            """{"case":"String","value":"a@b"}""",
+            """{"case":"Shade","value":{"$type":"Dark","Level":2}}""",
+            """{"case":"Shade","value":{"$type":"Light"}}""",
+            """{"case":"Pay","value":{"case":"Card","value":{"Number":5}}}""",
+            """{"case":"Pay","value":{"case":"Cash","value":{"Amount":3}}}""",
+            """{"case":"Stamp","value":{"At":"2024-05-01T10:00:00Z","Took":"00:00:05","Tags":["a@b"],"Note":null}}""",
+            """{"case":"Bounced","value":{"Reason":"a@b","Was":{"$type":"Light"}}}""",
+            """{"case":"Bounced","value":{"Reason":"a@b","Was":null}}""",
+        })
+        {
+            var read = JsonSerializer.Deserialize(json, mail);
+            Assert.Equal(json, JsonSerializer.Serialize(read, mail));
+        }
+    }
+
+    /// <summary>
+    /// An optional value reads absent or null as <c>None</c> (null, absent and
+    /// <c>None</c> are one, #379), whether it is an inline case's field (#1241,
+    /// Codex P2) or a type case whose type is an <c>Option</c> (review S3), as
+    /// the inline union's parser reads its fields; a required field stays
+    /// <c>MissingRequired</c>.
+    /// </summary>
+    [Fact]
+    public void AnOptionalFieldOrCase_ReadsAbsentOrNullAsNone()
+    {
+        var assembly = Compile("""
+            module Test.Wire
+
+            union Tip(Option<Integer>, String) {
+              Cash(Amount: Integer, Note: Option<String>)
+            }
+            """);
+        var tip = assembly.GetType("Test.Wire.Tip") ?? throw new InvalidOperationException("Tip not emitted");
+
+        foreach (var input in new Dictionary<string, object?>[]
+        {
+            new() { ["case"] = "Cash", ["value"] = new Dictionary<string, object?> { ["Amount"] = 3L } },
+            new() { ["case"] = "Cash", ["value"] = new Dictionary<string, object?> { ["Amount"] = 3L, ["Note"] = null } },
+        })
+        {
+            var cash = Held(Parse(tip, input));
+            Assert.True(IsNone(cash.GetType().GetProperty("Note")!.GetValue(cash)!));
+        }
+        foreach (var input in new Dictionary<string, object?>[]
+        {
+            new() { ["case"] = "Option<Integer>", ["value"] = null },
+            new() { ["case"] = "Option<Integer>" },
+        })
+            Assert.True(IsNone(Held(Parse(tip, input))));
+        Assert.False(IsNone(Held(Parse(tip, new Dictionary<string, object?> { ["case"] = "Option<Integer>", ["value"] = 4L }))));
+
+        var missing = ParseErrors(tip, new Dictionary<string, object?> { ["case"] = "Cash", ["value"] = new Dictionary<string, object?> { ["Note"] = "x" } });
+        var error = Assert.Single(missing);
+        Assert.Contains("MissingRequired", error, StringComparison.Ordinal);
+        Assert.Contains("Amount", error, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -226,6 +405,23 @@ public class TypeUnionE2ETests
         Assert.Equal(12, error.Location.Line);
     }
 
+    /// <summary>
+    /// Runs the rows of a program whose analysis reports nothing at all, not
+    /// even a warning: a match over every case must not read as missing one
+    /// (TRULIC2077), which <see cref="ListSlotElementGridTests.RunRows"/>
+    /// alone would let through.
+    /// </summary>
+    private static List<string> RunClean(string source)
+    {
+        var reported = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity != DiagnosticSeverity.Info
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Severity} {d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}")
+            .ToList();
+        Assert.True(reported.Count == 0, "The program is not clean:\n" + string.Join("\n", reported));
+        return ListSlotElementGridTests.RunRows([source], withActual: true);
+    }
+
     private static List<Diagnostic> Errors(string source) =>
         [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)];
@@ -236,6 +432,19 @@ public class TypeUnionE2ETests
         var errors = ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<object>().ToList();
         Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, string.Join("; ", errors));
         return result.GetType().GetProperty("Value")!.GetValue(result)!;
+    }
+
+    private static object Held(object union) =>
+        union.GetType().GetProperty("Value")!.GetValue(union)!;
+
+    private static bool IsNone(object option) =>
+        (bool)option.GetType().GetProperty("IsNone")!.GetValue(option)!;
+
+    private static List<string> ParseErrors(Type type, IReadOnlyDictionary<string, object?> input)
+    {
+        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input])!;
+        Assert.False((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!);
+        return [.. ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<object>().Select(e => e.ToString()!)];
     }
 
     private static Assembly Compile(string source)

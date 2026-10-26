@@ -2184,7 +2184,10 @@ holds is a value of that type, so nothing is wrapped by hand.
 **A value of a case type fills a slot of the union as it is.** The case
 is chosen by the value's type: the case whose type is the value's own type
 wins, otherwise the one case the value converts to in one step of the
-lattice (§3.15.1). A literal's own type is its literal type, so `"a@b"` at
+lattice (§3.15.1): a widening, a walk along an alias chain to its base or
+to an alias (however many hops), or a trait. Two steps fill no case, so a
+`Count` (`type Count: Integer`) fills an `Integer` case and no `Decimal`
+case. A literal's own type is its literal type, so `"a@b"` at
 a `Mail` slot below is the `String` case, and an `Email` value is the
 `Email` case. `Mail.Email(e)` spells the case explicitly; its argument must
 be a value of the case type.
@@ -2243,14 +2246,21 @@ pure F(): Integer
 A value converts one step only. A `Card` fills a `Payment` slot, and does
 not fill the slot of a union `All(Payment, Coupon)` unless `All` also lists
 `Card`. A `List<Card>` does not fill a `List<Payment>`: no container
-converts to one of another element (§3.6).
+converts to one of another element (§3.6). A slot whose type is an alias
+over such a union, `type Pick: Payment`, is a slot of the alias: it takes
+a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
+and `card` alone is **`TRULIC2147`**.
 
 **A `match` names a type case as it names every case** (§4.7.6): `Card c`
 binds the value, `Card` matches it, and `Card { Number: n }` destructures
 it through the case type's fields. A case with type arguments is written
-with them: `List<Money> xs`. Exhaustiveness, reachability and the
-redundant-arm rule read a type case as they read a variant, so a match
-over every case needs no `_`:
+with them: `List<Money> xs`. An arm matches the case the union holds, not
+the type of the value inside it: with `shape Card : Totalled` and
+`union Pay(Card, Totalled)`, a `Totalled` that is a card fills the
+`Totalled` case, and the arm `Card c` does not match it. Exhaustiveness,
+reachability and the redundant-arm rule read a type case, a container case
+among them, as they read a variant, so a match over every case needs no
+`_`, and a second arm for one case is **`TRULIC2086`**:
 
 ```trulic emit
 module Docs.Tender
@@ -2303,6 +2313,14 @@ shape Failure {
 union Loaded<T>(T, Failure)
 ```
 
+An inline case may not take the name of a member of the struct the union
+emits as (below): `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`,
+`ToString`, `CompareTo`, `Parse`, `ParseDraft`, `ParseAt`, `GetType`,
+`MemberwiseClone` and `ReferenceEquals`. The case's factory would sit
+beside that member, so the declaration is **`TRULIC2169`** (error,
+non-overridable) at the case. A union that lists no type emits no such
+struct, and its inline cases keep those names.
+
 **Branches of two cases join at the union** (§3.15.6): with no slot,
 `if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
 visible union that lists both types as cases.
@@ -2313,10 +2331,21 @@ constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
 and the inline cases under `Variants` as for any union. Its JSON form is
 tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
 "Card", "value": { "Number": 5 } }`, where the tag is the case's name and
-an inline case's value is the map of its payload fields. `Parse`,
-`ParseDraft` and the host's `JsonSerializer` read the same form, and a tag
-the union does not list is the parse error `UnknownUnionTag`, which names
-the cases.
+an inline case's value is the map of its payload fields. The value is in
+the form its own type's parser reads, at any depth: an alias as its base
+value (`{ "case": "Email", "value": "a@b" }`), a shape or an entity as the
+map of its fields, an enum as its wire string, an inline union tagged with
+`$type` beside its payload fields, and a union with type cases tagged with
+`case` again. An `Option` reads absent or `null` as `None`, whether it is
+an inline case's field or a type case's type. `Parse`, `ParseDraft` and
+the host's `JsonSerializer` read this form, and `JsonSerializer` writes
+it, so a value round-trips through either. A tag the union does not list
+is the parse error `UnknownUnionTag`, which names the cases. A generic
+union, as `Batch<T>`, carries no JSON converter: `JsonSerializer` neither
+reads nor writes it, and it is read through `Parse` with a parser for each
+type argument. A case whose type is a trait has no JSON form of its own:
+its parser takes only a host value of the trait, and its writer writes the
+value as the host does.
 
 ## 3.6 Shapes (Domain Records)
 

@@ -198,6 +198,182 @@ public class TypeUnionTests
         Assert.True(diagnostics.Count == 0, Render(diagnostics));
     }
 
+    /// <summary>
+    /// A container case is a case to exhaustiveness (#1241, review B1): its
+    /// arm is written with type arguments, so the parser reads it as a
+    /// <c>TypeCasePattern</c>, and the arm covers the case its spelling names.
+    /// </summary>
+    [Fact]
+    public void AMatchOverEveryCase_WithAContainerCase_IsExhaustive_WithoutAWildcard()
+    {
+        var diagnostics = All("""
+            union Amount(Integer, List<Integer>)
+
+            pure Size(a: Amount): Integer {
+              return match a {
+                Integer n => n
+                List<Integer> xs => xs.length
+              };
+            }
+            """);
+
+        Assert.True(diagnostics.Count == 0, Render(diagnostics));
+    }
+
+    [Fact]
+    public void ASecondArmForAContainerCase_IsRedundant()
+    {
+        var diagnostics = All("""
+            union Amount(Integer, List<Integer>)
+
+            pure Size(a: Amount): Integer {
+              return match a {
+                Integer n => n
+                List<Integer> xs => xs.length
+                List<Integer> ys => 0
+              };
+            }
+            """);
+
+        var redundant = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.RedundantVariantMatchArm, redundant.Code);
+        Assert.Equal(9, redundant.Location.Line);
+    }
+
+    /// <summary>
+    /// A value fills a type case through one step of the lattice (#1241,
+    /// review N1): an alias's chain down to its base is one step, ToBase.
+    /// </summary>
+    [Fact]
+    public void AnAliasValue_FillsItsBasesCase_InOneStep()
+    {
+        var errors = Errors("""
+            type Count: Integer
+
+            union Tally(Integer, String)
+
+            pure F(c: Count): Tally {
+              return c;
+            }
+            """);
+
+        Assert.True(errors.Count == 0, Render(errors));
+    }
+
+    /// <summary>
+    /// The error path: two steps are no case. An alias over <c>Integer</c>
+    /// reaches a <c>Decimal</c> case only through its base and then a
+    /// widening, so it fills neither case of the union.
+    /// </summary>
+    [Fact]
+    public void AnAliasValue_ThatReachesACaseInTwoSteps_FillsNoCase()
+    {
+        var errors = Errors("""
+            type Count: Integer
+
+            union Measure(Decimal, String)
+
+            pure F(c: Count): Measure {
+              return c;
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.Equal(8, error.Location.Line);
+    }
+
+    /// <summary>
+    /// An inline case of a union with type cases may not take the name of a
+    /// member of the struct the union emits as (#1241, review N4): its
+    /// factory would sit beside the member of that name. The declaration is
+    /// refused at the case, naming the member.
+    /// </summary>
+    [Theory]
+    [InlineData("Value")]
+    [InlineData("Case")]
+    [InlineData("TryGet")]
+    [InlineData("Equals")]
+    [InlineData("GetHashCode")]
+    [InlineData("ToString")]
+    [InlineData("CompareTo")]
+    [InlineData("Parse")]
+    [InlineData("ParseDraft")]
+    [InlineData("ParseAt")]
+    public void AnInlineCaseNamedAfterAWrapperMember_IsRefused(string name)
+    {
+        var errors = Errors($$"""
+            union Boxed(Integer) {
+              {{name}}(N: Integer)
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TypeUnionMemberName, error.Code);
+        Assert.Equal(4, error.Location.Line);
+        Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The happy path: the names stay free for an inline case of a union
+    /// that lists no type, which emits no such struct, and for an inline
+    /// case whose name only starts like a member.
+    /// </summary>
+    [Fact]
+    public void AWrapperMembersName_IsFree_ForAPlainUnionsCase()
+    {
+        var errors = Errors("""
+            union Plain {
+              Value(N: Integer)
+              Case
+            }
+
+            union Boxed(Integer) {
+              Valued(N: Integer)
+            }
+            """);
+
+        Assert.True(errors.Count == 0, Render(errors));
+    }
+
+    /// <summary>
+    /// A slot of an alias over a union with type cases takes a value of the
+    /// union, which the alias then checks (#1241, review N2): the explicit
+    /// case fills it.
+    /// </summary>
+    [Fact]
+    public void AnAliasOverATypeUnion_TakesAValueOfTheUnion()
+    {
+        var errors = Errors(Shapes + """
+            type Pick: Pay
+
+            pure F(card: Card): Pick {
+              return Pay.Card(card);
+            }
+            """);
+
+        Assert.True(errors.Count == 0, Render(errors));
+    }
+
+    /// <summary>
+    /// The error path, as §3.5.3 states it: such a slot is no slot of the
+    /// union, so a value of a case type does not fill it as it is.
+    /// </summary>
+    [Fact]
+    public void AnAliasOverATypeUnion_IsNoSlotForACaseValue()
+    {
+        var errors = Errors(Shapes + """
+            type Pick: Pay
+
+            pure F(card: Card): Pick {
+              return card;
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+    }
+
     [Fact]
     public void AMatchMissingACase_IsRefused_NamingTheCase()
     {

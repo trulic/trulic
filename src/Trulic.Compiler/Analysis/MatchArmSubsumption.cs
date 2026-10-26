@@ -586,6 +586,9 @@ internal static class MatchArmSubsumption
         // A lowercase name binds and names no variant (#1241, D16).
         IdentifierExpr id when id.Name != "_" && !ExpressionTypes.IsValueName(id.Name) => id.Name,
         BindingPattern binding => VariantName(binding.Case),
+        // A type case written with type arguments, `List<Integer> xs`
+        // (#1241, D8b): the case its spelling names.
+        TypeCasePattern typeCase => UnionCases.NameOf(typeCase.Type),
         QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
         CallExpr call => VariantName(call.Target),
         ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
@@ -605,6 +608,7 @@ internal static class MatchArmSubsumption
     {
         IdentifierExpr id => id.Name != "_" && !ExpressionTypes.IsValueName(id.Name),
         BindingPattern binding => IsTotalVariantPattern(binding.Case),
+        TypeCasePattern => true,
         QualifiedIdentifierExpr => true,
         CallExpr call => call.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(call.Target),
         ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment fa && IsBindingSubPattern(fa.Value)),

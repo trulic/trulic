@@ -29,10 +29,13 @@ binding can stand side by side.
 ## Decision
 
 **A value name starts lowercase, and a pattern is read by case.** A
-parameter, an entry parameter, a `let`, a lambda parameter, an arm binding,
-a `forall` binding and a projection's event binding start with a lowercase
-letter or `_`. A PascalCase value name is the error `TRULIC2165` at its declaration,
-and the message names the rename. `trulic compile fix` and the editor apply
+parameter, an entry parameter, a lambda parameter, an arm binding and a
+`forall` binding start with a lowercase letter or `_`. A PascalCase value
+name is the error `TRULIC2165` at its declaration, and the message names
+the rename. A `let` and a projection's event binding are value names as
+well, and the parser already reads only a lowercase identifier there, so
+the rule never reports one; the rename still treats them as names it must
+not capture. `trulic compile fix` and the editor apply
 it to the declaration and every read the typing pass resolves to it.
 
 The grammar of a pattern, at the top of an arm and at any depth:

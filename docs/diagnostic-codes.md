@@ -190,6 +190,7 @@
 | TRULIC2166 | UnionCaseOverlap |
 | TRULIC2167 | TypeParameterUnionCase |
 | TRULIC2168 | AmbiguousUnionCase |
+| TRULIC2169 | TypeUnionMemberName |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

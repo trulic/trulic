@@ -1,0 +1,314 @@
+using System.Text;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.CodeGen;
+
+/// <summary>
+/// The writing half of a type union's wire form (#1241, D8): the
+/// <c>Write</c> of its JSON converter writes each case's value in the form
+/// the union's parser reads, so that a value written by the host's
+/// <c>JsonSerializer</c> reads back through <c>Parse</c>, <c>ParseDraft</c>
+/// and <c>JsonSerializer</c> alike. The host's own serialization of a value
+/// is not that form: an alias is a record with a <c>Value</c> property, an
+/// inline union is a record without its <c>$type</c> tag, an enum is its
+/// number. So the writer follows the parser type by type: a scalar as its
+/// parser reads it; an alias as its base; a shape or an entity as the map of
+/// its fields; an enum as its wire string; an inline union tagged with
+/// <c>$type</c> beside its payload fields; a union with type cases as
+/// <c>{ "case": …, "value": … }</c>; a list, a map and an option through
+/// their elements. A type the parser reads only as a host value (a trait, an
+/// error) is written as the host writes it.
+/// </summary>
+internal static class WireFormWriter
+{
+    /// <summary>The <c>Write</c> override of the converter of
+    /// <paramref name="decl"/>, and the writers it calls; null when the
+    /// union does not bind in the registry's module.</summary>
+    internal static string? EmitWrite(UnionDecl decl, ParserEmitter.Registry registry)
+    {
+        if (registry.Bind(new TypeRef(decl.Name, [], decl.Location)) is not { } union)
+            return null;
+        var writers = new Writers(registry);
+        var self = registry.Render(union);
+        var sb = new StringBuilder();
+        sb.AppendLine($"    public override void Write({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {self} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+        sb.AppendLine("    {");
+        writers.TaggedBody(sb, "        ", union, decl);
+        sb.AppendLine("    }");
+        writers.EmitMethods(sb);
+        return sb.ToString();
+    }
+
+    private sealed class Writers(ParserEmitter.Registry registry)
+    {
+        private readonly ModuleAnalysis _analysis = registry.Analysis;
+        private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
+        private readonly List<(string Name, BoundType Type)> _pending = [];
+        private int _locals;
+
+        public void EmitMethods(StringBuilder sb)
+        {
+            for (var i = 0; i < _pending.Count; i++)
+            {
+                var (name, type) = _pending[i];
+                sb.AppendLine();
+                sb.AppendLine($"    private static void {name}({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {registry.Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+                sb.AppendLine("    {");
+                Body(sb, "        ", type);
+                sb.AppendLine("    }");
+            }
+        }
+
+        /// <summary>The statement that writes <paramref name="expr"/>, a
+        /// value of <paramref name="type"/>.</summary>
+        private string Write(BoundType type, string expr)
+        {
+            if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var scalar } && type.TypeArguments.Count == 0)
+            {
+                switch (scalar)
+                {
+                    case "Integer":
+                    case "Decimal":
+                        return $"writer.WriteNumberValue({expr});";
+                    case "Boolean":
+                        return $"writer.WriteBooleanValue({expr});";
+                }
+                if (ScalarText(scalar, expr) is { } text)
+                    return $"writer.WriteStringValue({text});";
+            }
+            var rendered = registry.Render(type);
+            if (!_names.TryGetValue(rendered, out var name))
+            {
+                name = "__Write" + _names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                _names[rendered] = name;
+                _pending.Add((name, type));
+            }
+            return $"{name}(writer, {expr}, options);";
+        }
+
+        private void Body(StringBuilder sb, string ind, BoundType type)
+        {
+            if (type.Identity is BoundTypeIdentity.BuiltIn builtIn)
+            {
+                switch (builtIn.Name)
+                {
+                    case "Option" when type.TypeArguments.Count == 1:
+                        // None is null, which the parser reads as None (#379).
+                        sb.AppendLine($"{ind}if (value.IsSome) {{ {Write(type.TypeArguments[0], "value.Value")} }}");
+                        sb.AppendLine($"{ind}else writer.WriteNullValue();");
+                        return;
+                    case "List" when type.TypeArguments.Count == 1:
+                    {
+                        var element = Local();
+                        sb.AppendLine($"{ind}writer.WriteStartArray();");
+                        sb.AppendLine($"{ind}foreach ({registry.Render(type.TypeArguments[0])} {element} in value) {{ {Write(type.TypeArguments[0], element)} }}");
+                        sb.AppendLine($"{ind}writer.WriteEndArray();");
+                        return;
+                    }
+                    case "Map" when type.TypeArguments.Count == 2:
+                    {
+                        var entry = Local();
+                        sb.AppendLine($"{ind}writer.WriteStartObject();");
+                        sb.AppendLine($"{ind}foreach (var {entry} in value)");
+                        sb.AppendLine($"{ind}{{");
+                        sb.AppendLine($"{ind}    writer.WritePropertyName({KeyText(type.TypeArguments[0], entry + ".Key")});");
+                        sb.AppendLine($"{ind}    {Write(type.TypeArguments[1], entry + ".Value")}");
+                        sb.AppendLine($"{ind}}}");
+                        sb.AppendLine($"{ind}writer.WriteEndObject();");
+                        return;
+                    }
+                }
+                HostForm(sb, ind);
+                return;
+            }
+
+            var declaration = type.Identity is BoundTypeIdentity.Declared ? _analysis.DeclarationOf(type) : null;
+            var node = declaration?.Declaration;
+            switch (KindOf(node))
+            {
+                case Kind.Alias when _analysis.BindTypeIn(((TypeAliasDecl)node!).BaseType, declaration!.Module.Name) is { } aliasBase:
+                    sb.AppendLine($"{ind}{Write(aliasBase, "value.Value")}");
+                    return;
+                case Kind.Record:
+                    Fields(sb, ind, type, FieldsOf(node!));
+                    return;
+                case Kind.Enum:
+                    sb.AppendLine($"{ind}writer.WriteStringValue({EmittedTypeNames.ForEnumBoundary(registry.Render(type))}.Format(value));");
+                    return;
+                case Kind.TypeUnion:
+                    TaggedBody(sb, ind, type, (UnionDecl)node!);
+                    return;
+                case Kind.InlineUnion:
+                    InlineBody(sb, ind, type, (UnionDecl)node!, declaration!.Module.Name);
+                    return;
+            }
+            HostForm(sb, ind);
+        }
+
+        /// <summary>What a declaration is written as. Read apart from the
+        /// writing, so that no helper is reached from two declaration kinds
+        /// of one dispatch.</summary>
+        private enum Kind
+        {
+            Other,
+            Alias,
+            Record,
+            Enum,
+            TypeUnion,
+            InlineUnion,
+        }
+
+        private static Kind KindOf(AstNode? declaration) => declaration switch
+        {
+            TypeAliasDecl => Kind.Alias,
+            ShapeDecl or EntityDecl => Kind.Record,
+            EnumDecl => Kind.Enum,
+            UnionDecl { TypeCases.Count: > 0 } => Kind.TypeUnion,
+            UnionDecl => Kind.InlineUnion,
+            _ => Kind.Other,
+        };
+
+        private static IReadOnlyList<FieldDecl> FieldsOf(AstNode record) =>
+            record is ShapeDecl shape ? shape.Fields : ((EntityDecl)record).Fields;
+
+        /// <summary>A union with type cases: <c>{ "case": tag, "value": … }</c>,
+        /// the value in its own case's form and an inline case's value the
+        /// map of its payload fields.</summary>
+        public void TaggedBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl)
+        {
+            var module = _analysis.DeclaringModuleOf(union)?.Name;
+            var self = registry.Render(union);
+            sb.AppendLine($"{ind}writer.WriteStartObject();");
+            sb.AppendLine($"{ind}writer.WriteString(\"case\", value.Case);");
+            sb.AppendLine($"{ind}writer.WritePropertyName(\"value\");");
+            sb.AppendLine($"{ind}switch (value.Case)");
+            sb.AppendLine($"{ind}{{");
+            foreach (var typeCase in decl.TypeCases)
+            {
+                var tag = UnionCases.NameOf(typeCase);
+                var held = Local();
+                sb.AppendLine($"{ind}    case {Quote(tag)}:");
+                if (_analysis.CaseTypeOf(union, tag, _analysis.VariantInjectionScope()) is { } caseType)
+                {
+                    sb.AppendLine($"{ind}        value.TryGet(out {registry.Render(caseType)} {held});");
+                    sb.AppendLine($"{ind}        {Write(caseType, held)}");
+                }
+                else
+                {
+                    sb.AppendLine($"{ind}        {EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value.Value, options);");
+                }
+                sb.AppendLine($"{ind}        break;");
+            }
+            foreach (var variant in decl.Variants)
+            {
+                var held = Local();
+                sb.AppendLine($"{ind}    case {Quote(variant.Name)}:");
+                sb.AppendLine($"{ind}        value.TryGet(out {self}.Variants.{variant.Name} {held});");
+                sb.AppendLine($"{ind}        writer.WriteStartObject();");
+                Payload(sb, ind + "        ", union, variant, held, module);
+                sb.AppendLine($"{ind}        writer.WriteEndObject();");
+                sb.AppendLine($"{ind}        break;");
+            }
+            sb.AppendLine($"{ind}    default:");
+            sb.AppendLine($"{ind}        writer.WriteNullValue();");
+            sb.AppendLine($"{ind}        break;");
+            sb.AppendLine($"{ind}}}");
+            sb.AppendLine($"{ind}writer.WriteEndObject();");
+        }
+
+        /// <summary>An inline union: its <c>$type</c> tag beside the payload
+        /// fields of its variant.</summary>
+        private void InlineBody(StringBuilder sb, string ind, BoundType union, UnionDecl decl, string module)
+        {
+            var self = registry.Render(union);
+            sb.AppendLine($"{ind}writer.WriteStartObject();");
+            sb.AppendLine($"{ind}switch (value)");
+            sb.AppendLine($"{ind}{{");
+            foreach (var variant in decl.Variants)
+            {
+                var held = Local();
+                sb.AppendLine($"{ind}    case {self}.Variants.{variant.Name} {held}:");
+                sb.AppendLine($"{ind}        writer.WriteString(\"$type\", {Quote(variant.Name)});");
+                Payload(sb, ind + "        ", union, variant, held, module);
+                sb.AppendLine($"{ind}        break;");
+            }
+            sb.AppendLine($"{ind}}}");
+            sb.AppendLine($"{ind}writer.WriteEndObject();");
+        }
+
+        private void Payload(StringBuilder sb, string ind, BoundType union, UnionVariant variant, string held, string? module)
+        {
+            foreach (var field in variant.Fields)
+            {
+                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
+                sb.AppendLine(_analysis.BindTypeIn(field.Type, module) is { } bound
+                    ? $"{ind}{Write(_analysis.Instantiated(bound, union), $"{held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}")}"
+                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {held}.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}, options);");
+            }
+        }
+
+        private void Fields(StringBuilder sb, string ind, BoundType type, IReadOnlyList<FieldDecl> fields)
+        {
+            sb.AppendLine($"{ind}writer.WriteStartObject();");
+            foreach (var field in fields)
+            {
+                var member = $"value.{CommonEmitter.EscapeCSharpIdentifier(field.Name)}";
+                sb.AppendLine($"{ind}writer.WritePropertyName({Quote(field.Name)});");
+                sb.AppendLine(_analysis.MemberTypeOf(type, field.Name) is { } fieldType
+                    ? $"{ind}{Write(fieldType, member)}"
+                    : $"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, {member}, options);");
+            }
+            sb.AppendLine($"{ind}writer.WriteEndObject();");
+        }
+
+        /// <summary>A map key as the text its parser reads.</summary>
+        private string KeyText(BoundType type, string expr)
+        {
+            if (type.Identity is BoundTypeIdentity.BuiltIn { Name: var scalar } && type.TypeArguments.Count == 0)
+            {
+                switch (scalar)
+                {
+                    case "Integer":
+                    case "Decimal":
+                        return $"{expr}.ToString({EmittedFrameworkTypeNames.InvariantCulture})";
+                    case "Boolean":
+                        return $"({expr} ? \"true\" : \"false\")";
+                }
+                if (ScalarText(scalar, expr) is { } text)
+                    return text;
+            }
+            if (type.Identity is BoundTypeIdentity.Declared && _analysis.DeclarationOf(type) is { } declaration)
+            {
+                if (declaration.Declaration is TypeAliasDecl alias
+                    && _analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase)
+                    return KeyText(aliasBase, expr + ".Value");
+                if (declaration.Declaration is EnumDecl)
+                    return $"{EmittedTypeNames.ForEnumBoundary(registry.Render(type))}.Format({expr})";
+            }
+            return $"{expr}.ToString()";
+        }
+
+        /// <summary>A scalar written as a JSON string, as its parser reads
+        /// it; null for a scalar that is no string.</summary>
+        private static string? ScalarText(string scalar, string expr) => scalar switch
+        {
+            "String" => expr,
+            "Uuid" => $"{expr}.ToString()",
+            "Instant" => $"{expr}.ToUniversalTime().ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            "LocalDateTime" => $"{expr}.ToString(\"yyyy-MM-dd'T'HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            "Date" => $"{expr}.ToString(\"yyyy-MM-dd\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            "Time" => $"{expr}.ToString(\"HH:mm:ss.FFFFFFF\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            "Duration" => $"{expr}.ToString(\"c\", {EmittedFrameworkTypeNames.InvariantCulture})",
+            "Bytes" => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
+            _ => null,
+        };
+
+        private static void HostForm(StringBuilder sb, string ind) =>
+            sb.AppendLine($"{ind}{EmittedFrameworkTypeNames.JsonSerializer}.Serialize(writer, value, options);");
+
+        private string Local() => "__w" + (_locals++).ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+        private static string Quote(string value) => UnionEmitter.Quote(value);
+    }
+}
