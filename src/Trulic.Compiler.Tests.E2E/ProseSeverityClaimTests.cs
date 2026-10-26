@@ -463,11 +463,18 @@ public class ProseSeverityClaimTests
         // rejecting function, TRULIC2141); TRULIC2140's §4.3 claim is
         // TRULIC2141's now. The read model's closed-set sentence states
         // TRULIC3004's error and TRULIC3003's warning.
-        Assert.Equal(143, harvest.Claims.Count());
+        // 143 -> 145 with #744 PR 4's review: §3.6.1's graph rule states
+        // TRULIC2049's warning for a fact arrow never taken, and the retired
+        // projection's `compile fix` paragraph states TRULIC3001 and
+        // TRULIC2141 beside "rejects" for a merge that would not compile; the
+        // obligations rule's TRULIC3001 sentence no longer carries a severity
+        // word.
+        Assert.Equal(145, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with the read model's closed set: TRULIC3003's warning.
-        Assert.Equal(20, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 20 -> 21 with TRULIC2049's warning for a fact arrow never taken.
+        Assert.Equal(21, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

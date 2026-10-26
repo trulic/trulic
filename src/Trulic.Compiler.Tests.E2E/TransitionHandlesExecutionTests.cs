@@ -426,6 +426,7 @@ public class TransitionHandlesExecutionTests
               Pay(Order { Status: OrderStatus.Draft, Payments: 0 }) is { Status: OrderStatus.Paid, Payments: 1 }
             }
             verify "facts" {
+              [OrderEvent.PaymentCaptured] is { Status: OrderStatus.Paid, Payments: 1 }
               [OrderEvent.PaymentCaptured, OrderEvent.Dispatched] is { Status: OrderStatus.Shipped, Payments: 1 }
             }
           }

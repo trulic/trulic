@@ -95,13 +95,16 @@ public sealed class FactMutationRunnerTests : IDisposable
                 or MutationOp.ArrowReorder)
             .ToList();
         // In run order, by where each edit starts: a reorder at its first
-        // arrow, a target swap at the target.
+        // arrow, a target swap at the target. Swapping Surge's On => Broken
+        // to On => Off leaves an arrow into Off that no row ends in, so the
+        // analysis tells it apart (TRULIC3001: a fact owes a row for each
+        // distinct target) before a row runs.
         Assert.Equal(
             """
             ArrowTargetSwap Off => On -> Off => Broken: DistinguishedByRowFailure
             ArrowTargetSwap On => Off -> On => On: DistinguishedByRowFailure
             ArrowReorder On => Broken; _ => On -> _ => On; On => Broken: DistinguishedByRowFailure
-            ArrowTargetSwap On => Broken -> On => Off: DistinguishedByRowFailure
+            ArrowTargetSwap On => Broken -> On => Off: DistinguishedByAnalysis
             ArrowTargetSwap _ => On -> _ => Broken: DistinguishedByRowFailure
             ArrowReorder Broken => Off; _ => unchanged -> _ => unchanged; Broken => Off: DistinguishedByRowFailure
             ArrowTargetSwap Broken => Off -> Broken => On: DistinguishedByRowFailure

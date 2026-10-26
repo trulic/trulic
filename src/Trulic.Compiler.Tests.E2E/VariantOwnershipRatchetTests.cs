@@ -121,8 +121,9 @@ public class VariantOwnershipRatchetTests
                     + "the transition graph reads the declared states of its union (#744), and a fact's `_` "
                     + "arrow draws an edge from each of them (#744, PR 4)"),
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
-                (4, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
-                    + "the transition graph reads the declared states of its union (#744)"),
+                (5, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "the transition graph reads the declared states of its union (#744), and the fact table "
+                    + "reads them to leave out an arm an earlier arrow takes first (#744, PR 4)"),
 
             // The owner itself (#613): the ONLY place effective variant domains
             // are derived from raw declarations. Every name-resolution consumer
