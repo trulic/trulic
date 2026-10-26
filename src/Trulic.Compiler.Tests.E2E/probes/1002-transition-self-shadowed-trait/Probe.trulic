@@ -27,7 +27,7 @@ shape Order : Integer {
 
   transitions on Status {
     using [Moment]
-    Cancel() {
+    Cancel {
       Draft => Cancelled(self.ViaShadowed())
     }
   }

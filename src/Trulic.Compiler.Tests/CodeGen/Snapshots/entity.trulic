@@ -1,7 +1,7 @@
 module Test.EntitySnapshot
 
 // Pins EntityEmitter (+ CommonEmitter) output: identity field, trait impl,
-// a transitions block with a forbidden edge, and an example. Mutation run #32
+// a transitions block with a never claim, and an example. Mutation run #32
 // left EntityEmitter at 75 surviving mutants with no direct C# snapshot.
 
 type Money: Decimal
@@ -23,16 +23,14 @@ entity Order : Billable {
   Total: Money
 
   transitions on Status {
-    Confirm() {
+    Confirm {
       Draft => Confirmed
     }
-    Pay() {
+    Pay {
       Confirmed => Paid
     }
 
-    forbidden {
-      Paid => Draft because "Payment cannot be undone"
-    }
+    never Paid => Draft because "Payment cannot be undone"
   }
 
   example Draft {

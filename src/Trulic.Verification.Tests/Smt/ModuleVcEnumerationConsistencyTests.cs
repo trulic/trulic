@@ -72,7 +72,7 @@ shape Account {
   Status: AccountStatus
 
   transitions on Status {
-    Activate() {
+    Activate {
       Pending => Active
     }
     Deposit(amount: Integer) {

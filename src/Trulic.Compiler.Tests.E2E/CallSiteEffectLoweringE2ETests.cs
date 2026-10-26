@@ -247,7 +247,7 @@ public class CallSiteEffectLoweringE2ETests
             "shape" => "/// A guarded number.\nshape Guarded {\n  N: Integer\n  check CALL(N) > 0 rejects E.Bad(\"small\")\n}",
             "entity" => "/// A guarded entity.\nentity Guarded {\n  Id: String\n  N: Integer\n  check CALL(N) > 0 rejects E.Bad(\"small\")\n}",
             "alias" => "/// A guarded alias.\ntype Guarded: Integer\n  check CALL(value) > 0 rejects E.Bad(\"small\")",
-            _ => "/// A state.\nunion Phase {\n  Open\n  Closed\n}\n\n/// A guarded entity.\nentity Guarded {\n  Id: String\n  N: Integer\n  Phase: Phase\n\n  transitions on Phase {\n    Close() {\n      Open => Closed\n        check CALL(N) > 0 rejects E.Bad(\"small\")\n    }\n\n    verify \"closes a positive entity\" {\n      Close(Guarded { Id: \"a\", N: 2, Phase: Phase.Open }) is { Phase: Phase.Closed }\n      Close(Guarded { Id: \"a\", N: 0, Phase: Phase.Open }) rejects E.Bad\n    }\n  }\n}",
+            _ => "/// A state.\nunion Phase {\n  Open\n  Closed\n}\n\n/// A guarded entity.\nentity Guarded {\n  Id: String\n  N: Integer\n  Phase: Phase\n\n  transitions on Phase {\n    Close {\n      Open => Closed\n        check CALL(N) > 0 rejects E.Bad(\"small\")\n    }\n\n    verify \"closes a positive entity\" {\n      Close(Guarded { Id: \"a\", N: 2, Phase: Phase.Open }) is { Phase: Phase.Closed }\n      Close(Guarded { Id: \"a\", N: 0, Phase: Phase.Open }) rejects E.Bad\n    }\n  }\n}",
         };
         var source = $$"""
             module Cs.App

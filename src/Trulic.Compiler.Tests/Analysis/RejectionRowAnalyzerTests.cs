@@ -271,12 +271,12 @@ public class RejectionRowAnalyzerTests
     }
 
     /// <summary>
-    /// A transitions block that rejects no domain error returns the synthesized
-    /// <c>InvalidStateError</c> channel, and a row asserting the injected member
-    /// resolves in it (#743).
+    /// A transitions block that rejects no domain error refuses only with its
+    /// own <c>NotAllowed</c>, and a row asserting it needs no error union
+    /// (#743, #744).
     /// </summary>
     [Fact]
-    public void ATransitionRowOverTheSynthesizedChannel_ResolvesItsInjectedMember()
+    public void ATransitionRowOverABlockWithoutChecks_AssertsNotAllowed()
     {
         Assert.Empty(RejectionRowAnalyzer.Analyze(TrulicParser.Parse("""
             module Probe.Synth
@@ -293,13 +293,13 @@ public class RejectionRowAnalyzerTests
               example AtB { Status: St.B }
 
               transitions on Status {
-                Go() {
+                Go {
                   A => B
                 }
 
                 verify "t" {
                   Go(S.AtA) is { Status: St.B }
-                  Go(S.AtB) rejects InvalidState
+                  Go(S.AtB) rejects NotAllowed
                 }
               }
             }
@@ -324,7 +324,7 @@ public class RejectionRowAnalyzerTests
               example AtB { Status: St.B }
 
               transitions on Status {
-                Go() {
+                Go {
                   A => B
                 }
 
@@ -336,8 +336,14 @@ public class RejectionRowAnalyzerTests
             }
             """), []));
 
-        Assert.Equal(DiagnosticCodes.UndefinedType, diagnostic.Code);
+        // The block rejects nothing of the author's (#744): its only refusal is
+        // its own NotAllowed, so a row naming another member is undeclared.
+        Assert.Equal(DiagnosticCodes.UndeclaredRejection, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Equal(
+            "Verify row rejects 'Nonexistent.Whatever', but 'S' transitions declares no "
+            + "`check … rejects` clause, so it refuses only with `NotAllowed`.",
+            diagnostic.Message);
     }
 
     /// <summary>

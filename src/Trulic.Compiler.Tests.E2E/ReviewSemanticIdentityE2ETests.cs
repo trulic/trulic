@@ -152,16 +152,19 @@ public class ReviewSemanticIdentityE2ETests
     }
 
     [Fact]
-    public void DeclaredInvalidStateError_RemainsTheTransitionChannel()
+    public void DeclaredErrorNamedLikeTheRuntimeChannel_RemainsTheAuthorsUnion()
     {
+        // The author's error takes the runtime channel's simple name (#744).
+        // The channel is spelled `global::`-qualified, so the emitted
+        // `TransitionRejection<Status, TransitionRejection>` keeps the two apart.
         const string Source = """
-            module Probe.DeclaredInvalidState
+            module Probe.DeclaredChannelName
 
             union Status {
               Draft
               Active
             }
-            error InvalidStateError {
+            error TransitionRejection {
               Refused
             }
 
@@ -170,12 +173,12 @@ public class ReviewSemanticIdentityE2ETests
               transitions on Status {
                 Activate(allow: Boolean) {
                   Draft => Active
-                    check allow rejects InvalidStateError.Refused
+                    check allow rejects TransitionRejection.Refused
                 }
                 verify "declared channel" {
                   Activate(Item { Status: Status.Draft }, true) is { Status: Status.Active }
-                  Activate(Item { Status: Status.Draft }, false) rejects InvalidStateError.Refused
-                  Activate(Item { Status: Status.Active }, true) rejects InvalidStateError.InvalidState
+                  Activate(Item { Status: Status.Draft }, false) rejects TransitionRejection.Refused
+                  Activate(Item { Status: Status.Active }, true) rejects NotAllowed
                 }
               }
             }

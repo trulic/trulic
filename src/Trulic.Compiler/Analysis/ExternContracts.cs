@@ -39,29 +39,20 @@ internal static class ExternContracts
     internal static IReadOnlyList<UnionVariant> GetEffectiveErrorVariants(
         string errorTypeName,
         IReadOnlyList<UnionVariant> declaredVariants,
-        IEnumerable<FunctionDecl> functions,
-        bool injectInvalidState = false)
+        IEnumerable<FunctionDecl> functions)
     {
         var variants = declaredVariants.ToList();
         if (HasUnexpectedVariant(errorTypeName, functions)
             && !variants.Any(v => string.Equals(v.Name, "Unexpected", StringComparison.Ordinal)))
             variants.Add(BuildUnexpectedVariant());
-        // #415: a union used as a transition rejection type gains an
-        // InvalidState variant for the invalid-state fallback, mirroring the
-        // extern Unexpected injection so the model, exhaustiveness, and docs
-        // agree with the emitted code.
-        if (injectInvalidState
-            && !variants.Any(v => string.Equals(v.Name, "InvalidState", StringComparison.Ordinal)))
-            variants.Add(BuildInvalidStateVariant());
         return variants;
     }
 
     internal static HashSet<string> GetEffectiveErrorVariantNames(
         string errorTypeName,
         IReadOnlyList<UnionVariant> declaredVariants,
-        IEnumerable<FunctionDecl> functions,
-        bool injectInvalidState = false) =>
-        [.. GetEffectiveErrorVariants(errorTypeName, declaredVariants, functions, injectInvalidState).Select(v => v.Name)];
+        IEnumerable<FunctionDecl> functions) =>
+        [.. GetEffectiveErrorVariants(errorTypeName, declaredVariants, functions).Select(v => v.Name)];
 
     internal static bool HasUnexpectedVariant(string errorTypeName, IEnumerable<FunctionDecl> functions) =>
         string.Equals(errorTypeName, ExternFaultType.Name, StringComparison.Ordinal)
@@ -90,13 +81,6 @@ internal static class ExternContracts
         errorType = ExternFaultType;
         return false;
     }
-
-    private static UnionVariant BuildInvalidStateVariant() =>
-        new(
-            "InvalidState",
-            [],
-            null,
-            new SourceLocation(0, 0));
 
     private static UnionVariant BuildUnexpectedVariant() =>
         new(

@@ -329,30 +329,16 @@ public class RewriteInputAgreementTests
     }
 
     /// <summary>
-    /// The gap the <c>LogicHasher</c> decision leaves open, measured rather than
-    /// argued. A transition in a module the consumer never imports injects
-    /// <c>InvalidState</c> into the consumer's error
-    /// (<c>TransitionRejections.CollectQualifiedUnions</c> scans every visible
-    /// module, and <c>VariantDomains.InjectionScope</c> carries the answer), so the
-    /// tree every WIDE rewrite lowers moves with that transition. The consumer's
-    /// module-local target hash does not: the transition's module is not a token in
-    /// the consumer, and <c>ImportFingerprint</c> folds import paths, never
-    /// imported content.
-    /// <para>
-    /// Asserted as the DIFFERENCE, in the shape
-    /// <c>AuditLogicHashPinTests</c> uses: the values are the measurement's result
-    /// and the property is that the key does not follow the program. Retire this
-    /// test by asserting the two hashes differ.
-    /// </para>
+    /// The gap the <c>LogicHasher</c> decision left open is closed (#744). A
+    /// transition in a module the consumer never imports used to inject a
+    /// member into the consumer's error, so the tree every WIDE rewrite lowers
+    /// moved while the consumer's module-local target hash stayed put. A block's
+    /// refusal now lives in its own channel, so neither moves.
     /// </summary>
     [Fact]
-    public void AnUnimportedTransition_MovesTheWideLoweredTree_AndNotTheConsumersTargetHash()
+    public void AnUnimportedTransition_LeavesTheWideLoweredTreeUnmoved()
     {
-        // The program is legitimate: `InvalidState` exists on `Boom` only because
-        // the gate's transition rejects it, and analysis accepts it.
-        Assert.DoesNotContain(
-            DiagnosticCodes.UnknownVariantPattern,
-            DiagnosticCodesOf(InjectionConsumerSource, GateWithRejectingTransition));
+        Assert.Empty(DiagnosticCodesOf(InjectionConsumerSource, GateWithRejectingTransition));
 
         var withTransition = LogicHasher.ComputeTargetHashes(
             [TrulicParser.Parse(InjectionConsumerSource), TrulicParser.Parse(GateWithRejectingTransition)]);
@@ -361,7 +347,7 @@ public class RewriteInputAgreementTests
 
         Assert.Equal(
             withTransition["P622.Errors.Classify"], withoutTransition["P622.Errors.Classify"]);
-        Assert.NotEqual(
+        Assert.Equal(
             WideRewrite(InjectionConsumerSource, GateWithRejectingTransition),
             WideRewrite(InjectionConsumerSource, GateWithoutTransition));
     }
@@ -371,13 +357,18 @@ public class RewriteInputAgreementTests
 
         error Boom {
             Bad
+            Worse
         }
 
-        pure Classify(e: Boom): Integer {
+        pure Classify(e: Boom): Integer
+            verify "classifies" {
+                (Boom.Bad) == 1
+                (Boom.Worse) == 2
+            }
+        {
             return match e {
                 Bad => 1
-                InvalidState => 2
-                _ => 3
+                Worse => 2
             };
         }
         """;
@@ -397,7 +388,7 @@ public class RewriteInputAgreementTests
             Count: Integer
 
             transitions on Stage {
-                Finish() {
+                Finish {
                     Idle => Done
                         check Count > 0
                             rejects Boom.Bad

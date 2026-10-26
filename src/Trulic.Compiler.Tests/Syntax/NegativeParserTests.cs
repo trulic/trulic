@@ -206,7 +206,7 @@ module Test.Orders
     }
 
     // =========================================================================
-    // Generic functions are forbidden (#399 case 5) — a `<` after a function
+    // Generic functions are not allowed (#399 case 5) — a `<` after a function
     // name is an attempted type-parameter list, rejected with a dedicated
     // construct-aware diagnostic (TRULIC2091), not the misleading "expected `(`".
     // =========================================================================
@@ -225,7 +225,7 @@ module Test.Orders
         var error = diags.First(d => d.Code == DiagnosticCodes.GenericFunctionForbidden);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains("Process", error.Message);
-        Assert.Contains("generic functions are forbidden", error.Message);
+        Assert.Contains("generic functions are not allowed", error.Message);
         // The caret sits at the `<`, line 3.
         Assert.Equal(3, error.Location.Line);
     }
@@ -1188,14 +1188,14 @@ module Test.Orders
             shape Order {
               Status: Status
               transitions on Status {
-                forbidden Draft =>
+                never Draft =>
               }
             }
             """);
     }
 
     [Fact]
-    public void ForbiddenTransition_MissingArrow_Fails()
+    public void NeverClaim_MissingArrow_Fails()
     {
         AssertParseFailure("""
             module Test.Bad
@@ -1203,7 +1203,7 @@ module Test.Orders
             shape Order {
               Status: Status
               transitions on Status {
-                forbidden Draft Active
+                never Draft Active
               }
             }
             """);
@@ -1393,15 +1393,15 @@ module Test.Orders
     }
 
     [Fact]
-    public void ForbiddenBlock_EmptyBraces_Fails()
+    public void RetiredBlockOfClaims_EmptyBraces_Fails()
     {
-        var diags = AssertParseFailureWithDiagnostics("""
+        var diags = AssertParseFailureWithDiagnostics($$"""
             module Test.Bad
             union Status { Draft Active }
             shape Order {
               Status: Status
               transitions on Status {
-                forbidden { }
+                {{RetiredTransitionSpellings.Forbidden}} { }
               }
             }
             """);
@@ -1578,7 +1578,7 @@ module Test.Orders
               Status: Status
               UpdatedAt: Option<String>
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted with { UpdatedAt: Some("x") } with { UpdatedAt: Some("y") }
                 }
               }

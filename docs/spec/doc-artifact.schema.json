@@ -147,9 +147,10 @@
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
-        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are forbidden)." },
+        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are not allowed)." },
         "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" }, "description": "The inline cases alone, in declaration order." },
-        "cases": { "type": "array", "items": { "$ref": "#/$defs/unionCase" }, "description": "Every case in the order the declaration lists them: each type case (`union Payment(Card, Invoice)`), then each inline case (#1241, D8)." }
+        "cases": { "type": "array", "items": { "$ref": "#/$defs/unionCase" }, "description": "Every case in the order the declaration lists them: each type case (`union Payment(Card, Invoice)`), then each inline case (#1241, D8)." },
+        "transitionGraph": { "$ref": "#/$defs/transitionGraph", "description": "The union's own `transitions` block, where the whole union value is the state. Omitted when the union declares none." }
       }
     },
     "unionCase": {
@@ -208,7 +209,7 @@
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
         "injected": {
           "type": "boolean",
-          "description": "Present and true when the variant is synthesized by codegen rather than declared in source: `Unexpected` on a union an extern rejects, or `InvalidState` on a union a transition block rejects. Part of the real error surface, so the contract does not understate it."
+          "description": "Present and true when the variant is synthesized by codegen rather than declared in source: `Unexpected` on a union an extern rejects. A transition block adds no member to the union it rejects: it refuses a state it lists no arrow from with its own `NotAllowed`. Part of the real error surface, so the contract does not understate it."
         }
       }
     },
@@ -361,9 +362,19 @@
     },
     "transitionGraph": {
       "type": "object",
-      "required": ["transitions", "forbidden"],
+      "required": ["transitions", "never"],
       "additionalProperties": false,
       "properties": {
+        "startStates": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The states a creation arrow (`init => X`) or an `init X` line enters. Omitted when the block has no entry or the governed union does not resolve (in this module or through its imports)."
+        },
+        "finalStates": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The states no arrow leaves, inferred from the graph. The emitted `IsTerminal` answers true for exactly these, and the governed union resolves as it does: in this module or through its imports. Omitted when it does not resolve."
+        },
         "capabilities": {
           "type": "array",
           "items": { "type": "string" },
@@ -392,8 +403,9 @@
             "required": ["from", "to", "name"],
             "additionalProperties": false,
             "properties": {
-              "from": { "type": "string" },
-              "to": { "type": "string" },
+              "from": { "type": "string", "description": "The source state, or `init` for a creation arrow." },
+              "to": { "type": "string", "description": "The target state. Equal to `from` when `unchanged` is true." },
+              "unchanged": { "type": "boolean", "description": "Present and true for an arrow written `=> unchanged`: the command runs and keeps the state, so the edge adds nothing to the graph." },
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
               "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
               "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
@@ -401,15 +413,16 @@
             }
           }
         },
-        "forbidden": {
+        "never": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["from", "to"],
+            "required": ["from", "to", "ever"],
             "additionalProperties": false,
             "properties": {
-              "from": { "type": "string" },
+              "from": { "type": "string", "description": "The source state, or `init`." },
               "to": { "type": "string" },
+              "ever": { "type": "boolean", "description": "True for `never ever`: no route of any length reaches `to` from `from` (TRULIC2026). False for `never`: no single arrow does (TRULIC2020)." },
               "reason": { "type": "string", "description": "Human-readable rationale from `because \"...\"`." }
             }
           }
@@ -700,7 +713,7 @@
         "kind": { "type": "string", "enum": ["function", "verification", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
         "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or a projection." },
         "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape`, or `projection` names the block's owner." },
-        "shape": { "type": "string", "description": "Shape or entity name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that shape's or entity's transitions block." },
+        "shape": { "type": "string", "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
         "projection": { "type": "string", "description": "Projection name. Present only when `kind` is `verification` and the block sits in that projection." },
         "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }

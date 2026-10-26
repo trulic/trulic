@@ -127,4 +127,100 @@ public class CompletionContractTests
                 Token.Keywords.ContainsKey(kw),
                 $"completion suggests keyword '{kw}' that is not a lexer keyword");
     }
+
+    private const string TransitionsSource = """
+        module Test.Contract
+
+        union Door {
+          Open
+          Closed
+
+          transitions {
+            Close: Open => Closed
+
+          }
+        }
+        """;
+
+    [Fact]
+    public void TransitionsBlock_SuggestsItsMembersAndStates_NotTypes()
+    {
+        // #744: inside a transitions block the members, the clauses and the
+        // union's states are offered; a type is never what a block holds.
+        var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
+
+        Assert.Equal(
+            ["init", "never", "ever", "unchanged", "verify", "using", "check", "rejects", "with",
+             "because", "fulfills", "NotAllowed"],
+            completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label));
+        Assert.Equal(
+            ["Open", "Closed"],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => c.Label));
+        Assert.DoesNotContain(completions, c => c.Kind == CompKind.Type);
+    }
+
+    [Fact]
+    public void TransitionsBlock_AfterAnArrowColon_SuggestsStates()
+    {
+        // A colon in a transitions block starts an arrow, not a type: the
+        // cursor sits right after `Reopen: `.
+        var source = TransitionsSource.Replace("Close: Open => Closed\n", "Close: Open => Closed\n    Reopen: Closed => Open");
+        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 13);
+
+        Assert.Contains(completions, c => c.Label == "Closed" && c.Kind == CompKind.EnumMember);
+        Assert.DoesNotContain(completions, c => c.Kind == CompKind.Type);
+    }
+
+    [Fact]
+    public void FieldMachine_OverAnImportedUnion_SuggestsTheImportedStates()
+    {
+        // The governed union resolves as the compiler resolves it: through the
+        // module's imports, not by a raw name among the module's own unions.
+        const string shared = """
+            module Test.Shared
+
+            union Status {
+              Draft
+              Shipped
+            }
+            """;
+        const string consumer = """
+            module Test.Consumer
+
+            import Test.Shared { Status }
+
+            shape Order {
+              State: Status
+
+              transitions on State {
+                Ship: Draft => Shipped
+
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///shared.trulic", shared);
+        workspace.OpenDocument("file:///consumer.trulic", consumer);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///consumer.trulic", 10, 5);
+
+        Assert.Equal(
+            ["Draft", "Shipped"],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => c.Label));
+    }
+
+    [Fact]
+    public void EveryTransitionsKeyword_IsALexerKeywordOrAContextualWordTheParserReads()
+    {
+        var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
+
+        // `ever`, `unchanged` and `NotAllowed` are read by position, not reserved.
+        string[] contextual = ["ever", "unchanged", "NotAllowed"];
+        foreach (var keyword in completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label))
+            Assert.True(
+                Token.Keywords.ContainsKey(keyword) || contextual.Contains(keyword),
+                $"transitions completion suggests '{keyword}', which neither lexes as a keyword nor is a contextual word");
+    }
 }

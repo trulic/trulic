@@ -276,6 +276,9 @@ public class TransitionAnalyzerContextLifecycleTests
                 + "cannot reach the alias walk — it establishes no context and owes no claim",
             ["CheckExhaustiveness(EntityDecl, SymbolTable)"] =
                 "same as the ShapeDecl overload",
+            ["CheckExhaustiveness(UnionDecl, SymbolTable)"] =
+                "same as the ShapeDecl overload: a union's own transitions block (#744) routes "
+                + "through CheckExhaustivenessCore too",
         };
 
         var actual = typeof(TransitionAnalyzer)

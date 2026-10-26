@@ -25,12 +25,13 @@ public static class EmittedTypeNames
     public const string ExternFault = RuntimeNamespace + "ExternFault";
     public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
     public const string IDomainIntent = RuntimeNamespace + "IDomainIntent";
-    public const string InvalidStateError = RuntimeNamespace + "InvalidStateError";
     public const string Locale = RuntimeNamespace + "Locale";
+    public const string NoRejection = RuntimeNamespace + "NoRejection";
     public const string Option = RuntimeNamespace + "Option";
     public const string ParseError = RuntimeNamespace + "ParseError";
     public const string ParseResult = RuntimeNamespace + "ParseResult";
     public const string Result = RuntimeNamespace + "Result";
+    public const string TransitionRejection = RuntimeNamespace + "TransitionRejection";
     public const string TrulicBytes = RuntimeNamespace + "TrulicBytes";
     public const string TrulicCase = RuntimeNamespace + "TrulicCase";
     public const string TrulicCalendar = RuntimeNamespace + "TrulicCalendar";

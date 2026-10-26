@@ -158,8 +158,9 @@ public class VerifyPredicateEmitGridTests
     /// in both directions, so neither side can move alone.
     /// </summary>
     /// <remarks>
-    /// A shape and an entity both reach a verify row through a transition, so
-    /// they are one context here and two declaration kinds there. That folding
+    /// A shape, an entity and a union all reach a verify row through a
+    /// transition, so they are one context here and three declaration kinds
+    /// there. That folding
     /// is the reason the table exists rather than the enum being derived
     /// outright.
     /// </remarks>
@@ -170,6 +171,11 @@ public class VerifyPredicateEmitGridTests
             ["TypeAliasDecl"] = VerifyContext.Alias,
             ["ShapeDecl"] = VerifyContext.Transition,
             ["EntityDecl"] = VerifyContext.Transition,
+            // A union's own transitions block (#744): its row subject is a bare
+            // state, which has no fields for a predicate form to read, so the
+            // forms are crossed on the shape host. The union rows (`==` a state,
+            // `rejects NotAllowed`) run in UnionTransitionsExecutionTests.
+            ["UnionDecl"] = VerifyContext.Transition,
             ["ProjectionDecl"] = VerifyContext.Projection,
         };
 
@@ -793,7 +799,7 @@ public class VerifyPredicateEmitGridTests
           }
 
           transitions on Stage {
-            Shut() {
+            Shut {
               Open => Closed
                 with {
                   Total: 5,

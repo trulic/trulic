@@ -49,7 +49,10 @@ public class ReadmeExampleTests
         var quoted = FencedBlock(readme, "csharp", anchor);
 
         var order = Emitted().Single(e => e.HintName == "Order.g.cs").SourceText.Replace("\r\n", "\n");
-        var start = order.IndexOf("    public static global::Trulic.Runtime.Result<Order, OrderError> Pay(", StringComparison.Ordinal);
+        var start = order.IndexOf(
+            "    public static global::Trulic.Runtime.Result<Order, "
+            + "global::Trulic.Runtime.TransitionRejection<OrderStatus, OrderError>> Pay(",
+            StringComparison.Ordinal);
         Assert.True(start >= 0, "Order.g.cs no longer declares OrderTransitions.Pay.");
         var close = order.IndexOf("\n    }\n", start, StringComparison.Ordinal);
         Assert.True(close >= 0, "Order.g.cs no longer closes OrderTransitions.Pay at four-space indentation.");

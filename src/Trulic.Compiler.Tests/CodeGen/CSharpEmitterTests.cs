@@ -1360,12 +1360,11 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void TransitionInvalidState_InjectedOnlyIntoRejectingModulesUnion()
+    public void TransitionRejection_InjectsNothingIntoTheRejectedUnion()
     {
-        // Two modules declare a same-named `OrderError`; only one has a
-        // transition rejecting it. The injected InvalidState fallback must land
-        // on the rejecting module's union — not on the unrelated same-named one
-        // in another namespace.
+        // #744: a block's refusal lives in its own channel. The union a
+        // transition rejects is emitted exactly as declared, as is a same-named
+        // union in another module.
         var rejecting = TrulicParser.Parse("""
             module Orders.Rejecting
 
@@ -1406,8 +1405,13 @@ public class CSharpEmitterTests
             CSharpEmitter.Emit(unrelated, allModules: both)
                 .Where(o => o.HintName == "OrderError.g.cs").Select(o => o.SourceText));
 
-        Assert.Contains("InvalidState", rejectingError);
-        Assert.DoesNotContain("InvalidState", unrelatedError);
+        Assert.Equal(
+            rejectingError.Replace("Orders.Rejecting", "Orders.Unrelated", StringComparison.Ordinal),
+            unrelatedError);
+        Assert.Contains(
+            "TransitionRejection<State, OrderError>",
+            string.Join("\n", CSharpEmitter.Emit(rejecting, allModules: both).Select(o => o.SourceText)),
+            StringComparison.Ordinal);
     }
 
     [Fact]

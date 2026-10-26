@@ -32,7 +32,7 @@ pure Area(s: Shape): Integer
 /// GUARDED destructuring — the form §4.7.6 documents. The guard reads the
 /// payload the pattern bound, and a false guard falls through to the next arm
 /// on the same variant. Both spellings appear: positional for the one-field
-/// variant, named record for the two-field one (positional is forbidden there
+/// variant, named record for the two-field one (positional is refused there
 /// by TRULIC2067).
 pure Label(s: Shape): String
     verify "guard reads the bound payload" {

@@ -139,7 +139,7 @@ public class VerifyLabelAnalyzerTests
               State: DocStatus
 
               transitions on State {
-                Finish() {
+                Finish {
                   Draft => Done
                 }
 
@@ -330,7 +330,7 @@ public class VerifyLabelAnalyzerTests
               State: DocStatus
 
               transitions on State {
-                Finish() {
+                Finish {
                   Draft => Done
                 }
 

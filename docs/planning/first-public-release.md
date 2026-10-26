@@ -35,7 +35,7 @@ An open issue blocks launch if and only if it makes one of these four sentences 
 - **T1 — "Verified means verified."** No false `Verified`, no false `Failed`, no
   cached wrong verdicts.
 - **T2 — "Valid Trulic compiles."** Accepted source never produces uncompilable or
-  semantically wrong C#, and enforcement (obligations, taint, forbidden transitions)
+  semantically wrong C#, and enforcement (obligations, taint, `never` claims)
   cannot be silently bypassed.
 - **T3 — "The docs tell the truth."** Nothing documented as shipped is unimplemented;
   nothing shipped contradicts the spec.
@@ -92,7 +92,7 @@ repo's own `examples/`.
 | Issue | Why it blocks |
 |---|---|
 | #496 | ContractValidator is blind to function-level `check … rejects` — false TRULIC3003 **on `examples/Core.trulic`**, closed-set escape. |
-| #494 | Transition arrows to payload-carrying variants invisible to the transition graph — forbidden-path enforcement silently skipped; false TRULIC2021 **ships in `examples/`**. |
+| #494 | Transition arrows to payload-carrying variants invisible to the transition graph — `never`-claim enforcement silently skipped; false TRULIC2021 **ships in `examples/`**. |
 | #497 | TaintAnalyzer never walks lambda bodies — `@PII` flows untagged through `.map`/`.filter`. |
 | #467 | Match pattern bindings launder `@PII` taint. |
 | #468 | Rejection call-graph holes (by-name granularity, alias-qualified calls invisible). |

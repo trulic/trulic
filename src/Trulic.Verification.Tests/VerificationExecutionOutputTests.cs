@@ -55,7 +55,7 @@ public class VerificationExecutionOutputTests
 
         Assert.True(offenders.Count == 0,
             "the execution core's output directory carries " +
-            $"{offenders.Count} forbidden file(s): {string.Join(", ", offenders)}");
+            $"{offenders.Count} disallowed file(s): {string.Join(", ", offenders)}");
     }
 
     [Fact]
@@ -74,7 +74,7 @@ public class VerificationExecutionOutputTests
 
         Assert.True(offenders.Count == 0,
             "the execution core's dependency graph names " +
-            $"{offenders.Count} forbidden library/libraries: {string.Join(", ", offenders)}");
+            $"{offenders.Count} disallowed library/libraries: {string.Join(", ", offenders)}");
     }
 
     private static IEnumerable<string> LibraryNames(string depsJson)

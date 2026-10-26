@@ -10,10 +10,11 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// (<see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/>) and by
 /// name (<see cref="VariantDomains.BuildIndex(ModuleDecl, IReadOnlyList{ModuleDecl}?, System.Collections.Generic.IReadOnlyDictionary{string, ModuleDecl}?, bool)"/>).
 /// The load-bearing property is EFFECTIVE variants: what the emitted C# type
-/// really carries — declared variants, the extern-injected
-/// <c>Unexpected</c>, and the <c>InvalidState</c> a transition rejection
-/// injects — and nothing more, so both the "missing injected variant" and the
-/// "falsely injected variant" failure modes are pinned.
+/// really carries — declared variants and the extern-injected
+/// <c>Unexpected</c> — and nothing more, so both the "missing injected
+/// variant" and the "falsely injected variant" failure modes are pinned. A
+/// transitions block injects nothing: its refusal lives in its own channel
+/// (#744).
 /// </summary>
 public class VariantDomainsTests
 {
@@ -39,7 +40,7 @@ public class VariantDomainsTests
           State: Ev
 
           transitions on State {
-            Go() {
+            Go {
               Reset => Bump
                 check Level > 0
                   rejects Rej.Nope
@@ -75,7 +76,7 @@ public class VariantDomainsTests
     }
 
     [Fact]
-    public void SymbolKeyed_TransitionRejectionError_GainsInvalidState()
+    public void SymbolKeyed_TransitionRejectionError_KeepsItsDeclaredVariants()
     {
         var (_, symbols) = Load(RejectionModule);
         var domain = VariantDomains.DomainOf(
@@ -83,25 +84,8 @@ public class VariantDomainsTests
 
         Assert.NotNull(domain);
         Assert.True(domain!.IsError);
-        Assert.Equal(["Nope", "Deep", "InvalidState"], Names(domain));
-        Assert.Empty(domain.PayloadOf("InvalidState")!);
+        Assert.Equal(["Nope", "Deep"], Names(domain));
         Assert.Equal(["Code"], domain.PayloadOf("Deep")!.Select(f => f.Name));
-    }
-
-    [Fact]
-    public void SymbolKeyed_ErrorNotUsedAsRejection_DoesNotGainInvalidState()
-    {
-        // The differential guard: injection must be membership-driven, not
-        // unconditional — an error no transition rejects keeps exactly its
-        // declared variants, so a match naming InvalidState on it stays wrong.
-        var (_, symbols) = Load(RejectionModule);
-        var domain = VariantDomains.DomainOf(
-            symbols.ResolveType("Quiet", includeErrorTypes: true), symbols);
-
-        Assert.NotNull(domain);
-        Assert.Equal(["Off"], Names(domain));
-        Assert.False(domain!.Declares("InvalidState"));
-        Assert.Null(domain.PayloadOf("InvalidState"));
     }
 
     [Fact]
@@ -157,35 +141,11 @@ public class VariantDomainsTests
         var index = VariantDomains.BuildIndex(module);
 
         Assert.Equal(["Reset", "Bump"], Names(index.DomainOf("Ev")!));
-        Assert.Equal(["Nope", "Deep", "InvalidState"], Names(index.DomainOf("Rej")!));
+        Assert.Equal(["Nope", "Deep"], Names(index.DomainOf("Rej")!));
         Assert.Equal(["Off"], Names(index.DomainOf("Quiet")!));
         Assert.Equal(["Unexpected"], Names(index.DomainOf("ExternFault")!));
         Assert.Null(index.DomainOf("Doc"));
         Assert.Null(index.DomainOf("Nowhere"));
-    }
-
-    [Fact]
-    public void Index_InvalidStateInjection_IsQualifiedByDeclaringModule()
-    {
-        // Two modules declare an error named `Rej`; only Test.Domains' is a
-        // transition rejection type. The unrelated module's own index must not
-        // pick up the injection — a falsely injected variant is the inverse
-        // bug of the missing one.
-        var rejecting = TrulicParser.Parse(RejectionModule);
-        var unrelated = TrulicParser.Parse("""
-            module Test.Other
-
-            error Rej {
-              Nope
-            }
-            """);
-        var all = new[] { rejecting, unrelated };
-
-        var rejectingIndex = VariantDomains.BuildIndex(rejecting, all);
-        var unrelatedIndex = VariantDomains.BuildIndex(unrelated, all);
-
-        Assert.True(rejectingIndex.DomainOf("Rej")!.Declares("InvalidState"));
-        Assert.False(unrelatedIndex.DomainOf("Rej")!.Declares("InvalidState"));
     }
 
     [Fact]

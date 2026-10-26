@@ -20,7 +20,7 @@ entity Item {
   Status: Status
 
   transitions on Status {
-    Go() {
+    Go {
       Draft => Live
       Live => Live
     }

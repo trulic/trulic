@@ -115,7 +115,7 @@ public sealed class DocsIndexTests : IDisposable
           State: DocStatus
 
           transitions on State {
-            Finish() {
+            Finish {
               Draft => Done
             }
 

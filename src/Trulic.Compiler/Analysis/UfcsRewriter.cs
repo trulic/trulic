@@ -721,8 +721,8 @@ internal static class UfcsRewriter
             // *direct* imports only (imports are not transitive, and each
             // import's type filter is honored), via the single variant-domain
             // owner (#613). The owner covers unions AND errors, with the
-            // EFFECTIVE error variants (extern faults, the injected
-            // InvalidState), so a match on an error-typed subject qualifies
+            // EFFECTIVE error variants (with the extern
+            // faults), so a match on an error-typed subject qualifies
             // its arms exactly like a union subject's.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
             foreach (var domain in variantDomains.Domains)
@@ -757,6 +757,13 @@ internal static class UfcsRewriter
                 FunctionDecl func => RewriteFunctionDecl(func, functionsByName, typeFieldsByName),
                 ShapeDecl shape => RewriteShapeDecl(shape, functionsByName, typeFieldsByName),
                 EntityDecl entity => RewriteEntityDecl(entity, functionsByName, typeFieldsByName),
+                UnionDecl { Transitions: { } unionTransitions } union => union with
+                {
+                    // A union's block has no fields in scope: the state is
+                    // the whole value (#744).
+                    Transitions = RewriteTransitionsBlock(
+                        unionTransitions, union.Name, NewScope(), functionsByName, typeFieldsByName),
+                },
                 ProjectionDecl projection => RewriteProjectionDecl(projection, functionsByName, typeFieldsByName),
                 TypeAliasDecl alias => RewriteTypeAliasDecl(alias, functionsByName, typeFieldsByName),
                 _ => decl,
@@ -3870,7 +3877,7 @@ internal static class UfcsRewriter
         //
         // Reading `EffectiveVariants` is what keeps this on the owner's side of
         // that boundary: it is the set the emitted type actually carries,
-        // including the injected `Unexpected` / `InvalidState`, so a payload the
+        // including the injected `Unexpected`, so a payload the
         // author never wrote is seeded exactly like one they did.
         if (_variantDomains is not null)
         {
@@ -4254,7 +4261,7 @@ internal static class UfcsRewriter
     /// <para>
     /// Variant-carrying declarations are deliberately absent. Their visibility
     /// is <see cref="VariantDomains.BuildIndex"/>'s question, and it answers it
-    /// with the EFFECTIVE variants (injected InvalidState, extern faults) that
+    /// with the EFFECTIVE variants (with the extern faults) that
     /// a raw read of the declaration would miss — the single-owner rule
     /// `VariantOwnershipRatchetTests` enforces. A consumer that needs them asks
     /// that owner; listing them here would put a second, rawer answer in this

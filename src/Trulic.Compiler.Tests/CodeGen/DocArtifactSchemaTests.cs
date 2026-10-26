@@ -387,7 +387,7 @@ public class DocArtifactSchemaTests
               transitions on Status {
                 using [Moment]
 
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 

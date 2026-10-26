@@ -46,7 +46,7 @@ entity Order : Billable {
   transitions on Status {
     using [Moment]
 
-    Confirm() {
+    Confirm {
       Draft => Confirmed
     }
 
@@ -65,10 +65,8 @@ entity Order : Billable {
         }
     }
 
-    forbidden {
-      Shipped => Draft because "the audit trail cannot be rewritten"
-      [Cancelled, Paid] => Draft
-    }
+    never Shipped => Draft because "the audit trail cannot be rewritten"
+    never [Cancelled, Paid] => Draft
 
     verify "lifecycle" {
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
@@ -175,14 +173,18 @@ extern Internal(data: Bytes): Integer
 union DoorState {
   Open
   Shut
-}
-
-shape Door {
-  State: DoorState
-
-  transitions on State {
-    Close() {
+  transitions {
+    init Shut
+    Close {
       Open => Shut
     }
+    Toggle(force: Boolean) {
+      Open => Shut
+      Shut => Open
+    }
+    Knock: [Open, Shut] => unchanged
+    never Open => Open because "a door stays put"
+    verify "closing" { Close(Open) == Shut }
+    verify "refusing" { Close(Shut) rejects NotAllowed }
   }
 }

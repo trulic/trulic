@@ -54,6 +54,8 @@ public sealed partial class TypeChecker
             RefuseEffectfulCallsInChecks(entity.Checks, null, $"Entity '{entity.Name}'", module, functionsByName);
             RefuseEffectfulCallsInTransitionChecks(entity.Transitions, $"entity '{entity.Name}'", module, functionsByName);
         }
+        foreach (var union in module.Declarations.OfType<UnionDecl>())
+            RefuseEffectfulCallsInTransitionChecks(union.Transitions, $"union '{union.Name}'", module, functionsByName);
 
         foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
         {

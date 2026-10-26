@@ -1477,7 +1477,7 @@ public class ForeignVariantValueTests
               Level: Lvl
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     with { Level: Other.Nix }
                 }

@@ -194,7 +194,7 @@ public class LoweredRootReferenceSilenceTests
               Draft => Cancelled(reason)
             }
 
-            Reopen() {
+            Reopen {
               Cancelled => Draft
             }
 
@@ -313,11 +313,11 @@ public class LoweredRootReferenceSilenceTests
           }
 
           transitions on Status {
-            Close() {
+            Close {
               Open => Shut
             }
 
-            Reopen() {
+            Reopen {
               Shut => Open
             }
 

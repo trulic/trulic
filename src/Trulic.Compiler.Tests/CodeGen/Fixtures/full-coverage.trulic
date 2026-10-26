@@ -94,7 +94,7 @@ shape Invoice : Billable {
 }
 
 // -----------------------------------------------------------------------------
-// Entity with identity, trait impl, transitions (including forbidden)
+// Entity with identity, trait impl, transitions (including a never claim)
 // -----------------------------------------------------------------------------
 
 entity Order : Billable {
@@ -106,16 +106,14 @@ entity Order : Billable {
   transitions on Status {
     using [Moment]
 
-    Confirm() {
+    Confirm {
       Draft => Confirmed
     }
-    Pay() {
+    Pay {
       Confirmed => Paid
     }
 
-    forbidden {
-      Paid => Draft because "Payment cannot be undone"
-    }
+    never Paid => Draft because "Payment cannot be undone"
 
     verify "lifecycle" fulfills("SPEC-LIFE-001") {
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }

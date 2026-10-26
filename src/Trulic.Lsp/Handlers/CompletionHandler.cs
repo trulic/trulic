@@ -49,6 +49,15 @@ public static class CompletionProvider
         "forall"
     ];
 
+    // Inside a `transitions` block (#744): the members and clauses a block
+    // holds. `ever` follows `never`, `unchanged` follows `=>`, and
+    // `NotAllowed` is the block's own refusal a verify row names.
+    private static readonly string[] TransitionsKeywords =
+    [
+        "init", "never", "ever", "unchanged", "verify", "using", "check",
+        "rejects", "with", "because", "fulfills", "NotAllowed"
+    ];
+
     public static IReadOnlyList<CompletionItem> GetCompletions(
         TrulicWorkspace workspace, string uri, int line, int column)
     {
@@ -66,6 +75,10 @@ public static class CompletionProvider
 
             case CompletionContext.MemberAccess:
                 AddMemberCompletions(completions, workspace, uri, tokens, line, column);
+                break;
+
+            case CompletionContext.TransitionsBody:
+                AddTransitionsCompletions(completions, module, symbolTable, line, column);
                 break;
 
             case CompletionContext.EnumBody:
@@ -170,6 +183,11 @@ public static class CompletionProvider
         if (prevToken is null)
             return CompletionContext.TopLevel;
 
+        // Inside a transitions block a colon starts an arrow, not a type.
+        if (module is not null && TransitionsAt(module, symbols: null, line, column) is not null
+            && prevToken.Kind != TokenKind.Dot)
+            return CompletionContext.TransitionsBody;
+
         // Colon and Dot are unambiguous from the token alone
         if (prevToken.Kind == TokenKind.Colon)
             return CompletionContext.TypePosition;
@@ -202,6 +220,49 @@ public static class CompletionProvider
                 => CompletionContext.FunctionBody,
             _ => CompletionContext.TopLevel,
         };
+    }
+
+    /// <summary>
+    /// The transitions block whose span holds the cursor, with the union
+    /// whose variants are its states: the union itself, or the type of the
+    /// shape's or entity's governed field, resolved as the compiler resolves
+    /// it (the module's own scope with its imports and qualified names).
+    /// </summary>
+    private static (TransitionsBlock Block, UnionDecl? States)? TransitionsAt(
+        ModuleDecl module, SymbolTable? symbols, int line, int column)
+    {
+        foreach (var declaration in module.Declarations)
+        {
+            var (block, fields) = declaration switch
+            {
+                UnionDecl u => (u.Transitions, (IReadOnlyList<FieldDecl>)[]),
+                ShapeDecl sh => (sh.Transitions, sh.Fields),
+                EntityDecl en => (en.Transitions, en.Fields),
+                _ => (null, []),
+            };
+            if (block is not { End: { } end } || !Contains(block.Location, end, line, column))
+                continue;
+            var states = declaration as UnionDecl;
+            if (states is null && fields.FirstOrDefault(f => f.Name == block.TargetField) is { } field)
+                states = symbols?.ResolveType(field.Type.Name)?.Declaration as UnionDecl;
+            return (block, states);
+        }
+        return null;
+
+        static bool Contains(SourceLocation start, SourceLocation end, int line, int column) =>
+            (line > start.Line || (line == start.Line && column > start.Column))
+            && (line < end.Line || (line == end.Line && column < end.Column));
+    }
+
+    private static void AddTransitionsCompletions(
+        List<CompletionItem> completions, ModuleDecl? module, SymbolTable? symbols, int line, int column)
+    {
+        foreach (var kw in TransitionsKeywords)
+            completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
+        if (module is null || TransitionsAt(module, symbols, line, column) is not { States: { } states })
+            return;
+        foreach (var variant in states.Variants)
+            completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, states.Name));
     }
 
     private static void AddTopLevelKeywords(List<CompletionItem> completions)
@@ -428,5 +489,6 @@ public static class CompletionProvider
         FunctionBody,
         MemberAccess,
         EnumBody,
+        TransitionsBody,
     }
 }

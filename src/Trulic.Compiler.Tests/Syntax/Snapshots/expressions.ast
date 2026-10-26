@@ -28,6 +28,7 @@ ModuleDecl @1:1-75:3
           Doc: <null>
       Doc: <null>
       TypeCases: []
+      Transitions: <null>
     [1] ShapeDecl @13:1-16:2
       Name: "Box"
       TypeParams: []

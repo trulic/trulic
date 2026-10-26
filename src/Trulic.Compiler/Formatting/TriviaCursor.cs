@@ -91,6 +91,23 @@ internal sealed class TriviaCursor
         return Render(raw);
     }
 
+    /// <summary>
+    /// True when a comment not yet taken sits on a line from
+    /// <paramref name="fromLine"/> to <paramref name="toLine"/>, leading or
+    /// trailing. Takes nothing. A printer that would fold those lines into one
+    /// asks first, so a comment never loses its line.
+    /// </summary>
+    public bool HasCommentBetween(int fromLine, int toLine)
+    {
+        for (var i = _pos; i < _leading.Count && _leading[i].Line <= toLine; i++)
+            if (_leading[i].Kind != TriviaKind.BlankLine && _leading[i].Line >= fromLine)
+                return true;
+        foreach (var line in _trailing.Keys)
+            if (line >= fromLine && line <= toLine)
+                return true;
+        return false;
+    }
+
     /// <summary>Consumes all remaining leading trivia (module / block tail).</summary>
     public List<LeadingLine> TakeRemainingLeading()
     {

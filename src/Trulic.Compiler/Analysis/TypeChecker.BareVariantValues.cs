@@ -162,6 +162,7 @@ public sealed partial class TypeChecker
             {
                 ShapeDecl shape => shape.Transitions,
                 EntityDecl entity => entity.Transitions,
+                UnionDecl union => union.Transitions,
                 _ => null,
             };
             if (transitions is null)
@@ -192,6 +193,7 @@ public sealed partial class TypeChecker
                 ProjectionDecl projection => projection.VerifyBlocks,
                 ShapeDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
                 EntityDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
+                UnionDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
                 _ => [],
             };
             foreach (var block in blocks)
@@ -539,8 +541,7 @@ public sealed partial class TypeChecker
     /// variant's fields; the target takes the state field's union.</summary>
     private void CheckTransitionTargetPayload(
         TransitionArrow arrow,
-        IReadOnlyList<FieldDecl> fields,
-        string targetField,
+        TypeRef? stateType,
         IReadOnlyDictionary<string, string> scope)
     {
         if (arrow.TargetVariant is not (CallExpr or ConstructExpr)
@@ -548,7 +549,6 @@ public sealed partial class TypeChecker
         {
             return;
         }
-        var stateType = fields.FirstOrDefault(f => string.Equals(f.Name, targetField, StringComparison.Ordinal))?.Type;
         if (stateType is null
             || ResolveUnionEntry(stateType.Name, _currentModule) is not { } union
             || union.Variant(name) is not { } variant)

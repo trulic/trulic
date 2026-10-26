@@ -41,6 +41,7 @@ public static class CallCapabilityAnalyzer
             {
                 ShapeDecl shape => (shape.Name, shape.Fields, shape.Transitions),
                 EntityDecl entity => (entity.Name, entity.Fields, entity.Transitions),
+                UnionDecl union => (union.Name, Fields: (IReadOnlyList<FieldDecl>)[], union.Transitions),
                 _ => default,
             };
             if (host.Transitions is not { } transitions) continue;

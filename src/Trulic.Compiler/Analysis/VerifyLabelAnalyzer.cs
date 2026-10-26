@@ -132,6 +132,11 @@ public static class VerifyLabelAnalyzer
                             b.Location,
                             RowEntries(b, (i, n) => VerifyEntryNaming.EntryName(entity.Name, b.Name, i, n)));
                     break;
+                case UnionDecl { Transitions: { } transitions } union:
+                    foreach (var b in transitions.VerifyBlocks)
+                        yield return new Block(index, $"the transitions of union `{union.Name}`", b.Name, b.Location,
+                            RowEntries(b, (i, n) => VerifyEntryNaming.EntryName(union.Name, b.Name, i, n)));
+                    break;
                 case ProjectionDecl projection:
                     foreach (var b in projection.VerifyBlocks)
                         yield return new Block(index, $"projection `{projection.Name}`", b.Name, b.Location,

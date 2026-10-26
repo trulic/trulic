@@ -1,0 +1,41 @@
+module Test.UnionTransitions
+
+error PostError {
+  TooShort(Length: Integer)
+}
+
+/// A post's lifecycle, declared on the state type (#744).
+union PostStatus {
+  Draft
+  Review
+  Published
+  Archived
+
+  transitions {
+    using [Moment]
+
+    /// Creates a post.
+    Write: init => Draft
+    Submit(words: Integer): Draft => Review
+      check words >= 100 rejects PostError.TooShort(words)
+        because "a review needs a full draft"
+      fulfills("SPEC-7")
+    Decide(approved: Boolean) {
+      Review => Published
+      [Draft, Review] => Archived
+    }
+    Touch: [Draft, Review] => unchanged
+
+    never Published => Draft because "history stays"
+    never ever [Archived, Published] => Draft
+
+    verify "review" {
+      Submit(Draft, 120) == Review
+      Submit(Draft, 10) rejects PostError.TooShort
+    }
+
+    verify "refusals" {
+      Submit(Archived, 120) rejects NotAllowed
+    }
+  }
+}

@@ -14,7 +14,7 @@ entity Ledger {
   Status: Status
 
   transitions on Status {
-    Read() {
+    Read {
       Draft => Live
       Live => Live
     }

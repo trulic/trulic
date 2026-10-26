@@ -510,7 +510,7 @@ public class CodeGenCompilationTests
               Status: OrderStatus
               UpdatedAt: Option<String>
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted with { UpdatedAt: Some("now") }
                 }
                 verify "submit" {
@@ -546,7 +546,7 @@ public class CodeGenCompilationTests
               Status: OrderStatus
               UpdatedAt: Option<String>
               transitions on Status {
-                Submit() {
+                Submit {
                   Draft => Submitted with { UpdatedAt: Some("now") }
                 }
               }
@@ -1390,7 +1390,7 @@ public class CodeGenCompilationTests
               Status: OrderStatus
 
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }

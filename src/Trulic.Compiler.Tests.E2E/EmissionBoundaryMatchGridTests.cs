@@ -211,12 +211,12 @@ public class EmissionBoundaryMatchGridTests
                   }
 
                   transitions on Status {
-                    Finish() {
+                    Finish {
                       Draft => Done
                         with { N: 1 }
                     }
 
-                    Restart() {
+                    Restart {
                       Done => Draft
                     }
 
@@ -595,6 +595,11 @@ public class EmissionBoundaryMatchGridTests
             ["TypeAliasDecl"] = LoweredPosition.AliasVerifyRow,
             ["ShapeDecl"] = LoweredPosition.TransitionVerifyRow,
             ["EntityDecl"] = LoweredPosition.TransitionVerifyRow,
+            // A union's own transitions block (#744) lowers its rows through the
+            // same transition row emitter. Its expectation is a bare state, which
+            // holds no number for the match to compute, so the shape host carries
+            // the cell.
+            ["UnionDecl"] = LoweredPosition.TransitionVerifyRow,
             ["ProjectionDecl"] = LoweredPosition.ProjectionVerifyRow,
         };
 

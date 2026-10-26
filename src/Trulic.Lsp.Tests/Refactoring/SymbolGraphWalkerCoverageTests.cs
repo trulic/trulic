@@ -93,7 +93,7 @@ public class SymbolGraphWalkerCoverageTests
     }
 
     // -------------------------------------------------------------------------
-    // Transitions: arrows, source/target variants, with-updates, forbidden, verify
+    // Transitions: arrows, source/target variants, with-updates, never claims, verify
     // -------------------------------------------------------------------------
 
     [Fact]
@@ -105,7 +105,8 @@ public class SymbolGraphWalkerCoverageTests
         // Core.trulic's Order entity transitions on OrderStatus:
         //   Draft => Confirmed, Confirmed => Paid, Paid => Shipped,
         //   [Draft, Confirmed, Paid] => Cancelled(reason)
-        //   forbidden { Shipped => Draft, Cancelled => Paid }
+        //   never Shipped => Draft
+        //   never Cancelled => Paid
         var byVariant = new[] { "Draft", "Confirmed", "Paid", "Shipped", "Cancelled" }
             .ToDictionary(
                 v => v,
@@ -115,7 +116,7 @@ public class SymbolGraphWalkerCoverageTests
         foreach (var (variant, refs) in byVariant)
             Assert.True(refs.Count > 0, $"variant {variant} has no references");
 
-        // Pattern references come from transition arrows / forbidden entries
+        // Pattern references come from transition arrows / never claims
         Assert.Contains(byVariant["Draft"], r => r.Usage == UsageKind.InPattern);
         Assert.Contains(byVariant["Shipped"], r => r.Usage == UsageKind.InPattern);
 

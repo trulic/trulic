@@ -412,7 +412,8 @@ public class EndToEndTests
         }
 
         Assert.False(string.IsNullOrEmpty(mermaid));
-        Assert.Contains("stateDiagram-v2", mermaid);
+        // A flowchart since #744 (#790): it styles a `never` claim by edge index.
+        Assert.StartsWith("flowchart LR\n", mermaid, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -25,7 +25,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
     public sealed class Settings : CommandSettings
     {
         [CommandOption("--check")]
-        [Description("Write nothing; list the files a fix or the formatter would change and exit 1 when there is one")]
+        [Description("Write nothing; list the files a fix or the formatter would change, or must skip, and exit 1 when there is one")]
         public bool Check { get; init; }
     }
 
@@ -47,6 +47,10 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var options = system.Config.Formatting ?? FormattingOptions.Default;
         var files = system.Sources;
         var filesChanged = 0;
+        // A skipped file is one the fix or the formatter refuses (it would
+        // drop a comment), so it stays unfixed and unformatted: `--check`
+        // fails on it, or CI would pass over a file it never checked.
+        var filesSkipped = 0;
 
         // Phase 1, per file: the syntactic rewrites. A file a rewrite would
         // strip a comment from is skipped, but its text still joins the system
@@ -74,6 +78,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 if (result.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
                 {
                     AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (rewrite would drop a comment)");
+                    filesSkipped++;
                     systemSources.Add(source);
                     systemPaths.Add(filePath);
                     continue;
@@ -128,6 +133,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 if (formatted.Diagnostics.Any(d => d.Code == DiagnosticCodes.FormatterWouldDropComment))
                 {
                     AnsiConsole.MarkupLine($"  [yellow]skipped[/] {Markup.Escape(fileName)} (formatting would drop a comment)");
+                    filesSkipped++;
                     continue;
                 }
 
@@ -156,6 +162,20 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         {
             AnsiConsole.MarkupLine($"[red]{filesChanged} of {files.Count} file(s) would change.[/] Run [yellow]trulic compile fix[/].");
             return 1;
+        }
+
+        if (settings.Check && filesSkipped > 0)
+        {
+            AnsiConsole.MarkupLine($"[red]{filesSkipped} of {files.Count} file(s) skipped:[/] move the comment the formatter would drop, then run [yellow]trulic compile fix[/].");
+            return 1;
+        }
+
+        // A skipped file was not fixed, so it is never "nothing to fix".
+        if (filesSkipped > 0)
+        {
+            AnsiConsole.MarkupLine(
+                $"[yellow]Fixed {filesChanged} of {files.Count} file(s); {filesSkipped} skipped:[/] move the comment the formatter would drop, then run [yellow]trulic compile fix[/] again.");
+            return 0;
         }
 
         AnsiConsole.MarkupLine(filesChanged == 0

@@ -4,8 +4,9 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Analyzes transition graphs for unreachable states, dead ends, and forbidden paths.
-/// v0.4: graph proving, forbidden transition enforcement.
+/// Checks the claims a <c>transitions</c> block makes about its arrow graph
+/// (<see cref="TransitionGraph"/>): the <c>never</c> and <c>never ever</c>
+/// claims, the entry, and the states no arrow reaches (#744).
 /// </summary>
 public static class TransitionGraphAnalyzer
 {
@@ -14,278 +15,260 @@ public static class TransitionGraphAnalyzer
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ShapeDecl shape, SymbolTable symbols) =>
-        AnalyzeCore(shape.Name, "shape", shape.Fields, shape.Transitions, symbols);
+        AnalyzeHosted(shape.Name, "shape", shape.Fields, shape.Transitions, symbols);
 
     /// <summary>
     /// Analyze the transition graph of an entity for structural issues.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         EntityDecl entity, SymbolTable symbols) =>
-        AnalyzeCore(entity.Name, "entity", entity.Fields, entity.Transitions, symbols);
+        AnalyzeHosted(entity.Name, "entity", entity.Fields, entity.Transitions, symbols);
 
-    private static List<Diagnostic> AnalyzeCore(
+    /// <summary>
+    /// Analyze the transition graph a union declares over its own value.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> Analyze(UnionDecl union) =>
+        union.Transitions is { } block
+            ? AnalyzeCore(union.Name, "union", block, union, unionHost: true)
+            : [];
+
+    private static List<Diagnostic> AnalyzeHosted(
         string declarationName,
         string declarationKind,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
         SymbolTable symbols)
     {
-        var diagnostics = new List<Diagnostic>();
-
         if (transitions is null)
-            return diagnostics;
+            return [];
 
-        // Find the field type for the transition target
-        var targetField = fields
-            .FirstOrDefault(f => f.Name == transitions.TargetField);
+        var targetField = fields.FirstOrDefault(f => f.Name == transitions.TargetField);
         if (targetField is null)
-            return diagnostics;
+            return [];
 
-        // Resolve the union type
-        var entry = symbols.ResolveType(targetField.Type.Name);
-        if (entry?.Declaration is not UnionDecl unionDecl)
-            return diagnostics;
+        if (symbols.ResolveType(targetField.Type.Name)?.Declaration is not UnionDecl unionDecl)
+            return [];
 
-        var allVariants = new HashSet<string>(unionDecl.Variants.Select(v => v.Name));
+        return AnalyzeCore(declarationName, declarationKind, transitions, unionDecl, unionHost: false);
+    }
 
-        // Build adjacency list: source -> set of targets
-        var graph = new Dictionary<string, HashSet<string>>();
-        foreach (var variant in allVariants)
-            graph[variant] = [];
+    private static List<Diagnostic> AnalyzeCore(
+        string declarationName,
+        string declarationKind,
+        TransitionsBlock transitions,
+        UnionDecl stateUnion,
+        bool unionHost)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var graph = TransitionGraph.Of(transitions, stateUnion);
 
-        // Collect source → target edges from transition arrows. The set of
-        // targeted variants is computed once here and threaded through the
-        // individual checks — recomputing it (as dead-end analysis once did)
-        // reintroduces the same target-resolution blind spot in a second place.
-        var targetedVariants = new HashSet<string>();
-        foreach (var transitionEntry in transitions.Entries)
+        // A target the graph cannot place (e.g. an arithmetic or otherwise
+        // non-variant expression) would silently drop its edge, voiding the
+        // `never` claims and reachability. Report it instead (#494).
+        foreach (var arrow in graph.Unplaced)
         {
-            foreach (var arrow in transitionEntry.Arrows)
-            {
-                var targetName = ResolveTargetVariantName(arrow.TargetVariant);
-                if (targetName is null)
-                {
-                    // A target the graph cannot place (e.g. an arithmetic or
-                    // otherwise non-variant expression) would silently drop its
-                    // edge, voiding forbidden-path / reachability analysis. Report
-                    // it instead of dropping it (#494).
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.UnrecognizedTransitionTarget,
-                        $"Transition target in {declarationKind} '{declarationName}' is not a " +
-                            "variant reference: expected a variant name (`Confirmed`), a qualified " +
-                            "name (`Status.Confirmed`), or a payload-carrying variant call " +
-                            "(`Cancelled(reason)`)",
-                        DiagnosticSeverity.Error,
-                        arrow.TargetVariant.Location));
-                    continue;
-                }
-
-                targetedVariants.Add(targetName);
-                foreach (var source in arrow.SourceVariants)
-                {
-                    if (graph.TryGetValue(source, out var targets))
-                        targets.Add(targetName);
-                }
-            }
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnrecognizedTransitionTarget,
+                $"Transition target in {declarationKind} '{declarationName}' is not a " +
+                    "variant reference: expected a variant name (`Confirmed`), a qualified " +
+                    "name (`Status.Confirmed`), a payload-carrying variant call " +
+                    "(`Cancelled(reason)`), or `unchanged`",
+                DiagnosticSeverity.Error,
+                arrow.TargetVariant!.Location));
         }
 
-        // Check forbidden transitions (direct violations)
-        CheckForbiddenPaths(transitions, graph, diagnostics);
-
-        // Check unreachable states: variants never targeted by any arrow
-        CheckUnreachableStates(allVariants, targetedVariants, transitions, declarationName, declarationKind, diagnostics);
-
-        // Check dead-end states: non-terminal states with no outgoing transitions
-        CheckDeadEndStates(allVariants, targetedVariants, graph, transitions, declarationName, declarationKind, diagnostics);
-
-        // Check transitive forbidden paths
-        CheckTransitiveForbiddenPaths(transitions, graph, diagnostics);
-
+        CheckCreationArrows(transitions, declarationName, declarationKind, unionHost, diagnostics);
+        CheckNeverClaims(transitions, graph, diagnostics);
+        CheckUnreachableStates(transitions, graph, declarationName, declarationKind, diagnostics);
         return diagnostics;
     }
 
     /// <summary>
-    /// Resolves a transition arrow's target expression to the variant name it
-    /// enters, or <c>null</c> when the target is not a variant reference. A bare
-    /// name (<c>Confirmed</c>), a qualified name (<c>Status.Confirmed</c>), and a
-    /// payload-carrying variant call (<c>Cancelled(reason)</c> — parsed as a
-    /// <see cref="CallExpr"/>) all name a variant and must feed the graph;
-    /// resolving only the first two silently drops payload-carrying edges (#494).
+    /// The entry is declared (<c>init State</c>) or made by creation arrows
+    /// (<c>Start: init =&gt; State</c>), never both. Only a union block creates
+    /// its state, and a creation transition holds creation arrows only.
     /// </summary>
-    private static string? ResolveTargetVariantName(AstNode target) => target switch
-    {
-        IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr qid => qid.Parts[^1],
-        CallExpr { Target: IdentifierExpr id } => id.Name,
-        CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts[^1],
-        _ => null
-    };
-
-    private static void CheckForbiddenPaths(
-        TransitionsBlock transitions,
-        Dictionary<string, HashSet<string>> graph,
-        List<Diagnostic> diagnostics)
-    {
-        // Check if any allowed transition directly matches a forbidden path
-        foreach (var forbidden in transitions.Forbidden)
-        {
-            foreach (var source in forbidden.SourceVariants)
-            {
-                if (graph.TryGetValue(source, out var targets) &&
-                    targets.Contains(forbidden.TargetVariant))
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.ForbiddenTransition,
-                        $"Forbidden transition '{source}' => '{forbidden.TargetVariant}' " +
-                            "is directly allowed by an existing transition" +
-                            (forbidden.Because is not null ? $" ({forbidden.Because})" : ""),
-                        DiagnosticSeverity.Error,
-                        forbidden.Location));
-                }
-            }
-        }
-    }
-
-    private static void CheckUnreachableStates(
-        HashSet<string> allVariants,
-        HashSet<string> targetedVariants,
+    private static void CheckCreationArrows(
         TransitionsBlock transitions,
         string declarationName,
         string declarationKind,
+        bool unionHost,
         List<Diagnostic> diagnostics)
     {
-        // Variants that are source-only (never a target) could be initial states
-        var sourceVariants = new HashSet<string>();
         foreach (var entry in transitions.Entries)
-            foreach (var arrow in entry.Arrows)
-                foreach (var src in arrow.SourceVariants)
-                    sourceVariants.Add(src);
-
-        foreach (var variant in allVariants)
         {
-            // A variant is unreachable if it's never a target AND never a source
-            // (sources without targets are initial states, not unreachable)
-            if (!targetedVariants.Contains(variant) && !sourceVariants.Contains(variant))
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.UnreachableState,
-                    $"State '{variant}' in {declarationKind} '{declarationName}' is unreachable: never entered by any transition",
-                    DiagnosticSeverity.Warning,
-                    transitions.Location));
-            }
-        }
-    }
-
-    private static void CheckDeadEndStates(
-        HashSet<string> allVariants,
-        HashSet<string> enteredStates,
-        Dictionary<string, HashSet<string>> graph,
-        TransitionsBlock transitions,
-        string declarationName,
-        string declarationKind,
-        List<Diagnostic> diagnostics)
-    {
-        // A state is a dead end if it has incoming transitions but no outgoing ones
-        // and other states do have outgoing transitions (so it's not just a terminal)
-        var statesWithOutgoing = new HashSet<string>(graph.Where(kv => kv.Value.Count > 0).Select(kv => kv.Key));
-
-        // If no state has outgoing transitions, there's nothing to check
-        if (statesWithOutgoing.Count == 0) return;
-
-        // `enteredStates` (the set of variants any arrow targets) is computed once
-        // by the caller — see AnalyzeCore. Resolving targets here independently is
-        // what let payload-carrying variants slip the dead-end analysis (#494).
-
-        // A state named as a source in a `forbidden` clause is an intended
-        // terminal: the author has explicitly reasoned about its outgoing
-        // transitions and constrained them. Flagging such a state as a suspect
-        // dead-end second-guesses that decision, and it is what made removing the
-        // payload-target blind spot (#494) surface two legitimate terminals
-        // (Shipped, Cancelled) as dead ends. Exclude them from the heuristic.
-        var intendedTerminals = new HashSet<string>();
-        foreach (var forbidden in transitions.Forbidden)
-            foreach (var source in forbidden.SourceVariants)
-                intendedTerminals.Add(source);
-
-        static bool IsDeadEnd(string state, Dictionary<string, HashSet<string>> g) =>
-            !g.TryGetValue(state, out var outgoing) || outgoing.Count == 0;
-
-        // Heuristic: a single dead-end state is treated as a natural terminal
-        // (e.g., Completed, Cancelled). Only warn when multiple dead-ends exist,
-        // indicating at least one is likely unintentional. A future `terminal`
-        // annotation on union variants would replace this heuristic.
-        var deadEndCount = enteredStates.Count(e =>
-            !intendedTerminals.Contains(e) && IsDeadEnd(e, graph));
-
-        foreach (var variant in allVariants)
-        {
-            if (deadEndCount > 1 &&
-                enteredStates.Contains(variant) &&
-                !intendedTerminals.Contains(variant) &&
-                IsDeadEnd(variant, graph))
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DeadEndState,
-                    $"State '{variant}' in {declarationKind} '{declarationName}' is a dead end: entered but has no outgoing transitions",
-                    DiagnosticSeverity.Warning,
-                    transitions.Location));
-            }
-        }
-    }
-
-    private static void CheckTransitiveForbiddenPaths(
-        TransitionsBlock transitions,
-        Dictionary<string, HashSet<string>> graph,
-        List<Diagnostic> diagnostics)
-    {
-        foreach (var forbidden in transitions.Forbidden)
-        {
-            foreach (var source in forbidden.SourceVariants)
-            {
-                // Skip if a direct edge exists — already reported as TRULIC2020
-                if (graph.TryGetValue(source, out var directTargets) &&
-                    directTargets.Contains(forbidden.TargetVariant))
-                    continue;
-
-                // Check if there's a transitive path from source to target
-                if (HasPath(graph, source, forbidden.TargetVariant))
-                {
-                    diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.TransitiveForbiddenPath,
-                        $"Transitive path exists from '{source}' to '{forbidden.TargetVariant}' " +
-                            "through allowed transitions, violating forbidden constraint",
-                        DiagnosticSeverity.Warning,
-                        forbidden.Location));
-                }
-            }
-        }
-    }
-
-    private static bool HasPath(
-        Dictionary<string, HashSet<string>> graph,
-        string from, string to)
-    {
-        // BFS to find if there's a path from 'from' to 'to'
-        var visited = new HashSet<string>();
-        var queue = new Queue<string>();
-        queue.Enqueue(from);
-        visited.Add(from);
-
-        while (queue.Count > 0)
-        {
-            var current = queue.Dequeue();
-            if (!graph.TryGetValue(current, out var neighbors))
+            var creation = entry.Arrows.Where(a => a.FromInit).ToList();
+            if (creation.Count == 0)
                 continue;
 
-            foreach (var next in neighbors)
+            if (transitions.InitState is { } init)
             {
-                if (next == to)
-                    return true;
-                if (visited.Add(next))
-                    queue.Enqueue(next);
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InitDeclaredAndUsed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' enters its target " +
+                        $"from `init`, but the block also declares `init {init}`; the entry is declared " +
+                        "or made by creation arrows, not both",
+                    DiagnosticSeverity.Error,
+                    creation[0].Location)
+                {
+                    Help = $"remove `init {init}`, or make '{entry.Name}' move an existing state",
+                });
+            }
+
+            if (!unionHost)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.CreationArrowNotAllowed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' enters its target " +
+                        $"from `init`, but a {declarationKind} block cannot create its state: the other " +
+                        $"fields of '{declarationName}' have no value to start from",
+                    DiagnosticSeverity.Error,
+                    creation[0].Location)
+                {
+                    Help = "declare the transitions on the state union, or construct the value and move it with an arrow from a state",
+                });
+            }
+            else if (creation.Count != entry.Arrows.Count
+                     || creation.Any(a => a.SourceVariants.Count > 0))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.CreationArrowNotAllowed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' mixes a creation " +
+                        "arrow (`init => ...`) with arrows from states; a creation transition takes no state",
+                    DiagnosticSeverity.Error,
+                    creation[0].Location)
+                {
+                    Help = $"split '{entry.Name}' into a creation transition and a transition from states",
+                });
+            }
+            else if (creation.Count > 1)
+            {
+                // One creation arrow per transition: the entry takes no state
+                // to choose between arrows by.
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.CreationArrowNotAllowed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' has {creation.Count} " +
+                        "creation arrows; a creation transition has exactly one `init => State` arrow",
+                    DiagnosticSeverity.Error,
+                    creation[1].Location)
+                {
+                    Help = $"keep one arrow from `init`, or declare a creation transition for each start state",
+                });
+            }
+            else if (creation[0].IsUnchanged)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.CreationArrowNotAllowed,
+                    $"Transition '{entry.Name}' in {declarationKind} '{declarationName}' writes " +
+                        "`init => unchanged`, but there is no state to keep before the value exists",
+                    DiagnosticSeverity.Error,
+                    creation[0].Location)
+                {
+                    Help = $"name the state '{entry.Name}' creates: `{entry.Name}: init => State`",
+                });
             }
         }
+    }
 
-        return false;
+    /// <summary>
+    /// <c>never A =&gt; B</c> is false when an arrow goes from A to B
+    /// (TRULIC2020), and draws a hint when a longer route exists.
+    /// <c>never ever A =&gt; B</c> is false when any route exists (TRULIC2026),
+    /// and the message prints the route.
+    /// </summary>
+    private static void CheckNeverClaims(
+        TransitionsBlock transitions,
+        TransitionGraph graph,
+        List<Diagnostic> diagnostics)
+    {
+        foreach (var claim in transitions.Never)
+        {
+            var sources = claim.FromInit
+                ? claim.SourceVariants.Prepend(TransitionGraph.Entry)
+                : claim.SourceVariants;
+            foreach (var source in sources)
+            {
+                var because = claim.Because is not null ? $" ({claim.Because})" : "";
+                var route = graph.Route(source, claim.TargetVariant);
+                if (claim.Ever)
+                {
+                    if (route is null)
+                        continue;
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.NeverEverRouteExists,
+                        $"'never ever {source} => {claim.TargetVariant}' is false: the route " +
+                            $"{FormatRoute(route)} reaches '{claim.TargetVariant}'{because}",
+                        DiagnosticSeverity.Error,
+                        claim.Location));
+                    continue;
+                }
+
+                if (graph.HasEdge(source, claim.TargetVariant))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.NeverArrowExists,
+                        $"'never {source} => {claim.TargetVariant}' is false: an arrow goes from " +
+                            $"'{source}' to '{claim.TargetVariant}'{because}",
+                        DiagnosticSeverity.Error,
+                        claim.Location));
+                }
+                else if (route is not null)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.NeverHoldsButRouteExists,
+                        $"'{source}' still reaches '{claim.TargetVariant}' through {FormatRoute(route)}; " +
+                            "write `never ever` to rule out the route",
+                        DiagnosticSeverity.Info,
+                        claim.Location));
+                }
+            }
+        }
+    }
+
+    private static string FormatRoute(IReadOnlyList<string> route) => string.Join(" => ", route);
+
+    /// <summary>
+    /// With an entry, a state no route from it reaches is unreachable. Without
+    /// one, a state that is neither a source nor a target of an arrow is.
+    /// </summary>
+    private static void CheckUnreachableStates(
+        TransitionsBlock transitions,
+        TransitionGraph graph,
+        string declarationName,
+        string declarationKind,
+        List<Diagnostic> diagnostics)
+    {
+        IEnumerable<string> unreachable;
+        if (graph.HasEntry)
+        {
+            var reached = graph.ReachableFromEntry();
+            unreachable = graph.States.Where(s => !reached.Contains(s));
+        }
+        else
+        {
+            var named = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var state in graph.States)
+            {
+                if (graph.Successors(state).Count > 0)
+                    named.Add(state);
+                foreach (var target in graph.Successors(state))
+                    named.Add(target);
+            }
+            foreach (var arrow in transitions.Entries.SelectMany(e => e.Arrows))
+                foreach (var source in arrow.SourceVariants)
+                    named.Add(source);
+            unreachable = graph.States.Where(s => !named.Contains(s));
+        }
+
+        foreach (var state in unreachable)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnreachableState,
+                graph.HasEntry
+                    ? $"State '{state}' in {declarationKind} '{declarationName}' is unreachable: no route from `init` enters it"
+                    : $"State '{state}' in {declarationKind} '{declarationName}' is unreachable: never entered by any transition",
+                DiagnosticSeverity.Warning,
+                transitions.Location));
+        }
     }
 }

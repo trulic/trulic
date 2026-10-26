@@ -338,6 +338,23 @@ public class MutationVariantGoldenTests
 
             union KindEvent { Seen }
 
+            union KindState {
+              Idle
+              Busy
+
+              transitions {
+                Start(amount: Integer) {
+                  Idle => Busy
+                    check amount > 0 rejects KindError.Invalid
+                }
+
+                verify "starts" {
+                  Start(Idle, 1) == KindState.Busy
+                  Start(Idle, 0) rejects KindError.Invalid
+                }
+              }
+            }
+
             shape KindProjection { Active: Boolean }
 
             projection KindProjection handles KindEvent {
@@ -354,6 +371,7 @@ public class MutationVariantGoldenTests
                 MutationSubjectKind.Shape,
                 MutationSubjectKind.Entity,
                 MutationSubjectKind.Projection,
+                MutationSubjectKind.Union,
             },
             Enum.GetValues<MutationSubjectKind>());
 
@@ -373,6 +391,7 @@ public class MutationVariantGoldenTests
                 ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 1),
                 ("Probe.MutationSubjectKinds.IsPositive", MutationSubjectKind.Function, 1),
                 ("Probe.MutationSubjectKinds.KindProjection", MutationSubjectKind.Projection, 1),
+                ("Probe.MutationSubjectKinds.KindState", MutationSubjectKind.Union, 1),
                 ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 1),
             },
             byTarget);

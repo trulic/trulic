@@ -348,6 +348,7 @@ internal static class OrderabilityAnalyzer
                     foreach (var field in VariantDomains.DomainOf(module.Name, union, injectionScope)!
                                  .EffectiveVariants.SelectMany(variant => variant.Fields))
                         yield return field.Type;
+                    foreach (var type in ShapeTypes([], [], union.Transitions)) yield return type;
                     break;
                 case ErrorDecl error:
                     foreach (var field in VariantDomains.DomainOf(module.Name, error, injectionScope)!

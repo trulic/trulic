@@ -249,7 +249,7 @@ public class ImportQualifierStrippingTests : IDisposable
         {
             "match arm binder in a transitions verify block",
             "shape Holder {\n  State: Ev\n\n  transitions on State {\n"
-            + "    Go() {\n      Tock => Tick(1)\n      Tick => Tock\n    }\n\n"
+            + "    Go {\n      Tock => Tick(1)\n      Tick => Tock\n    }\n\n"
             + "    verify \"arm binder\" {\n"
             + "      Go(Holder.Sample) is { State: match Ev.Tick(1) {\n"
             + "        Ev.Tick(lower) => Ev.Tick(lower)\n        Ev.Tock => Ev.Tock\n      } }\n    }\n  }\n\n"

@@ -69,9 +69,9 @@ public class TransitionGraphBenchmarks
             sb.AppendLine("    }");
         }
 
-        // Add a forbidden transition from last back to first
+        // Add a never claim from last back to first
         if (stateCount > 2)
-            sb.AppendLine($"    forbidden State{stateCount - 1} => State0 because \"No revert\"");
+            sb.AppendLine($"    never State{stateCount - 1} => State0 because \"No revert\"");
 
         sb.AppendLine("  }");
         sb.AppendLine("}");

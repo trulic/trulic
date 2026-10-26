@@ -1634,7 +1634,6 @@ The last three rows render, and they do not round-trip. None of the three has a
 literal spelling. A `Zone` is built by a constructor. A weekday and a locale are
 named by a variant reference. Each rendering is still a decision, because the
 language declares all three types and states what they print.
-`InvalidStateError` follows the same rule and prints `InvalidState`.
 
 **A user-declared union renders through the host default**, and prints
 `Active { }` rather than `Active`. So does a module's OWN union that takes a
@@ -2006,6 +2005,7 @@ mix both.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
   A type case is named by its type as written, less a module qualifier:
   `Card`, `List<Money>`.
+- **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
 - **Host Mapping**: a union of inline cases emits as a closed record
   hierarchy; a union with a type case emits as a wrapper (§3.5.3).
 
@@ -2035,7 +2035,7 @@ How a variant is constructed follows from its payload **arity**:
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
   `match` names each field, closing the mirror-image swap bug. Each field's
   pattern is read by case, as every pattern is (§4.7.6,
-  [ADR-0039](adr/0039-one-pattern-grammar-read-by-case.md)): `{ Count: c }`
+  [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)): `{ Count: c }`
   binds, and `{ State: Draft }` matches the case `Draft`.
 
 **A bare variant takes its union from the slot it fills.** A variant written
@@ -2344,177 +2344,121 @@ shape Order {
 
 ### 3.6.1 Declarative State Transitions (`transitions` block)
 
-Trulic supports first-class state machines through the `transitions` block, which can be defined inline within `shape` definitions. This replaces imperative validation logic with structural definitions of valid state changes, enabling tooling-enforced correctness and automatic graph verification.
+A `transitions` block declares a state machine on the type whose value is the state. It replaces imperative `match` logic with a list of the allowed changes, so tooling can check the graph, draw it and generate the host API.
 
-**The Problem:**
+A block sits on one of two owners:
 
-While Trulic supports Sum Types (Unions) to model states, developers traditionally had to implement state machines manually using imperative `match` statements inside `pure` functions. This approach has several issues:
+- a **union**: the whole union value is the state (`transitions { … }` inside the union);
+- a **shape or entity with `on Field`**: the field is the state, and the record's other fields are in scope (`transitions on Status { … }`).
 
-1. **Buried Domain Rules**: The rules of the lifecycle (e.g., "An Order can only be Paid if it is currently Submitted") are hidden inside function implementations rather than being visible properties of the type definition.
-2. **Fragility**: As complexity grows, it's easy to accidentally introduce "dead end" states or "orphan" states that are unreachable.
-3. **Lack of Visibility**: There's no way to automatically visualize the entity's lifecycle for documentation.
+**A union machine**
 
-**Solution: The `transitions` Block**
+The host often owns the status column and needs only the rules. The union declares them, and no carrier shape is needed:
 
-The `transitions on <StateField>` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
+```trulic emit
+module Docs.UnionMachine
+
+union PostStatus {
+  Draft
+  Review
+  Published
+  Archived
+
+  transitions {
+    Write: init => Draft
+    Submit: Draft => Review
+    Approve: Review => Published
+    Archive: [Draft, Review, Published] => Archived
+    Touch: [Draft, Review] => unchanged
+
+    never Published => Draft because "a published post keeps its history"
+    never ever Archived => Published because "an archive is final"
+
+    verify "the review path" {
+      Submit(Draft) == PostStatus.Review
+      Approve(Review) == Published
+    }
+
+    verify "refusals" {
+      Approve(Draft) rejects NotAllowed
+      Submit(Archived) rejects NotAllowed
+    }
+  }
+}
+```
+
+The compiler generates a static class `PostStatusTransitions` with one method per transition (`Submit(PostStatus self)`), a creation method for `Write`, and `IsTerminal(PostStatus self)`.
+
+**A field machine**
+
+A shape or an entity that holds the state and the data the rules read uses `on Field`:
 
 ```trulic ignore
-union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled(Reason: String) }
-
-shape Order {
-  // Data Fields
+entity Order {
   Id: Uuid
   Status: OrderStatus
   Total: Money
   PaidAt: Option<Instant>
 
-  // The Lifecycle Definition
   transitions on Status {
-    // Optional: Declare capabilities for contextual transitions
     using [Moment]
 
-    // Transition: Submit order for processing
-    Submit(user: User) {
-      Draft => Submitted
-        check user.IsActive rejects OrderError.Unauthorized
-    }
+    Submit(user: User): Draft => Submitted
+      check user.IsActive rejects OrderError.Unauthorized
 
-    // Transition: Process payment (supports multiple source states)
     Pay(amount: Money) {
       [Draft, Submitted] => Paid
         check amount == Total rejects OrderError.WrongAmount
         with { PaidAt: Some(Moment) }
     }
 
-    // Transition: Ship the order
-    Ship() {
-      Paid => Shipped
-    }
+    Ship: Paid => Shipped
+    Cancel(reason: String): [Draft, Submitted, Paid] => Cancelled(reason)
 
-    // Transition: Cancel order (the target carries a payload)
-    Cancel(reason: String) {
-      [Draft, Submitted, Paid] => Cancelled(reason)
-    }
+    never Shipped => Draft because "audit trail"
   }
 }
 ```
 
 **Key Semantics:**
 
-1. **Inline Definition**: The block is defined inside the `shape`, creating high cohesion between data and its lifecycle.
-2. **Explicit State Field**: `transitions on Status { ... }` explicitly names the state-machine field, removing ambiguity when shapes contain multiple Union fields.
-3. **Arrow Syntax**: `Draft => Submitted` is declarative. It replaces manual checks like `if (status != Draft) return Error`.
-4. **Multiple Source States**: Use array syntax `[Draft, Submitted] => Paid` to allow transitions from multiple states to a single target state.
-5. **Unified Capabilities**: The `using [...]` clause allows transitions to access capabilities (like `Moment` or `CauseId`) without polluting the function signature with infrastructure arguments, keeping the domain API clean.
-6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
-7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions. The rejection type must be a declared `error` union. A block's entries share one typed channel `Result<Self, E>`. The compiler injects the `InvalidState` fallback variant only into an `error`. Any other declaration in that position is a compile-time error (`TRULIC2103`). A target whose union names nothing in scope, such as one the module reaches only through another module's import, is `TRULIC2001`. An `error` cannot declare type parameters, so this also keeps the channel free of them.
-8. **The Synthesized Channel**: A block whose arrows declare no `check ... rejects` has no author-supplied `E`, and the compiler supplies one: **`InvalidStateError`**, with the single member `InvalidState`. It is the channel every arrow in such a block returns, and a verify row asserts it by that member name:
+1. **One-line and block forms**: `Name(params): From => To` is one arrow, and the clauses (`check`, `with`, `because`, `fulfills`) follow on the next lines. `Name(params) { … }` holds several arrows. A transition with no parameters omits the parentheses: `Ship: Paid => Shipped`, never `Ship()`. `trulic compile fix` rewrites a block that holds one arrow to the one-line form.
+2. **Source lists**: `[Draft, Submitted] => Paid` allows the arrow from each listed state.
+3. **`unchanged`**: `From => unchanged` accepts the command and keeps the state. On a field machine its `with { … }` updates still apply. The arrow adds no edge to the graph.
+4. **`init`**: the entry. Declare it as a value (`init Draft`), or use it as the source of creation arrows (`Write: init => Draft`), never both in one block (`TRULIC2161`). A creation transition takes no state, so it lists no other source, and it has exactly one arrow, `init => State`; `init => unchanged` keeps nothing (`TRULIC2163`). Only a union can create its state from nothing; on a field machine the record is built by construction, so `init =>` is `TRULIC2163` there too. `init` gives the diagram its start node and reachability its entry. Without `init`, a state is unreachable when it is neither a source nor a target of an arrow.
+5. **Capabilities**: `using [...]` lets the arrows read capabilities (such as `Moment` or `CauseId`) without host arguments in the domain signature.
+6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
+7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union, and one block rejects with one union (`TRULIC2103`). A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
+8. **The channel**: each block owns its rejection channel, `TransitionRejection<State, E>`. It has two members: `NotAllowed(State, Command)`, the refusal of a state the transition lists no arrow from, and `Rejected(E)`, the member a `check … rejects` clause names. `E` is the author's error union, unchanged: nothing is added to it. A block without a `check … rejects` clause has `E = NoRejection`, so it refuses only with `NotAllowed`. A verify row asserts the refusal by name, `Approve(Draft) rejects NotAllowed`, and the docs read "`Approve` is not allowed while `Draft`". A row that names a member of an `error` the block does not reject with is `TRULIC3004`. The name `NotAllowed` is the block's, so an `E` that declares a member of that name declares it twice (`TRULIC2003`).
+9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `is` or `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then any of the block's capabilities; a row that passes another count is `TRULIC2128` at the row, naming the counts the transition takes. Where a transition's name is overloaded, a row runs the overload its arguments select. The state and the parameters are matched first: an overload whose state and parameters take every positional argument wins over one that would read the last of them as capabilities, and only when none does is an overload chosen whose capabilities take the rest. Overloads that take the same count are not told apart, so the row's arguments are typed by neither. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) is Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) is Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) is Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() is Empty` for a creation transition with no parameter or `Reset(Empty) is Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
+10. **Reserved Names**: the generated entry method reads members off two types. It reaches the state machine through the state type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
+11. **Never claims**: `never A => B` claims that no arrow goes from `A` to `B`; an arrow that does is an error (`TRULIC2020`). `never ever A => B` claims that no route of any length goes from `A` to `B`; a route that does is `TRULIC2026`, an error that prints the route. A `never` claim that holds while a route exists gets a hint (`TRULIC2162`) to write `never ever` if the route is the claim. Both take a source list (`never [Shipped, Cancelled] => Draft`) and an optional `because`. Neither takes a guard or a payload pattern: a conditional ban is a `check` on the arrow. Both walk the arrow graph with `init` as a node and the `check` clauses ignored. The docs render `never ever` as "never, by any route".
+12. **Governed Field**: `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows and the `never` claims rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+13. **Target Payload**: a target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest ([#1122](https://github.com/trulic/trulic/issues/1122)). On a union machine there are no fields, so `self` names nothing at all. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. A contextual receiver call receives the capabilities declared by the transition block; §4.4 defines the missing-capability diagnostic. A callee whose first parameter is an ALIAS of the host rather than the host itself remains refused. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
+14. **Source Payload Patterns**: a source that binds the payload of its state (`AwaitingHotel(id) => Failed`) is reserved (`TRULIC1014`). Write the bare state.
 
-    ```trulic emit
-    module Docs.SynthesizedChannel
+**Terminal states**
 
-    union DoorState {
-      Open
-      Shut
-    }
+The language has no terminal-state syntax. A final state is one that an arrow or the entry enters and that no arrow leaves for another state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). A state without outgoing arrows is therefore not an error. The generated `IsTerminal(state)` answers true for exactly the final states, and the docs print them under "Final states" beside "Starts as". A forgotten state is caught when it is also unreachable (`TRULIC2021`).
 
-    shape Door {
-      Status: DoorState
+**Graph checks:**
 
-      example Opened { Status: DoorState.Open }
-      example Closed { Status: DoorState.Shut }
+- **Unreachable States** (`TRULIC2021`): with `init`, a state no route from `init` enters. Without it, a variant that is neither a source nor a target of an arrow.
+- **Never claims** (`TRULIC2020`, `TRULIC2026`, `TRULIC2162`): see item 11.
+- **Direct State Writes** (`TRULIC2092`): a `with` update that assigns the governed state field outside the transitions block.
 
-      transitions on Status {
-        Close() {
-          Open => Shut
-        }
+**Documentation:** tooling emits a **Mermaid.js** flowchart beside the generated documentation: one node per state, a start node when the block has an entry, one labelled edge per arrow, and a dashed red edge per `never` claim.
 
-        verify "closing twice is refused" {
-          Close(Door.Opened) is { Status: DoorState.Shut }
-          Close(Door.Closed) rejects InvalidState
-        }
-      }
-    }
-    ```
-
-    Two consequences follow. You cannot declare an `error` purely to receive the injected member: an `error` with no variants is refused, and `InvalidState` is injected only into an error a `rejects` clause selects. And an `error` declared elsewhere in the module, which no arrow in the block rejects with, is not this block's channel — a row naming one of its members is `TRULIC3004`.
-9. **Reserved Names**: The generated entry method reads members off two types. It reaches the state machine through the target field's declared type. It returns rejections through the channel above. A transition parameter, or a type parameter of the host, must not take either name (`TRULIC2104`). The name would otherwise refer to the parameter. A parameter declared with that same type stays legal, because the member access still resolves against the type. An alias of it does not, because it emits as a different type. Rename the type parameter to fix it on the host. A field declared with that name then no longer refers to the parameter.
-10. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
-11. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and typed collection callback or result positions — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
-12. **Target Payload**: A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions. The host is also reachable as a receiver — `self.Note` reads one of its fields, and `self.Summarize()` calls a function that takes the host first, the same UFCS spelling any other value accepts, including one that takes a trait the host implements. What may follow that dot is a question about the host TYPE, and the emitter answers it: the receiver reaches exactly what the emitted form accepts on it. The limits follow from that answer rather than from a rule about receivers. `self.<parameter>`, `self.<capability>` and `self.<unknown>` name nothing, and `self` alone is not a value, because no payload, guard or update slot has a type for the host — passing it to a function that takes the host (`Describe(self)`) is refused with the rest. `self.<field>` is a read rather than a call target. A member a transition parameter or a capability shadows by name is withheld. A contextual receiver call receives the capabilities declared by the transition block; §4.4 defines the missing-capability diagnostic. A callee whose first parameter is an ALIAS of the host rather than the host itself remains refused. Each refusal names the MEMBER and points at it. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. Only the call form carries a payload; a target that is not a call enters its variant with none. A variant with two or more payload fields therefore has no arrow spelling today: ADR-0013 requires the named form for those (`TRULIC2067` refuses the positional one), and the named form is not a shape the transition graph can place (`TRULIC2066`).
-
-**Tooling Behavior:**
-
-- **Terminal States**: The language has no terminal-state syntax. A state that arrows enter but never leave is a terminal state, inferred from the graph ([#936](https://github.com/trulic/trulic/issues/936)). A state without outgoing arrows is therefore not an error. `TransitionAnalyzerTests.StateWithoutOutgoingArrows_IsTerminal_NoDiagnostic` and `ReadmeExampleTests` guard this behavior. A forgotten state is caught only when it is also unreachable (`TRULIC2021`) or by the dead-end heuristic (`TRULIC2022`) below.
-- **Graph Verification**: Tooling analyzes the transition graph to detect:
-  - **Unreachable States** (`TRULIC2021`): Variants that appear as neither a source nor a target of an allowed arrow.
-  - **Dead Ends** (`TRULIC2022`): A heuristic reports entered states without outgoing arrows when more than one remains after excluding sources named in `forbidden` clauses. This does not establish which states are terminal.
-  - **Forbidden Violations** (`TRULIC2020`): A `forbidden` path that is directly allowed by an existing transition.
-  - **Transitive Forbidden Paths** (`TRULIC2026`): A path reachable through intermediate allowed transitions that violates a `forbidden` constraint.
-  - **Direct State Writes** (`TRULIC2092`): A `with` update that assigns the governed state field outside the transitions block, bypassing the graph.
-- **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
-- **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic. A forbidden path is an edge labelled `[forbidden]` followed by its `because` text; a state diagram has no edge style to draw it otherwise (#790).
-- **Host Mapping**:
-  - Host integrations can expose transition helpers (e.g., `Order.Submit(order, user)`).
-  - Guards check the current state before applying transitions.
-  - Capability inputs are supplied by the host when required.
-
-**Forbidden Transition Paths:**
-
-The `forbidden` declaration makes compliance constraints explicit and compiler-enforced. It documents paths that must never be allowed — even indirectly — and prevents AI or developer shortcuts from accidentally enabling them. This holds for plain field writes too: a `with { Status: ... }` update outside the transitions block is rejected with `TRULIC2092`, so a forbidden edge cannot be re-entered by sidestepping the arrows.
-
-Two syntactic forms are supported:
-
-```trulic ignore
-transitions on Status {
-  // Flat form: single forbidden path
-  forbidden Shipped => Draft because "Audit trail violation"
-
-  // Block form: group multiple forbidden paths
-  forbidden {
-    Shipped => Draft because "Audit trail violation"
-    Cancelled => Paid because "Payment cannot process on cancelled orders"
-  }
-}
-```
-
-The `because` clause is optional but strongly recommended — it documents the compliance rationale directly in the source, making generated documentation self-explanatory.
-
-**Semantics:**
-
-- If a `forbidden` path is also reachable via a direct allowed transition, the compiler emits `TRULIC2020` (error).
-- If a `forbidden` path is reachable transitively through a chain of allowed transitions, the compiler emits `TRULIC2026` (warning).
-- Multiple source states can be specified: `forbidden [Shipped, Cancelled] => Draft because "Terminal states"`.
+**Retired spellings:** `trulic compile fix` rewrites the earlier spellings. The retired keyword becomes `never` (one line per claim), a row that named the retired injected member reads `rejects NotAllowed`, `Name()` loses its parentheses, an empty `with { }` is dropped, and a block that holds one arrow becomes the one-line form. Until the fix runs, analysis reports each old spelling (`TRULIC2160`).
 
 **Host Usage (Illustrative):**
 
-The host API can abstract state checking, allowing the host to focus on orchestration:
-
 ```csharp
-// Host Application
-public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
-{
-    // Example host helper on the type
-    // Note: 'Moment' is supplied by the host if required
-    var result = Order.Pay(currentOrder, amount);
-
-    return result switch
-    {
-        { IsSuccess: true } => Save(result.Value),
-        { Error: InvalidState } => /* Logic prevented invalid transition */,
-        { Error: PaymentError } => /* Business rule failed */
-    };
-}
+var result = OrderTransitions.Pay(order, amount, moment);
+if (result.IsOk) Save(result.Value);
+else if (result.Error.IsNotAllowed) /* the order is not in a state Pay accepts */;
+else /* result.Error.RejectedError is the OrderError a check named */;
 ```
-
-**Benefits:**
-
-1. **Declarative Clarity**: State machine rules are visible at a glance within the shape definition.
-2. **Tooling Enforcement**: Invalid transitions are caught at compile time rather than at runtime.
-3. **Automatic Documentation**: State diagrams are generated automatically and stay synchronized with code.
-4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
-5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
-6. **Hard Guardrails**: `forbidden` paths act as hard constraints — subsequent changes that accidentally enable banned paths fail the compiler, and direct `with` writes to the governed field are rejected (`TRULIC2092`) so the constraints cannot be bypassed.
 
 For a complete example, see `examples/Core.trulic`.
 
@@ -3030,13 +2974,13 @@ Trulic supports generic types through two mechanisms: **standard library contain
 
 ### 3.9.1 Design Philosophy: Data Envelopes, Not Generic Logic
 
-**Generic data structures are allowed. Generic functions are forbidden.**
+**Generic data structures are allowed. Generic functions are not.**
 
 This constraint enforces a clear separation between structure and logic:
 
 - **Standard Library**: Provides generic containers as **language intrinsics** (`List<T>`, `Option<T>`, `Result<T, E>`, `Map<K, V>`)
 - **User-Defined Envelopes**: Users can define generic `shape` and `union` types for reusable structural patterns (`Page<T>`, `Range<T>`, `AsyncState<T>`)
-- **Functions**: Must always operate on **concrete types**. Generic functions are forbidden.
+- **Functions**: Must always operate on **concrete types**. Generic functions are not allowed.
 
 **Why allow generic data but forbid generic logic?**
 
@@ -3073,7 +3017,7 @@ pure ProcessOrders(orders: List<Order>): Result<Receipt, OrderError>
 // ✅ Valid: Concrete usage of user-defined generic envelopes
 pure GetOrders(userId: Uuid): Page<Order>
 
-// ❌ Invalid: Generic functions (forbidden)
+// ❌ Invalid: Generic functions (not allowed)
 // pure Process<T>(item: T): T  // Compile error: Generic functions not allowed
 ```
 
@@ -3091,7 +3035,7 @@ The following generic types are provided as **language intrinsics**:
 **Type Parameter Constraints:**
 
 - Generic type arguments must be concrete Trulic types (aliases, shapes, unions, or primitives)
-- Type aliases cannot introduce type parameters (e.g., `type MyList<T>: List<T>` is forbidden)—use generic `shape` or `union` instead. Concrete nested generics like `List<Option<Email>>` are valid.
+- Type aliases cannot introduce type parameters (e.g., `type MyList<T>: List<T>` is refused)—use generic `shape` or `union` instead. Concrete nested generics like `List<Option<Email>>` are valid.
 - Type arguments must satisfy any constraints imposed by the generic type (e.g., `Map` keys must be comparable)
 
 ### 3.9.4 Examples of Generic Usage
@@ -3184,7 +3128,7 @@ union AsyncState<T> {
 }
 ```
 
-**Concrete Consumption Only:** Functions must instantiate envelopes with concrete types. Generic functions remain forbidden.
+**Concrete Consumption Only:** Functions must instantiate envelopes with concrete types. Generic functions remain not allowed.
 
 ```trulic ignore
 // ✅ Valid: Functions use concrete instantiations
@@ -3194,7 +3138,7 @@ pure GetPriceRange(category: Category): Range<Decimal>
 // ✅ Valid: Type alias for a concrete instantiation
 type OrderState: AsyncState<Order>
 
-// ❌ Invalid: Generic function (forbidden)
+// ❌ Invalid: Generic function (not allowed)
 // pure GetPage<T>(items: List<T>): Page<T>
 ```
 
@@ -3236,7 +3180,7 @@ boundary parser. Documentation continues to show the source type parameter.
 
 - **A generic type may not be an entity's identity.** Identity must be a scalar or an alias key; a type-argument-bearing identity field such as `Id: Wrapper<Uuid>` is rejected as **TRULIC2090**. A bare type parameter (`Id: T`) and a plain alias are permitted.
 
-- **Generic functions are forbidden.** Type parameters are introduced only by `shape` / `union` / `entity` declarations; a function signature may mention only concrete instantiations. `pure Process<T>(...)` is rejected at parse time as **TRULIC2091**.
+- **Generic functions are not allowed.** Type parameters are introduced only by `shape` / `union` / `entity` declarations; a function signature may mention only concrete instantiations. `pure Process<T>(...)` is rejected at parse time as **TRULIC2091**.
 
 - **Recursive generic types are allowed.** `shape TreeNode<T> { Left: Option<TreeNode<T>> }` emits a single recursive C# generic record and terminates — code generation does not monomorphize, so there is no per-instantiation expansion to bound. A recursive envelope cannot cross a data boundary, however: its accumulating boundary parser is not generatable (**TRULIC2052**), and verification obligations touching a recursive envelope are **refused** (the honest four-state outcome) rather than discharged against an opaque sort.
 
@@ -5136,7 +5080,7 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241, [ADR-0039](adr/0039-one-pattern-grammar-read-by-case.md)). The grammar of a pattern is:
+**A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241, [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)). The grammar of a pattern is:
 
 ```text
 pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
@@ -5213,7 +5157,7 @@ pure Timeliness(booking: Booking, cutoff: Integer): String
 }
 ```
 
-Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`, `Collation`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
+Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`, `Collation`) is refused inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
 
 ```trulic emit
 module Docs.BookingNow
@@ -5318,7 +5262,7 @@ Only an expression form outside the binder's modeled result set can fall back to
 
 | subject type | closed by |
 | :--- | :--- |
-| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too), or arms that close one variant's payload field between them |
+| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an extern's injected `Unexpected` must be covered too), or arms that close one variant's payload field between them |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | `Option<T>` (including an alias of it, `type Maybe: Option<Integer>`) | an unguarded `Some` whose payload binds, **and** a `None`. This pair needs no positive typing at all — a `Some`/`None` pattern can only stand over an `Option`, so seeing both unguarded IS the evidence, where the `Boolean` pair needs the subject typed |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
@@ -6311,8 +6255,9 @@ A bare member is a member of the error channel its subject RETURNS, and of
 nothing else. That makes the bare spelling total: a second visible error type
 that declares the same member name changes no answer, so a bare member is never
 ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
-a projection's contract, and for a `transitions` block the union its arrows
-reject or the synthesized `InvalidStateError` (§3.6.1 item 8). A positional
+a projection's contract, and for a `transitions` block its own channel: the
+block's `NotAllowed` and the members of the union its arrows reject (§3.6.1
+item 8). A positional
 payload names one field, because a variant of two or more fields takes the
 braced form only (ADR-0013).
 
@@ -6468,7 +6413,7 @@ Function success rows implicitly unwrap `Ok(Value)`, eliminating explicit `Resul
 
 ## 6.3 Pattern Matching in Verifications
 
-The `is` operator is the shape-predicate member of Trulic's pattern-matching family — alongside `match` (single-input case analysis) and `table` (§4.7, multi-input combinatorial lookup). Same mental model, distinct mechanisms. A `match` used in a verification row follows the same **ordered first-match** semantics as anywhere else — arms evaluate top-to-bottom, pattern then guard, guard-false falls through, and capabilities are forbidden in guards (§4.7.6).
+The `is` operator is the shape-predicate member of Trulic's pattern-matching family — alongside `match` (single-input case analysis) and `table` (§4.7, multi-input combinatorial lookup). Same mental model, distinct mechanisms. A `match` used in a verification row follows the same **ordered first-match** semantics as anywhere else — arms evaluate top-to-bottom, pattern then guard, guard-false falls through, and capabilities are refused in guards (§4.7.6).
 
 For complex return types (shapes, unions), you can use pattern matching:
 
@@ -6845,19 +6790,14 @@ pure IsFreeShipping(orderTotal: Integer): Boolean
   return orderTotal >= 500;
 }
 
+// Attached to a transition arrow
 union Status {
   Draft
   Confirmed
-}
 
-// Attached to a transition arrow
-shape Order {
-  Status: Status
-  transitions on Status {
-    Confirm() {
-      Draft => Confirmed
-        fulfills("JIRA-42")
-    }
+  transitions {
+    Confirm: Draft => Confirmed
+      fulfills("JIRA-42")
   }
 }
 ```
@@ -7335,17 +7275,16 @@ These guarantees are pinned by executing round-trip tests (`EmitsContractTests`)
 The `transitions` block supports an `emits` clause. This binds specific events to specific state changes, ensuring the event cannot be forgotten if the transition succeeds.
 
 ```trulic ignore
-shape Order {
-  Status: OrderStatus
+union OrderStatus {
+  Draft
+  Submitted
 
-  transitions on Status {
-    using [Moment, User] // Capabilities available for payload construction
+  transitions {
+    using [Moment] // Capabilities available for payload construction
 
-    Submit(user: User) {
-      Draft => Submitted
-        // Event is emitted automatically upon successful transition
-        emits OrderEvent.Submitted(Moment, user)
-    }
+    Submit(user: User): Draft => Submitted
+      // Event is emitted automatically upon successful transition
+      emits OrderEvent.Submitted(Moment, user)
   }
 }
 ```

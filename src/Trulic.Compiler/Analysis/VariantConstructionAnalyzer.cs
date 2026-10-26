@@ -345,8 +345,8 @@ public static class VariantConstructionAnalyzer
         // variant. A same-named union in an import does not shadow the local one
         // (first owner wins on a qualified-name collision; both contribute to the
         // bare-name ambiguity guard). Domains come from the variant-domain
-        // owner (#613), so an error's EFFECTIVE variants (extern faults, the
-        // injected InvalidState) are validated like declared ones.
+        // owner (#613), so an error's EFFECTIVE variants (with the extern
+        // faults) are validated like declared ones.
         foreach (var domain in VariantDomains.BuildIndex(scope).Domains)
             foreach (var v in domain.EffectiveVariants)
                 Add(domain.Name, v);
@@ -432,6 +432,9 @@ public static class VariantConstructionAnalyzer
                 case EntityDecl e:
                     foreach (var n in StructureRoots(e.Fields, e.Checks, e.Transitions, e.Examples)) yield return n;
                     break;
+                case UnionDecl u:
+                    foreach (var n in StructureRoots([], [], u.Transitions, [])) yield return n;
+                    break;
                 case ProjectionDecl p:
                     yield return p.InitBlock;
                     foreach (var h in p.Handlers) yield return h.Body;
@@ -468,7 +471,7 @@ public static class VariantConstructionAnalyzer
             foreach (var entry in transitions.Entries)
                 foreach (var arrow in entry.Arrows)
                 {
-                    yield return arrow.TargetVariant;
+                    if (arrow.TargetVariant is { } target) yield return target;
                     foreach (var chk in arrow.Checks) { yield return chk.Condition; yield return chk.RejectsExpr; }
                     foreach (var upd in arrow.WithUpdates) yield return upd;
                 }
@@ -546,6 +549,10 @@ public static class VariantConstructionAnalyzer
                     break;
                 case EntityDecl { Transitions: { } entityTransitions }:
                     foreach (var a in entityTransitions.VerifyBlocks.SelectMany(b => b.Assertions))
+                        yield return a;
+                    break;
+                case UnionDecl { Transitions: { } unionTransitions }:
+                    foreach (var a in unionTransitions.VerifyBlocks.SelectMany(b => b.Assertions))
                         yield return a;
                     break;
                 case ProjectionDecl projection:

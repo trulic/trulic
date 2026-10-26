@@ -309,7 +309,7 @@ internal sealed class ModuleAnalysis
     // The EFFECTIVE variants of each visible union or error, in domain order,
     // with each variant's payload field names in declaration order. Built from
     // the same `VariantDomain.EffectiveVariants` walk the payload indexes use,
-    // so an injected `Unexpected` / `InvalidState` is in it. A union any visible
+    // so an injected `Unexpected` is in it. A union any visible
     // declaration poisons is ABSENT rather than shortened: a consumer that
     // reasons over "these are all the variants" must decline, not read a list
     // one variant short.
@@ -534,8 +534,7 @@ internal sealed class ModuleAnalysis
     /// pass keeps the poison-on-conflict, owner-qualification, and visibility
     /// rules identical across the two (#394 :134). Domains come from the
     /// variant-domain owner (#613), so an error's EFFECTIVE variants (extern
-    /// faults' payloads, the injected <c>InvalidState</c>) index like declared
-    /// ones.
+    /// faults' payloads) index like declared ones.
     /// </summary>
     private static IEnumerable<VariantDomain> VisibleVariantOwners(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
@@ -2699,8 +2698,7 @@ internal sealed class ModuleAnalysis
     /// <remarks>
     /// <b>This is the list a consumer reasoning over "these are all the
     /// variants" must read.</b> It comes from the variant-domain owner, so an
-    /// extern's injected <c>Unexpected</c> and a transition rejection's
-    /// <c>InvalidState</c> are in it; reading <c>UnionDecl.Variants</c> raw
+    /// extern's injected <c>Unexpected</c> is in it; reading <c>UnionDecl.Variants</c> raw
     /// under-reports the domain. A poisoned owner answers null rather than a
     /// shortened list, because a list one variant short is the unsound answer:
     /// a caller asserting "the value is one of these" would exclude a value the
@@ -3049,6 +3047,9 @@ internal sealed class ModuleAnalysis
                         AddExampleTypes(entity.Examples, scope, entity.Name);
                         foreach (var trait in entity.TraitImpls)
                             Add(trait, scope, entity.Name, entity.TypeParams);
+                        break;
+                    case UnionDecl union:
+                        AddEntryParameters(union.Transitions, scope, union.Name, union.TypeParams);
                         break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);

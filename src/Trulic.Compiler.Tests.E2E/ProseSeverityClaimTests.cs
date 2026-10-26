@@ -444,15 +444,19 @@ public class ProseSeverityClaimTests
         // 136 is TRULIC2142's error severity, stated with the one range left
         // once the widths went (#1246). 137 is TRULIC2157's error severity for
         // a value the typing pass cannot type, stated in §3.15.2 (#1241).
-        // 138 to 140 come with the pattern grammar read by case (#1241, D16):
-        // §4.2's rule for a PascalCase name over a rejecting call's success
-        // type states TRULIC2100's and TRULIC2098's error severity, and
-        // §4.7.6's rule for a name its position does not declare states them
-        // in one sentence where two stated one.
-        // 141 and 142 are §3.5.3's TRULIC2166 and TRULIC2167 error severities
-        // for a union's type cases (#1241, D8).
-        Assert.Equal(142, harvest.Claims.Count());
-        Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 137 -> 136 in #744: §3.6.1 states TRULIC2020 and TRULIC2026 as
+        // errors in one item (2026 was a warning), and the benefits list whose
+        // guardrail item restated TRULIC2092 left with the retired keyword;
+        // item 12 still states it.
+        // +3 come with the pattern grammar read by case (#1241, D16): §4.2's
+        // rule for a PascalCase name over a rejecting call's success type
+        // states TRULIC2100's and TRULIC2098's error severity, and §4.7.6's
+        // rule for a name its position does not declare states them in one
+        // sentence where two stated one. +2 are §3.5.3's TRULIC2166 and
+        // TRULIC2167 error severities for a union's type cases (#1241, D8).
+        Assert.Equal(141, harvest.Claims.Count());
+        // 19 -> 18 warnings in #744: TRULIC2026 is an error now.
+        Assert.Equal(18, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

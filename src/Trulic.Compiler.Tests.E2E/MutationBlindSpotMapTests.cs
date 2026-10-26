@@ -100,7 +100,7 @@ public class MutationBlindSpotMapTests
     /// <remarks>
     /// The fallthrough is refusal, for the reason AGENTS.md § Testing gives for
     /// deriving a gate's axis rather than enumerating it: what is permitted
-    /// here is a handful of forms and can be listed, what is forbidden is the
+    /// here is a handful of forms and can be listed, what is refused is the
     /// rest of Python and cannot.
     /// </remarks>
     private static readonly Regex FaultToken = new(@"\bfaults\b", RegexOptions.Compiled);

@@ -148,7 +148,7 @@ public class AnnotatedLetRootReachabilityTests
               Level: Lvl
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     with { Level: if (Level == Lvl.Low) {
                         let s: Lvl = Other.Nix;
@@ -207,7 +207,7 @@ public class AnnotatedLetRootReachabilityTests
               Level: Lvl
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     with { Level: if (self.Level == Lvl.Low) { Lvl.High } else { Lvl.Low } }
                 }
