@@ -1174,7 +1174,9 @@ public static class DocumentationMarkdownEmitter
         // after the union's (#744, Q5).
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
         WriteCoverageMatrix(sb, shown, statusUnion, targetDeclaration, verificationStatus, union);
-        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0)
+        // A decorating block draws its union's graph, which a union whose
+        // every transition creates still has.
+        if (transitions.Entries.Count > 0 || transitions.Never.Count > 0 || TransitionDecoration.Decorates(transitions))
             WriteTransitionStateDiagram(sb, transitions, statusUnion, diagnostics);
 
         WriteTransitionFulfills(sb, shown, config, diagnostics);

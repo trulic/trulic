@@ -305,6 +305,7 @@ public static class TransitionDecoration
                 // so the refusal is the only diagnostic it raises.
                 var kept = refused.Contains(governor.Host) ? null : block with
                 {
+                    Decorating = true,
                     // The union's entry, so the shape's graph has the union's
                     // final states (Replay stays the union's).
                     InitState = union.Transitions.InitState,
@@ -341,9 +342,9 @@ public static class TransitionDecoration
     }
 
     /// <summary>Whether <paramref name="block"/> is a decorating block as
-    /// <see cref="Expand"/> wrote it: its arrows are its union's.</summary>
-    public static bool Decorates(TransitionsBlock block) =>
-        block.Entries.Any(entry => entry.Arrows.Any(arrow => arrow.Inherited));
+    /// <see cref="Expand"/> wrote it (<see cref="TransitionsBlock.Decorating"/>):
+    /// its graph is its union's, even where the union lends it no arrow.</summary>
+    public static bool Decorates(TransitionsBlock block) => block.Decorating;
 
     /// <summary>
     /// One transition of the union with the shape's clauses for it, if any:

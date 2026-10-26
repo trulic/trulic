@@ -344,6 +344,14 @@ public record TransitionsBlock(
     public bool Decorated { get; init; }
 
     /// <summary>
+    /// True on a shape's or an entity's block that decorates its field's
+    /// union (#744, Q5), as <c>TransitionDecoration.Expand</c> wrote it: its
+    /// graph is the union's, whatever the union lends it. A union whose every
+    /// transition creates lends it no arrow, and the block still decorates.
+    /// </summary>
+    public bool Decorating { get; init; }
+
+    /// <summary>
     /// On a shape's or an entity's block that decorates a union's graph (#744,
     /// Q5): the error union the union's block rejects, which the shape's
     /// entries pass on from the union's, so the block's channel carries it.
