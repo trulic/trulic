@@ -294,6 +294,56 @@ public class TransitionHandlesTests
             """)));
     }
 
+    /// <summary>
+    /// A row takes the facts of the group it folds through: two groups may
+    /// name a variant alike, and a row of one does not take the other's.
+    /// </summary>
+    [Fact]
+    public void ARowTakesItsOwnGroupsFact_NotASameNamedVariantOfAnother()
+    {
+        const string tally = """
+            module Test.Tally
+
+            union A {
+              Hit
+            }
+
+            union B {
+              Hit
+              Miss
+            }
+
+            shape Tally {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+                handles A {
+                  Hit: _ => with { Count: Count + 1 }
+                }
+                handles B {
+                  Hit: _ => with { Count: Count + 10 }
+                  Miss: _ => unchanged
+                }
+
+                verify "a" {
+                  [A.Hit] is { Count: 1 }
+                ROW
+                }
+              }
+            }
+            """;
+
+        var owed = Assert.Single(OwedRows(tally.Replace("ROW", "", StringComparison.Ordinal)));
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, owed.Code);
+        Assert.Equal(
+            "Fact 'Tally.Hit' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence",
+            owed.Message);
+        Assert.Equal(21, owed.Location.Line);
+        Assert.Equal("add a row of facts with `B.Hit` in it", owed.Help);
+        Assert.Empty(OwedRows(tally.Replace("ROW", "  [B.Hit] is { Count: 10 }", StringComparison.Ordinal)));
+    }
+
     private const string Ledger = """
         module Test.Ledger
 

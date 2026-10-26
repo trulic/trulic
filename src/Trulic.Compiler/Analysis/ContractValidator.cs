@@ -258,16 +258,18 @@ public sealed class ContractValidator
     /// </summary>
     private void ValidateFacts(string declName, TransitionsBlock transitions)
     {
-        var rejectCapable = new HashSet<string>(
-            transitions.Handles.SelectMany(group => group.Facts)
+        // A fact is keyed by its group and its variant: two groups may name a
+        // variant alike, and a row folds through one group only.
+        var rejectCapable = new HashSet<(HandlesGroup, string)>(
+            transitions.Handles.SelectMany(group => group.Facts
                 .Where(fact => fact.Arrows.Any(arrow => arrow.Checks.Count > 0))
-                .Select(fact => fact.Name),
-            StringComparer.Ordinal);
-        var taken = new HashSet<string>(StringComparer.Ordinal);
+                .Select(fact => (group, fact.Name))));
+        var taken = new HashSet<(HandlesGroup, string)>();
         var rejections = new HashSet<string>(StringComparer.Ordinal);
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
-            if (TransitionFacts.SequenceOf(assertion) is not { } sequence)
+            if (TransitionFacts.SequenceOf(assertion) is not { } sequence
+                || TransitionFacts.GroupOf(transitions, sequence) is not { } group)
                 continue;
             var rejects = assertion.Expected.RejectsValue;
             if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
@@ -276,8 +278,8 @@ public sealed class ContractValidator
             {
                 if (FactOf(element) is not { } fact)
                     continue;
-                taken.Add(fact);
-                if (rejects is not null && rejectCapable.Contains(fact))
+                taken.Add((group, fact));
+                if (rejects is not null && rejectCapable.Contains((group, fact)))
                     break;
             }
         }
@@ -292,7 +294,7 @@ public sealed class ContractValidator
             {
                 var moves = fact.Arrows.FirstOrDefault(arrow =>
                     (arrow.TargetVariant is not null && !arrow.IsUnchanged) || arrow.WithUpdates.Count > 0);
-                if (moves is not null && !taken.Contains(fact.Name) && owedFacts.Add(fact.Name))
+                if (moves is not null && !taken.Contains((group, fact.Name)) && owedFacts.Add(fact.Name))
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.MissingHappyPathVerification,
                         $"Fact '{declName}.{fact.Name}' moves the state, but no row of facts takes it: " +
