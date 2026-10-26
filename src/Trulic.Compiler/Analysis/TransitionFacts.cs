@@ -135,9 +135,24 @@ internal static class TransitionFacts
     /// one state is the record.
     /// </summary>
     internal static IEnumerable<Diagnostic> Diagnose(
-        string declKind, string declName, TransitionsBlock transitions, IReadOnlyList<string>? states,
-        SymbolTable symbols)
+        string declKind, string declName, IReadOnlyList<string> typeParams, TransitionsBlock transitions,
+        IReadOnlyList<string>? states, SymbolTable symbols)
     {
+        // A generic owner's block has no `Apply` or `Replay` (its type
+        // arguments are the host's to name per call), and a row of facts
+        // names none, so there is no fold to run.
+        if (typeParams.Count > 0)
+            foreach (var group in transitions.Handles)
+                yield return new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`handles {group.Union.Format()}` in {declKind} '{declName}', which is generic in " +
+                        $"{string.Join(", ", typeParams.Select(p => $"`{p}`"))}: a generic owner's block has no `Apply` or `Replay`, " +
+                        "since its type arguments are the host's to name per call, and a row of facts names none",
+                    DiagnosticSeverity.Error,
+                    group.Location)
+                {
+                    Help = "handle the facts in a block whose owner is not generic",
+                };
         var unseeded = Unseeded(declKind, declName, transitions);
         if (unseeded is not null)
             yield return unseeded;

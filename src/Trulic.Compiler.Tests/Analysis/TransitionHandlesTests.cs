@@ -672,4 +672,57 @@ public class TransitionHandlesTests
         Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
         Assert.Equal("`handles Count` names a type that is not a union; a fact is a variant of a union", error.Message);
     }
+
+    /// <summary>
+    /// A generic owner's block has no <c>Apply</c> or <c>Replay</c>: its type
+    /// arguments are the host's to name per call, and a row of facts names
+    /// none, so the manifest could not run the fold (it reached the host as
+    /// TRULIC0001). A <c>handles</c> group there is refused once, at the
+    /// group. An <c>init { … }</c> without facts seeds nothing a row folds,
+    /// so it stays.
+    /// </summary>
+    [Theory]
+    [InlineData("shape Box<T> {\n  Count: Integer\n\n  transitions {\n    init { Count: 0 }\n    HANDLES\n    ROWS\n  }\n}", "shape 'Box'")]
+    [InlineData("entity Box<T>(Id) {\n  Id: String\n  Count: Integer\n\n  transitions {\n    init { Id: \"a\", Count: 0 }\n    HANDLES\n    ROWS\n  }\n}", "entity 'Box'")]
+    [InlineData("union Box<T> {\n  Empty\n  Full\n\n  transitions {\n    init Empty\n    UNION_HANDLES\n    UNION_ROWS\n  }\n}", "union 'Box'")]
+    public void AHandlesGroupOnAGenericOwner_IsRefused(string owner, string named)
+    {
+        var source = "module Test.Generic\n\nunion Ev {\n  Put(N: Integer)\n}\n\n" + owner
+            .Replace("UNION_HANDLES", "handles Ev {\n      Put: _ => Full\n    }", StringComparison.Ordinal)
+            .Replace("UNION_ROWS", "verify \"put\" {\n      [Ev.Put { N: 2 }] == Full\n    }", StringComparison.Ordinal)
+            .Replace("HANDLES", "handles Ev {\n      Put(evt): _ => with { Count: Count + evt.N }\n    }", StringComparison.Ordinal)
+            .Replace("ROWS", "verify \"put\" {\n      [Ev.Put { N: 2 }] is { Count: 2 }\n    }", StringComparison.Ordinal);
+
+        var error = Assert.Single(Analyze(source), d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
+        Assert.Equal(
+            $"`handles Ev` in {named}, which is generic in `T`: a generic owner's block has no `Apply` or `Replay`, "
+                + "since its type arguments are the host's to name per call, and a row of facts names none",
+            error.Message);
+        Assert.Equal("handle the facts in a block whose owner is not generic", error.Help);
+        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.TrimStart().StartsWith("handles Ev", StringComparison.Ordinal)) + 1,
+            error.Location.Line);
+    }
+
+    [Fact]
+    public void ARecordSeedOnAGenericOwner_WithNoFacts_AnalysesClean()
+    {
+        Assert.DoesNotContain(Analyze("""
+            module Test.Generic
+
+            shape Box<T> {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+                Bump: _ => with { Count: Count + 1 }
+
+                verify "bump" {
+                  Bump(Box<Integer> { Count: 0 }) is { Count: 1 }
+                }
+              }
+            }
+            """), d => d.Severity == DiagnosticSeverity.Error);
+    }
 }
