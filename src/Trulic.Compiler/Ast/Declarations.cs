@@ -521,6 +521,16 @@ public record TransitionArrow(
     /// own clauses.
     /// </summary>
     public bool Inherited { get; init; }
+
+    /// <summary>
+    /// True for an inherited arrow (#744, Q5) whose clauses are a copy: the
+    /// decorating block writes a transition's clauses once, and the expansion
+    /// puts them on every arrow of every overload of it. The first arrow of
+    /// the first overload holds them as written; the rest are copies, at the
+    /// same positions. A pass that counts, names or reports per clause reads
+    /// the written ones only.
+    /// </summary>
+    public bool ClauseCopy { get; init; }
 }
 
 /// <summary>

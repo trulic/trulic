@@ -97,11 +97,21 @@ internal static class InvariantPreservationGenerator
     {
         var targetField = transitions.TargetField;
 
+        // The arrows a transition's name has before each entry's, so the
+        // overloads of one name (#744: a decorating block takes each overload
+        // of its union's) number their arrows on from one another.
+        var arrowsBefore = new Dictionary<string, int>(System.StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
         {
-            for (int arrowIndex = 0; arrowIndex < entry.Arrows.Count; arrowIndex++)
+            var firstIndex = arrowsBefore.GetValueOrDefault(entry.Name);
+            arrowsBefore[entry.Name] = firstIndex + entry.Arrows.Count;
+            for (int at = 0; at < entry.Arrows.Count; at++)
             {
-                var arrow = entry.Arrows[arrowIndex];
+                var arrowIndex = firstIndex + at;
+                var arrow = entry.Arrows[at];
+                // An inherited arrow's position is the union's, which may be
+                // another module's: the obligation stands at the shape's.
+                var site = TransitionDecoration.SiteOf(transitions, entry, arrow);
                 // An arrow assigns the target-field (the field the
                 // transitions block is keyed on) unless it keeps the state
                 // (`=> unchanged`, #744). Anything else the arrow touches is
@@ -130,8 +140,8 @@ internal static class InvariantPreservationGenerator
                         // rather than churning identity.
                         EntryName: $"vc.invariant.{shapeName}.{entry.Name}.{arrowIndex}.{checkIndex}",
                         SourceFile: sourceFile,
-                        Line: arrow.Location.Line,
-                        Column: arrow.Location.Column,
+                        Line: site.Line,
+                        Column: site.Column,
                         TargetFunction: $"{module.Name}.{shapeName}.{entry.Name}",
                         Claim: ModuleVcClaim.InvariantPreservation,
                         // A recursive envelope is refused without touching Z3

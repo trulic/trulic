@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
@@ -160,5 +161,90 @@ public class TransitionDecorationCopiesTests
         // A block as written, before the expansion, does not.
         var written = TrulicParser.Parse(source).Declarations.OfType<ShapeDecl>().Single().Transitions!;
         Assert.False(TransitionDecoration.Decorates(written));
+    }
+
+    [Fact]
+    public void ALabeledCheck_OnATransitionOfTwoArrows_AndOnAnOverloadedOne_IsDeclaredOnce()
+    {
+        var source = Door(
+            GoClauses.Replace("check N > 0", "check \"positive\" N > 0", StringComparison.Ordinal),
+            BumpClauses.Replace("check j < 100", "check \"small\" j < 100", StringComparison.Ordinal));
+        Assert.DoesNotContain(Analyze(source).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ALabel_TheBlockWritesTwice_IsTRULIC2074_OnceAtEachClause()
+    {
+        var source = Door(
+            GoClauses.Replace("check N > 0", "check \"same\" N > 0", StringComparison.Ordinal),
+            BumpClauses.Replace("check j < 100", "check \"same\" j < 100", StringComparison.Ordinal));
+        var hits = Analyze(source).Diagnostics.Where(d => d.Code == DiagnosticCodes.DuplicateCheckLabel).ToList();
+        Assert.All(hits, hit => Assert.Contains("'same'", hit.Message, StringComparison.Ordinal));
+        Assert.Equal(
+            [LineOf(source, "check \"same\" N > 0"), LineOf(source, "check \"same\" j < 100")],
+            hits.Select(hit => hit.Location.Line));
+    }
+
+    [Fact]
+    public void AFaultInAClause_IsReportedOnce_ForEveryCopyOfIt()
+    {
+        // `10 / j` stands on both overloads of Bump; `N / 0`-style faults on
+        // both arrows of Go. Each is one fault in the source.
+        var source = Door(
+            GoClauses.Replace("check N > 0", "check 10 / N > 0", StringComparison.Ordinal),
+            BumpClauses.Replace("check j < 100", "check 10 / j < 100", StringComparison.Ordinal));
+        var divisions = Analyze(source).Diagnostics.Where(d => d.Code == DiagnosticCodes.DivisionByZeroNotGuarded).ToList();
+        var line = LineOf(source, "check 10 / N > 0");
+        Assert.Equal(
+            [(line, "`N`"), (line + 4, "`j`")],
+            divisions.Select(d => (d.Location.Line, d.Message.Split(' ')[1])).Order());
+    }
+
+    [Fact]
+    public void AMissingRejectionRow_ForAClauseOnAnOverloadedTransition_IsReportedOnce()
+    {
+        var source = Door(GoClauses, BumpClauses,
+            DoorRows.Replace("      Bump(Door.Fresh, 100) rejects DoorError.Big\n", "", StringComparison.Ordinal));
+        var hit = Assert.Single(Analyze(source).Diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.Equal(LineOf(source, "check j < 100"), hit.Location.Line);
+    }
+
+    [Fact]
+    public void AClauseOnAnOverloadedTransition_IsOneMutationSite_EditedInEveryOverload()
+    {
+        var analysis = Analyze(Door(GoClauses, BumpClauses));
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var variants = MutationVariantGenerator.Generate(analysis.Modules[0], analysis.Modules)
+            .Where(v => v.TargetFqn == "Test.Copies.Door")
+            .ToList();
+        // `j < 100` once, `N + j` once, `N + 1` once and `N > 0` once.
+        var less = Assert.Single(variants, v => v.Op == MutationOp.RelationalSwap && v.Original == "<");
+        Assert.Single(variants, v => v.Op == MutationOp.RelationalSwap && v.Original == ">");
+        Assert.Equal(2, variants.Count(v => v.Op == MutationOp.ArithmeticSwap && v.Original == "+"));
+
+        var bumps = less.Module.Declarations.OfType<ShapeDecl>().Single().Transitions!.Entries
+            .Where(e => e.Name == "Bump")
+            .ToList();
+        Assert.Equal(2, bumps.Count);
+        Assert.All(bumps, bump => Assert.NotEqual("<",
+            Assert.IsType<BinaryExpr>(Assert.Single(bump.Arrows).Checks[0].Condition).Operator));
+    }
+
+    [Fact]
+    public void AnUnknownTrackerInAClausesFulfills_WarnsOnce_AtTheClauseTheBlockWrites()
+    {
+        var source = Door(GoClauses + "\n      fulfills(\"SPEC-1\")", BumpClauses + "\n      fulfills(\"SPEC-2\")");
+        var analysis = Analyze(source);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], out var diagnostics);
+        // Each arrow the clause stands on lists it, on the shape's page.
+        Assert.Contains("- **Go: Open -> Shut** — fulfills `SPEC-1`\n- **Go: Shut -> Open** — fulfills `SPEC-1`\n", md, StringComparison.Ordinal);
+        Assert.Equal(
+            [("SPEC-1", LineIs(source, "    Go")), ("SPEC-2", LineIs(source, "    Bump(j: Integer)"))],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.FulfillsUnknownTracker)
+                .Select(d => (d.Message.Split('\'')[1], d.Location.Line))
+                .Order());
     }
 }

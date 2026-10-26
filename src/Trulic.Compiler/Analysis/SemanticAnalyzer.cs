@@ -741,6 +741,22 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, analyses.For(module).Typed.DiagnosticsBeside(reported).ToList());
         }
 
+        // A decorating block's clause stands on every arrow and overload of
+        // its transition (#744, Q5), each a copy at the clause's position, so
+        // a pass that reads every arrow reports one fault once per copy. The
+        // clause is written once: so is what is reported at it.
+        var copied = TransitionDecoration.CopiedClauseSpans(modules);
+        if (copied.Count > 0)
+        {
+            var seen = new HashSet<ModuleDiagnostic>();
+            var once = moduleDiagnostics
+                .Where(d => d.ModuleName is null || !copied.TryGetValue(d.ModuleName, out var spans)
+                    || !TransitionDecoration.Within(d.Diagnostic.Location, spans) || seen.Add(d))
+                .ToList();
+            moduleDiagnostics = once;
+            diagnostics = [.. once.Select(d => d.Diagnostic)];
+        }
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no
