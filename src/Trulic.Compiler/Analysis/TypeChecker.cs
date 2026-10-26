@@ -1402,17 +1402,30 @@ public sealed partial class TypeChecker
             CheckTypeRef(group.Union);
             var events = _symbols.ResolveType(group.Union.Name)?.Declaration;
             if (events is not null and not UnionDecl)
+            {
+                // An alias of a union is refused as `transitions on` refuses a
+                // field declared with one (TRULIC2065): the group names the
+                // union itself. Every module's table answers a hop in the
+                // module that wrote the alias, so an import listing only the
+                // alias still names its union, and the help says how to bring
+                // the union's name into scope.
+                var viaAlias = TransitionAnalyzer.ResolveThroughAliases(group.Union.Name, _symbols, _symbolTables);
+                var home = viaAlias is null || ReferenceEquals(_symbols.ResolveType(viaAlias.Name)?.Declaration, viaAlias)
+                    ? null
+                    : _symbolTables?.Values.FirstOrDefault(table =>
+                        ReferenceEquals(table.ResolveOwnType(viaAlias.Name)?.Declaration, viaAlias))?.ModuleName;
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
-                    // An alias of a union is refused as `transitions on` refuses a
-                    // field declared with one (TRULIC2065): the group names the
-                    // union itself.
-                    TransitionAnalyzer.ResolveThroughAliases(group.Union.Name, _symbols) is { } viaAlias
+                    viaAlias is not null
                         ? $"`handles {group.Union.Name}` names an alias of union '{viaAlias.Name}'; "
                             + $"a `handles` group names the union itself: `handles {viaAlias.Name}`"
                         : $"`handles {group.Union.Name}` names a type that is not a union; a fact is a variant of a union",
                     DiagnosticSeverity.Error,
-                    group.Union.Location));
+                    group.Union.Location)
+                {
+                    Help = home is null ? null : $"import the union by its name: `import {home} {{ {viaAlias!.Name} }}`",
+                });
+            }
             if (group.Rejects is null)
                 continue;
             CheckTypeRef(group.Rejects, includeErrorTypes: true);

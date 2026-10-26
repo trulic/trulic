@@ -542,6 +542,53 @@ public class TransitionHandlesTests
         Assert.Equal(
             $"`handles {handled}` names an alias of union 'Status'; a `handles` group names the union itself: `handles Status`",
             error.Message);
+        // The union's name is in scope here, so there is nothing to import.
+        Assert.Null(error.Help);
+    }
+
+    /// <summary>
+    /// The alias declared in another module, its import listing only the
+    /// alias: the union's own name is not in scope here, and the message
+    /// still names it, read in the module that wrote the alias.
+    /// </summary>
+    [Fact]
+    public void AHandlesGroupOverAnImportedAlias_IsRefused_NamingTheUnionItRenames()
+    {
+        var lib = TrulicParser.Parse("""
+            module Test.Lib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            type Feed: Status
+            """);
+        var app = TrulicParser.Parse("""
+            module Test.App
+
+            import Test.Lib { Feed }
+
+            shape Tally {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+                handles Feed {
+                  Draft: _ => unchanged
+                  Active: _ => unchanged
+                }
+              }
+            }
+            """);
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, app]).Diagnostics,
+            d => d.Code == DiagnosticCodes.TypeMismatch);
+
+        Assert.Equal(
+            "`handles Feed` names an alias of union 'Status'; a `handles` group names the union itself: `handles Status`",
+            error.Message);
+        Assert.Equal("import the union by its name: `import Test.Lib { Status }`", error.Help);
     }
 
     [Fact]

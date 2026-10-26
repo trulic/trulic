@@ -2320,7 +2320,7 @@ shape Order {
 
 **Facts**
 
-A `handles Union { … }` group lists the facts of one union. It names the union itself: an alias of one is `TRULIC2004`, naming the union to write, as `transitions on` names a field declared with the union (`TRULIC2065`). Each member names a variant and holds arrows, and only arrows: a fact takes no parameters, no `otherwise` and no capabilities (`Variant: arrow`, or `Variant { arrows }` for several). The arrows of one variant are read top down, across every member that names it, and the first whose source matches and whose `when` holds is taken. The source `_` matches every state, so `Restored: _ => unchanged` is the one-line no-op.
+A `handles Union { … }` group lists the facts of one union. It names the union itself: an alias of one is `TRULIC2004`, naming the union to write (and, when an import lists only the alias, the import that brings the union's name in), as `transitions on` names a field declared with the union (`TRULIC2065`). Each member names a variant and holds arrows, and only arrows: a fact takes no parameters, no `otherwise` and no capabilities (`Variant: arrow`, or `Variant { arrows }` for several). The arrows of one variant are read top down, across every member that names it, and the first whose source matches and whose `when` holds is taken. The source `_` matches every state, so `Restored: _ => unchanged` is the one-line no-op.
 
 ```trulic emit
 module Docs.Facts
