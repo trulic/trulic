@@ -451,6 +451,74 @@ public class TypeUnionTests
         Assert.True(errors.Count == 0, Render(errors));
     }
 
+    /// <summary>
+    /// A generic union's container case at an instantiation (#1241, D8):
+    /// <c>union Loaded&lt;T&gt;(List&lt;T&gt;, Card)</c> at
+    /// <c>Loaded&lt;Integer&gt;</c> lists the case <c>List&lt;Integer&gt;</c>,
+    /// so a list of integers fills it and the arm <c>List&lt;Integer&gt; xs</c>
+    /// matches it; the same for a map, an option and a nested list over
+    /// <c>T</c>. A match over both cases needs no <c>_</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("List<T>", "[n, n]", "List<Integer>")]
+    [InlineData("Map<String, T>", "Map { \"a\": n }", "Map<String, Integer>")]
+    [InlineData("Option<T>", "Some(n)", "Option<Integer>")]
+    [InlineData("List<List<T>>", "[[n]]", "List<List<Integer>>")]
+    public void AGenericUnionsContainerCase_IsFilledAndMatched_AtAnInstantiation(string caseType, string value, string pattern)
+    {
+        var reported = All(GenericContainer(caseType, value, pattern));
+
+        Assert.True(reported.Count == 0, Render(reported));
+    }
+
+    /// <summary>
+    /// The case is the instantiation's, not any container: a list of
+    /// strings fills no case of <c>Loaded&lt;Integer&gt;</c>
+    /// (<c>TRULIC2147</c>), an arm <c>List&lt;String&gt;</c> names no case of
+    /// it (<c>TRULIC2100</c>), a match without the container case misses it
+    /// (<c>TRULIC2077</c>), and a second arm for it is redundant
+    /// (<c>TRULIC2086</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("List<T>", "[\"a\"]", "List<Integer>", "", DiagnosticCodes.DeclaredTypeMismatch, 17)]
+    [InlineData("List<T>", "[n]", "List<String>", "", DiagnosticCodes.UnknownVariantPattern, 11)]
+    [InlineData("Option<T>", "Some(\"a\")", "Option<Integer>", "", DiagnosticCodes.DeclaredTypeMismatch, 17)]
+    [InlineData("List<List<T>>", "[[n]]", "List<List<String>>", "", DiagnosticCodes.UnknownVariantPattern, 11)]
+    [InlineData("List<T>", "[n]", "Card", "", DiagnosticCodes.NonExhaustiveVariantMatch, 10)]
+    [InlineData("List<T>", "[n]", "List<Integer>", "    List<Integer> ys => 2\n", DiagnosticCodes.RedundantVariantMatchArm, 12)]
+    public void AGenericUnionsContainerCase_IsTheInstantiations(
+        string caseType, string value, string pattern, string extraArm, string code, int line)
+    {
+        var source = GenericContainer(caseType, value, pattern);
+        if (extraArm.Length > 0)
+            source = source.Replace("    Card c => c.Number\n", extraArm + "    Card c => c.Number\n", StringComparison.Ordinal);
+        if (pattern == "Card")
+            source = source.Replace("    Card xs => 1\n", "", StringComparison.Ordinal);
+
+        var reported = All(source).Where(d => d.Code == code).ToList();
+
+        Assert.True(reported.Count == 1 && reported[0].Location.Line == line, Render(All(source)));
+    }
+
+    private static string GenericContainer(string caseType, string value, string pattern) => $$"""
+        shape Card {
+          Number: Integer
+        }
+
+        union Loaded<T>({{caseType}}, Card)
+
+        pure Loads(l: Loaded<Integer>): Integer {
+          return match l {
+            {{pattern}} xs => 1
+            Card c => c.Number
+          };
+        }
+
+        pure Of(n: Integer): Integer {
+          return Loads({{value}});
+        }
+        """;
+
     [Fact]
     public void ABareTypeParameter_IsRefusedAsACase_AndAContainerOverItIsNot()
     {

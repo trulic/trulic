@@ -208,6 +208,124 @@ public class TypeUnionE2ETests
         Assert.Equal(["cards: Pass"], rows);
     }
 
+    private static readonly JsonSerializerOptions Unescaped =
+        new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    /// <summary>The generic unions of the cells below: a list, a map and an
+    /// option over <c>T</c> beside a shape, and a nested list over <c>T</c>.</summary>
+    private const string Generic = """
+        shape Card {
+          Number: Integer
+        }
+
+        union Loaded<T>(List<T>, Map<String, T>, Option<T>, Card)
+
+        union Nested<T>(List<List<T>>, Card)
+        """;
+
+    /// <summary>
+    /// A generic union's container case at an instantiation (#1241, D8):
+    /// <c>[n, n]</c> fills the <c>List&lt;T&gt;</c> case of a
+    /// <c>Loaded&lt;Integer&gt;</c>, and the arm <c>List&lt;Integer&gt; xs</c>
+    /// matches it; the same for a map, an option and a nested list. The
+    /// matches name every case and need no <c>_</c>, and nothing is reported.
+    /// </summary>
+    [Fact]
+    public void AGenericUnionsContainerCases_AreFilledAndMatched_AtTheirInstantiation()
+    {
+        var rows = RunClean($$"""
+            module Test.Generic
+
+            {{Generic}}
+
+            pure Size(l: Loaded<Integer>): Integer {
+              return match l {
+                List<Integer> xs => xs.length
+                Map<String, Integer> m => 10
+                Option<Integer> o => 20
+                Card c => c.Number
+              };
+            }
+
+            pure OfList(n: Integer): Integer
+              verify "list" { (3) == 2 }
+            {
+              return Size([n, n]);
+            }
+
+            pure OfMap(n: Integer): Integer
+              verify "map" { (3) == 10 }
+            {
+              return Size(Map { "a": n });
+            }
+
+            pure OfOption(n: Integer): Integer
+              verify "option" { (3) == 20 }
+            {
+              return Size(Some(n));
+            }
+
+            pure OfCard(n: Integer): Integer
+              verify "card" { (7) == 7 }
+            {
+              return Size(Card { Number: n });
+            }
+
+            pure Depth(x: Nested<Integer>): Integer {
+              return match x {
+                List<List<Integer>> xss => xss.length
+                Card c => 0
+              };
+            }
+
+            pure OfNested(n: Integer): Integer
+              verify "nested" { (3) == 2 }
+            {
+              return Depth([[n], [n, n]]);
+            }
+            """);
+
+        Assert.Equal(["list: Pass", "map: Pass", "option: Pass", "card: Pass", "nested: Pass"], rows);
+    }
+
+    /// <summary>
+    /// A generic union's value in the wire form (#1241, D8): a
+    /// <c>Loaded&lt;Integer&gt;</c> and a <c>Nested&lt;Integer&gt;</c> held by a
+    /// union that is no generic, so <c>JsonSerializer</c> reads and writes
+    /// them. A generic case is tagged as the union declares it,
+    /// <c>List&lt;T&gt;</c>, at every instantiation.
+    /// </summary>
+    [Fact]
+    public void AGenericUnionsValue_RoundTripsThroughTheTaggedWireForm()
+    {
+        var holder = Compile($$"""
+            module Test.Generic
+
+            {{Generic}}
+
+            union Holder(Loaded<Integer>, Nested<Integer>)
+            """).GetType("Test.Generic.Holder") ?? throw new InvalidOperationException("Holder not emitted");
+
+        foreach (var json in new[]
+        {
+            """{"case":"Loaded<Integer>","value":{"case":"List<T>","value":[1,2]}}""",
+            """{"case":"Loaded<Integer>","value":{"case":"Map<String, T>","value":{"a":3}}}""",
+            """{"case":"Loaded<Integer>","value":{"case":"Option<T>","value":4}}""",
+            """{"case":"Loaded<Integer>","value":{"case":"Option<T>","value":null}}""",
+            """{"case":"Loaded<Integer>","value":{"case":"Card","value":{"Number":5}}}""",
+            """{"case":"Nested<Integer>","value":{"case":"List<List<T>>","value":[[1],[2,3]]}}""",
+        })
+        {
+            // The default encoder escapes `<` and `>` (`\u003C`); the text
+            // is compared unescaped, and the escaped text reads back the same.
+            var read = JsonSerializer.Deserialize(json, holder);
+            Assert.Equal(json, JsonSerializer.Serialize(read, holder, Unescaped));
+            Assert.Equal(read, JsonSerializer.Deserialize(JsonSerializer.Serialize(read, holder), holder));
+        }
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(
+            """{"case":"Loaded<Integer>","value":{"case":"List<Integer>","value":[1]}}""", holder));
+    }
+
     [Fact]
     public void BranchesOfTwoCases_JoinAtTheUnion_AndRunThere()
     {

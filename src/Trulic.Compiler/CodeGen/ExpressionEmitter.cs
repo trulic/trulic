@@ -5961,7 +5961,10 @@ public static partial class ExpressionEmitter
             : Analysis.MatchArmSubsumption.VariantName(pattern);
         if (name is null || !domain.Declares(name) || _typeAnalysis is not { } analysis)
             return null;
-        return TypeUnionCaseValue(pattern, name, union, domain, analysis) is { } value ? (name, value) : null;
+        // The tag is the case as the union declares it: `List<Integer>` over
+        // a `Loaded<Integer>` reads the case `List<T>` (#1241, D8).
+        var tag = domain.CaseName(name);
+        return TypeUnionCaseValue(pattern, tag, union, domain, analysis) is { } value ? (tag, value) : null;
     }
 
     private static string? TypeUnionCaseValue(

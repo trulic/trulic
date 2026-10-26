@@ -2254,7 +2254,14 @@ and `card` alone is **`TRULIC2147`**.
 **A `match` names a type case as it names every case** (§4.7.6): `Card c`
 binds the value, `Card` matches it, and `Card { Number: n }` destructures
 it through the case type's fields. A case with type arguments is written
-with them: `List<Money> xs`. An arm matches the case the union holds, not
+with them: `List<Money> xs`. In a generic union, a case over a type
+parameter is filled and matched at the instantiation the slot or subject
+has: with `union Loaded<T>(List<T>, Card)`, `[n, n]` at a `Loaded<Integer>`
+slot is the `List<T>` case, and over a `Loaded<Integer>` the arm
+`List<Integer> xs` matches it, as `Map<String, T>`, `Option<T>` and
+`List<List<T>>` cases are spelled for their instantiation. An arm spelled
+for another instantiation, `List<String> xs` there, names no case of the
+subject and is **`TRULIC2100`**. An arm matches the case the union holds, not
 the type of the value inside it: with `shape Card : Totalled` and
 `union Pay(Card, Totalled)`, a `Totalled` that is a card fills the
 `Totalled` case, and the arm `Card c` does not match it. Exhaustiveness,
@@ -2340,7 +2347,11 @@ map of its fields, an enum as its wire string, an inline union tagged with
 an inline case's field or a type case's type. `Parse`, `ParseDraft` and
 the host's `JsonSerializer` read this form, and `JsonSerializer` writes
 it, so a value round-trips through either. A tag the union does not list
-is the parse error `UnknownUnionTag`, which names the cases. A generic
+is the parse error `UnknownUnionTag`, which names the cases. A case over
+a type parameter is tagged as the union declares it, so a `Loaded<Integer>`
+holding a list is `{ "case": "List<T>", "value": [1, 2] }` and every
+instantiation reads the same tags (the host's default encoder writes `<`
+and `>` as `\u003C` and `\u003E`, which read the same). A generic
 union, as `Batch<T>`, carries no JSON converter: `JsonSerializer` neither
 reads nor writes it, and it is read through `Parse` with a parser for each
 type argument. A case whose type is a trait has no JSON form of its own:
