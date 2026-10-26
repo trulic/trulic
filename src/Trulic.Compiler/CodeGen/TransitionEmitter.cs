@@ -211,16 +211,18 @@ public static class TransitionEmitter
         sb.AppendLine("    {");
         sb.AppendLine("        switch (@event)");
         sb.AppendLine("        {");
-        foreach (var variant in TransitionFacts.Variants(group))
+        foreach (var variant in TransitionFacts.VariantsNamed(group))
         {
             var arrows = TransitionFacts.ArrowsOf(group, variant);
             // Each member binds the variant under its own name (D2 A), so
             // every name a member of this variant writes is declared here.
             var bindings = arrows.Select(a => a.Fact.Binding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-            sb.AppendLine($"            case {CommonEmitter.VariantBackingType($"{eventType}.{variant}")} {(bindings.Count == 0 ? "_" : "__fact")}:");
+            var backing = CommonEmitter.VariantBackingType($"{eventType}.{variant}");
+            sb.AppendLine($"            case {backing} {(bindings.Count == 0 ? "_" : "__fact")}:");
             sb.AppendLine("            {");
+            // Typed, as every local the emitter writes is: the host infers no type.
             foreach (var binding in bindings)
-                sb.AppendLine($"                var {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
+                sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
             sb.AppendLine($"                return {state.Read} switch");
             sb.AppendLine("                {");
             var closed = new HashSet<string>(StringComparer.Ordinal);

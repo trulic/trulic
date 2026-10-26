@@ -996,7 +996,7 @@ public static class DocumentationJsonEmitter
                 if (group.Rejects is { } rejects)
                     w.WriteString("rejects", rejects.Format());
                 w.WriteStartArray("facts");
-                foreach (var name in TransitionFacts.Variants(group))
+                foreach (var name in TransitionFacts.VariantsNamed(group))
                     w.WriteStringValue(name);
                 w.WriteEndArray();
                 w.WriteEndObject();

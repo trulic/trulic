@@ -25,7 +25,7 @@ internal static class TransitionFacts
             .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
 
     /// <summary>The variants a group names, in order of first appearance.</summary>
-    internal static IReadOnlyList<string> Variants(HandlesGroup group) =>
+    internal static IReadOnlyList<string> VariantsNamed(HandlesGroup group) =>
         [.. group.Facts.Select(fact => fact.Name).Distinct(StringComparer.Ordinal)];
 
     /// <summary>Whether an arrow leaves <paramref name="state"/>; a whole
