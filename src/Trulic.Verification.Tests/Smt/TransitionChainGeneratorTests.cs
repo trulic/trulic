@@ -378,4 +378,52 @@ public class TransitionChainGeneratorTests
             output.Results.Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability).Select(r => r.State));
         Assert.DoesNotContain(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
     }
+
+    /// <summary>Two overloads of one name each have a guarded chain from the
+    /// same source. Their arrow and fallthrough claims carry the overload's
+    /// place in the block, as its hidden claim function does, so neither
+    /// result is stored over the other's (#744).</summary>
+    [Fact]
+    public void GuardedOverloads_HaveDistinctEntryAndTargetNames()
+    {
+        var output = Run(Header + """
+            union Light {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer) {
+                  Off => On when x > 0
+                  otherwise rejects JobError.GaveUp
+                }
+                Go(x: Integer, y: Integer) {
+                  Off => Dim when x > y
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "go" {
+                  Go(Off, 1) == On
+                  Go(Off, 0) rejects JobError.GaveUp
+                  Go(Off, 2, 1) == Dim
+                  Go(Off, 1, 2) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var chains = output.Results
+            .Where(r => r.Claim is ModuleVcClaim.TransitionArrowReachability or ModuleVcClaim.TransitionFallthrough)
+            .Select(r => (r.EntryName, r.TargetFunction))
+            .OrderBy(r => r.EntryName, System.StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(
+            [
+                ("vc.arrow.Light.Go_0.Off.0", "Test.Chains.Light.Go_0"),
+                ("vc.arrow.Light.Go_1.Off.0", "Test.Chains.Light.Go_1"),
+                ("vc.fallthrough.Light.Go_0.Off", "Test.Chains.Light.Go_0"),
+                ("vc.fallthrough.Light.Go_1.Off", "Test.Chains.Light.Go_1"),
+            ],
+            chains);
+    }
 }

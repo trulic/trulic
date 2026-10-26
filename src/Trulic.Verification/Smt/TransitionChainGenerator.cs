@@ -71,7 +71,12 @@ internal static class TransitionChainGenerator
                     && fields!.Any(f => f.Name == field)
                     ? field
                     : null;
-                var target = $"{module.Name}.{host}.{entry.Name}";
+                // An overloaded name carries the overload's place in the
+                // block, as its claim function does: the state store keys a
+                // result by its entry name, so two overloads' chains must not
+                // share one.
+                var name = TransitionClaimFunctions.OverloadName(block, entry);
+                var target = $"{module.Name}.{host}.{name}";
                 var context = $"transition '{entry.Name}' in {kind} '{host}'";
                 var uncertified = new UncertifiedOnce(entry, context);
                 foreach (var source in TransitionChains.Sources(entry))
@@ -88,7 +93,7 @@ internal static class TransitionChainGenerator
                         var index = i;
                         var arrow = chain[i];
                         subjects.Add(new ModuleVcSubject(
-                            EntryName: $"vc.arrow.{host}.{entry.Name}.{source}.{index}",
+                            EntryName: $"vc.arrow.{host}.{name}.{source}.{index}",
                             SourceFile: sourceFile,
                             Line: arrow.Location.Line,
                             Column: arrow.Location.Column,
@@ -109,7 +114,7 @@ internal static class TransitionChainGenerator
                         continue;
                     var rejects = TrulicExpressionFormatter.Format(otherwise);
                     subjects.Add(new ModuleVcSubject(
-                        EntryName: $"vc.fallthrough.{host}.{entry.Name}.{source}",
+                        EntryName: $"vc.fallthrough.{host}.{name}.{source}",
                         SourceFile: sourceFile,
                         Line: (entry.OtherwiseLocation ?? otherwise.Location).Line,
                         Column: (entry.OtherwiseLocation ?? otherwise.Location).Column,
