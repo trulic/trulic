@@ -425,6 +425,49 @@ public class TransitionHandlesTests
     }
 
     /// <summary>
+    /// A <c>_</c> arrow below arrows that take every state is never taken
+    /// (TRULIC2049), so it owes no row (the review's e9).
+    /// </summary>
+    [Fact]
+    public void ACatchAllBelowArrowsFromEveryState_OwesNoRow_OnlyItsWarning()
+    {
+        var diagnostics = Analyze("""
+            module Exp.Dead
+
+            union Ev {
+              Foo
+            }
+
+            union Machine {
+              A
+              B
+              C
+
+              transitions {
+                init A
+                handles Ev {
+                  Foo {
+                    A => B
+                    B => A
+                    C => A
+                    _ => C
+                  }
+                }
+                verify "rows" {
+                  [Ev.Foo] is B
+                  [Ev.Foo, Ev.Foo] is A
+                }
+              }
+            }
+            """);
+
+        Assert.Equal([], diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}"));
+        Assert.Equal(
+            DiagnosticSeverity.Warning,
+            Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm).Severity);
+    }
+
+    /// <summary>
     /// The help of an owed row of facts names the seed the block's host
     /// takes: a union's block starts in a state (<c>init State</c>; the
     /// parser refuses <c>init { … }</c> there), a shape's from a record.
