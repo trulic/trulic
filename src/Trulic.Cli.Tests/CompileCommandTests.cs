@@ -216,6 +216,36 @@ public sealed class CompileCommandTests
         });
     }
 
+    /// <summary>
+    /// A union with type cases named after a member of the struct it emits
+    /// as (<c>Value</c>) passed analysis and failed in the generated C#
+    /// (CS0542). The run now stops at analysis with TRULIC2169 at the union
+    /// (#1241), before any C# is built.
+    /// </summary>
+    [Fact]
+    public void ATypeUnionNamedAfterAStructMember_StopsAtAnalysis()
+    {
+        InTempWorkspace("""
+            module Repro.UnionName
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Value(Card) {
+              Cash(Amount: Integer)
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains("ERR TRULIC2169 Module.trulic(7,", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("CS0542", output, StringComparison.Ordinal);
+            Assert.Contains("Build aborted due to compilation errors.", output, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
     {

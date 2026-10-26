@@ -16,6 +16,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string DateTimeStyles = "global::System.Globalization.DateTimeStyles";
     internal const string Dictionary = "global::System.Collections.Generic.Dictionary";
     internal const string DictionaryEntry = "global::System.Collections.DictionaryEntry";
+    internal const string Encoding = "global::System.Text.Encoding";
     internal const string ExcludeFromCodeCoverageAttribute =
         "global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage";
     internal const string Exception = "global::System.Exception";
@@ -39,6 +40,7 @@ internal static class EmittedFrameworkTypeNames
     internal const string List = "global::System.Collections.Generic.List";
     internal const string OperationCanceledException = "global::System.OperationCanceledException";
     internal const string StringBuilder = "global::System.Text.StringBuilder";
+    internal const string MemoryStream = "global::System.IO.MemoryStream";
     internal const string JsonElement = "global::System.Text.Json.JsonElement";
     internal const string JsonProperty = "global::System.Text.Json.JsonProperty";
     internal const string JsonValueKind = "global::System.Text.Json.JsonValueKind";
@@ -70,6 +72,7 @@ internal static class EmittedFrameworkTypeNames
         DateTimeStyles,
         Dictionary,
         DictionaryEntry,
+        Encoding,
         ExcludeFromCodeCoverageAttribute,
         Exception,
         FormatException,
@@ -92,6 +95,7 @@ internal static class EmittedFrameworkTypeNames
         NumberStyles,
         OperationCanceledException,
         StringBuilder,
+        MemoryStream,
         JsonElement,
         JsonProperty,
         JsonValueKind,

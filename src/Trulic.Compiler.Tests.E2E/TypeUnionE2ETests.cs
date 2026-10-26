@@ -997,6 +997,75 @@ public class TypeUnionE2ETests
     }
 
     /// <summary>
+    /// A map keyed by a shape or a union (each orders, so each is a key)
+    /// writes each key as the JSON text of the key's own form, and its parser
+    /// reads that text back (#1241): a shape through its fields, an inline
+    /// union tagged with <c>$type</c>, a union with type cases tagged with
+    /// <c>case</c>, an alias over a shape as its base. The shape's own
+    /// <c>Parse</c> reads the same keys, and a key whose text is no such
+    /// value is <c>InvalidFormat</c> at that key.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AShapeOrUnionMapKey_RoundTripsAsTheJsonTextOfItsForm(string host)
+    {
+        var assembly = CompileOn("""
+            module Test.Keyed
+
+            shape Point {
+              X: Integer
+              Y: Integer
+            }
+
+            type Spot: Point
+
+            union Dir {
+              North
+              Ahead(Steps: Integer)
+            }
+
+            union Place(Point, String)
+
+            shape Keys {
+              ByPoint: Map<Point, String>
+              ByDir: Map<Dir, String>
+              ByPlace: Map<Place, Integer>
+              BySpot: Map<Spot, Boolean>
+            }
+
+            union Held(Keys, Integer)
+            """, CSharpHostAxis.Named(host)).Assembly;
+        var held = assembly.GetType("Test.Keyed.Held", throwOnError: true)!;
+        const string json = """{"case":"Keys","value":{"ByPoint":{"{\u0022X\u0022:1,\u0022Y\u0022:2}":"a"},"ByDir":{"{\u0022$type\u0022:\u0022North\u0022}":"n","{\u0022$type\u0022:\u0022Ahead\u0022,\u0022Steps\u0022:3}":"s"},"ByPlace":{"{\u0022case\u0022:\u0022Point\u0022,\u0022value\u0022:{\u0022X\u0022:0,\u0022Y\u0022:5}}":7,"{\u0022case\u0022:\u0022String\u0022,\u0022value\u0022:\u0022k\u0022}":8},"BySpot":{"{\u0022X\u0022:4,\u0022Y\u0022:4}":true}}}""";
+
+        var read = JsonSerializer.Deserialize(json, held);
+        Assert.Equal(json, JsonSerializer.Serialize(read, held));
+
+        var keys = assembly.GetType("Test.Keyed.Keys", throwOnError: true)!;
+        var parse = keys.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+        var parsed = parse.Invoke(null, [new Dictionary<string, object?>
+        {
+            ["ByPoint"] = new Dictionary<string, object?> { ["{\"X\":1,\"Y\":2}"] = "a" },
+            ["ByDir"] = new Dictionary<string, object?> { ["{\"$type\":\"North\"}"] = "n" },
+            ["ByPlace"] = new Dictionary<string, object?>(),
+            ["BySpot"] = new Dictionary<string, object?>(),
+        }])!;
+        Assert.True((bool)parsed.GetType().GetProperty("IsSuccess")!.GetValue(parsed)!);
+        var value = Held(parsed);
+        foreach (var map in new[] { "ByPoint", "ByDir" })
+            Assert.Single(((IEnumerable)keys.GetProperty(map)!.GetValue(value)!).Cast<object>());
+
+        var refused = ParseErrors(keys, new Dictionary<string, object?>
+        {
+            ["ByPoint"] = new Dictionary<string, object?> { ["Point { X = 1, Y = 2 }"] = "a" },
+            ["ByDir"] = new Dictionary<string, object?>(),
+            ["ByPlace"] = new Dictionary<string, object?>(),
+            ["BySpot"] = new Dictionary<string, object?>(),
+        });
+        Assert.Equal("InvalidFormat at \"ByPoint[\"Point { X = 1, Y = 2 }\"]\"", Assert.Single(refused));
+    }
+
+    /// <summary>
     /// An optional value reads absent or null as <c>None</c> (null, absent and
     /// <c>None</c> are one, #379), whether it is an inline case's field (#1241,
     /// Codex P2) or a type case whose type is an <c>Option</c> (review S3), as

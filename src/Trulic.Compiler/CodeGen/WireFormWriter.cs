@@ -44,15 +44,27 @@ internal static class WireFormWriter
     {
         private readonly ModuleAnalysis _analysis = registry.Analysis;
         private readonly Dictionary<string, string> _names = new(StringComparer.Ordinal);
-        private readonly List<(string Name, BoundType Type)> _pending = [];
+        private readonly List<(string Name, BoundType Type, bool Key)> _pending = [];
         private int _locals;
 
         public void EmitMethods(StringBuilder sb)
         {
             for (var i = 0; i < _pending.Count; i++)
             {
-                var (name, type) = _pending[i];
+                var (name, type, key) = _pending[i];
                 sb.AppendLine();
+                if (key)
+                {
+                    // A shape or union key is the JSON text of its own form,
+                    // which the map's parser reads back (ParseSupport.KeyValue).
+                    sb.AppendLine($"    private static string {name}({registry.Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
+                    sb.AppendLine("    {");
+                    sb.AppendLine($"        {EmittedFrameworkTypeNames.MemoryStream} buffer = new {EmittedFrameworkTypeNames.MemoryStream}();");
+                    sb.AppendLine($"        using ({EmittedFrameworkTypeNames.Utf8JsonWriter} writer = new {EmittedFrameworkTypeNames.Utf8JsonWriter}(buffer)) {{ {Write(type, "value")} }}");
+                    sb.AppendLine($"        return {EmittedFrameworkTypeNames.Encoding}.UTF8.GetString(buffer.ToArray());");
+                    sb.AppendLine("    }");
+                    continue;
+                }
                 sb.AppendLine($"    private static void {name}({EmittedFrameworkTypeNames.Utf8JsonWriter} writer, {registry.Render(type)} value, {EmittedFrameworkTypeNames.JsonSerializerOptions} options)");
                 sb.AppendLine("    {");
                 Body(sb, "        ", type);
@@ -77,14 +89,21 @@ internal static class WireFormWriter
                 if (ScalarText(scalar, expr) is { } text)
                     return $"writer.WriteStringValue({text});";
             }
-            var rendered = registry.Render(type);
+            return $"{Method(type, key: false)}(writer, {expr}, options);";
+        }
+
+        /// <summary>The generated method that writes a value of
+        /// <paramref name="type"/>, or its text as a map key.</summary>
+        private string Method(BoundType type, bool key)
+        {
+            var rendered = (key ? "key " : "") + registry.Render(type);
             if (!_names.TryGetValue(rendered, out var name))
             {
-                name = "__Write" + _names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                name = (key ? "__Key" : "__Write") + _names.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 _names[rendered] = name;
-                _pending.Add((name, type));
+                _pending.Add((name, type, key));
             }
-            return $"{name}(writer, {expr}, options);";
+            return name;
         }
 
         private void Body(StringBuilder sb, string ind, BoundType type)
@@ -283,7 +302,11 @@ internal static class WireFormWriter
                 && _analysis.DeclarationOf(type) is { Declaration: TypeAliasDecl alias } declaration
                 && _analysis.BindTypeIn(alias.BaseType, declaration.Module.Name) is { } aliasBase)
                 return KeyText(aliasBase, expr + ".Value");
-            return $"{expr}.ToString()";
+            // Every other key that orders is a shape, a union or an error:
+            // the JSON text of the form Write gives it, which the boundary
+            // parser reads back for a shape or a union (an error is read only
+            // as a host value, as anywhere else).
+            return $"{Method(type, key: true)}({expr}, options)";
         }
 
         /// <summary>A scalar written as a JSON string, as its parser reads

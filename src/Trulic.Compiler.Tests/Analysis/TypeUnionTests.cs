@@ -315,6 +315,60 @@ public class TypeUnionTests
     }
 
     /// <summary>
+    /// A union with type cases may not take the name of a member its struct
+    /// declares or inherits from <c>object</c>, nor <c>Variants</c>, the
+    /// class its inline cases' records sit in: inside the struct that member
+    /// hides the type (CS0542, CS0119 in the generated C#), so the
+    /// declaration is refused at the union, naming the member.
+    /// </summary>
+    [Theory]
+    [InlineData("Value")]
+    [InlineData("Case")]
+    [InlineData("TryGet")]
+    [InlineData("Equals")]
+    [InlineData("GetHashCode")]
+    [InlineData("ToString")]
+    [InlineData("Parse")]
+    [InlineData("ParseDraft")]
+    [InlineData("ParseAt")]
+    [InlineData("Variants")]
+    [InlineData("GetType")]
+    [InlineData("MemberwiseClone")]
+    [InlineData("ReferenceEquals")]
+    [InlineData("Finalize")]
+    public void AUnionNamedAfterAMemberOfItsStruct_IsRefused(string name)
+    {
+        var errors = Errors($$"""
+            shape Card {
+              Number: Integer
+            }
+
+            union {{name}}(Card) {
+              Cash(Amount: Integer)
+            }
+            """);
+
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.TypeUnionMemberName, error.Code);
+        Assert.Equal(7, error.Location.Line);
+        Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
+        Assert.Contains("Rename the union", error.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>The happy path: a union that lists no type keeps those
+    /// names, and so does a name the struct implements explicitly
+    /// (<c>CompareTo</c>).</summary>
+    [Theory]
+    [InlineData("union Value {\n  Cash(Amount: Integer)\n  Empty\n}")]
+    [InlineData("union Case {\n  Cash(Amount: Integer)\n  Empty\n}")]
+    [InlineData("shape Card {\n  Number: Integer\n}\n\nunion CompareTo(Card) {\n  Cash(Amount: Integer)\n}")]
+    public void AUnionThatEmitsNoSuchMember_KeepsTheName(string declaration)
+    {
+        var errors = Errors(declaration);
+        Assert.True(errors.Count == 0, Render(errors));
+    }
+
+    /// <summary>
     /// The happy path: the names stay free for an inline case of a union
     /// that lists no type, which emits no such struct, and for an inline
     /// case whose name only starts like a member.

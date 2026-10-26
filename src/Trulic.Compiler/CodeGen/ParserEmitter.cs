@@ -447,6 +447,15 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}}}");
     }
 
+    /// <summary>Whether a map key of <paramref name="keyType"/> is a shape
+    /// or a union, through any alias: a value the key's text holds as
+    /// JSON. An error key orders too, but its parser reads only a host
+    /// value, so its text stays text.</summary>
+    private static bool StructuredKey(TypeRef keyType, Registry registry) =>
+        registry.Bind(keyType) is { } bound
+        && registry.Analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.Declared } resolved
+        && registry.Analysis.DeclarationOf(resolved)?.Declaration is ShapeDecl or UnionDecl;
+
     private static void EmitMapParse(
         StringBuilder sb, string ind, string rawExpr, string pathExpr, TypeRef keyType, TypeRef valType,
         string assignTo, Registry registry, HashSet<string> typeParams, Func<TypeRef, string> render,
@@ -465,7 +474,13 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}        string __entryPath{t} = {EmittedTypeNames.ParseSupportClass}.Key({pathExpr}, __k{t});");
         sb.AppendLine($"{ind}        {keyCs} __key{t} = default!;");
         sb.AppendLine($"{ind}        bool __keyOk{t} = false;");
-        EmitParseValue(sb, ind + "        ", $"(object?)__k{t}", $"__entryPath{t}", keyType, $"__key{t}", registry, typeParams, render, redact, $"__keyOk{t}", ctr);
+        // A shape or union key travels as the JSON text of its own form, the
+        // text the wire form writes (WireFormWriter); any other key that
+        // orders is a scalar, or an alias over one, read from the text itself.
+        var keyRaw = StructuredKey(keyType, registry)
+            ? $"{EmittedTypeNames.ParseSupportClass}.KeyValue(__k{t})"
+            : $"(object?)__k{t}";
+        EmitParseValue(sb, ind + "        ", keyRaw, $"__entryPath{t}", keyType, $"__key{t}", registry, typeParams, render, redact, $"__keyOk{t}", ctr);
         sb.AppendLine($"{ind}        {valCs} __val{t} = default!;");
         sb.AppendLine($"{ind}        bool __valOk{t} = false;");
         sb.AppendLine($"{ind}        object? __rawVal{t} = __srcMap{t}[__k{t}];");
@@ -1027,6 +1042,22 @@ public static class ParserEmitter
                     // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
                     ["actual"] = raw is null ? "null" : ({{EmittedFrameworkTypeNames.Convert}}.ToString(raw, {{EmittedFrameworkTypeNames.InvariantCulture}}) ?? "null"),
                 };
+
+            // A map key that is a shape or a union is the JSON text of its
+            // value; a text that is no JSON stays a string, which its parser
+            // refuses as InvalidFormat.
+            internal static object? KeyValue(string key)
+            {
+                try
+                {
+                    using ({{EmittedFrameworkTypeNames.JsonDocument}} document = {{EmittedFrameworkTypeNames.JsonDocument}}.Parse(key))
+                        return Unwrap(document.RootElement.Clone());
+                }
+                catch ({{EmittedFrameworkTypeNames.JsonException}})
+                {
+                    return key;
+                }
+            }
 
             internal static bool AsMap(object? raw, out {{EmittedFrameworkTypeNames.IReadOnlyDictionary}}<string, object?> map)
             {
