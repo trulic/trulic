@@ -275,7 +275,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 
 - `examples/Shared.trulic`: shared aliases used by other example modules via imports
 - `examples/Core.trulic`: core modeling patterns (traits, transitions, deep updates, decision table, division/rounding)
-- `examples/EventsAndProjections.trulic`: write-side event emission and read-side projections
+- `examples/EventsAndProjections.trulic`: write-side event emission and read models
 - `examples/Governance.trulic`: typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic`: contextual capabilities, generic envelopes, and bytes usage
 
