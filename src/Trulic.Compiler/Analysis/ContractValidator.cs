@@ -358,11 +358,15 @@ public sealed class ContractValidator
     }
 
     /// <summary>The help of an owed row of facts: <paramref name="row"/>, after
-    /// the seed to write when the block has none to fold from.</summary>
+    /// the seed to write when the block has none to fold from. A union's
+    /// block starts in a state (the parser refuses <c>init { … }</c> there);
+    /// a shape's or an entity's folds from a record.</summary>
     private static string FactRowHelp(TransitionsBlock transitions, string row) =>
         TransitionFacts.HasSeed(transitions)
             ? row
-            : $"a row of facts folds from the block's seed, so seed it with `init {{ Field: value, ... }}`, and {row}";
+            : transitions.TargetField is null && !transitions.WholeRecord
+                ? $"a row of facts folds from the block's seed, so declare the state the block starts in, `init State`, and {row}"
+                : $"a row of facts folds from the block's seed, so seed it with `init {{ Field: value, ... }}`, and {row}";
 
     /// <summary>
     /// A <c>handles</c> group's <c>rejects</c> contract (#744), held as a

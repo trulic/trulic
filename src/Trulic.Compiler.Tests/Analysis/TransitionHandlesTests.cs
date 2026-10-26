@@ -337,6 +337,66 @@ public class TransitionHandlesTests
     }
 
     /// <summary>
+    /// The help of an owed row of facts names the seed the block's host
+    /// takes: a union's block starts in a state (<c>init State</c>; the
+    /// parser refuses <c>init { … }</c> there), a shape's from a record.
+    /// </summary>
+    [Fact]
+    public void AnOwedRowsHelp_NamesTheSeedTheHostTakes()
+    {
+        var door = Assert.Single(OwedRows("""
+            module Test.Door
+
+            union DoorEvent {
+              Kicked
+            }
+
+            union Door {
+              Open
+              Shut
+
+              transitions {
+                Close: Open => Shut
+                handles DoorEvent {
+                  Kicked: Shut => Open
+                  Kicked: _ => unchanged
+                }
+
+                verify "close" {
+                  Close(Open) is Shut
+                }
+              }
+            }
+            """));
+        Assert.Equal(
+            "a row of facts folds from the block's seed, so declare the state the block starts in, `init State`, " +
+                "and add a row of facts that ends with `DoorEvent.Kicked` and whose result is 'Open'",
+            door.Help);
+
+        var tally = Assert.Single(OwedRows("""
+            module Test.Tally
+
+            union Ev {
+              Hit
+            }
+
+            shape Tally {
+              Count: Integer
+
+              transitions {
+                handles Ev {
+                  Hit: _ => with { Count: Count + 1 }
+                }
+              }
+            }
+            """));
+        Assert.Equal(
+            "a row of facts folds from the block's seed, so seed it with `init { Field: value, ... }`, " +
+                "and add a row of facts with `Ev.Hit` in it",
+            tally.Help);
+    }
+
+    /// <summary>
     /// A row takes the facts of the group it folds through: two groups may
     /// name a variant alike, and a row of one does not take the other's.
     /// </summary>
