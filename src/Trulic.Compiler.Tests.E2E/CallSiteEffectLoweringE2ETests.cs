@@ -36,10 +36,10 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   outcome, once per call; a rejecting callee's rejection returns the
 ///   caller's <c>Result</c> as an error; a caller that reads both returns the
 ///   value through both wrappers.</item>
-///   <item>The two hosts outside the lowering refuse: an emitting call in a
-///   projection handler is <c>TRULIC2140</c>, and an effectful call in a
-///   function's <c>check</c> clause is <c>TRULIC2141</c>, each at the call;
-///   a quiet call in a <c>check</c> is clean and guards the host.</item>
+///   <item>The hosts outside the lowering refuse: an effectful call in a
+///   function's <c>check</c> clause, or in a transition's or a fact's guard,
+///   check, target payload or <c>with</c> update, is <c>TRULIC2141</c> at the
+///   call; a quiet call there is clean and guards the host.</item>
 /// </list>
 /// The derived grids in <c>QualifiedRejectingCallE2ETests</c> cross spellings
 /// and hosts for the rejecting callee; the probe
@@ -283,6 +283,218 @@ public class CallSiteEffectLoweringE2ETests
             refusal.Location);
     }
 
+    /// <summary>
+    /// The positions of a transition arrow outside its <c>check</c> and
+    /// <c>when</c>, and every position of a fact (#744). A <c>with</c> update
+    /// and a target's payload are lowered as values inside a switch arm, with
+    /// no statement to hoist a call ahead of, and a fact's guard and checks
+    /// are lowered as a command's are. <c>CALL</c> is the callee.
+    /// </summary>
+    private static readonly Dictionary<string, string> TransitionPositions = new()
+    {
+        ["command-with"] = """
+            /// A state.
+            union Phase {
+              Open
+              Closed(N: Integer)
+            }
+
+            /// A counted entity.
+            entity Counted {
+              Id: String
+              N: Integer
+              Phase: Phase
+
+              transitions on Phase {
+                Bump: Open => Open with { N: CALL(N) }
+
+                verify "bumps" {
+                  Bump(Counted { Id: "a", N: 2, Phase: Phase.Open }) is { N: 4 }
+                }
+              }
+            }
+            """,
+        ["command-target"] = """
+            /// A state.
+            union Phase {
+              Open
+              Closed(N: Integer)
+            }
+
+            /// A counted entity.
+            entity Counted {
+              Id: String
+              N: Integer
+              Phase: Phase
+
+              transitions on Phase {
+                Close: Open => Closed(CALL(N))
+
+                verify "closes" {
+                  Close(Counted { Id: "a", N: 2, Phase: Phase.Open }) is { Phase: Phase.Closed(4) }
+                }
+              }
+            }
+            """,
+        ["fact-with"] = """
+            /// An event.
+            union Ev {
+              Tick(G: Integer)
+            }
+
+            /// A read model.
+            shape Counted {
+              N: Integer
+
+              transitions {
+                init { N: 0 }
+
+                handles Ev {
+                  Tick(evt): _ => with { N: CALL(evt.G) }
+                }
+
+                verify "ticks" {
+                  [Ev.Tick(2)] is { N: 4 }
+                }
+              }
+            }
+            """,
+        ["fact-when"] = """
+            /// An event.
+            union Ev {
+              Tick(G: Integer)
+            }
+
+            /// A read model.
+            shape Counted {
+              N: Integer
+
+              transitions {
+                init { N: 0 }
+
+                handles Ev {
+                  Tick(evt) {
+                    _ => with { N: 4 } when CALL(evt.G) > 2
+                    _ => unchanged
+                  }
+                }
+
+                verify "ticks" {
+                  [Ev.Tick(2)] is { N: 4 }
+                  [Ev.Tick(0)] is { N: 0 }
+                }
+              }
+            }
+            """,
+        ["fact-check"] = """
+            /// An event.
+            union Ev {
+              Tick(G: Integer)
+            }
+
+            /// A read model.
+            shape Counted {
+              N: Integer
+
+              transitions {
+                init { N: 0 }
+
+                handles Ev rejects E {
+                  Tick(evt): _ => with { N: evt.G }
+                    check CALL(evt.G) > 2 rejects E.Bad("small")
+                }
+
+                verify "ticks" {
+                  [Ev.Tick(2)] is { N: 2 }
+                  [Ev.Tick(0)] rejects E.Bad
+                }
+              }
+            }
+            """,
+        ["fact-target"] = """
+            /// An event.
+            union Ev {
+              Tick(G: Integer)
+            }
+
+            /// A state.
+            union Phase {
+              Open
+              Closed(N: Integer)
+
+              transitions {
+                init Open
+
+                handles Ev {
+                  Tick(evt): Open => Closed(CALL(evt.G))
+                  Tick: _ => unchanged
+                }
+
+                verify "ticks" {
+                  [Ev.Tick(2)] == Closed(4)
+                }
+              }
+            }
+            """,
+    };
+
+    /// <summary>
+    /// An effectful call in a transition's <c>with</c> update or target
+    /// payload, and in any position of a fact, is refused with exactly one
+    /// <c>TRULIC2141</c> at the call, for a rejecting and for an emitting
+    /// callee. It reached the host compiler as a wrapper it could not convert
+    /// (<c>TRULIC0001</c>) before. The quiet callee is clean.
+    /// </summary>
+    [Theory]
+    [InlineData("command-with", "Risky", "Transition 'Bump' of entity 'Counted'", "a `with` update")]
+    [InlineData("command-with", "Send", "Transition 'Bump' of entity 'Counted'", "a `with` update")]
+    [InlineData("command-target", "Risky", "Transition 'Close' of entity 'Counted'", "a target's payload")]
+    [InlineData("command-target", "Send", "Transition 'Close' of entity 'Counted'", "a target's payload")]
+    [InlineData("fact-with", "Risky", "Fact 'Tick' of shape 'Counted'", "a `with` update")]
+    [InlineData("fact-with", "Send", "Fact 'Tick' of shape 'Counted'", "a `with` update")]
+    [InlineData("fact-when", "Risky", "Fact 'Tick' of shape 'Counted'", "a `when` guard")]
+    [InlineData("fact-when", "Send", "Fact 'Tick' of shape 'Counted'", "a `when` guard")]
+    [InlineData("fact-check", "Risky", "Fact 'Tick' of shape 'Counted'", "a `check` clause")]
+    [InlineData("fact-check", "Send", "Fact 'Tick' of shape 'Counted'", "a `check` clause")]
+    [InlineData("fact-target", "Risky", "Fact 'Tick' of union 'Phase'", "a target's payload")]
+    [InlineData("fact-target", "Send", "Fact 'Tick' of union 'Phase'", "a target's payload")]
+    [InlineData("command-with", "Quiet", "", "")]
+    [InlineData("command-target", "Quiet", "", "")]
+    [InlineData("fact-with", "Quiet", "", "")]
+    [InlineData("fact-when", "Quiet", "", "")]
+    [InlineData("fact-check", "Quiet", "", "")]
+    [InlineData("fact-target", "Quiet", "", "")]
+    public void AnEffectfulCallInATransitionValue_IsRefusedAtTheCall(
+        string position, string callee, string host, string clause)
+    {
+        var declaration = TransitionPositions[position].Replace("CALL", callee, StringComparison.Ordinal);
+        var source = $$"""
+            module Cs.App
+
+            {{Declarations}}
+
+            {{declaration}}
+            """;
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        if (callee == "Quiet")
+        {
+            Assert.Empty(errors);
+            return;
+        }
+        var refusal = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        var effect = callee == "Risky" ? "(which rejects 'E')" : "(which emits)";
+        Assert.StartsWith($"{host} calls '{callee}' {effect} in {clause}", refusal.Message, StringComparison.Ordinal);
+        var index = source.IndexOf(callee + "(", source.IndexOf("Counted", StringComparison.Ordinal) is var at and >= 0
+            ? at : source.IndexOf("union Phase", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Equal(
+            new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),
+            refusal.Location);
+    }
+
     [Fact]
     public void AQuietCallInACheckClause_IsClean_AndGuardsTheHost()
     {
@@ -464,14 +676,16 @@ public class CallSiteEffectLoweringE2ETests
 
     /// <summary>
     /// A match-arm pattern <c>Ready(v)</c> parses as a call over <c>Ready</c>
-    /// and names no function, so the handler refusal (TRULIC2140) must not
-    /// fire on it when an emitting function shares the name. The twin is the
-    /// same handler calling that function, which is refused.
+    /// and names no function, so the refusal of an effectful call in a fact's
+    /// value (TRULIC2141) must not fire on it when an emitting function shares
+    /// the name. The twin is the same fact calling that function, which is
+    /// refused. (#744: re-expressed from the retired projection handler, whose
+    /// refusal was TRULIC2140; D5.)
     /// </summary>
     [Theory]
-    [InlineData("let add = match k {\n      Ready(v) => v\n      Idle => 0\n    };", false)]
-    [InlineData("let add = Ready(evt.G);", true)]
-    public void AHandlerPatternNamedLikeAnEmittingFunction_IsNotACall(string statement, bool refused)
+    [InlineData("match KindOf(evt.G) {\n          Ready(v) => Total + v\n          Idle => Total\n        }", false)]
+    [InlineData("Total + Ready(evt.G)", true)]
+    public void AFactPatternNamedLikeAnEmittingFunction_IsNotACall(string value, bool refused)
     {
         var source = $$"""
             module Cs.App
@@ -490,11 +704,6 @@ public class CallSiteEffectLoweringE2ETests
             /// An input event.
             union Ev {
               Tick(G: Integer)
-            }
-
-            /// A running total.
-            shape Counter {
-              Total: Integer
             }
 
             /// Pings and returns the number.
@@ -517,21 +726,24 @@ public class CallSiteEffectLoweringE2ETests
               return if (n > 0) { Kind.Ready(n) } else { Kind.Idle };
             }
 
-            projection Counter handles Ev {
-              init {
-                Total: 0,
-              }
+            /// A running total.
+            shape Counter {
+              Total: Integer
 
-              when Tick(evt) {
-                let k = KindOf(evt.G);
-                {{statement}}
-                return Counter { Total: state.Total + add };
-              }
+              transitions {
+                init { Total: 0 }
 
-              verify "adds the payload" {
-                [
-                  Ev.Tick { G: 2 },
-                ] is { Total: 2 }
+                handles Ev {
+                  Tick(evt): _ => with {
+                    Total: {{value}},
+                  }
+                }
+
+                verify "adds the payload" {
+                  [
+                    Ev.Tick { G: 2 },
+                  ] is { Total: 2 }
+                }
               }
             }
             """;
@@ -542,15 +754,15 @@ public class CallSiteEffectLoweringE2ETests
         if (!refused)
         {
             Assert.Empty(errors);
-            Load([module], ["App.trulic"], "a handler pattern named like an emitting function");
+            Load([module], ["App.trulic"], "a fact pattern named like an emitting function");
             return;
         }
         var refusal = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.EmittingCallInProjectionHandler, refusal.Code);
-        Assert.Contains("Projection 'Counter' handler for 'Tick' calls 'Ready', which emits",
+        Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
+        Assert.Contains("Fact 'Tick' of shape 'Counter' calls 'Ready' (which emits) in a `with` update",
             refusal.Message, StringComparison.Ordinal);
-        var handler = source.IndexOf("when Tick(evt)", StringComparison.Ordinal);
-        var index = source.IndexOf("Ready(evt.G)", handler, StringComparison.Ordinal);
+        var fact = source.IndexOf("Tick(evt): _", StringComparison.Ordinal);
+        var index = source.IndexOf("Ready(evt.G)", fact, StringComparison.Ordinal);
         Assert.Equal(
             new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),
             refusal.Location);

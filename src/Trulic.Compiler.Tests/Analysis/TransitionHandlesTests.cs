@@ -127,8 +127,12 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.ProjectionRejectionWithoutContract, error.Code);
         Assert.Equal(
-            "fact 'Surge' in union 'Lamp' rejects, but `handles PowerEvent` declares no `rejects`, so its facts are never refused",
+            "fact 'Surge' in union 'Lamp' rejects 'LampError.Fused', but `handles PowerEvent` declares no `rejects`, so its facts are never refused",
             error.Message);
+        // The fix names the error union the check rejects with.
+        Assert.Equal(
+            "declare the error union on the group, `handles PowerEvent rejects LampError`, or drop the check",
+            error.Help);
     }
 
     [Fact]

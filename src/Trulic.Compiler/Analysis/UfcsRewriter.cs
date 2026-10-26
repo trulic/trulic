@@ -49,7 +49,7 @@ internal static class UfcsRewriter
     /// a BARE call (<c>value.Validate()</c> → <c>Validate(value)</c>), and a bare
     /// name only resolves inside that class — so every emit target that is not
     /// the functions class (an alias struct, a shape/entity record, a
-    /// <c>…Transitions</c> class, a projection class) needs the call qualified or
+    /// <c>…Transitions</c> class) needs the call qualified or
     /// the emitted C# names nothing. Set only on the C# emission path, where the
     /// emit target is known; the SMT/logic-hash and analysis paths leave it null
     /// so the verification encoding and the logic hash never see the qualifier.
@@ -82,7 +82,7 @@ internal static class UfcsRewriter
     /// The variant-domain owner (#613) for this module's scope, and the single
     /// answer to "does this variant exist / who owns it / what is its payload".
     /// A variant is not a declared type, so its payload is absent from the
-    /// module's shape/entity/trait field map; a projection handler's
+    /// module's shape/entity/trait field map; a fact's
     /// event-payload binding is typed by its variant, and this is what lets a
     /// member access on that binding (<c>evt.G</c>) resolve. Built on both the
     /// analysis and the code-gen path, so the two agree on what a handler
@@ -133,8 +133,7 @@ internal static class UfcsRewriter
     /// the call-site lowering (#694) hoists an emitting call and reads it
     /// through <c>.Result</c>, so the call denotes its success type there. A
     /// verify row is not such a root: the manifest lowers it on its own and
-    /// the wrapper stays (#651). Nor is a projection handler: it carries no
-    /// intents bag, and an emitting call there is refused (TRULIC2140).
+    /// the wrapper stays (#651).
     /// </summary>
     [ThreadStatic]
     private static bool _hoistedRoot;
@@ -638,7 +637,7 @@ internal static class UfcsRewriter
         // honored, so only actually-visible domains contribute.
         //
         // Built on BOTH paths from the SAME module set (#622), because its
-        // payload half types a projection handler's event-payload binding and
+        // payload half types a fact's event-payload binding and
         // its value half types a `let` bound from a variant value. Its name half
         // feeds bare-pattern qualification and is read code-gen-only (below), so
         // the match exhaustiveness analyzer keeps seeing variant names directly.
@@ -772,7 +771,6 @@ internal static class UfcsRewriter
                     Transitions = RewriteTransitionsBlock(
                         unionTransitions, union.Name, NewScope(), functionsByName, typeFieldsByName),
                 },
-                ProjectionDecl projection => RewriteProjectionDecl(projection, functionsByName, typeFieldsByName),
                 TypeAliasDecl alias => RewriteTypeAliasDecl(alias, functionsByName, typeFieldsByName),
                 _ => decl,
             };
@@ -892,8 +890,8 @@ internal static class UfcsRewriter
     /// <c>Amount.IsPositive()</c> -&gt; <c>IsPositive(Amount)</c>); without it the
     /// call stays a member access and the emitted manifest, after rooting to
     /// <c>__value.Amount.IsPositive()</c>, fails to compile on a primitive field.
-    /// The subject is the function's result, the transition's host shape, or the
-    /// projection's state shape, so this is shared across all three contexts.
+    /// The subject is the function's result or the transition's host shape, so
+    /// this is shared across both contexts.
     /// </summary>
     private static VerifyBlock RewriteVerifyBlock(
         VerifyBlock block,
@@ -1142,7 +1140,7 @@ internal static class UfcsRewriter
             })
             .ToList();
         // A fact (#744) reads the record as a transition does, and its
-        // binding, typed by its variant as a projection handler's was.
+        // binding, typed by its variant.
         var handles = transitions.Handles
             .Select(group => group with
             {
@@ -1296,81 +1294,7 @@ internal static class UfcsRewriter
         return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };
     }
 
-    private static ProjectionDecl RewriteProjectionDecl(
-        ProjectionDecl projection,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var initBlock = RewriteBlock(projection.InitBlock, NewScope(), functionsByName, typeFieldsByName);
-        var handlers = projection.Handlers
-            .Select(h => RewriteWhenHandler(h, projection, functionsByName, typeFieldsByName))
-            .ToList();
-        // A projection's verify subject is its state, held in a shape that
-        // shares the projection's name by convention, so its fields seed the
-        // predicate scope (e.g. `Count.IsPositive()` lowers to `IsPositive(Count)`).
-        var subjectScope = BuildSubjectScope(TypeRef.Simple(projection.Name), typeFieldsByName);
-        var verifyBlocks = projection.VerifyBlocks
-            .Select(vb => RewriteVerifyBlock(vb, subjectScope, functionsByName, typeFieldsByName))
-            .ToList();
-        return projection with { InitBlock = initBlock, Handlers = handlers, VerifyBlocks = verifyBlocks };
-    }
 
-    /// <summary>
-    /// The value scope a <c>when</c> handler body sees — the same scope
-    /// <c>Binding.CodeRootEnumerator</c> and <c>TransitionAnalyzer.ProjectionScope</c>
-    /// already bind: the implicit <c>state</c> accumulator, typed by the
-    /// projection's state shape (which shares the projection's name by
-    /// convention), plus the event-payload binding.
-    /// <para>
-    /// A variant is not a declared type, so its payload fields are absent from
-    /// the module's shape/entity/trait field index and a member access on the
-    /// binding could not be typed (#595). The binding is therefore typed
-    /// OWNER-QUALIFIED as <c>Union.Variants.Variant</c> — the binder's spelling —
-    /// and that key overlaid onto the field index for the duration of the
-    /// handler. Qualifying it keeps a same-named variant of another union out
-    /// and can never shadow a declared type, whose names are always undotted.
-    /// Without a resolvable subject type a bare variant pattern in a
-    /// <c>match</c> over either spelling stayed bare and the emitted C# named
-    /// nothing (CS0103).
-    /// </para>
-    /// </summary>
-    private static WhenHandler RewriteWhenHandler(
-        WhenHandler handler,
-        ProjectionDecl projection,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
-    {
-        var scope = NewScope();
-        scope["state"] = TypeRef.Simple(projection.Name);
-
-        var payload = LookupVariantFields(projection.EventUnion.Name, handler.EventVariantName);
-        if (payload is null)
-        {
-            // The event union is not visible here — an unresolved `handles`
-            // target, or one whose module this rewrite was not given. Fall back
-            // to the bare variant name: nothing can resolve through it, which is
-            // the same conservative pass-through as before.
-            scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
-            return handler with
-            {
-                Body = RewriteBlock(handler.Body, scope, functionsByName, typeFieldsByName),
-            };
-        }
-
-        var bindingTypeName = $"{projection.EventUnion.Name}.Variants.{handler.EventVariantName}";
-        scope[handler.BindingName] = TypeRef.Simple(bindingTypeName);
-
-        var handlerTypeFields = new Dictionary<string, IReadOnlyList<FieldDecl>>(
-            typeFieldsByName.Count + 1, StringComparer.Ordinal);
-        foreach (var kv in typeFieldsByName)
-            handlerTypeFields[kv.Key] = kv.Value;
-        handlerTypeFields[bindingTypeName] = payload;
-
-        return handler with
-        {
-            Body = RewriteBlock(handler.Body, scope, functionsByName, handlerTypeFields),
-        };
-    }
 
     /// <summary>A block the emitter lowers through <c>EmitBlock</c>; see
     /// <see cref="_hoistedRoot"/>.</summary>
@@ -1395,9 +1319,8 @@ internal static class UfcsRewriter
     /// <summary>
     /// The declared payload fields of <paramref name="variantName"/> in
     /// <paramref name="unionName"/>, or null when the union or the variant is
-    /// not visible. A projection's <c>handles</c> target is a single type
-    /// identifier — <c>handles L.Events</c> does not parse (TRULIC1001) — so the
-    /// name is always undotted and matches the index's key directly.
+    /// not visible. The name is looked up in the variant-domain index as
+    /// written.
     /// </summary>
     private static IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
         => _variantDomains?.DomainOf(unionName)?.PayloadOf(variantName);
@@ -1407,7 +1330,7 @@ internal static class UfcsRewriter
     /// <c>value</c>, typed by the alias's base — the same scope
     /// <c>TransitionAnalyzer.CheckGovernedFieldWrites</c> and
     /// <c>CodeRootEnumerator</c> already bind. Leaving it empty was the same
-    /// defect as #595's projection handler: over a union-based alias a bare
+    /// defect as #595's: over a union-based alias a bare
     /// variant pattern in <c>check match value { … }</c> had no subject type to
     /// qualify against and emitted an unqualified name (CS0103).
     /// </summary>
@@ -4718,7 +4641,7 @@ internal static class UfcsRewriter
     ///   <c>Validate(value)</c> → <c>OrdersFunctions.Validate(value)</c>. UFCS
     ///   lowering turns a member access into a bare call, and a bare call
     ///   resolves only inside the functions class — inside an alias struct,
-    ///   a shape/entity record, a transitions class or a projection it named
+    ///   a shape/entity record or a transitions class it named
     ///   nothing (CS0103), or, worse, bound to a same-named member of the
     ///   emitted type itself: an alias's own generated
     ///   <c>static bool Validate(TBase)</c> swallowed a lowered call to a

@@ -1152,12 +1152,9 @@ public class OperandTypeGridTests
             nameof(LiteralPatternTypingGridTests)),
         ["ListExpr"] = new("a value whose own known element conflict is checked; it is not a "
             + "scalar landing position", CoveredBy: null),
-        // A projection's `init` is the one aggregate landing site left. Its
-        // head names the projection's STATE type rather than a declared shape,
-        // so the pair under test would not be the one the author wrote.
-        ["ProjectionDecl"] = new("a projection's `init` block, whose head names the state type "
-            + "rather than a declared aggregate — the one scalar landing site this axis does not "
-            + "reach", CoveredBy: null),
+        // The projection declaration is retired (#744 D5): it is refused at
+        // the parser (TRULIC2160) and the slot owner no longer walks it, so
+        // its `init` block is no longer a landing site to decline.
 
         // The same field walk, reached from an entity rather than a shape. The
         // fixture declares a shape, so the entity spelling is the sub-cube this

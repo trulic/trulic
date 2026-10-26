@@ -18,8 +18,8 @@ public static class VerifyEntryNaming
 {
     /// <summary>
     /// Entry name for one assertion of a verify block belonging to
-    /// <paramref name="ownerName"/> (a function, a transition-declaring
-    /// shape / entity, or a projection). A block with more than one
+    /// <paramref name="ownerName"/> (a function, or a transition-declaring
+    /// shape / entity / union). A block with more than one
     /// assertion suffixes each row with <c>_Case{n}</c> (1-based) so the
     /// sibling rows get distinct names.
     /// </summary>

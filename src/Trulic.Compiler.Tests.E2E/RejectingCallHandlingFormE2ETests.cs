@@ -21,8 +21,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The clean grid crosses three axes: the SUBJECT (a bare call, a call through
 /// an import qualifier, a civil conversion), the ARM SHAPE, and the HOST (a
-/// function body in expression form, the statement form, a projection
-/// handler). Every cell analyses clean, compiles under Roslyn, and the host
+/// function body in expression form, the statement form, a read model's
+/// fact; the fact host is re-expressed from a projection handler, #744 D5).
+/// Every cell analyses clean, compiles under Roslyn, and the host
 /// answers for an accepted and for a rejected input. The refusal grid crosses
 /// the subject with each refusal the form has, and pins the code, the name the
 /// message carries, and the exact location.
@@ -139,7 +140,7 @@ public class RejectingCallHandlingFormE2ETests
             AcceptedIsValue: false),
     ];
 
-    private static readonly string[] Hosts = ["expression", "statement", "projection-handler"];
+    private static readonly string[] Hosts = ["expression", "statement", "fact"];
 
     public static TheoryData<string, string, string> Cells()
     {
@@ -233,36 +234,14 @@ public class RejectingCallHandlingFormE2ETests
                     }
                     """;
             }
-            case "projection-handler":
+            case "fact":
             {
                 var payload = subject.Value == "Integer" ? "G: Integer" : "At: LocalDateTime";
                 var initial = subject.Value == "Integer" ? "-1" : "Instant(\"1999-01-01T00:00:00Z\")";
-                var handlerArms = arms.Replace("fallback", "state.Last", StringComparison.Ordinal);
-                return $$"""
-                    /// The last value seen.
-                    shape Seen {
-                      Last: {{subject.Value}}
-                    }
-
-                    /// An input event.
-                    union Ev {
-                      Tick({{payload}})
-                    }
-
-                    projection Seen handles Ev {
-                      init {
-                        Last: {{initial}},
-                      }
-
-                      when Tick(evt) {
-                        return Seen {
-                          Last: match {{subject.HandlerCall}} {
-                            {{Indent(handlerArms, "        ")}}
-                          },
-                        };
-                      }{{ProjectionVerify(subject, rows)}}
-                    }
-                    """;
+                var field = subject.Value == "Integer" ? "G" : "At";
+                var factArms = arms.Replace("fallback", "Last", StringComparison.Ordinal);
+                return FactHost(subject.Value, payload, initial, subject.HandlerCall, factArms,
+                    Pairs(rows).Select(p => $"[Ev.Tick {{ {field}: {p.Input} }}] is {{ Last: {p.Answer} }}"));
             }
             default:
                 throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host");
@@ -340,14 +319,49 @@ public class RejectingCallHandlingFormE2ETests
             + "  }";
     }
 
-    private static string ProjectionVerify(Subject subject, string rows)
+    /// <summary>
+    /// The fact host (#744): a read model whose one fact writes its field
+    /// through the handling form, re-expressed from a projection handler
+    /// (D5). The <paramref name="rows"/> are its row of facts, one per input.
+    /// </summary>
+    private static string FactHost(
+        string valueType, string payload, string initial, string call, string arms, IEnumerable<string> rows)
     {
-        if (rows.Length == 0)
-            return "";
-        var field = subject.Value == "Integer" ? "G" : "At";
-        return "\n\n  verify \"answers for each input\" {\n"
-            + string.Concat(Pairs(rows).Select(p => $"    [Ev.Tick {{ {field}: {p.Input} }}] is {{ Last: {p.Answer} }}\n"))
-            + "  }";
+        var lines = rows.ToList();
+        var verify = lines.Count == 0
+            ? ""
+            : "\n\n    verify \"answers for each input\" {\n"
+              + string.Concat(lines.Select(row => $"      {row}\n")) + "    }";
+        return "/// The last value seen.\n"
+            + "shape Seen {\n"
+            + $"  Last: {valueType}\n\n"
+            + "  transitions {\n"
+            + $"    init {{ Last: {initial} }}\n\n"
+            + "    handles Ev {\n"
+            + "      Tick(evt): _ => with {\n"
+            + $"        Last: match {call} {{\n"
+            + $"          {Indent(arms, "          ")}\n"
+            + "        }\n"
+            + "      }\n"
+            + $"    }}{verify}\n"
+            + "  }\n"
+            + "}\n\n"
+            + "/// An input event.\n"
+            + "union Ev {\n"
+            + $"  Tick({payload})\n"
+            + "}";
+    }
+
+    /// <summary>The fact host's record after one <c>Tick</c> from its seed.</summary>
+    private static object FactStep(Assembly assembly, string ns, object input)
+    {
+        var transitions = assembly.GetType($"{ns}.SeenTransitions")
+            ?? throw new InvalidOperationException("SeenTransitions not emitted");
+        var apply = transitions.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+        var initial = transitions.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        var tick = assembly.GetType($"{ns}.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+        return apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
     }
 
     private static object FallbackFor(Subject subject) => AnswersFor(subject).Fallback;
@@ -375,19 +389,10 @@ public class RejectingCallHandlingFormE2ETests
             (given.Low, shape.AcceptedIsValue && shape.Id != "binding-in-guard-and-body" ? given.LowValue : given.Other),
         };
 
-        if (host == "projection-handler")
+        if (host == "fact")
         {
-            var projection = assembly.GetType("Hf.App.SeenProjection")
-                ?? throw new InvalidOperationException("SeenProjection not emitted");
-            var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-            var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-                .GetValue(null);
-            var tick = assembly.GetType("Hf.App.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
             foreach (var (input, expected) in answers)
-            {
-                var state = apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
-                Assert.Equal(expected, Member(state, "Last"));
-            }
+                Assert.Equal(expected, Member(FactStep(assembly, "Hf.App", input), "Last"));
             return;
         }
 
@@ -502,35 +507,9 @@ public class RejectingCallHandlingFormE2ETests
                     }
                     """;
                 break;
-            case "projection-handler":
-                body = $$"""
-                    /// The last answer.
-                    shape Seen {
-                      Last: {{alias.Base}}
-                    }
-
-                    /// An input event.
-                    union Ev {
-                      Tick(G: {{alias.Base}})
-                    }
-
-                    projection Seen handles Ev {
-                      init {
-                        Last: {{zero}},
-                      }
-
-                      when Tick(evt) {
-                        return Seen {
-                          Last: match Risky(evt.G) {
-                            {{string.Join("\n        ", arms)}}
-                          },
-                        };
-                      }
-
-                      verify "answers for each input" {
-                    {{string.Concat(rows.Select(r => $"    [Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}\n"))}}  }
-                    }
-                    """;
+            case "fact":
+                body = FactHost(alias.Base, $"G: {alias.Base}", zero, "Risky(evt.G)", string.Join("\n", arms),
+                    rows.Select(r => $"[Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}"));
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host");
@@ -586,19 +565,10 @@ public class RejectingCallHandlingFormE2ETests
         var assembly = Load([TrulicParser.Parse(source)], ["Alias.trulic"], $"{aliasId}/{host}");
         var answers = alias.HostInputs.Zip(alias.HostAnswers).ToList();
 
-        if (host == "projection-handler")
+        if (host == "fact")
         {
-            var projection = assembly.GetType("Hf.Alias.SeenProjection")
-                ?? throw new InvalidOperationException("SeenProjection not emitted");
-            var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-            var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-                .GetValue(null);
-            var tick = assembly.GetType("Hf.Alias.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
             foreach (var (input, expected) in answers)
-            {
-                var state = apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
-                Assert.Equal(expected, Member(state, "Last"));
-            }
+                Assert.Equal(expected, Member(FactStep(assembly, "Hf.Alias", input), "Last"));
             return;
         }
 
@@ -855,10 +825,6 @@ public class RejectingCallHandlingFormE2ETests
             ? ""
             : "\n  verify \"answers for each input\" {\n"
               + string.Concat(rows.Select(r => $"    ({r.First}) == {r.Second}\n")) + "  }";
-        var projectionVerify = rows.Count == 0
-            ? ""
-            : "\n\n  verify \"answers for each input\" {\n"
-              + string.Concat(rows.Select(r => $"    [Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}\n")) + "  }";
         string Blocks(string text, string indent) => string.Join("\n" + indent, text.Split('\n').Select(arm =>
         {
             var split = arm.IndexOf(" => ", StringComparison.Ordinal);
@@ -884,31 +850,8 @@ public class RejectingCallHandlingFormE2ETests
                   };
                 }
                 """,
-            "projection-handler" => $$"""
-                /// The last answer.
-                shape Seen {
-                  Last: Integer
-                }
-
-                /// An input event.
-                union Ev {
-                  Tick(G: Integer)
-                }
-
-                projection Seen handles Ev {
-                  init {
-                    Last: 0,
-                  }
-
-                  when Tick(evt) {
-                    return Seen {
-                      Last: match {{call}}(evt.G) {
-                        {{Indent(arms, "        ")}}
-                      },
-                    };
-                  }{{projectionVerify}}
-                }
-                """,
+            "fact" => FactHost("Integer", "G: Integer", "0", $"{call}(evt.G)", arms,
+                rows.Select(r => $"[Ev.Tick {{ G: {r.First} }}] is {{ Last: {r.Second} }}")),
             _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
         };
         return $$"""
@@ -936,19 +879,10 @@ public class RejectingCallHandlingFormE2ETests
             $"extern/{shapeId}/{host}", ExternImplementation);
         var answers = ExternInputs.Zip(shape.Answers).ToList();
 
-        if (host == "projection-handler")
+        if (host == "fact")
         {
-            var projection = assembly.GetType("Hf.App.SeenProjection")
-                ?? throw new InvalidOperationException("SeenProjection not emitted");
-            var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-            var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-                .GetValue(null);
-            var tick = assembly.GetType("Hf.App.Ev")!.GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
             foreach (var (input, expected) in answers)
-            {
-                var state = apply.Invoke(null, [initial, tick.Invoke(null, [input])])!;
-                Assert.Equal(expected, Member(state, "Last"));
-            }
+                Assert.Equal(expected, Member(FactStep(assembly, "Hf.App", input), "Last"));
             return;
         }
 
@@ -1107,7 +1041,7 @@ public class RejectingCallHandlingFormE2ETests
     /// </summary>
     private static SourceLocation LocationOf(string app, string arms, string host, int arm)
     {
-        var anchor = host == "projection-handler" ? "when Tick(evt)" : "pure Host";
+        var anchor = host == "fact" ? "Tick(evt): _ => with" : "pure Host";
         var index = app.IndexOf("match ", app.IndexOf(anchor, StringComparison.Ordinal), StringComparison.Ordinal);
         var armTexts = arms.Split('\n');
         for (var i = 0; i < arm; i++)

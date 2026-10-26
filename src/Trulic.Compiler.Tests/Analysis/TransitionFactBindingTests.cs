@@ -90,7 +90,11 @@ public class TransitionFactBindingTests
                   PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
             """));
 
-        Assert.Contains(errors, d => d.Message == "`evt` names nothing here");
+        // Refused as an undefined name, as a command's parameter read from
+        // another command is: the undefined-reference walk scopes each fact
+        // to its own binding.
+        Assert.Contains(errors, d => d.Code == DiagnosticCodes.UndefinedSymbol
+            && d.Message == "Value 'evt' is not defined");
     }
 
     [Fact]

@@ -119,6 +119,34 @@ public class ProjectionMergeFixTests
             d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>
+    /// A <c>rejects</c> row in a projection without a contract merges as it is
+    /// written, and the merged block's refusal is the current one: the group
+    /// declares no <c>rejects</c>, so the row is TRULIC2007 (UndeclaredRejection).
+    /// </summary>
+    [Fact]
+    public void AProjectionsRejectsRowWithoutAContract_Merges_AndIsRefusedAsAnUndeclaredRejection()
+    {
+        var source = Dashboard.Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace("module M\n", "module M\n\nerror DashError {\n  Late\n}\n", StringComparison.Ordinal)
+            .Replace("""
+                    [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5)] is { OrdersSubmitted: 1, TotalPaid: 5 }
+                """.TrimEnd('\n'), """
+                    [OrderEvent.Submitted, OrderEvent.PaymentCaptured(5)] is { OrdersSubmitted: 1, TotalPaid: 5 }
+                    [OrderEvent.Reserved] rejects DashError.Late
+                """.TrimEnd('\n'), StringComparison.Ordinal);
+
+        var fixedOnce = Fix(source);
+
+        Assert.Equal(1, Rewrite(source).Applied);
+        Assert.Contains("    [OrderEvent.Reserved] rejects DashError.Late\n", fixedOnce, StringComparison.Ordinal);
+        Assert.Equal(
+            [DiagnosticCodes.UndeclaredRejection],
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(fixedOnce)]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code));
+    }
+
     [Theory]
     [InlineData("shape Dashboard {\n  OrdersSubmitted: Integer\n  TotalPaid: Integer\n}\n", "",
         "projection 'Dashboard': this module declares no `shape Dashboard` to merge it into")]

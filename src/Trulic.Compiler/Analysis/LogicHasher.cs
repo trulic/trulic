@@ -513,7 +513,7 @@ public static class LogicHasher
     }
 
     // Every specification block under a declaration, at any depth (a
-    // transition arrow and a projection carry their own), in source order.
+    // transition arrow carries its own), in source order.
     private static void CollectSpecificationBlocks(object? value, List<AstNode> blocks)
     {
         switch (value)
@@ -924,7 +924,6 @@ public static class LogicHasher
         ErrorDecl er => er.Name,
         TraitDecl t => t.Name,
         TypeAliasDecl a => a.Name,
-        ProjectionDecl p => p.Name,
         _ => null,
     };
 

@@ -319,39 +319,10 @@ public class MessageSnapshotTests
                 }
                 """,
 
-            // #619 — the refusal's text IS the deliverable: it must send the
-            // author to the `when` handler rather than to a typo. The whole
-            // rendered output is pinned, so the sentence cannot regress to the
-            // generic one, and a second diagnostic beside it shows up here.
-            ["semantic-state-in-projection-init"] = """
-                module Test.Sem
-
-                union Phase {
-                  Open
-                  Closed
-                }
-
-                union Ev {
-                  Tick
-                }
-
-                shape Box {
-                  Stage: Phase
-                }
-
-                projection Box handles Ev {
-                  init {
-                    Stage: match state.Stage {
-                      Open => Phase.Closed
-                      Closed => Phase.Open
-                    },
-                  }
-
-                  when Tick(evt) {
-                    return state;
-                  }
-                }
-                """,
+            // Retired with the implicit `state` accumulator (#744, D5):
+            // semantic-state-in-projection-init pinned #619's refusal of
+            // `state` in a projection's `init`. A block's `init { … }` has no
+            // accumulator to name, so the sentence has no position left.
 
             ["semantic-tag-assertion-impossible"] = """
                 module Test.Sem
@@ -951,9 +922,10 @@ public class MessageSnapshotTests
     }
 
     /// <summary>
-    /// A <c>reject</c> in a projection handler with no declared contract
-    /// (#370, TRULIC2095). The rendered text must name the projection, the
-    /// handler, the offending rejection, and offer the contract as the fix.
+    /// A <c>check … rejects</c> in a fact whose <c>handles</c> group declares
+    /// no contract (#370, TRULIC2095; re-expressed from a projection handler's
+    /// <c>reject</c>, #744 D5). The rendered text must name the read model,
+    /// the fact, the offending rejection, and offer the contract as the fix.
     /// </summary>
     [Fact]
     public void SemanticDiagnostic_ProjectionRejectionWithoutContract_RenderedMessage_MatchesSnapshot()
@@ -971,15 +943,14 @@ public class MessageSnapshotTests
 
             shape Ledger {
               Balance: Integer
-            }
 
-            projection Ledger handles LedgerEvent {
-              init {
-                Balance: 0,
-              }
+              transitions {
+                init { Balance: 0 }
 
-              when Withdrawn(evt) {
-                reject LedgerError.Overdrawn(evt.Amount);
+                handles LedgerEvent {
+                  Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
+                }
               }
             }
             """;

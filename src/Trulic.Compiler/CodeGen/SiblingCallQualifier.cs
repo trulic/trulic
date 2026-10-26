@@ -72,7 +72,7 @@ internal static class SiblingCallQualifier
         }
     }
 
-    /// <summary>Rewrites a function or projection verify row: every input and
+    /// <summary>Rewrites a function, alias or transitions verify row: every input and
     /// the expectation's value positions.</summary>
     public static VerifyAssertion RewriteRow(VerifyAssertion assertion, in Context ctx)
     {

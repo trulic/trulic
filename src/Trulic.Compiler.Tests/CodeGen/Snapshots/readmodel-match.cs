@@ -6,10 +6,10 @@
 using System.Linq;
 using Trulic.Runtime;
 
-namespace Test.ProjectionMatch;
+namespace Test.ReadModelMatch;
 
 /// <summary>
-/// The grade carried by a review event&apos;s payload.
+/// The grade carried by a review fact&apos;s payload.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record Grade : global::System.IComparable<Grade>
@@ -99,11 +99,11 @@ public abstract record Grade : global::System.IComparable<Grade>
 using System.Linq;
 using Trulic.Runtime;
 
-namespace Test.ProjectionMatch;
+namespace Test.ReadModelMatch;
 
 /// <summary>
-/// The projection state&apos;s own union-typed field. <c>Closed</c> deliberately shares
-/// its name with a <see cref="global::Test.ProjectionMatch.ReviewEvent"/> variant so a pattern resolved through a
+/// The read model&apos;s own union-typed field. <c>Closed</c> deliberately shares its
+/// name with a <see cref="global::Test.ReadModelMatch.ReviewEvent"/> variant so a pattern resolved through a
 /// bare-name registry rather than through the match subject would reach the
 /// wrong owner.
 /// </summary>
@@ -195,10 +195,10 @@ public abstract record Phase : global::System.IComparable<Phase>
 using System.Linq;
 using Trulic.Runtime;
 
-namespace Test.ProjectionMatch;
+namespace Test.ReadModelMatch;
 
 /// <summary>
-/// The event union the projection folds.
+/// The union the read model takes its facts from.
 /// </summary>
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
@@ -403,12 +403,12 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
             case "Scored":
             {
                 string __vp = __TrulicParseSupport.Combine(path, "Scored");
-                global::Test.ProjectionMatch.Grade G = default!;
+                global::Test.ReadModelMatch.Grade G = default!;
                 bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -417,12 +417,12 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
             case "Weighted":
             {
                 string __vp = __TrulicParseSupport.Combine(path, "Weighted");
-                global::Test.ProjectionMatch.Grade G = default!;
+                global::Test.ReadModelMatch.Grade G = default!;
                 bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -439,12 +439,12 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
             case "Tabled":
             {
                 string __vp = __TrulicParseSupport.Combine(path, "Tabled");
-                global::Test.ProjectionMatch.Grade G = default!;
+                global::Test.ReadModelMatch.Grade G = default!;
                 bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -453,12 +453,12 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
             case "Bound":
             {
                 string __vp = __TrulicParseSupport.Combine(path, "Bound");
-                global::Test.ProjectionMatch.Grade G = default!;
+                global::Test.ReadModelMatch.Grade G = default!;
                 bool __present_G = map.TryGetValue("G", out object? __raw_G);
                 if (__raw_G is null) { if (!draft || __present_G) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "G"), "MissingRequired")); }
                 else
                 {
-                    global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Grade> __r_0 = global::Test.ProjectionMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
+                    global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Grade> __r_0 = global::Test.ReadModelMatch.Grade.ParseAt(__raw_G, __TrulicParseSupport.Combine(__vp, "G"), draft);
                     if (__r_0.IsSuccess) { G = __r_0.Value; _ = true; }
                     else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
                 }
@@ -483,7 +483,7 @@ public abstract record ReviewEvent : global::System.IComparable<ReviewEvent>
 using System.Linq;
 using Trulic.Runtime;
 
-namespace Test.ProjectionMatch;
+namespace Test.ReadModelMatch;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed record Tally(
@@ -560,13 +560,13 @@ public sealed record Tally(
             else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Failed"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Failed)));
         }
         // Stage
-        global::Test.ProjectionMatch.Phase Stage = default!;
+        global::Test.ReadModelMatch.Phase Stage = default!;
         bool __present_Stage = map.TryGetValue("Stage", out object? __raw_Stage);
         bool __has_Stage = __present_Stage && __raw_Stage is not null;
         if (!__has_Stage) { if (!draft || __present_Stage) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(path, "Stage"), "MissingRequired")); }
         else
         {
-            global::Trulic.Runtime.ParseResult<global::Test.ProjectionMatch.Phase> __r_0 = global::Test.ProjectionMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
+            global::Trulic.Runtime.ParseResult<global::Test.ReadModelMatch.Phase> __r_0 = global::Test.ReadModelMatch.Phase.ParseAt(__raw_Stage, __TrulicParseSupport.Combine(path, "Stage"), draft);
             if (__r_0.IsSuccess) { Stage = __r_0.Value; _ = true; }
             else foreach (global::Trulic.Runtime.ParseError __e_0 in __r_0.Errors) errors.Add(__e_0);
         }
@@ -574,103 +574,160 @@ public sealed record Tally(
     }
 }
 
-// ==========================================================================
-// TallyProjection.g.cs
-// ==========================================================================
-// <auto-generated/>
-#nullable enable
-using System.Linq;
-using Trulic.Runtime;
-
-namespace Test.ProjectionMatch;
-
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
-public static class TallyProjection
+public static class TallyTransitions
 {
+    /// <summary>The record the block's <c>init</c> seeds.</summary>
     public static Tally Initial => new Tally(Passed: 0, Failed: 0, Stage: Phase.Open);
 
-    public static Tally Apply(Tally state, global::Test.ProjectionMatch.ReviewEvent @event)
+    /// <summary>Takes the fact <paramref name="event"/> into <paramref name="self"/>.</summary>
+    public static Tally Apply(Tally self, global::Test.ReadModelMatch.ReviewEvent @event)
     {
         switch (@event)
         {
-            case global::Test.ProjectionMatch.ReviewEvent.Variants.Scored evt:
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Scored __fact:
             {
-                return evt.G switch
+                global::Test.ReadModelMatch.ReviewEvent.Variants.Scored evt = __fact;
+                return self switch
+                {
+                    _ => self with { Passed = evt.G switch
         {
-            Grade.Variants.Pass => (state with { Passed = checked(state.Passed + 1) }),
-            Grade.Variants.Fail => (state with { Failed = checked(state.Failed + 1) }),
+            Grade.Variants.Pass => checked(self.Passed + 1),
+            Grade.Variants.Fail => self.Passed,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        };
+        }, Failed = evt.G switch
+        {
+            Grade.Variants.Pass => self.Failed,
+            Grade.Variants.Fail => checked(self.Failed + 1),
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
+        } },
+                };
             }
-            case global::Test.ProjectionMatch.ReviewEvent.Variants.Weighted evt:
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted __fact:
             {
-                return evt.G switch
+                global::Test.ReadModelMatch.ReviewEvent.Variants.Weighted evt = __fact;
+                return self switch
+                {
+                    _ => self with { Passed = evt.G switch
         {
-            Grade.Variants.Pass when (evt.Weight > 10) => (state with { Passed = checked(state.Passed + evt.Weight) }),
-            Grade.Variants.Pass => state.Stage switch
+            Grade.Variants.Pass when (evt.Weight > 10) => checked(self.Passed + evt.Weight),
+            Grade.Variants.Pass => self.Stage switch
         {
-            Phase.Variants.Open => (state with { Passed = checked(state.Passed + 1) }),
-            Phase.Variants.Closed => state,
+            Phase.Variants.Open => checked(self.Passed + 1),
+            Phase.Variants.Closed => self.Passed,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         },
-            Grade.Variants.Fail => (state with { Failed = checked(state.Failed + 1) }),
+            Grade.Variants.Fail => self.Passed,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        };
-            }
-            case global::Test.ProjectionMatch.ReviewEvent.Variants.Tabled evt:
-            {
-                Grade g = evt.G;
-                Phase phase = state.Stage;
-                return (g, phase) switch
+        }, Failed = evt.G switch
         {
-            (Grade.Variants.Pass, Phase.Variants.Open) => (state with { Passed = checked(state.Passed + 2) }),
-            (Grade.Variants.Fail, Phase.Variants.Open) => (state with { Failed = checked(state.Failed + 2) }),
-            (_, _) => state,
-        };
-            }
-            case global::Test.ProjectionMatch.ReviewEvent.Variants.Bound evt:
-            {
-                Grade g = evt.G;
-                return g switch
-        {
-            Grade.Variants.Pass => (state with { Passed = checked(state.Passed + 5) }),
-            Grade.Variants.Fail => (state with { Failed = checked(state.Failed + 5) }),
+            Grade.Variants.Pass => self.Failed,
+            Grade.Variants.Fail => checked(self.Failed + 1),
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
-        };
+        } },
+                };
             }
-            case global::Test.ProjectionMatch.ReviewEvent.Variants.Closed evt:
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled __fact:
             {
-                switch (state.Stage)
+                global::Test.ReadModelMatch.ReviewEvent.Variants.Tabled evt = __fact;
+                return self switch
                 {
-                    case Phase.Variants.Open:
-                    {
-                        return (state with { Stage = Phase.Closed });
-                    }
-                    case Phase.Variants.Closed:
-                    {
-                        return state;
-                    }
-                    default:
-                        throw new global::System.InvalidOperationException("Non-exhaustive match");
-                }
+                    _ => self with { Passed = checked(self.Passed + ReadModelMatchFunctions.TablePassed(evt.G, self.Stage)), Failed = checked(self.Failed + ReadModelMatchFunctions.TableFailed(evt.G, self.Stage)) },
+                };
+            }
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Bound __fact:
+            {
+                global::Test.ReadModelMatch.ReviewEvent.Variants.Bound evt = __fact;
+                return self switch
+                {
+                    _ => self with { Passed = evt.G switch
+        {
+            Grade.Variants.Pass => checked(self.Passed + 5),
+            Grade.Variants.Fail => self.Passed,
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
+        }, Failed = evt.G switch
+        {
+            Grade.Variants.Pass => self.Failed,
+            Grade.Variants.Fail => checked(self.Failed + 5),
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
+        } },
+                };
+            }
+            case global::Test.ReadModelMatch.ReviewEvent.Variants.Closed _:
+            {
+                return self switch
+                {
+                    _ => self with { Stage = self.Stage switch
+        {
+            Phase.Variants.Open => Phase.Closed,
+            Phase.Variants.Closed => Phase.Closed,
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
+        } },
+                };
             }
             default:
-                return state;
+                throw new global::System.ArgumentException("not a fact of this block", nameof(@event));
         }
     }
 
-    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ProjectionMatch.ReviewEvent> events)
+    /// <summary>Takes <paramref name="events"/> in order into <paramref name="state"/>.</summary>
+    public static Tally Replay(Tally state, global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events)
     {
         if (events is null) throw new global::System.ArgumentNullException(nameof(events));
         Tally __state = state;
-        foreach (global::Test.ProjectionMatch.ReviewEvent __event in events)
+        foreach (global::Test.ReadModelMatch.ReviewEvent __event in events)
         {
             __state = Apply(__state, __event);
         }
         return __state;
     }
 
-    public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ProjectionMatch.ReviewEvent> events) => Replay(Initial, events);
+    /// <summary>Takes <paramref name="events"/> in order from the block's <c>init</c>.</summary>
+    public static Tally Replay(global::System.Collections.Generic.IEnumerable<global::Test.ReadModelMatch.ReviewEvent> events) => Replay(Initial, events);
+
+}
+
+// ==========================================================================
+// ReadModelMatchFunctions.g.cs
+// ==========================================================================
+// <auto-generated/>
+#nullable enable
+using System.Linq;
+using Trulic.Runtime;
+
+namespace Test.ReadModelMatch;
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class ReadModelMatchFunctions
+{
+    /// <summary>
+    /// The passing step a tabled grade takes in a phase.
+    /// </summary>
+    public static long TablePassed(this Grade g, Phase phase)
+    {
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
+        return (g, phase) switch
+        {
+            (Grade.Variants.Pass, Phase.Variants.Open) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
+        };
+    }
+
+    /// <summary>
+    /// The failing step a tabled grade takes in a phase.
+    /// </summary>
+    public static long TableFailed(this Grade g, Phase phase)
+    {
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Grade>(0, "g", g);
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<Phase>(1, "phase", phase);
+        return (g, phase) switch
+        {
+            (Grade.Variants.Fail, Phase.Variants.Open) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 0) ? 2 : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(0, 1) ? 0 : default!),
+        };
+    }
+
 }
 
 // ==========================================================================
@@ -681,7 +738,7 @@ public static class TallyProjection
 using System.Linq;
 using Trulic.Runtime;
 
-namespace Test.ProjectionMatch;
+namespace Test.ReadModelMatch;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 internal static class __TrulicParseSupport

@@ -320,16 +320,22 @@ public class TypeCheckerTests
     }
 
     [Fact]
-    public void Projection_ReferencingUndefinedType_ProducesTRULIC2001()
+    public void HandlesGroup_ReferencingUndefinedType_ProducesTRULIC2001()
     {
-        var projection = new ProjectionDecl(
-            "OrderView", TypeRef.Simple("GhostEvent"), null,
-            EmptyBlock(),
-            [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
-            [],
-            Loc);
+        // Re-expressed from a projection over an undefined event union (#744, D5).
+        var diagnostics = CheckParsed("""
+            module Test.Handles
 
-        var diagnostics = CheckModule(projection);
+            shape OrderView {
+              Count: Integer
+
+              transitions {
+                handles GhostEvent {
+                  Created(e): _ => unchanged
+                }
+              }
+            }
+            """);
 
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
@@ -1717,7 +1723,7 @@ public class TypeCheckerTests
 
     [Theory]
     [InlineData("pure Use(n: Integer): Integer rejects Integer {\n  return n;\n}")]
-    [InlineData("shape P {\n  Amount: Integer\n}\n\nunion Ev {\n  Tick(Amount: Integer)\n}\n\nprojection P handles Ev rejects Integer {\n  init {\n    Amount: 0,\n  }\n\n  when Tick(e) {\n    return state;\n  }\n}")]
+    [InlineData("shape P {\n  Amount: Integer\n\n  transitions {\n    init { Amount: 0 }\n\n    handles Ev rejects Integer {\n      Tick: _ => unchanged\n    }\n  }\n}\n\nunion Ev {\n  Tick(Amount: Integer)\n}")]
     public void RejectingABuiltInThatIsNotAnError_IsRefused(string body)
     {
         var diagnostics = CheckParsed("module Test.Rejects\n\n" + body);

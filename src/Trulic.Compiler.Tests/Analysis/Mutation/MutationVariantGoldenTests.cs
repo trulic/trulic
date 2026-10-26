@@ -376,8 +376,6 @@ public class MutationVariantGoldenTests
               return value > 0;
             }
 
-            union KindEvent { Seen }
-
             union KindState {
               Idle
               Busy
@@ -394,13 +392,6 @@ public class MutationVariantGoldenTests
                 }
               }
             }
-
-            shape KindProjection { Active: Boolean }
-
-            projection KindProjection handles KindEvent {
-              init { Active: 1 > 0 }
-              when Seen(evt) { return state; }
-            }
             """);
         Assert.Equal(
             new[]
@@ -410,7 +401,6 @@ public class MutationVariantGoldenTests
                 MutationSubjectKind.TypeAlias,
                 MutationSubjectKind.Shape,
                 MutationSubjectKind.Entity,
-                MutationSubjectKind.Projection,
                 MutationSubjectKind.Union,
             },
             Enum.GetValues<MutationSubjectKind>());
@@ -430,7 +420,6 @@ public class MutationVariantGoldenTests
                 ("Probe.MutationSubjectKinds.CheckedEntity", MutationSubjectKind.Entity, 1),
                 ("Probe.MutationSubjectKinds.CheckedShape", MutationSubjectKind.Shape, 1),
                 ("Probe.MutationSubjectKinds.IsPositive", MutationSubjectKind.Function, 1),
-                ("Probe.MutationSubjectKinds.KindProjection", MutationSubjectKind.Projection, 1),
                 ("Probe.MutationSubjectKinds.KindState", MutationSubjectKind.Union, 2),
                 ("Probe.MutationSubjectKinds.Positive", MutationSubjectKind.TypeAlias, 1),
             },

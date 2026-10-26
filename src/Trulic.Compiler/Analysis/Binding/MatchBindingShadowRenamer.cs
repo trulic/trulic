@@ -43,8 +43,8 @@ internal static class MatchBindingShadowRenamer
     /// Rewrite every executable code root the C# emitters lower for
     /// <paramref name="module"/>. Root binding names mirror the locals the
     /// emitted methods actually declare: function / transition / alias-check
-    /// parameters and projection handler bindings become C# parameters or
-    /// case bindings, so an arm binding re-using one collides.
+    /// parameters become C# parameters, so an arm binding re-using one
+    /// collides.
     /// </summary>
     public static ModuleDecl RewriteModule(ModuleDecl module)
     {
@@ -112,42 +112,6 @@ internal static class MatchBindingShadowRenamer
                     ? entity
                     : entity with { Checks = checks, Transitions = transitions };
             }
-            case ProjectionDecl proj:
-            {
-                // Apply(state, @event) declares `state` and `event`; each
-                // handler's case label binds the handler's binding name.
-                // `init` and the handlers lower into DIFFERENT emitted members
-                // — ProjectionEmitter writes `Initial => new State(…)` and a
-                // separate `Apply(state, @event)` — so each gets its own
-                // counter, per the allocator's "one emitted method" rule. All
-                // handlers share Apply's counter: they are case labels within
-                // that one method. Sharing one counter across both would make
-                // Apply's `__armN_` numbering depend on whether init happened
-                // to need a rename.
-                var initBound = new HashSet<string>(System.StringComparer.Ordinal);
-                var init = (Block)RewriteRoot(proj.InitBlock, initBound, new Counter());
-                var counter = new Counter();
-                List<WhenHandler>? handlers = null;
-                for (var i = 0; i < proj.Handlers.Count; i++)
-                {
-                    var handler = proj.Handlers[i];
-                    var bound = new HashSet<string>(System.StringComparer.Ordinal)
-                    {
-                        "state", "event", handler.BindingName,
-                    };
-                    var body = (Block)RewriteRoot(handler.Body, bound, counter);
-                    var next = body == handler.Body ? handler : handler with { Body = body };
-                    if (!ReferenceEquals(next, handler) && handlers is null)
-                    {
-                        handlers = new List<WhenHandler>(proj.Handlers.Count);
-                        for (var j = 0; j < i; j++) handlers.Add(proj.Handlers[j]);
-                    }
-                    handlers?.Add(next);
-                }
-                return init == proj.InitBlock && handlers is null
-                    ? proj
-                    : proj with { InitBlock = init, Handlers = handlers ?? proj.Handlers };
-            }
             default:
                 return decl;
         }
@@ -173,53 +137,11 @@ internal static class MatchBindingShadowRenamer
             foreach (var tp in typeParams) bound.Add(tp);
             AddCapabilityNames(bound, transitions.Capabilities);
             var counter = new Counter();
-            List<TransitionArrow>? arrows = null;
-            for (var a = 0; a < entry.Arrows.Count; a++)
-            {
-                var arrow = entry.Arrows[a];
-                var guard = arrow.Guard is { } g ? RewriteRoot(g, bound, counter) : null;
-                var checks = RewriteChecks(arrow.Checks, bound, counter);
-                var target = arrow.TargetVariant is { } targetVariant
-                    ? RewriteRoot(targetVariant, bound, counter)
-                    : null;
-                List<FieldAssignment>? updates = null;
-                for (var u = 0; u < arrow.WithUpdates.Count; u++)
-                {
-                    var update = arrow.WithUpdates[u];
-                    var value = RewriteRoot(update.Value, bound, counter);
-                    var nextUpdate = ReferenceEquals(value, update.Value)
-                        ? update
-                        : update with { Value = value };
-                    if (!ReferenceEquals(nextUpdate, update) && updates is null)
-                    {
-                        updates = new List<FieldAssignment>(arrow.WithUpdates.Count);
-                        for (var j = 0; j < u; j++) updates.Add(arrow.WithUpdates[j]);
-                    }
-                    updates?.Add(nextUpdate);
-                }
-                var nextArrow = checks == arrow.Checks
-                    && ReferenceEquals(guard, arrow.Guard)
-                    && ReferenceEquals(target, arrow.TargetVariant)
-                    && updates is null
-                    ? arrow
-                    : arrow with
-                    {
-                        Guard = guard,
-                        Checks = checks,
-                        TargetVariant = target,
-                        WithUpdates = updates ?? arrow.WithUpdates,
-                    };
-                if (!ReferenceEquals(nextArrow, arrow) && arrows is null)
-                {
-                    arrows = new List<TransitionArrow>(entry.Arrows.Count);
-                    for (var j = 0; j < a; j++) arrows.Add(entry.Arrows[j]);
-                }
-                arrows?.Add(nextArrow);
-            }
+            var arrows = RewriteArrows(entry.Arrows, bound, counter);
             var otherwise = entry.OtherwiseRejects is { } o ? RewriteRoot(o, bound, counter) : null;
-            var nextEntry = arrows is null && ReferenceEquals(otherwise, entry.OtherwiseRejects)
+            var nextEntry = arrows == entry.Arrows && ReferenceEquals(otherwise, entry.OtherwiseRejects)
                 ? entry
-                : entry with { Arrows = arrows ?? entry.Arrows, OtherwiseRejects = otherwise };
+                : entry with { Arrows = arrows, OtherwiseRejects = otherwise };
             if (!ReferenceEquals(nextEntry, entry) && entries is null)
             {
                 entries = new List<TransitionEntry>(transitions.Entries.Count);
@@ -227,7 +149,110 @@ internal static class MatchBindingShadowRenamer
             }
             entries?.Add(nextEntry);
         }
-        return entries is null ? transitions : transitions with { Entries = entries };
+        // `init { … }` lowers into `Initial => new State(…)`, a member of its
+        // own that declares no local, so it takes a counter of its own.
+        var initRecord = transitions.InitRecord is { } record
+            ? RewriteAssignments(record, new HashSet<string>(System.StringComparer.Ordinal), new Counter())
+            : null;
+        var handles = RewriteHandles(transitions.Handles);
+        return entries is null && initRecord == transitions.InitRecord && handles == transitions.Handles
+            ? transitions
+            : transitions with { Entries = entries ?? transitions.Entries, InitRecord = initRecord, Handles = handles };
+    }
+
+    /// <summary>
+    /// The facts of each <c>handles</c> group (#744). A group lowers into one
+    /// <c>Apply(self, @event)</c>, so its facts share one counter; each
+    /// variant is a <c>case</c> block of it that declares every binding a
+    /// fact of that variant writes, so an arm binder reusing one collides.
+    /// </summary>
+    private static IReadOnlyList<HandlesGroup> RewriteHandles(IReadOnlyList<HandlesGroup> groups)
+    {
+        List<HandlesGroup>? rewritten = null;
+        for (var g = 0; g < groups.Count; g++)
+        {
+            var group = groups[g];
+            var counter = new Counter();
+            List<TransitionEntry>? facts = null;
+            for (var i = 0; i < group.Facts.Count; i++)
+            {
+                var fact = group.Facts[i];
+                var bound = new HashSet<string>(System.StringComparer.Ordinal) { "self", "event" };
+                foreach (var sibling in group.Facts)
+                    if (string.Equals(sibling.Name, fact.Name, System.StringComparison.Ordinal) && sibling.Binding is { } binding)
+                        bound.Add(binding);
+                var arrows = RewriteArrows(fact.Arrows, bound, counter);
+                var next = arrows == fact.Arrows ? fact : fact with { Arrows = arrows };
+                if (!ReferenceEquals(next, fact) && facts is null)
+                {
+                    facts = new List<TransitionEntry>(group.Facts.Count);
+                    for (var j = 0; j < i; j++) facts.Add(group.Facts[j]);
+                }
+                facts?.Add(next);
+            }
+            var nextGroup = facts is null ? group : group with { Facts = facts };
+            if (!ReferenceEquals(nextGroup, group) && rewritten is null)
+            {
+                rewritten = new List<HandlesGroup>(groups.Count);
+                for (var j = 0; j < g; j++) rewritten.Add(groups[j]);
+            }
+            rewritten?.Add(nextGroup);
+        }
+        return rewritten ?? groups;
+    }
+
+    private static IReadOnlyList<TransitionArrow> RewriteArrows(
+        IReadOnlyList<TransitionArrow> arrows, HashSet<string> bound, Counter counter)
+    {
+        List<TransitionArrow>? rewritten = null;
+        for (var a = 0; a < arrows.Count; a++)
+        {
+            var arrow = arrows[a];
+            var guard = arrow.Guard is { } g ? RewriteRoot(g, bound, counter) : null;
+            var checks = RewriteChecks(arrow.Checks, bound, counter);
+            var target = arrow.TargetVariant is { } targetVariant
+                ? RewriteRoot(targetVariant, bound, counter)
+                : null;
+            var updates = RewriteAssignments(arrow.WithUpdates, bound, counter);
+            var nextArrow = checks == arrow.Checks
+                && ReferenceEquals(guard, arrow.Guard)
+                && ReferenceEquals(target, arrow.TargetVariant)
+                && updates == arrow.WithUpdates
+                ? arrow
+                : arrow with
+                {
+                    Guard = guard,
+                    Checks = checks,
+                    TargetVariant = target,
+                    WithUpdates = updates,
+                };
+            if (!ReferenceEquals(nextArrow, arrow) && rewritten is null)
+            {
+                rewritten = new List<TransitionArrow>(arrows.Count);
+                for (var j = 0; j < a; j++) rewritten.Add(arrows[j]);
+            }
+            rewritten?.Add(nextArrow);
+        }
+        return rewritten ?? arrows;
+    }
+
+    private static IReadOnlyList<FieldAssignment> RewriteAssignments(
+        IReadOnlyList<FieldAssignment> assignments, HashSet<string> bound, Counter counter)
+    {
+        List<FieldAssignment>? rewritten = null;
+        for (var u = 0; u < assignments.Count; u++)
+        {
+            var update = assignments[u];
+            var value = RewriteRoot(update.Value, bound, counter);
+            var next = ReferenceEquals(value, update.Value) ? update : update with { Value = value };
+            if (!ReferenceEquals(next, update) && rewritten is null)
+            {
+                rewritten = new List<FieldAssignment>(assignments.Count);
+                for (var j = 0; j < u; j++) rewritten.Add(assignments[j]);
+            }
+            rewritten?.Add(next);
+        }
+        return rewritten ?? assignments;
     }
 
     private static IReadOnlyList<CheckClause> RewriteChecks(

@@ -206,6 +206,37 @@ public class ContextualCapabilityThreadingTests
                 """),
             [], [], "probes/979-a-pattern-head-spelled-like-a-contextual-function"),
 
+        // A read model's fact holds no capability even where its block
+        // declares one (#744): the fold takes the record and its facts only.
+        // Re-expressed from "a projection handler" (D5), a scope this rule did
+        // not reach, which the host refused (CS7036).
+        ["a read model's fact"] = new(
+            OutsideAFunction("""
+                union Ev {
+                  Tick(N: Integer)
+                }
+
+                shape Counter {
+                  Total: Integer
+
+                  transitions {
+                    using [Moment]
+                    init { Total: 0 }
+
+                    handles Ev {
+                      Tick: _ => with { Total: Bump(Total) }
+                    }
+
+                    verify "counts" {
+                      [
+                        Ev.Tick { N: 1 },
+                      ] is { Total: 1 }
+                    }
+                  }
+                }
+                """),
+            ["TRULIC2119"], [], "probes/979-a-contextual-call-in-a-read-model-fact"),
+
         // BROKEN, deliberately: the call sits in a scope TRULIC2119 does not
         // reach, so the emitter threads nothing and the host refuses the call.
         // `CallCapabilityAnalyzer` states which scopes those are and why. Each
@@ -233,36 +264,6 @@ public class ContextualCapabilityThreadingTests
                 }
                 """),
             [], ["CS7036"], "probes/979-a-contextual-call-in-an-example-value"),
-
-        ["a projection handler"] = new(
-            OutsideAFunction("""
-                union Ev {
-                  Tick(N: Integer)
-                }
-
-                shape Counter {
-                  Total: Integer
-                }
-
-                projection Counter handles Ev {
-                  init {
-                    Total: 0,
-                  }
-
-                  when Tick(evt) {
-                    return state with {
-                      Total: Bump(state.Total),
-                    };
-                  }
-
-                  verify "counts" {
-                    [
-                      Ev.Tick { N: 1 },
-                    ] is { Total: 1 }
-                  }
-                }
-                """),
-            [], ["CS7036"], "probes/979-a-contextual-call-in-a-projection-handler"),
 
         ["a shape's declaration check"] = new(
             ReadyCaller("""

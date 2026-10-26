@@ -403,7 +403,6 @@ public class ParserRecoveryTests
     [InlineData("unoin", "union")]      // transposition
     [InlineData("entiti", "entity")]    // substitution
     [InlineData("PURE", "pure")]        // case-insensitive
-    [InlineData("projektion", "projection")]
     public void ClosestKeyword_FindsPlausibleTypos(string typo, string expected)
     {
         Assert.Equal(expected, Suggestions.ClosestKeyword(typo, Suggestions.DeclarationKeywords));

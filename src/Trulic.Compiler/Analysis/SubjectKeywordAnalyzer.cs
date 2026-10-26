@@ -9,9 +9,8 @@ namespace Trulic.Compiler.Analysis;
 /// Enforces where the subject keyword <c>it</c> (ADR-0012) may appear: only
 /// inside the verify rows of the function it is attached
 /// to, where it denotes that function's subject. Anywhere else — a function
-/// body, a <c>check</c>, a field default, a transition arrow, a projection
-/// handler, or a transition / projection verify row (which names its subject
-/// explicitly) — <c>it</c> is unresolved and is reported as
+/// body, a <c>check</c>, a field default, a transition arrow or fact, or a
+/// transitions verify row (which names its subject explicitly) — <c>it</c> is unresolved and is reported as
 /// <see cref="DiagnosticCodes.SubjectKeywordOutsideVerify"/> (TRULIC2069),
 /// rather than reaching codegen as an internal error on invalid input.
 /// </summary>
@@ -39,12 +38,6 @@ public static class SubjectKeywordAnalyzer
                     break;
                 case UnionDecl u:
                     FlagStructure([], [], u.Transitions, [], diagnostics);
-                    break;
-                case ProjectionDecl proj:
-                    Flag(proj.InitBlock, false, diagnostics);
-                    foreach (var h in proj.Handlers) Flag(h.Body, false, diagnostics);
-                    // Projection verifies name their subject via the event list; `it` is not theirs.
-                    foreach (var a in proj.VerifyBlocks.SelectMany(b => b.Assertions)) FlagAssertion(a, false, diagnostics);
                     break;
                 case TypeAliasDecl alias:
                     foreach (var c in alias.Checks) { Flag(c.Condition, false, diagnostics); Flag(c.RejectsExpr, false, diagnostics); }

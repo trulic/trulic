@@ -20,7 +20,7 @@ public sealed class SymbolGraph
     {
         // Keys are name-based, so two declarations can collide on one key:
         // duplicate declarations (TRULIC2003 mid-edit code) or same-named
-        // bindings in sibling scopes (match arms, projection handlers). The map
+        // bindings in sibling scopes (match arms, facts). The map
         // keeps the last definition; the colliding keys are remembered so rename
         // can refuse instead of silently skipping all but one declaration.
         _definitions = new Dictionary<SymbolKey, SymbolDefinition>();
@@ -281,7 +281,6 @@ internal sealed class DocumentSymbolWalker
             case TraitDecl trait: WalkTrait(trait); break;
             case FunctionDecl function: WalkFunction(function); break;
             case TagDecl tag: WalkTagDecl(tag); break;
-            case ProjectionDecl projection: WalkProjection(projection); break;
         }
     }
 
@@ -447,41 +446,6 @@ internal sealed class DocumentSymbolWalker
         });
     }
 
-    private void WalkProjection(ProjectionDecl projection)
-    {
-        AddDefinition(SymbolKind.Function, "", projection.Name, projection, projection.Location);
-        WalkTypeRef(projection.EventUnion);
-        // #370: the declared error union is a renameable type reference too.
-        if (projection.Rejects is not null)
-            WalkTypeRef(projection.Rejects);
-
-        // `init` binds no accumulator; `probes/619-state-in-init` and
-        // `docs/language-reference.md` §3.14 state why.
-        WithLocals(projection.Name, [], () => WalkBlock(projection.InitBlock));
-
-        // `state` inside handlers is the projection's shape (same name by convention)
-        WithLocals(projection.Name, new Dictionary<string, BoundType?> { ["state"] = TypeNamed(projection.Name, projection.Location) }, () =>
-        {
-            foreach (var handler in projection.Handlers)
-            {
-                // when EventVariant(binding) { ... }
-                var variantKey = VariantKeyOf(projection.EventUnion.Name, handler.EventVariantName);
-                var variantSpan = FindNameSpan(handler.Location, handler.EventVariantName);
-                if (variantKey is not null && variantSpan is not null)
-                    _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
-
-                // The handler's event binding is a renameable local
-                AddDefinition(SymbolKind.Local, projection.Name, handler.BindingName, handler, handler.Location);
-
-                WithLocals(_containerFunction, new Dictionary<string, BoundType?> { [handler.BindingName] = null }, () =>
-                    WalkBlock(handler.Body));
-            }
-
-            foreach (var verify in projection.VerifyBlocks)
-                WalkVerify(verify, projection.Name);
-        });
-    }
-
     // -------------------------------------------------------------------------
     // Transitions
     // -------------------------------------------------------------------------
@@ -539,30 +503,42 @@ internal sealed class DocumentSymbolWalker
                 }
 
                 foreach (var arrow in entry.Arrows)
-                {
-                    WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
-                    if (arrow.TargetVariant is { } target)
-                        WalkPattern(
-                            target,
-                            name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
-
-                    if (arrow.Guard is { } guard)
-                        WalkExpr(guard);
-
-                    foreach (var check in arrow.Checks)
-                        WalkCheck(check);
-
-                    var wasInWith = _inWith;
-                    _inWith = true;
-                    WalkFieldAssignments(arrow.WithUpdates, entityName, arrow.Location, UsageKind.InWith);
-                    _inWith = wasInWith;
-
-                    WalkFulfills(arrow.Fulfills, arrow.Location);
-                }
+                    WalkArrow(arrow, entityName, unionTypeName);
 
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkExpr(otherwise);
             });
+        }
+
+        // A `handles` group (#744): the union it folds and its rejection
+        // union are type references, each fact names one of the folded
+        // union's variants, and a fact's binding is a renameable local over
+        // the record's fields.
+        foreach (var group in transitions.Handles)
+        {
+            WalkTypeRef(group.Union);
+            if (group.Rejects is { } rejects)
+                WalkTypeRef(rejects);
+            foreach (var fact in group.Facts)
+            {
+                var variantKey = VariantKeyOf(group.Union.Name, fact.Name);
+                var variantSpan = FindNameSpan(fact.Location, fact.Name);
+                if (variantKey is not null && variantSpan is not null)
+                    _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
+
+                var locals = new Dictionary<string, BoundType?>(entityLocals);
+                if (fact.Binding is { } binding)
+                {
+                    AddDefinition(SymbolKind.Local, entityName, binding, fact, fact.Location);
+                    locals[binding] = null;
+                }
+
+                WithLocals(entityName, locals, () =>
+                {
+                    foreach (var arrow in fact.Arrows)
+                        WalkArrow(arrow, entityName, unionTypeName);
+                });
+            }
         }
 
         foreach (var claim in transitions.Never)
@@ -589,6 +565,30 @@ internal sealed class DocumentSymbolWalker
                     forall.Location, entityName,
                     binding => TransitionClaims.BindingType(binding, entry, host)));
         }
+    }
+
+    /// <summary>One arrow of a transition or a fact: its source and target
+    /// variants, its guard, checks, <c>with</c> updates and fulfils.</summary>
+    private void WalkArrow(TransitionArrow arrow, string entityName, string? unionTypeName)
+    {
+        WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
+        if (arrow.TargetVariant is { } target)
+            WalkPattern(
+                target,
+                name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
+
+        if (arrow.Guard is { } guard)
+            WalkExpr(guard);
+
+        foreach (var check in arrow.Checks)
+            WalkCheck(check);
+
+        var wasInWith = _inWith;
+        _inWith = true;
+        WalkFieldAssignments(arrow.WithUpdates, entityName, arrow.Location, UsageKind.InWith);
+        _inWith = wasInWith;
+
+        WalkFulfills(arrow.Fulfills, arrow.Location);
     }
 
     private void WalkVariantNames(IReadOnlyList<string> names, string? unionTypeName, SourceLocation from)

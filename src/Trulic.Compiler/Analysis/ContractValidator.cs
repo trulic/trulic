@@ -13,12 +13,9 @@ namespace Trulic.Compiler.Analysis;
 /// - Every transition entry whose arrows carry a guard or `with` update must have
 ///   at least one happy-path verify, plus a rejection verify per declared check.
 ///   No TCC scaling — an arrow is structurally bounded.
-/// - Every non-trivial projection `when` handler must be exercised by at least one
-///   verify event sequence. A handler is trivial iff its body is exactly
-///   <c>return state;</c>. No TCC scaling. A projection that declares a
-///   <c>rejects</c> contract owes the function-shaped rejection obligations too,
-///   and its rejection verify rows only credit the prefix of their event list
-///   that the short-circuiting fold actually runs.
+/// - Every fact that moves the state must be taken by at least one verify row,
+///   plus a rejection row per rejection its checks name; a rejection row
+///   credits only the facts up to the first that can reject.
 /// </summary>
 public sealed class ContractValidator
 {
@@ -36,10 +33,6 @@ public sealed class ContractValidator
     /// </summary>
     private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
         new Dictionary<CallExpr, TemporalMembers.Member>();
-
-    /// <summary>The module's own functions, indexed for callee resolution —
-    /// needed to decide whether a projection handler is reject-capable.</summary>
-    private Dictionary<string, FunctionDecl> _moduleFunctions = new(StringComparer.Ordinal);
 
     public ContractValidator(SymbolTable symbols)
     {
@@ -61,7 +54,6 @@ public sealed class ContractValidator
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (analysis is null) throw new ArgumentNullException(nameof(analysis));
 
-        _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
 
@@ -84,9 +76,6 @@ public sealed class ContractValidator
                     break;
                 case UnionDecl union when union.Transitions is not null:
                     ValidateTransitions(union.Name, union.Transitions);
-                    break;
-                case ProjectionDecl projection:
-                    ValidateProjection(projection);
                     break;
             }
         }
@@ -265,7 +254,7 @@ public sealed class ContractValidator
     /// and each rejection a fact's <c>check</c> names owes a <c>rejects</c>
     /// row. A row takes every fact of its sequence, except that a
     /// <c>rejects</c> row stops at the first fact that can reject, as
-    /// <c>Replay</c> does; a projection's rows were read the same way.
+    /// <c>Replay</c> does.
     /// </summary>
     private void ValidateFacts(string declName, TransitionsBlock transitions)
     {
@@ -295,6 +284,8 @@ public sealed class ContractValidator
 
         foreach (var group in transitions.Handles)
         {
+            if (group.Rejects is { } contract)
+                ValidateFactContract(declName, group, contract);
             var owedFacts = new HashSet<string>(StringComparer.Ordinal);
             var owedRejections = new HashSet<string>(StringComparer.Ordinal);
             foreach (var fact in group.Facts)
@@ -328,11 +319,38 @@ public sealed class ContractValidator
             }
         }
 
-        static string? FactOf(AstNode element) => element switch
-        {
-            CallExpr call => ExtractVariantName(call.Target),
-            _ => ExtractVariantName(element),
-        };
+        // A fact the element names with its owner, or that the row's slot
+        // resolved to the handled union (#1116). A bare head no slot resolved
+        // may call a module function, so it credits no fact.
+        static string? FactOf(AstNode element) => RejectionForms.QualifiedVariantOf(element);
+    }
+
+    /// <summary>
+    /// A <c>handles</c> group's <c>rejects</c> contract (#744), held as a
+    /// function's is: a fact's check rejects a variant of the declared union
+    /// only (TRULIC3004; another union's value reaches the host as the
+    /// group's error type, CS1503), and a declared variant no fact's check
+    /// rejects is a dead member (TRULIC3003).
+    /// </summary>
+    private void ValidateFactContract(string declName, HandlesGroup group, TypeRef contract)
+    {
+        var declaredVariants = GetErrorVariants(contract.Name);
+        var subject = $"the facts of `handles {group.Union.Name}` in '{declName}'";
+        var uses = new List<RejectionUse>();
+        foreach (var check in group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
+            if (DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location) is { } use)
+                uses.Add(use);
+        ValidateClosedRejectionSet(uses, contract.Name, declaredVariants, subject, group.Location);
+
+        if (declaredVariants is null)
+            return;
+        var used = new HashSet<string>(uses.Select(use => use.Variant), StringComparer.Ordinal);
+        foreach (var declared in declaredVariants.Where(variant => !used.Contains(variant)))
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeadContractMember,
+                $"Rejection variant '{declared}' is declared in '{contract.Name}' but never rejected by {subject}",
+                DiagnosticSeverity.Warning,
+                contract.Location));
     }
 
     /// <summary>
@@ -457,199 +475,6 @@ public sealed class ContractValidator
             yield return (fallthrough, otherwise.Location);
         }
     }
-
-    /// <summary>
-    /// Per-handler verify obligation for projections. A <c>when</c> handler is
-    /// "non-trivial" if its body does anything beyond <c>return state;</c> — a
-    /// pass-through has no behavior to drift against. Each non-trivial handler
-    /// must be exercised by at least one verify event sequence (a list whose
-    /// elements include an event of the handler's variant). No TCC scaling — a
-    /// single-event reducer step is structurally bounded.
-    /// <para>
-    /// A projection that declares a <c>rejects</c> contract (#370) additionally
-    /// owes the same three rejection obligations a function does: every variant
-    /// a handler produces needs a rejection verify row (TRULIC3002), a rejected
-    /// variant must belong to the declared union (TRULIC3004), and a declared
-    /// variant no handler produces is a dead contract member (TRULIC3003).
-    /// </para>
-    /// </summary>
-    private void ValidateProjection(ProjectionDecl projection)
-    {
-        if (projection.Handlers.Count == 0)
-            return;
-
-        var (verifiedVariants, verifiedRejections) =
-            CollectProjectionVerifyTally(projection, RejectCapableVariants(projection));
-
-        foreach (var handler in projection.Handlers)
-        {
-            if (IsTrivialPassthrough(handler.Body))
-                continue;
-
-            if (!verifiedVariants.Contains(handler.EventVariantName))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.MissingHappyPathVerification,
-                    $"Projection '{projection.Name}' handler for '{handler.EventVariantName}' has non-trivial body but no verify case exercises it",
-                    DiagnosticSeverity.Error,
-                    handler.Location));
-            }
-        }
-
-        if (projection.Rejects is null)
-            return;
-
-        var rejectsTypeName = projection.Rejects.Name;
-        var declaredVariants = GetErrorVariants(rejectsTypeName);
-        var uses = new List<RejectionUse>();
-        foreach (var handler in projection.Handlers)
-        {
-            uses.AddRange(CollectRejectionUses(handler.Body));
-            uses.AddRange(ConversionRejectionUses(handler.Body));
-        }
-        uses.AddRange(ConversionRejectionUses(projection.InitBlock));
-        var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
-
-        // Obligation: each rejection a handler can produce owes a verify row.
-        foreach (var used in usedVariants)
-        {
-            if (!verifiedRejections.Contains(used))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.MissingRejectionVerification,
-                    $"Rejection '{used}' is used in projection '{projection.Name}' but has no verification",
-                    DiagnosticSeverity.Error,
-                    projection.Location));
-            }
-        }
-
-        // Obligation: closed rejection set.
-        ValidateClosedRejectionSet(
-            uses, rejectsTypeName, declaredVariants,
-            $"projection '{projection.Name}'", projection.Location);
-
-        if (declaredVariants is null)
-            return;
-
-        // Obligation: dead contract members.
-        foreach (var declared in declaredVariants)
-        {
-            if (!usedVariants.Contains(declared))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DeadContractMember,
-                    $"Rejection variant '{declared}' is declared in '{rejectsTypeName}' but never used in projection '{projection.Name}'",
-                    DiagnosticSeverity.Warning,
-                    projection.Location));
-            }
-        }
-    }
-
-    /// <summary>
-    /// A trivial pass-through handler body is exactly <c>return state;</c> with
-    /// no preceding statements and no trailing expression — pattern-matching
-    /// stricter than "any body returning state" because anything else
-    /// (intermediate <c>let</c>s, conditional state, even an inline
-    /// <c>state with { ... }</c> update) is real logic that benefits from a
-    /// verify.
-    /// </summary>
-    private static bool IsTrivialPassthrough(Block body)
-    {
-        if (body.TrailingExpr is not null) return false;
-        if (body.Statements.Count != 1) return false;
-        return body.Statements[0] is ReturnStatement { Value: IdentifierExpr { Name: "state" } };
-    }
-
-    /// <summary>
-    /// Single pass over a projection's verify rows, yielding the event-variant
-    /// names any row's event list actually exercises and the rejection variants
-    /// any row expects.
-    /// <para>
-    /// How much of an event list a row proves depends on whether it rejects.
-    /// A non-rejecting (<c>is</c>) row folds to completion, so every event in
-    /// its list runs and every handler it names is exercised. A <c>rejects</c>
-    /// row does not: the emitted <c>Replay</c> returns the first error verbatim
-    /// and never applies the remaining events. Such a row therefore credits
-    /// only the prefix of its list up to <em>and including</em> the first event
-    /// whose handler is reject-capable — events dispatched to handlers that
-    /// cannot reject are guaranteed to run, and the first reject-capable
-    /// handler is guaranteed to be reached, but nothing after it is. Appending
-    /// a provably-dead event to a rejection row must not discharge that
-    /// handler's TRULIC3001.
-    /// </para>
-    /// <para>
-    /// Reject-capability comes from <see cref="RejectionSites.IsRejectCapable"/>
-    /// — the same determination that drives TRULIC2095 — so the coverage rule
-    /// and the contract rule can never disagree. An event literal whose variant
-    /// cannot be read is credited to nothing and truncates nothing.
-    /// </para>
-    /// </summary>
-    private static (HashSet<string> Events, HashSet<string> Rejections)
-        CollectProjectionVerifyTally(ProjectionDecl projection, HashSet<string> rejectCapableVariants)
-    {
-        var variants = new HashSet<string>(StringComparer.Ordinal);
-        var rejections = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var verify in projection.VerifyBlocks)
-        {
-            foreach (var assertion in verify.Assertions)
-            {
-                var shortCircuits = assertion.Expected.RejectsValue is not null;
-                if (shortCircuits)
-                {
-                    var rejected = ExtractVariantName(assertion.Expected.RejectsValue!);
-                    if (rejected is not null)
-                        rejections.Add(rejected);
-                }
-
-                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr eventList)
-                    continue;
-                foreach (var evt in eventList.Elements)
-                {
-                    var name = ExtractEventVariantName(evt);
-                    if (name is null)
-                        continue;
-                    variants.Add(name);
-                    if (shortCircuits && rejectCapableVariants.Contains(name))
-                        break; // the fold stops here — the rest is dead
-                }
-            }
-        }
-        return (variants, rejections);
-    }
-
-    /// <summary>
-    /// The event variants whose handler can reject, so a rejection verify row
-    /// knows where its fold stops. Empty without a contract: a projection with
-    /// no <c>rejects</c> clause is total, and any reject-capable handler in it
-    /// is already TRULIC2095.
-    /// </summary>
-    private HashSet<string> RejectCapableVariants(ProjectionDecl projection)
-    {
-        var capable = new HashSet<string>(StringComparer.Ordinal);
-        if (projection.Rejects is null)
-            return capable;
-
-        foreach (var handler in projection.Handlers)
-        {
-            if (RejectionSites.IsRejectCapable(handler.Body, ResolveCallee, _conversions))
-                capable.Add(handler.EventVariantName);
-        }
-        return capable;
-    }
-
-    private FunctionDecl? ResolveCallee(string? qualifier, string name) =>
-        RejectionSites.ResolveCallee(qualifier, name, _symbols, _moduleFunctions);
-
-    /// <summary>
-    /// The variant an event literal spells, for the HANDLER TALLY: which
-    /// handlers a verify row exercises, and therefore which of them still owe a
-    /// row (<see cref="DiagnosticCodes.MissingHappyPathVerification"/>). The
-    /// tally has no slot, so it credits only a spelling that carries its own
-    /// type — <see cref="RejectionForms.QualifiedVariantOf"/> states which
-    /// those are, and why.
-    /// </summary>
-    private static string? ExtractEventVariantName(AstNode node) =>
-        RejectionForms.QualifiedVariantOf(node);
 
     private void ValidateFulfills(FunctionDecl func)
     {

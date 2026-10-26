@@ -1,7 +1,7 @@
-ModuleDecl @1:1-197:3
+ModuleDecl @1:1-195:3
   Name: "Test.FullCoverage"
   Imports: []
-  Declarations: [18]
+  Declarations: [17]
     [0] TagDecl @18:1-18:11
       Name: "Public"
       Propagates: false
@@ -684,7 +684,7 @@ ModuleDecl @1:1-197:3
           Name: "Public"
           Args: []
       IsPublic: true
-    [16] ShapeDecl @181:1-183:2
+    [16] ShapeDecl @181:1-195:2
       Name: "OrderCount"
       TypeParams: []
       TraitImpls: []
@@ -698,107 +698,122 @@ ModuleDecl @1:1-197:3
           Doc: <null>
           Default: <null>
       Checks: []
-      Transitions: <null>
+      Transitions: TransitionsBlock @184:3-194:4
+        TargetField: <null>
+        Capabilities: []
+        Entries: []
+        Never: []
+        VerifyBlocks: [1]
+          [0] VerifyBlock @191:5-193:6
+            Name: "counts placements"
+            Assertions: [1]
+              [0] VerifyAssertion @192:7-192:101
+                Inputs: [1]
+                  [0] ListExpr @192:7-192:85
+                    Elements: [1]
+                      [0] ConstructExpr @192:9-192:83
+                        Type: TypeRef @192:9-192:31
+                          Name: "OrderEvent.OrderPlaced"
+                          TypeArgs: []
+                        Assignments: [1]
+                          [0] FieldAssignment @192:34-192:81
+                            Path: ["OrderId"]
+                            Value: LiteralExpr @192:43-192:81
+                              Kind: String
+                              RawValue: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                            Key: <null>
+                            IsMapEntry: false
+                        TrailingComma: false
+                        OptionAliasWrap: false
+                        Bare: false
+                    TrailingComma: false
+                Expected: VerifyExpectation @192:86-192:101
+                  EqualityValue: <null>
+                  PatternItems: [1]
+                    [0] VerifyPatternItem @192:91-192:99
+                      Field: FieldAssignment @192:91-192:99
+                        Path: ["Total"]
+                        Value: LiteralExpr @192:98-192:99
+                          Kind: Integer
+                          RawValue: "1"
+                        Key: <null>
+                        IsMapEntry: false
+                      Predicate: <null>
+                      ColonBound: true
+                      BoundPath: <null>
+                  RejectsValue: <null>
+                  EmitsValues: <null>
+                  TaggedWith: <null>
+                  ComparisonOp: "=="
+                  TrailingComma: false
+                  NotTagged: false
+                SubjectExplicit: false
+            Fulfills: []
+            Doc: <null>
+        InitState: <null>
+        InitRecord: [1]
+          [0] FieldAssignment @185:12-185:20
+            Path: ["Total"]
+            Value: LiteralExpr @185:19-185:20
+              Kind: Integer
+              RawValue: "0"
+            Key: <null>
+            IsMapEntry: false
+        StartState: <null>
+        WholeRecord: true
+        Handles: [1]
+          [0] HandlesGroup @187:5-189:6
+            Union: TypeRef @187:13-187:23
+              Name: "OrderEvent"
+              TypeArgs: []
+            Rejects: <null>
+            Facts: [1]
+              [0] TransitionEntry @188:7-188:50
+                Name: "OrderPlaced"
+                Params: []
+                Arrows: [1]
+                  [0] TransitionArrow @188:20-188:50
+                    SourceVariants: []
+                    TargetVariant: <null>
+                    Checks: []
+                    WithUpdates: [1]
+                      [0] FieldAssignment @188:32-188:48
+                        Path: ["Total"]
+                        Value: BinaryExpr @188:39-188:48
+                          Left: IdentifierExpr @188:39-188:44
+                            Name: "Total"
+                          Operator: "+"
+                          Right: LiteralExpr @188:47-188:48
+                            Kind: Integer
+                            RawValue: "1"
+                        Key: <null>
+                        IsMapEntry: false
+                    Fulfills: []
+                    WithTrailingComma: false
+                    FromInit: false
+                    FromAny: true
+                    TargetOmitted: true
+                    EmptyWith: false
+                    IsUnchanged: true
+                    Guard: <null>
+                    Inherited: false
+                    ClauseCopy: false
+                Doc: <null>
+                EmptyParens: false
+                IsCreation: false
+                OtherwiseRejects: <null>
+                OtherwiseLocation: <null>
+                Clauses: <null>
+                Binding: <null>
+                LentFrom: <null>
+        ForallBlocks: []
+        Decorated: false
+        Decorating: false
+        LentErrorUnion: <null>
       Examples: []
       Tags: []
       ImplementBlocks: []
       Doc: <null>
-    [17] ProjectionDecl @185:1-197:2
-      Name: "OrderCount"
-      EventUnion: TypeRef @185:31-185:41
-        Name: "OrderEvent"
-        TypeArgs: []
-      Rejects: <null>
-      InitBlock: Block @186:3-188:4
-        Statements: []
-        TrailingExpr: ConstructExpr @186:3
-          Type: TypeRef @0:0
-            Name: "_Init"
-            TypeArgs: []
-          Assignments: [1]
-            [0] FieldAssignment @187:5-187:13
-              Path: ["Total"]
-              Value: LiteralExpr @187:12-187:13
-                Kind: Integer
-                RawValue: "0"
-              Key: <null>
-              IsMapEntry: false
-          TrailingComma: false
-          OptionAliasWrap: false
-          Bare: false
-      Handlers: [1]
-        [0] WhenHandler @190:3-192:4
-          EventVariantName: "OrderPlaced"
-          BindingName: "evt"
-          Body: Block @190:25-192:4
-            Statements: [1]
-              [0] ReturnStatement @191:5-191:49
-                Value: WithExpr @191:12-191:49
-                  Base: IdentifierExpr @191:12-191:17
-                    Name: "state"
-                  Assignments: [1]
-                    [0] FieldAssignment @191:25-191:47
-                      Path: ["Total"]
-                      Value: BinaryExpr @191:32-191:47
-                        Left: MemberAccessExpr @191:32-191:43
-                          Object: IdentifierExpr @191:32-191:37
-                            Name: "state"
-                          MemberName: "Total"
-                        Operator: "+"
-                        Right: LiteralExpr @191:46-191:47
-                          Kind: Integer
-                          RawValue: "1"
-                      Key: <null>
-                      IsMapEntry: false
-                  TrailingComma: false
-            TrailingExpr: <null>
-      VerifyBlocks: [1]
-        [0] VerifyBlock @194:3-196:4
-          Name: "counts placements"
-          Assertions: [1]
-            [0] VerifyAssertion @195:5-195:99
-              Inputs: [1]
-                [0] ListExpr @195:5-195:83
-                  Elements: [1]
-                    [0] ConstructExpr @195:7-195:81
-                      Type: TypeRef @195:7-195:29
-                        Name: "OrderEvent.OrderPlaced"
-                        TypeArgs: []
-                      Assignments: [1]
-                        [0] FieldAssignment @195:32-195:79
-                          Path: ["OrderId"]
-                          Value: LiteralExpr @195:41-195:79
-                            Kind: String
-                            RawValue: "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
-                          Key: <null>
-                          IsMapEntry: false
-                      TrailingComma: false
-                      OptionAliasWrap: false
-                      Bare: false
-                  TrailingComma: false
-              Expected: VerifyExpectation @195:84-195:99
-                EqualityValue: <null>
-                PatternItems: [1]
-                  [0] VerifyPatternItem @195:89-195:97
-                    Field: FieldAssignment @195:89-195:97
-                      Path: ["Total"]
-                      Value: LiteralExpr @195:96-195:97
-                        Kind: Integer
-                        RawValue: "1"
-                      Key: <null>
-                      IsMapEntry: false
-                    Predicate: <null>
-                    ColonBound: true
-                    BoundPath: <null>
-                RejectsValue: <null>
-                EmitsValues: <null>
-                TaggedWith: <null>
-                ComparisonOp: "=="
-                TrailingComma: false
-                NotTagged: false
-              SubjectExplicit: false
-          Fulfills: []
-          Doc: <null>
   Rationale: RationaleBlock @8:1-12:2
     Text: "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact."
   IsExtern: false

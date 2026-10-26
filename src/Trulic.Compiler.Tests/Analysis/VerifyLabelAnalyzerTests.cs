@@ -163,8 +163,10 @@ public class VerifyLabelAnalyzerTests
     }
 
     [Fact]
-    public void TwoProjectionBlocksWithOneLabel_AreReported()
+    public void TwoReadModelBlocksWithOneLabel_AreReported()
     {
+        // Re-expressed from a projection (#744, D5): a read model's rows are
+        // its shape's `transitions` block's.
         var diags = Duplicates("""
             module Test.Labels
 
@@ -172,30 +174,32 @@ public class VerifyLabelAnalyzerTests
               Added(Amount: Integer)
             }
 
-            projection Counter handles Ev {
-              init {
-                Total: 0,
-              }
+            shape Counter {
+              Total: Integer
 
-              when Added(evt) {
-                return state with { Total: state.Total + evt.Amount };
-              }
+              transitions {
+                init { Total: 0 }
 
-              verify "counts" {
-                [
-                  Ev.Added { Amount: 1 },
-                ] is { Total: 1 }
-              }
+                handles Ev {
+                  Added(evt): _ => with { Total: Total + evt.Amount }
+                }
 
-              verify "counts" {
-                [
-                  Ev.Added { Amount: 2 },
-                ] is { Total: 2 }
+                verify "counts" {
+                  [
+                    Ev.Added { Amount: 1 },
+                  ] is { Total: 1 }
+                }
+
+                verify "counts" {
+                  [
+                    Ev.Added { Amount: 2 },
+                  ] is { Total: 2 }
+                }
               }
             }
             """);
 
-        AssertReported(diags, "counts", "projection `Counter`", (16, 3), (22, 3));
+        AssertReported(diags, "counts", "the transitions of shape `Counter`", (17, 5), (23, 5));
     }
 
     private static string Collision(string label, string owner, string entry, string other, string otherOwner) =>
@@ -356,8 +360,9 @@ public class VerifyLabelAnalyzerTests
     }
 
     [Fact]
-    public void TwoProjectionLabelsThatNameOneEntry_AreReported()
+    public void TwoReadModelLabelsThatNameOneEntry_AreReported()
     {
+        // Re-expressed from a projection (#744, D5).
         var diags = Duplicates("""
             module Test.Labels
 
@@ -365,32 +370,34 @@ public class VerifyLabelAnalyzerTests
               Added(Amount: Integer)
             }
 
-            projection Counter handles Ev {
-              init {
-                Total: 0,
-              }
+            shape Counter {
+              Total: Integer
 
-              when Added(evt) {
-                return state with { Total: state.Total + evt.Amount };
-              }
+              transitions {
+                init { Total: 0 }
 
-              verify "counts." {
-                [
-                  Ev.Added { Amount: 1 },
-                ] is { Total: 1 }
-              }
+                handles Ev {
+                  Added(evt): _ => with { Total: Total + evt.Amount }
+                }
 
-              verify "counts" {
-                [
-                  Ev.Added { Amount: 2 },
-                ] is { Total: 2 }
+                verify "counts." {
+                  [
+                    Ev.Added { Amount: 1 },
+                  ] is { Total: 1 }
+                }
+
+                verify "counts" {
+                  [
+                    Ev.Added { Amount: 2 },
+                  ] is { Total: 2 }
+                }
               }
             }
             """);
 
         AssertCollision(diags, "Counter_counts",
-            ("counts.", "projection `Counter`", "counts", "projection `Counter`", 16, 3),
-            ("counts", "projection `Counter`", "counts.", "projection `Counter`", 22, 3));
+            ("counts.", "the transitions of shape `Counter`", "counts", "the transitions of shape `Counter`", 17, 5),
+            ("counts", "the transitions of shape `Counter`", "counts.", "the transitions of shape `Counter`", 23, 5));
     }
 
     /// <summary>

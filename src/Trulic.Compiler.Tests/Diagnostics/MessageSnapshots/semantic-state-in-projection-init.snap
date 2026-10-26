@@ -1,5 +1,0 @@
-error[TRULIC2002]: Value 'state' is not defined in the 'init' block of projection 'Box': 'init' produces the first state, so there is no accumulated state to read; 'state' binds in every 'when' handler
-  --> semantic-state-in-projection-init.trulic:18:18
-   |
-18 |     Stage: match state.Stage {
-   |                  ^

@@ -225,8 +225,8 @@ public class EmitNamespaceCollisionAnalyzerTests
     {
         // Full-mapping check: every AST declaration kind that produces a
         // top-level C# type is collected under its *emitted* name — traits as
-        // I{Name}, projections as {Name}Projection, tags as {Name}Attribute,
-        // transitions blocks as {Name}Transitions, functions as {Leaf}Functions,
+        // I{Name}, tags as {Name}Attribute, transitions blocks (a read
+        // model's among them, #744) as {Name}Transitions, functions as {Leaf}Functions,
         // and a verifying module's manifest under its Verification sub-namespace.
         var module = Parse("""
             module Acme.Domain
@@ -272,15 +272,13 @@ public class EmitNamespaceCollisionAnalyzerTests
 
             shape Dashboard {
               Orders: Integer
-            }
 
-            projection Dashboard handles OrderEvent {
-              init {
-                Orders: 0,
-              }
+              transitions {
+                init { Orders: 0 }
 
-              when Created(evt) {
-                return state;
+                handles OrderEvent {
+                  Created: _ => unchanged
+                }
               }
             }
 
@@ -309,7 +307,7 @@ public class EmitNamespaceCollisionAnalyzerTests
             "Customer",                                    // entity
             "CustomerTransitions",                         // entity transitions class
             "Dashboard",                                   // shape
-            "DashboardProjection",                         // projection class
+            "DashboardTransitions",                        // read model's transitions class
             "DomainFunctions",                             // functions class (leaf = Domain)
             "DomainFunctionsFacade",                       // facade (Fee has a typed-alias param)
             "Verification.__TrulicVerificationManifest",   // manifest (module verifies)

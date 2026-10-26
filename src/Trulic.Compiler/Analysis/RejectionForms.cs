@@ -247,17 +247,16 @@ internal static class RejectionForms
     /// <para>
     /// The narrower question exists because a bare head is only decidable where
     /// a SLOT decides it (ADR-0030), and a consumer that has no slot must not
-    /// guess. <c>ContractValidator</c>'s projection event tally is such a
-    /// consumer: a bare head there could equally name a module function, and
-    /// crediting the handler that shares its spelling silences the handler's
-    /// own coverage obligation over a row that never ran it.
+    /// guess. <c>ContractValidator</c>'s tally of the facts a row takes is such
+    /// a consumer: a bare head there could equally name a module function, and
+    /// crediting the fact that shares its spelling silences the fact's own
+    /// obligation over a row that never took it.
     /// </para>
     /// <para>
     /// The line is the OWNER's, not each consumer's: a spelling that names its
-    /// type is one no scope can re-root, which is the property both the tally
-    /// and the emitter need. A bare spelling the event list's slot resolves
-    /// reaches the tally already qualified: the analysis rewrite writes in the
-    /// union <see cref="BareVariants"/> gives it.
+    /// type is one no scope can re-root. A bare spelling the row's slot
+    /// resolves reaches the tally already qualified: the analysis rewrite
+    /// writes in the union <see cref="BareVariants"/> gives it.
     /// </para>
     /// </summary>
     public static string? QualifiedVariantOf(AstNode node) =>

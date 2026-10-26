@@ -26,9 +26,9 @@ public static class ManifestEmitter
 {
     /// <summary>
     /// Convenience overload that emits the manifest with no imported-module
-    /// context. Equivalent to passing an empty list; projection verifies that
-    /// fold cross-module event unions still emit but fall back to less
-    /// precise variant resolution.
+    /// context. Equivalent to passing an empty list; rows of facts that fold
+    /// cross-module event unions still emit but fall back to less precise
+    /// variant resolution.
     /// </summary>
     /// <remarks>Alone, the module is the whole program, so a shape that
     /// decorates its union's graph (#744, Q5) emits the rows of the field
@@ -38,7 +38,7 @@ public static class ManifestEmitter
 
     /// <summary>
     /// True when <paramref name="module"/> has any verify-bearing function,
-    /// transition, or projection — i.e. <see cref="Emit"/> will emit at least
+    /// alias or transition — i.e. <see cref="Emit"/> will emit at least
     /// one <c>VerifyEntry</c>, which is the only thing that reads the Logic
     /// Hash map. Lets a whole-project caller
     /// (<see cref="CodeGenPipeline.EmitProject"/>) skip the O(declarations²)
@@ -58,15 +58,14 @@ public static class ManifestEmitter
     internal static bool HasVerifyRows(ModuleDecl module) =>
         module.Declarations.OfType<FunctionDecl>().Any(f => f.VerifyBlocks.Count > 0)
         || module.Declarations.OfType<TypeAliasDecl>().Any(a => a.VerifyBlocks.Count > 0)
-        || TransitionDeclsWithVerify(module).Any()
-        || module.Declarations.OfType<ProjectionDecl>().Any(p => p.VerifyBlocks.Count > 0);
+        || TransitionDeclsWithVerify(module).Any();
 
     /// <summary>
     /// The declarations carrying a <c>verify … forall</c> claim, in
     /// declaration order, each with the owner its claims are named and
     /// grouped under: a function, and the host of a transitions block (#744),
-    /// whose claims group under the host as its verify rows do. A projection
-    /// cannot declare one, so this is the whole descriptor source.
+    /// whose claims group under the host as its verify rows do. This is the
+    /// whole descriptor source.
     /// </summary>
     private static IEnumerable<(string Owner, IReadOnlyList<ForallBlock> Blocks)> ClaimOwners(ModuleDecl module)
     {
@@ -354,9 +353,6 @@ public static class ManifestEmitter
 
         var transitionsWithVerify = TransitionDeclsWithVerify(module).ToList();
 
-        var projectionsWithVerify = module.Declarations.OfType<ProjectionDecl>()
-            .Where(p => p.VerifyBlocks.Count > 0).ToList();
-
         // ADR-0024: the claims the manifest DESCRIBES but cannot run. They gate
         // emission alongside the verify rows, so a module whose only
         // obligations are forall claims still emits a manifest that lists
@@ -364,7 +360,7 @@ public static class ManifestEmitter
         var claimOwners = ClaimOwners(module).ToList();
 
         if (functions.Count == 0 && aliases.Count == 0 && transitionsWithVerify.Count == 0
-            && projectionsWithVerify.Count == 0 && claimOwners.Count == 0)
+            && claimOwners.Count == 0)
             yield break;
 
         var sb = new StringBuilder();
@@ -411,11 +407,6 @@ public static class ManifestEmitter
         foreach (var (declName, transitions, unionParameters) in transitionsWithVerify)
         {
             EmitTransitionEntries(sb, declName, transitions, unionParameters, module, importedModules, sourceFile, targetHashes, siblingCalls);
-        }
-
-        foreach (var projection in projectionsWithVerify)
-        {
-            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         sb.AppendLine("    };");
@@ -583,7 +574,7 @@ public static class ManifestEmitter
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
         var eventType = ResolveDomainType(group.Union);
         var stateCs = CommonEmitter.ResolveTypeName(declName);
-        var events = sequence.Elements.Select(evt => EmitProjectionEvent(evt, module, importedModules));
+        var events = sequence.Elements.Select(evt => EmitFactEvent(evt, module, importedModules));
         var replay = $"{transitionsType}.Replay(new {eventType}[] {{ {string.Join(", ", events)} }})";
 
         if (group.Rejects is not null)
@@ -1718,7 +1709,7 @@ public static class ManifestEmitter
 
     /// <summary>
     /// Emits the <c>__mismatch</c> accumulator + pass/fail dispatch shared by
-    /// function, transition, and projection <c>is { … }</c> pattern checks.
+    /// function and transition <c>is { … }</c> pattern checks.
     /// Each item is either a <c>Path: Value</c> equality (compared via
     /// <see cref="System.Collections.Generic.EqualityComparer{T}"/> against
     /// <paramref name="subjectVar"/>.Path) or a Boolean predicate. Predicate
@@ -2349,112 +2340,8 @@ public static class ManifestEmitter
     /// </summary>
     private static string Escape(string s) => CommonEmitter.EscapeStringLiteral(s);
 
-    // ----------------------------------------------------------------------
-    // Projection verify entries (#262, brought in from main via merge)
-    // ----------------------------------------------------------------------
-
     /// <summary>
-    /// A projection verify case folds an event list from the projection's
-    /// <c>Initial</c> state through <c>Apply</c> and asserts the resulting
-    /// state with an equality or pattern expectation. Emitted as one entry
-    /// per assertion; the Run delegate materialises the fold inline.
-    /// </summary>
-    private static void EmitProjectionEntries(
-        StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
-        IReadOnlyList<ModuleDecl> importedModules, string sourceFile,
-        IReadOnlyDictionary<string, ulong> targetHashes,
-        SiblingCallQualifier.Context siblingCalls)
-    {
-        var targetFunction = $"{module.Name}.{projection.Name}";
-        var logicHash = HashFor(targetHashes, targetFunction);
-        foreach (var block in projection.VerifyBlocks)
-        {
-            for (int i = 0; i < block.Assertions.Count; i++)
-            {
-                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
-                var entryName = VerifyEntryNaming.EntryName(projection.Name, block.Name, i, block.Assertions.Count);
-
-                EmitVerifyEntry(
-                    sb,
-                    entryName,
-                    block.Name,
-                    sourceFile,
-                    assertion.Location.Line,
-                    assertion.Location.Column,
-                    // Projections aggregate per-projection.
-                    targetFunction,
-                    logicHash,
-                    () => EmitProjectionRunBody(sb, projection, assertion, module, importedModules));
-            }
-        }
-    }
-
-    private static void EmitProjectionRunBody(
-        StringBuilder sb, ProjectionDecl projection, VerifyAssertion assertion,
-        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
-    {
-        var events = ((ListExpr)assertion.Inputs[0]).Elements;
-        var reducer = CommonEmitter.ResolveDeclaredTypeName(
-            module.Name, EmittedTypeNames.ForProjection(projection.Name));
-        var eventType = ResolveDomainType(projection.EventUnion);
-        var emittedEvents = events
-            .Select(evt => EmitProjectionEvent(evt, module, importedModules))
-            .ToList();
-
-        // #370: a projection with a declared contract folds through `Replay`,
-        // whose loop short-circuits on the first rejection — so a verify row
-        // exercises the real replay path, not a re-implementation of it.
-        if (projection.Rejects is not null)
-        {
-            var stateCs = CommonEmitter.ResolveTypeName(projection.Name);
-            var replay = new RowCall(
-                $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})",
-                $"{EmittedTypeNames.Result}<{stateCs}, {CommonEmitter.ResolveType(projection.Rejects)}>");
-            if (assertion.Expected.RejectsValue is not null)
-            {
-                EmitRejectsCheck(
-                    sb, replay, assertion.Expected.RejectsValue,
-                    projection.Rejects.Format(),
-                    module, importedModules);
-                return;
-            }
-
-            sb.AppendLine($"                    {replay.Type} __outcome = {replay.Expression};");
-            sb.AppendLine("                    if (__outcome.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine($"                    {stateCs} __state = __outcome.Value;");
-        }
-        else
-        {
-            sb.AppendLine($"                    {CommonEmitter.ResolveTypeName(projection.Name)} __state = {reducer}.Initial;");
-            foreach (var emittedEvent in emittedEvents)
-                sb.AppendLine($"                    __state = {reducer}.Apply(__state, {emittedEvent});");
-        }
-
-        var expected = assertion.Expected;
-        if (expected.PatternItems is not null)
-        {
-            EmitPatternItems(
-                sb, expected.PatternItems, "__state",
-                TypeRef.Simple(projection.Name, assertion.Location), module, importedModules);
-        }
-        else if (expected.EqualityValue is not null)
-        {
-            var expectedCode = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {expectedCode};");
-            EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
-        }
-        else
-        {
-            sb.AppendLine("                    ctx.Pass();");
-        }
-    }
-
-    /// <summary>
-    /// Emits an event value for a projection fold. A braced event literal
+    /// Emits an event value for a row of facts (#744). A braced event literal
     /// (<c>OrderEvent.OrderSubmitted { ... }</c>) is lowered to the union's
     /// positional factory, with each field ordered by its declaration and
     /// coerced to its declared type; other forms are emitted as written.
@@ -2462,7 +2349,7 @@ public static class ManifestEmitter
     /// imported modules so a cross-module event union still emits a valid
     /// factory call.
     /// </summary>
-    private static string EmitProjectionEvent(
+    private static string EmitFactEvent(
         AstNode evt, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         if (evt is not ConstructExpr construct)

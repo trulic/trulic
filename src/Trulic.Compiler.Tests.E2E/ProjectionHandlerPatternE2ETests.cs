@@ -11,20 +11,21 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Round-trip pins for bare variant patterns inside a projection <c>when</c>
-/// handler (#595): emit → Roslyn compile → execute, asserting the arm the
-/// pattern selected — not merely that the emitted C# compiles.
+/// Round-trip pins for bare variant patterns inside a read model's facts
+/// (#595, re-expressed from projection <c>when</c> handlers under #744 D5):
+/// emit → Roslyn compile → execute, asserting the arm the pattern selected —
+/// not merely that the emitted C# compiles.
 /// <para>
 /// A bare pattern is qualified to <c>Union.Variants.Name</c> from the match
-/// subject's resolved type. In handler scope neither subject spelling resolved:
-/// the event-payload binding is typed by its event VARIANT name (whose payload
-/// fields are not shape fields), and the implicit <c>state</c> accumulator was
-/// not in scope at all. Both left the pattern bare, so the emitted C# named
-/// something that does not exist (CS0103).
+/// subject's resolved type. The two subject spellings a fold reads are the
+/// event-payload binding, typed by its event VARIANT name (whose payload
+/// fields are not shape fields), and the record's own fields. When either was
+/// left unresolved the pattern stayed bare, so the emitted C# named something
+/// that does not exist (CS0103).
 /// </para>
 /// <para>
 /// The module under test is the codegen snapshot fixture
-/// <c>projection-match.trulic</c>, so the exact source whose emitted text is
+/// <c>readmodel-match.trulic</c>, so the exact source whose emitted text is
 /// pinned byte-for-byte by <c>CodegenSnapshotTests</c> is also the source
 /// executed here.
 /// </para>
@@ -32,12 +33,12 @@ namespace Trulic.Compiler.Tests.E2E;
 public class ProjectionHandlerPatternE2ETests
 {
     private static readonly string FixturePath =
-        Path.Combine(AppContext.BaseDirectory, "snapshots", "projection-match.trulic");
+        Path.Combine(AppContext.BaseDirectory, "snapshots", "readmodel-match.trulic");
 
     private static readonly Lazy<Assembly> Compiled = new(() =>
         CompileToAssembly(File.ReadAllText(FixturePath)));
 
-    private const string ModuleName = "Test.ProjectionMatch";
+    private const string ModuleName = "Test.ReadModelMatch";
 
     // -----------------------------------------------------------------------
     // Match EXPRESSION over the event payload binding (`match evt.G`).
@@ -55,7 +56,7 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Guarded arm, plus a NESTED match whose subject is the `state` accumulator.
+    // Guarded arm, plus a NESTED match whose subject is the record's own field.
     // -----------------------------------------------------------------------
 
     [Fact]
@@ -70,12 +71,12 @@ public class ProjectionHandlerPatternE2ETests
 
     [Theory]
     [InlineData("Open", 1L)]     // nested `Open` arm adds one
-    [InlineData("Closed", 0L)]   // nested `Closed` arm returns the state as-is
-    public void NestedMatch_OverStateAccumulator_SelectsTheArmPerStatePhase(
+    [InlineData("Closed", 0L)]   // nested `Closed` arm leaves the tally as-is
+    public void NestedMatch_OverTheRecordsField_SelectsTheArmPerStatePhase(
         string phase, long expectedPassed)
     {
         // Guard false (weight 5 <= 10) so control reaches the nested match on
-        // `state.Stage`. `Phase.Closed` shares its name with `ReviewEvent.Closed`,
+        // `Stage`. `Phase.Closed` shares its name with `ReviewEvent.Closed`,
         // so an arm resolved by bare name would reach the wrong union entirely.
         var next = Apply(State(0, 0, phase), Event("Weighted", Grade(true), 5L));
         Assert.Equal(expectedPassed, Passed(next));
@@ -91,8 +92,8 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Decision `table` rows — the same pattern grammar, reached through a `let`
-    // whose type is inferred from the event payload / state member access.
+    // Decision `table` rows — the same pattern grammar, reached through a pure
+    // helper whose parameters are the event payload and the record's field.
     // -----------------------------------------------------------------------
 
     [Theory]
@@ -109,13 +110,13 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // A `let`-bound match subject.
+    // A second match over the payload, with a larger step per arm.
     // -----------------------------------------------------------------------
 
     [Theory]
     [InlineData(true, 5L, 0L)]
     [InlineData(false, 0L, 5L)]
-    public void LetBoundSubject_InheritsTheEventPayloadType(
+    public void PayloadMatch_WithALargerStep_SelectsTheArm(
         bool pass, long expectedPassed, long expectedFailed)
     {
         var next = Apply(State(0, 0, "Open"), Event("Bound", Grade(pass)));
@@ -124,13 +125,13 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Statement-shaped match (block bodies) over the `state` accumulator.
+    // A match over the record's own field, writing that field.
     // -----------------------------------------------------------------------
 
     [Theory]
     [InlineData("Open", "Closed")]
     [InlineData("Closed", "Closed")]
-    public void StatementMatch_OverStateAccumulator_SelectsTheArmPerStatePhase(
+    public void FieldMatch_OverTheRecordsField_SelectsTheArmPerStatePhase(
         string phase, string expectedPhase)
     {
         var next = Apply(State(0, 0, phase), UnitEvent("Closed"));
@@ -138,10 +139,10 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     [Fact]
-    public void StatementMatch_LeavesTheCountersAlone()
+    public void FieldMatch_LeavesTheCountersAlone()
     {
         // Distinguishes "the right arm ran" from "some arm ran": the `Closed`
-        // handler must not touch the tallies in either phase.
+        // fact must not touch the tallies in either phase.
         var fromOpen = Apply(State(3, 4, "Open"), UnitEvent("Closed"));
         Assert.Equal(3L, Passed(fromOpen));
         Assert.Equal(4L, Failed(fromOpen));
@@ -156,7 +157,7 @@ public class ProjectionHandlerPatternE2ETests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Replay_FoldsEveryHandlerFromTheInitialState()
+    public void Replay_FoldsEveryFactFromTheInitialState()
     {
         var events = EventList(
             Event("Scored", Grade(true)),           // +1 passed
@@ -256,8 +257,8 @@ public class ProjectionHandlerPatternE2ETests
     // -----------------------------------------------------------------------
     // The event union declared in ANOTHER module. Both paths pass `allModules`
     // to the rewrite (#622), so the imported union's variants and payload fields
-    // are visible and the handler lowers exactly as a local one does. Pinned by
-    // execution: an analysis-clean handler that resolves the payload to the
+    // are visible and the fact lowers exactly as a local one does. Pinned by
+    // execution: an analysis-clean fact that resolves the payload to the
     // wrong record still emits, so only running the reducer distinguishes "code
     // gen resolves it" from "code gen resolves something else".
     // -----------------------------------------------------------------------
@@ -265,7 +266,7 @@ public class ProjectionHandlerPatternE2ETests
     [Theory]
     [InlineData("Pass", 1L)]
     [InlineData("Fail", 0L)]
-    public void ImportedEventUnion_HandlerPatternsLowerAndSelectTheArm(
+    public void ImportedEventUnion_FactPatternsLowerAndSelectTheArm(
         string grade, long expectedPassed)
     {
         var assembly = ImportedEventCompiled.Value;
@@ -276,10 +277,10 @@ public class ProjectionHandlerPatternE2ETests
         var scored = ev.GetMethod("Scored", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [value])!;
 
-        var projection = assembly.GetType("Beta.App.TallyProjection")!;
-        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+        var transitions = assembly.GetType("Beta.App.TallyTransitions")!;
+        var initial = transitions.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
             .GetValue(null)!;
-        var next = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
+        var next = transitions.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [initial, scored])!;
 
         var passed = next.GetType()
@@ -407,22 +408,22 @@ public class ProjectionHandlerPatternE2ETests
 
         shape Tally {
             Passed: Integer
-        }
 
-        projection Tally handles Ev {
-            init {
-                Passed: 0,
-            }
+            transitions {
+                init { Passed: 0 }
 
-            when Scored(evt) {
-                return match evt.G {
-                    Pass => state with { Passed: state.Passed + 1 }
-                    Fail => state
-                };
-            }
+                handles Ev {
+                    Scored(evt): _ => with {
+                        Passed: match evt.G {
+                            Pass => Passed + 1
+                            Fail => Passed
+                        }
+                    }
+                }
 
-            verify "counts a passing score" {
-                [ Ev.Scored { G: Grade.Pass } ] is { Passed: 1 }
+                verify "counts a passing score" {
+                    [ Ev.Scored { G: Grade.Pass } ] is { Passed: 1 }
+                }
             }
         }
         """;
@@ -576,20 +577,20 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     private static object Apply(object state, object @event) =>
-        Projection().GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
+        Transitions().GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [state, @event])!;
 
     private static object Replay(object events)
     {
-        var replay = Projection()
+        var replay = Transitions()
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Single(m => m.Name == "Replay" && m.GetParameters().Length == 1);
         return replay.Invoke(null, [events])!;
     }
 
-    private static Type Projection() =>
-        Compiled.Value.GetType($"{ModuleName}.TallyProjection")
-        ?? throw new InvalidOperationException("Type 'TallyProjection' not found");
+    private static Type Transitions() =>
+        Compiled.Value.GetType($"{ModuleName}.TallyTransitions")
+        ?? throw new InvalidOperationException("Type 'TallyTransitions' not found");
 
     private static Assembly CompileToAssembly(string trulicSource)
     {
@@ -605,14 +606,14 @@ public class ProjectionHandlerPatternE2ETests
 
         var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
         var compilation = CSharpCompilation.Create(
-            "ProjectionHandlerPattern_" + Guid.NewGuid().ToString("N"),
+            "ReadModelFactPattern_" + Guid.NewGuid().ToString("N"),
             trees,
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var pe = new MemoryStream();
         RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted,
-            "A projection handler's bare variant patterns emitted C# that does not compile");
+            "A read model fact's bare variant patterns emitted C# that does not compile");
         pe.Seek(0, SeekOrigin.Begin);
         return Assembly.Load(pe.ToArray());
     }

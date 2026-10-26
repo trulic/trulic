@@ -85,8 +85,7 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>
     /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
     /// — the executable roots (function bodies and <c>check</c> clauses, shape /
-    /// entity checks and transition arrows, refined-alias checks, projection
-    /// <c>init</c> and handler bodies) PLUS the specification blocks
+    /// entity checks, transition arrows and facts, refined-alias checks) PLUS the specification blocks
     /// (<c>verify</c>, with or without <c>forall</c>), <c>example</c>
     /// assignment values, and <c>@Tag(…)</c> arguments — so a pattern is caught
     /// wherever an emitter would lower it, including in a declaration that

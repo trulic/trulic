@@ -1725,11 +1725,11 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
-    public void ProjectionInitField_ForeignVariant_IsDiagnosed()
+    public void BlockInitRecordField_ForeignVariant_IsDiagnosed()
     {
-        // The init block parses to a synthetic `_Init` construction whose
-        // assignments initialize the state shape's fields; the emitted
-        // `Initial` is that shape's constructor call.
+        // A block's `init { … }` initializes the shape's fields; the emitted
+        // `Initial` is that shape's constructor call. Re-expressed from a
+        // projection's `init` (#744, D5).
         var diag = Assert.Single(Foreign("""
             module Test.ForeignValue
             union Other {
@@ -1741,18 +1741,14 @@ public class ForeignVariantValueTests
             }
             shape Counter {
               Latest: Ev
-            }
-            projection Counter handles Ev {
-              init {
-                Latest: Other.Nix,
-              }
-
-              when Bump(e) {
-                return state;
-              }
-
-              when Reset(e) {
-                return state;
+              transitions {
+                init {
+                  Latest: Other.Nix
+                }
+                handles Ev {
+                  Bump: _ => unchanged
+                  Reset: _ => unchanged
+                }
               }
             }
             """));
@@ -1760,7 +1756,7 @@ public class ForeignVariantValueTests
             "Value 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of field 'Latest' "
             + "of 'Counter'. The value can never be a 'Ev'; use a variant of 'Ev'.",
             diag.Message);
-        Assert.Equal(14, diag.Location.Line);
+        Assert.Equal(13, diag.Location.Line);
     }
 
     [Fact]
@@ -1778,18 +1774,14 @@ public class ForeignVariantValueTests
               example Fresh {
                 Latest: Ev.Reset
               }
-            }
-            projection Counter handles Ev {
-              init {
-                Latest: Ev.Reset,
-              }
 
-              when Bump(e) {
-                return state;
-              }
+              transitions {
+                init { Latest: Ev.Reset }
 
-              when Reset(e) {
-                return state;
+                handles Ev {
+                  Bump: _ => unchanged
+                  Reset: _ => unchanged
+                }
               }
             }
             """));
@@ -2034,7 +2026,9 @@ public class ForeignVariantValueTests
         """));
     }
 
-    private const string ProjectionVerifyPreamble = """
+    /// <summary>A read model's block, open for its rows (re-expressed from a
+    /// projection, #744, D5).</summary>
+    private const string FactRowPreamble = """
         module Test.ForeignValue
         union Other {
           Nix
@@ -2045,49 +2039,46 @@ public class ForeignVariantValueTests
         }
         shape Counter {
           Latest: Ev
-        }
-        projection Counter handles Ev {
-          init {
-            Latest: Ev.Reset,
-          }
-
-          when Bump(e) {
-            return state;
-          }
-
-          when Reset(e) {
-            return state;
-          }
+          transitions {
+            init {
+              Latest: Ev.Reset
+            }
+            handles Ev {
+              Bump: _ => unchanged
+              Reset: _ => unchanged
+            }
         """;
 
     [Fact]
-    public void ProjectionVerifyEvent_ForeignVariant_IsDiagnosed()
+    public void FactRowFact_ForeignVariant_IsDiagnosed()
     {
-        // Each event in the row's list feeds Apply / the Replay array of the
-        // projection's declared event union.
-        var diag = Assert.Single(Foreign(ProjectionVerifyPreamble + """
+        // Each fact in the row's sequence feeds the block's Replay over the
+        // handled union. Re-expressed from a projection's event list (#744, D5).
+        var diag = Assert.Single(Foreign(FactRowPreamble + """
 
 
-          verify "folds" {
-            [ Other.Nix ] is { Latest: Ev.Reset }
+            verify "folds" {
+              [ Other.Nix ] is { Latest: Ev.Reset }
+            }
           }
         }
         """));
         Assert.Equal(
-            "Value 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of the event list "
-            + "of projection 'Counter'. The value can never be a 'Ev'; use a variant of 'Ev'.",
+            "Value 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of the row of facts "
+            + "of 'Counter'. The value can never be a 'Ev'; use a variant of 'Ev'.",
             diag.Message);
-        Assert.Equal(26, diag.Location.Line);
+        Assert.Equal(21, diag.Location.Line);
     }
 
     [Fact]
-    public void ProjectionVerifyEvents_SameUnion_StaySilent()
+    public void FactRowFacts_SameUnion_StaySilent()
     {
-        Assert.Empty(Foreign(ProjectionVerifyPreamble + """
+        Assert.Empty(Foreign(FactRowPreamble + """
 
 
-          verify "folds" {
-            [ Ev.Bump, Ev.Reset ] is { Latest: Ev.Reset }
+            verify "folds" {
+              [ Ev.Bump, Ev.Reset ] is { Latest: Ev.Reset }
+            }
           }
         }
         """));
@@ -2380,8 +2371,9 @@ public class ForeignVariantValueTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void ForeignVariantValue_InAProjectionHandler_IsDiagnosed()
+    public void ForeignVariantValue_InAFactsWith_IsDiagnosed()
     {
+        // Re-expressed from a projection handler's `return state with` (#744, D5).
         var diag = Assert.Single(Foreign("""
             module Test.ForeignValue
             union Other {
@@ -2393,14 +2385,14 @@ public class ForeignVariantValueTests
             }
             shape Counter {
               Latest: Ev
-            }
-            projection Counter handles Ev {
-              init {
-                Latest: Ev.Reset,
-              }
-
-              when Bump(e) {
-                return state with { Latest: Other.Nix };
+              transitions {
+                init {
+                  Latest: Ev.Reset
+                }
+                handles Ev {
+                  Bump(e): _ => with { Latest: Other.Nix }
+                  Reset: _ => unchanged
+                }
               }
             }
             """));
@@ -2409,6 +2401,6 @@ public class ForeignVariantValueTests
         Assert.Contains("'Nix'", diag.Message, StringComparison.Ordinal);
         Assert.Contains("'Other'", diag.Message, StringComparison.Ordinal);
         Assert.Contains("'Ev'", diag.Message, StringComparison.Ordinal);
-        Assert.Equal(18, diag.Location.Line);
+        Assert.Equal(16, diag.Location.Line);
     }
 }

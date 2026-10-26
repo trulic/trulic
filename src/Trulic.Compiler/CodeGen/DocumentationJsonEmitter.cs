@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.26";
+    internal const string ArtifactVersion = "0.27";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -138,8 +138,6 @@ public static class DocumentationJsonEmitter
                     w.WriteString("shape", anchor.Shape);
                 if (anchor.Transition is not null)
                     w.WriteString("transition", anchor.Transition);
-                if (anchor.Projection is not null)
-                    w.WriteString("projection", anchor.Projection);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -308,13 +306,6 @@ public static class DocumentationJsonEmitter
                 obligations.TryGetValue(f.Name, out var functionObligations) ? functionObligations : null, typeOf);
         w.WriteEndArray();
 
-        // Projections (read-side state computed from event streams)
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        w.WriteStartArray("projections");
-        foreach (var p in projections)
-            WriteProjection(w, p, TargetOf(module.Name, p.Name), verificationStatus, typeOf);
-        w.WriteEndArray();
-
         // #1047: what the module's claims rest on, empty or not.
         w.WriteStartArray("trust");
         foreach (var entry in TrustReport.For(module, externTaint, buildTrust))
@@ -436,87 +427,6 @@ public static class DocumentationJsonEmitter
         w.WriteString("rejects", TrulicExpressionFormatter.Format(check.RejectsExpr));
         if (check.Because is not null)
             w.WriteString("because", check.Because);
-        w.WriteEndObject();
-    }
-
-    /// <summary>
-    /// Writes a <c>projection</c> declaration. Emits the projection name, the
-    /// event union it handles, the initial state as a list of
-    /// <c>{ path, value }</c> assignments, and the list of <c>when</c>
-    /// handlers (event variant name, binding name, and a statement count for
-    /// the body). The handler bodies themselves are not serialized — that
-    /// would require a full block-to-source formatter that is out of scope
-    /// for this slice.
-    /// </summary>
-    private static void WriteProjection(Utf8JsonWriter w, ProjectionDecl projection, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
-    {
-        w.WriteStartObject();
-        w.WriteString("name", projection.Name);
-        w.WriteString("handles", projection.EventUnion.Format());
-        // #370: the declared error channel, absent when the fold is total.
-        if (projection.Rejects is not null)
-            w.WriteString("rejects", projection.Rejects.Format());
-
-        // The parser models `init { ... }` as a Block whose Statements list
-        // is always empty and whose TrailingExpr is a synthetic
-        // `_Init` ConstructExpr carrying the field assignments. Pull those
-        // through so downstream consumers see the real initial state.
-        w.WriteStartArray("init");
-        if (projection.InitBlock.TrailingExpr is ConstructExpr initCtor)
-        {
-            foreach (var assignment in initCtor.Assignments)
-            {
-                w.WriteStartObject();
-                w.WriteString("path", string.Join(".", assignment.Path));
-                w.WriteString("value", TrulicExpressionFormatter.Format(assignment.Value));
-                w.WriteEndObject();
-            }
-        }
-        w.WriteEndArray();
-
-        w.WriteStartArray("handlers");
-        foreach (var h in projection.Handlers)
-        {
-            w.WriteStartObject();
-            w.WriteString("event", h.EventVariantName);
-            w.WriteString("binding", h.BindingName);
-            // A Block can carry a non-null TrailingExpr (implicit return). A
-            // handler whose body is just `return state with { ... }` would
-            // have one trailing expression and zero statements, so counting
-            // only Statements.Count would report 0 for meaningful handlers.
-            // Include the trailing expression so the count reflects the
-            // real size of the handler body.
-            w.WriteNumber("statements", h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0));
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
-
-        // Verifications mirror the function shape: each verify block carries
-        // a name and a list of assertions reconstructed via the shared
-        // WriteVerifyAssertion helper. Surfaced unconditionally (empty array
-        // when absent) so consumers see a stable schema.
-        w.WriteStartArray("verifications");
-        foreach (var v in projection.VerifyBlocks)
-        {
-            w.WriteStartObject();
-            w.WriteString("name", v.Name);
-            WriteDoc(w, v.Doc);
-            WriteStatus(w, verificationStatus, targetDeclaration, DocVerificationStatus.Verify, v.Location);
-            w.WriteStartArray("assertions");
-            foreach (var a in v.Assertions)
-                WriteVerifyAssertion(w, a, typeOf);
-            w.WriteEndArray();
-            if (v.Fulfills.Count > 0)
-            {
-                w.WriteStartArray("fulfills");
-                foreach (var f in v.Fulfills)
-                    w.WriteStringValue(f);
-                w.WriteEndArray();
-            }
-            w.WriteEndObject();
-        }
-        w.WriteEndArray();
-
         w.WriteEndObject();
     }
 
@@ -1001,6 +911,20 @@ public static class DocumentationJsonEmitter
                 foreach (var name in TransitionFacts.VariantsNamed(group))
                     w.WriteStringValue(name);
                 w.WriteEndArray();
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+        // The record a block's `init { … }` seeds (#744): a read model's first
+        // state, as a projection's `init` was.
+        if (transitions.InitRecord is { } record)
+        {
+            w.WriteStartArray("init");
+            foreach (var assignment in record)
+            {
+                w.WriteStartObject();
+                w.WriteString("path", string.Join(".", assignment.Path));
+                w.WriteString("value", TrulicExpressionFormatter.Format(assignment.Value));
                 w.WriteEndObject();
             }
             w.WriteEndArray();

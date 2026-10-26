@@ -110,7 +110,6 @@ public static class NumericNarrowingAnalyzer
             lookup,
             module.Name,
             new HashSet<AstNode>(ByReference.Instance),
-            InitOwners(module),
             diagnostics)
         {
             Scopes = scopes,
@@ -375,25 +374,6 @@ public static class NumericNarrowingAnalyzer
                 CheckValue(slot.Input, slot.Declared!, ctx, SourceOf(slot, $"function '{func.Name}'"));
     }
 
-    /// <summary>
-    /// The declared type each projection's synthesized <c>_Init</c> head builds.
-    /// A projection's state type is its own name
-    /// (<c>ProjectionEmitter</c>: <c>stateType = decl.Name</c>), and the marker
-    /// discards it, so the owner is recovered here by node identity rather than
-    /// by resolving a name that names nothing.
-    /// </summary>
-    private static Dictionary<AstNode, string> InitOwners(ModuleDecl module)
-    {
-        var owners = new Dictionary<AstNode, string>(ByReference.Instance);
-        foreach (var decl in module.Declarations)
-            if (decl is ProjectionDecl projection
-                && projection.InitBlock.TrailingExpr is ConstructExpr init)
-            {
-                owners[init] = projection.Name;
-            }
-        return owners;
-    }
-
     /// <summary>Identity, not value: two structurally identical nodes at
     /// different positions are different nodes, and only the node actually
     /// yielded at that position is declined.</summary>
@@ -407,15 +387,13 @@ public static class NumericNarrowingAnalyzer
 
     /// <summary>Threaded state — the symbol table and the module analysis the
     /// owners are asked through, the module scope a spelling is resolved in,
-    /// the call-SHAPED nodes that are not calls, the type each synthesized
-    /// <c>_Init</c> head really names, and the diagnostic sink.</summary>
+    /// the call-SHAPED nodes that are not calls, and the diagnostic sink.</summary>
     private sealed record Context(
         SymbolTable Symbols,
         ModuleAnalysis? Analysis,
         IReadOnlyDictionary<string, ModuleDecl>? ModuleLookup,
         string? ConsumingModule,
         HashSet<AstNode> NotCalls,
-        IReadOnlyDictionary<AstNode, string> InitOwners,
         List<Diagnostic> Diagnostics)
     {
         public Surface Surface { get; init; } = Surface.Executable;
@@ -1332,8 +1310,8 @@ public static class NumericNarrowingAnalyzer
         }
         if (node is LetStatement { TypeAnnotation: null, Value: var noneValue })
             RecordIfUntypedNone(noneValue, seed: false, ctx);
-        // An annotated `let` in a root WalkReturns does not see — a projection
-        // handler's body, a lambda's block — declares the slot its value fills
+        // An annotated `let` in a root WalkReturns does not see — a lambda's
+        // block — declares the slot its value fills
         // (#784). The emitter coerces the value to the annotation there as it
         // does in a function body, so the value takes the same check; a `let`
         // WalkReturns already checked is not checked twice.
@@ -1388,26 +1366,17 @@ public static class NumericNarrowingAnalyzer
             }
             case ConstructExpr construct:
             {
-                // A projection's `init { … }` parses to a ConstructExpr over the
-                // marker `_Init`, which names no declaration — the ConstructExpr
-                // analogue of the transition row's synthesized head. The type it
-                // builds is the projection's state, known at the declaration, so
-                // the position is ANSWERABLE rather than declinable.
-                var typeName = ctx.InitOwners.TryGetValue(construct, out var owner)
-                    ? owner
-                    : construct.Type.Name;
-                var resolvedConstruct = owner is null ? ctx.Analysis?.ConstructType(construct.Type) : null;
+                var typeName = construct.Type.Name;
+                var resolvedConstruct = ctx.Analysis?.ConstructType(construct.Type);
                 var constructDeclaration = resolvedConstruct is null
                     ? null
                     : ctx.Analysis?.DeclarationOf(resolvedConstruct);
-                var declFields = owner is null
-                    ? ctx.Analysis?.ConstructFields(construct.Type)
-                    : FieldsOf(typeName, ctx);
+                var declFields = ctx.Analysis?.ConstructFields(construct.Type);
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
                     ShapeDecl shape => shape.Name,
                     EntityDecl entity => entity.Name,
-                    _ when owner is null && declFields is not null && typeName.Contains('.') =>
+                    _ when declFields is not null && typeName.Contains('.') =>
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
@@ -1969,7 +1938,6 @@ public static class NumericNarrowingAnalyzer
             lookup,
             declaring.Name,
             ctx.NotCalls,
-            ctx.InitOwners,
             ctx.Diagnostics)
         {
             Surface = ctx.Surface,

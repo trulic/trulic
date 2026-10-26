@@ -31,24 +31,6 @@ internal enum CodeRootKind
     /// the first value, built from nothing, so no field of the record and no
     /// state is in scope.</summary>
     TransitionInit,
-    /// <summary>
-    /// A projection's <c>init</c> block.
-    /// <para>
-    /// THE ONE STATEMENT OF WHAT <c>init</c> BINDS. <c>init</c> is the identity
-    /// element of the fold: it PRODUCES the first state, so the implicit
-    /// <c>state</c> accumulator does not exist there and the block binds nothing
-    /// (#619). A reference to <c>state</c> there is refused with TRULIC2002, and
-    /// a name the author writes inside the block — a <c>match</c> arm's payload
-    /// binding, a lambda parameter — owns the spelling and keeps working.
-    /// <c>probes/619-state-in-init</c> records the CS0103 the bound name emitted,
-    /// and <c>probes/619-state-outside-init</c> pins the positions that keep it.
-    /// Every other owner of this rule cites this member rather than restating
-    /// it; <c>docs/language-reference.md</c> §3.14 is the reader-facing half.
-    /// </para>
-    /// </summary>
-    ProjectionInit,
-    /// <summary>A projection <c>when</c> handler's body.</summary>
-    ProjectionHandler,
 }
 
 /// <summary>
@@ -59,7 +41,7 @@ internal enum CodeRootKind
 /// <see cref="PathGuard"/>s). <see cref="SyntacticExhaustiveness"/> records
 /// whether the compiler's syntactic tier (<c>SemanticAnalyzer</c> Phase 6 →
 /// <c>TransitionAnalyzer.CheckTableExhaustiveness</c>) already runs boolean
-/// exhaustiveness on this root; it does for function / projection / shape /
+/// exhaustiveness on this root; it does for function / shape /
 /// entity roots, but NOT for alias-check or transition roots.
 /// <see cref="Kind"/> records the root's POSITION in its declaration.
 /// <see cref="CheckLabel"/> carries the author label when that position is a
@@ -90,8 +72,8 @@ internal readonly record struct CodeRoot(
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
 /// and <c>check</c> clauses, shape / entity declaration checks and transition
-/// arrows (checks, target payloads, <c>with</c>-updates), refined-alias
-/// checks, and projection <c>init</c> / handler bodies — with the entry
+/// arrows and facts (guards, checks, target payloads, <c>with</c>-updates,
+/// the record seed), and refined-alias checks — with the entry
 /// preconditions the EMITTED code enforces at each. Whether earlier checks
 /// gate a later one depends on the owner's runtime semantics:
 /// <list type="bullet">
@@ -123,8 +105,7 @@ internal static class CodeRootEnumerator
     /// declaration asks with that declaration, so the answer is keyed on the
     /// node rather than on its <see cref="CodeRoot.TargetFqn"/> — a shape, an
     /// entity and a refined alias each share a namespace with nothing, so any
-    /// of them may carry a function's name. A projection may not: it takes the
-    /// function namespace, and a same-named function is <c>TRULIC2003</c>.
+    /// of them may carry a function's name.
     /// </summary>
     public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
     {
@@ -179,36 +160,6 @@ internal static class CodeRootEnumerator
                 foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
                     syntactic: false, sequenced: true, types))
                     yield return root;
-                break;
-            }
-            case ProjectionDecl proj:
-            {
-                var target = $"{module.Name}.{proj.Name}";
-                // The init block binds nothing; `CodeRootKind.ProjectionInit`
-                // states why.
-                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
-                // A projection `init` block and its `when` handlers have no `check`
-                // preconditions — a handler runs on its event (the binding is the
-                // precondition, carried in scope), init runs unconditionally — so
-                // no entry guards to carry.
-                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true,
-                    InitialGuards: EmptyGuards, CodeRootKind.ProjectionInit);
-                foreach (var handler in proj.Handlers)
-                {
-                    // A handler folds the accumulator forward, so `state` binds
-                    // here and is typed by the projection.
-                    // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
-                    // so `evt.Amount` resolves via the owner-keyed variant index —
-                    // otherwise a same-named variant in another visible union
-                    // poisons the bare name and the payload un-types.
-                    var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-                    {
-                        ["state"] = proj.Name,
-                        [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
-                    };
-                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: EmptyGuards, CodeRootKind.ProjectionHandler);
-                }
                 break;
             }
         }
@@ -272,8 +223,7 @@ internal static class CodeRootEnumerator
                 AddCapabilities(transitions.Capabilities, scope, types);
             else if (entry.Binding is { } binding)
             {
-                // Owner-qualified, as a projection handler's binding was, so
-                // a same-named variant of another union cannot take it.
+                // Owner-qualified, so a same-named variant of another union cannot take it.
                 scope[binding] = $"{group.Union.Name}.Variants.{entry.Name}";
                 types.Remove(binding);
             }

@@ -389,45 +389,6 @@ public class HoverHandlerTests
         Assert.Contains("FooError", result.Markdown);
     }
 
-    // #370: a projection's declared error channel is part of its contract, so
-    // hover must render it — and must not invent one for a total projection.
-    // The state shape is left undeclared (as it is while the author is still
-    // typing): with it present the same-named shape wins symbol resolution.
-    [Theory]
-    [InlineData(" rejects LedgerError", "projection Ledger handles LedgerEvent rejects LedgerError")]
-    [InlineData("", "projection Ledger handles LedgerEvent")]
-    public void Handle_OnProjection_RendersTheRejectionContract(string contract, string expected)
-    {
-        var source = $$"""
-            module Test.Proj
-
-            error LedgerError {
-                Overdrawn
-            }
-
-            union LedgerEvent {
-                Withdrawn(Amount: Integer)
-            }
-
-            projection Ledger handles LedgerEvent{{contract}} {
-                init {
-                    Balance: 0,
-                }
-
-                when Withdrawn(evt) {
-                    return state;
-                }
-            }
-            """;
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument("file:///test.trulic", source);
-
-        // "Ledger" in the projection header — line 11, column 12.
-        var result = HoverProvider.GetHover(workspace, "file:///test.trulic", 11, 12);
-        Assert.NotNull(result);
-        Assert.Equal($"```trulic\n{expected}\n```", result.Markdown);
-    }
-
     // D7 (#922): an entity had no hover at all.
     [Fact]
     public void Handle_OnEntity_ShowsItsSignatureAndSummary()

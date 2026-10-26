@@ -78,36 +78,6 @@ public class TransitionAnalyzerContextLifecycleTests
         }
         """;
 
-    /// <summary>
-    /// The projection's shape is forced, not stylistic. <c>ProjectionScope</c>
-    /// binds only <c>state</c> (to the projection name) and the handler's
-    /// binding (to the EVENT VARIANT name), and <c>ResolveSubjectTypeName</c>
-    /// follows member paths only through shape/entity fields — so
-    /// <c>evt.Field</c> never pins. Naming the variant after the alias is the
-    /// one spelling that types the binding as something the walk resolves.
-    /// Measured both ways: <c>evt.S</c> over a <c>Bumped(S: SA)</c> variant
-    /// produces nothing at any entry point, with or without the module set.
-    /// </summary>
-    private const string ProjectionDeclaration = """
-        union Ev {
-          SA(X: Integer)
-        }
-        projection Tally handles Ev {
-          init {
-            N: 0,
-          }
-
-          when SA(evt) {
-            return state with {
-              N: match evt {
-                Draft when state.N > 0 => 0
-                Active(k) => k
-              },
-            };
-          }
-        }
-        """;
-
     private const string CheckClauseDeclaration = """
         error BoxError {
           Bad
@@ -142,7 +112,6 @@ public class TransitionAnalyzerContextLifecycleTests
         // verdict. The pair is the EXACT set, which is what keeps this control
         // non-vacuous — the summary above says why non-emptiness would not do.
         { "function", [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch] },
-        { "projection", [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch] },
         { "check-clause", [DiagnosticCodes.NonExhaustiveVariantMatch, DiagnosticCodes.GuardedArmCannotCloseMatch] },
     };
 
@@ -161,7 +130,6 @@ public class TransitionAnalyzerContextLifecycleTests
         return header + entryPoint switch
         {
             "function" => FunctionDeclaration,
-            "projection" => ProjectionDeclaration,
             "check-clause" => CheckClauseDeclaration,
             _ => throw new ArgumentOutOfRangeException(nameof(entryPoint), entryPoint, null),
         };
@@ -175,9 +143,6 @@ public class TransitionAnalyzerContextLifecycleTests
             case "function":
                 return TransitionAnalyzer.CheckMatchExhaustiveness(
                     consumer.Declarations.OfType<FunctionDecl>().Single(), table);
-            case "projection":
-                return TransitionAnalyzer.CheckMatchExhaustiveness(
-                    consumer.Declarations.OfType<ProjectionDecl>().Single(), table);
             case "check-clause":
                 var box = consumer.Declarations.OfType<ShapeDecl>().Single();
                 return TransitionAnalyzer.CheckMatchExhaustiveness(box.Checks, box.Fields, table);
@@ -228,8 +193,8 @@ public class TransitionAnalyzerContextLifecycleTests
     public void StandaloneOverload_IsOrderIndependent(string entryPoint, string[] expectedWhenVisible)
     {
         // NON-VACUITY, structural, and through THIS ENTRY POINT — not through
-        // the module overload, which cannot see a projection handler's body at
-        // all and would have passed the projection row for the wrong reason.
+        // the module overload, which would pass a row for the wrong reason if
+        // it cannot see the row's declaration.
         // Same declaration, same overload, base union visible so no module set
         // is needed: it must produce EXACTLY the guarded-arm refusal this row
         // exists to exercise, not merely something.
@@ -263,7 +228,6 @@ public class TransitionAnalyzerContextLifecycleTests
         var covered = new HashSet<string>(StringComparer.Ordinal)
         {
             "CheckMatchExhaustiveness(FunctionDecl, SymbolTable)",
-            "CheckMatchExhaustiveness(ProjectionDecl, SymbolTable)",
             "CheckMatchExhaustiveness(IReadOnlyList<CheckClause>, IReadOnlyList<FieldDecl>, SymbolTable)",
         };
         var excluded = new Dictionary<string, string>(StringComparer.Ordinal)

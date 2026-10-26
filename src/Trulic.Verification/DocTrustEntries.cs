@@ -105,7 +105,6 @@ public static class DocTrustEntries
         TypeAliasDecl a => a.Name,
         ShapeDecl s => s.Name,
         EntityDecl e => e.Name,
-        ProjectionDecl p => p.Name,
         UnionDecl u => u.Name,
         ErrorDecl e => e.Name,
         EnumDecl e => e.Name,

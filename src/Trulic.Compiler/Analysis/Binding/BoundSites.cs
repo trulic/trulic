@@ -372,7 +372,7 @@ internal static class BoundSites
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
         // The declared TypeRefs the root carries for its scope (none for a
-        // caller that only has names — a projection root, BindersUnder).
+        // caller that only has names, such as BindersUnder).
         var types = baseTypes is null
             ? new Dictionary<string, TypeRef>(StringComparer.Ordinal)
             : CopyMap(baseTypes);

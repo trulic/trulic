@@ -902,7 +902,6 @@ internal static class MutationVariantGenerator
         TypeAliasDecl => MutationSubjectKind.TypeAlias,
         ShapeDecl => MutationSubjectKind.Shape,
         EntityDecl => MutationSubjectKind.Entity,
-        ProjectionDecl => MutationSubjectKind.Projection,
         UnionDecl => MutationSubjectKind.Union,
         _ => MutationSubjectKind.Unknown,
     };

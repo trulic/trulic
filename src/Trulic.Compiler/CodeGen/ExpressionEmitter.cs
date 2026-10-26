@@ -2650,11 +2650,11 @@ public static partial class ExpressionEmitter
             case RejectStatement rej:
                 // With no Result context the fallback is a thrown exception;
                 // `throw` is a statement here, never the operand of `return`
-                // (which emitted the invalid `return throw …`). Post-#370 no
-                // analysed program reaches this: a `reject` in a projection
-                // handler requires the projection's `rejects` contract
-                // (TRULIC2095), which supplies the Result context. It stays as
-                // the fail-loud path for codegen invoked without analysis.
+                // (which emitted the invalid `return throw …`). No analysed
+                // program reaches this: a body that holds a `reject` declares
+                // the `rejects` contract that supplies the Result context. It
+                // stays as the fail-loud path for codegen invoked without
+                // analysis.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 else
@@ -2842,7 +2842,7 @@ public static partial class ExpressionEmitter
     /// A qualified target is the common case, not the exception:
     /// <c>UfcsRewriter</c> qualifies every imported callee into its emitted
     /// functions class, and a same-module callee too when the host is not a
-    /// function body (a projection handler, a transition, a check).
+    /// function body (a transition, a fact, a check).
     /// </para>
     /// <para>
     /// The name alone cannot settle it, because the propagation map is keyed by

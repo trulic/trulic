@@ -133,12 +133,13 @@ public class VariantOwnershipRatchetTests
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (5, "raw is right: the declared states of a transitions target union and a projection's "
-                    + "declared event variants, both author-declared surfaces; every name-resolution path "
+                (4, "raw is right: the declared states of a transitions target union and a handles "
+                    + "group's declared event variants, both author-declared surfaces; every name-resolution path "
                     + "routes through VariantDomains (#613). Ratcheted 3 -> 2 in #744: no member is injected "
                     + "into a transition's error union, so the clash check went away. 2 -> 5 in #744 PR 4: a "
                     + "handles group's facts are checked against the declared states, and a record seed's "
-                    + "governed field must name one (TRULIC2006, and its help names the first)"),
+                    + "governed field must name one (TRULIC2006, and its help names the first). 5 -> 4 in "
+                    + "#744 PR 4 (D5): the projection's own variant read went with its analysis"),
             ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
                 (2, "raw is right: validates the tag applications the author wrote on declared variant fields "
                     + "(injected variants carry no tags); the variant payload lookup routes through the owner"),

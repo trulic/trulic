@@ -355,11 +355,13 @@ public class RejectsRowSpellingE2ETests
     [InlineData("Overdrawn", true, null, null, null)]
     [InlineData("LedgerError.Overdrawn(5)", false, "50", "5", "Overdrawn.Attempted")]
     [InlineData("Refused", false, "Overdrawn", "Refused", null)]
-    public void AProjectionRow_ResolvesTheSameSpellings(
+    public void ARowOfFacts_ResolvesTheSameSpellings(
         string spelling, bool passes, string? actual, string? expected, string? message)
     {
+        // Re-expressed from a projection row (#744, D5): the refusing fact is
+        // a `check`, and the row folds through the block's `Replay`.
         var entries = CompileManifest($$"""
-            module Probe.RejectsProjection
+            module Probe.RejectsReadModel
 
             error LedgerError {
               Overdrawn(Attempted: Integer)
@@ -373,43 +375,36 @@ public class RejectsRowSpellingE2ETests
 
             shape Ledger {
               Balance: Integer
-            }
 
-            projection Ledger handles LedgerEvent rejects LedgerError {
-              init {
-                Balance: 0,
-              }
+              transitions {
+                init { Balance: 0 }
 
-              when Deposited(evt) {
-                return state with { Balance: state.Balance + evt.Amount };
-              }
-
-              when Withdrawn(evt) {
-                if (evt.Amount > state.Balance) {
-                  reject LedgerError.Overdrawn(evt.Amount);
+                handles LedgerEvent rejects LedgerError {
+                  Deposited(evt): _ => with { Balance: Balance + evt.Amount }
+                  Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
                 }
-                return state with { Balance: state.Balance - evt.Amount };
-              }
 
-              verify "deposits accumulate" {
-                [
-                  LedgerEvent.Deposited { Amount: 30 },
-                  LedgerEvent.Withdrawn { Amount: 10 },
-                ] is { Balance: 20 }
-              }
+                verify "deposits accumulate" {
+                  [
+                    LedgerEvent.Deposited { Amount: 30 },
+                    LedgerEvent.Withdrawn { Amount: 10 },
+                  ] is { Balance: 20 }
+                }
 
-              verify "an overdraw aborts the fold" {
-                [
-                  LedgerEvent.Deposited { Amount: 5 },
-                  LedgerEvent.Withdrawn { Amount: 50 },
-                ] rejects LedgerError.Overdrawn
-              }
+                verify "an overdraw aborts the fold" {
+                  [
+                    LedgerEvent.Deposited { Amount: 5 },
+                    LedgerEvent.Withdrawn { Amount: 50 },
+                  ] rejects LedgerError.Overdrawn
+                }
 
-              verify "the row under test" {
-                [
-                  LedgerEvent.Deposited { Amount: 5 },
-                  LedgerEvent.Withdrawn { Amount: 50 },
-                ] rejects {{spelling}}
+                verify "the row under test" {
+                  [
+                    LedgerEvent.Deposited { Amount: 5 },
+                    LedgerEvent.Withdrawn { Amount: 50 },
+                  ] rejects {{spelling}}
+                }
               }
             }
             """);
@@ -476,19 +471,17 @@ public class RejectsRowSpellingE2ETests
     }
 
     /// <summary>
-    /// A projection that declares NO <c>rejects</c> contract cannot reject, and
-    /// the PARSER refuses a row claiming one — earlier than the analyzer's
-    /// TRULIC2007 and earlier than emission. So the emitter's projection
-    /// fallthrough is never reached with a rejection expectation, and the
-    /// <c>ctx.Pass()</c> there answers a row that states no expectation at all.
-    /// Pinned because the two refusals live in different files: if the parser
-    /// ever admits the row, this fails and the emitter owes it an answer.
+    /// A <c>handles</c> group that declares NO <c>rejects</c> contract cannot
+    /// reject, and analysis refuses a row of its facts claiming one
+    /// (TRULIC2007), earlier than emission. So the manifest emitter's total
+    /// fold is never reached with a rejection expectation. Re-expressed from a
+    /// projection row, which the parser refused (#744, D5).
     /// </summary>
     [Fact]
-    public void AProjectionRowWithoutAContract_IsRefusedBeforeItCanBeEmitted()
+    public void ARowOfFactsWithoutAContract_IsRefusedBeforeItCanBeEmitted()
     {
         var source = """
-            module Probe.ContractFreeProjection
+            module Probe.ContractFreeReadModel
 
             error LedgerError {
               Overdrawn(Attempted: Integer)
@@ -500,30 +493,31 @@ public class RejectsRowSpellingE2ETests
 
             shape Ledger {
               Balance: Integer
-            }
 
-            projection Ledger handles LedgerEvent {
-              init {
-                Balance: 0,
-              }
+              transitions {
+                init { Balance: 0 }
 
-              when Deposited(evt) {
-                return state with { Balance: state.Balance + evt.Amount };
-              }
+                handles LedgerEvent {
+                  Deposited(evt): _ => with { Balance: Balance + evt.Amount }
+                }
 
-              verify "deposits accumulate" {
-                [ LedgerEvent.Deposited { Amount: 30 } ] is { Balance: 30 }
-              }
+                verify "deposits accumulate" {
+                  [ LedgerEvent.Deposited { Amount: 30 } ] is { Balance: 30 }
+                }
 
-              verify "the row under test" {
-                [ LedgerEvent.Deposited { Amount: 30 } ] rejects LedgerError.Overdrawn
+                verify "the row under test" {
+                  [ LedgerEvent.Deposited { Amount: 30 } ] rejects LedgerError.Overdrawn
+                }
               }
             }
             """;
 
-        var refusal = Assert.Throws<ParseException>(() => CompileManifest(source));
+        var refusal = Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
 
-        Assert.Contains("declares no `rejects` contract", refusal.Message);
+        Assert.Equal(Diagnostics.DiagnosticCodes.UndeclaredRejection, refusal.Code);
+        Assert.Contains("declares no `rejects` clause", refusal.Message);
     }
 
     internal static IReadOnlyList<VerifyEntry> CompileManifest(string source)

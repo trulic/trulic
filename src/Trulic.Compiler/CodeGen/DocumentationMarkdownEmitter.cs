@@ -33,7 +33,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("Every `fulfills(\"<id>\")` annotation in the repo, grouped by ");
         sb.Append("reference id (e.g. `REQ-*`, `SPEC-*`, `GH-*`, `JIRA-*`). ");
         sb.Append("Anchors point at the fulfilling function, verification ");
-        sb.Append("(on a function, a transitions block, or a projection), ");
+        sb.Append("(on a function or a transitions block), ");
         sb.Append("or transition arrow.\n\n");
 
         foreach (var req in requirements)
@@ -52,8 +52,6 @@ public static class DocumentationMarkdownEmitter
                             sb.Append(" `").Append(anchor.Function).Append('`');
                         else if (anchor.Shape is not null)
                             sb.Append(" on `").Append(anchor.Shape).Append('`');
-                        else if (anchor.Projection is not null)
-                            sb.Append(" on `").Append(anchor.Projection).Append('`');
                         if (anchor.Verification is not null)
                             sb.Append(" / verify `").Append(anchor.Verification).Append('`');
                         break;
@@ -432,10 +430,6 @@ public static class DocumentationMarkdownEmitter
                 .ToDictionary(o => o.Function, StringComparer.Ordinal);
             WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus, obligations, inferredOf);
         }
-
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        if (projections.Count > 0)
-            WriteProjectionsSection(sb, projections, module.Name, config, diagnostics, verificationStatus, inferredOf);
 
         WriteTrustSection(sb, TrustReport.For(module, externTaint ?? ExternTaintAnalyzer.Analyze(visibleModules), buildTrust));
 
@@ -974,81 +968,6 @@ public static class DocumentationMarkdownEmitter
         }
 
         return $"`{id}`";
-    }
-
-    private static void WriteProjectionsSection(StringBuilder sb, List<ProjectionDecl> projections, string moduleName, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> inferredOf)
-    {
-        sb.Append("## Projections\n\n");
-        foreach (var p in projections)
-        {
-            sb.Append("### `").Append(p.Name).Append("`\n\n");
-            sb.Append("Handles: `").Append(p.EventUnion.Format()).Append("`\n\n");
-
-            // #370: the declared error channel. Spelled out because it changes
-            // the fold's result type and its replay semantics, which a reader
-            // of the read model needs to know.
-            if (p.Rejects is not null)
-            {
-                sb.Append("Rejects: `").Append(p.Rejects.Format())
-                  .Append("` — the fold yields `Result<").Append(p.Name).Append(", ")
-                  .Append(p.Rejects.Format())
-                  .Append(">` and replay stops at the first rejection.\n\n");
-            }
-
-            // Initial state: the parser encodes `init { ... }` as a
-            // `ConstructExpr` on the block's `TrailingExpr`. Render the
-            // assignments as a fenced trulic block so readers can see the
-            // starting values.
-            if (p.InitBlock.TrailingExpr is ConstructExpr initCtor && initCtor.Assignments.Count > 0)
-            {
-                sb.Append("**Initial state:**\n\n");
-                sb.Append("```trulic\n");
-                foreach (var assignment in initCtor.Assignments)
-                {
-                    sb.Append(string.Join(".", assignment.Path))
-                      .Append(": ")
-                      .Append(TrulicExpressionFormatter.Format(assignment.Value))
-                      .Append('\n');
-                }
-                sb.Append("```\n\n");
-            }
-
-            if (p.Handlers.Count > 0)
-            {
-                sb.Append("| Event | Binding | Body size |\n");
-                sb.Append("|-------|---------|:---------:|\n");
-                foreach (var h in p.Handlers)
-                {
-                    // A Block can carry a non-null TrailingExpr (implicit return),
-                    // so the displayed body size combines both statements and
-                    // any trailing expression — a handler whose body is just
-                    // `return state with { ... }` has one trailing expression
-                    // and zero statements, and should show as 1, not 0.
-                    var bodySize = h.Body.Statements.Count + (h.Body.TrailingExpr is not null ? 1 : 0);
-                    sb.Append("| `").Append(h.EventVariantName).Append("` | `")
-                      .Append(h.BindingName).Append("` | ")
-                      .Append(bodySize).Append(" |\n");
-                }
-                sb.Append('\n');
-            }
-
-            if (p.VerifyBlocks.Count > 0)
-            {
-                sb.Append("**Verified behaviors:**\n\n");
-                foreach (var v in p.VerifyBlocks)
-                {
-                    sb.Append("- **").Append(v.Name).Append("**");
-                    if (v.Doc is not null)
-                        sb.Append(" — ").Append(EscapePipe(SummarizeDoc(v.Doc)));
-                    AppendStatus(sb, verificationStatus, TargetOf(moduleName, p.Name), DocVerificationStatus.Verify, v.Location);
-                    AppendFulfills(sb, v, config, diagnostics);
-                    sb.Append('\n');
-                    foreach (var assertion in v.Assertions)
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, inferredOf)).Append('\n');
-                }
-                sb.Append('\n');
-            }
-        }
     }
 
     // -------------------------------------------------------------------------

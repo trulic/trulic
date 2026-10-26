@@ -167,10 +167,6 @@ public static class EmitNamespaceCollisionAnalyzer
                     emitted.Add(new EmittedType(EmittedTypeNames.ForTrait(trait.Name), module, trait.Location,
                         $"the trait '{trait.Name}'"));
                     break;
-                case ProjectionDecl projection:
-                    emitted.Add(new EmittedType(EmittedTypeNames.ForProjection(projection.Name), module,
-                        projection.Location, $"the projection '{projection.Name}'"));
-                    break;
                 case TagDecl tag:
                     emitted.Add(new EmittedType(EmittedTypeNames.ForTag(tag.Name), module, tag.Location,
                         $"the tag '{tag.Name}'"));
@@ -246,7 +242,7 @@ public static class EmitNamespaceCollisionAnalyzer
     /// <summary>
     /// Mirrors <c>ManifestEmitter</c>'s emission predicate: a manifest exists
     /// iff the module has at least one verify block on a function, on a
-    /// shape/entity transitions block, or on a projection.
+    /// shape/entity/union transitions block.
     /// </summary>
     private static bool EmitsVerificationManifest(ModuleDecl module)
     {
@@ -259,7 +255,6 @@ public static class EmitNamespaceCollisionAnalyzer
                 ShapeDecl s => s.Transitions is { VerifyBlocks.Count: > 0 },
                 EntityDecl e => e.Transitions is { VerifyBlocks.Count: > 0 },
                 UnionDecl u => u.Transitions is { VerifyBlocks.Count: > 0 },
-                ProjectionDecl p => p.VerifyBlocks.Count > 0,
                 _ => false,
             };
             if (hasVerify)

@@ -299,14 +299,6 @@ internal static class ExpressionRootEnumerator
                     foreach (var root in ClaimRootsOf(union, filter))
                         yield return root;
                 break;
-
-            case ProjectionDecl projection:
-                foreach (var block in projection.VerifyBlocks)
-                    foreach (var root in AssertionRoots(
-                        block.Assertions, EmptyScope, filter, transitionRows: false,
-                        predicateSubject: TypeRef.Simple(projection.Name, projection.Location)))
-                        yield return root;
-                break;
         }
     }
 

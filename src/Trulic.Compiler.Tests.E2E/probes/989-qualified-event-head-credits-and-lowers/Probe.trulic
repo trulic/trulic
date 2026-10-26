@@ -7,22 +7,17 @@ union Ev {
 
 shape Ledger {
   Total: Integer
-}
 
-projection Ledger handles Ev {
-  init {
-    Total: 0,
-  }
+  transitions {
+    init { Total: 0 }
 
-  when A(evt) {
-    return state with { Total: state.Total + evt.N };
-  }
+    handles Ev {
+      A(evt): _ => with { Total: Total + evt.N }
+      B(evt): _ => with { Total: Total - evt.N }
+    }
 
-  when B(evt) {
-    return state with { Total: state.Total - evt.N };
-  }
-
-  verify "both handlers, spelled with their owner" {
-    [ Ev.A(3), Ev.B(1) ] is { Total: 2 }
+    verify "both facts, spelled with their owner" {
+      [ Ev.A(3), Ev.B(1) ] is { Total: 2 }
+    }
   }
 }

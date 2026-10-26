@@ -22,8 +22,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// compile after a clean analysis. A qualified target reaches emit
 /// two ways: the author writes the import qualifier
 /// (<c>Rq.Lib.Risky(n)</c>), or <c>UfcsRewriter</c> qualifies the call into an
-/// emitted functions class, which it does for EVERY imported callee and for a
-/// same-module callee inside a projection handler.
+/// emitted functions class, which it does for EVERY imported callee.
 /// </para>
 /// <para>
 /// The grid below is derived from its axes — callee rejects or not, call
@@ -108,10 +107,11 @@ public class QualifiedRejectingCallE2ETests
             .Replace("ARG", arg, StringComparison.Ordinal)
             .Replace("\\n", "\n", StringComparison.Ordinal);
 
-    /// <summary>The caller: a rejecting function body, or a rejecting
-    /// projection handler. Both lower through <c>ExpressionEmitter.EmitBlock</c>
-    /// with the same rejection context, and only the handler's same-module call
-    /// gets qualified into the functions class.</summary>
+    /// <summary>The caller: a rejecting function body. The projection
+    /// handler host is retired with projections (#744, D5): a read model's
+    /// fact runs no statements, and a rejecting call in one is TRULIC2141
+    /// (FactRejectionContractTests), so no fact propagates a callee's
+    /// rejection.</summary>
     private static string Host(string host, string call, Position position) => host switch
     {
         "function-body" => $$"""
@@ -124,34 +124,6 @@ public class QualifiedRejectingCallE2ETests
             {
               {{At(position.Prelude, call, "n")}}
               return {{At(position.Value, call, "n")}};
-            }
-            """,
-        "projection-handler" => $$"""
-            /// A running total.
-            shape Counter {
-              Total: Integer
-            }
-
-            /// An input event.
-            union Ev {
-              Tick(G: Integer)
-            }
-
-            projection Counter handles Ev rejects E {
-              init {
-                Total: 0,
-              }
-
-              when Tick(evt) {
-                {{At(position.Prelude, call, "evt.G")}}
-                return Counter { Total: state.Total + ({{At(position.Value, call, "evt.G")}}) };
-              }
-
-              verify "adds the doubled payload" {
-                [
-                  Ev.Tick { G: 2 },
-                ] is { Total: {{position.Expected}} }
-              }
             }
             """,
         _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
@@ -188,7 +160,7 @@ public class QualifiedRejectingCallE2ETests
         ("aliased-import", "Vendor"),
     ];
 
-    private static readonly string[] Hosts = ["function-body", "projection-handler"];
+    private static readonly string[] Hosts = ["function-body"];
 
     /// <summary>
     /// The call spellings each layout admits. A same-module callee has no
@@ -272,27 +244,13 @@ public class QualifiedRejectingCallE2ETests
 
         // The answer, not only the compile: a cell that compiled on the base
         // and read the wrapper silently (#860 (c)) is told apart here.
-        if (host == "function-body")
-        {
-            var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
-            var accepted = bump.Invoke(null, [2L])!;
-            Assert.True((bool)Member(accepted, "IsOk"));
-            Assert.Equal((long)position.Expected, Member(accepted, "Value"));
-            if (rejects)
-                Assert.True((bool)Member(bump.Invoke(null, [-1L])!, "IsError"));
-            return;
-        }
-
-        var projection = Type(assembly, "Rq.App.CounterProjection");
-        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-            .GetValue(null);
-        var tick = Type(assembly, "Rq.App.Ev").GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
-        var step = apply.Invoke(null, [initial, tick.Invoke(null, [2L])])!;
-        Assert.True((bool)Member(step, "IsOk"));
-        Assert.Equal((long)position.Expected, Member(Member(step, "Value"), "Total"));
+        Assert.Equal("function-body", host);
+        var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
+        var accepted = bump.Invoke(null, [2L])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal((long)position.Expected, Member(accepted, "Value"));
         if (rejects)
-            Assert.True((bool)Member(apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!, "IsError"));
+            Assert.True((bool)Member(bump.Invoke(null, [-1L])!, "IsError"));
     }
 
     // -----------------------------------------------------------------
@@ -740,9 +698,9 @@ public class QualifiedRejectingCallE2ETests
     //
     // The axis is the ROUTE each side takes to its declaration: declared here,
     // selectively imported, imported unfiltered, imported under an alias, or
-    // imported by a third module. It is crossed with the HOST — a function body
-    // or a projection handler — which is where the type checker asks the
-    // question twice.
+    // imported by a third module. The host is a function body; the projection
+    // handler host, the type checker's second place to ask, is retired with
+    // projections (#744, D5).
     // -----------------------------------------------------------------
 
     /// <summary>The error neither the caller nor the callee declares: both
@@ -812,19 +770,15 @@ public class QualifiedRejectingCallE2ETests
         """;
 
     /// <summary>The app owns its error, its rejecting function and the
-    /// projection that calls it: one channel throughout, whatever else is in
-    /// scope.</summary>
+    /// fold step that calls it: one channel throughout, whatever else is in
+    /// scope. Re-expressed from a projection handler as a pure helper (#744,
+    /// D5); the assertions are the handler's.</summary>
     private static string LocalChannelApp(string importLine) => $$"""
         module Cx.App
         {{importLine}}
         /// The app's own failure.
         error E {
           Bad(Why: String)
-        }
-
-        /// Events the ledger folds.
-        union Ev {
-          Tick(N: Integer)
         }
 
         /// Refuses negatives.
@@ -841,26 +795,15 @@ public class QualifiedRejectingCallE2ETests
           return n * 2;
         }
 
-        /// The folded total.
-        shape Ledger {
-          Total: Integer
-        }
-
-        projection Ledger handles Ev rejects E {
-          init {
-            Total: 0,
-          }
-
-          when Tick(evt) {
-            let d = Risky(evt.N);
-            return state with { Total: state.Total + d };
-          }
-
+        /// Adds a doubled tick to a total.
+        pure Fold(total: Integer, n: Integer): Integer
+          rejects E
           verify "adds a doubled tick" {
-            [
-              Ev.Tick { N: 2 },
-            ] is { Total: 4 }
+            (0, 2) == 4
           }
+        {
+          let d = Risky(n);
+          return total + d;
         }
         """;
 
@@ -1223,49 +1166,9 @@ public class QualifiedRejectingCallE2ETests
             + "is all the two have in common. The qualified emitted channels retain the semantic "
             + "CS0029 without adding namespace ambiguity to the refused program");
 
-        // The other host. A projection handler folds through the same emitter
-        // and takes the same refusal, and it is the host where the type checker
-        // asks the question in a second place.
-        yield return new ChannelCell("foreign-channel/a-projection-handler-calls-a-namesake",
-            [LibWithItsOwnError, """
-                module Cx.App
-
-                import Cx.Lib { Risky }
-
-                /// A different failure that shares the name.
-                error E {
-                  Bad(Why: String)
-                }
-
-                /// Events the ledger folds.
-                union Ev {
-                  Tick(N: Integer)
-                }
-
-                /// The folded total.
-                shape Ledger {
-                  Total: Integer
-                }
-
-                projection Ledger handles Ev rejects E {
-                  init {
-                    Total: 0,
-                  }
-
-                  when Tick(evt) {
-                    let d = Lib.Risky(evt.N);
-                    return state with { Total: state.Total + d };
-                  }
-
-                  verify "adds a doubled tick" {
-                    [
-                      Ev.Tick { N: 2 },
-                    ] is { Total: 4 }
-                  }
-                }
-                """],
-            ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0029"],
-            "a handler's channel is the projection's, and Cx.Lib.E is not it");
+        // Retired with projections (#744, D5): the cell
+        // "foreign-channel/a-projection-handler-calls-a-namesake", the same
+        // refusal in the handler host.
 
         // The REMEDY the refusal names, and the reason TRULIC2028 is a
         // diagnostic rather than a dead end. `docs/language-reference.md` §4.2
@@ -1367,18 +1270,13 @@ public class QualifiedRejectingCallE2ETests
         var assembly = Load(modules, ["Noise.trulic", "App.trulic"],
             "a local error channel with an unrelated same-named import in scope");
 
-        var projection = Type(assembly, "Cx.App.LedgerProjection");
-        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-            .GetValue(null);
-        var tick = Type(assembly, "Cx.App.Ev")
-            .GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+        var fold = Function(assembly, "Cx.App", "AppFunctions", "Fold");
 
-        var accepted = apply.Invoke(null, [initial, tick.Invoke(null, [3L])])!;
+        var accepted = fold.Invoke(null, [0L, 3L])!;
         Assert.True((bool)Member(accepted, "IsOk"));
-        Assert.Equal(6L, Member(Member(accepted, "Value"), "Total"));
+        Assert.Equal(6L, Member(accepted, "Value"));
 
-        var rejected = apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!;
+        var rejected = fold.Invoke(null, [0L, -1L])!;
         Assert.True((bool)Member(rejected, "IsError"));
         Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
     }
@@ -1471,7 +1369,7 @@ public class QualifiedRejectingCallE2ETests
     /// </summary>
     [Theory]
     [InlineData("function-body")]
-    [InlineData("projection-handler")]
+    // The "projection-handler" case is retired with projections (#744, D5).
     public void AnImportAliasedToABuiltInTypeName_KeepsItsPropagation(string host)
     {
         var lib = $"""
@@ -1479,8 +1377,8 @@ public class QualifiedRejectingCallE2ETests
 
             {RejectingCallee}
             """;
-        var app = host == "function-body"
-            ? """
+        Assert.Equal("function-body", host);
+        var app = """
               module Hd.App
 
               import Hd.Lib as Bytes
@@ -1495,68 +1393,17 @@ public class QualifiedRejectingCallE2ETests
                 let safe = Bytes.Risky(n);
                 return safe + 1;
               }
-              """
-            : """
-              module Hd.App
-
-              import Hd.Lib as Bytes
-
-              /// A running total.
-              shape Counter {
-                Total: Integer
-              }
-
-              /// An input event.
-              union Ev {
-                Tick(G: Integer)
-              }
-
-              projection Counter handles Ev rejects E {
-                init {
-                  Total: 0,
-                }
-
-                when Tick(evt) {
-                  let safe = Bytes.Risky(evt.G);
-                  return Counter { Total: state.Total + safe };
-                }
-
-                verify "adds the doubled payload" {
-                  [
-                    Ev.Tick { G: 2 },
-                  ] is { Total: 4 }
-                }
-              }
               """;
 
         var modules = new[] { lib, app }.Select(TrulicParser.Parse).ToList();
         var assembly = Load(modules, ["Lib.trulic", "App.trulic"],
             $"a call through an import aliased to `Bytes` ({host})");
 
-        if (host == "function-body")
-        {
-            var bump = Function(assembly, "Hd.App", "AppFunctions", "Bump");
-            var rejected = bump.Invoke(null, [-1L])!;
-            Assert.True((bool)Member(rejected, "IsError"));
-            Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
-            Assert.Equal(7L, Member(bump.Invoke(null, [3L])!, "Value"));
-            return;
-        }
-
-        var projection = Type(assembly, "Hd.App.CounterProjection");
-        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-            .GetValue(null);
-        var tick = Type(assembly, "Hd.App.Ev")
-            .GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
-
-        var rejectedStep = apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!;
-        Assert.True((bool)Member(rejectedStep, "IsError"));
-        Assert.Equal("negative", Member(Member(rejectedStep, "Error"), "Why"));
-
-        var acceptedStep = apply.Invoke(null, [initial, tick.Invoke(null, [3L])])!;
-        Assert.True((bool)Member(acceptedStep, "IsOk"));
-        Assert.Equal(6L, Member(Member(acceptedStep, "Value"), "Total"));
+        var bump = Function(assembly, "Hd.App", "AppFunctions", "Bump");
+        var rejected = bump.Invoke(null, [-1L])!;
+        Assert.True((bool)Member(rejected, "IsError"));
+        Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
+        Assert.Equal(7L, Member(bump.Invoke(null, [3L])!, "Value"));
     }
 
     /// <summary>
@@ -1596,7 +1443,7 @@ public class QualifiedRejectingCallE2ETests
     /// carry the callee's rejection out of the caller, and one that must not
     /// fire must leave the value unwrapped. Both are executed against the
     /// spelling the issue reports — an import-qualified call to a rejecting
-    /// callee — in each host.
+    /// callee.
     /// </summary>
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAFunctionBody()
@@ -1614,26 +1461,9 @@ public class QualifiedRejectingCallE2ETests
         Assert.Equal(7L, Member(accepted, "Value"));
     }
 
-    [Fact]
-    public void TheImportQualifiedRejection_FlowsOutOfAProjectionHandler()
-    {
-        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "projection-handler", "let-value");
-        var assembly = Load(modules, paths, "rejection out of a projection handler");
-
-        var projection = Type(assembly, "Rq.App.CounterProjection");
-        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
-        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
-            .GetValue(null);
-
-        var rejected = apply.Invoke(null, [initial, Tick(assembly, -1L)])!;
-        Assert.True((bool)Member(rejected, "IsError"));
-        Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
-
-        var accepted = apply.Invoke(null, [initial, Tick(assembly, 3L)])!;
-        Assert.True((bool)Member(accepted, "IsOk"));
-        // The let-value position adds one to the doubled payload.
-        Assert.Equal(7L, Member(Member(accepted, "Value"), "Total"));
-    }
+    // Retired with projections (#744, D5):
+    // TheImportQualifiedRejection_FlowsOutOfAProjectionHandler. A fact
+    // refuses a rejecting call (TRULIC2141), so no fact propagates one.
 
     /// <summary>
     /// The other side of the rejects axis, executed: a qualified call to a
@@ -1708,11 +1538,6 @@ public class QualifiedRejectingCallE2ETests
         Type(assembly, $"{ns}.{className}")
             .GetMethod(name, BindingFlags.Public | BindingFlags.Static)
         ?? throw new InvalidOperationException($"Method '{name}' not found on '{ns}.{className}'");
-
-    private static object Tick(Assembly assembly, long payload) =>
-        Type(assembly, "Rq.App.Ev")
-            .GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!
-            .Invoke(null, [payload])!;
 
     private static object Member(object instance, string name)
     {

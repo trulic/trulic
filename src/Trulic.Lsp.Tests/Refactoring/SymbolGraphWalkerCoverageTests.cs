@@ -5,7 +5,7 @@ namespace Trulic.Lsp.Tests.Refactoring;
 /// <summary>
 /// Walker tests over the real-world corpus (examples/, stdlib/) and over
 /// targeted sources for constructs the unit corpus doesn't reach: transitions,
-/// projections, proofs/conjectures, implement blocks, decision tables, deep
+/// facts, proofs/conjectures, implement blocks, decision tables, deep
 /// paths, generics, and the long tail of expression forms. The walker is the
 /// heart of the refactoring suite — every AST shape it mishandles is a
 /// reference that silently goes missing from rename and find-all-references.
@@ -56,7 +56,6 @@ public class SymbolGraphWalkerCoverageTests
                     TypeAliasDecl a => (SymbolKind.Type, a.Name),
                     TagDecl tag => (SymbolKind.Tag, tag.Name),
                     FunctionDecl f => (SymbolKind.Function, f.Name),
-                    ProjectionDecl p => (SymbolKind.Function, p.Name),
                     _ => (SymbolKind.Local, ""),
                 };
                 if (name.Length == 0)
@@ -137,17 +136,18 @@ public class SymbolGraphWalkerCoverageTests
     }
 
     // -------------------------------------------------------------------------
-    // Projections: handlers, init blocks, state references
+    // Read models: facts of a `handles` group, and the events they fold
     // -------------------------------------------------------------------------
 
     [Fact]
-    public void Projections_HandlersReferenceEventVariantsAsPatterns()
+    public void Facts_ReferenceEventVariantsAsPatterns()
     {
         var workspace = LoadDirectory(ExamplesDir);
         var graph = workspace.GetSymbolGraph();
 
-        // EventsAndProjections: projection CustomerDashboard handles OrderEvent
-        // with `when OrderSubmitted(evt)` / `when PaymentCaptured(evt)` handlers
+        // EventsAndProjections: shape CustomerDashboard's transitions block
+        // handles OrderEvent with `OrderSubmitted(evt): …` / `PaymentCaptured(evt): …`
+        // facts (#744: re-expressed from the retired projection's handlers, D5)
         var submittedRefs = graph.GetReferences(
             new SymbolKey(SymbolKind.Variant, "Examples.EventsAndProjections", "OrderEvent", "OrderSubmitted"));
         var capturedRefs = graph.GetReferences(
@@ -156,13 +156,15 @@ public class SymbolGraphWalkerCoverageTests
         Assert.Contains(submittedRefs, r => r.Usage == UsageKind.InPattern);
         Assert.Contains(capturedRefs, r => r.Usage == UsageKind.InPattern);
 
-        // The projection itself is a definition (registered as a function)
+        // The read model is a shape, and its group's union is a type reference
         Assert.NotNull(graph.GetDefinition(
-            new SymbolKey(SymbolKind.Function, "Examples.EventsAndProjections", "", "CustomerDashboard")));
+            new SymbolKey(SymbolKind.Type, "Examples.EventsAndProjections", "", "CustomerDashboard")));
+        Assert.NotEmpty(graph.GetReferences(
+            new SymbolKey(SymbolKind.Type, "Examples.EventsAndProjections", "", "OrderEvent")));
     }
 
     [Fact]
-    public void Projections_EmitStatementsReferenceEventVariants()
+    public void Events_EmitStatementsReferenceEventVariants()
     {
         var workspace = LoadDirectory(ExamplesDir);
         var graph = workspace.GetSymbolGraph();

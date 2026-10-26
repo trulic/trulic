@@ -18,4 +18,7 @@ public static class RetiredTransitionSpellings
 
     /// <summary>The runtime error type that carried <see cref="InjectedMember"/>.</summary>
     public const string SynthesizedChannel = "InvalidStateError";
+
+    /// <summary>The declaration a shape's whole-record <c>transitions</c> block replaces.</summary>
+    public const string Projection = "projection";
 }

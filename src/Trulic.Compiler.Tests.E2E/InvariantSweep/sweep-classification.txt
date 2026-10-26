@@ -301,8 +301,8 @@ position/alias/handles-events | rejected [TRULIC2004]
 position/alias/handles-rejects | rejected [TRULIC2004]
 position/alias/let-annotation | clean
 position/alias/parameter | clean
-position/alias/projection-events | clean
-position/alias/projection-rejects | rejected [TRULIC2004]
+position/alias/projection-events | rejected [TRULIC2160]
+position/alias/projection-rejects | rejected [TRULIC2160]
 position/alias/rejection-target | rejected [TRULIC2103]
 position/alias/return | clean
 position/alias/tag-field | rejected [TRULIC2063]
@@ -334,8 +334,8 @@ position/built-in/handles-events | rejected [TRULIC2004]
 position/built-in/handles-rejects | rejected [TRULIC2004]
 position/built-in/let-annotation | clean
 position/built-in/parameter | clean
-position/built-in/projection-events | clean
-position/built-in/projection-rejects | rejected [TRULIC2004]
+position/built-in/projection-events | rejected [TRULIC2160]
+position/built-in/projection-rejects | rejected [TRULIC2160]
 position/built-in/rejection-target | rejected [TRULIC2059, TRULIC2123]
 position/built-in/return | clean
 position/built-in/tag-field | clean
@@ -367,8 +367,8 @@ position/entity/handles-events | rejected [TRULIC2004]
 position/entity/handles-rejects | rejected [TRULIC2004]
 position/entity/let-annotation | clean
 position/entity/parameter | clean
-position/entity/projection-events | clean
-position/entity/projection-rejects | rejected [TRULIC2004]
+position/entity/projection-events | rejected [TRULIC2160]
+position/entity/projection-rejects | rejected [TRULIC2160]
 position/entity/rejection-target | rejected [TRULIC2103]
 position/entity/return | clean
 position/entity/tag-field | rejected [TRULIC2063]
@@ -400,8 +400,8 @@ position/enum/handles-events | rejected [TRULIC2004]
 position/enum/handles-rejects | rejected [TRULIC2004]
 position/enum/let-annotation | clean
 position/enum/parameter | clean
-position/enum/projection-events | clean
-position/enum/projection-rejects | rejected [TRULIC2004]
+position/enum/projection-events | rejected [TRULIC2160]
+position/enum/projection-rejects | rejected [TRULIC2160]
 position/enum/rejection-target | rejected [TRULIC2103]
 position/enum/return | clean
 position/enum/tag-field | rejected [TRULIC2063]
@@ -433,8 +433,8 @@ position/error/handles-events | rejected [TRULIC2004]
 position/error/handles-rejects | clean
 position/error/let-annotation | clean
 position/error/parameter | clean
-position/error/projection-events | clean
-position/error/projection-rejects | clean
+position/error/projection-events | rejected [TRULIC2160]
+position/error/projection-rejects | rejected [TRULIC2160]
 position/error/rejection-target | clean
 position/error/return | clean
 position/error/tag-field | rejected [TRULIC2063]
@@ -466,8 +466,8 @@ position/shape/handles-events | rejected [TRULIC2004]
 position/shape/handles-rejects | rejected [TRULIC2004]
 position/shape/let-annotation | clean
 position/shape/parameter | clean
-position/shape/projection-events | clean
-position/shape/projection-rejects | rejected [TRULIC2004]
+position/shape/projection-events | rejected [TRULIC2160]
+position/shape/projection-rejects | rejected [TRULIC2160]
 position/shape/rejection-target | rejected [TRULIC2103]
 position/shape/return | clean
 position/shape/tag-field | rejected [TRULIC2063]
@@ -499,8 +499,8 @@ position/tag/handles-events | rejected [TRULIC2004, TRULIC2150]
 position/tag/handles-rejects | rejected [TRULIC2004, TRULIC2150]
 position/tag/let-annotation | rejected [TRULIC2150]
 position/tag/parameter | rejected [TRULIC2150]
-position/tag/projection-events | rejected [TRULIC2150]
-position/tag/projection-rejects | rejected [TRULIC2004, TRULIC2150]
+position/tag/projection-events | rejected [TRULIC2160]
+position/tag/projection-rejects | rejected [TRULIC2160]
 position/tag/rejection-target | rejected [TRULIC2103]
 position/tag/return | rejected [TRULIC2150]
 position/tag/tag-field | rejected [TRULIC2063]
@@ -532,8 +532,8 @@ position/trait/handles-events | rejected [TRULIC2004]
 position/trait/handles-rejects | rejected [TRULIC2004]
 position/trait/let-annotation | clean
 position/trait/parameter | clean
-position/trait/projection-events | clean
-position/trait/projection-rejects | rejected [TRULIC2004]
+position/trait/projection-events | rejected [TRULIC2160]
+position/trait/projection-rejects | rejected [TRULIC2160]
 position/trait/rejection-target | rejected [TRULIC2103]
 position/trait/return | clean
 position/trait/tag-field | rejected [TRULIC2063]
@@ -565,8 +565,8 @@ position/undeclared/handles-events | rejected [TRULIC2001]
 position/undeclared/handles-rejects | rejected [TRULIC2001]
 position/undeclared/let-annotation | rejected [TRULIC2001]
 position/undeclared/parameter | rejected [TRULIC2001]
-position/undeclared/projection-events | rejected [TRULIC2001]
-position/undeclared/projection-rejects | rejected [TRULIC2001]
+position/undeclared/projection-events | rejected [TRULIC2160]
+position/undeclared/projection-rejects | rejected [TRULIC2160]
 position/undeclared/rejection-target | rejected [TRULIC2001]
 position/undeclared/return | rejected [TRULIC2001]
 position/undeclared/tag-field | rejected [TRULIC2063]
@@ -598,8 +598,8 @@ position/union/handles-events | rejected [TRULIC2029]
 position/union/handles-rejects | rejected [TRULIC2004]
 position/union/let-annotation | clean
 position/union/parameter | clean
-position/union/projection-events | rejected [TRULIC2029]
-position/union/projection-rejects | rejected [TRULIC2004]
+position/union/projection-events | rejected [TRULIC2160]
+position/union/projection-rejects | rejected [TRULIC2160]
 position/union/rejection-target | rejected [TRULIC2103]
 position/union/return | clean
 position/union/tag-field | rejected [TRULIC2063]

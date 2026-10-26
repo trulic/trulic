@@ -385,8 +385,10 @@ public class LogicHasherTests
     }
 
     [Fact]
-    public void ComputeTargetHashes_IncludesShapesEntitiesProjections()
+    public void ComputeTargetHashes_IncludesShapesEntitiesReadModels()
     {
+        // Re-expressed from a projection (#744, D5): the read model is its
+        // shape, so its hash is the shape's.
         var modules = Parse("""
             module Test.H
             shape Point {
@@ -399,17 +401,17 @@ public class LogicHasherTests
             }
             shape Counter {
               Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                handles Tick {
+                  Bump(evt): _ => with { Count: Count + evt.By }
+                }
+              }
             }
             union Tick {
               Bump(By: Integer)
-            }
-            projection Counter handles Tick {
-              init {
-                Count: 0,
-              }
-              when Bump(evt) {
-                return state with { Count: state.Count + evt.By };
-              }
             }
             """);
 
@@ -419,6 +421,32 @@ public class LogicHasherTests
         Assert.True(hashes.ContainsKey("Test.H.Account"));
         Assert.True(hashes.ContainsKey("Test.H.Counter"));
         Assert.NotEqual(hashes["Test.H.Point"], hashes["Test.H.Account"]);
+    }
+
+    [Fact]
+    public void ComputeTargetHashes_AFactsEdit_MovesTheReadModelsHash()
+    {
+        // A fact is logic of its shape (#744): editing one must move the
+        // shape's hash, or a cached verdict outlives the fold it judged.
+        static ulong CounterHash(string op) => LogicHasher.ComputeTargetHashes(Parse($$"""
+            module Test.H
+            union Tick {
+              Bump(By: Integer)
+            }
+            shape Counter {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                handles Tick {
+                  Bump(evt): _ => with { Count: Count {{op}} evt.By }
+                }
+              }
+            }
+            """))["Test.H.Counter"];
+
+        Assert.NotEqual(CounterHash("+"), CounterHash("-"));
     }
 
     [Fact]

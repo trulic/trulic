@@ -421,11 +421,6 @@ public static class VariantConstructionAnalyzer
                 case UnionDecl u:
                     foreach (var n in StructureRoots([], [], u.Transitions, [])) yield return n;
                     break;
-                case ProjectionDecl p:
-                    yield return p.InitBlock;
-                    foreach (var h in p.Handlers) yield return h.Body;
-                    foreach (var n in p.VerifyBlocks.SelectMany(AssertionRoots)) yield return n;
-                    break;
                 case ExampleBlock ex:
                     foreach (var a in ex.Assignments) yield return a;
                     break;
@@ -542,10 +537,6 @@ public static class VariantConstructionAnalyzer
                     break;
                 case UnionDecl { Transitions: { } unionTransitions }:
                     foreach (var a in unionTransitions.VerifyBlocks.SelectMany(b => b.Assertions))
-                        yield return a;
-                    break;
-                case ProjectionDecl projection:
-                    foreach (var a in projection.VerifyBlocks.SelectMany(b => b.Assertions))
                         yield return a;
                     break;
             }

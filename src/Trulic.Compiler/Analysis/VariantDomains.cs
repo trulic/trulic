@@ -1147,7 +1147,7 @@ internal static class VariantDomains
     }
 
     /// <summary>The type name a declaration binds, or null when it binds none
-    /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
+    /// (a function). Kept beside <see cref="BindsTypeName"/>
     /// rather than folded into it so a new type-carrying declaration kind is a
     /// one-line addition in an obvious place.</summary>
     internal static string? DeclaredTypeName(AstNode declaration) => declaration switch

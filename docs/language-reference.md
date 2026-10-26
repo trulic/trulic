@@ -26,7 +26,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.11 Defects vs. Rejections (ADR-0009)](#311-defects-vs-rejections-adr-0009)
   - [3.12 Collection Operations](#312-collection-operations-multi-paradigm)
   - [3.13 Iteration](#313-iteration-bounded)
-  - [3.14 Projections](#314-projections-verified-read-models)
+  - [3.14 Read Models](#314-read-models)
   - [3.15 Type Inference](#315-type-inference)
 - [4. Functions & Execution Model](#4-functions--execution-model)
   - [4.1 Function Kinds](#41-function-kinds)
@@ -398,7 +398,7 @@ pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
 - Error variants
 - Named `example` blocks
 - Named transition entries
-- Named `verify` blocks on functions, aliases, transitions, and projections
+- Named `verify` blocks on functions, aliases, and transitions
 
 **Host Mapping:**
 
@@ -2026,8 +2026,8 @@ without its union (`Pending`, `InvalidZipCode("…")`,
 `TooManyItems { Count: n, Max: 10 }`) is a value wherever the position gives
 one union. The positions are the slots `TRULIC2099` reads (§4.7.6): a
 `return`, an annotated `let`, a field, a parameter, a variant payload, a
-transition `with` update, a verify input, an `example` field, a projection
-`init` field, and a value that flows to one of them through `match`, `if` or
+transition `with` update, a verify input, an `example` field, a field of a
+block's `init { … }` record, and a value that flows to one of them through `match`, `if` or
 `table`, or as an element of a `List<T>` or a `Some(x)`. An intrinsic's
 argument is a slot where §3.12 gives its type (a list's element in `contains`),
 and a `fold` seed fills the position the fold's result fills. Two more positions
@@ -2882,8 +2882,8 @@ pure SameView(a: Option<Named>, b: Option<Named>): Boolean {
 **Enforcement scope.** TRULIC2079 covers every position lowered to an
 executable comparison: function bodies and `check` conditions, `rejects`
 payloads, `match` guards and arm bodies, decision-table rows, transition-arrow
-checks, target payloads and `with` updates, projection `init` blocks and `when`
-handlers, constrained-alias checks, and whole-value `verify` row expectations on a trait-returning function. A `let` propagates
+checks, target payloads and `with` updates (a fact's among them), a block's
+`init { … }` record, constrained-alias checks, and whole-value `verify` row expectations on a trait-returning function. A `let` propagates
 its initializer's type, so aliasing a trait-typed value does not evade it; a
 lambda parameter, match-arm binding or decision-table row binding that shadows
 an outer name does not falsely trigger it, and a trait-typed constructor or
@@ -3788,7 +3788,7 @@ Iteration is expressed through the bounded collection intrinsics (§3.12) —
 `map`, `filter`, `fold`, `reduce`, the aggregates `sum`, `count`, `min` and
 `max`, and the bounded truncations `take`, `drop` and `reverse` — which
 terminate by collection length, plus the compiler-
-controlled folds of `projections` and `transitions`. Unbounded
+controlled folds of `transitions`. Unbounded
 `while` loops do not exist, so every iteration is tied to a known size and every
 function provably terminates (§4).
 
@@ -3799,9 +3799,9 @@ obligation. §3.12's table is the authority on which receivers carry them; on a
 `List`, a `Bytes` and a `String` the result is the receiver's own type, and on a
 `Map` it is a `List` of entries, which §3.12 states.
 
-## 3.14 Projections (Verified Read Models)
+## 3.14 Read Models
 
-Projections are deterministic transformations that reduce event streams into read models. This extends Trulic's correctness guarantees from write-side transitions to read-side aggregation.
+A read model folds a stream of events into a record. This extends Trulic's correctness guarantees from write-side transitions to read-side aggregation: the fold is written, checked and verified in the same module as the events.
 
 ### Problem
 
@@ -3811,40 +3811,29 @@ While Trulic enforces correctness on the write side through transitions and vali
 - **Unverified Aggregation**: Event handling is error-prone without type safety
 - **Governance Leakage**: Tags like `@PII` don't propagate to read models
 
-### Solution: Pure Left Folds
+### Solution: a Shape That Handles Its Events
 
-A projection is a **pure function** `(State, Event) -> State` that:
+A read model is a shape's `transitions` block that `handles` the event union (§3.6.1, Facts and A read model). The block governs the whole record, so every arrow starts from `_` and names no target:
 
-1. Starts from an `init` state
-2. Handles each event with `when` clauses
-3. Returns updated state immutably
+1. `init { … }` seeds the record
+2. each event variant is a fact, `Variant(evt): _ => with { … }`, or `_ => unchanged`
+3. a `with` reads the record's fields by name and the event through its binding
 
 ```trulic ignore
 shape UserDashboard {
   UserId: Uuid
   TotalSpend: Money
   LastActive: Option<Instant>
-}
 
-projection UserDashboard handles OrderEvent {
-  // Identity (Initial State)
-  init {
-    UserId: Uuid.Empty,
-    TotalSpend: 0.USD,
-    LastActive: None,
-  }
+  transitions {
+    init { UserId: Uuid.Empty, TotalSpend: 0.USD, LastActive: None }
 
-  // Pure Event Handlers
-  when OrderPlaced(evt) {
-    return state with {
-      TotalSpend: state.TotalSpend + evt.Total,
-      LastActive: Some(evt.Timestamp),
-    }
-  }
-
-  when OrderRefunded(evt) {
-    return state with {
-      TotalSpend: state.TotalSpend - evt.Amount,
+    handles OrderEvent {
+      OrderPlaced(evt): _ => with {
+        TotalSpend: TotalSpend + evt.Total,
+        LastActive: Some(evt.Timestamp),
+      }
+      OrderRefunded(evt): _ => with { TotalSpend: TotalSpend - evt.Amount }
     }
   }
 }
@@ -3852,61 +3841,47 @@ projection UserDashboard handles OrderEvent {
 
 ### Semantics
 
-**Completeness**: Every variant of the event union must have a `when` handler. The compiler reports `TRULIC2029` (error) for any unhandled variant, preventing events from being silently ignored.
+**Completeness**: every variant of the event union needs an arrow with no `when` guard, so no event is silently ignored; a variant without one is `TRULIC2029` (error). `Variant: _ => unchanged` covers an event the read model does not change.
 
-**Total Purity**: Projections cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
+**Total Purity**: a fact reads the record and its event, calls no capability, and has no side effects, so a replay is deterministic.
 
-**Implicit State Parameter**: Within each `when` handler, the current projection state is available via the implicit `state` parameter.
+**Host Mapping**: the generated `<Name>Transitions` class exposes `Initial`, `Apply(state, event)` and `Replay(events)`.
 
-**`state` does not reach `init`.** The `init` block is the fold's identity element: it produces the first state, so there is no accumulated state to read there. A reference to `state` in an `init` block is refused with **`TRULIC2002`** (error, non-overridable), and the message names the block and points at the `when` handlers, where the accumulator does bind. A name an author writes inside `init` — a `match` arm's payload binding, a lambda parameter — owns the spelling and keeps working, because the rule refuses the implicit accumulator alone. `probes/619-state-in-init` and `probes/619-state-outside-init` hold the two sides.
-
-**Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
-
-**Host Mapping (Proposed)**: Tooling can emit reducer functions suitable for event sourcing frameworks, maintaining idiomatic host-language patterns.
+**`projection` is retired.** The `projection Name handles Union { … }` declaration this section described is `TRULIC2160`. `trulic compile fix` merges a projection into the shape of its name in the same module, its `init` becoming the record seed and each handler a fact, when each handler is `return state;` or `return state with { … };`; it leaves any other projection as written and names why. `state.Field` in a handler becomes `Field`. A handler that runs statements is left to its author: write it as a fact whose `with` calls a `pure` function.
 
 ### The Error Channel
 
-A projection is a **total** `(State, Event) -> State` fold by default. A `when` handler that could fail — a `reject` statement, or a call to a function that declares `rejects` — is refused with **`TRULIC2095`**, naming the offending operation. Totality is what makes "what is the state now" answerable: by the time an event exists it is a fact, and validation belongs in the domain functions that ran before it was committed.
-
-A projection that genuinely derives a failure from the stream opts in with a `rejects` clause on its header — the same spelling a function uses after its return type:
+A fact is total by default. A group that derives a failure from the stream opts in with `rejects` on its head, and each fact that can fail carries a `check`; a `check` in a group without `rejects` is `TRULIC2095`. Totality is what makes "what is the state now" answerable: by the time an event exists it is a fact, and validation belongs in the domain functions that ran before it was committed.
 
 ```trulic ignore
 error LedgerError {
   PaymentBeforeSubmission(OrderId: Uuid)
 }
 
-projection PaymentLedger handles OrderEvent rejects LedgerError {
-  init {
-    Submitted: false,
-    Received: 0.00,
-  }
+shape PaymentLedger {
+  Submitted: Boolean
+  Received: Money
 
-  when OrderSubmitted(evt) {
-    return state with { Submitted: true };
-  }
+  transitions {
+    init { Submitted: false, Received: 0.00 }
 
-  when PaymentCaptured(evt) {
-    if (state.Submitted == false) {
-      reject LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId };
+    handles OrderEvent rejects LedgerError {
+      OrderSubmitted: _ => with { Submitted: true }
+      PaymentCaptured(evt): _ => with { Received: Received + evt.Amount }
+        check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }
+      InventoryReserved: _ => unchanged
     }
-    return state with { Received: state.Received + evt.Amount };
-  }
-
-  when InventoryReserved(evt) {
-    return state;
   }
 }
 ```
 
-**Fold type**: with a contract the fold's result becomes `Result<State, E>`.
+**Fold type**: with `rejects`, `Apply` and `Replay` return `Result<State, E>`.
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys, including the declaration-not-name identity of the channel (§4.2).
+**Closed set**: a fact's `check` rejects only a variant of its group's `rejects` union (`TRULIC3004`, an error), and a variant of that union no fact rejects is a dead member (`TRULIC3003`, a warning), as for a function's contract.
 
-**Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
-
-**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared. It names a member and compares a payload by the rule §6.1.3 states:
+**Verification obligations**: a fact that changes the record owes a row of facts that takes it, and each rejection a `check` names owes a `rejects` row (§3.6.1, Facts, rule 7):
 
 ```trulic ignore
 verify "a capture before submission aborts the replay" {
@@ -3917,8 +3892,6 @@ verify "a capture before submission aborts the replay" {
 }
 ```
 
-**Host Mapping (Proposed)**: the reducer exposes `Initial`, `Apply(state, event)`, and `Replay(events)`. Under a contract `Apply` and `Replay` return `Result<State, E>`; `Replay`'s loop is where the short-circuit lives.
-
 ### Benefits
 
 This completes the CQRS loop within Trulic:
@@ -3926,7 +3899,7 @@ This completes the CQRS loop within Trulic:
 | Side                    | Responsibility               |
 | ----------------------- | ---------------------------- |
 | **Transitions (Write)** | Produce events (Validation)  |
-| **Projections (Read)**  | Consume events (Aggregation) |
+| **Read models (Read)**  | Consume events (Aggregation) |
 
 Benefits:
 
@@ -4508,7 +4481,7 @@ is not greyed, because without it `rate` is an `Integer`, nor is
 
 Trulic functions are pure or contextual, transparent, and translated by tooling.
 
-**Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC2038`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce` — see §3.12) terminate by collection length; `projections` and `transitions` are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
+**Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC2038`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce` — see §3.12) terminate by collection length; `transitions`, a read model's fold among them, are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
 
 The call graph the rule reads is the one a call can follow at run time: a function body, a `check` clause, and the checks a constrained type re-runs when the function constructs it. A `verify` row (§6.1) asserts a claim ABOUT the function and is not a call site inside it: the row evaluates its call once against those bodies, so a row may name the function it verifies — the idempotence claim `(F(4)) == 4` — and two rows may call across each other. A pattern head is a binder, so `pure Ready` may match on `Ready(a)`: the head names the subject's variant, not the function that shares its spelling ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)).
 
@@ -4773,17 +4746,19 @@ The remedy is the statement form of `if` or `match`, whose blocks propagate on
 their own; a `let` before the expression also works, and it runs the call on
 every path, which is a different program when the test was meant to gate it.
 
-Two hosts are outside this lowering, and both refuse the call. A projection
-handler carries no intents, so an emitting call anywhere in a handler is
-refused with **`TRULIC2140`**
-(`probes/694-a-projection-handler-calls-an-emitting-function`). A `check`
-clause is lowered as a plain predicate, with no statement to hoist a call ahead
-of, so a rejecting or emitting call anywhere in a `check` condition is refused
-with **`TRULIC2141`** (`probes/694-an-effectful-call-in-a-check-clause`): in a
-function's `check`, a callee rejecting on the function's channel or emitting;
-in the `check` of a type alias, a shape, an entity or a transition arrow, which
-carries no channel, a callee rejecting on any channel or emitting. Bind the
-call in a function body and test its value there.
+Two kinds of position are outside this lowering, and both refuse the call. A
+`check` clause is lowered as a plain predicate, with no statement to hoist a
+call ahead of, so a rejecting or emitting call anywhere in a `check` condition
+is refused with **`TRULIC2141`** (`probes/694-an-effectful-call-in-a-check-clause`):
+in a function's `check`, a callee rejecting on the function's channel or
+emitting; in the `check` of a type alias, a shape, an entity or a transition
+arrow, which carries no channel, a callee rejecting on any channel or emitting.
+A transition arrow's target payload and `with` values, every position of a
+fact, and a block's `init { … }` record are lowered as values too, and a fact
+and the record seed carry no intents, so a rejecting or emitting call there is
+**`TRULIC2141`** as well (`probes/694-a-fact-calls-an-emitting-function`),
+outside the handling form below. Bind the call in a function body and test its
+value there.
 
 A rejecting call that does not emit and is the SUBJECT of a `match` is the
 handling form (§4.2) and is not propagated: its arms see the kinds and the
@@ -4877,11 +4852,14 @@ TRULIC2119 reads the capability set of the enclosing **function or transition
 block**, not a declaration that shares its name. Transition checks, rejection
 values, target payloads and field updates use the block's `using [...]` clause.
 `TransitionCapabilityThreadingTests` checks these positions for shape and entity
-hosts, including bare, qualified and receiver calls. A `shape`, an
+hosts, including bare, qualified and receiver calls. A block's record seed
+(`init { … }`) and its facts hold **no** capability, whatever the block's
+`using [...]` says: `Initial`, `Apply` and `Replay` take the record and the
+facts and nothing else, so a capability-bearing call there is `TRULIC2119`
+(`probes/979-a-contextual-call-in-a-read-model-fact`). A `shape`, an
 `entity` and a refined `type` alias each share a namespace with nothing, so a
 `shape Guard` and a `pure Guard` both answer to `App.Guard`, and the shape's
-`check` keeps the shape's scope. A `projection` is the exception: it takes the
-function namespace, so `projection Guard` beside `pure Guard` is `TRULIC2003`.
+`check` keeps the shape's scope.
 
 Every other place that lowers a call is outside the rule, and the host compiler
 reports the missing argument there instead. The places below each keep a
@@ -4893,14 +4871,12 @@ probe and a compiled test cell:
 | An `example` value | The host compiler reports the missing argument. |
 | A `shape` or `entity` declaration `check` | The host compiler reports the missing argument. |
 | A refined `type` alias `check` | The host compiler reports the missing argument. |
-| A `projection` handler | The host compiler reports the missing argument. |
 
 Do not call a capability-bearing `contextual` function from these scopes.
 They hold no `using [...]` clause to supply its capabilities.
 
-The table is not the whole list. A projection's `init` block and a `verify`
-row's **inputs** are outside for the same reason. Each was measured once as
-`CS7036`; neither keeps a probe.
+The table is not the whole list. A `verify` row's **inputs** are outside for
+the same reason. They were measured once as `CS7036` and keep no probe.
 A tag argument is different again: it lowers no call at all, so a `contextual`
 call written there reaches neither this rule nor the host compiler.
 
@@ -5259,9 +5235,9 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result. Coverage is read across the **arms that name one variant**, and the two tables below state it per pattern shape and per closure form.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
 - **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
-- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow, a projection) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the 64-bit range of an `Integer`, and the magnitude of a `Decimal`. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path guard (`if (n > 5) { match n { … } }`) or after a function's first `check` clause (in a later clause or the body), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the error and the warning cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states. Each pattern is `_`, a numeric literal in decimal digits (a `Decimal` one of at most 28 digits), or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, decimal literals of at most 28 digits, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the 64-bit range of an `Integer`, and the magnitude of a `Decimal`. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). A guard holds no arithmetic: the proof reads arithmetic as unbounded and exact, while the run time overflows an integer and rounds a `Decimal`, so a guard over a sum could be proved and then throw. So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path guard (`if (n > 5) { match n { … } }`) or after a function's first `check` clause (in a later clause or the body), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof does not warn `TRULIC2102`. It still warns `TRULIC2077` for a variant that only guarded arms cover, as that rule reads the unguarded arms, and the proof then says whether the guards cover it. `GuardCoverAgreementTests` holds the two tiers to one population.
 
-Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow, a projection `init` or handler, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler interprets it, so it never reaches the host compiler and carries an emitted fallback for a rule to replace (`#600`).
+Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow (a fact's among them), a block's `init { … }` record, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler interprets it, so it never reaches the host compiler and carries an emitted fallback for a rule to replace (`#600`).
 
 ```trulic ignore
 match n {
@@ -5485,7 +5461,7 @@ Both fire only where the subject's union is **positively typed** — the analyze
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
-Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `verify … forall` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its tiers discharge it in**, and both tiers build the same one. A `forall` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope Z3 builds and the sampler draws (§6.10) — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
+Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows (a fact's among them), a block's `init { … }` record, and also `verify … forall` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A claim row is read in the scope **its tiers discharge it in**, and both tiers build the same one. A `forall` row is written in the enclosing function's scope — every parameter, with the `forall` bindings over the top, which is the scope Z3 builds and the sampler draws (§6.10) — so a pattern there is checked like one in a body, whether the row quantified its subject, left the binding's type to be inherited, or never quantified it at all. A `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
@@ -5512,7 +5488,7 @@ d with { S: Other.Active }   // TRULIC2099 — field S is Status-typed
 return Other.Draft;          // TRULIC2099 — the function returns Status
 ```
 
-A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a projection verify row's event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and a projection's `init` fields. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
+A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return` (explicit, or any implicit return — a trailing expression of the body, of an `if`-statement branch, or of a statement-position `match` arm block), an annotated `let`, a construction field, a call argument against a union-typed parameter, a variant payload field (positional or named record), a transition arrow's own `with { … }` update, verification inputs (a function verify row's arguments, a transition verify row's entry arguments, and a row of facts' event list — all spliced into typed calls by the verify manifest), an `example` block's fields, and the fields of a block's `init { … }` record. A value that reaches the position through result flow — a `match` arm's result, an `if`-expression branch, or a `table` row's result — answers to the same rule as one placed directly, and so does an element of a typed container: the compiler coerces a list literal into its declared `List<T>` element type and `Some(x)` into its `Option<T>`, so `return [Other.Nix];` from a `List<Status>` function is refused exactly as `return Other.Nix;` is (nesting unwraps one level at a time). A verify row's *expectation* side (`is` / `==` against the result) is deliberately not covered for a qualified variant: it lowers to equality and pattern helpers that compile regardless, so a foreign qualified variant there is a failing row, not a build break. An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
 
 Like its pattern twin it fires only where **both sides pin positively**. The target's declared type must resolve to a union — reached through type-alias chains (an alias renames the union, so it accepts exactly its variants), container element types, generic instantiation, and every segment of a field path. That resolution happens in the module that **declared** the type — a callee's parameter type means whatever *its* module's imports say it means — so a name a selective import hides is still read in the vocabulary it was written in, and a same-named declaration elsewhere in the analysis set is never a candidate. Two unions are the same union when they are the same declaration — declaring module **and** name — so a module's own `Status` is not a dependency's `Status` even where both spellings read alike; when a **symbol** is claimed by two visible declarations — a type, a called function, a module alias, a transition entry — the rule declines rather than choosing one, since the first-wins pick would otherwise make the verdict depend on declaration or import order. The value is a union-qualified or alias-qualified variant reference whose qualifier resolves to a union declaring that variant, or a bare variant name, which takes the slot's union (§3.5.1) — so a bare name the slot's union does not declare is refused in the same words, and a bare name in an operand of `==` / `!=` or on a verify row's expected side answers to the union of the other side. What stays undiagnosed, and still reaches the host compiler, is a target whose type is not a union at all; a variant the named union does not declare; an un-annotated `let` (its type is inferred, not written); and a value whose own type would have to be inferred rather than read — a call result, an indexer read, an arbitrary computed expression. The rule never guesses, and a flow leaf rooted at a name an arm binder rebinds is refused judgement rather than typed.
 
@@ -5580,7 +5556,7 @@ Of the two expression forms, the `if` expression is the one every expression pos
 
 The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
 
-The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, projection blocks, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A `forall` claim uses the scope its bindings and the enclosing parameters give it.
+The rule checks every shared expression root. These roots include function bodies, declaration checks, transition arrows, a block's `init { … }` record, examples, tag arguments, and specification rows. Function and alias checks run in order, so a passed earlier check guards a later root. Shape and entity checks run independently, so one check does not guard another. A `forall` claim uses the scope its bindings and the enclosing parameters give it.
 
 ```trulic
 type Money: Decimal
@@ -5629,8 +5605,7 @@ pure Half(a: Integer): Integer {
 | field of a record construction | the type name names a shape or entity, and that field's declared type name means the same declaration in both modules | the name resolves to no declared type, or — for **that field alone** — its declared type name binds to a different declaration here than in the module that declared the shape |
 | a destructuring position — a `match` arm, a `table` row pattern, an `is { … }` expectation payload | the pattern's **subject** has a declared type visible at that point | the subject's type is not resolvable there, or the two scopes involved disagree about what the name means |
 | input of a transition `verify` row | exactly one entry in the block claims the row's name | two entries share it — the row binds to whichever the host's overload resolution picks, which a name alone cannot predict |
-| field of a projection's `init { … }` | always — the head names the projection's state type | — |
-| field of a projection handler's `state with { … }` | *not checked* | always: the `with` door is driven from a declaration-side list of updates, which a handler has none of |
+| field of a block's `init { … }` record | always — the record is the host's own type | — |
 
 A declined position is not checked by anything else, so a narrowing there still reaches the C# compiler. Each decline is recorded as a probe under `src/Trulic.Compiler.Tests.E2E/probes/`.
 
@@ -6201,7 +6176,7 @@ In such cases, prefer explicit helper functions with clear names that encapsulat
 
 ## 6. Verification & Attached Verification Blocks
 
-Trulic attaches verification blocks to the declaration whose behavior they specify. Functions, aliases, transitions, and projections can carry `verify` blocks.
+Trulic attaches verification blocks to the declaration whose behavior they specify. Functions, aliases, and transitions (a read model's rows of facts among them) can carry `verify` blocks.
 
 The unified verification runtime executes their generated manifest entries.
 `trulic compile` enforces the result; `dotnet build` emits code without running
@@ -6276,8 +6251,8 @@ pure Double(n: Integer): Integer
 
 ### 6.1.2 The `it` Subject (ADR-0012)
 
-`it` denotes the block's **subject** — the attached function, transition, or
-projection — and may appear anywhere in a row, any number of times. A
+`it` denotes the block's **subject** — the attached function or transition —
+and may appear anywhere in a row, any number of times. A
 row-leading parenthesized argument list is sugar: `(args)` desugars to
 `it(args)`, so the terse form stays valid and a one-argument row is unambiguously
 an application, never grouping. Parentheses inside the comparand group an
@@ -6305,7 +6280,7 @@ resolves to the subject for LSP hover, references, and signature help.
 
 ### 6.1.3 Rejection Expectations
 
-A function, transition, or projection `rejects` row asserts two things: the call rejects, and it rejects with the
+A function, transition, or row-of-facts `rejects` row asserts two things: the call rejects, and it rejects with the
 member the row names. Four spellings name a member, and each one is compared.
 Alias construction rejections follow [§6.1.4](#614-alias-construction-verification).
 
@@ -6320,7 +6295,7 @@ A bare member is a member of the error channel its subject RETURNS, and of
 nothing else. That makes the bare spelling total: a second visible error type
 that declares the same member name changes no answer, so a bare member is never
 ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
-a projection's contract, and for a `transitions` block its own channel: the
+a `handles` group's `rejects` contract for a row of its facts, and for a `transitions` block its own channel: the
 block's `NotAllowed` and the members of the union its arrows reject (§3.6.1
 item 8). A positional
 payload names one field, because a variant of two or more fields takes the
@@ -6910,7 +6885,7 @@ A `.feature` file names a business rule, its scenarios name business outcomes, a
 | `failed` | Z3 or the sampler found a counter-example |
 | `refused` | Z3 refused, and the sampler could not answer either (`TRULIC3008`) |
 
-A `verify` block without `forall` keeps its two example outcomes, `verified` and `failed`. `forall` is allowed on a function's `verify` block and on a `transitions` block's (§6.9.6); on a projection `verify` block it is a parse error. The keywords `proof` and `conjecture` are removed: writing either is a parse error whose hint names the `verify … forall` spelling.
+A `verify` block without `forall` keeps its two example outcomes, `verified` and `failed`. `forall` is allowed on a function's `verify` block and on a `transitions` block's (§6.9.6). The keywords `proof` and `conjecture` are removed: writing either is a parse error whose hint names the `verify … forall` spelling.
 
 Which tier a claim belongs in, and what neither upper tier can state yet, is in the usage guide under [When to use which](usage-guide.md#when-to-use-which).
 
@@ -6947,7 +6922,7 @@ verify "<label>" [ fulfills("<req>", ...) ] forall (<binding>, ...) [ where <con
 - The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
 - `<op>` is one of `==`, `!=`, `<`, `<=`, `>`, `>=`. The ordering forms are also accepted in `verify` rows without `forall` (§6.1.1); a `forall` block additionally accepts `forall`-bound names in `<args>` so the same row is answered over a domain rather than a single tuple.
 - A `rejects` row inside a `forall` block is a parse error: a universal claim states a value, not a rejection. A rejection belongs in a `verify` block without `forall` (§6.1.3).
-- Each label names one verification entry, so labels that name the same entry are an error, **`TRULIC2156`**. A label is unique within its declaration: a function (with or without `forall`), a type alias, a shape's or entity's transitions, or a projection. Labels that differ only where the entry name drops them also name the same entry: a `forall` entry turns every character that is not a letter or digit into `_` (`a-b` and `a b` are both `forall_F_a_b`), a `verify` entry drops punctuation (`a-b` and `ab` are both `F_ab`) and numbers the rows of a block with more than one row (`x` and `x Case1` share `F_x_Case1`), and the owner and label join with `_` (`c` on `A_b` and `b c` on `A` are both `A_b_c`). The message names both labels. The same label on two declarations is fine when the entries differ.
+- Each label names one verification entry, so labels that name the same entry are an error, **`TRULIC2156`**. A label is unique within its declaration: a function (with or without `forall`), a type alias, or a shape's, entity's or union's transitions (its rows of facts among them). Labels that differ only where the entry name drops them also name the same entry: a `forall` entry turns every character that is not a letter or digit into `_` (`a-b` and `a b` are both `forall_F_a_b`), a `verify` entry drops punctuation (`a-b` and `ab` are both `F_ab`) and numbers the rows of a block with more than one row (`x` and `x Case1` share `F_x_Case1`), and the owner and label join with `_` (`c` on `A_b` and `b c` on `A` are both `A_b_c`). The message names both labels. The same label on two declarations is fine when the entries differ.
 
 ### 6.9.2 Discharge
 

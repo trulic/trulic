@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.26; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile`. Frozen at version 0.27; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.26",
-      "description": "Artifact schema version. Pinned to `0.26` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.27",
+      "description": "Artifact schema version. Pinned to `0.27` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "modules": {
       "type": "array",
@@ -35,7 +35,7 @@
   "$defs": {
     "module": {
       "type": "object",
-      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "projections", "trust"],
+      "required": ["name", "imports", "tags", "types", "traits", "unions", "enums", "errors", "shapes", "entities", "functions", "trust"],
       "additionalProperties": false,
       "properties": {
         "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
@@ -70,7 +70,6 @@
         "shapes": { "type": "array", "items": { "$ref": "#/$defs/shape" } },
         "entities": { "type": "array", "items": { "$ref": "#/$defs/entity" } },
         "functions": { "type": "array", "items": { "$ref": "#/$defs/function" } },
-        "projections": { "type": "array", "items": { "$ref": "#/$defs/projection" } },
         "trust": {
           "type": "array",
           "items": { "$ref": "#/$defs/trustEntry" },
@@ -406,6 +405,19 @@
           },
           "description": "The `handles` groups of the block (#744): the unions it takes facts from. Omitted when the block handles none."
         },
+        "init": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["path", "value"],
+            "additionalProperties": false,
+            "properties": {
+              "path": { "type": "string", "description": "The field the assignment sets, dotted for a nested path." },
+              "value": { "type": "string", "description": "The assigned value, rendered as source." }
+            }
+          },
+          "description": "The record a shape's or an entity's `init { … }` seeds (#744), the first state its rows fold from, in source order. Omitted when the block declares none."
+        },
         "wholeRecord": {
           "type": "boolean",
           "description": "True for a shape's or an entity's block with no field (#744), whose one state is the whole record. Omitted otherwise."
@@ -663,61 +675,6 @@
         }
       }
     },
-    "projection": {
-      "type": "object",
-      "required": ["name", "handles", "init", "handlers", "verifications"],
-      "additionalProperties": false,
-      "properties": {
-        "name": { "type": "string" },
-        "handles": { "type": "string", "description": "Event union type the projection consumes." },
-        "rejects": {
-          "type": "string",
-          "description": "Declared error union the projection's `when` handlers may produce (#370). Absent when the fold is total; when present the fold's result is `Result<State, E>` and replay short-circuits on the first rejection."
-        },
-        "init": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/pathValue" },
-          "description": "Initial state field assignments, extracted from the parser's synthetic `_Init` construct expression."
-        },
-        "handlers": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["event", "binding", "statements"],
-            "additionalProperties": false,
-            "properties": {
-              "event": { "type": "string", "description": "Event variant name handled by this clause." },
-              "binding": { "type": "string", "description": "Variable name the handler uses for the event value." },
-              "statements": {
-                "type": "integer",
-                "minimum": 0,
-                "description": "Total body size — `Statements.Count + (TrailingExpr != null ? 1 : 0)`."
-              }
-            }
-          }
-        },
-        "verifications": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["name", "assertions"],
-            "additionalProperties": false,
-            "properties": {
-              "name": { "type": "string", "description": "Verify block name as written in the source." },
-              "docs": { "type": "string", "description": "Documentation from a `///` comment on the verify block." },
-              "status": { "$ref": "#/$defs/verificationStatus" },
-              "assertions": {
-                "type": "array",
-                "items": { "$ref": "#/$defs/verifyAssertion" },
-                "description": "Each assertion folds the input event list through the projection from its initial state and asserts on the result."
-              },
-              "fulfills": { "type": "array", "items": { "type": "string" } }
-            }
-          },
-          "description": "Verify blocks declared inside the projection. Each block fixes the expected state for one or more event sequences and is also discharged as a generated xUnit test."
-        }
-      }
-    },
     "import": {
       "type": "object",
       "required": ["module"],
@@ -766,11 +723,10 @@
       "properties": {
         "module": { "type": "string", "description": "Module containing the fulfilling site." },
         "kind": { "type": "string", "enum": ["function", "verification", "transition", "moduleVc"], "description": "Which annotation-bearing AST node surfaced this requirement. `moduleVc` covers whole-module verification conditions synthesized per ADR-0003 / #201." },
-        "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block or a projection." },
-        "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function`, `shape`, or `projection` names the block's owner." },
+        "function": { "type": "string", "description": "Function name. Present for the `function` kind and for a `verification` on a function; absent for `transition` and for a `verification` in a transitions block." },
+        "verification": { "type": "string", "description": "Verify-block name, with or without `forall`. Present only when `kind` is `verification`. Exactly one of `function` or `shape` names the block's owner." },
         "shape": { "type": "string", "description": "Shape, entity or union name. Present when `kind` is `transition`, or when `kind` is `verification` and the block sits in that declaration's transitions block." },
         "transition": { "type": "string", "description": "Transition label in the form `<transition-name>: <source> -> <target>`. Present only when `kind` is `transition`." },
-        "projection": { "type": "string", "description": "Projection name. Present only when `kind` is `verification` and the block sits in that projection." },
         "moduleVcClaim": { "type": "string", "enum": ["rejectionCompleteness", "invariantPreservation", "checkSatisfiability", "matchExhaustivenessUnderGuards", "decisionTableCoverage", "decisionTableReachability", "transitionArrowReachability", "transitionFallthrough"], "description": "Module-VC claim family. Present only when `kind` is `moduleVc`. Mirrors the `Claim` field on the runtime `VerificationResult` record (ADR-0003)." }
       }
     },

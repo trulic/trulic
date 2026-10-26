@@ -2434,8 +2434,8 @@ internal static class ExpressionTypes
 
     /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified
-    /// variant type <c>Union.Variants.Variant</c> (a projection handler's event
-    /// binding, or a rewriter-qualified subject) resolves its payload field via
+    /// variant type <c>Union.Variants.Variant</c> (a fact's event binding,
+    /// or a rewriter-qualified subject) resolves its payload field via
     /// the owner-keyed variant index, bypassing the bare-name poison a
     /// same-named variant in another visible union would cause. Anything else
     /// uses the aggregate <c>(type, member)</c> index (shape/entity fields, and

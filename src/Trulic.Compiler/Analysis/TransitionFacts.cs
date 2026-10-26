@@ -141,15 +141,23 @@ internal static class TransitionFacts
                             arrow.Location);
                     if (group.Rejects is null)
                         foreach (var check in arrow.Checks)
+                        {
+                            // Name the rejection the check spells, and offer
+                            // its own error union as the contract to declare.
+                            var form = RejectionForms.Resolve(check.RejectsExpr);
+                            var named = form is { } spelled
+                                ? $" '{(spelled.Owner is { } owner ? owner + "." : "")}{spelled.Variant}'"
+                                : "";
                             yield return new Diagnostic(
                                 DiagnosticCodes.ProjectionRejectionWithoutContract,
-                                $"fact '{fact.Name}' in {declKind} '{declName}' rejects, but `handles {group.Union.Name}` " +
+                                $"fact '{fact.Name}' in {declKind} '{declName}' rejects{named}, but `handles {group.Union.Name}` " +
                                     "declares no `rejects`, so its facts are never refused",
                                 DiagnosticSeverity.Error,
                                 check.RejectsExpr.Location)
                             {
-                                Help = $"declare the error union on the group, `handles {group.Union.Name} rejects SomeError {{ ... }}`, or drop the check",
+                                Help = $"declare the error union on the group, `handles {group.Union.Name} rejects {form?.Owner ?? "SomeError"}`, or drop the check",
                             };
+                        }
                 }
             }
 

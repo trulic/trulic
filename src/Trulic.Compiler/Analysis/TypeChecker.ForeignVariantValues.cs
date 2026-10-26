@@ -12,9 +12,10 @@ namespace Trulic.Compiler.Analysis;
 /// owns that enumeration: body, if-statement branches, statement-match arm
 /// blocks), an annotated <c>let</c>, a construction field, a call argument
 /// against a union-typed parameter, a variant payload field, a transition
-/// arrow's own <c>with { … }</c> update, a verification input (function verify
-/// arguments, transition verify entry arguments, projection verify events),
-/// an <c>example</c> block field, or a projection <c>init</c> field —
+/// arrow's or a fact's own <c>with { … }</c> update, a verification input
+/// (function verify arguments, transition verify entry arguments, the facts
+/// of a row of facts), an <c>example</c> block field, or a field of a
+/// block's <c>init { … }</c> record —
 /// including a value that FLOWS there through match arm / if branch / table
 /// row results (<c>CheckValueFlow</c>). A variant value only fits
 /// its own union, so such a program cannot build; without this check the
@@ -62,13 +63,12 @@ public sealed partial class TypeChecker
     {
         var roots = CodeRootEnumerator.Enumerate(module).ToList();
         // A module of pure data declarations lowers no code root AND no
-        // paired declaration surface (examples, transitions, verify inputs,
-        // projection init), so it never pays for the member-typing index.
+        // paired declaration surface (examples, transitions, verify inputs),
+        // so it never pays for the member-typing index.
         // Examples exist on rootless modules (a shape with examples and no
         // executable code), so roots alone must not gate the declaration pass.
         var hasDeclarationSurface = module.Declarations.Any(d =>
-            d is ProjectionDecl
-            || (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
+            (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
             || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
             || d is UnionDecl { Transitions: not null }
             || (d is FunctionDecl f && f.VerifyBlocks.Count > 0)
@@ -92,9 +92,6 @@ public sealed partial class TypeChecker
             // type. CodeRoot does not carry the owner, so recover it by body
             // identity — reference equality, because AST records are
             // value-equal and two same-shaped bodies must not collide.
-            // Projection handler bodies also contain `return`s (of the
-            // projection's state shape, never a union) — they resolve no
-            // owning function here and their returns decline.
             FunctionDecl? owningFunction = null;
             foreach (var fn in bodiedFunctions)
             {
@@ -119,15 +116,17 @@ public sealed partial class TypeChecker
             // root, and that is measured rather than argued.
             // `ParseBlockInternal` is the only
             // producer of a `Block`, hence the only path to a `LetStatement`,
-            // and it is reachable from exactly three places: a function body, a
-            // projection `when` handler body, and a match-arm body (plus
-            // if-STATEMENT branches nested inside one of those). The roots that
+            // and the code roots reach it from exactly two places: a function
+            // body and a match-arm body (plus if-STATEMENT branches nested
+            // inside one of those). A retired `projection`'s handler parses one
+            // too, but TRULIC2160 drops the declaration before any pass reads
+            // it (#744). The roots that
             // can reference `self` — a shape / entity check condition and its
             // rejects expression, a transition arrow's target payload and its
             // `with`-update values — are all EXPRESSION positions, where a block
             // cannot legally appear: a block-bodied arm there is TRULIC2050,
             // and an if-EXPRESSION branch containing a statement is a parse
-            // error. Function and handler bodies are their own roots and carry
+            // error. Function bodies are their own roots and carry
             // no `self` (`self` in an arrow is TRULIC2002, "not defined").
             // `AnnotatedLetRootReachabilityTests` pins each of those facts, so
             // a grammar change that admits a block into an expression root
@@ -208,10 +207,6 @@ public sealed partial class TypeChecker
                 case TypeAliasDecl alias:
                     CheckAliasVerifyInputs(alias, analysis, moduleFunctions);
                     break;
-                case ProjectionDecl proj:
-                    CheckProjectionInit(proj, analysis);
-                    CheckProjectionVerifyInputs(proj, analysis, moduleFunctions);
-                    break;
             }
         }
 
@@ -274,37 +269,6 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// A projection's <c>init</c> block parses to a synthetic <c>_Init</c>
-    /// construction whose assignments initialize the STATE shape's fields — the
-    /// emitted <c>Initial</c> is that shape's constructor call, so a foreign
-    /// variant here is a raw CS1503. The state
-    /// shape is the projection's own name; the synthetic type name resolves to
-    /// nothing, which is why the ordinary construction check declines. Nested
-    /// sites inside init values are covered by the main walk — the init block
-    /// IS a code root.
-    /// </summary>
-    private void CheckProjectionInit(ProjectionDecl proj, ModuleAnalysis analysis)
-    {
-        if (proj.InitBlock.TrailingExpr is not ConstructExpr init)
-            return;
-
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var assignment in init.Assignments)
-        {
-            var fieldType = ResolveAssignmentPathType(
-                proj.Name, assignment.Path, analysis, out var fieldOrigin);
-            if (fieldType is null)
-                continue;
-            CheckValueAgainst(
-                assignment.Value,
-                fieldType,
-                $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{proj.Name}'",
-                emptyScope,
-                fieldOrigin);
-        }
-    }
-
-    /// <summary>
     /// A transition arrow's <c>with { Field: value }</c> updates write shape /
     /// entity fields directly — <c>TransitionEmitter</c> splices each value
     /// verbatim into <c>self with { Field = … }</c>, so a foreign variant here
@@ -329,11 +293,36 @@ public sealed partial class TypeChecker
             ? TypeRef.Simple(declName)
             : fields.FirstOrDefault(f => string.Equals(f.Name, transitions.TargetField, StringComparison.Ordinal))?.Type;
 
-        foreach (var entry in transitions.Entries)
+        // A block's `init { … }` (#744) initializes the host's fields: the
+        // emitted `Initial` is the host's constructor call, so a foreign
+        // variant there is a raw CS1503. It reads no field and no parameter.
+        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var assignment in transitions.InitRecord ?? [])
+        {
+            var fieldType = ResolveAssignmentPathType(
+                declName, assignment.Path, analysis, out var fieldOrigin);
+            if (fieldType is null)
+                continue;
+            CheckValueAgainst(
+                assignment.Value,
+                fieldType,
+                $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
+                closed,
+                fieldOrigin);
+        }
+
+        // A command sees its parameters; a fact (#744) the name it binds its
+        // variant to. Both write the fields the same way.
+        var members = transitions.Entries
+            .Select(entry => (Entry: entry, Names: entry.Params.Select(p => (p.Name, Type: p.Type.Name)).ToList()))
+            .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (
+                Entry: fact,
+                Names: fact.Binding is { } binding ? [(binding, group.Union.Name)] : new List<(string Name, string Type)>()))));
+        foreach (var (entry, names) in members)
         {
             var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
-            foreach (var p in entry.Params)
-                scope[p.Name] = p.Type.Name;
+            foreach (var (name, type) in names)
+                scope[name] = type;
 
             foreach (var arrow in entry.Arrows)
             {
@@ -550,7 +539,10 @@ public sealed partial class TypeChecker
                 // so a second copy here could not drift from what the emitter
                 // lowers.
                 if (assertion.TransitionHead() is not { } call)
+                {
+                    CheckFactRow(declName, transitions, assertion, analysis, moduleFunctions);
                     continue;
+                }
                 var entryName = ((IdentifierExpr)call.Target).Name;
 
                 foreach (var slot in DeclaredRowSlots(assertion, analysis))
@@ -586,42 +578,31 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// A projection verify row's event list feeds the fold — each event is
-    /// passed to the generated <c>Apply</c> (or collected into a typed
-    /// <c>Replay</c> array) of the projection's declared EVENT UNION, so a
-    /// foreign variant here is a raw CS1503 over the verify manifest.
+    /// A row of facts (#744) folds its sequence through the block's
+    /// <c>Replay</c>, whose events are the handled union's: each fact is
+    /// spliced into that typed sequence, so a foreign variant there is a raw
+    /// CS1503 over the verify manifest, as a projection's event list was.
     /// </summary>
-    private void CheckProjectionVerifyInputs(
-        ProjectionDecl proj,
+    private void CheckFactRow(
+        string declName,
+        TransitionsBlock transitions,
+        VerifyAssertion assertion,
         ModuleAnalysis analysis,
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
-        if (proj.VerifyBlocks.Count == 0)
+        if (TransitionFacts.SequenceOf(assertion) is not { } sequence
+            || TransitionFacts.GroupOf(transitions, sequence) is not { } group)
             return;
-
-        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var block in proj.VerifyBlocks)
+        var closed = new Dictionary<string, string>(StringComparer.Ordinal);
+        CheckExpectationBareVariants(
+            assertion.Expected, TypeRef.Simple(declName), $"'{declName}'",
+            analysis, moduleFunctions, equalityValueChecked: false,
+            group.Rejects?.Name);
+        foreach (var fact in sequence.Elements)
         {
-            foreach (var assertion in block.Assertions)
-            {
-                CheckExpectationBareVariants(
-                    assertion.Expected, TypeRef.Simple(proj.Name), $"projection '{proj.Name}'",
-                    analysis, moduleFunctions, equalityValueChecked: false,
-                    proj.Rejects?.Name);
-                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr events)
-                    continue;
-                foreach (var evt in events.Elements)
-                {
-                    CheckValueAgainst(
-                        evt,
-                        proj.EventUnion,
-                        $"the event list of projection '{proj.Name}'",
-                        emptyScope);
-
-                    foreach (var site in BoundSites.Collect(evt, emptyScope, analysis, [], IsValuePositionSite))
-                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
-                }
-            }
+            CheckValueAgainst(fact, group.Union, $"the row of facts of '{declName}'", closed);
+            foreach (var site in BoundSites.Collect(fact, closed, analysis, [], IsValuePositionSite))
+                CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
         }
     }
 

@@ -169,9 +169,6 @@ public static class UndefinedReferenceAnalyzer
                     foreach (var check in alias.Checks)
                         WalkCheck(check, Scope(["value"]), context);
                     break;
-                case ProjectionDecl projection:
-                    AnalyzeProjection(projection, context);
-                    break;
             }
         }
 
@@ -484,17 +481,6 @@ public static class UndefinedReferenceAnalyzer
         /// <summary>The host the receiver denotes, for the refusal's text.</summary>
         public string SelfHostName { get; set; } = "";
 
-        /// <summary>
-        /// The projection whose <c>init</c> block is being walked — null
-        /// everywhere else. Set on the context for the same reason
-        /// <see cref="SelfMembers"/> is: the name can sit at any depth under the
-        /// block. It separates one cause of "not defined" from the rest, because
-        /// a bare "not defined" on <c>state</c> contradicts the <c>when</c>
-        /// handler beside it. <see cref="Binding.CodeRootKind.ProjectionInit"/>
-        /// states the rule.
-        /// </summary>
-        public string? InitProjectionName { get; set; }
-
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
         private HashSet<string>? _qualifiedHeads;
@@ -551,7 +537,7 @@ public static class UndefinedReferenceAnalyzer
         ///   <item><see cref="Binding.BoundNames"/> — every value name the
         ///   module BINDS anywhere: fields, parameters, <c>let</c>s, lambda
         ///   parameters, match-arm and table-row payload bindings, <c>value</c>,
-        ///   <c>state</c> and handler bindings. Module-wide rather than
+        ///   <c>state</c> and fact bindings. Module-wide rather than
         ///   per-position, and its bias ("bound" when unsure) is this
         ///   consumer's safe direction too.</item>
         ///   <item>Fields of every shape / entity / trait the symbol table can
@@ -571,7 +557,7 @@ public static class UndefinedReferenceAnalyzer
         /// </list>
         /// <para>
         /// Everything else a head can be — a declared or imported type, a
-        /// function, a projection, a tag, a union or error variant, a built-in —
+        /// function, a tag, a union or error variant, a built-in —
         /// resolves through the symbol table in <see cref="IsDefinedHead"/>, and
         /// is deliberately NOT copied here: a second index of the same names is
         /// a second thing to drift.
@@ -582,7 +568,7 @@ public static class UndefinedReferenceAnalyzer
             bool includeValueBindings)
         {
             // `self` (ADR field access), `it` (the verify subject), `value` (an
-            // alias check), `state` (a projection) and the wildcard.
+            // alias check), `state` (a claim's state binding) and the wildcard.
             var heads = new HashSet<string>(StringComparer.Ordinal);
 
             if (includeValueBindings)
@@ -759,13 +745,33 @@ public static class UndefinedReferenceAnalyzer
             context.Symbols.AllFunctions.Select(f => f.Declaration).OfType<FunctionDecl>(),
             context.EmitContext);
 
-        foreach (var entry in transitions.Entries)
+        // A block's `init { … }` (#744) is the `Initial` value: it takes no
+        // fact, no parameter and no capability, and reads no field of a
+        // record that does not exist yet. The governed field's state name is
+        // the start node, which TransitionAnalyzer resolves against the
+        // field's union and refuses as TRULIC2006, so it is not walked here.
+        context.SelfMembers = null;
+        foreach (var assignment in transitions.InitRecord ?? [])
         {
-            // Every arrow position sees the host's fields, the transition's
-            // parameters and the block's capabilities.
+            if (transitions.TargetField is { } governed
+                && assignment.Path is [var field] && field == governed
+                && assignment.Value is IdentifierExpr or QualifiedIdentifierExpr)
+                continue;
+            Walk(assignment.Value, Scope([]), context);
+        }
+
+        // A command sees its parameters and the block's capabilities; a fact
+        // (#744) sees the name it binds its variant to, in the block's
+        // `Apply`, which takes no capability.
+        var members = transitions.Entries
+            .Select(entry => (Entry: entry, Names: entry.Params.Select(p => p.Name).Concat(transitions.Capabilities).ToList()))
+            .Concat(transitions.Handles.SelectMany(group => group.Facts)
+                .Select(fact => (Entry: fact, Names: fact.Binding is { } binding ? [binding] : new List<string>())));
+        foreach (var (entry, names) in members)
+        {
+            // Every arrow position sees the host's fields and the names above.
             var scope = Scope(fieldScope);
-            scope.UnionWith(entry.Params.Select(p => p.Name));
-            scope.UnionWith(transitions.Capabilities);
+            scope.UnionWith(names);
 
             // The walk KEEPS the owner's answer rather than rewriting `self.X`
             // to a bare `X` for the scope to resolve again: the scope answers
@@ -789,8 +795,7 @@ public static class UndefinedReferenceAnalyzer
             {
                 selfMembers = new Dictionary<string, UfcsRewriter.ReceiverMember>(
                     hostMembers, StringComparer.Ordinal);
-                foreach (var shadowing in entry.Params.Select(p => p.Name)
-                             .Concat(transitions.Capabilities))
+                foreach (var shadowing in names)
                 {
                     if (selfMembers.Remove(shadowing))
                         withheld.Add(shadowing);
@@ -840,23 +845,6 @@ public static class UndefinedReferenceAnalyzer
             return;
         foreach (var argument in call.Arguments)
             Walk(argument, scope, context);
-    }
-
-    /// <summary>
-    /// <c>state</c> is the implicit accumulator in every handler, which
-    /// additionally binds its event payload. The <c>init</c> block binds neither
-    /// — see <see cref="Binding.CodeRootKind.ProjectionInit"/>. The projection
-    /// name travels on the context so the refusal can say which position the
-    /// name is missing from.
-    /// </summary>
-    private static void AnalyzeProjection(ProjectionDecl projection, Context context)
-    {
-        context.InitProjectionName = projection.Name;
-        WalkBlock(projection.InitBlock, Scope([]), context);
-        context.InitProjectionName = null;
-
-        foreach (var handler in projection.Handlers)
-            WalkBlock(handler.Body, Scope(["state", handler.BindingName]), context);
     }
 
     private static void WalkCheck(CheckClause check, HashSet<string> scope, Context context)
@@ -1190,22 +1178,6 @@ public static class UndefinedReferenceAnalyzer
         // contexts), or a type name (constructor/receiver positions).
         if (context.IsFunction(id.Name) || context.VariantNames.Contains(id.Name) || context.IsTypeName(id.Name))
             return;
-
-        // The accumulator of the enclosing projection, read where the fold has
-        // not started. The name IS the projection's, and it binds in every
-        // `when` handler, so the generic text would send the author to look for
-        // a typo that is not there.
-        if (id.Name == "state" && context.InitProjectionName is { } projectionName)
-        {
-            context.Diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UndefinedSymbol,
-                $"Value 'state' is not defined in the 'init' block of projection "
-                    + $"'{projectionName}': 'init' produces the first state, so there is no "
-                    + "accumulated state to read; 'state' binds in every 'when' handler",
-                DiagnosticSeverity.Error,
-                id.Location));
-            return;
-        }
 
         var candidates = new List<string>(scope);
         candidates.AddRange(context.FunctionNames);

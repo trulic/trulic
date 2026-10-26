@@ -487,7 +487,6 @@ public static class MoveEngine
         TypeAliasDecl alias => alias.Name,
         FunctionDecl function => function.Name,
         TagDecl tag => tag.Name,
-        ProjectionDecl projection => projection.Name,
         _ => null,
     };
 
@@ -495,7 +494,7 @@ public static class MoveEngine
     {
         var kind = declaration switch
         {
-            FunctionDecl or ProjectionDecl => SymbolKind.Function,
+            FunctionDecl => SymbolKind.Function,
             TagDecl => SymbolKind.Tag,
             _ => SymbolKind.Type,
         };

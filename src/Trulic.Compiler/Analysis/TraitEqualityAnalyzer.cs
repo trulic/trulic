@@ -74,9 +74,6 @@ public static class TraitEqualityAnalyzer
                 case UnionDecl { Transitions: { } unionTransitions }:
                     WalkTransitions(unionTransitions, FieldScope([]), table, diagnostics, analysis);
                     break;
-                case ProjectionDecl projection:
-                    WalkProjection(projection, table, diagnostics, analysis);
-                    break;
             }
         }
 
@@ -135,45 +132,33 @@ public static class TraitEqualityAnalyzer
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
             foreach (var p in entry.Params)
                 scope[p.Name] = p.Type.Name;
+            WalkArrows(entry, scope, table, diagnostics, analysis);
+        }
 
-            foreach (var arrow in entry.Arrows)
-            {
-                Walk(arrow.Guard, scope, table, diagnostics, analysis);
-                WalkChecks(arrow.Checks, scope, table, diagnostics, analysis);
-                Walk(arrow.Inherited ? null : arrow.TargetVariant, scope, table, diagnostics, analysis);
-                foreach (var update in arrow.WithUpdates)
-                    Walk(update, scope, table, diagnostics, analysis);
-            }
+        // A fact (#744) binds its variant and reads the host's fields; its arrows lower as a command's.
+        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
+        {
+            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+            if (fact.Binding is { } binding)
+                scope[binding] = fact.Name;
+            WalkArrows(fact, scope, table, diagnostics, analysis);
         }
     }
 
-    /// <summary>
-    /// Walks a projection's <c>init</c> block and each <c>when</c> handler body,
-    /// which codegen lowers via <c>ExpressionEmitter</c> exactly like a function
-    /// body (#397 case 4). The scope mirrors <c>TransitionAnalyzer.ProjectionScope</c>:
-    /// a handler binds the implicit <c>state</c> accumulator typed by the
-    /// projection's state shape, plus its event-payload binding typed by its
-    /// event variant. The <c>init</c> block binds neither — see
-    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
-    /// </summary>
-    private static void WalkProjection(
-        ProjectionDecl projection, SymbolTable table, List<Diagnostic> diagnostics, ModuleAnalysis? analysis)
+    private static void WalkArrows(
+        TransitionEntry entry,
+        Dictionary<string, string> scope,
+        SymbolTable table,
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis)
     {
-        Walk(
-            projection.InitBlock,
-            new Dictionary<string, string>(System.StringComparer.Ordinal),
-            table,
-            diagnostics,
-            analysis);
-
-        foreach (var handler in projection.Handlers)
+        foreach (var arrow in entry.Arrows)
         {
-            var handlerScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
-            {
-                ["state"] = projection.Name,
-                [handler.BindingName] = handler.EventVariantName,
-            };
-            Walk(handler.Body, handlerScope, table, diagnostics, analysis);
+            Walk(arrow.Guard, scope, table, diagnostics, analysis);
+            WalkChecks(arrow.Checks, scope, table, diagnostics, analysis);
+            Walk(arrow.Inherited ? null : arrow.TargetVariant, scope, table, diagnostics, analysis);
+            foreach (var update in arrow.WithUpdates)
+                Walk(update, scope, table, diagnostics, analysis);
         }
     }
 

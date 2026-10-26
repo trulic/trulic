@@ -190,7 +190,6 @@ public sealed partial class TypeChecker
             {
                 FunctionDecl fn => fn.VerifyBlocks,
                 TypeAliasDecl alias => alias.VerifyBlocks,
-                ProjectionDecl projection => projection.VerifyBlocks,
                 ShapeDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
                 EntityDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
                 UnionDecl { Transitions: { } transitions } => transitions.VerifyBlocks,
@@ -567,7 +566,7 @@ public sealed partial class TypeChecker
     /// Records the subject members of every predicate item, as the binder's
     /// shared decision (<see cref="SubjectMemberBindings"/>) selects them for
     /// the manifest. The subject is the row's result: a function's success
-    /// type, a transition row's declaration, a projection's state.
+    /// type or a transition row's declaration.
     /// </summary>
     private void CollectSubjectMembers(ModuleDecl module, ModuleAnalysis analysis)
     {
@@ -620,9 +619,6 @@ public sealed partial class TypeChecker
                     break;
                 case EntityDecl { Transitions: { } transitions } entity:
                     Collect(transitions.VerifyBlocks, entity.Name);
-                    break;
-                case ProjectionDecl projection:
-                    Collect(projection.VerifyBlocks, projection.Name);
                     break;
             }
         }

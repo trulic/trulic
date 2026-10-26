@@ -7,7 +7,8 @@ namespace Trulic.Compiler.Syntax.Parsing;
 /// <summary>
 /// Declaration productions: module header, imports, rationale,
 /// type aliases, traits, unions, errors, shapes, entities, functions, tags,
-/// projections, transitions, and verify blocks.
+/// transitions, verify blocks, and the retired <c>projection</c> (kept for TRULIC2160
+/// and <c>compile fix</c>).
 /// </summary>
 public sealed partial class Parser
 {
@@ -386,7 +387,7 @@ public sealed partial class Parser
         return Error(
             $"expected a declaration, found {DescribeActual(Current)}",
             Current,
-            label: "expected a module-level declaration here (shape, entity, union, enum, error, trait, type, function, tag, or projection)",
+            label: "expected a module-level declaration here (shape, entity, union, enum, error, trait, type, function, or tag)",
             help: help,
             code: DiagnosticCodes.ExpectedDeclaration);
     }
@@ -1357,7 +1358,7 @@ public sealed partial class Parser
                     "a doc comment in a projection must describe a verify block",
                     Current,
                     help: "move the comment before a `verify` block, or use `//` for a regular comment");
-            verifies.Add(ParseProjectionVerifyBlock(name.Value, eventType, rejects, verifyDoc));
+            verifies.Add(ParseProjectionVerifyBlock(verifyDoc));
             SkipNewlines();
         }
 
@@ -1622,21 +1623,10 @@ public sealed partial class Parser
         /// <summary>Function verifies: equality (+emits), pattern, tagged, rejects, comparison.</summary>
         Full,
 
-        /// <summary>Transition verifies: pattern, equality, rejects.</summary>
+        /// <summary>Transition verifies, and the retired projection's rows:
+        /// pattern, equality, rejects.</summary>
         Transition,
-
-        /// <summary>Projection verifies: pattern, equality, and — only when the
-        /// projection declares a <c>rejects</c> contract (#370) — rejects.</summary>
-        Projection,
     }
-
-    /// <summary>
-    /// The enclosing projection's header, carried into its verify rows so the
-    /// <c>rejects</c> expectation can be admitted (contract declared) or refused
-    /// with a message that names the projection, its event union, and the fix.
-    /// </summary>
-    private readonly record struct ProjectionVerifyContext(
-        string Name, TypeRef EventUnion, TypeRef? Rejects);
 
     /// <summary>
     /// A function's <c>verify</c> clause: example rows, or a universal claim
@@ -1799,7 +1789,7 @@ public sealed partial class Parser
     }
 
     private VerifyExpectation ParseVerifyExpectation(
-        VerifyExpectationSet set, ProjectionVerifyContext? projection = null)
+        VerifyExpectationSet set)
     {
         var loc = Loc;
         switch (Kind)
@@ -1810,28 +1800,16 @@ public sealed partial class Parser
             case TokenKind.EqualEqual:
                 return ParseEqualityExpectation(set, loc);
 
-            // #370: a projection verify may state a rejection only when the
-            // projection declared the error union its handlers produce; without
-            // the contract the fold is total, so the row could never be met.
-            case TokenKind.Rejects
-                when set != VerifyExpectationSet.Projection || projection?.Rejects is not null:
+            // A `rejects` row parses in every set. In the retired projection
+            // (#744 D5) it parses whether or not the header declares a
+            // contract, so TRULIC2160 is the one refusal and `compile fix`
+            // merges the row; the merged block refuses a row its group cannot
+            // produce as TRULIC2007, as for any row of facts.
+            case TokenKind.Rejects:
                 {
                     Advance();
                     var error = ParseExpr();
                     return Spanned(new VerifyExpectation(null, null, error, null, null, loc));
-                }
-
-            case TokenKind.Rejects:
-                {
-                    var name = projection?.Name ?? "this projection";
-                    var union = projection is { } p ? p.EventUnion.Format() : "Event";
-                    throw Error(
-                        $"projection `{name}` declares no `rejects` contract, so folding its events "
-                        + "is total and never rejects",
-                        Current,
-                        help: "declare the error union on the projection header "
-                            + $"(`projection {name} handles {union} rejects SomeError`), or assert the "
-                            + "folded state instead: `[events...] is { Field: value }`");
                 }
 
             case TokenKind.LessEqual:
@@ -1862,14 +1840,14 @@ public sealed partial class Parser
 
     // Comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) carry an
     // implicit LHS (the call result) and are only meaningful for function
-    // verifies; transition/projection verifies state equality or a pattern.
+    // verifies; a transition row and a row of facts state equality or a pattern.
     // Shared by the `is not` and operator-prefixed expectation branches so the
     // two report the same diagnostic.
     private ParseFailureException ComparisonOnlyInFunctionVerifies() =>
         Error(
             "comparison expectations (`is not`, `!=`, `<`, `<=`, `>`, `>=`) are only supported in function verifies",
             Current,
-            help: "transition and projection verifies state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
+            help: "a transition row and a row of facts state equality (`is value` / `== value`) or a structural pattern (`is { ... }`)");
 
     private VerifyExpectation ParseIsExpectation(VerifyExpectationSet set, SourceLocation loc)
     {
@@ -3014,10 +2992,8 @@ public sealed partial class Parser
         return Spanned(new VerifyAssertion([call], expectation, loc));
     }
 
-    private VerifyBlock ParseProjectionVerifyBlock(
-        string projectionName, TypeRef eventUnion, TypeRef? rejects, DocComment? doc = null)
+    private VerifyBlock ParseProjectionVerifyBlock(DocComment? doc = null)
     {
-        var context = new ProjectionVerifyContext(projectionName, eventUnion, rejects);
         var loc = Loc;
         Advance(); // verify
 
@@ -3027,7 +3003,7 @@ public sealed partial class Parser
         var assertions = new List<VerifyAssertion>();
         while (Kind == TokenKind.LBracket)
         {
-            assertions.Add(ParseProjectionVerifyAssertion(context));
+            assertions.Add(ParseProjectionVerifyAssertion());
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -3038,7 +3014,7 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, fulfills, loc) { Doc = doc });
     }
 
-    private VerifyAssertion ParseProjectionVerifyAssertion(ProjectionVerifyContext context)
+    private VerifyAssertion ParseProjectionVerifyAssertion()
     {
         var loc = Loc;
         Advance(); // [
@@ -3049,7 +3025,7 @@ public sealed partial class Parser
         var eventList = Spanned(new ListExpr(events, loc) { TrailingComma = eventsTrailingComma });
 
         SkipNewlines();
-        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection, context);
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
         return Spanned(new VerifyAssertion([eventList], expectation, loc));
     }
 }

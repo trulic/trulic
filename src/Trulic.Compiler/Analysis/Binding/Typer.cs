@@ -64,14 +64,9 @@ internal sealed partial class Typer
     private readonly Dictionary<AstNode, BoundType> _bindingTypes = new(ByReference.Instance);
     private bool _bindingsPinned;
 
-    /// <summary>The projections no shape of their name gives a state type,
-    /// and the first root that reads a member of that state: the missing
-    /// shape is the one cause, reported once at the projection.</summary>
-    private readonly Dictionary<string, ProjectionDecl> _shapelessStates = new(StringComparer.Ordinal);
-    private readonly List<(ProjectionDecl Projection, AstNode Root)> _shapelessReads = [];
     private AstNode? _root;
 
-    /// <summary>A projection handler's event binding: a value of the event
+    /// <summary>A fact's event binding: a value of the event
     /// union known to be the handled variant, so its members are that
     /// variant's payload fields.</summary>
     private readonly Dictionary<AstNode, (string Name, BoundType Union, string Variant)> _eventBindings = new(ByReference.Instance);
@@ -228,33 +223,6 @@ internal sealed partial class Typer
                 case ShapeDecl shape:
                     Aggregate(shape.Name, shape.Fields, shape.Checks, shape.Examples, shape.Transitions);
                     break;
-                case ProjectionDecl projection:
-                {
-                    var state = ProjectionType(projection);
-                    if (_analysis.BindType(TypeRef.Simple(projection.Name, projection.Location)) is null)
-                        _shapelessStates[projection.Name] = projection;
-                    if (projection.InitBlock.TrailingExpr is ConstructExpr init)
-                        Slot(init, state);
-                    var events = _analysis.BindType(projection.EventUnion);
-                    foreach (var handler in projection.Handlers)
-                    {
-                        _returnSlots[handler.Body] = state;
-                        _rootNames[handler.Body] = new Dictionary<string, BoundType?>(StringComparer.Ordinal)
-                        {
-                            ["state"] = state,
-                            [handler.BindingName] = events,
-                        };
-                        if (events is not null)
-                            _eventBindings[handler.Body] = (handler.BindingName, events, handler.EventVariantName);
-                    }
-                    // A row's `rejects` names a kind of the projection's
-                    // channel, written bare or with its payload.
-                    foreach (var block in projection.VerifyBlocks)
-                        foreach (var assertion in block.Assertions)
-                            if (assertion.Expected.RejectsValue is { } rejected)
-                                Target(rejected);
-                    break;
-                }
                 case EntityDecl entity:
                     Aggregate(entity.Name, entity.Fields, entity.Checks, entity.Examples, entity.Transitions);
                     break;
@@ -449,8 +417,7 @@ internal sealed partial class Typer
                     Self(root, owner);
                     if (fact.Binding is { } binding && events is not null)
                     {
-                        // The binding is the whole variant (D2 A), named
-                        // as a projection handler's event was.
+                        // The binding is the whole variant (D2 A).
                         _rootNames[root][binding] = events;
                         _eventBindings[root] = (binding, events, fact.Name);
                     }
@@ -547,15 +514,6 @@ internal sealed partial class Typer
         names["self"] = owner;
     }
 
-    /// <summary>A projection's state type: the projection itself, which its
-    /// emitter declares under its own name.</summary>
-    private BoundType ProjectionType(ProjectionDecl projection) =>
-        _analysis.BindType(TypeRef.Simple(projection.Name, projection.Location))
-        ?? new BoundType(
-            TypeRef.Simple(projection.Name, projection.Location),
-            new BoundTypeIdentity.Declared(_module.Name, projection.Name),
-            Array.Empty<BoundType>());
-
     private void Slot(AstNode node, BoundType? slot)
     {
         if (slot is not null) _rootSlots[node] = slot;
@@ -600,9 +558,6 @@ internal sealed partial class Typer
                 typer.TypeRoot(root);
             }
         typer.TypeForallBindings();
-        foreach (var (projection, root) in typer._shapelessReads)
-            typer._typed.ReportHole(TypeNotInferred(projection,
-                $"the state of `{projection.Name}` has no type: declare `shape {projection.Name}` with its fields"), root, [root]);
         return typer._typed;
     }
 
@@ -1065,20 +1020,6 @@ internal sealed partial class Typer
             }
             && _analysis.BindType(TypeRef.Simple(name, node.Location)) is not null;
 
-        /// <summary>Whether <paramref name="node"/> reads a member of a
-        /// projection state no shape declares; the first read records it.</summary>
-        private bool ReadsShapelessState(AstNode node)
-        {
-            if (node is not MemberAccessExpr access
-                || _typed.TypeOf(access.Object)?.Identity is not BoundTypeIdentity.Declared { ModuleName: var owner, Name: var name }
-                || owner != typer._module.Name
-                || !typer._shapelessStates.TryGetValue(name, out var projection))
-                return false;
-            if (!typer._shapelessReads.Any(read => ReferenceEquals(read.Projection, projection)))
-                typer._shapelessReads.Add((projection, typer._root!));
-            return true;
-        }
-
         /// <summary>Every node the walk could not type, and whether it is a
         /// cascade: one that reports nothing of its own, or one with a hole
         /// beneath it that is the cause.</summary>
@@ -1290,7 +1231,7 @@ internal sealed partial class Typer
                     Hole(node, misfit.Message, misfit.Code);
                 else if (type is null)
                     Hole(node, foreign || _twoReadings.Contains(node) || Follows(node) || typer._rejectionTargets.Contains(node)
-                        || ReadsShapelessState(node) || typer.UntypedBindingUse(node) ? null
+                        || typer.UntypedBindingUse(node) ? null
                         : NamesAType(node) ? $"`{TrulicExpressionFormatter.Format(node)}` names a type, not a value"
                         : node is IfExpr ? "the branches of this `if` share no type"
                         : node is MatchExpr ? "the arms of this `match` share no type"

@@ -260,11 +260,11 @@ public class LoweredRootReferenceSilenceTests
         }
         """;
 
-    /// <summary>A PROJECTION verify row: its input is a list of events and its
-    /// expectation names fields of the folded state. A third specification
-    /// owner, and the same walk.</summary>
-    private const string ProjectionRow = """
-        module Lowered.ProjectionRow
+    /// <summary>A read model's row of facts: its input is a list of events
+    /// and its expectation names fields of the folded record. A third
+    /// specification owner, and the same walk.</summary>
+    private const string FactRow = """
+        module Lowered.FactRow
 
         /// An event.
         union Ev {
@@ -274,19 +274,17 @@ public class LoweredRootReferenceSilenceTests
         /// A tick counter.
         shape Counter {
           Count: Integer
-        }
 
-        projection Counter handles Ev {
-          init {
-            Count: 0,
-          }
+          transitions {
+            init { Count: 0 }
 
-          when Tick(e) {
-            return state with { Count: state.Count + 1 };
-          }
+            handles Ev {
+              Tick: _ => with { Count: Count + 1 }
+            }
 
-          verify "an event list and a folded field" {
-            [Ev.Tick, Ev.Tick] is { Count: 2 }
+            verify "an event list and a folded field" {
+              [Ev.Tick, Ev.Tick] is { Count: 2 }
+            }
           }
         }
         """;
@@ -359,7 +357,7 @@ public class LoweredRootReferenceSilenceTests
         TrulicParser.Parse(TransitionRow),
         TrulicParser.Parse(ExampleAndTagValues),
         TrulicParser.Parse(CapabilityArgument),
-        TrulicParser.Parse(ProjectionRow),
+        TrulicParser.Parse(FactRow),
         TrulicParser.Parse(EntityTransitionRow),
         TrulicParser.Parse(ClaimRows),
         TrulicParser.Parse("""

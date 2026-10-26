@@ -362,7 +362,7 @@ public static class RejectionRowAnalyzer
     /// Every rejection expectation a module writes, paired with the channel its
     /// subject returns: a function's <c>rejects</c> clause (its EFFECTIVE one,
     /// so an extern's <c>ExternFault</c> resolves), a transitions block's error
-    /// type, and a projection's contract. A function that declares none yields
+    /// type, and a <c>handles</c> group's <c>rejects</c>. A function that declares none yields
     /// its rows with a null channel, because a row there is refused rather than
     /// skipped.
     /// <para>
@@ -417,15 +417,6 @@ public static class RejectionRowAnalyzer
                         yield return row;
                     break;
 
-                case ProjectionDecl projection:
-                    foreach (var row in RowsIn(
-                        projection.VerifyBlocks,
-                        projection.Rejects?.Name,
-                        $"projection '{projection.Name}'"))
-                    {
-                        yield return row;
-                    }
-                    break;
             }
         }
     }

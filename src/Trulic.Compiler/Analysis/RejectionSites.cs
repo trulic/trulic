@@ -22,9 +22,8 @@ internal readonly record struct UnhandledSites(
 /// rejection call graph (<see cref="TypeChecker"/>, which turns the answer into
 /// <see cref="Diagnostics.DiagnosticCodes.UnhandledRejection"/> /
 /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>)
-/// and the coverage obligations (<see cref="ContractValidator"/>, which uses it
-/// to know where a short-circuiting fold stops) read it from here, so the two
-/// can never disagree about what "reject-capable" means.
+/// and the coverage obligations (<see cref="ContractValidator"/>) read it from
+/// here, so the two can never disagree about what "reject-capable" means.
 /// </summary>
 internal static class RejectionSites
 {
@@ -219,36 +218,6 @@ internal static class RejectionSites
     /// not suppress a different, unhandled <c>Parse(x)</c> (#468(a)).</summary>
     public static HashSet<CallExpr> NewCallSiteSet() =>
         new(ReferenceComparer<CallExpr>.Instance);
-
-    /// <summary>
-    /// Whether a body can reject: it contains a <c>reject</c> statement, or it
-    /// calls a rejecting function, or makes a rejecting civil conversion
-    /// named in <paramref name="conversions"/>, whose result is not the
-    /// subject of a <c>match</c>. This is exactly the determination that drives
-    /// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>,
-    /// so a body that type-checks under a contract is reject-capable iff this
-    /// returns <c>true</c>.
-    /// </summary>
-    public static bool IsRejectCapable(
-        AstNode root,
-        Func<string?, string, FunctionDecl?> resolveCallee,
-        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
-    {
-        foreach (var _ in FindRejectStatements(root))
-            return true;
-
-        var unhandled = Unhandled(root, conversions);
-        if (unhandled.Conversions.Count > 0)
-            return true;
-        foreach (var site in unhandled.Calls)
-        {
-            var callee = resolveCallee(site.Qualifier, site.Name);
-            if (callee is not null && ExternContracts.GetEffectiveRejects(callee) is not null)
-                return true;
-        }
-
-        return false;
-    }
 
     /// <summary>
     /// Resolve a written call target to its declaring function. Bare names

@@ -1328,37 +1328,10 @@ module Test.Orders
         Assert.True(error.Location.Line > 0 && error.Location.Column > 0);
     }
 
-    // #370: `rejects` in a projection verify is legal only when the projection
-    // declares a rejection contract. Without one the fold is total, so a
-    // rejection expectation can never be met — and the message must point at
-    // the contract as the fix, not claim projections can never reject.
-    [Fact]
-    public void ProjectionVerify_RejectsExpectation_WithoutContract_Fails()
-    {
-        var diagnostics = AssertParseFailureWithDiagnostics("""
-            module Test.Bad
-            error E { Bad }
-            union OrderEvent { Submitted }
-            projection Dashboard handles OrderEvent {
-              init { Count: 0 }
-              when Submitted(evt) { return state with { Count: state.Count + 1 }; }
-              verify "rejects not supported" {
-                [ OrderEvent.Submitted ] rejects E.Bad
-              }
-            }
-            """);
-        var diag = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(
-            "projection `Dashboard` declares no `rejects` contract, so folding its events "
-            + "is total and never rejects",
-            diag.Message);
-        Assert.Equal(
-            "declare the error union on the projection header "
-            + "(`projection Dashboard handles OrderEvent rejects SomeError`), or assert the "
-            + "folded state instead: `[events...] is { Field: value }`",
-            diag.Help);
-        Assert.Equal(8, diag.Location.Line);
-    }
+    // A `rejects` row in a projection without a contract now parses (#744
+    // D5): TRULIC2160 is its one refusal, and the merged row of facts is
+    // TRULIC2007. RetiredTransitionSpellingTests and ProjectionMergeFixTests
+    // pin both; the parse error that advised the retired header is gone.
 
     [Fact]
     public void ProjectionVerify_EmitsExpectation_Fails()

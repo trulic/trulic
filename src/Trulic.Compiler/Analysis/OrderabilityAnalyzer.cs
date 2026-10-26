@@ -368,10 +368,6 @@ internal static class OrderabilityAnalyzer
                     foreach (var binding in function.ForallBlocks.SelectMany(block => block.Bindings))
                         if (binding.Type is not null) yield return binding.Type;
                     break;
-                case ProjectionDecl projection:
-                    yield return projection.EventUnion;
-                    if (projection.Rejects is not null) yield return projection.Rejects;
-                    break;
             }
         }
     }

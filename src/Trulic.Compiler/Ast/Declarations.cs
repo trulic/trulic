@@ -678,7 +678,7 @@ public record VerifyAssertion(
     /// <c>(args)</c> (ADR-0012). Both desugar to the same <see cref="Inputs"/>;
     /// the flag lets the formatter render the row back in the form the author
     /// chose. Only meaningful for function and forall rows (transition
-    /// and projection rows name their subject explicitly).
+    /// rows name their subject explicitly).
     /// </summary>
     public bool SubjectExplicit { get; init; }
 
@@ -737,8 +737,7 @@ public record VerifyExpectation(
 /// predicate expression such as <c>Total &gt; 50.00</c> or
 /// <c>Items.contains(x)</c> (<see cref="Predicate"/> set). Exactly one of the
 /// two is non-null. Bare identifiers inside a predicate resolve as members of
-/// the verify subject (the function result, transition entity, or projection
-/// state).
+/// the verify subject (the function result or the transitions host).
 /// </summary>
 public record VerifyPatternItem(
     FieldAssignment? Field,
@@ -851,24 +850,16 @@ public record FieldAliasMapping(
 ) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
-// Projections
+// Retired: projection (#744)
 // ---------------------------------------------------------------------------
 
 /// <summary>
-/// A verified read model: a left fold of an event union into a state shape
-/// that shares the projection's name (§3.14).
+/// A retired <c>projection</c> declaration (#744, D4 A). The parser keeps it
+/// only so <c>TRULIC2160</c> can name it and <c>trulic compile fix</c> can
+/// merge it into the shape of its name (<see cref="Analysis.ProjectionMergeRewriter"/>);
+/// <c>SemanticAnalyzer</c> drops it before any other pass. A read model is a
+/// shape's <c>transitions</c> block that <c>handles</c> its union.
 /// </summary>
-/// <param name="Rejects">
-/// The declared error channel (#370), written <c>rejects &lt;ErrorUnion&gt;</c>
-/// after the <c>handles</c> clause — the same spelling a function uses after
-/// its return type. <c>null</c> (the default) means the fold is TOTAL: the
-/// emitted <c>Apply</c> returns the state itself, and any reject-capable
-/// operation in <c>init</c> or a <c>when</c> handler is
-/// <see cref="Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>.
-/// When present the fold's result type becomes <c>Result&lt;State, E&gt;</c>
-/// and <c>Replay</c> SHORT-CIRCUITS on the first rejection: the events after
-/// it are never applied and the read model is not advanced.
-/// </param>
 public record ProjectionDecl(
     string Name,
     TypeRef EventUnion,

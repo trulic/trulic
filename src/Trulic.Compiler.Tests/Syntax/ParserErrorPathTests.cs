@@ -753,29 +753,9 @@ public class ParserErrorPathTests
         AssertHelpContains(errors, "verify \"description\"");
     }
 
-    [Fact]
-    public void ProjectionVerify_RejectsExpectation_FailsWithTotalFoldHelp()
-    {
-        // The projection itself is well-formed; only the expectation form is
-        // invalid, so the error specifically names the unsupported `rejects`.
-        var errors = ParseErrors("""
-            module Test.Projections
-
-            union OrderEvent { Submitted }
-            error E { Bad }
-
-            projection Dashboard handles OrderEvent {
-              init { Count: 0 }
-              when Submitted(evt) {
-                return state with { Count: state.Count + 1 };
-              }
-              verify "rejects unsupported" {
-                [ OrderEvent.Submitted ] rejects E.Bad
-              }
-            }
-            """);
-        AssertMessageContains(errors, "rejects", "total");
-    }
+    // ProjectionVerify_RejectsExpectation_FailsWithTotalFoldHelp is retired
+    // (#744 D5): a projection's `rejects` row now parses, so TRULIC2160 is its
+    // one refusal (RetiredTransitionSpellingTests pins it).
 
     [Fact]
     public void ProjectionVerify_ComparisonOperatorExpectation_FailsWithFunctionVerifiesMessage()

@@ -119,9 +119,6 @@ public sealed partial class TypeChecker
                 case FunctionDecl f:
                     CheckFunction(f);
                     break;
-                case ProjectionDecl p:
-                    CheckProjection(p);
-                    break;
                 case TagDecl t:
                     CheckTag(t);
                     break;
@@ -136,7 +133,6 @@ public sealed partial class TypeChecker
         _conversions = TemporalRejectionSites.Collect(
             module, _activeAnalysis).ByNode;
         CheckRejectionCallGraph(module);
-        CheckProjectionRejections(module);
         CheckEffectfulCallsInConditionalPositions(module);
 
         // Foreign-variant value positions (#612): a variant of union A used as
@@ -242,13 +238,6 @@ public sealed partial class TypeChecker
         foreach (var typeParam in module.Declarations.SelectMany(DeclaredTypeParams))
             _typeParamsInScope.Add(typeParam);
 
-        // A projection's `init` block parses to a construction of a marker
-        // type that names no declaration.
-        var initMarkers = new HashSet<AstNode>(
-            module.Declarations.OfType<ProjectionDecl>()
-                .Select(p => p.InitBlock.TrailingExpr)
-                .OfType<ConstructExpr>(),
-            NodeIdentityComparer.Instance);
         var seen = new HashSet<AstNode>(NodeIdentityComparer.Instance);
         var pending = new Stack<(AstNode Node, bool InPattern)>(
             Binding.ExpressionRootEnumerator.Enumerate(module).Select(r => (r.Node, false)));
@@ -266,7 +255,7 @@ public sealed partial class TypeChecker
                     foreach (var argument in path.HeadTypeArguments)
                         CheckTypeRef(argument);
                     break;
-                case ConstructExpr construct when !initMarkers.Contains(construct):
+                case ConstructExpr construct:
                     CheckConstruction(module, construct, inPattern);
                     break;
             }
@@ -1430,187 +1419,4 @@ public sealed partial class TypeChecker
                     group.Rejects.Location));
         }
     }
-
-    // -----------------------------------------------------------------------
-    // Projections (#370) — the declared error channel
-    // -----------------------------------------------------------------------
-
-    /// <summary>
-    /// A projection's <c>rejects</c> clause obeys the same rule a function's
-    /// does: it must name an error declaration (or a built-in error union).
-    /// </summary>
-    private void CheckProjection(ProjectionDecl projection)
-    {
-        CheckTypeRef(projection.EventUnion);
-
-        if (projection.Rejects is null)
-            return;
-
-        CheckTypeRef(projection.Rejects, includeErrorTypes: true);
-        var resolved = _symbols.ResolveType(projection.Rejects.Name, includeErrorTypes: true);
-        if (resolved is not null
-            && resolved.Declaration is not ErrorDecl
-            && !IsBuiltInErrorType(resolved))
-        {
-            _diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.TypeMismatch,
-                $"Projection '{projection.Name}' rejects type '{projection.Rejects.Name}' which is not an error declaration",
-                DiagnosticSeverity.Error,
-                projection.Rejects.Location));
-        }
-    }
-
-    /// <summary>
-    /// The projection half of the rejection call graph (#370). A projection is
-    /// a total <c>(State, Event) -&gt; State</c> fold unless it declares an
-    /// error channel, so a reject-capable operation in a <c>when</c> handler —
-    /// a <c>reject</c> statement, or a call to a function that rejects — is
-    /// <see cref="DiagnosticCodes.ProjectionRejectionWithoutContract"/> when no
-    /// contract is declared, and must agree with the declared union when one is
-    /// (<see cref="DiagnosticCodes.IncompatibleRejection"/>, exactly as for a
-    /// function). The <c>init</c> block is the fold's identity element: it takes
-    /// no event, so it stays total under either regime and its emitted
-    /// <c>Initial</c> is a plain state value.
-    /// </summary>
-    private void CheckProjectionRejections(ModuleDecl module)
-    {
-        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
-        if (projections.Count == 0)
-            return;
-
-        var functionsByName = RejectionSites.IndexModuleFunctions(module);
-
-        foreach (var projection in projections)
-        {
-            CheckProjectionRoot(projection, projection.InitBlock, site: null, functionsByName);
-            foreach (var handler in projection.Handlers)
-                CheckProjectionRoot(projection, handler.Body, handler, functionsByName);
-        }
-    }
-
-    /// <summary>
-    /// Walks one projection code root — the <c>init</c> block
-    /// (<paramref name="site"/> null) or a <c>when</c> handler — reporting every
-    /// reject-capable operation it contains, not just the first.
-    /// </summary>
-    private void CheckProjectionRoot(
-        ProjectionDecl projection,
-        Block body,
-        WhenHandler? site,
-        Dictionary<string, FunctionDecl> functionsByName)
-    {
-        var where = site is null
-            ? "init block"
-            : $"handler for '{site.EventVariantName}'";
-        // `init` is never allowed a rejection channel — see CheckProjectionRejections.
-        var contract = site is null ? null : projection.Rejects;
-
-        foreach (var reject in RejectionSites.FindRejectStatements(body))
-        {
-            if (contract is not null)
-                continue; // variant membership is ContractValidator's obligation
-            var written = DescribeRejection(reject.Error);
-            _diagnostics.Add(NoContract(projection, where, $"rejects '{written}'",
-                UnionOf(written), reject.Location, site is null));
-        }
-
-        var unhandled = RejectionSites.Unhandled(body, _conversions);
-        foreach (var callSite in unhandled.Calls)
-        {
-            var callee = ResolveCallee(
-                callSite.Qualifier, callSite.Name, functionsByName, out var calleeModule);
-            if (callee is null)
-                continue;
-
-            var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
-            if (calleeRejects is null)
-                continue;
-
-            var written = callSite.Qualifier is null
-                ? callSite.Name
-                : callSite.Qualifier + "." + callSite.Name;
-
-            if (contract is null)
-            {
-                _diagnostics.Add(NoContract(projection, where,
-                    $"calls '{written}' which rejects '{calleeRejects.Name}'",
-                    calleeRejects.Name, callSite.Call.Location, site is null));
-            }
-            else if (IncompatibleChannel(contract, calleeRejects, calleeModule) is { } channels)
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.IncompatibleRejection,
-                    $"Projection '{projection.Name}' rejects '{channels.Caller}' but {where} calls "
-                    + $"'{written}' which rejects '{channels.Callee}'; use match to handle the rejection",
-                    DiagnosticSeverity.Error,
-                    callSite.Call.Location));
-            }
-        }
-
-        foreach (var (call, member) in unhandled.Conversions)
-        {
-            var written = TemporalRejection.Describe(member);
-            if (contract is null)
-            {
-                _diagnostics.Add(NoContract(projection, where,
-                    $"calls {written}, which rejects '{member.Rejects}'"
-                    + TemporalRejection.OrWriteTheTotalOne(member),
-                    member.Rejects!, call.Location, site is null));
-            }
-            else if (!string.Equals(contract.Name, member.Rejects, StringComparison.Ordinal))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.IncompatibleRejection,
-                    $"Projection '{projection.Name}' rejects '{contract.Name}' but {where} calls "
-                    + $"{written}, which rejects '{member.Rejects}'; use match to handle the "
-                    + "rejection" + TemporalRejection.OrWriteTheTotalOne(member),
-                    DiagnosticSeverity.Error,
-                    call.Location));
-            }
-        }
-    }
-
-    /// <summary>Builds the no-contract diagnostic. The <c>init</c> wording says
-    /// the initial state must be total (declaring a contract does not help);
-    /// a handler's names the contract as the fix.</summary>
-    private static Diagnostic NoContract(
-        ProjectionDecl projection, string where, string operation, string unionHint,
-        SourceLocation location, bool isInit)
-    {
-        var message = isInit
-            ? $"Projection '{projection.Name}' {where} {operation}; a projection's initial state must be total"
-            : $"Projection '{projection.Name}' {where} {operation}, but '{projection.Name}' declares no rejects clause";
-        var help = isInit
-            ? "the `rejects` contract covers `when` handlers only — the fold's identity "
-              + "element takes no event and cannot fail"
-            : "a projection fold is total unless it opts in: "
-              + $"`projection {projection.Name} handles {projection.EventUnion.Format()} rejects {unionHint}`";
-        return new Diagnostic(
-            DiagnosticCodes.ProjectionRejectionWithoutContract,
-            message,
-            DiagnosticSeverity.Error,
-            location)
-        {
-            Help = help,
-        };
-    }
-
-    /// <summary>The union half of a written <c>Union.Variant</c> rejection, so
-    /// the suggested header names the union the author already reached for.</summary>
-    private static string UnionOf(string written)
-    {
-        var dot = written.IndexOf('.');
-        return dot <= 0 ? "SomeError" : written.Substring(0, dot);
-    }
-
-    /// <summary>The full <c>Union.Variant</c> spelling of a rejection value, for
-    /// a diagnostic that must name the offending operation.</summary>
-    private static string DescribeRejection(AstNode error) => error switch
-    {
-        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
-        IdentifierExpr id => id.Name,
-        CallExpr call => DescribeRejection(call.Target),
-        ConstructExpr construct => construct.Type.Name,
-        _ => "an error",
-    };
 }

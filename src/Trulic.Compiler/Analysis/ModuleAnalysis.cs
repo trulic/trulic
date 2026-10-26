@@ -740,7 +740,7 @@ internal sealed class ModuleAnalysis
             equalityModels.Remove(poisoned);
         // Pass 2 — union AND error variant payload fields (both destructure the
         // same way, so an error arm binder types like a union arm's — #394 :134),
-        // so a projection column bound from an event field (`evt.Amount`) or a
+        // so a column bound from a fact's event field (`evt.Amount`) or a
         // table over an error-arm binding types. Add-if-absent so a
         // variant never clobbers a shape/entity field. Variant-vs-variant
         // collisions across unions are POISONED: two same-named variants with

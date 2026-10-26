@@ -512,121 +512,11 @@ public class TransitionAnalyzerTests
         Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.UnreachableTableRow);
     }
 
-    // =========================================================================
-    // Projection when-handler exhaustiveness (TRULIC2029)
-    // =========================================================================
 
-    private static (ProjectionDecl Projection, SymbolTable Symbols) ParseProjection(string source)
-    {
-        var module = TrulicParser.Parse(source);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var projection = module.Declarations.OfType<ProjectionDecl>().First();
-        return (projection, symbols);
-    }
 
-    [Fact]
-    public void Projection_AllVariantsCovered_NoErrors()
-    {
-        var (projection, symbols) = ParseProjection("""
-            module Test.Proj
-            union OrderEvent {
-              Submitted
-              Cancelled
-            }
-            shape Dashboard { Count: Integer }
-            projection Dashboard handles OrderEvent {
-              init { Count: 0, }
-              when Submitted(e) { return state with { Count: state.Count + 1 }; }
-              when Cancelled(e) { return state; }
-            }
-            """);
 
-        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
-    }
 
-    [Fact]
-    public void Projection_MissingVariant_ProducesError()
-    {
-        var (projection, symbols) = ParseProjection("""
-            module Test.Proj
-            union OrderEvent {
-              Submitted
-              Cancelled
-              Refunded
-            }
-            shape Dashboard { Count: Integer }
-            projection Dashboard handles OrderEvent {
-              init { Count: 0, }
-              when Submitted(e) { return state with { Count: state.Count + 1 }; }
-              when Cancelled(e) { return state; }
-            }
-            """);
 
-        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
-        var error = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
-        Assert.NotNull(error);
-        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.Contains("Refunded", error.Message);
-    }
-
-    [Fact]
-    public void Projection_UnresolvableEventUnion_NoErrors()
-    {
-        var (projection, symbols) = ParseProjection("""
-            module Test.Proj
-            shape Dashboard { Count: Integer }
-            projection Dashboard handles UnknownEvent {
-              init { Count: 0, }
-            }
-            """);
-
-        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
-    }
-
-    [Fact]
-    public void Projection_MultipleMissingVariants_OneErrorEach()
-    {
-        var (projection, symbols) = ParseProjection("""
-            module Test.Proj
-            union OrderEvent {
-              Submitted
-              Cancelled
-              Refunded
-            }
-            shape Dashboard { Count: Integer }
-            projection Dashboard handles OrderEvent {
-              init { Count: 0, }
-              when Submitted(e) { return state with { Count: state.Count + 1 }; }
-            }
-            """);
-
-        var diags = TransitionAnalyzer.CheckProjectionExhaustiveness(projection, symbols);
-        var errors = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveProjection).ToList();
-        Assert.Equal(2, errors.Count);
-    }
-
-    [Fact]
-    public void Projection_MissingHandler_SurfacedBySemanticAnalyzer()
-    {
-        var module = TrulicParser.Parse("""
-            module Test.Proj
-            union OrderEvent {
-              Submitted
-              Cancelled
-            }
-            shape Dashboard { Count: Integer }
-            projection Dashboard handles OrderEvent {
-              init { Count: 0, }
-              when Submitted(e) { return state with { Count: state.Count + 1 }; }
-            }
-            """);
-
-        var result = SemanticAnalyzer.Analyze([module]);
-        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveProjection);
-    }
 
     // =========================================================================
     // Match expression exhaustiveness — variant coverage (TRULIC2077)
@@ -2755,87 +2645,9 @@ public class TransitionAnalyzerTests
         Assert.Contains("3", warning.Message); // 4 combinations, 1 covered
     }
 
-    private static ProjectionDecl ParseProjectionDecl(string source) =>
-        TrulicParser.Parse(source).Declarations.OfType<ProjectionDecl>().First();
 
-    [Fact]
-    public void Table_InProjectionHandler_ShadowedRow_ProducesTRULIC2013()
-    {
-        // #498 case 2: projection handler bodies were never iterated by phase 6.
-        var projection = ParseProjectionDecl("""
-            module Test.Proj
-            union Evt { Bump(Flag: Boolean) }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init { Count: 0, }
-              when Bump(evt) {
-                let flag = evt.Flag;
-                let label = table (flag) {
-                  (_)    => "any"
-                  (true) => "yes"
-                };
-                return state;
-              }
-            }
-            """);
-        var diags = TransitionAnalyzer.CheckTableExhaustiveness(projection);
-        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnreachableTableRow);
-        Assert.Contains("row 2", warning.Message);
-        Assert.Equal(10, warning.Location.Line);
-    }
 
-    [Fact]
-    public void Match_InProjectionHandler_NonExhaustive_ProducesTRULIC2077()
-    {
-        // #498 case 2 repro: `match evt.L { Low => 1 }` over a two-variant union
-        // inside a `when` handler produced no diagnostic while the identical
-        // match in a pure function fired TRULIC2077.
-        var module = TrulicParser.Parse("""
-            module Test.Proj
-            union Level { Low, High }
-            union Evt { Bump(L: Level) }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init { Count: 0, }
-              when Bump(evt) {
-                let n = match evt.L { Low => 1 };
-                return state with { Count: state.Count + n };
-              }
-            }
-            """);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var projection = module.Declarations.OfType<ProjectionDecl>().First();
 
-        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
-        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
-        Assert.Contains("Level", warning.Message);
-        Assert.Contains("High", warning.Message);
-        Assert.Equal(8, warning.Location.Line);
-    }
-
-    [Fact]
-    public void Match_InProjectionInitBlock_NonExhaustive_ProducesTRULIC2077()
-    {
-        var module = TrulicParser.Parse("""
-            module Test.Proj
-            union Level { Low, High }
-            union Evt { Bump }
-            shape Counter { Count: Integer }
-            pure Seed(): Level { return Level.Low; }
-            projection Counter handles Evt {
-              init { Count: match Seed() { Low => 0 }, }
-              when Bump(evt) { return state; }
-            }
-            """);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var projection = module.Declarations.OfType<ProjectionDecl>().First();
-
-        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
-        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
-        Assert.Contains("High", warning.Message);
-    }
 
     [Fact]
     public void Match_InShapeCheckClause_NonExhaustive_ProducesTRULIC2077()
@@ -2867,14 +2679,14 @@ public class TransitionAnalyzerTests
     public void Reach_AllPositions_SurfacedBySemanticAnalyzer()
     {
         // Full-pipeline lock (#498): one module with a reach hole of each kind —
-        // a shadowed table in a match arm, a non-exhaustive match in a projection
-        // handler, and a non-exhaustive match in an entity check — must produce
-        // all three diagnostics through SemanticAnalyzer, with exact counts so a
-        // mis-mapped position can't hide behind another's diagnostic.
+        // a shadowed table in a match arm and a non-exhaustive match in an
+        // entity check — must produce both diagnostics through
+        // SemanticAnalyzer, with exact counts so a mis-mapped position can't
+        // hide behind another's diagnostic. (The projection-handler position
+        // went with `projection`, #744 D5.)
         var module = TrulicParser.Parse("""
             module Test.Reach
             union Level { Low, High }
-            union Evt { Bump(L: Level) }
             error Bad { NotAllowed }
             union Kind { Simple, Fancy }
             pure Price(k: Kind, flag: Boolean): String {
@@ -2886,14 +2698,6 @@ public class TransitionAnalyzerTests
                 Fancy => "fancy"
                 _ => "other"
               };
-            }
-            shape Counter { Count: Integer }
-            projection Counter handles Evt {
-              init { Count: 0, }
-              when Bump(evt) {
-                let n = match evt.L { Low => 1 };
-                return state with { Count: state.Count + n };
-              }
             }
             entity Order {
               Id: Uuid
@@ -2908,9 +2712,9 @@ public class TransitionAnalyzerTests
         var nonExhaustive = result.Diagnostics
             .Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
             .ToList();
-        Assert.Equal(2, nonExhaustive.Count);
-        Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 20);
-        Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 27);
+        var hole = Assert.Single(nonExhaustive);
+        Assert.Contains("High", hole.Message);
+        Assert.Equal(18, hole.Location.Line);
     }
 
     // -----------------------------------------------------------------------
@@ -3646,37 +3450,6 @@ public class TransitionAnalyzerTests
         Assert.Contains("Order", error.Message);
     }
 
-    [Fact]
-    public void With_GovernedWrite_InProjectionHandler_ProducesTRULIC2092()
-    {
-        var module = TrulicParser.Parse("""
-            module Test.With
-            union Phase { Empty, Active }
-            union Evt { Bump }
-            shape Dash {
-              Phase: Phase
-              Count: Integer
-              transitions on Phase {
-                Go {
-                  Empty => Active
-                }
-              }
-            }
-            projection Dash handles Evt {
-              init { Phase: Phase.Empty, Count: 0, }
-              when Bump(e) { return state with { Phase: Phase.Active }; }
-            }
-            """);
-        var symbols = new SymbolTable(module.Name);
-        symbols.Register(module);
-        var projection = module.Declarations.OfType<ProjectionDecl>().First();
-
-        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(projection, symbols);
-        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
-        Assert.Contains("Phase", error.Message);
-        Assert.Contains("Dash", error.Message);
-        Assert.Equal(15, error.Location.Line);
-    }
 
     [Fact]
     public void With_GovernedWrite_InShapeCheckClause_ProducesTRULIC2092()
@@ -3739,9 +3512,9 @@ public class TransitionAnalyzerTests
     [Fact]
     public void With_GovernedWrites_SurfacedBySemanticAnalyzer_ExactCounts()
     {
-        // Full-pipeline lock: one function-body write and one projection-handler
-        // write must both surface through SemanticAnalyzer — exact count so a
-        // mis-wired phase can't hide behind the other's diagnostic.
+        // Full-pipeline lock: a function-body write surfaces through
+        // SemanticAnalyzer exactly once. (The projection-handler write went
+        // with `projection`, #744 D5.)
         var module = TrulicParser.Parse("""
             module Test.With
             union Phase { Empty, Active }
@@ -3758,18 +3531,12 @@ public class TransitionAnalyzerTests
             pure Reset(d: Dash): Dash {
               return d with { Phase: Phase.Empty };
             }
-            projection Dash handles Evt {
-              init { Phase: Phase.Empty, Count: 0, }
-              when Bump(e) { return state with { Phase: Phase.Active }; }
-            }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
         var errors = result.Diagnostics
             .Where(d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
             .ToList();
-        Assert.Equal(2, errors.Count);
-        Assert.Contains(errors, e => e.Location.Line == 14);
-        Assert.Contains(errors, e => e.Location.Line == 18);
+        Assert.Equal(14, Assert.Single(errors).Location.Line);
         Assert.All(errors, e =>
         {
             Assert.Equal(DiagnosticSeverity.Error, e.Severity);

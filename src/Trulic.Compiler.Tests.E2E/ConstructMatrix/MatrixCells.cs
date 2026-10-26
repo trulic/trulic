@@ -810,7 +810,9 @@ internal static class MatrixCells
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> HostingScopes()
     {
-        const string projectionPreamble = """
+        // A read model's fact (#744), re-expressed from a projection
+        // handler (D5): a match over the payload binding in a `with` value.
+        const string factPreamble = """
             union DocState {
               Draft
               Live
@@ -819,37 +821,37 @@ internal static class MatrixCells
             union DocEvent {
               Changed(S: DocState)
             }
-
-            shape Tally {
-              Drafts: Integer
-            }
             """;
 
-        var handlerSpellings = new (string Spelling, string Arms)[]
+        var factSpellings = new (string Spelling, string Arms)[]
         {
-            ("bare-nullary", "Draft => state with { Drafts: state.Drafts + 1 }\n      Live => state"),
-            ("qualified-nullary", "DocState.Draft => state with { Drafts: state.Drafts + 1 }\n      DocState.Live => state"),
+            ("bare-nullary", "Draft => Drafts + 1\n              Live => Drafts"),
+            ("qualified-nullary", "DocState.Draft => Drafts + 1\n              DocState.Live => Drafts"),
         };
-        foreach (var (spelling, arms) in handlerSpellings)
+        foreach (var (spelling, arms) in factSpellings)
         {
-            yield return new MatrixCell($"scope/projection-handler/{spelling}", $$"""
+            yield return new MatrixCell($"scope/fact/{spelling}", $$"""
                 module Matrix.Cell
 
-                {{projectionPreamble}}
+                {{factPreamble}}
 
-                projection Tally handles DocEvent {
-                  init {
-                    Drafts: 0,
-                  }
+                shape Tally {
+                  Drafts: Integer
 
-                  when Changed(evt) {
-                    return match evt.S {
-                      {{arms}}
-                    };
-                  }
+                  transitions {
+                    init { Drafts: 0 }
 
-                  verify "counts drafts" {
-                    [ DocEvent.Changed { S: DocState.Draft } ] is { Drafts: 1 }
+                    handles DocEvent {
+                      Changed(evt): _ => with {
+                        Drafts: match evt.S {
+                          {{arms}}
+                        }
+                      }
+                    }
+
+                    verify "counts drafts" {
+                      [ DocEvent.Changed { S: DocState.Draft } ] is { Drafts: 1 }
+                    }
                   }
                 }
                 """, expectLegal: true);
@@ -1150,7 +1152,7 @@ internal static class MatrixCells
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
         // Implicit returns (the body's trailing expression statement),
-        // annotated lets, example-block fields, and projection init fields.
+        // annotated lets, example-block fields, and the fields of a block's `init` record.
         yield return new MatrixCell("value/implicit-return/same-union", Module("""
             pure F(flag: Boolean): Status
               verify "smoke" {
@@ -1234,7 +1236,9 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2099");
 
-        const string projectionPreamble = """
+        // A block's `init { … }` record (#744), re-expressed from a
+        // projection's `init` (D5).
+        const string initRecordPreamble = """
             union Ev {
               Reset
               Bump
@@ -1243,51 +1247,31 @@ internal static class MatrixCells
             union Other {
               Nix
             }
+            """;
+
+        static string InitRecordCell(string value) => $$"""
+            module Matrix.Cell
+
+            {{initRecordPreamble}}
 
             shape Counter {
               Latest: Ev
+
+              transitions {
+                init { Latest: {{value}} }
+
+                handles Ev {
+                  Bump: _ => unchanged
+                  Reset: _ => unchanged
+                }
+              }
             }
             """;
 
-        yield return new MatrixCell("value/projection-init/same-union", $$"""
-            module Matrix.Cell
+        yield return new MatrixCell("value/init-record/same-union", InitRecordCell("Ev.Reset"), expectLegal: true);
 
-            {{projectionPreamble}}
-
-            projection Counter handles Ev {
-              init {
-                Latest: Ev.Reset,
-              }
-
-              when Bump(e) {
-                return state;
-              }
-
-              when Reset(e) {
-                return state;
-              }
-            }
-            """, expectLegal: true);
-
-        yield return new MatrixCell("value/projection-init/foreign-union", $$"""
-            module Matrix.Cell
-
-            {{projectionPreamble}}
-
-            projection Counter handles Ev {
-              init {
-                Latest: Other.Nix,
-              }
-
-              when Bump(e) {
-                return state;
-              }
-
-              when Reset(e) {
-                return state;
-              }
-            }
-            """, expectLegal: false, requiredCode: "TRULIC2099");
+        yield return new MatrixCell("value/init-record/foreign-union", InitRecordCell("Other.Nix"),
+            expectLegal: false, requiredCode: "TRULIC2099");
 
         // #629: an alias-QUALIFIED variant value. Legal by intent — an alias
         // renames the union, so `SA.Draft` should denote `Status.Draft` — but
@@ -1541,7 +1525,7 @@ internal static class MatrixCells
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
         // If-statement branch implicit returns, transition verify-row inputs,
-        // projection verify events.
+        // rows of facts' events.
         yield return new MatrixCell("value/if-branch-return/same-union", Module("""
             pure F(flag: Boolean): Status
               verify "smoke" {
@@ -1618,7 +1602,9 @@ internal static class MatrixCells
         yield return new MatrixCell("value/transition-verify-input/foreign-union",
             TransitionVerifyCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
 
-        const string verifyProjectionPreamble = """
+        // A row of facts' event (#744), re-expressed from a projection
+        // verify row's event (D5).
+        const string factRowPreamble = """
             union Ev {
               Reset
               Bump
@@ -1627,41 +1613,36 @@ internal static class MatrixCells
             union Other {
               Nix
             }
+            """;
+
+        static string FactRowCell(string evt) => $$"""
+            module Matrix.Cell
+
+            {{factRowPreamble}}
 
             shape Counter {
               Latest: Ev
-            }
-            """;
 
-        static string ProjectionVerifyCell(string evt) => $$"""
-            module Matrix.Cell
+              transitions {
+                init { Latest: Ev.Reset }
 
-            {{verifyProjectionPreamble}}
+                handles Ev {
+                  Bump: _ => unchanged
+                  Reset: _ => unchanged
+                }
 
-            projection Counter handles Ev {
-              init {
-                Latest: Ev.Reset,
-              }
-
-              when Bump(e) {
-                return state;
-              }
-
-              when Reset(e) {
-                return state;
-              }
-
-              verify "folds" {
-                [ {{evt}} ] is { Latest: Ev.Reset }
+                verify "folds" {
+                  [ {{evt}} ] is { Latest: Ev.Reset }
+                }
               }
             }
             """;
 
-        yield return new MatrixCell("value/projection-verify-event/same-union",
-            ProjectionVerifyCell("Ev.Bump"), expectLegal: true);
+        yield return new MatrixCell("value/fact-row-event/same-union",
+            FactRowCell("Ev.Bump"), expectLegal: true);
 
-        yield return new MatrixCell("value/projection-verify-event/foreign-union",
-            ProjectionVerifyCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+        yield return new MatrixCell("value/fact-row-event/foreign-union",
+            FactRowCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
 
         // A transition arrow's own `with { Field: … }` update, and a verify
         // row's inputs (the subject application's arguments) — the two value

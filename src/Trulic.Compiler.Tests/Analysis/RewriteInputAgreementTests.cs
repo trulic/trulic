@@ -28,14 +28,31 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class RewriteInputAgreementTests
 {
     /// <summary>
-    /// The declarations both spellings share. The projection handler carries the
-    /// three positions the rewrite decides for an imported union: a bare variant
-    /// pattern over a payload field, a UFCS call on a payload field, and a UFCS
-    /// call on a <c>let</c> bound from a variant VALUE of that union.
+    /// The declarations both spellings share. They carry the three positions
+    /// the rewrite decides for an imported union: a bare variant pattern over a
+    /// payload field and a UFCS call on a payload field, in a fact's
+    /// <c>with</c>, and a UFCS call on a <c>let</c> bound from a variant VALUE
+    /// of that union, in a pure helper. Re-expressed from one projection
+    /// handler (#744, D5), which held all three. The fact reads no field of
+    /// the shape: the emitter qualifies a bare field read to <c>self</c>,
+    /// which would join the positions the comparison below cancels.
     /// </summary>
     private const string SharedDeclarations = """
         shape Tally {
             Passed: Integer
+
+            transitions {
+                init { Passed: 0 }
+
+                handles Ev {
+                    Scored(evt): _ => with {
+                        Passed: match evt.G {
+                            Pass => evt.Amount.Twice()
+                            Fail => 0
+                        }
+                    }
+                }
+            }
         }
 
         pure Twice(n: Integer): Integer {
@@ -46,18 +63,9 @@ public class RewriteInputAgreementTests
             return 7;
         }
 
-        projection Tally handles Ev {
-            init {
-                Passed: 0,
-            }
-
-            when Scored(evt) {
-                let g = Grade.Pass;
-                return match evt.G {
-                    Pass => state with { Passed: state.Passed + evt.Amount.Twice() }
-                    Fail => state with { Passed: g.Describe() }
-                };
-            }
+        pure Pick(): Integer {
+            let g = Grade.Pass;
+            return g.Describe();
         }
         """;
 
@@ -151,11 +159,9 @@ public class RewriteInputAgreementTests
         var byName = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         foreach (var (analysisDecl, codegenDecl) in analysis.Declarations.Zip(codegen.Declarations))
         {
-            // Kind AND name: a projection and its state shape share a name by
-            // convention, so the name alone is not a key.
+            // Kind AND name, so two kinds that share a name stay apart.
             var declared = VariantDomains.DeclaredTypeName(analysisDecl)
-                ?? (analysisDecl as FunctionDecl)?.Name
-                ?? (analysisDecl as ProjectionDecl)?.Name;
+                ?? (analysisDecl as FunctionDecl)?.Name;
             var name = $"{analysisDecl.GetType().Name}:{declared ?? "?"}";
             var left = AstDump.Render(analysisDecl, includeSpans: false).Split('\n');
             var right = AstDump.Render(codegenDecl, includeSpans: false).Split('\n');
@@ -252,10 +258,13 @@ public class RewriteInputAgreementTests
     }
 
     /// <summary>
-    /// The projection handler calls a rejecting function through a UFCS spelling
-    /// on a variant value, so the rewrite is what decides whether
-    /// <see cref="DiagnosticCodes.ProjectionRejectionWithoutContract"/> can see
-    /// the call at all. Asserted on BOTH spellings, so the pair cannot go quiet
+    /// The fact calls a rejecting function through a UFCS spelling on a value of
+    /// the union, so the rewrite is what decides whether
+    /// <see cref="DiagnosticCodes.EffectfulCallInCheckClause"/> can see the call
+    /// at all: a fact's <c>with</c> has no statement to propagate a rejection
+    /// from. Re-expressed from a projection handler (#744, D5), where the call
+    /// was TRULIC2095 for want of the projection's <c>rejects</c>. Asserted on
+    /// BOTH spellings, so the pair cannot go quiet
     /// together and still pass
     /// <see cref="ImportingTheUnion_ChangesNoAnalyzerDiagnostic"/>.
     /// </summary>
@@ -266,7 +275,7 @@ public class RewriteInputAgreementTests
     {
         var consumer = importTheUnion ? RejectingImportingConsumer : RejectingOwningConsumer;
         var codes = DiagnosticCodesOf(consumer, importTheUnion ? LibrarySource : null);
-        Assert.Contains(DiagnosticCodes.ProjectionRejectionWithoutContract, codes);
+        Assert.Contains(DiagnosticCodes.EffectfulCallInCheckClause, codes);
     }
 
     private const string RejectingDeclarations = """
@@ -276,23 +285,20 @@ public class RewriteInputAgreementTests
 
         shape Tally {
             Passed: Integer
+
+            transitions {
+                init { Passed: 0 }
+
+                handles Ev {
+                    Scored(evt): _ => with { Passed: evt.G.Risky() }
+                }
+            }
         }
 
         pure Risky(g: Grade): Integer
             rejects Boom
         {
             return 1;
-        }
-
-        projection Tally handles Ev {
-            init {
-                Passed: 0,
-            }
-
-            when Scored(evt) {
-                let g = Grade.Pass;
-                return state with { Passed: g.Risky() };
-            }
         }
         """;
 

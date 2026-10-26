@@ -13,8 +13,8 @@ namespace Trulic.Compiler.Analysis.Mutation;
 /// <para>
 /// The declaration-level walk descends exactly the positions
 /// <c>CodeRootEnumerator</c> enumerates roots at (function bodies and checks,
-/// shape / entity checks and transition arrows, alias checks, projection
-/// blocks) — a mutation site can only come from there, so specification
+/// shape / entity checks and transition arrows and facts, alias checks) — a
+/// mutation site can only come from there, so specification
 /// blocks, examples, and tag arguments are never rewritten.
 /// <c>MutationConvergenceTests</c> pins the declaration-kind agreement between
 /// the two, and the expression-level walk is registered with the binder walker
@@ -86,21 +86,6 @@ internal static class MutationRewriter
             {
                 var transitions = ReplaceInTransitions(union.Transitions, target, replacement);
                 return ReferenceEquals(transitions, union.Transitions) ? union : union with { Transitions = transitions };
-            }
-            case ProjectionDecl proj:
-            {
-                var init = (Block)Replace(proj.InitBlock, target, replacement);
-                List<WhenHandler>? handlers = null;
-                for (var i = 0; i < proj.Handlers.Count; i++)
-                {
-                    var body = (Block)Replace(proj.Handlers[i].Body, target, replacement);
-                    if (ReferenceEquals(body, proj.Handlers[i].Body)) continue;
-                    handlers = CopyPrefix(proj.Handlers, proj.Handlers.Count);
-                    handlers[i] = proj.Handlers[i] with { Body = body };
-                    break; // the target is a single node; at most one handler changes
-                }
-                if (ReferenceEquals(init, proj.InitBlock) && handlers is null) return proj;
-                return proj with { InitBlock = init, Handlers = handlers ?? proj.Handlers };
             }
             default:
                 return decl;

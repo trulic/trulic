@@ -1399,15 +1399,16 @@ public class CodeGenCompilationTests
     }
 
     // =========================================================================
-    // Projections — the reducer must emit structurally valid C#
+    // Read models — the fold must emit structurally valid C#
     // =========================================================================
 
     [Fact]
-    public void Projection_EmittedCode_Compiles()
+    public void ReadModel_EmittedCode_Compiles()
     {
-        // Standalone projection fixture: a state shape with primitive-only
-        // fields so the reducer's Initial / Apply output is exercised without
-        // depending on constrained-alias coercion (tracked separately in #258).
+        // Standalone read model fixture (re-expressed from a projection, #744
+        // D5): primitive-only fields so the fold's Initial / Apply output is
+        // exercised without depending on constrained-alias coercion (tracked
+        // separately in #258).
         AssertEmittedCodeCompiles("""
             module Test.Projections
 
@@ -1419,24 +1420,18 @@ public class CodeGenCompilationTests
             shape Counter {
               Count: Integer
               Label: String
-            }
 
-            projection Counter handles MyEvent {
-              init {
-                Count: 0,
-                Label: "",
-              }
+              transitions {
+                init { Count: 0, Label: "" }
 
-              when Created(evt) {
-                return state with { Count: state.Count + 1 };
-              }
+                handles MyEvent {
+                  Created: _ => with { Count: Count + 1 }
+                  Updated: _ => unchanged
+                }
 
-              when Updated(evt) {
-                return state;
-              }
-
-              verify "increments on Created" {
-                [ MyEvent.Created { At: "2026-01-01T00:00:00Z" } ] is { Count: 1 }
+                verify "increments on Created" {
+                  [ MyEvent.Created { At: "2026-01-01T00:00:00Z" } ] is { Count: 1 }
+                }
               }
             }
             """);
@@ -2163,12 +2158,13 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
-    public void ProjectionInitCoercionAndReject_Compile()
+    public void ReadModelInitCoercionAndReject_Compile()
     {
-        // #502 item 4: projection init date strings coerce.
-        // #370: a handler that rejects requires the projection to declare the
+        // #502 item 4: init record date strings coerce.
+        // #370: a fact that rejects requires its group to declare the
         // channel; the fold then lowers to Result<State, E> and both the
         // state-asserting and rejection-asserting verify rows compile.
+        // Re-expressed from a projection (#744, D5).
         AssertEmittedCodeCompiles("""
             module Test.Projections
 
@@ -2184,32 +2180,27 @@ public class CodeGenCompilationTests
             shape Activity {
               LastAt: Instant
               Count: Integer
-            }
 
-            projection Activity handles AccountEvent rejects FeedError {
-              init {
-                LastAt: "2024-01-01T00:00:00Z",
-                Count: 0,
-              }
+              transitions {
+                init { LastAt: "2024-01-01T00:00:00Z", Count: 0 }
 
-              when Opened(evt) {
-                return state with { LastAt: evt.At, Count: state.Count + 1 };
-              }
+                handles AccountEvent rejects FeedError {
+                  Opened(evt): _ => with { LastAt: evt.At, Count: Count + 1 }
+                  Glitched: _ => unchanged
+                    check false rejects FeedError.Corrupt
+                }
 
-              when Glitched(evt) {
-                reject FeedError.Corrupt;
-              }
+                verify "tracks openings" {
+                  [
+                    AccountEvent.Opened { At: "2024-02-01T00:00:00Z" },
+                  ] is { Count: 1 }
+                }
 
-              verify "tracks openings" {
-                [
-                  AccountEvent.Opened { At: "2024-02-01T00:00:00Z" },
-                ] is { Count: 1 }
-              }
-
-              verify "glitches abort the fold" {
-                [
-                  AccountEvent.Glitched,
-                ] rejects FeedError.Corrupt
+                verify "glitches abort the fold" {
+                  [
+                    AccountEvent.Glitched,
+                  ] rejects FeedError.Corrupt
+                }
               }
             }
             """);

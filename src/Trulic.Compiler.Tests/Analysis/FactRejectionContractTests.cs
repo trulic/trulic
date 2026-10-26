@@ -1,0 +1,249 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// A read model's error channel (#744): a <c>handles</c> group is total
+/// unless it opts in with <c>rejects</c>, and then the rules a function's
+/// rejection contract obeys apply to its facts' checks: the union must be an
+/// error declaration, a rejected variant must belong to it
+/// (<see cref="DiagnosticCodes.ClosedRejectionSetViolation"/>), and a declared
+/// variant no fact rejects is a dead contract member
+/// (<see cref="DiagnosticCodes.DeadContractMember"/>). A block's
+/// <c>init { … }</c> takes no fact, so it stays total whatever the group
+/// declares.
+/// <para>
+/// Re-expressed from the projection error channel's tests (#370), which #744
+/// retired with <c>projection</c> (D5). Retired with them, each for a reason:
+/// the handler statement forms (<c>reject</c>, a call to a rejecting or
+/// another union's function, and every offending operation of one handler),
+/// which a fact cannot write, since a fact's every position refuses an
+/// effectful call (TRULIC2141); a check in a group without <c>rejects</c>
+/// (TRULIC2095), a used rejection without a row (TRULIC3002) and the row
+/// prefix a <c>rejects</c> row credits, which <c>TransitionHandlesTests</c>
+/// holds for facts; and the credit through a rejecting call or civil
+/// conversion, which no fact can make.
+/// </para>
+/// </summary>
+public class FactRejectionContractTests
+{
+    private static List<Diagnostic> Analyze(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.ToList();
+
+    // A block's `init` is the fold's seed: it takes no fact, so there is
+    // nothing for a rejection to be about. It stays total whether or not the
+    // group declares a contract, which keeps the emitted `Initial` a plain
+    // value rather than a Result the host must unwrap.
+    [Theory]
+    [InlineData("")]
+    [InlineData(" rejects LedgerError")]
+    public void InitRecord_CallingARejectingFunction_IsAlwaysError(string contract)
+    {
+        var diags = Analyze($$"""
+            module Test.P
+
+            error LedgerError { Negative(Amount: Decimal) }
+            union LedgerEvent { Debited(Amount: Decimal) }
+
+            shape Ledger {
+              Balance: Decimal
+
+              transitions {
+                init { Balance: Seed() }
+
+                handles LedgerEvent{{contract}} {
+                  Debited(evt): _ => unchanged
+                }
+              }
+            }
+
+            pure Seed(): Decimal rejects LedgerError
+              verify "seed" { () == 0.00 }
+            { return 0.00; }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.EffectfulCallInCheckClause);
+        Assert.Contains("'Seed'", d.Message, StringComparison.Ordinal);
+        Assert.Equal(10, d.Location.Line);
+    }
+
+    [Fact]
+    public void RejectsClause_NamingANonErrorType_IsTypeMismatch()
+    {
+        var diags = Analyze("""
+            module Test.P
+
+            union LedgerEvent { Debited(Amount: Decimal) }
+            shape NotAnError { Field: Integer }
+
+            shape Ledger {
+              Balance: Decimal
+
+              transitions {
+                init { Balance: 0.00 }
+
+                handles LedgerEvent rejects NotAnError {
+                  Debited(evt): _ => unchanged
+                }
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.TypeMismatch);
+        Assert.Equal(
+            "`handles LedgerEvent` rejects type 'NotAnError' which is not an error declaration",
+            d.Message);
+        Assert.Equal(12, d.Location.Line);
+    }
+
+    [Fact]
+    public void RejectsClause_NamingAnUndefinedType_IsUndefinedType()
+    {
+        var diags = Analyze("""
+            module Test.P
+
+            union LedgerEvent { Debited(Amount: Decimal) }
+
+            shape Ledger {
+              Balance: Decimal
+
+              transitions {
+                init { Balance: 0.00 }
+
+                handles LedgerEvent rejects Nowhere {
+                  Debited(evt): _ => unchanged
+                }
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Nowhere'", d.Message);
+        Assert.Equal(11, d.Location.Line);
+    }
+
+    [Fact]
+    public void RejectedVariant_OutsideDeclaredUnion_IsClosedRejectionSetViolation()
+    {
+        var diags = Analyze("""
+            module Test.P
+
+            error LedgerError { Negative(Amount: Decimal) }
+            error OtherError { Nope }
+            union LedgerEvent { Debited(Amount: Decimal) }
+
+            shape Ledger {
+              Balance: Decimal
+
+              transitions {
+                init { Balance: 0.00 }
+
+                handles LedgerEvent rejects LedgerError {
+                  Debited(evt): _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount <= Balance rejects OtherError.Nope
+                }
+
+                verify "rows" {
+                  [ LedgerEvent.Debited { Amount: 0.00 } ] is { Balance: 0.00 }
+                  [ LedgerEvent.Debited { Amount: 1.00 } ] rejects OtherError.Nope
+                }
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        // The written union resolves, so the message names both unions.
+        Assert.Equal(
+            "Rejection 'Nope' is a variant of 'OtherError', not of 'LedgerError', in the facts of `handles LedgerEvent` in 'Ledger'",
+            d.Message);
+        // At the check's rejection, not the group's header.
+        Assert.Equal((15, 45), (d.Location.Line, d.Location.Column));
+    }
+
+    [Fact]
+    public void RejectedVariant_SameNamedInAnotherUnion_IsClosedRejectionSetViolation()
+    {
+        // Two unions may each declare `Boom`. Comparing bare variant names lets
+        // `rejects E1` accept `rejects E2.Boom`, and the emitter then produces
+        // `Result.Error<S, E1>(E2.Boom)` — C# CS1503. The closed set is a set of
+        // variants OF ONE UNION, so the comparison is on the resolved owner.
+        var diags = Analyze("""
+            module Test.P
+
+            error E1 { Boom }
+
+            error E2 { Boom }
+
+            union Ev {
+              A(N: Integer)
+            }
+
+            shape S {
+              T: Integer
+
+              transitions {
+                init { T: 0 }
+
+                handles Ev rejects E1 {
+                  A(evt): _ => with { T: T + evt.N }
+                    check evt.N < 10 rejects E2.Boom
+                }
+
+                verify "rows" {
+                  [ Ev.A { N: 1 } ] is { T: 1 }
+                  [ Ev.A { N: 10 } ] rejects E2.Boom
+                }
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Equal(
+            "Rejection 'Boom' is a variant of 'E2', not of 'E1', in the facts of `handles Ev` in 'S'",
+            d.Message);
+        Assert.Equal((19, 34), (d.Location.Line, d.Location.Column));
+    }
+
+    [Fact]
+    public void DeclaredVariant_NoFactRejects_IsDeadContractMember()
+    {
+        var diags = Analyze("""
+            module Test.P
+
+            error LedgerError {
+              Negative(Amount: Decimal)
+              Overflow
+            }
+            union LedgerEvent { Debited(Amount: Decimal) }
+
+            shape Ledger {
+              Balance: Decimal
+
+              transitions {
+                init { Balance: 0.00 }
+
+                handles LedgerEvent rejects LedgerError {
+                  Debited(evt): _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
+                }
+
+                verify "rows" {
+                  [ LedgerEvent.Debited { Amount: 0.00 } ] is { Balance: 0.00 }
+                  [ LedgerEvent.Debited { Amount: 1.00 } ] rejects LedgerError.Negative
+                }
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.DeadContractMember);
+        Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
+        Assert.Equal(
+            "Rejection variant 'Overflow' is declared in 'LedgerError' but never rejected by the facts of `handles LedgerEvent` in 'Ledger'",
+            d.Message);
+        Assert.Equal(15, d.Location.Line);
+    }
+}

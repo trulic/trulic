@@ -537,29 +537,22 @@ public class RenameEngineTests
         }
         """;
 
-    private const string ProjectionsModule = """
-        module Rn.Proj
-
-        shape Dashboard {
-          Total: Decimal
-        }
+    private const string FactsModule = """
+        module Rn.Facts
 
         union OrderEvent {
           Submitted(Amount: Decimal)
           Captured(Amount: Decimal)
         }
 
-        projection Dashboard handles OrderEvent {
-          init {
-            Total: 0.00,
-          }
-
-          when Submitted(evt) {
-            return state with { Total: state.Total + evt.Amount };
-          }
-
-          when Captured(evt) {
-            return state with { Total: state.Total + evt.Amount };
+        shape Dashboard {
+          Total: Decimal
+          transitions {
+            init { Total: 0.00 }
+            handles OrderEvent {
+              Submitted(evt): _ => with { Total: Total + evt.Amount }
+              Captured(evt): _ => with { Total: Total + evt.Amount }
+            }
           }
         }
         """;
@@ -612,15 +605,16 @@ public class RenameEngineTests
     }
 
     [Fact]
-    public void Rename_LocalBoundInMultipleProjectionHandlers_Refused()
+    public void Rename_LocalBoundInMultipleFacts_Refused()
     {
         var workspace = CreateWorkspace();
-        workspace.OpenDocument("file:///proj.trulic", ProjectionsModule);
+        workspace.OpenDocument("file:///facts.trulic", FactsModule);
 
-        // "evt" binding in the first handler (line 17, cols 18-20): both handlers
+        // "evt" binding in the first fact (line 13, cols 17-19): both facts
         // bind the same name, so the keys collide and rename must refuse rather
-        // than rewrite one handler's binding with the other's references
-        var outcome = RenameEngine.Rename(workspace, "file:///proj.trulic", 17, 18, "ev");
+        // than rewrite one fact's binding with the other's references (#744:
+        // re-expressed from the retired projection handlers, D5)
+        var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 13, 17, "ev");
 
         Assert.Null(outcome.Edits);
         Assert.NotNull(outcome.Refusal);

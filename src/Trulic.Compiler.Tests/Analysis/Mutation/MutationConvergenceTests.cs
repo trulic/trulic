@@ -105,7 +105,6 @@ public class MutationConvergenceTests
             {
                 typeof(EntityDecl),
                 typeof(FunctionDecl),
-                typeof(ProjectionDecl),
                 typeof(ShapeDecl),
                 typeof(TypeAliasDecl),
                 typeof(UnionDecl),

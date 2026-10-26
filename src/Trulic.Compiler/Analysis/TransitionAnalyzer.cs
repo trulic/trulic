@@ -944,34 +944,30 @@ public static class TransitionAnalyzer
         // captured type, and the emitter may re-spell it behind `__`.
         && !typeParams.Contains(p.Name, StringComparer.Ordinal);
 
-    // -----------------------------------------------------------------------
-    // Projection when-handler exhaustiveness
-    // -----------------------------------------------------------------------
-
-    public static IReadOnlyList<Diagnostic> CheckProjectionExhaustiveness(
-        ProjectionDecl projection, SymbolTable symbols)
+    /// <summary>
+    /// <c>projection</c> is retired (#744, D4 A): a read model is a shape's
+    /// whole-record <c>transitions</c> block that <c>handles</c> its union.
+    /// <c>compile fix</c> merges a projection into the shape of its name in
+    /// the same module; with no such shape the fix leaves it as written, so
+    /// the help says what to declare first.
+    /// </summary>
+    public static Diagnostic RetiredProjection(ProjectionDecl projection, ModuleDecl module)
     {
-        var diagnostics = new List<Diagnostic>();
-
-        var entry = symbols.ResolveType(projection.EventUnion.Name);
-        if (entry?.Declaration is not UnionDecl unionDecl)
-            return diagnostics;
-
-        var coveredVariants = new HashSet<string>(projection.Handlers.Select(h => h.EventVariantName), StringComparer.Ordinal);
-
-        foreach (var variant in unionDecl.Variants)
+        var shape = module.Declarations.OfType<ShapeDecl>()
+            .FirstOrDefault(s => string.Equals(s.Name, projection.Name, StringComparison.Ordinal));
+        return new Diagnostic(
+            DiagnosticCodes.RetiredTransitionSpelling,
+            $"`{Syntax.RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block " +
+                $"that `handles {projection.EventUnion.Format()}`",
+            DiagnosticSeverity.Error,
+            projection.Location)
         {
-            if (!coveredVariants.Contains(variant.Name))
-            {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.NonExhaustiveProjection,
-                    $"Projection '{projection.Name}' does not handle variant '{variant.Name}' of '{projection.EventUnion.Name}'",
-                    DiagnosticSeverity.Error,
-                    projection.EventUnion.Location));
-            }
-        }
-
-        return diagnostics;
+            Help = shape is null
+                ? $"declare `shape {projection.Name}` with its fields in this module, then run `trulic compile fix` to merge it"
+                : shape.Transitions is null
+                    ? $"run `trulic compile fix` to merge it into `shape {projection.Name}`"
+                    : $"`shape {projection.Name}` already has a `transitions` block: move its facts into that block's `handles {projection.EventUnion.Format()}` by hand",
+        };
     }
 
     // -----------------------------------------------------------------------
@@ -983,21 +979,6 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         foreach (var root in FunctionCodeRoots(func))
             CheckTablesIn(root, diagnostics);
-        return diagnostics;
-    }
-
-    /// <summary>
-    /// #498: decision-table exhaustiveness/reachability for a projection's
-    /// <c>init</c> block and every <c>when</c> handler body — positions the
-    /// per-function phase never reached, so a shadowed or non-exhaustive table
-    /// there shipped without a diagnostic.
-    /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckTableExhaustiveness(ProjectionDecl projection)
-    {
-        var diagnostics = new List<Diagnostic>();
-        CheckTablesIn(projection.InitBlock, diagnostics);
-        foreach (var handler in projection.Handlers)
-            CheckTablesIn(handler.Body, diagnostics);
         return diagnostics;
     }
 
@@ -1222,14 +1203,6 @@ public static class TransitionAnalyzer
         CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, function));
 
     public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ProjectionDecl projection, SymbolTable symbols) =>
-        CheckGovernedFieldWrites(projection, symbols, symbols.BuildModuleAnalysis());
-
-    internal static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
-        ProjectionDecl projection, SymbolTable symbols, ModuleAnalysis analysis) =>
-        CheckGovernedFieldWrites(analysis, CodeRootEnumerator.Enumerate(analysis.Module, projection));
-
-    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
         TypeAliasDecl alias, SymbolTable symbols) =>
         CheckGovernedFieldWrites(alias, symbols, symbols.BuildModuleAnalysis());
 
@@ -1380,7 +1353,7 @@ public static class TransitionAnalyzer
     /// entry point <c>SemanticAnalyzer</c> uses.
     /// <para>
     /// #587: the per-declaration overloads below reach function bodies +
-    /// function/shape/entity <c>check</c> clauses and projection bodies, but not
+    /// function/shape/entity <c>check</c> clauses, but not
     /// refined-alias checks or transition-arrow checks / target payloads /
     /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
     /// of those positions shipped with no diagnostic and threw at runtime exactly
@@ -1585,27 +1558,6 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// #498: match exhaustiveness/reachability for a projection's <c>init</c>
-    /// block and <c>when</c> handler bodies. Each handler binds its event payload
-    /// (<c>when Bump(evt)</c>) and the implicit <c>state</c> accumulator, so a
-    /// non-exhaustive <c>match</c> in a handler is diagnosed exactly as in a
-    /// function body. The <c>init</c> block binds neither — see
-    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
-    /// </summary>
-    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
-        ProjectionDecl projection, SymbolTable symbols)
-    {
-        var diagnostics = new List<Diagnostic>();
-        // No module set: this overload analyses a standalone declaration, and
-        // must answer the same whether or not a module analysis ran before it.
-        using var context = new AliasContext(null, null);
-        CheckMatchesIn(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
-        foreach (var handler in projection.Handlers)
-            CheckMatchesIn(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
-        return diagnostics;
-    }
-
-    /// <summary>
     /// #498: match exhaustiveness/reachability inside declaration-level
     /// <c>check</c> clauses. <paramref name="fields"/> seeds the subject scope so
     /// a bare field reference (<c>check match Status { … }</c>) resolves to its
@@ -1682,23 +1634,6 @@ public static class TransitionAnalyzer
         foreach (var (name, typeName) in bindings)
             if (!scope.ContainsKey(name))
                 scope[name] = typeName;
-        return scope;
-    }
-
-    /// <summary>
-    /// The value scope visible inside a projection handler: the implicit
-    /// <c>state</c> accumulator, typed by the projection's state shape, plus the
-    /// handler's event-payload binding, typed by the event variant name. The
-    /// <c>init</c> block (<paramref name="handler"/> null) binds nothing — see
-    /// <see cref="Binding.CodeRootKind.ProjectionInit"/>.
-    /// </summary>
-    private static Dictionary<string, string> ProjectionScope(ProjectionDecl projection, WhenHandler? handler)
-    {
-        var scope = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (handler is null)
-            return scope;
-        scope["state"] = projection.Name;
-        scope[handler.BindingName] = handler.EventVariantName;
         return scope;
     }
 

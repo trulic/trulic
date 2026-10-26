@@ -14,7 +14,18 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.26 — 2026-10 (current)
+## 0.27 — 2026-10 (current)
+
+`projection` is retired (#744). A read model is a shape's `transitions`
+block that `handles` its event union, and its facts and rows already appear
+in that shape's `transitionGraph`. A module object no longer carries a
+`projections` array, the `projection` definition is gone, and a
+`requirementAnchor` no longer carries `projection`: a `verification` anchor
+names its owner by `function` or `shape`. A `transitionGraph` gains
+`init`, the record a block's `init { … }` seeds, which a projection's `init`
+carried until then.
+
+## 0.26 — 2026-10
 
 Guarded arrows (#744). A `transitions` edge carries `when`, the rendered
 guard, when its arrow is guarded; the arrows of one transition are read top

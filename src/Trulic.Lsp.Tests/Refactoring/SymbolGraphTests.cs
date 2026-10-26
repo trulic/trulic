@@ -1402,39 +1402,44 @@ public class SymbolGraphTests
     }
 
     /// <summary>
-    /// #619 — the graph binds <c>state</c> where the language binds it. An
-    /// <c>init</c> block produces the first state, so a <c>state</c> written
-    /// there names no local and the graph reports no reference for it. The
-    /// handler's two reads stay.
+    /// A fact (#744) is walked as a transition is: its variant is a pattern
+    /// reference to the union's member, the union its group handles is a type
+    /// reference, its binding is a local of the host, and its <c>with</c>
+    /// writes the host's field. Rename and find-all-references read exactly
+    /// these, so a fact the walk skipped would keep its old names.
     /// </summary>
     [Fact]
-    public void Projection_StateIsALocalOfTheHandlersOnly()
+    public void AFact_ReferencesItsVariantItsUnionItsBindingAndItsField()
     {
-        var graph = BuildGraph(("file:///proj.trulic", """
-            module Refs.Proj
+        var graph = BuildGraph(("file:///facts.trulic", """
+            module Refs.Facts
 
             union Evt {
-              Bump
+              Bumped(By: Integer)
             }
 
             shape Counter {
               Count: Integer
-            }
-
-            projection Counter handles Evt {
-              init {
-                Count: state.Count,
-              }
-
-              when Bump(evt) {
-                return state with { Count: state.Count + 1 };
+              transitions {
+                init { Count: 0 }
+                handles Evt {
+                  Bumped(evt): _ => with { Count: Count + evt.By }
+                }
               }
             }
             """));
 
-        var references = graph.GetReferences(
-            new SymbolKey(SymbolKind.Local, "Refs.Proj", "Counter", "state"));
+        var variant = graph.GetReferences(new SymbolKey(SymbolKind.Variant, "Refs.Facts", "Evt", "Bumped"));
+        Assert.Contains(variant, r => r.Usage == UsageKind.InPattern && r.Span.Line == 12 && r.Span.Column == 7);
 
-        Assert.Equal([17, 17], references.Select(r => r.Span.Line).OrderBy(line => line));
+        var union = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Facts", "", "Evt"));
+        Assert.Contains(union, r => r.Span.Line == 11 && r.Span.Column == 13);
+
+        var binding = new SymbolKey(SymbolKind.Local, "Refs.Facts", "Counter", "evt");
+        Assert.NotNull(graph.GetDefinition(binding));
+        Assert.Contains(graph.GetReferences(binding), r => r.Span.Line == 12);
+
+        var field = graph.GetReferences(new SymbolKey(SymbolKind.Field, "Refs.Facts", "Counter", "Count"));
+        Assert.Contains(field, r => r.Usage == UsageKind.InWith && r.Span.Line == 12);
     }
 }

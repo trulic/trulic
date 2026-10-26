@@ -736,10 +736,11 @@ public class ForeignVariantPatternTests
     }
 
     [Fact]
-    public void ForeignVariantArm_InAProjectionHandler_IsDiagnosed()
+    public void ForeignVariantArm_InAFactsWith_IsDiagnosed()
     {
-        // A projection handler is a code root the per-function walk never
-        // reaches; the handler binds `state`, typed by the projection.
+        // A fact's `with` is a code root the per-function walk never
+        // reaches; it reads the shape's fields by name. Re-expressed from a
+        // projection handler (#744, D5).
         var diag = Assert.Single(Foreign("""
             module Test.Foreign
             union Other {
@@ -752,25 +753,25 @@ public class ForeignVariantPatternTests
             }
             shape Counter {
               Latest: Ev
-            }
-            projection Counter handles Ev {
-              init {
-                Latest: Ev.Reset,
-              }
-
-              when Bump(e) {
-                return state with {
-                  Latest: match state.Latest {
-                    Other.Nix => Ev.Reset
-                    _ => Ev.Bump
-                  },
-                };
+              transitions {
+                init {
+                  Latest: Ev.Reset
+                }
+                handles Ev {
+                  Bump(e): _ => with {
+                    Latest: match Latest {
+                      Other.Nix => Ev.Reset
+                      _ => Ev.Bump
+                    }
+                  }
+                  Reset: _ => unchanged
+                }
               }
             }
             """));
 
         Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
-        Assert.Equal(21, diag.Location.Line);
+        Assert.Equal(19, diag.Location.Line);
     }
 
     // -----------------------------------------------------------------------

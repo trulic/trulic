@@ -87,6 +87,18 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        // Phase -0.6: `projection` is retired (#744, D4 A): a read model is a
+        // shape's `transitions` block that `handles` its union. Each
+        // declaration is TRULIC2160, and no later pass reads it: the parser
+        // keeps the declaration only so this error and `compile fix`'s merge
+        // can name it.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, module.Declarations.OfType<ProjectionDecl>()
+                .Select(projection => TransitionAnalyzer.RetiredProjection(projection, module)));
+        modules = [.. modules.Select(module => module.Declarations.Any(d => d is ProjectionDecl)
+            ? module with { Declarations = [.. module.Declarations.Where(d => d is not ProjectionDecl)] }
+            : module)];
+
         // Phase -0.5: a union's graph is declared once (#744, Q5). A shape's
         // or an entity's block over a union that declares its own adds
         // clauses only; what it may not hold is reported on the blocks as
@@ -367,16 +379,14 @@ public sealed class SemanticAnalyzer
 
         // Phase 6: decision table exhaustiveness and reachability. #498: this
         // reaches every position codegen lowers a table from — function bodies
-        // and their check clauses, projection init/handler bodies, and
-        // declaration-level check expressions — not just top-level function
-        // bodies, so a shadowed or non-exhaustive table nested in a match arm,
-        // if-expression, projection handler, or shape/entity check is diagnosed.
+        // and their check clauses, and declaration-level check expressions —
+        // not just top-level function bodies, so a shadowed or non-exhaustive
+        // table nested in a match arm, if-expression, or shape/entity check is
+        // diagnosed.
         foreach (var module in rewrittenModules)
         {
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(func));
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(projection));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckTableExhaustiveness(shape.Checks));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
@@ -409,17 +419,9 @@ public sealed class SemanticAnalyzer
                 module, table, tables, analyses));
         }
 
-        // Phase 9: projection when-handler exhaustiveness
-        foreach (var module in rewrittenModules)
-        {
-            var table = tables[module.Name];
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckProjectionExhaustiveness(projection, table));
-        }
-
         // Phase 10: match expression exhaustiveness. Like phase 6 this
-        // reaches function bodies and their check clauses, projection
-        // init/handler bodies, and shape/entity check expressions, so a
+        // reaches function bodies and their check clauses, and shape/entity
+        // check expressions, so a
         // non-exhaustive match in any of those positions gets TRULIC2030.
         foreach (var module in rewrittenModules)
         {

@@ -31,8 +31,7 @@ internal static class GovernanceViews
         string Function,        // owning function for a function and a function verification; empty otherwise
         string? Verification,   // verify-block name when Kind == "verification"
         string? Shape,          // shape/entity name when Kind == "transition" or for a transitions-block verification
-        string? Transition,     // "Source -> Target" when Kind == "transition"
-        string? Projection = null); // projection name for a projection verification
+        string? Transition);    // "Source -> Target" when Kind == "transition"
 
     /// <summary>One tag and every site where it's declared, applied, or
     /// propagated. Always reflects the current module graph; nothing
@@ -95,11 +94,6 @@ internal static class GovernanceViews
 
             foreach (var union in module.Declarations.OfType<UnionDecl>())
                 CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions);
-
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                foreach (var vb in projection.VerifyBlocks)
-                    foreach (var req in vb.Fulfills)
-                        Add(byId, req, new Anchor(module.Name, "verification", string.Empty, vb.Name, null, null, projection.Name));
         }
 
         return byId
@@ -316,7 +310,6 @@ internal static class GovernanceViews
             .ThenBy(a => a.Verification ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Shape ?? string.Empty, StringComparer.Ordinal)
             .ThenBy(a => a.Transition ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(a => a.Projection ?? string.Empty, StringComparer.Ordinal)
             .ToList();
 
     private static List<TagApplicationSite> SortSites(IEnumerable<TagApplicationSite> sites) =>

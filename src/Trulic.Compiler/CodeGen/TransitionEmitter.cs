@@ -261,7 +261,10 @@ public static class TransitionEmitter
 
         if (seed is null)
             return;
-        sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order into <paramref name=\"state\"/>; the first rejection is the result.</summary>");
+        // A total fold has no rejection to stop at, so only a group with a
+        // `rejects` contract says the first rejection is the result.
+        string stops = errorType is null ? "" : "; the first rejection is the result";
+        sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order into <paramref name=\"state\"/>{stops}.</summary>");
         sb.AppendLine($"    public static {stepType} Replay({selfType} state, {EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events)");
         sb.AppendLine("    {");
         sb.AppendLine($"        if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
@@ -284,7 +287,7 @@ public static class TransitionEmitter
         }
         sb.AppendLine("    }");
         sb.AppendLine();
-        sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order from the block's <c>init</c>; the first rejection is the result.</summary>");
+        sb.AppendLine($"    /// <summary>Takes <paramref name=\"events\"/> in order from the block's <c>init</c>{stops}.</summary>");
         sb.AppendLine($"    public static {stepType} Replay({EmittedFrameworkTypeNames.IEnumerable}<{eventType}> events) => Replay({seed}, events);");
         sb.AppendLine();
     }

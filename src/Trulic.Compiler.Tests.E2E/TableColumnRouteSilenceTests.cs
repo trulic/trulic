@@ -44,6 +44,11 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   binding form a cell has, and it is a route below. The <c>match</c> twin of
 ///   that spelling is accepted and emits CS0103, which is a different rule's
 ///   defect and is recorded in the plan's deferred list.</item>
+///   <item>A read model fact's PAYLOAD. A fact binds its whole variant, so a
+///   payload field is the member path <c>evt.Level</c>, and a fact holds no
+///   <c>let</c> to name it. The route "event payload through a let" went with
+///   the projection handler that wrote it (#744, D5); a fact reaches a table
+///   through a pure helper's parameter, the parameter route below.</item>
 /// </list>
 /// <para>
 /// <b>The route list is kept by hand.</b> Nothing enumerates the binders
@@ -126,8 +131,6 @@ public class TableColumnRouteSilenceTests
             "lambda parameter" =>
                 source.Replace("(3) => \"hit\"", "(9223372036854775808) => \"hit\"", StringComparison.Ordinal),
             "match arm payload" => source.Replace("(5) => 1", "(true) => 1", StringComparison.Ordinal),
-            "event payload through a let" =>
-                source.Replace("(5) => 10", "(true) => 10", StringComparison.Ordinal),
             "variant cell payload" =>
                 source.Replace("(Ready(level))", "(Ready(true))", StringComparison.Ordinal),
             // A union column's own cells are variant names, and a wildcard
@@ -350,38 +353,6 @@ public class TableColumnRouteSilenceTests
                 }
                 Idle => 0
               };
-            }
-            """),
-
-        ("event payload through a let", """
-            module Route.EventPayload
-            union Signal { Ready(Level: Integer), Idle }
-            shape Tally { Total: Integer }
-            projection Tally handles Signal {
-              init {
-                Total: 0,
-              }
-
-              when Ready(evt) {
-                let level = evt.Level;
-                return state with {
-                  Total: state.Total + table (level) {
-                    (5) => 10
-                    (_) => 1
-                  },
-                };
-              }
-
-              when Idle(evt) {
-                return state;
-              }
-
-              verify "an event payload field, bound in the handler" {
-                [
-                  Signal.Ready { Level: 5 },
-                  Signal.Ready { Level: 1 },
-                ] is { Total: 11 }
-              }
             }
             """),
 

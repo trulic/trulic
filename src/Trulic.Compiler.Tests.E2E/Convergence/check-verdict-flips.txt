@@ -51,3 +51,26 @@
 + probe:794-time-literal-in-pattern-position	Error TRULIC2158 27:5 # a call of a built-in constructor is no constant pattern (#794, #1241); the probe flips from invariant-violation CS0246
 + probe:996-comparison-pattern-over-a-string-subject	Error TRULIC2101 13:5 # a comparison pattern orders numbers (#996, #1241); the probe flips from invariant-violation CS8781
 + probe:839-a-transition-row-head-that-names-no-entry	Error TRULIC2157 38:7 # a transition row head names an entry of its block (#743, #1241 D15); the probe flips from invariant-violation CS0117
++ probe:979-a-contextual-call-in-a-read-model-fact	Error TRULIC2119 27:32 # a fact holds no capability, so its contextual call is refused at the call (#744 PR 4, D5); re-expressed from 979-a-contextual-call-in-a-projection-handler, whose baseline line went with it
++ probe:994-a-rejecting-call-in-an-arrow-payload	Error TRULIC2141 43:26 # a rejecting call in a target's payload is refused, as at a `check` (#744 PR 4, #994); the probe flips from invariant-violation CS1503
++ probe:994-a-rejecting-call-in-an-arrow	Error TRULIC2141 61:26 # the same arrow's payload call, now refused beside its check (#744 PR 4, #994)
++ probe:763-a-fact-with-update	Error TRULIC2076 20:38 # the quotient at a fact's `with` slot (#763, #744 PR 4 D5); re-expressed from 763-a-projection-handler-with-update, whose baseline line went with it
+- probe:989-braced-event-head-a-shape-re-roots	Error TRULIC2121 30:5 # the probe is re-expressed on a row of facts (#744 PR 4, D5)
++ probe:989-braced-event-head-a-shape-re-roots	Error TRULIC2121 24:7 # the same refusal at the row of facts' event head
+- probe:622-an-imported-union-typed-receiver	Error TRULIC2095 29:37 # the probe is re-expressed on facts (#744 PR 4, D5): a fact cannot call a rejecting function, so the call is TRULIC2141
+- probe:622-an-imported-union-typed-receiver	Error TRULIC2095 36:37 # the same, the second module
+- probe:622-an-imported-union-typed-receiver	Error TRULIC3001 16:1 # owed rows move with the re-expression
+- probe:622-an-imported-union-typed-receiver	Error TRULIC3001 23:1 # the same
+- probe:622-an-imported-union-typed-receiver	Error TRULIC3001 27:5 # the same
+- probe:622-an-imported-union-typed-receiver	Error TRULIC3001 34:5 # the same
+- probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 16:1 # the same
+- probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 23:1 # the same
++ probe:622-an-imported-union-typed-receiver	Error TRULIC2141 21:46 # a fact's `with` calls a rejecting function (#744 PR 4)
++ probe:622-an-imported-union-typed-receiver	Error TRULIC2141 26:46 # the same, the second module
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3001 21:26 # owed rows of the re-expressed facts
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3001 26:1 # the same
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3001 26:26 # the same
++ probe:622-an-imported-union-typed-receiver	Error TRULIC3001 31:1 # the same
++ probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 26:1 # the same
++ probe:622-an-imported-union-typed-receiver	Warning TRULIC3003 31:1 # the same
++ probe:694-a-fact-calls-an-emitting-function	Error TRULIC2141 28:45 # an emitting call in a fact is TRULIC2141 (#694, #744 PR 4); re-expressed from 694-a-projection-handler-calls-an-emitting-function (TRULIC2140, retired), whose baseline line went with it

@@ -95,9 +95,7 @@ internal static class CrossModuleGraph
     /// <summary>Enumerate every type-name *defined* (not referenced) by
     /// a module. Covers every kind that another module can reference
     /// through a <see cref="TypeRef"/> or an implement-block trait name.
-    /// <see cref="ProjectionDecl"/> is omitted because a projection's
-    /// name is not a referenceable type — it's a pipeline from an event
-    /// union to a read model. <see cref="FunctionDecl"/> is omitted for
+    /// <see cref="FunctionDecl"/> is omitted for
     /// the same reason the reference side is: function-call references
     /// need name resolution we don't do here.</summary>
     private static IEnumerable<string> CollectDeclaredTypeNames(ModuleDecl module)
@@ -148,10 +146,10 @@ internal static class CrossModuleGraph
                             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
                     break;
                 case ShapeDecl s:
-                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(s.Fields, s.TraitImpls, s.ImplementBlocks, s.Transitions)) yield return n;
                     break;
                 case EntityDecl en:
-                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks)) yield return n;
+                    foreach (var n in CollectFromShapeOrEntity(en.Fields, en.TraitImpls, en.ImplementBlocks, en.Transitions)) yield return n;
                     break;
                 case FunctionDecl f:
                     foreach (var p in f.Params)
@@ -159,15 +157,6 @@ internal static class CrossModuleGraph
                     foreach (var n in FlattenTypeRef(f.ReturnType)) yield return n;
                     if (f.Rejects is not null)
                         foreach (var n in FlattenTypeRef(f.Rejects)) yield return n;
-                    break;
-                case ProjectionDecl p:
-                    // The event union the projection consumes is a
-                    // TypeRef — it's the canonical cross-module reference
-                    // for event-sourced projections. The projection's own
-                    // state shape is declared in the same module by
-                    // convention, so we don't treat the projection name
-                    // itself as a reference.
-                    foreach (var n in FlattenTypeRef(p.EventUnion)) yield return n;
                     break;
             }
         }
@@ -181,11 +170,15 @@ internal static class CrossModuleGraph
     /// block (<paramref name="implementBlocks"/>). The long-form block
     /// carries the trait name as a bare identifier already — the parser
     /// forbids qualified paths there — so it resolves through the same
-    /// unqualified-name lookup used for every other reference.</summary>
+    /// unqualified-name lookup used for every other reference. A
+    /// <c>transitions</c> block's <c>handles</c> groups name the event
+    /// unions a read model folds (#744), the reference a retired
+    /// <c>projection</c> carried.</summary>
     private static IEnumerable<string> CollectFromShapeOrEntity(
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<TypeRef> traitImpls,
-        IReadOnlyList<ImplementBlock> implementBlocks)
+        IReadOnlyList<ImplementBlock> implementBlocks,
+        TransitionsBlock? transitions)
     {
         foreach (var f in fields)
             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
@@ -193,6 +186,8 @@ internal static class CrossModuleGraph
             foreach (var n in FlattenTypeRef(t)) yield return n;
         foreach (var b in implementBlocks)
             yield return b.TraitName;
+        foreach (var group in transitions?.Handles ?? [])
+            foreach (var n in FlattenTypeRef(group.Union)) yield return n;
     }
 
     private static IEnumerable<string> FlattenTypeRef(TypeRef type)

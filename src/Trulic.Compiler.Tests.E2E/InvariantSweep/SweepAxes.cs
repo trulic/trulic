@@ -164,6 +164,10 @@ internal static class SweepAxes
             r => TransitionClaimUse("entity", "  Id: Integer\n", r.TypeName)),
         new("union-transition-claim-binding", "UnionDecl.Transitions.ForallBlocks.Bindings.Type",
             r => UnionTransitionClaimUse(r.TypeName)),
+        // The retired `projection` (#744, D5) still parses, so the AST keeps
+        // its two type positions; each cell classifies as TRULIC2160, and
+        // `handles-events` / `handles-rejects` below are where the positions
+        // live now.
         new("projection-events", "ProjectionDecl.EventUnion",
             r => $"{ProjectionState}\n\nprojection P handles {r.TypeName} {{\n  init {{\n    Amount: 0,\n  }}\n}}"),
         new("projection-rejects", "ProjectionDecl.Rejects",

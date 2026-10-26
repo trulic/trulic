@@ -79,22 +79,28 @@ public class RejectionObligationIsBindingTests
         """;
 
     /// <summary>
-    /// A projection handler that rejects a kind no verify row produces.
+    /// A fact whose check rejects a kind no row of facts produces.
+    /// Re-expressed from a projection handler's <c>reject</c> (#744, D5).
     /// </summary>
-    private const string ProjectionSite = """
-        module Test.Obligation.Projection
+    private const string FactSite = """
+        module Test.Obligation.Fact
 
         error LedgerError { Negative(Amount: Decimal) }
         union LedgerEvent { Debited(Amount: Decimal) }
-        shape Ledger { Balance: Decimal }
+        shape Ledger {
+          Balance: Decimal
 
-        projection Ledger handles LedgerEvent rejects LedgerError {
-          init { Balance: 0.00 }
-          when Debited(evt) {
-            reject LedgerError.Negative { Amount: evt.Amount };
-          }
-          verify "happy only" {
-            [ LedgerEvent.Debited { Amount: 1.00 } ] is { Balance: 0.00 }
+          transitions {
+            init { Balance: 0.00 }
+
+            handles LedgerEvent rejects LedgerError {
+              Debited(evt): _ => with { Balance: Balance - evt.Amount }
+                check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
+            }
+
+            verify "happy only" {
+              [ LedgerEvent.Debited { Amount: 0.00 } ] is { Balance: 0.00 }
+            }
           }
         }
         """;
@@ -109,7 +115,7 @@ public class RejectionObligationIsBindingTests
     {
         { "function", FunctionSite, "DivideByZero" },
         { "transition", TransitionSite, "Blocked" },
-        { "projection", ProjectionSite, "Negative" },
+        { "fact", FactSite, "Negative" },
     };
 
     /// <summary>

@@ -347,7 +347,8 @@ public static class DiagnosticCodes
     public const string UnhandledRejection = "TRULIC2027";
     public const string IncompatibleRejection = "TRULIC2028";
 
-    // v0.5 — Projection exhaustiveness
+    // v0.5 — Projection exhaustiveness; since #744 a `handles` group that
+    // leaves a variant of its union, or a state, without a fact.
     public const string NonExhaustiveProjection = "TRULIC2029";
 
     // v0.5 — Match expression exhaustiveness.
@@ -404,7 +405,7 @@ public static class DiagnosticCodes
     /// <summary>
     /// Two (or more) modules share a resolved emit namespace (#306, ADR-0006)
     /// and emit identically-named C# types into it — shapes, entities,
-    /// unions, errors, traits, projections, tags, or the synthesized
+    /// unions, errors, traits, tags, or the synthesized
     /// <c>&lt;ShortName&gt;Functions</c> class. Co-locating modules in one
     /// namespace is allowed; colliding type names are not, because the
     /// failure would otherwise surface as CS0101 in generated code with no
@@ -647,8 +648,8 @@ public static class DiagnosticCodes
     /// <summary>
     /// The subject keyword <c>it</c> (ADR-0012) appears outside a verify subject
     /// row — in a function body, a <c>check</c>, a field
-    /// default, a transition arrow, a projection handler, or a transition /
-    /// projection verify row (whose subject is named explicitly, not <c>it</c>).
+    /// default, a transition arrow or fact, or a transitions verify row (whose
+    /// subject is named explicitly, not <c>it</c>).
     /// <c>it</c> only denotes the attached function's subject inside its own
     /// verify rows; anywhere else it is an unresolved
     /// reference (and would otherwise reach codegen as an internal error).
@@ -955,18 +956,14 @@ public static class DiagnosticCodes
     public const string AliasBaseComparison = "TRULIC2094";
 
     /// <summary>
-    /// A projection <c>init</c> block or <c>when</c> handler performs a
-    /// reject-capable operation — a <c>reject</c> statement, or a call to a
-    /// function that declares <c>rejects</c> — while the projection declares no
-    /// rejection contract (#370). A projection is a left fold with no error
-    /// channel unless it opts in, so such a handler has no defined result: the
-    /// emitted reducer would have to trap. The fix is to declare the union on
-    /// the header (<c>projection P handles E rejects U</c>), which makes the
-    /// fold's result <c>Result&lt;State, U&gt;</c> and short-circuits replay on
-    /// the first rejection; or to keep the projection total by moving the
-    /// fallible step into the domain function that runs before the event is
-    /// committed. The message names the offending operation. Hard error, band-2
-    /// non-overridable: totality is what makes a replay answerable.
+    /// A fact's <c>check</c> names a rejection while its <c>handles</c> group
+    /// declares no <c>rejects</c> union (#744; #370 for the retired
+    /// <c>projection</c>). A fold with no error channel has no defined result
+    /// for a refused fact. The fix is to declare the union on the group
+    /// (<c>handles E rejects U { … }</c>), which makes <c>Replay</c>'s result
+    /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal,
+    /// or to drop the check. Hard error, band-2 non-overridable: totality is
+    /// what makes a replay answerable.
     /// </summary>
     public const string ProjectionRejectionWithoutContract = "TRULIC2095";
 
@@ -1078,8 +1075,7 @@ public static class DiagnosticCodes
     /// field, a call argument against a union-typed parameter, a variant
     /// payload field, a transition arrow's own <c>with { … }</c> update, a
     /// verification input (function verify arguments, transition verify entry
-    /// arguments, projection verify events), an <c>example</c> field, or a
-    /// projection <c>init</c> field — including a value that flows there
+    /// arguments), or an <c>example</c> field — including a value that flows there
     /// through match / if / table results, and an ELEMENT of a typed
     /// container in any of those positions (a <c>List&lt;T&gt;</c> literal
     /// element, an <c>Option&lt;T&gt;</c> <c>Some</c> value), which the
@@ -1858,14 +1854,9 @@ public static class DiagnosticCodes
     /// </summary>
     public const string EffectfulCallInConditionalPosition = "TRULIC2139";
 
-    /// <summary>
-    /// A projection handler calls a function that directly or transitively
-    /// emits an intent (#694). A handler carries no intents bag, so the
-    /// call-site lowering has nowhere to merge the callee's intents and would
-    /// leave the call verbatim for the host compiler to refuse; the position
-    /// is refused here instead.
-    /// </summary>
-    public const string EmittingCallInProjectionHandler = "TRULIC2140";
+    // TRULIC2140 (an emitting call in a projection handler, #694) was retired
+    // by #744 with `projection`: an effectful call in a fact is TRULIC2141.
+    // The number is burned, never reused.
 
     /// <summary>
     /// A <c>check</c> clause calls a function that rejects or emits (#694):
@@ -2018,7 +2009,7 @@ public static class DiagnosticCodes
     /// Two or more <c>verify</c> labels name the same verification entry
     /// (#922). Either one declaration carries one label twice — a function
     /// (with or without <c>forall</c>), a type alias, a shape's or entity's
-    /// transitions, or a projection — or different labels collapse to one
+    /// transitions — or different labels collapse to one
     /// entry name under <c>VerifyEntryNaming</c> (<c>a-b</c> and <c>a b</c>
     /// on two forall claims), possibly on two declarations of one module.
     /// Two blocks with one entry name would make a report, the proof cache,

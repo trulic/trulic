@@ -259,4 +259,144 @@ public class RetiredTransitionSpellingTests
         Assert.NotNull(module);
         Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
+
+    private const string Events = """
+        module Test.Retired
+
+        union Ev {
+          Tick
+        }
+
+        """;
+
+    [Fact]
+    public void AProjection_Produces_TRULIC2160_NamingTheShapeToMergeInto()
+    {
+        var hit = Assert.Single(Retired(Events + $$"""
+            shape Dashboard {
+              Count: Integer
+            }
+
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+            }
+            """));
+        Assert.Equal(
+            $"`{RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block that `handles Ev`",
+            hit.Message);
+        Assert.Equal("run `trulic compile fix` to merge it into `shape Dashboard`", hit.Help);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Equal(new SourceLocation(10, 1), hit.Location);
+    }
+
+    [Fact]
+    public void AProjectionWithNoShapeOfItsName_Produces_TRULIC2160_SayingWhatToDeclare()
+    {
+        var hit = Assert.Single(Retired(Events + $$"""
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state;
+              }
+            }
+            """));
+        Assert.Equal(
+            "declare `shape Dashboard` with its fields in this module, then run `trulic compile fix` to merge it",
+            hit.Help);
+    }
+
+    [Fact]
+    public void AProjectionWhoseShapeHasABlock_Produces_TRULIC2160_SayingToMoveItsFacts()
+    {
+        var hit = Assert.Single(Retired(Events + $$"""
+            shape Dashboard {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+                Reset: _ => with { Count: 0 }
+              }
+            }
+
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state;
+              }
+            }
+            """));
+        Assert.Equal(
+            "`shape Dashboard` already has a `transitions` block: move its facts into that block's `handles Ev` by hand",
+            hit.Help);
+    }
+
+    /// <summary>
+    /// A <c>rejects</c> row in a projection without a <c>rejects</c> contract
+    /// parses, so the only refusal is TRULIC2160 and <c>compile fix</c> can
+    /// merge it. The parser used to refuse it with advice to declare the
+    /// contract on the retired <c>projection</c> header.
+    /// </summary>
+    [Fact]
+    public void AProjectionsRejectsRowWithoutAContract_Parses_AndIsRefusedOnlyByTRULIC2160()
+    {
+        var (module, parseDiagnostics) = TrulicParser.TryParse(Events + $$"""
+            error E {
+              Bad
+            }
+
+            shape Dashboard {
+              Count: Integer
+            }
+
+            {{RetiredTransitionSpellings.Projection}} Dashboard handles Ev {
+              init {
+                Count: 0,
+              }
+
+              when Tick(evt) {
+                return state with { Count: state.Count + 1 };
+              }
+
+              verify "a rejection" {
+                [Ev.Tick] rejects E.Bad
+              }
+            }
+            """);
+        Assert.Empty(parseDiagnostics);
+        Assert.NotNull(module);
+        var errors = SemanticAnalyzer.Analyze([module!]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Code);
+        Assert.Equal([DiagnosticCodes.RetiredTransitionSpelling], errors);
+    }
+
+    [Fact]
+    public void AShapeThatHandlesItsEvents_IsSilent()
+    {
+        Assert.Empty(Retired(Events + """
+            shape Dashboard {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                handles Ev {
+                  Tick: _ => with { Count: Count + 1 }
+                }
+              }
+            }
+            """));
+    }
 }
