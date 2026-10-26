@@ -384,7 +384,7 @@ public class TransitionFieldPathTests
                   }
 
                   transitions on Stage {
-                    Go() {
+                    Go {
                       Idle => Live
                         with { Bytes: Bytes.Empty, Uuid: Uuid.Empty, N: Bytes.Empty.length + Bytes.length }
                     }
@@ -435,7 +435,7 @@ public class TransitionFieldPathTests
                   }
 
                   transitions on Stage {
-                    Go() {
+                    Go {
                       Idle => Live
                         with { Ok: Phase.Open == Phase.Open }
                     }
@@ -482,7 +482,7 @@ public class TransitionFieldPathTests
               }
 
               transitions on Stage {
-                Release() {
+                Release {
                   Draft => Released
                     with { Audit.ReleasedOn: "2026-10-01" }
                 }

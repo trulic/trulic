@@ -93,6 +93,9 @@ internal static class GovernanceViews
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
                 CollectTransitionFulfils(byId, module.Name, entity.Name, entity.Transitions);
 
+            foreach (var union in module.Declarations.OfType<UnionDecl>())
+                CollectTransitionFulfils(byId, module.Name, union.Name, union.Transitions);
+
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
                 foreach (var vb in projection.VerifyBlocks)
                     foreach (var req in vb.Fulfills)

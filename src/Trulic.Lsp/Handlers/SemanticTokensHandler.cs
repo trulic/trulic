@@ -128,7 +128,7 @@ public static class SemanticTokensEncoder
         TokenKind.Is or TokenKind.Not or TokenKind.Tagged or
         TokenKind.Fulfills or TokenKind.Rounded or TokenKind.To or
         TokenKind.And or TokenKind.Or or TokenKind.Forall or
-        TokenKind.Exists or TokenKind.Implement or TokenKind.Forbidden or
+        TokenKind.Exists or TokenKind.Implement or TokenKind.Never or
         TokenKind.Ceiling or TokenKind.Floor or TokenKind.HalfUp or
         TokenKind.HalfDown or TokenKind.HalfEven or TokenKind.Truncate or
         TokenKind.Away

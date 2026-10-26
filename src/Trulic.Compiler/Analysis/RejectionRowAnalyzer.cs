@@ -15,8 +15,8 @@ namespace Trulic.Compiler.Analysis;
 /// rule answers it instead — with two differences that matter:
 /// <list type="bullet">
 ///   <item>It reads the channel's EFFECTIVE variants, so an extern's injected
-///   <c>Unexpected</c>, a transition union's injected <c>InvalidState</c> and
-///   the built-in error unions all resolve.</item>
+///   <c>Unexpected</c> and the built-in error unions resolve. A transitions
+///   row's bare <c>NotAllowed</c> names the block's own refusal (#744).</item>
 ///   <item>It resolves a bare member in the DECLARED channel, so a second
 ///   visible error type sharing that member's name changes no answer.</item>
 /// </list>
@@ -45,15 +45,16 @@ public static class RejectionRowAnalyzer
         AstNode Value,
         string? Channel,
         string Subject,
-        HashSet<string>? AliasRejections = null);
+        HashSet<string>? AliasRejections = null,
+        bool TransitionRow = false);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
     /// over — the whole project where the caller has it. Every reader inside
     /// walks <c>module.Imports</c> to decide what this module may SPELL, so a
     /// wider set never widens visibility; it only completes the facts a domain's
-    /// EFFECTIVE members depend on, which are project-wide (an error another
-    /// module uses as a transitions channel carries <c>InvalidState</c>).
+    /// EFFECTIVE members depend on, which are project-wide (an extern in
+    /// another module injects <c>Unexpected</c>).
     /// </summary>
     public static IEnumerable<Diagnostic> Analyze(
         ModuleDecl module, IReadOnlyList<ModuleDecl> scopeModules)
@@ -104,8 +105,11 @@ public static class RejectionRowAnalyzer
                 {
                     yield return new Diagnostic(
                         DiagnosticCodes.UndeclaredRejection,
-                        $"Verify row rejects '{spelled.Spelling}', but {row.Subject} declares no "
-                        + "`rejects` clause, so it can only succeed.",
+                        row.TransitionRow
+                            ? $"Verify row rejects '{spelled.Spelling}', but {row.Subject} declares no "
+                              + "`check … rejects` clause, so it refuses only with `NotAllowed`."
+                            : $"Verify row rejects '{spelled.Spelling}', but {row.Subject} declares no "
+                              + "`rejects` clause, so it can only succeed.",
                         DiagnosticSeverity.Error,
                         row.Value.Location);
                 }
@@ -408,6 +412,11 @@ public static class RejectionRowAnalyzer
                         yield return row;
                     break;
 
+                case UnionDecl { Transitions: { } unionTransitions } union:
+                    foreach (var row in TransitionRows(unionTransitions, union.Name))
+                        yield return row;
+                    break;
+
                 case ProjectionDecl projection:
                     foreach (var row in RowsIn(
                         projection.VerifyBlocks,
@@ -446,8 +455,16 @@ public static class RejectionRowAnalyzer
         return kinds;
     }
 
+    /// <summary>
+    /// A transitions block's rows. The block owns its channel (#744): a bare
+    /// <c>NotAllowed</c> names the block's own refusal and needs no check, so
+    /// it is not a row of the author's error union.
+    /// </summary>
     private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName) =>
-        RowsIn(block.VerifyBlocks, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions");
+        RowsIn(block.VerifyBlocks, TransitionRejections.BlockErrorType(block), $"'{ownerName}' transitions")
+            .Select(row => row with { TransitionRow = true })
+            .Where(row => !TransitionRejections.NamesNotAllowed(row.Value)
+                && !TransitionRejections.NamesRetiredInvalidState(row.Value));
 
     private static IEnumerable<Row> RowsIn(
         IReadOnlyList<VerifyBlock> blocks, string? channel, string subject)

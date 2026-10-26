@@ -52,7 +52,6 @@ Rejections produced by the Order state machine.
 
 - **`InvalidStateTransition`(From: String, To: String)**
 - **`InvalidPayment`(Expected: Money, Received: Money)**
-- **`InvalidState`** _(injected)_
 
 ### `ItemLimitError`
 
@@ -175,21 +174,29 @@ Audit: Audit.Initial
 **Uses capabilities:** `Moment`
 
 ```mermaid
-stateDiagram-v2
+flowchart LR
     Draft
     Confirmed
     Paid
     Shipped
     Cancelled
-    Draft --> Confirmed : Confirm
-    Confirmed --> Paid : Pay
-    Paid --> Shipped : Ship
-    Draft --> Cancelled : Cancel
-    Confirmed --> Cancelled : Cancel
-    Paid --> Cancelled : Cancel
-    Shipped --> Draft : [forbidden] Audit trail violation: shipped orders cannot be reverted
-    Cancelled --> Paid : [forbidden] Payment cannot process on cancelled orders
+    Draft -->|"Confirm"| Confirmed
+    Confirmed -->|"Pay"| Paid
+    Paid -->|"Ship"| Shipped
+    Draft -->|"Cancel"| Cancelled
+    Confirmed -->|"Cancel"| Cancelled
+    Paid -->|"Cancel"| Cancelled
+    Shipped -.->|"never, by any route: Audit trail violation: shipped orders cannot be reverted"| Draft
+    Cancelled -.->|"never: Payment cannot process on cancelled orders"| Paid
+    linkStyle 6,7 stroke:red,stroke-dasharray:5 5
 ```
+
+**Final states:** `Shipped`, `Cancelled`
+
+**Never:**
+
+- `Shipped` never reaches `Draft`, by any route — Audit trail violation: shipped orders cannot be reverted
+- `Cancelled` never reaches `Paid` by one arrow — Payment cannot process on cancelled orders
 
 **Verified transitions:**
 
@@ -197,6 +204,7 @@ stateDiagram-v2
   - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order`
   - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order`
   - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order`
+  - `Ship` is not allowed on `Order.Draft`
   - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order`
 
 ## Functions

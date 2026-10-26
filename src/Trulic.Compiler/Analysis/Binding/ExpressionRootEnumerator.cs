@@ -266,6 +266,12 @@ internal static class ExpressionRootEnumerator
                     yield return root;
                 break;
 
+            case UnionDecl union:
+                foreach (var root in TransitionVerifyRoots(
+                             union.Transitions, filter, TypeRef.Simple(union.Name, union.Location)))
+                    yield return root;
+                break;
+
             case ProjectionDecl projection:
                 foreach (var block in projection.VerifyBlocks)
                     foreach (var root in AssertionRoots(
@@ -337,6 +343,10 @@ internal static class ExpressionRootEnumerator
             case EntityDecl entity:
                 foreach (var root in FieldTagRoots(entity.Fields)) yield return root;
                 foreach (var root in TransitionParamTagRoots(entity.Transitions)) yield return root;
+                break;
+
+            case UnionDecl union:
+                foreach (var root in TransitionParamTagRoots(union.Transitions)) yield return root;
                 break;
 
             case FunctionDecl fn:

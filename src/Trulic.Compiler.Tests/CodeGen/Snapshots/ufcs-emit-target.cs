@@ -323,7 +323,6 @@ public abstract record CrateError : global::System.IComparable<CrateError>
             }
 
         }
-        public sealed record InvalidState() : CrateError;
     }
 
 
@@ -333,20 +332,17 @@ public abstract record CrateError : global::System.IComparable<CrateError>
         int leftRank = this switch
         {
             Variants.Invalid _ => 0,
-            Variants.InvalidState _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
         {
             Variants.Invalid _ => 0,
-            Variants.InvalidState _ => 1,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
         return (this, other) switch
         {
             (Variants.Invalid left, Variants.Invalid right) => CompareVariant0(left, right),
-            (Variants.InvalidState left, Variants.InvalidState right) => CompareVariant1(left, right),
             _ => 0
         };
 
@@ -356,15 +352,9 @@ public abstract record CrateError : global::System.IComparable<CrateError>
             if (comparison0 != 0) return comparison0;
             return 0;
         }
-
-        static int CompareVariant1(Variants.InvalidState left, Variants.InvalidState right)
-        {
-            return 0;
-        }
     }
 
     public static CrateError Invalid(string reason) => new Variants.Invalid(reason);
-    public static readonly CrateError InvalidState = new Variants.InvalidState();
 }
 
 // ==========================================================================
@@ -656,19 +646,21 @@ public sealed record Crate(
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class CrateTransitions
 {
-    public static global::Trulic.Runtime.Result<Crate, CrateError> Seal(Crate self)
+    public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Seal(Crate self)
     {
         return self.Stage switch
         {
-            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, CrateError>(self with { Stage = Phase.Closed }),
+            Phase.Variants.Closed => global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = Phase.Closed }),
             Phase.Variants.Open =>
                 !(UfcsEmitTargetFunctions.BigEnough(self.V))
-                    ? global::Trulic.Runtime.Result.Error<Crate, CrateError>(CrateError.Invalid("too small"))
+                    ? global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(new global::Trulic.Runtime.TransitionRejection<Phase, CrateError>.Rejected(CrateError.Invalid("too small")))
                     :
-                global::Trulic.Runtime.Result.Ok<Crate, CrateError>(self with { Stage = Phase.Closed }),
-            _ => global::Trulic.Runtime.Result.Error<Crate, CrateError>(CrateError.InvalidState),
+                global::Trulic.Runtime.Result.Ok<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(self with { Stage = Phase.Closed }),
+            _ => global::Trulic.Runtime.Result.Error<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>>(new global::Trulic.Runtime.TransitionRejection<Phase, CrateError>.NotAllowed(self.Stage, "Seal")),
         };
     }
+
+    public static bool IsTerminal(Crate self) => self.Stage is Phase.Variants.Closed;
 
 }
 

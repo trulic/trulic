@@ -11,8 +11,8 @@ namespace Trulic.Runtime;
 /// </para>
 /// <para>
 /// A marker rather than a written-down list of type names. A list drifted as
-/// soon as a third built-in union existed. <c>InvalidStateError</c> rendered
-/// <c>InvalidState { }</c> while its siblings rendered their variant name.
+/// soon as a third built-in union existed, which rendered as a record while
+/// its siblings rendered their variant name.
 /// <c>BuiltInVariantRenderingTests</c> derives its axis from this marker. So a
 /// fourth built-in union is covered when it is declared.
 /// </para>

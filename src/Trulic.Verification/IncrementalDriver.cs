@@ -457,6 +457,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     case EntityDecl e when e.Transitions is { VerifyBlocks.Count: > 0 } et:
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, e.Name, et.VerifyBlocks, targetHashes);
                         break;
+                    case UnionDecl u when u.Transitions is { VerifyBlocks.Count: > 0 } ut:
+                        AddVerifyEntries(entries, snapshot.FilePath, module.Name, u.Name, ut.VerifyBlocks, targetHashes);
+                        break;
                     case ProjectionDecl p when p.VerifyBlocks.Count > 0:
                         AddVerifyEntries(entries, snapshot.FilePath, module.Name, p.Name, p.VerifyBlocks, targetHashes);
                         break;

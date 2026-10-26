@@ -558,7 +558,7 @@ type Price: Decimal
               Status: State
               Count: Integer
               transitions on Status {
-                Go() {
+                Go {
                   Draft => Live
                     check "within-cap" Count > 9223372036854775807 rejects E.Bad
                 }
@@ -587,7 +587,7 @@ type Price: Decimal
               Status: State
               Count: Integer
               transitions on Status {
-                Go() {
+                Go {
                   Draft => Live
                     check "at-cap" Count <= 9223372036854775807 rejects E.Bad
                 }
@@ -607,7 +607,7 @@ type Price: Decimal
               Status: State
               Count: Integer
               transitions on Status {
-                Go() {
+                Go {
                   Draft => Live
                     check "host-limit" Count < 9223372036854775808 rejects E.Bad
                 }

@@ -271,7 +271,11 @@ internal sealed class DocumentSymbolWalker
                 WalkShapeLike(entity, entity.Name, entity.TraitImpls, entity.Fields, entity.Checks,
                     entity.Transitions, entity.Examples, entity.Tags, entity.ImplementBlocks);
                 break;
-            case UnionDecl union: WalkUnion(union, union.Name, union.Variants); break;
+            case UnionDecl union:
+                WalkUnion(union, union.Name, union.Variants);
+                if (union.Transitions is not null)
+                    WalkTransitions(union.Transitions, union.Name, []);
+                break;
             case EnumDecl en: WalkEnum(en); break;
             case ErrorDecl error: WalkUnion(error, error.Name, error.Variants); break;
             case TraitDecl trait: WalkTrait(trait); break;
@@ -484,15 +488,21 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkTransitions(TransitionsBlock transitions, string entityName, IReadOnlyList<FieldDecl> fields)
     {
-        // transitions on <TargetField>
-        var targetFieldKey = new SymbolKey(SymbolKind.Field, _module.Name, entityName, transitions.TargetField);
-        var targetFieldSpan = FindNameSpan(transitions.Location, transitions.TargetField);
-        if (targetFieldSpan is not null)
-            _references.Add(new SymbolReference(targetFieldKey, targetFieldSpan, UsageKind.ValuePosition));
+        // The union the transitions cycle through: the declaring union itself
+        // for a union's own block (#744), else the target field's type.
+        var unionTypeName = entityName;
+        if (transitions.TargetField is { } targetField)
+        {
+            // transitions on <TargetField>
+            var targetFieldKey = new SymbolKey(SymbolKind.Field, _module.Name, entityName, targetField);
+            var targetFieldSpan = FindNameSpan(transitions.Location, targetField);
+            if (targetFieldSpan is not null)
+                _references.Add(new SymbolReference(targetFieldKey, targetFieldSpan, UsageKind.ValuePosition));
+            unionTypeName = fields.FirstOrDefault(f => f.Name == targetField)?.Type.Name;
+        }
 
-        // The union the transitions cycle through is the target field's type
-        var statusField = fields.FirstOrDefault(f => f.Name == transitions.TargetField);
-        var unionTypeName = statusField?.Type.Name;
+        if (transitions.InitState is { } init && transitions.InitLocation is { } initLocation)
+            WalkVariantNames([init], unionTypeName, initLocation);
 
         var entityLocals = FieldsAsLocals(fields);
 
@@ -510,9 +520,10 @@ internal sealed class DocumentSymbolWalker
                 foreach (var arrow in entry.Arrows)
                 {
                     WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
-                    WalkPattern(
-                        arrow.TargetVariant,
-                        name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
+                    if (arrow.TargetVariant is { } target)
+                        WalkPattern(
+                            target,
+                            name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
 
                     foreach (var check in arrow.Checks)
                         WalkCheck(check);
@@ -527,10 +538,10 @@ internal sealed class DocumentSymbolWalker
             });
         }
 
-        foreach (var forbidden in transitions.Forbidden)
+        foreach (var claim in transitions.Never)
         {
-            WalkVariantNames(forbidden.SourceVariants, unionTypeName, forbidden.Location);
-            WalkVariantNames([forbidden.TargetVariant], unionTypeName, forbidden.Location);
+            WalkVariantNames(claim.SourceVariants, unionTypeName, claim.Location);
+            WalkVariantNames([claim.TargetVariant], unionTypeName, claim.Location);
         }
 
         WithLocals(entityName, entityLocals, () =>
@@ -1211,8 +1222,8 @@ internal sealed class DocumentSymbolWalker
 
     /// <summary>
     /// Whether the author wrote <paramref name="variant"/> in the declaration of
-    /// <paramref name="union"/>. An injected variant (<c>InvalidState</c>,
-    /// <c>Unexpected</c>) and a built-in union have no source span, so rename
+    /// <paramref name="union"/>. An injected variant
+    /// (<c>Unexpected</c>) and a built-in union have no source span, so rename
     /// has nothing to rewrite for them.
     /// </summary>
     private bool DeclaredInSource(string module, string union, string variant) =>

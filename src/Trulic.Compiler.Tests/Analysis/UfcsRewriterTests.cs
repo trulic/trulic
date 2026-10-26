@@ -330,7 +330,7 @@ public class UfcsRewriterTests
               Amount: Decimal
 
               transitions on Status {
-                Go() {
+                Go {
                   A => B
                 }
 
@@ -650,7 +650,7 @@ public class UfcsRewriterTests
                 Stage: Phase
                 V: Integer
                 transitions on Stage {
-                    Seal() {
+                    Seal {
                         Open => Closed
                             check V.BigEnough() rejects E("x")
                     }
@@ -695,7 +695,7 @@ public class UfcsRewriterTests
                 V: Integer
                 Body: Payload
                 transitions on Stage {
-                    Seal() {
+                    Seal {
                         Open => Closed
                             check match Body {
                                 {{pattern}} => V > 100

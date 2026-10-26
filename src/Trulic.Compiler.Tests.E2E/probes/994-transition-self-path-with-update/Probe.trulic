@@ -29,7 +29,7 @@ shape Order {
       Rename(Order.Open) is { Note: "y" }
     }
 
-    Rename() {
+    Rename {
       Draft => Cancelled("x")
         with { self.Note: "y" }
     }

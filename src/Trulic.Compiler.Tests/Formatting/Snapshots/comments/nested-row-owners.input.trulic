@@ -19,7 +19,7 @@ shape Sample {
 
   transitions on Status {
     // before a transition entry
-    Go() { // transition header stays here
+    Go { // transition header stays here
       // before the first arrow
       A => B
       // after the last arrow

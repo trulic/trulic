@@ -82,6 +82,9 @@ public sealed class ContractValidator
                 case EntityDecl entity when entity.Transitions is not null:
                     ValidateTransitions(entity.Name, entity.Transitions);
                     break;
+                case UnionDecl union when union.Transitions is not null:
+                    ValidateTransitions(union.Name, union.Transitions);
+                    break;
                 case ProjectionDecl projection:
                     ValidateProjection(projection);
                     break;
@@ -718,17 +721,13 @@ public sealed class ContractValidator
     private HashSet<string>? GetErrorVariants(string errorTypeName)
     {
         var entry = _symbols.ResolveType(errorTypeName);
-        // #415: a union used as a transition rejection type gains an injected
-        // InvalidState variant, so a match on it must cover InvalidState too.
-        var injectInvalidState = _symbols.TransitionRejectionUnions.Contains(errorTypeName);
         if (entry?.Declaration is ErrorDecl errorDecl)
             return ExternContracts.GetEffectiveErrorVariantNames(
                 errorTypeName,
                 errorDecl.Variants,
                 _symbols.AllFunctions
                     .Where(f => f.Declaration is FunctionDecl)
-                    .Select(f => (FunctionDecl)f.Declaration),
-                injectInvalidState);
+                    .Select(f => (FunctionDecl)f.Declaration));
 
         // A fixed built-in error union carries its variants in the runtime type
         // that declares them, so there is no `ErrorDecl` to read (#797).

@@ -59,12 +59,12 @@ public class LexerTests
     [InlineData("not", TokenKind.Not)]
     [InlineData("tagged", TokenKind.Tagged)]
     [InlineData("fulfills", TokenKind.Fulfills)]
-    [InlineData("forbidden", TokenKind.Forbidden)]
     [InlineData("rounded", TokenKind.Rounded)]
     [InlineData("to", TokenKind.To)]
     [InlineData("by", TokenKind.By)]
     [InlineData("and", TokenKind.And)]
     [InlineData("or", TokenKind.Or)]
+    [InlineData("never", TokenKind.Never)]
     [InlineData("forall", TokenKind.Forall)]
     [InlineData("exists", TokenKind.Exists)]
     public void Keyword_TokenizesCorrectly(string keyword, TokenKind expected)
@@ -82,6 +82,17 @@ public class LexerTests
         var token = FirstNonNewline("namespace");
         Assert.Equal(TokenKind.Identifier, token.Kind);
         Assert.Equal("namespace", token.Value);
+    }
+
+    [Fact]
+    public void RetiredForbidden_IsNoLongerAKeyword_LexesAsIdentifier()
+    {
+        // #744: `never` replaced the retired keyword. The parser still reads the old
+        // word at a transitions member position so `compile fix` can rewrite
+        // it, but the language no longer reserves it.
+        var token = FirstNonNewline(RetiredTransitionSpellings.Forbidden);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal(RetiredTransitionSpellings.Forbidden, token.Value);
     }
 
     // --- PascalCase keywords ---

@@ -102,10 +102,12 @@ internal static class InvariantPreservationGenerator
             for (int arrowIndex = 0; arrowIndex < entry.Arrows.Count; arrowIndex++)
             {
                 var arrow = entry.Arrows[arrowIndex];
-                // Every arrow assigns the target-field (the field the
-                // transitions block is keyed on). Anything else the arrow
-                // touches is in WithUpdates.
-                var assigned = CollectAssignedFields(targetField, arrow.WithUpdates);
+                // An arrow assigns the target-field (the field the
+                // transitions block is keyed on) unless it keeps the state
+                // (`=> unchanged`, #744). Anything else the arrow touches is
+                // in WithUpdates.
+                var assigned = CollectAssignedFields(
+                    arrow.IsUnchanged ? null : targetField, arrow.WithUpdates);
 
                 for (int i = 0; i < checks.Count; i++)
                 {
@@ -200,9 +202,11 @@ internal static class InvariantPreservationGenerator
     }
 
     private static HashSet<string> CollectAssignedFields(
-        string targetField, IReadOnlyList<FieldAssignment> withUpdates)
+        string? targetField, IReadOnlyList<FieldAssignment> withUpdates)
     {
-        var set = new HashSet<string>(System.StringComparer.Ordinal) { targetField };
+        var set = new HashSet<string>(System.StringComparer.Ordinal);
+        if (targetField is not null)
+            set.Add(targetField);
         foreach (var assign in withUpdates)
         {
             if (assign.Path.Count > 0)

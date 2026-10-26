@@ -71,16 +71,19 @@ internal sealed partial class Typer
     /// entry declines past the receiver: pairing a positional against the
     /// capability list while the entry's parameter count is unknown states a
     /// slot the row never selected. The emitter, which takes the host's first
-    /// match for a name two entries share, asks here with that entry.
+    /// match for a name two entries share, asks here with that entry. A
+    /// creation entry (<c>Start: init =&gt; Draft</c>, #744) takes no state,
+    /// so its position 0 is its first parameter.
     /// </summary>
     internal static (TypeRef? Type, string Name, RowSlotKind Kind)? PositionalRowSlot(
         string declName, TransitionEntry? entry, TransitionsBlock transitions, int position)
     {
-        if (position == 0)
+        var receivers = entry is { IsCreation: true } ? 0 : 1;
+        if (position == 0 && receivers == 1)
             return (TypeRef.Simple(declName), declName, RowSlotKind.Receiver);
         if (entry is null)
             return null;
-        var offset = position - 1;
+        var offset = position - receivers;
         if (offset < entry.Params.Count)
         {
             var param = entry.Params[offset];
@@ -139,12 +142,13 @@ internal sealed partial class Typer
     /// any function: positional 0 is the receiver, 1..N are the ENTRY's
     /// declared parameters, and the rest are the block's capabilities in
     /// declaration order. Reading it as a function call pairs the receiver
-    /// with the first parameter.
+    /// with the first parameter. Among overloads of the name, the entry is the
+    /// one the row's arguments select (<see cref="TransitionsBlock.EntryCalledBy"/>, #744).
     /// </summary>
     private IEnumerable<(AstNode Argument, RowSlot Slot)> TransitionRowSlots(
         CallExpr head, string declName, TransitionsBlock transitions)
     {
-        var entry = transitions.EntryNamed(((IdentifierExpr)head.Target).Name);
+        var entry = transitions.EntryCalledBy(head);
         var position = 0;
         foreach (var argument in head.Arguments)
         {

@@ -43,8 +43,8 @@ public class MarkdownHtmlTests
             2. second
 
             ```mermaid
-            stateDiagram-v2
-                A --> B : [forbidden] <no>
+            flowchart LR
+                A -.->|"never: <no>"| B
             ```
 
             ```trulic
@@ -93,8 +93,8 @@ public class MarkdownHtmlTests
             <li>second</li>
             </ol>
             <pre class="mermaid">
-            stateDiagram-v2
-                A --&gt; B : [forbidden] &lt;no&gt;
+            flowchart LR
+                A -.-&gt;|"never: &lt;no&gt;"| B
             </pre>
             <pre class="code" data-lang="trulic">
             pure F(): Integer { return 1; }

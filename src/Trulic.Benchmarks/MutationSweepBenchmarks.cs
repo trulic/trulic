@@ -214,7 +214,7 @@ public class MutationSweepBenchmarks
           }
 
           transitions on State {
-            TurnOn() {
+            TurnOn {
               Off => On
             }
 

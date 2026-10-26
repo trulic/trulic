@@ -1078,7 +1078,7 @@ public class IncrementalDriverTests : IDisposable
               Status: S
 
               transitions on Status {
-                Activate() { Pending => Active }
+                Activate: Pending => Active
               }
 
               check Balance >= 0 rejects Bad("neg")
@@ -1280,7 +1280,7 @@ public class IncrementalDriverTests : IDisposable
               Status: S
 
               transitions on Status {
-                Reopen() {
+                Reopen {
                   Closed => Active
                   Pending => Active
                 }

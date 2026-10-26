@@ -113,7 +113,7 @@ public class QualifiedVariantReferenceE2ETests
           State: St
 
           transitions on State {
-            Go() {
+            Go {
               Off => On
                 check Level > 0
                   rejects {{q}}SharedError.Boom

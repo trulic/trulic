@@ -335,6 +335,46 @@ describe("P4 — operators inside every body that holds an expression", () => {
     expect(scopeOf(all, "=>")).toBe("keyword.operator.arrow.trulic");
   });
 
+  // #744: a union declares its own `transitions` block, with no `on Field`,
+  // and the one-line arrow, `never ever` and `=> unchanged` forms.
+  it("scopes a union's own transitions block", () => {
+    const all = tokens(
+      [
+        "union Door {",
+        "  Open",
+        "  Shut",
+        "",
+        "  transitions {",
+        "    init Shut",
+        "    Close: Open => Shut",
+        "    Toggle(force: Boolean): [Open, Shut] => Opening(force)",
+        "    Knock: Open => unchanged",
+        "    never ever Shut => Open",
+        "  }",
+        "}",
+      ].join("\n"),
+    );
+    expect(scopeOf(all, "transitions")).toBe("keyword.declaration.transitions.trulic");
+    expect(scopeOf(all, "init")).toBe("keyword.declaration.trulic");
+    expect(scopeOf(all, "Close")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Toggle")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Knock")).toBe("entity.name.function.transition.trulic");
+    expect(scopeOf(all, "Opening")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "unchanged")).toBe("constant.language.unchanged.trulic");
+    expect(scopeOf(all, "never")).toBe("keyword.declaration.trulic");
+    expect(scopeOf(all, "ever")).toBe("storage.modifier.ever.trulic");
+    // The variant rule stops at the block: a state named inside it is a type.
+    const shut = scopesOf(all, "Shut");
+    expect(shut[0]).toBe("variable.other.variant.trulic");
+    expect(shut.slice(1)).not.toContain("variable.other.variant.trulic");
+    expect(scopesOf(all, "=>")).toEqual([
+      "keyword.operator.arrow.trulic",
+      "keyword.operator.arrow.trulic",
+      "keyword.operator.arrow.trulic",
+      "keyword.operator.arrow.trulic",
+    ]);
+  });
+
   it("scopes `:` at a projection body level", () => {
     const all = tokens(
       ["projection Dash handles OrderEvent {", "  CustomerId: 0", "}"].join("\n"),

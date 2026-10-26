@@ -36,7 +36,7 @@ shape Order {
   }
 
   transitions on Status {
-    Cancel() {
+    Cancel {
       Draft => Cancelled(Describe(self))
     }
   }

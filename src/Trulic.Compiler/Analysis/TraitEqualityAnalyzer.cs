@@ -71,6 +71,9 @@ public static class TraitEqualityAnalyzer
                     WalkChecks(entity.Checks, entityScope, table, diagnostics, analysis);
                     WalkTransitions(entity.Transitions, entityScope, table, diagnostics, analysis);
                     break;
+                case UnionDecl { Transitions: { } unionTransitions }:
+                    WalkTransitions(unionTransitions, FieldScope([]), table, diagnostics, analysis);
+                    break;
                 case ProjectionDecl projection:
                     WalkProjection(projection, table, diagnostics, analysis);
                     break;

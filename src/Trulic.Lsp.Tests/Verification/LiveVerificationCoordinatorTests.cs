@@ -844,7 +844,7 @@ public class LiveVerificationCoordinatorTests
               Status: S
 
               transitions on Status {
-                Reopen() {
+                Reopen {
                   Closed => Active
                   Pending => Active
                 }

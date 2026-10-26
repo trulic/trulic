@@ -186,7 +186,7 @@ public class DocumentSymbolHandlerTests
 
             error OrderError {
                 NotFound(Id: String)
-                InvalidState
+                Conflict
             }
             """);
 

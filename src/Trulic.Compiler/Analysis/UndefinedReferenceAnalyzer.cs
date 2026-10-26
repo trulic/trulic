@@ -161,6 +161,9 @@ public static class UndefinedReferenceAnalyzer
                         entity.Name, entity.TraitImpls, entity.Fields, entity.Checks,
                         entity.Transitions, context);
                     break;
+                case UnionDecl { Transitions: { } unionTransitions } union:
+                    AnalyzeStructure(union.Name, [], [], [], unionTransitions, context);
+                    break;
                 case TypeAliasDecl alias:
                     // Alias checks bind the aliased value as `value`.
                     foreach (var check in alias.Checks)
@@ -804,7 +807,8 @@ public static class UndefinedReferenceAnalyzer
                     WalkCheck(check, scope, context);
                 foreach (var update in arrow.WithUpdates)
                     Walk(update.Value, scope, context);
-                WalkTransitionTarget(arrow.TargetVariant, scope, context);
+                if (arrow.TargetVariant is { } target)
+                    WalkTransitionTarget(target, scope, context);
             }
 
             context.SelfMembers = null;

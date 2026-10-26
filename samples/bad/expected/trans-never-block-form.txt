@@ -1,0 +1,7 @@
+error[TRULIC1001]: a `never` claim is one line
+  --> trans-never-block-form.trulic:9:11
+  |
+9 |     never { Active => Draft }
+  |           ^
+  |
+help: write each claim on its own line: `never Shipped => Draft`

@@ -62,6 +62,23 @@ public class ValueNameCaseTests
         Assert.Equal(name.Length, diagnostic.Length);
     }
 
+    /// <summary>
+    /// A transition's parameter is a value name wherever its block stands:
+    /// on a shape's field or on the union whose value is the state (#744's
+    /// union-owned block, merged into D16).
+    /// </summary>
+    [Theory]
+    [InlineData("union Door {\n  Open\n  Shut\n\n  transitions {\n    Close(Reason: String): Open => Shut\n  }\n}", 8, 11)]
+    [InlineData("union Door {\n  Open\n  Shut\n}\n\nshape Gate {\n  State: Door\n\n  transitions on State {\n    Close(Reason: String) {\n      Open => Shut\n    }\n  }\n}", 12, 11)]
+    public void ATransitionsParameter_IsAValueName(string declarations, int line, int column)
+    {
+        var diagnostics = Analyze("module Probe.App\n\n" + declarations);
+
+        var diagnostic = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.PascalCaseValueName);
+        Assert.Contains("'reason'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal((line, column), (diagnostic.Location.Line, diagnostic.Location.Column));
+    }
+
     /// <summary>A parameter named like its own type was the Color Color
     /// rule's case; it is now one refusal, and the reads that the rule
     /// resolved still resolve, so nothing cascades.</summary>

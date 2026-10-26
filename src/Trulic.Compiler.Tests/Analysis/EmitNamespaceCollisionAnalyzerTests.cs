@@ -253,7 +253,7 @@ public class EmitNamespaceCollisionAnalyzerTests
               Status: OrderStatus
 
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -264,7 +264,7 @@ public class EmitNamespaceCollisionAnalyzerTests
               Status: OrderStatus
 
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -337,7 +337,7 @@ public class EmitNamespaceCollisionAnalyzerTests
               Status: OrderStatus
 
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }
@@ -348,7 +348,7 @@ public class EmitNamespaceCollisionAnalyzerTests
               Status: OrderStatus
 
               transitions on Status {
-                Confirm() {
+                Confirm {
                   Draft => Confirmed
                 }
               }

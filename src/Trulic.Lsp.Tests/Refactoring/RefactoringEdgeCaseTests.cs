@@ -238,7 +238,7 @@ public class RefactoringEdgeCaseTests
               Id: Integer
               State: Status
               transitions on State {
-                Haunt() {
+                Haunt {
                   Draft => Ghost
                 }
               }
@@ -253,40 +253,34 @@ public class RefactoringEdgeCaseTests
     [Fact]
     public void Walker_InjectedVariantArm_BindsNothing_ADeclaredOneBindsItsUnion()
     {
-        // `Rej` is a transition rejection type, so its domain carries the
-        // injected `InvalidState`. No source declares it, so rename has no span
-        // to rewrite and the arm references nothing.
-        var workspace = Workspace(("file:///a.trulic", """
+        // An extern in another module returns `Rej`, so its domain carries the
+        // injected `Unexpected`. No source declares it, so rename has no span
+        // to rewrite and the arm references nothing. (A transition no longer
+        // injects a member, #744.)
+        var workspace = Workspace(
+            ("file:///a.trulic", """
             module Edge.Injected
             error Rej {
               Nope
             }
-            union Ev {
-              Reset
-              Bump
-            }
-            shape Doc {
-              Level: Integer
-              State: Ev
-              transitions on State {
-                Go() {
-                  Reset => Bump
-                    check Level > 0
-                      rejects Rej.Nope
-                }
-              }
-            }
             pure Describe(e: Rej): Integer {
               return match e {
                 Nope => 1
-                InvalidState => 2
+                Unexpected { Extern: x, ExceptionType: t, Detail: d } => 2
               };
             }
+            """),
+            ("file:///b.trulic", """
+            extern module Edge.Native impl "Native.impl.cs"
+
+            import Edge.Injected
+
+            public extern Decode(text: String): Result<Bytes, Rej>
             """));
         var graph = workspace.GetSymbolGraph();
 
-        Assert.Equal(["file:///a.trulic:22:5"], PatternRefs(graph, Variant("Edge.Injected", "Rej", "Nope")));
-        Assert.Empty(PatternRefs(graph, Variant("Edge.Injected", "Rej", "InvalidState")));
+        Assert.Equal(["file:///a.trulic:7:5"], PatternRefs(graph, Variant("Edge.Injected", "Rej", "Nope")));
+        Assert.Empty(PatternRefs(graph, Variant("Edge.Injected", "Rej", "Unexpected")));
     }
 
     [Fact]

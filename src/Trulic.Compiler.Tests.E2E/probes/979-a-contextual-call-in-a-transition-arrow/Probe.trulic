@@ -21,7 +21,7 @@ entity Item {
   Status: Status
 
   transitions on Status {
-    Go() {
+    Go {
       Draft => Live
         check Ready(N)
           rejects GoError.NotReady

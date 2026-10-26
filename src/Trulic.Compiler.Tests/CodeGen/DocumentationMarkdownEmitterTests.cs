@@ -287,6 +287,38 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void ShapeWithTransitions_OverAnImportedUnion_PrintsStartAndFinalStates()
+    {
+        // The governed union resolves through the module's imports, as the
+        // generated IsTerminal resolves it, so the page prints the states the
+        // code answers for.
+        var modules = ParseModules("""
+            module Test.Shared
+
+            union Status {
+              Draft
+              Shipped
+            }
+            """, """
+            module Test.Orders
+
+            import Test.Shared { Status }
+
+            shape Order {
+              State: Status
+              transitions on State {
+                Make: init => Draft
+                Ship: Draft => Shipped
+              }
+            }
+            """);
+        var md = DocumentationMarkdownEmitter.Emit(
+            modules[1], TrulicProjectConfig.Empty, externTaint: null, out _, verificationStatus: null, allModules: modules);
+
+        Assert.Contains("**Starts as:** `Draft`\n\n**Final states:** `Shipped`\n\n", md);
+    }
+
+    [Fact]
     public void ShapeWithTransitions_EmbedsMermaidFencedBlock()
     {
         var md = EmitMarkdown("""
@@ -300,15 +332,132 @@ public class DocumentationMarkdownEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
-                  Draft => Active
+                Activate: Draft => Active
+              }
+            }
+            """);
+        // The section ends where the trust report (#1047) begins.
+        var start = md.IndexOf("**State transitions:**", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        Assert.Equal(
+            "**State transitions:**\n\n"
+            + "```mermaid\n"
+            + "flowchart LR\n"
+            + "    Draft\n"
+            + "    Active\n"
+            + "    Draft -->|\"Activate\"| Active\n"
+            + "```\n\n"
+            + "**Final states:** `Active`\n\n",
+            md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void UnionBlock_RendersItsEntry_FinalStates_NeverClaims_AndNotAllowedRows()
+    {
+        var md = EmitMarkdown("""
+            module Test.Trans
+
+            union Post {
+              Draft
+              Published
+              Archived
+
+              transitions {
+                Write: init => Draft
+                Publish: Draft => Published
+                Archive: [Draft, Published] => Archived
+                never Archived => Draft because "an archive is final"
+                never ever Archived => Published
+
+                verify "publishing" {
+                  Publish(Draft) == Post.Published
+                  Publish(Archived) rejects NotAllowed
+                  Archive(Post.Archived) rejects NotAllowed
                 }
               }
             }
             """);
-        Assert.Contains("**State transitions:**", md);
-        Assert.Contains("```mermaid", md);
-        Assert.Contains("stateDiagram-v2", md);
+        // The section ends where the trust report (#1047) begins.
+        var start = md.IndexOf("**State transitions:**", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        Assert.Equal(
+            "**State transitions:**\n"
+            + "\n"
+            + "```mermaid\n"
+            + "flowchart LR\n"
+            + "    Draft\n"
+            + "    Published\n"
+            + "    Archived\n"
+            + "    __start((\" \"))\n"
+            + "    __start -->|\"Write\"| Draft\n"
+            + "    Draft -->|\"Publish\"| Published\n"
+            + "    Draft -->|\"Archive\"| Archived\n"
+            + "    Published -->|\"Archive\"| Archived\n"
+            + "    Archived -.->|\"never: an archive is final\"| Draft\n"
+            + "    Archived -.->|\"never, by any route\"| Published\n"
+            + "    linkStyle 4,5 stroke:red,stroke-dasharray:5 5\n"
+            + "```\n"
+            + "\n"
+            + "**Starts as:** `Draft`\n"
+            + "\n"
+            + "**Final states:** `Archived`\n"
+            + "\n"
+            + "**Never:**\n"
+            + "\n"
+            + "- `Archived` never reaches `Draft` by one arrow — an archive is final\n"
+            + "- `Archived` never reaches `Published`, by any route\n"
+            + "\n"
+            + "**Verified transitions:**\n"
+            + "\n"
+            + "- **publishing**\n"
+            + "  - `Publish(Draft)` == Post.Published\n"
+            + "  - `Publish` is not allowed while `Archived`\n"
+            + "  - `Archive` is not allowed while `Archived`\n"
+            + "\n",
+            md[start..md.IndexOf("## Trust", start, StringComparison.Ordinal)].ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void FieldMachine_NotAllowedRow_ReadsOnTheExample_NotAsAState()
+    {
+        // A field machine's row subject is an example of the record, so the
+        // sentence names the example rather than calling it a state (#744).
+        var md = EmitMarkdown("""
+            module Test.Trans
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Doc {
+              Status: Status
+
+              example Fresh {
+                Status: Status.Draft
+              }
+
+              transitions on Status {
+                Activate: Draft => Active
+                Reopen: Active => Draft
+
+                verify "refusal" {
+                  Reopen(Doc.Fresh) rejects NotAllowed
+                }
+              }
+            }
+            """);
+        var start = md.IndexOf("**Verified transitions:**", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        var section = md[start..].ReplaceLineEndings("\n");
+        var next = section.IndexOf("\n## ", StringComparison.Ordinal);
+        Assert.Equal(
+            "**Verified transitions:**\n"
+            + "\n"
+            + "- **refusal**\n"
+            + "  - `Reopen` is not allowed on `Doc.Fresh`\n"
+            + "\n",
+            next < 0 ? section : section[..(next + 1)]);
     }
 
     [Fact]
@@ -709,7 +858,7 @@ public class DocumentationMarkdownEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active fulfills("REQ-7")
                 }
               }
@@ -768,7 +917,7 @@ public class DocumentationMarkdownEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 
@@ -833,7 +982,7 @@ public class DocumentationMarkdownEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
 
@@ -881,7 +1030,7 @@ public class DocumentationMarkdownEmitterTests
         shape Order {
           Status: Status
           transitions on Status {
-            Activate() {
+            Activate {
               Draft => Active
             }
 
@@ -969,11 +1118,11 @@ public class DocumentationMarkdownEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                     fulfills("JIRA-42", "REQ-7")
                 }
-                Close() {
+                Close {
                   Active => Closed
                 }
               }
@@ -1140,7 +1289,7 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
-    public void ForbiddenBecause_WithFencePayload_CannotEscapeMermaidBlock()
+    public void NeverBecause_WithFencePayload_CannotEscapeMermaidBlock()
     {
         // #503: a `because` string carrying a closing fence plus markdown must
         // not break out of the mermaid block in the rendered page. After
@@ -1158,18 +1307,16 @@ public class DocumentationMarkdownEmitterTests
             shape Order {
               Status: Status
               transitions on Status {
-                Activate() {
+                Activate {
                   Draft => Active
                 }
-                forbidden {
-                  Active => Draft because "x\n```\n# Injected heading\nSome injected body"
-                }
+                never Active => Draft because "x\n```\n# Injected heading\nSome injected body"
               }
             }
             """);
 
         // The sanitized label sits on one line inside the diagram.
-        Assert.Contains(": [forbidden] x ''' # Injected heading Some injected body", md);
+        Assert.Contains("    Active -.->|\"never: x ''' # Injected heading Some injected body\"| Draft\n", md);
         // No stray fence: exactly one ``` pair for the single mermaid block.
         Assert.Equal(2, md.Split("```", StringSplitOptions.None).Length - 1);
         // The heading never lands at line start, so it cannot render as markdown.
@@ -1649,7 +1796,7 @@ public class DocumentationMarkdownEmitterTests
     [Fact]
     public void ATransitionsBlockWithOnlyAVerify_StillRendersTheClaim()
     {
-        // No arrows and nothing forbidden, so there is no diagram to draw —
+        // No arrows and no never claim, so there is no diagram to draw —
         // but the block still owns a claim the module rollup folds into the
         // index badge. Skipping the whole section here would badge a claim
         // with no page to explain it, which is the disagreement one tier up.

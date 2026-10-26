@@ -17,11 +17,11 @@ shape Job {
   }
 
   transitions on Status {
-    Finish() {
+    Finish {
       Draft => Done
     }
 
-    Restart() {
+    Restart {
       Done => Draft
     }
   }

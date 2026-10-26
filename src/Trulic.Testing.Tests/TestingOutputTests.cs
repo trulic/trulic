@@ -63,7 +63,7 @@ public class TestingOutputTests
 
         Assert.True(offenders.Count == 0,
             "the framework's output directory carries "
-            + $"{offenders.Count} forbidden file(s): {string.Join(", ", offenders)}");
+            + $"{offenders.Count} disallowed file(s): {string.Join(", ", offenders)}");
     }
 
     [Fact]
@@ -78,7 +78,7 @@ public class TestingOutputTests
 
         Assert.True(offenders.Count == 0,
             "the framework's dependency graph names "
-            + $"{offenders.Count} forbidden library/libraries: {string.Join(", ", offenders)}");
+            + $"{offenders.Count} disallowed library/libraries: {string.Join(", ", offenders)}");
     }
 
     [Fact]

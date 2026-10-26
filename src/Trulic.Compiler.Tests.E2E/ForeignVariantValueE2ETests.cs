@@ -1405,7 +1405,7 @@ public class ForeignVariantValueE2ETests
               S: Status
 
               transitions on State {
-                Go() {
+                Go {
                   Reset => Bump
                     with { S: Other.Nix }
                 }

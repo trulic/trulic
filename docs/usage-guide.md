@@ -376,7 +376,39 @@ the trust boundary, and the measured cost.
 
 ## 8. State Machines
 
-Shapes can declare a `transitions` block on a union field to define a state machine. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
+A `transitions` block declares a state machine on the type whose value is the state. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
+
+When the host owns the status column, put the block on the union. The whole union value is the state, and no carrier shape is needed:
+
+```trulic
+union DeletionStatus {
+  NotAttempted
+  DeletionCandidate
+  Deleted
+  Failed
+
+  transitions {
+    init NotAttempted
+
+    MarkForReview: NotAttempted => DeletionCandidate
+    InvalidateReview: DeletionCandidate => NotAttempted
+    Succeed: DeletionCandidate => Deleted
+    Fail: DeletionCandidate => Failed
+
+    never ever Deleted => Failed because "a late failure never undoes a deletion"
+
+    verify "review" {
+      InvalidateReview(DeletionCandidate) == NotAttempted
+    }
+
+    verify "outcomes" {
+      Succeed(NotAttempted) rejects NotAllowed
+    }
+  }
+}
+```
+
+When the rules read other fields, put the block on the shape or entity and name the state field:
 
 ```trulic ignore
 shape Order {
@@ -385,35 +417,30 @@ shape Order {
   transitions on Status {
     using [Moment]
 
-    Confirm() {
-      Draft => Confirmed
-    }
+    Confirm: Draft => Confirmed
 
-    Pay(amount: Money) {
-      Confirmed => Paid
-        check amount == Total rejects OrderError.InvalidPayment(Total, amount)
-          because "Payment must match the order total"
-        with { Audit.UpdatedAt: Some(Moment) }
-    }
+    Pay(amount: Money): Confirmed => Paid
+      check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+        because "Payment must match the order total"
+      with { Audit.UpdatedAt: Some(Moment) }
 
-    Cancel(reason: String) {
-      [Draft, Confirmed] => Cancelled(reason)
-        with { Audit.UpdatedAt: Some(Moment) }
-    }
+    Cancel(reason: String): [Draft, Confirmed] => Cancelled(reason)
+      with { Audit.UpdatedAt: Some(Moment) }
 
-    forbidden {
-      Draft => Shipped because "Cannot ship from draft"
-      Cancelled => Confirmed because "Dead orders cannot be reactivated"
-    }
+    never Draft => Shipped because "Cannot ship from draft"
+    never Cancelled => Confirmed because "Dead orders cannot be reactivated"
   }
 }
 ```
 
-- Each transition becomes a callable method on the shape
+- Each transition becomes a method of the generated `{Type}Transitions` class, which also has `IsTerminal(state)`
+- `Name: From => To` is one arrow; `Name(params) { ... }` holds several
+- `init` is the entry: `init State`, or the source of a creation arrow (`Create: init => Draft`)
+- A state the transition lists no arrow from is refused with `NotAllowed`, which a verify row asserts as `rejects NotAllowed`
 - `[Draft, Confirmed]` allows multiple source states
 - `check` validates preconditions before the transition occurs
 - `with` applies field updates atomically with the state change
-- `forbidden` produces a compile-time guarantee that a transition path is never allowed — either as a flat `forbidden A => B` or grouped in a `forbidden { ... }` block
+- `never A => B` claims that no arrow goes from `A` to `B`, and `never ever A => B` claims that no route of any length does; the build fails when a claim is false
 - `using` declares capabilities available to all transitions in the block
 
 ## 9. Decision Tables & Rounding

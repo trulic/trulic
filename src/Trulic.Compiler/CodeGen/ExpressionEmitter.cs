@@ -776,6 +776,39 @@ public static partial class ExpressionEmitter
     /// its corpus emits.</summary>
     internal const string UntypedFragment = "var";
 
+    /// <summary>The emitted type arguments of <paramref name="node"/>'s type
+    /// when the table types it as an instantiation of a generic union (#744,
+    /// C5); empty when it has none, is untyped or is another declaration.</summary>
+    internal static IReadOnlyList<string> UnionTypeArgumentsOf(AstNode node) =>
+        _typeAnalysis?.Typed.TypeOf(node) is { TypeArguments.Count: > 0 } bound
+            && !bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter)
+            && _typeAnalysis.DeclarationOf(bound)?.Declaration is UnionDecl
+            ? bound.TypeArguments.Select(CommonEmitter.ResolveType).ToList()
+            : [];
+
+    /// <summary>
+    /// A generic union row's slot read at the instantiation the row's values
+    /// pin (#744, C5): <c>List&lt;T&gt;</c> at <c>Bag&lt;Integer&gt;</c> is
+    /// <c>List&lt;Integer&gt;</c>. A bare parameter, a slot over none, or a
+    /// row with no pinned instance keeps the slot as declared.
+    /// </summary>
+    internal static TypeRef? AtRowInstance(AstNode call, TypeRef? slot, IReadOnlyList<string> typeParameters)
+    {
+        if (slot is not { TypeArgs.Count: > 0 } || typeParameters.Count == 0
+            || _typeAnalysis?.Typed.TypeOf(call) is not { } bound
+            || bound.TypeArguments.Count != typeParameters.Count
+            || bound.TypeArguments.Any(a => a.Identity is Analysis.BoundTypeIdentity.TypeParameter))
+            return slot;
+        TypeRef Substitute(TypeRef type)
+        {
+            var index = type.TypeArgs.Count == 0 ? typeParameters.ToList().IndexOf(type.Name) : -1;
+            return index >= 0 ? bound.TypeArguments[index].Type
+                : type.TypeArgs.Count == 0 ? type
+                : type with { TypeArgs = [.. type.TypeArgs.Select(Substitute)] };
+        }
+        return Substitute(slot);
+    }
+
     /// <summary>Whether <paramref name="value"/>, from the table, is lowered
     /// at <paramref name="target"/>: its type fills the slot, or is the same
     /// kind of built-in (a list literal at a list of another width). True
@@ -5141,7 +5174,7 @@ public static partial class ExpressionEmitter
     /// of the question — so it is the half written down. Parentheses never
     /// change what a member access means, so a node kind this does not name
     /// gets them and stays correct; the reverse list would have to be complete
-    /// to be safe, and "a denylist of forbidden shapes can never be total"
+    /// to be safe, and "a denylist of refused shapes can never be total"
     /// (AGENTS.md).
     /// <para>
     /// The name-like forms are why the set is closed rather than a matter of
@@ -5772,8 +5805,8 @@ public static partial class ExpressionEmitter
 
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {
-        // A case of a union with type cases matches the wrapper's value
-        // (#1241, D7, D8).
+        // A case of a union with type cases matches the wrapper's tag, then
+        // its value (#1241, D7, D8).
         _ when TypeUnionCasePattern(pattern, target) is { } wrapped => wrapped,
         IdentifierExpr { Name: "_" } => "_",
         // A lowercase name binds the value at its position (#1241, D16).
@@ -5894,12 +5927,16 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// A case pattern over a union with type cases (#1241, D7, D8): the
-    /// wrapper's <c>Value</c> matched against the case. A type case is a type
-    /// pattern over the case's type, <c>{ Value: Card c }</c>, or a property
-    /// pattern through its fields, <c>{ Value: Card { Number: 5 } }</c>; an
-    /// inline case is its record under <c>Variants</c>. Null for a pattern
-    /// that names no case (a wildcard, a binder) or a position of any other
-    /// type.
+    /// wrapper's <c>Case</c> tag, then its <c>Value</c> matched against the
+    /// case. A type case is a type pattern over the case's type,
+    /// <c>{ Case: "Card", Value: Card c }</c>, or a property pattern through
+    /// its fields, <c>{ Case: "Card", Value: Card { Number: 5 } }</c>; an
+    /// inline case is its record under <c>Variants</c>. The tag decides,
+    /// because a value of one case's type can be held by another case: with
+    /// <c>shape Card : Totalled</c> and <c>union Pay(Card, Totalled)</c>, a
+    /// <c>Totalled</c> that is a card fills the <c>Totalled</c> case, and
+    /// <c>Card c</c> must not match it. Null for a pattern that names no case
+    /// (a wildcard, a binder) or a position of any other type.
     /// </summary>
     private static string? TypeUnionCasePattern(AstNode pattern, Analysis.BoundType? target)
     {
@@ -5910,18 +5947,26 @@ public static partial class ExpressionEmitter
             if (binding.Case is IdentifierExpr { Name: "_" }
                 || TypeUnionCaseInner(binding.Case, at.Union, at.Domain) is not { } matched)
                 return null;
-            return $"{{ Value: {matched} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)} }}";
+            return $"{{ Case: {UnionEmitter.Quote(matched.Tag)}, Value: {matched.Pattern} {CommonEmitter.EscapeCSharpIdentifier(binding.Name.Name)} }}";
         }
-        return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner ? $"{{ Value: {inner} }}" : null;
+        return TypeUnionCaseInner(pattern, at.Union, at.Domain) is { } inner
+            ? $"{{ Case: {UnionEmitter.Quote(inner.Tag)}, Value: {inner.Pattern} }}"
+            : null;
     }
 
-    private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
+    private static (string Tag, string Pattern)? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {
         var name = pattern is TypeCasePattern typeCasePattern
             ? Analysis.UnionCases.NameOf(typeCasePattern.Type)
             : Analysis.MatchArmSubsumption.VariantName(pattern);
         if (name is null || !domain.Declares(name) || _typeAnalysis is not { } analysis)
             return null;
+        return TypeUnionCaseValue(pattern, name, union, domain, analysis) is { } value ? (name, value) : null;
+    }
+
+    private static string? TypeUnionCaseValue(
+        AstNode pattern, string name, Analysis.BoundType union, Analysis.VariantDomain domain, Analysis.ModuleAnalysis analysis)
+    {
         if (domain.TypeCaseOf(name) is not null)
         {
             if (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } caseType)

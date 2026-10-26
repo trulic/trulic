@@ -132,37 +132,27 @@ entity Order : Billable {
   transitions on Status {
     using [Moment]
 
-    Confirm() {
-      Draft => Confirmed
-    }
+    Confirm: Draft => Confirmed
 
-    Pay(amount: Money) {
-      Confirmed => Paid
-        check amount == Total
-          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
-          because "Payment must exactly match the order total to prevent partial settlements"
-        with { Audit.UpdatedAt: Some(Moment) }
-    }
+    Pay(amount: Money): Confirmed => Paid
+      check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
+        because "Payment must exactly match the order total to prevent partial settlements"
+      with { Audit.UpdatedAt: Some(Moment) }
 
-    Ship() {
-      Paid => Shipped
-        with { Audit.UpdatedAt: Some(Moment) }
-    }
+    Ship: Paid => Shipped
+      with { Audit.UpdatedAt: Some(Moment) }
 
-    Cancel(reason: String) {
-      [Draft, Confirmed, Paid] => Cancelled(reason)
-        with { Audit.UpdatedAt: Some(Moment) }
-    }
+    Cancel(reason: String): [Draft, Confirmed, Paid] => Cancelled(reason)
+      with { Audit.UpdatedAt: Some(Moment) }
 
-    forbidden {
-      Shipped => Draft because "Audit trail violation: shipped orders cannot be reverted"
-      Cancelled => Paid because "Payment cannot process on cancelled orders"
-    }
+    never ever Shipped => Draft because "Audit trail violation: shipped orders cannot be reverted"
+    never Cancelled => Paid because "Payment cannot process on cancelled orders"
 
     verify "lifecycle transitions" {
       Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
       Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
       Ship(Order.Paid) is { Status: OrderStatus.Shipped }
+      Ship(Order.Draft) rejects NotAllowed
       Cancel(Order.Draft, "customer request") is {
         Status: OrderStatus.Cancelled("customer request"),
       }

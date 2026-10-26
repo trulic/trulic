@@ -305,8 +305,8 @@ public static class ManifestEmitter
                 .OfType<FunctionDecl>()));
         // ADR-0013: named-record variant construction lowers to the emitted
         // factory call; register every visible union/error variant — via the
-        // variant-domain owner (#613), so an error's effective variants (extern
-        // faults, the injected InvalidState) resolve like declared ones.
+        // variant-domain owner (#613), so an error's effective variants (with the
+        // extern faults) resolve like declared ones.
         var variantIndex = ExpressionEmitter.SetVariantScope(
             VariantDomains.BuildIndex(module, rewriteScope ?? [module], importLookup),
             VariantDomains.BuildIndex(rewriteScope ?? [module]),
@@ -391,9 +391,9 @@ public static class ManifestEmitter
             EmitAliasEntries(sb, alias, module, sourceFile, targetHashes, siblingCalls);
         }
 
-        foreach (var (declName, transitions) in transitionsWithVerify)
+        foreach (var (declName, transitions, unionParameters) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
+            EmitTransitionEntries(sb, declName, transitions, unionParameters, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         foreach (var projection in projectionsWithVerify)
@@ -428,19 +428,23 @@ public static class ManifestEmitter
         yield return (hintName, sb.ToString());
     }
 
-    private static IEnumerable<(string Name, TransitionsBlock Transitions)> TransitionDeclsWithVerify(
+    /// <summary>The declarations whose transitions block holds verify rows,
+    /// with a union's own type parameters (#744, C5): a generic union's row
+    /// lowers a slot built over them at the instantiation its values pin.</summary>
+    private static IEnumerable<(string Name, TransitionsBlock Transitions, IReadOnlyList<string> UnionParameters)> TransitionDeclsWithVerify(
         ModuleDecl module)
     {
         foreach (var decl in module.Declarations)
         {
-            var (name, transitions) = decl switch
+            var (name, transitions, unionParameters) = decl switch
             {
-                ShapeDecl s => (s.Name, s.Transitions),
-                EntityDecl e => (e.Name, e.Transitions),
-                _ => (null, null),
+                ShapeDecl s => (s.Name, s.Transitions, (IReadOnlyList<string>)[]),
+                EntityDecl e => (e.Name, e.Transitions, []),
+                UnionDecl u => (u.Name, u.Transitions, u.TypeParams),
+                _ => (null, null, []),
             };
             if (name is not null && transitions is { VerifyBlocks.Count: > 0 })
-                yield return (name, transitions);
+                yield return (name, transitions, unionParameters);
         }
     }
 
@@ -510,7 +514,7 @@ public static class ManifestEmitter
     }
 
     private static void EmitTransitionEntries(
-        StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
+        StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         SiblingCallQualifier.Context siblingCalls)
@@ -534,7 +538,7 @@ public static class ManifestEmitter
                     // Transition verifies group under the declaring shape/entity.
                     targetFunction,
                     logicHash,
-                    () => EmitTransitionRunBody(sb, declName, transitions, assertion, module, importedModules));
+                    () => EmitTransitionRunBody(sb, declName, transitions, unionParameters, assertion, module, importedModules));
             }
         }
     }
@@ -1070,7 +1074,7 @@ public static class ManifestEmitter
     }
 
     private static void EmitTransitionRunBody(
-        StringBuilder sb, string declName, TransitionsBlock transitions,
+        StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         // A transition verify case is a call to {Decl}Transitions.{Name}(args)
@@ -1078,8 +1082,14 @@ public static class ManifestEmitter
         // emitter's transition test method shape.
         var call = (CallExpr)assertion.Inputs[0];
         var transitionName = ((IdentifierExpr)call.Target).Name;
-        var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
+        // The entry the row's arguments select among overloads of the name
+        // (#744); one arity's overloads stay the host's to resolve.
+        var entry = transitions.EntryCalledBy(call)
+            ?? transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
+        // A generic union's row lowers a slot built over the union's
+        // parameters (`xs: List<T>`) at the instantiation its values pin
+        // (#744, C5): the declared `List<T>` names no C# type at the call.
         var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
         var ownedCapabilityIndex = 0;
@@ -1103,7 +1113,7 @@ public static class ManifestEmitter
                 positionalIndex++;
                 emittedArgs.Add(slot is { Kind: RowSlotKind.Capability }
                     ? CoerceOwnedCapabilityValue(sb, arg, slot.Value.Type, ref ownedCapabilityIndex)
-                    : CoerceValue(arg, slot?.Type));
+                    : CoerceValue(arg, ExpressionEmitter.AtRowInstance(call, slot?.Type, unionParameters)));
                 // A positional past the entity and the declared params consumes
                 // a capability — track it so it is not double-forwarded from
                 // ctx below.
@@ -1130,17 +1140,40 @@ public static class ManifestEmitter
         var ownerCs = ExpressionEmitter.EmittedTypeOf(call) is var typed and not ExpressionEmitter.UntypedFragment
             ? typed
             : CommonEmitter.ResolveTypeName(declName);
+        var stateCs = TransitionEmitter.StateTypeOf(ownerCs, GovernedFields(module, declName), transitions.TargetField);
+        // A generic union's row names the instantiation its values pin
+        // (#744, C5): a creation entry takes no state to infer it from.
+        var typeArguments = ExpressionEmitter.UnionTypeArgumentsOf(call) is { Count: > 0 } pinned
+            ? $"<{string.Join(", ", pinned)}>"
+            : "";
         var callExpr = new RowCall(
-            $"{transitionsType}.{transitionName}({string.Join(", ", emittedArgs)})",
-            $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ErrorTypeOf(transitions)}>");
+            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", emittedArgs)})",
+            $"{EmittedTypeNames.Result}<{ownerCs}, {TransitionEmitter.ChannelTypeOf(transitions, stateCs)}>");
 
         var expected = assertion.Expected;
-        if (expected.RejectsValue is not null)
+        if (expected.RejectsValue is { } rejectsValue && TransitionRejections.NamesNotAllowed(rejectsValue))
         {
+            // The block's own refusal (#744): the transition lists no arrow
+            // from the state the row starts in.
+            sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
+            sb.AppendLine("                    if (!__result.IsError || !__result.Error.IsNotAllowed)");
+            sb.AppendLine("                    {");
+            sb.AppendLine(
+                "                        ctx.Fail(__result.IsError ? __result.Error.ToString() : \"<ok>\", "
+                + $"\"{TransitionRejections.NotAllowed}\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    ctx.Pass();");
+        }
+        else if (expected.RejectsValue is not null)
+        {
+            // An author member arrives wrapped in the block's channel; a
+            // NotAllowed carries none, so the member test fails naming it.
             EmitRejectsCheck(
                 sb, callExpr, expected.RejectsValue,
                 TransitionRejections.BlockErrorType(transitions),
-                module, importedModules);
+                module, importedModules,
+                errorAccess: "__result.Error.RejectedError");
         }
         else if (expected.PatternItems is not null)
         {
@@ -1176,6 +1209,18 @@ public static class ManifestEmitter
             sb.AppendLine("                    ctx.Pass();");
         }
     }
+
+    /// <summary>
+    /// The fields of the shape or entity a transitions block belongs to, or
+    /// none for a union block, whose state is the union value itself (#744).
+    /// </summary>
+    private static IReadOnlyList<FieldDecl> GovernedFields(ModuleDecl module, string declName) =>
+        module.Declarations.Select(d => d switch
+        {
+            ShapeDecl shape when shape.Name == declName => shape.Fields,
+            EntityDecl entity when entity.Name == declName => entity.Fields,
+            _ => null,
+        }).FirstOrDefault(fields => fields is not null) ?? [];
 
     private static string BuildFunctionCall(
         StringBuilder sb, VerifyAssertion assertion, FunctionDecl func, string functionsClass)
@@ -1431,7 +1476,8 @@ public static class ManifestEmitter
     /// </summary>
     private static void EmitRejectsCheck(
         StringBuilder sb, RowCall callExpr, AstNode rejectsValue,
-        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        string? declaredErrorType, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
+        string errorAccess = "__result.Error")
     {
         sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
         sb.AppendLine("                    if (!__result.IsError)");
@@ -1458,7 +1504,7 @@ public static class ManifestEmitter
 
         if (!target.IsResolved)
         {
-            EmitRejectsMemberFailure(sb, target, declaredErrorType);
+            EmitRejectsMemberFailure(sb, target, declaredErrorType, errorAccess);
             return;
         }
 
@@ -1467,7 +1513,7 @@ public static class ManifestEmitter
             $"{CommonEmitter.ResolveDeclaredTypeName(target.Domain!.DeclaringModule!, target.Domain.Name)}.{form.Variant}";
         var payload = PayloadItems(form, target.Domain);
         var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
-        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding);
+        EmitRejectsMemberTest(sb, qualifiedVariant, form.Variant, binding, errorAccess);
 
         if (payload is not null)
         {
@@ -1491,16 +1537,27 @@ public static class ManifestEmitter
     /// row fails naming the member it got against the member it wanted. Both
     /// slots carry a MEMBER, never the generated C# path.</summary>
     private static void EmitRejectsMemberTest(
-        StringBuilder sb, string qualifiedVariant, string variant, string binding)
+        StringBuilder sb, string qualifiedVariant, string variant, string binding, string errorAccess)
     {
-        sb.AppendLine($"                    if (__result.Error is not {VariantRecordType(qualifiedVariant)}{binding})");
+        sb.AppendLine($"                    if ({errorAccess} is not {VariantRecordType(qualifiedVariant)}{binding})");
         sb.AppendLine("                    {");
         sb.AppendLine(
-            "                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", "
+            $"                        ctx.Fail({ActualRejection(errorAccess)}, "
             + $"\"{Escape(variant)}\");");
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
     }
+
+    /// <summary>
+    /// The member a failed row reports it got. Through a transitions channel
+    /// (<paramref name="errorAccess"/> reads <c>RejectedError</c>) a
+    /// <c>NotAllowed</c> carries no author member, so the report names the
+    /// refusal itself.
+    /// </summary>
+    private static string ActualRejection(string errorAccess) =>
+        errorAccess == "__result.Error"
+            ? "__result.Error?.GetType().Name ?? \"<null>\""
+            : $"{errorAccess}?.GetType().Name ?? __result.Error.ToString()";
 
     /// <summary>
     /// A row whose member the declared channel cannot produce. It is a located
@@ -1508,7 +1565,7 @@ public static class ManifestEmitter
     /// the message names the channel the call rejects with.
     /// </summary>
     private static void EmitRejectsMemberFailure(
-        StringBuilder sb, RejectionTarget target, string? declaredErrorType)
+        StringBuilder sb, RejectionTarget target, string? declaredErrorType, string errorAccess)
     {
         var spelled = target.Form.Owner is null
             ? target.Form.Variant
@@ -1520,8 +1577,8 @@ public static class ManifestEmitter
         // two error types share a member's name, so two bare names would read
         // identically and the report would say nothing.
         var actual = declaredErrorType is null
-            ? "(__result.Error?.GetType().Name ?? \"<null>\")"
-            : $"\"{Escape(declaredErrorType)}.\" + (__result.Error?.GetType().Name ?? \"<null>\")";
+            ? $"({ActualRejection(errorAccess)})"
+            : $"\"{Escape(declaredErrorType)}.\" + ({ActualRejection(errorAccess)})";
         sb.AppendLine(
             $"                    ctx.Fail({actual}, \"{Escape(spelled)}\", \"{Escape(message)}\");");
     }

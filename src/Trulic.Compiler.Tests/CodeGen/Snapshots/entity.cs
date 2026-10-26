@@ -286,23 +286,25 @@ public sealed record Order(
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class OrderTransitions
 {
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.InvalidStateError> Confirm(Order self)
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)
     {
         return self.Status switch
         {
-            OrderStatus.Variants.Draft => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.InvalidStateError>(self with { Status = OrderStatus.Confirmed }),
-            _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.InvalidStateError>(global::Trulic.Runtime.InvalidStateError.InvalidState),
+            OrderStatus.Variants.Draft => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = OrderStatus.Confirmed }),
+            _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Confirm")),
         };
     }
 
-    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.InvalidStateError> Pay(Order self)
+    public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Pay(Order self)
     {
         return self.Status switch
         {
-            OrderStatus.Variants.Confirmed => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.InvalidStateError>(self with { Status = OrderStatus.Paid }),
-            _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.InvalidStateError>(global::Trulic.Runtime.InvalidStateError.InvalidState),
+            OrderStatus.Variants.Confirmed => global::Trulic.Runtime.Result.Ok<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(self with { Status = OrderStatus.Paid }),
+            _ => global::Trulic.Runtime.Result.Error<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>>(new global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>.NotAllowed(self.Status, "Pay")),
         };
     }
+
+    public static bool IsTerminal(Order self) => self.Status is OrderStatus.Variants.Paid;
 
 }
 

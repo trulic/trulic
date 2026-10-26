@@ -214,7 +214,7 @@ public class UnknownVariantPatternTests
     public void ErrorUnionQualifier_LacksTheVariant_IsRefusedToo()
     {
         // The owner lookup routes through VariantDomains, so an error union's
-        // EFFECTIVE variants (extern faults, the injected InvalidState) are the
+        // EFFECTIVE variants (extern faults) are the
         // set consulted — a name outside it is unknown.
         AssertSoleUnknown("""
             module Q

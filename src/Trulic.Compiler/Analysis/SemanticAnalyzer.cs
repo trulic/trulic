@@ -355,6 +355,11 @@ public sealed class SemanticAnalyzer
                 if (entity.Transitions is not null)
                     AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(entity, table));
             }
+            foreach (var union in module.Declarations.OfType<UnionDecl>())
+            {
+                if (union.Transitions is not null)
+                    AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckExhaustiveness(union, table));
+            }
         }
 
         // Phase 6: decision table exhaustiveness and reachability. #498: this
@@ -389,6 +394,8 @@ public sealed class SemanticAnalyzer
                 if (entity.Transitions is not null)
                     AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table));
             }
+            foreach (var union in module.Declarations.OfType<UnionDecl>())
+                AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(union));
         }
 
         // Phase 8: taint analysis (v0.4)
@@ -450,7 +457,7 @@ public sealed class SemanticAnalyzer
         // Phase 10b: `with` writes to transitions-governed fields (#365,
         // TRULIC2092). A plain `with { Status: … }` — or a deep-path
         // `with { Items[0].Status: … }` — bypasses the transition graph, so a
-        // forbidden edge would be trivially re-enterable. Runs over the same
+        // edge a `never` claim rules out would be trivially re-enterable. Runs over the same
         // positions as phase 10. An arrow's own FieldAssignment updates are the
         // sanctioned path and are not flagged, but the EXPRESSIONS inside an
         // arrow (check conditions, payloads, with-update values) are walked so

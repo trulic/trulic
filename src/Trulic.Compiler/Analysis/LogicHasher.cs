@@ -564,13 +564,11 @@ public static class LogicHasher
         // that declaration's own hash in
         // (RewriteInputAgreementTests.ImportedUnionEdit_InvalidatesTheConsumersTargetHash).
         //
-        // One route is OPEN, and the owner decides it: a transition in a module
-        // the consumer does not import injects InvalidState into the consumer's
-        // error, so the tree every wide rewrite lowers moves while this key stays
-        // put. Measured by
-        // RewriteInputAgreementTests.AnUnimportedTransition_MovesTheWideLoweredTree_AndNotTheConsumersTargetHash,
-        // which is a pin on the current answer and not a statement that it is
-        // right. Do not read the narrowing here as a completeness claim.
+        // A route that was OPEN is closed (#744): a transition in a module the
+        // consumer does not import no longer adds a member to the consumer's
+        // error, because a block's refusal lives in its own channel. Measured by
+        // RewriteInputAgreementTests.AnUnimportedTransition_LeavesTheWideLoweredTreeUnmoved.
+        // Do not read the narrowing here as a completeness claim.
         var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         return modules
             .Select(m => UfcsRewriter.RewriteModule(m, calleeEmits: logicCalleeEmits))

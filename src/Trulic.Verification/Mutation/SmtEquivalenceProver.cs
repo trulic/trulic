@@ -374,6 +374,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         MutationSubjectKind.Shape => "a shape",
         MutationSubjectKind.Entity => "an entity",
         MutationSubjectKind.Projection => "a projection",
+        MutationSubjectKind.Union => "a union",
         _ => null,
     };
 

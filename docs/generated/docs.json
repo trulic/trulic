@@ -1057,10 +1057,6 @@
                   "type": "Money"
                 }
               ]
-            },
-            {
-              "name": "InvalidState",
-              "injected": true
             }
           ]
         },
@@ -1359,6 +1355,10 @@
             }
           ],
           "transitionGraph": {
+            "finalStates": [
+              "Shipped",
+              "Cancelled"
+            ],
             "capabilities": [
               "Moment"
             ],
@@ -1402,15 +1402,17 @@
                 "name": "Cancel"
               }
             ],
-            "forbidden": [
+            "never": [
               {
                 "from": "Shipped",
                 "to": "Draft",
+                "ever": true,
                 "reason": "Audit trail violation: shipped orders cannot be reverted"
               },
               {
                 "from": "Cancelled",
                 "to": "Paid",
+                "ever": false,
                 "reason": "Payment cannot process on cancelled orders"
               }
             ],
@@ -1464,6 +1466,19 @@
                           "value": "OrderStatus.Shipped"
                         }
                       ]
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Ship(Order.Draft)"
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed",
+                      "valueType": "ValidationError"
                     }
                   },
                   {
@@ -4093,10 +4108,6 @@
                   "type": "Money"
                 }
               ]
-            },
-            {
-              "name": "InvalidState",
-              "injected": true
             }
           ]
         }
@@ -4154,6 +4165,10 @@
             }
           ],
           "transitionGraph": {
+            "finalStates": [
+              "Shipped",
+              "Cancelled"
+            ],
             "transitions": [
               {
                 "from": "Draft",
@@ -4183,10 +4198,11 @@
                 "name": "Cancel"
               }
             ],
-            "forbidden": [
+            "never": [
               {
                 "from": "Shipped",
                 "to": "Draft",
+                "ever": true,
                 "reason": "A shipped order cannot return to draft"
               }
             ],
@@ -4240,6 +4256,19 @@
                           "value": "OrderStatus.Shipped"
                         }
                       ]
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Ship(Order.Draft)"
+                    ],
+                    "inputTypes": [
+                      "Order"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "NotAllowed",
+                      "valueType": "ValidationError"
                     }
                   }
                 ]
@@ -7989,7 +8018,7 @@
           "kind": "acceptedSurvivor",
           "declaration": "ScalarStep",
           "subject": "RelationalSwap > -> >= #1",
-          "reason": "The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+          "reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
         }
       ]
     },
@@ -17971,7 +18000,7 @@
           "kind": "acceptedSurvivor",
           "declaration": "WorstOf",
           "subject": "RelationalSwap >= -> > #1",
-          "reason": "The declaration's text is unchanged; its Logic Hash moved with the pattern grammar's syntax tree (#1241, D16). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand."
+          "reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equivalent: the edit differs only when SeverityRank(a) == SeverityRank(b); the ranks are injective over the four states, so a == b and both branches return the same value. The equivalence check refuses (TRULIC3006) because VerificationState is a union with no equality it can expand."
         }
       ]
     },

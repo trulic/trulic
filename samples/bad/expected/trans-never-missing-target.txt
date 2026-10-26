@@ -1,0 +1,7 @@
+error[TRULIC1001]: expected a name for the state the claim rules out, found end of line
+  --> trans-never-missing-target.trulic:9:20
+  |
+9 |     never Active =>
+  |                    ^ expected a name here
+  |
+help: name the state no arrow may reach: `never Shipped => Draft`

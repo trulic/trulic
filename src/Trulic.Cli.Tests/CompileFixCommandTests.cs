@@ -148,6 +148,74 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
 
+    // A comment between a check's condition and `rejects` has no place in
+    // the printed form, so the formatter refuses the file.
+    private const string FormatterMustSkip = """
+        module M
+
+        type Age: Integer
+          check value >= 0 /* nonneg */ rejects E.Bad
+
+        error E {
+          Bad
+        }
+        """;
+
+    [Fact]
+    public void Default_OnAFileTheFormatterMustSkip_SaysItSkipped_NotNothingToFix()
+    {
+        var path = Write("a.trulic", FormatterMustSkip);
+        var (exit, output) = RunFix();
+
+        Assert.Equal(0, exit);
+        Assert.Equal(
+            "  skipped a.trulic (formatting would drop a comment)\n"
+            + "Fixed 0 of 1 file(s); 1 skipped: move the comment the formatter would drop, then run trulic compile fix again.\n",
+            output);
+        Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
+    public void Check_OnAFileTheFormatterMustSkip_ExitsOne_AndDoesNotWrite()
+    {
+        var path = Write("a.trulic", FormatterMustSkip);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "  skipped a.trulic (formatting would drop a comment)\n"
+            + "1 of 1 file(s) skipped: move the comment the formatter would drop, then run trulic compile fix.\n",
+            output);
+        Assert.Equal(FormatterMustSkip, File.ReadAllText(path)); // untouched
+    }
+
+    // #744: a comment after a `never` claim stays on its line, so the file
+    // is formatted rather than skipped.
+    private const string NeverWithComment = """
+        module M
+
+        union Status {
+            Draft
+            Shipped
+
+            transitions {
+                Ship: Draft => Shipped
+                never Shipped => Draft because "audit"  // after the claim
+            }
+        }
+
+        """;
+
+    [Fact]
+    public void Check_OnANeverClaimWithATrailingComment_ExitsZero()
+    {
+        Write("a.trulic", NeverWithComment);
+        var (exit, output) = RunFix("--check");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("Nothing to fix across 1 file(s).\n", output);
+    }
+
     [Fact]
     public void Check_OnFormattedSource_ExitsZero()
     {
@@ -587,6 +655,60 @@ public sealed class CompileFixCommandTests : IDisposable
         var written = File.ReadAllText(path);
         Assert.Contains("pure Add(Amount: Integer, amount: Integer)", written, StringComparison.Ordinal);
         Assert.Contains("return Amount + amount;", written, StringComparison.Ordinal);
+    }
+
+    /// <summary>A union's own transitions block (#744) declares value names
+    /// too: the rename reaches its parameter and every read of it in the
+    /// block.</summary>
+    [Fact]
+    public void Fix_RenamesAUnionTransitionsParameter_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            error DoorError {
+              Weak
+            }
+
+            union Door {
+              Open
+              Shut
+
+              transitions {
+                Close(Force: Integer): Open => Shut
+                  check Force > 0 rejects DoorError.Weak
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Close(force: Integer): Open => Shut", written, StringComparison.Ordinal);
+        Assert.Contains("check force > 0 rejects DoorError.Weak", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>The error path of two names with one value spelling (#1241,
+    /// review S2): <c>ID</c> and <c>Id</c> both suggest <c>id</c>, so the
+    /// first takes it and the second keeps its spelling and its diagnostic,
+    /// rather than both landing on one name.</summary>
+    [Fact]
+    public void Fix_GivesAValueSpelling_ToOnlyOneOfTwoNamesThatShareIt()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Add(ID: Integer, Id: Integer): Integer {
+              return ID + Id;
+            }
+            """);
+        RunFix();
+
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Add(id: Integer, Id: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("return id + Id;", written, StringComparison.Ordinal);
     }
 
     [Fact]

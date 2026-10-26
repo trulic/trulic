@@ -108,6 +108,7 @@ public class MutationConvergenceTests
                 typeof(ProjectionDecl),
                 typeof(ShapeDecl),
                 typeof(TypeAliasDecl),
+                typeof(UnionDecl),
             },
             rooted.OrderBy(type => type.Name, StringComparer.Ordinal).ToArray());
 

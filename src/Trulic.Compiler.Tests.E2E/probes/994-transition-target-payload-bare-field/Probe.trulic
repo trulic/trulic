@@ -21,7 +21,7 @@ entity Order {
   Status: St
 
   transitions on Status {
-    Cancel() {
+    Cancel {
       Draft => Cancelled(Note)
     }
   }

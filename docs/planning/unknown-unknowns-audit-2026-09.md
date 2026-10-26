@@ -180,7 +180,7 @@ pure Pow(a: Decimal): Decimal
 
 ### A host bypasses every `check` on a shape or entity [read]
 
-`ShapeEmitter.cs:42-43` emits `public sealed record Name(...)` with public `init` properties. A C# caller writes `order with { Status = OrderStatus.Draft }` past a `forbidden Shipped => Draft`, and constructs any shape without running `Validate()`. The reference §3.6.1 says the guardrails "cannot be bypassed"; that holds for Trulic source only. Issue #974 covers the alias case; the shape and entity case is not filed.
+`ShapeEmitter.cs:42-43` emits `public sealed record Name(...)` with public `init` properties. A C# caller writes `order with { Status = OrderStatus.Draft }` past a `never Shipped => Draft`, and constructs any shape without running `Validate()`. The reference §3.6.1 says the guardrails "cannot be bypassed"; that holds for Trulic source only. Issue #974 covers the alias case; the shape and entity case is not filed.
 
 ## `compile check` passes, emission fails, or the answer is wrong
 

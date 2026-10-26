@@ -873,6 +873,10 @@ public sealed partial class TypeChecker
             foreach (var field in variant.Fields)
                 CheckTypeRef(field.Type);
 
+        foreach (var entry in union.Transitions?.Entries ?? [])
+            foreach (var param in entry.Params)
+                CheckTypeRef(param.Type);
+
         foreach (var tp in union.TypeParams)
             _typeParamsInScope.Remove(tp);
     }

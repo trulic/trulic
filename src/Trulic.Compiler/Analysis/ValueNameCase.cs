@@ -13,10 +13,14 @@ namespace Trulic.Compiler.Analysis;
 public readonly record struct ValueNameSite(string Kind, string Name, SourceLocation Location);
 
 /// <summary>
-/// The casing rule for value names (#1241, D16). A value name — a parameter,
-/// a <c>let</c>, a lambda parameter, an arm binding, a <c>forall</c> binding,
-/// a projection's event binding — starts lowercase or with <c>_</c>, because a
-/// PascalCase name is a type or a case. A pattern reads a name by its case
+/// The casing rule for value names (#1241, D16). A value name — a
+/// parameter (of a function or of a transition), a lambda parameter, an arm
+/// binding, a <c>forall</c> binding — starts lowercase or with <c>_</c>,
+/// because a PascalCase name is a type or a case. A <c>let</c> and a
+/// projection's event binding are value names too, which the parser already
+/// reads only as a lowercase identifier, so the rule never reports one; they
+/// are listed as sites all the same, because a rename must not capture them
+/// (<c>Amount</c> beside <c>let amount</c> keeps its spelling). A pattern reads a name by its case
 /// alone: <c>previous</c> binds, <c>Previous</c> is a case. The rule is what
 /// makes that reading total, so a parameter named like its type
 /// (<c>Status: Status</c>) is no longer a second meaning the reader has to
@@ -93,6 +97,12 @@ public static class ValueNameCase
                 case EntityDecl { Transitions: { } transitions }:
                     AddTransitionParameters(transitions, Add);
                     break;
+                // A union's own block, where the union value is the state (#744).
+                case UnionDecl { Transitions: { } transitions }:
+                    AddTransitionParameters(transitions, Add);
+                    break;
+                // Always lowercase (the parser reads an identifier), listed
+                // for the rename's capture check.
                 case ProjectionDecl projection:
                     foreach (var handler in projection.Handlers)
                         Add("event binding", handler.BindingName, handler.Location);
@@ -119,6 +129,8 @@ public static class ValueNameCase
     {
         switch (node)
         {
+            // Always lowercase (the parser reads an identifier), listed for
+            // the rename's capture check.
             case LetStatement let:
                 add("let binding", let.Name, let.Location);
                 break;

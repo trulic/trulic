@@ -53,9 +53,9 @@ bad:stmt-let-missing-name	Error TRULIC1001 5:7
 bad:stmt-missing-semicolon-let	Error TRULIC1001 5:16
 bad:stmt-missing-semicolon-return	Error TRULIC1001 5:15
 bad:trait-unclosed	Error TRULIC1001 4:22
-bad:trans-forbidden-empty-block	Error TRULIC1001 8:17
-bad:trans-forbidden-missing-arrow	Error TRULIC1001 8:21
-bad:trans-forbidden-missing-target	Error TRULIC1001 8:23
+bad:trans-never-block-form	Error TRULIC1001 8:17
+bad:trans-never-missing-arrow	Error TRULIC1001 8:21
+bad:trans-never-missing-target	Error TRULIC1001 8:23
 bad:type-check-missing-condition	Error TRULIC1001 4:8
 bad:type-missing-base	Error TRULIC1001 3:12
 bad:union-empty	Error TRULIC1001 4:1

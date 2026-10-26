@@ -15,7 +15,9 @@ namespace Trulic.Compiler.Analysis;
 /// are refused where the second is listed (TRULIC2166). An alias beside its
 /// base is no overlap: each value has its own type, and that case wins
 /// (<c>union Mail(Email, String)</c>). A bare type parameter is refused as a
-/// case (TRULIC2167): an instantiation could make it any other case.
+/// case (TRULIC2167): an instantiation could make it any other case. An
+/// inline case may not take the name of a member of the struct the union
+/// emits as (TRULIC2169).
 /// </summary>
 internal static class TypeUnionAnalyzer
 {
@@ -55,6 +57,13 @@ internal static class TypeUnionAnalyzer
             }
             foreach (var variant in union.Variants)
             {
+                if (CodeGen.UnionEmitter.WrapperMemberNames.Contains(variant.Name))
+                    yield return new Diagnostic(
+                        DiagnosticCodes.TypeUnionMemberName,
+                        $"union `{union.Name}` lists types as its cases, so it emits as a struct with a member "
+                        + $"`{variant.Name}`, and the inline case `{variant.Name}` would sit beside it. Rename the inline case.",
+                        DiagnosticSeverity.Error,
+                        variant.Location);
                 if (seen.FirstOrDefault(c => string.Equals(c.Name, variant.Name, StringComparison.Ordinal)) is { Type: not null } clash)
                     yield return new Diagnostic(
                         DiagnosticCodes.UnionCaseOverlap,
