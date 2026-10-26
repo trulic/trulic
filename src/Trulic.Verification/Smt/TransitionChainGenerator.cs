@@ -77,8 +77,8 @@ internal static class TransitionChainGenerator
                 // block, as its claim function does: the state store keys a
                 // result by its entry name, so two overloads' chains must not
                 // share one.
-                var name = TransitionClaimFunctions.OverloadName(block, entry);
-                var target = $"{module.Name}.{host}.{name}";
+                var name = TransitionChains.OverloadName(block, entry);
+                var target = TransitionChains.ChainOwner($"{module.Name}.{host}", block, entry);
                 var context = $"transition '{entry.Name}' in {kind} '{host}'";
                 var uncertified = new UncertifiedOnce(entry, context);
                 foreach (var source in TransitionChains.Sources(entry))

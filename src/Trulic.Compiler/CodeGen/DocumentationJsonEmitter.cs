@@ -784,7 +784,8 @@ public static class DocumentationJsonEmitter
         {
             var statusUnion = MermaidEmitter.ResolveStatusUnion(shape.Transitions, shape.Fields, module, moduleLookup);
             WriteTransitionGraph(w, shape.Transitions, statusUnion, "/shapes/" + shape.Name, TargetOf(moduleName, shape.Name), verificationStatus, typeOf);
-            WriteTransitionCoverage(w, shape.Transitions, statusUnion, TargetOf(moduleName, shape.Name), verificationStatus);
+            WriteTransitionCoverage(w, shape.Transitions, statusUnion, TargetOf(moduleName, shape.Name), verificationStatus,
+                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
         }
         else
             w.WriteNull("transitionGraph");
@@ -846,7 +847,8 @@ public static class DocumentationJsonEmitter
         {
             var statusUnion = MermaidEmitter.ResolveStatusUnion(entity.Transitions, entity.Fields, module, moduleLookup);
             WriteTransitionGraph(w, entity.Transitions, statusUnion, "/entities/" + entity.Name, TargetOf(moduleName, entity.Name), verificationStatus, typeOf);
-            WriteTransitionCoverage(w, entity.Transitions, statusUnion, TargetOf(moduleName, entity.Name), verificationStatus);
+            WriteTransitionCoverage(w, entity.Transitions, statusUnion, TargetOf(moduleName, entity.Name), verificationStatus,
+                TransitionCoverage.UnionOwner(statusUnion, module, moduleLookup));
         }
         else
             w.WriteNull("transitionGraph");
@@ -923,7 +925,7 @@ public static class DocumentationJsonEmitter
     /// </summary>
     private static void WriteTransitionCoverage(
         Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string targetDeclaration,
-        IReadOnlyDictionary<string, string>? verificationStatus)
+        IReadOnlyDictionary<string, string>? verificationStatus, (UnionDecl Decl, string Target)? union = null)
     {
         var states = TransitionGraph.Of(transitions, statusUnion).States;
         if (transitions.Entries.Count == 0 || states.Count == 0)
@@ -931,7 +933,7 @@ public static class DocumentationJsonEmitter
         w.WriteStartArray("transitionCoverage");
         // A decorating block's cells are its union's chains (#744, Q5).
         var shown = TransitionDecoration.Displayed(transitions, statusUnion);
-        foreach (var cell in TransitionCoverage.Cells(shown, states, targetDeclaration, verificationStatus))
+        foreach (var cell in TransitionCoverage.Cells(shown, states, targetDeclaration, verificationStatus, union))
         {
             w.WriteStartObject();
             w.WriteString("state", cell.State);
