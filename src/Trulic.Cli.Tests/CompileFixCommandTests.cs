@@ -69,7 +69,10 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(Guarded, File.ReadAllText(path)); // untouched
     }
 
-    private const string ReadModel = """
+    // The sources below are edited with `\n` spellings, so they are read with
+    // `\n` line endings whatever the checkout wrote (a Windows checkout
+    // writes CRLF). A CRLF source has its own case, below.
+    private static readonly string ReadModel = """
         module M
 
         union CounterEvent {
@@ -93,7 +96,7 @@ public sealed class CompileFixCommandTests : IDisposable
             [CounterEvent.Visited] is { Visits: 1 }
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void Default_MergesAProjection_IntoItsShape()
@@ -125,7 +128,7 @@ public sealed class CompileFixCommandTests : IDisposable
     // A projection over an alias of a union (#744): `handles` names the union
     // itself (TRULIC2004 on an alias), so the merge writes the union the alias
     // renames. The fix never writes what the next compile refuses.
-    private const string Tally = """
+    private static readonly string Tally = """
         module App
 
         union Ev {
@@ -157,7 +160,21 @@ public sealed class CompileFixCommandTests : IDisposable
             [Ev.Bump, Ev.Reset] is { Count: 0 }
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// A source with CRLF line endings, as a Windows editor writes it, merges
+    /// as an LF one does: the merged file has no projection, keeps CRLF on
+    /// every line, compiles clean and has nothing left to fix.
+    /// </summary>
+    [Fact]
+    public void ACrlfSource_Merges_CompilesClean_AndKeepsItsLineEndings()
+    {
+        var path = Write("a.trulic", Tally.Replace("\n", "\r\n", StringComparison.Ordinal));
+        AssertMergedAndCompilesClean(path, "handles Ev {");
+        var written = File.ReadAllText(path);
+        Assert.Equal(written.Count(c => c == '\n'), written.Split("\r\n").Length - 1);
+    }
 
     // The union and its alias in another module, the import naming only the
     // alias: the union's own name is not in scope until the import lists it.
