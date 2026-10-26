@@ -394,10 +394,24 @@ internal sealed class TypedModule
 
     /// <summary>A node's place in the source: a reader that holds a rewritten
     /// tree (the UFCS rewrite, the <c>self</c> normalization) reaches the
-    /// entry through it.</summary>
+    /// entry through it.
+    /// <para>
+    /// The rewriter's <c>self.&lt;field&gt;</c> (a bare field read in a
+    /// transition arrow or a fact, #744) is the place of the name it
+    /// replaces: the typing pass types the name as written, and the emitter
+    /// reads the rewritten access, which spans the name. Its <c>self</c> is
+    /// synthesized without an end, which no parsed node lacks, so a written
+    /// <c>self.Field</c> keeps its own place.
+    /// </para>
+    /// </summary>
     private readonly record struct SiteKey(Type Kind, SourceLocation Location, SourceLocation? End)
     {
-        public static SiteKey Of(AstNode node) => new(node.GetType(), node.Location, node.End);
+        public static SiteKey Of(AstNode node) => node is MemberAccessExpr
+            {
+                Object: IdentifierExpr { Name: "self", End: null },
+            }
+            ? new(typeof(IdentifierExpr), node.Location, node.End)
+            : new(node.GetType(), node.Location, node.End);
     }
 
     private sealed class ByReference : IEqualityComparer<AstNode>

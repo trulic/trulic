@@ -1416,10 +1416,13 @@ internal static class UfcsRewriter
     {
         switch (expr)
         {
+            // The access spans the name it replaces, so a reader of the typed
+            // table reaches the name's entry at its place (TypedModule's
+            // SiteKey); the synthesized `self` keeps no end.
             case IdentifierExpr fieldId
                 when _transitionFieldRefs is not null && _transitionFieldRefs.Contains(fieldId.Name):
                 return new MemberAccessExpr(
-                    new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location);
+                    new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location) { End = fieldId.End };
 
             // The same rewrite for a DOTTED path whose head is a subject field.
             // A capitalized head parses as a `QualifiedIdentifierExpr` rather
