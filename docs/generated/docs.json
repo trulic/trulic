@@ -2949,6 +2949,68 @@
                   "OrderSubmitted",
                   "PaymentCaptured",
                   "InventoryReserved"
+                ],
+                "members": [
+                  {
+                    "name": "OrderSubmitted",
+                    "binding": "evt",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "CustomerId",
+                            "value": "evt.CustomerId"
+                          },
+                          {
+                            "path": "OrdersSubmitted",
+                            "value": "OrdersSubmitted + 1"
+                          },
+                          {
+                            "path": "LastActivityAt",
+                            "value": "Some(evt.At)"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "PaymentCaptured",
+                    "binding": "evt",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "TotalPaid",
+                            "value": "TotalPaid + evt.Amount"
+                          },
+                          {
+                            "path": "LastActivityAt",
+                            "value": "Some(evt.At)"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "InventoryReserved",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "unchanged": true
+                      }
+                    ]
+                  }
                 ]
               }
             ],
@@ -3026,6 +3088,62 @@
                   "OrderSubmitted",
                   "PaymentCaptured",
                   "InventoryReserved"
+                ],
+                "members": [
+                  {
+                    "name": "OrderSubmitted",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Submitted",
+                            "value": "true"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "PaymentCaptured",
+                    "binding": "evt",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Received",
+                            "value": "Received + evt.Amount"
+                          }
+                        ],
+                        "checks": [
+                          {
+                            "anchor": "#/shapes/PaymentLedger/handles/OrderEvent/PaymentCaptured/0/check/0",
+                            "condition": "Submitted",
+                            "rejects": "LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "name": "InventoryReserved",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "unchanged": true
+                      }
+                    ]
+                  }
                 ]
               }
             ],

@@ -1151,6 +1151,112 @@ public class DocumentationJsonEmitterTests
         Assert.Equal("LedgerError", group.GetProperty("rejects").GetString());
     }
 
+    // A read model's facts are its members, as the Markdown page lists them
+    // (Codex P1 on #1269): each with its binding and its arrows, and each
+    // arrow with the states it is taken from, its target or none, its guard,
+    // its `with` updates and its checks. The variant names alone told a
+    // whole-record read model's reader nothing about what a fact does.
+    [Fact]
+    public void ReadModel_Members_CarryTheirArrows_AsTheMarkdownRowsDo()
+    {
+        var json = EmitJson("""
+            module Test.Members
+
+            error LedgerError {
+              Overdrawn(Attempted: Integer)
+            }
+
+            union LedgerEvent {
+              Deposited(Amount: Integer)
+              Withdrawn(Amount: Integer)
+              Audited
+            }
+
+            shape Ledger {
+              Balance: Integer
+              Audits: Integer
+
+              transitions {
+                init { Balance: 0, Audits: 0 }
+
+                handles LedgerEvent rejects LedgerError {
+                  Deposited(evt): _ => with { Balance: Balance + evt.Amount }
+                  Withdrawn(evt): _ => with { Balance: Balance - evt.Amount } when evt.Amount > 0
+                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
+                  Withdrawn: _ => unchanged
+                  Audited: _ => with { Audits: Audits + 1 }
+                }
+              }
+            }
+
+            union LockResult {
+              Locked
+              LockFailed
+            }
+
+            union Booking {
+              AwaitingLock
+              Locked
+              Failed
+
+              transitions {
+                init AwaitingLock
+                Cancel: [AwaitingLock, Locked] => Failed
+                handles LockResult {
+                  Locked: AwaitingLock => Locked
+                  Locked: _ => unchanged
+                  LockFailed: AwaitingLock => Failed
+                  LockFailed: _ => unchanged
+                }
+              }
+            }
+            """);
+        DocArtifactSchemaTests.AssertConformsToSchema(json);
+        var doc = ParseJson(json);
+        var module = doc.RootElement.GetProperty("modules")[0];
+
+        static string Render(JsonElement member) =>
+            (member.TryGetProperty("binding", out var binding) ? $"{member.GetProperty("name").GetString()}({binding.GetString()})" : member.GetProperty("name").GetString())
+            + ": " + string.Join(" | ", member.GetProperty("arrows").EnumerateArray().Select(arrow =>
+                "[" + string.Join(", ", arrow.GetProperty("from").EnumerateArray().Select(from => from.GetString())) + "]"
+                + (arrow.TryGetProperty("any", out var any) && any.GetBoolean() ? " any" : "")
+                + (arrow.TryGetProperty("to", out var to) ? " => " + to.GetString() : "")
+                + (arrow.TryGetProperty("unchanged", out var unchanged) && unchanged.GetBoolean() ? " => unchanged" : "")
+                + (arrow.TryGetProperty("with", out var with)
+                    ? " with { " + string.Join(", ", with.EnumerateArray().Select(u => $"{u.GetProperty("path").GetString()}: {u.GetProperty("value").GetString()}")) + " }"
+                    : "")
+                + (arrow.TryGetProperty("when", out var when) ? " when " + when.GetString() : "")
+                + (arrow.TryGetProperty("checks", out var checks)
+                    ? string.Concat(checks.EnumerateArray().Select(c => $" check {c.GetProperty("condition").GetString()} rejects {c.GetProperty("rejects").GetString()}"))
+                    : "")));
+
+        var ledger = module.GetProperty("shapes").EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Ledger")
+            .GetProperty("transitionGraph").GetProperty("handles")[0];
+        Assert.Equal(
+            [
+                "Deposited(evt): [_] any with { Balance: Balance + evt.Amount }",
+                "Withdrawn(evt): [_] any with { Balance: Balance - evt.Amount } when evt.Amount > 0 check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)",
+                "Withdrawn: [_] any => unchanged",
+                "Audited: [_] any with { Audits: Audits + 1 }",
+            ],
+            ledger.GetProperty("members").EnumerateArray().Select(Render));
+        // The variant names stay where 0.26 put them.
+        Assert.Equal(["Deposited", "Withdrawn", "Audited"], ledger.GetProperty("facts").EnumerateArray().Select(e => e.GetString()));
+
+        // On a block with states, an arrow lists the states it is taken
+        // from: a `_` after `AwaitingLock => …` is taken from the others.
+        var booking = module.GetProperty("unions").EnumerateArray().Single(u => u.GetProperty("name").GetString() == "Booking")
+            .GetProperty("transitionGraph").GetProperty("handles")[0];
+        Assert.Equal(
+            [
+                "Locked: [AwaitingLock] => Locked",
+                "Locked: [Locked, Failed] any => unchanged",
+                "LockFailed: [AwaitingLock] => Failed",
+                "LockFailed: [Locked, Failed] any => unchanged",
+            ],
+            booking.GetProperty("members").EnumerateArray().Select(Render));
+    }
+
     [Fact]
     public void ReadModel_Rows_EmitTheVerificationsArray()
     {

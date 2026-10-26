@@ -266,6 +266,25 @@
                 "union": "OrderEvent",
                 "facts": [
                   "OrderPlaced"
+                ],
+                "members": [
+                  {
+                    "name": "OrderPlaced",
+                    "arrows": [
+                      {
+                        "from": [
+                          "_"
+                        ],
+                        "any": true,
+                        "with": [
+                          {
+                            "path": "Total",
+                            "value": "Total + 1"
+                          }
+                        ]
+                      }
+                    ]
+                  }
                 ]
               }
             ],

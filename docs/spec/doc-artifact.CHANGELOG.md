@@ -23,7 +23,13 @@ in that shape's `transitionGraph`. A module object no longer carries a
 `requirementAnchor` no longer carries `projection`: a `verification` anchor
 names its owner by `function` or `shape`. A `transitionGraph` gains
 `init`, the record a block's `init { … }` seeds, which a projection's `init`
-carried until then.
+carried until then. A `handles` group gains `members`, which a projection's
+handlers carried: each fact as written, with its `binding`, and its `arrows`
+as the Markdown page's fact rows show them, each with `from` (the states it
+is taken from, or `_` on a whole record), `any` for an arrow written from
+`_`, `to` or `unchanged`, its `with` updates, `when` and `checks`. Until
+then a whole-record read model's artifact named its facts and nothing they
+do.
 
 ## 0.26 — 2026-10
 

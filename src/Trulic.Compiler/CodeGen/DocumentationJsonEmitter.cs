@@ -873,6 +873,73 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// A <c>handles</c> group's <c>members</c> (#744): each fact as written,
+    /// with its <c>binding</c>, and each of its arrows as the Markdown page's
+    /// row shows it — <c>from</c>, the states it is taken from (<c>_</c> on a
+    /// whole record, which has none), <c>any</c> when it is written <c>_</c>,
+    /// <c>to</c> or <c>unchanged</c>, <c>with</c>, <c>when</c> and
+    /// <c>checks</c>. An arm an earlier unguarded arrow takes first is no arm
+    /// of <c>Apply</c> (TRULIC2049), so an arrow taken from no state is left
+    /// out, as the page leaves it out. <paramref name="states"/> are the
+    /// block's states, null on a whole record.
+    /// </summary>
+    private static void WriteFactMembers(
+        Utf8JsonWriter w, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase)
+    {
+        // A check's anchor names its variant and the arrow's place among the
+        // variant's arrows in the group, which two members may share.
+        var ordinal = new Dictionary<string, int>(StringComparer.Ordinal);
+        w.WriteStartArray("members");
+        foreach (var fact in group.Facts)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", fact.Name);
+            if (fact.Binding is { } binding)
+                w.WriteString("binding", binding);
+            w.WriteStartArray("arrows");
+            foreach (var arrow in fact.Arrows)
+            {
+                var index = ordinal.TryGetValue(fact.Name, out var seen) ? seen : 0;
+                ordinal[fact.Name] = index + 1;
+                var taken = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
+                if (taken.Count == 0 && !arrow.FromInit)
+                    continue;
+                w.WriteStartObject();
+                w.WriteStartArray("from");
+                foreach (var source in arrow.FromInit ? [TransitionGraph.Entry] : taken)
+                    w.WriteStringValue(source);
+                w.WriteEndArray();
+                if (arrow.FromAny)
+                    w.WriteBoolean("any", true);
+                if (arrow.TargetVariant is { } target)
+                    w.WriteString("to", CommonEmitter.ResolveVariantName(target));
+                else if (arrow.WithUpdates.Count == 0)
+                    w.WriteBoolean("unchanged", true);
+                if (arrow.WithUpdates.Count > 0)
+                {
+                    w.WriteStartArray("with");
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("path", string.Join(".", update.Path));
+                        w.WriteString("value", TrulicExpressionFormatter.Format(update.Value));
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
+                if (arrow.Guard is { } guard)
+                    w.WriteString("when", TrulicExpressionFormatter.Format(guard));
+                if (arrow.Checks.Count > 0)
+                    WriteChecksArray(w, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}");
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
     private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject("transitionGraph");
@@ -897,9 +964,11 @@ public static class DocumentationJsonEmitter
         }
 
         // The unions a block handles as facts (#744): each with its
-        // `rejects` union when it has one.
+        // `rejects` union when it has one, and its members as the Markdown
+        // page lists them.
         if (transitions.Handles.Count > 0)
         {
+            IReadOnlyList<string>? states = transitions.WholeRecord ? null : [.. statusUnion.Variants.Select(variant => variant.Name)];
             w.WriteStartArray("handles");
             foreach (var group in transitions.Handles)
             {
@@ -911,6 +980,7 @@ public static class DocumentationJsonEmitter
                 foreach (var name in TransitionFacts.VariantsNamed(group))
                     w.WriteStringValue(name);
                 w.WriteEndArray();
+                WriteFactMembers(w, group, states, $"{anchorOwnerBase}/handles/{group.Union.Name}");
                 w.WriteEndObject();
             }
             w.WriteEndArray();
