@@ -246,6 +246,30 @@ public sealed class CompileCommandTests
         });
     }
 
+    /// <summary>
+    /// A shape, a union of inline cases, an alias and a field named after a
+    /// member of the C# type they emit as, or after their own type, passed
+    /// analysis and failed in the generated C# (CS0542, CS0119, CS8866). The
+    /// run now stops at analysis with TRULIC2169 at the declaration (#1241).
+    /// </summary>
+    [Theory]
+    [InlineData("shape Equals {\n  K: Integer\n}", "CS0542")]
+    [InlineData("union GetType {\n  Other(K: Integer)\n  Nothing\n}", "CS0119")]
+    [InlineData("type Value: Integer", "CS0542")]
+    [InlineData("union Mark {\n  Spot(Spot: String)\n  Nothing\n}", "CS8866")]
+    public void ADeclarationNamedAfterAHostMember_StopsAtAnalysis(string declaration, string csharpError)
+    {
+        InTempWorkspace("module Repro.HostName\n\n" + declaration + "\n", dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains("ERR TRULIC2169 Module.trulic(", output, StringComparison.Ordinal);
+            Assert.DoesNotContain(csharpError, output, StringComparison.Ordinal);
+            Assert.Contains("Build aborted due to compilation errors.", output, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
     {

@@ -317,11 +317,42 @@ public static class UnionEmitter
     /// <c>Variants</c> is the class its inline cases' records sit in.
     /// <c>CompareTo</c> is implemented explicitly and stays free.
     /// </summary>
-    internal static readonly HashSet<string> ReservedTypeUnionNames = new(StringComparer.Ordinal)
+    internal static readonly IReadOnlyCollection<string> ReservedTypeUnionNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Case", "TryGet", "Equals", "GetHashCode", "ToString",
         "Parse", "ParseDraft", "ParseAt", "Variants",
         "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
+    };
+
+    /// <summary>
+    /// The names a union of inline cases cannot take (TRULIC2169): the
+    /// members of the abstract record it emits as, which would sit beside the
+    /// type's own name (CS0542): <c>Equals</c>, <c>GetHashCode</c>,
+    /// <c>ToString</c>, <c>PrintMembers</c>, <c>EqualityContract</c>, the
+    /// boundary parsers and <c>Variants</c>, the class its cases' records sit
+    /// in; and the members it inherits from <c>object</c>, which hide the type
+    /// where the generated code names it (CS0119). <c>HostMemberNameTests</c>
+    /// compiles each against the emitted record.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedUnionNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
+        "Parse", "ParseDraft", "ParseAt", "Variants",
+        "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
+    };
+
+    /// <summary>
+    /// The names an <c>error</c> cannot take (TRULIC2169): the members of the
+    /// abstract record it emits as (<see cref="EmitError"/>), which would sit
+    /// beside the type's own name (CS0542): <c>Equals</c>,
+    /// <c>GetHashCode</c>, <c>ToString</c>, <c>PrintMembers</c>,
+    /// <c>EqualityContract</c> and <c>Variants</c>. An error has no boundary
+    /// parser. <c>HostMemberNameTests</c> compiles each against the emitted
+    /// record.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedErrorNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Variants",
     };
 
     /// <summary>A case tag as the C# string literal the wrapper's <c>Case</c> returns.</summary>

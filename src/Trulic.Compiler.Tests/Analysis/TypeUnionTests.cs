@@ -309,7 +309,7 @@ public class TypeUnionTests
             """);
 
         var error = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.TypeUnionMemberName, error.Code);
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
         Assert.Equal(4, error.Location.Line);
         Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
     }
@@ -349,7 +349,7 @@ public class TypeUnionTests
             """);
 
         var error = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.TypeUnionMemberName, error.Code);
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
         Assert.Equal(7, error.Location.Line);
         Assert.Contains($"`{name}`", error.Message, StringComparison.Ordinal);
         Assert.Contains("Rename the union", error.Message, StringComparison.Ordinal);

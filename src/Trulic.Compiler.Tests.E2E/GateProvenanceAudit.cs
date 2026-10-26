@@ -1016,6 +1016,17 @@ internal static class GateProvenanceAudit
                 "named cells for #1241 D4: two shapes of one trait joined at the trait and a later "
                 + "use picking one of two traits, asserted running, and two shared traits with no "
                 + "use refused naming both"),
+            ["HostMemberNameTests"] = new(
+                StatedUnowned, "EachKindsTable_IsTheNamesItsHostTypeCannotCarry",
+                "each kind's candidate names are read off the built assembly (the members its emitted "
+                + "type declares and those object gives it) and compiled, so a table is crossed both "
+                + "ways; the kinds themselves are hand-kept, and the class states that a kind the "
+                + "compiler adds is not checked until a row names it"),
+            ["MapFieldJsonE2ETests"] = new(
+                NoClaim, "",
+                "named cells for #1241: a shape's map fields (scalar, alias, shape and union keys, a "
+                + "list of maps, an optional map) and an entity's map field round-tripped through "
+                + "JsonSerializer and Parse, and a field its parser refuses read as a JsonException"),
             ["TypeUnionE2ETests"] = new(
                 NoClaim, "",
                 "named cells for #1241 D8, D8a and D8b: the identity rule, a match that binds, "

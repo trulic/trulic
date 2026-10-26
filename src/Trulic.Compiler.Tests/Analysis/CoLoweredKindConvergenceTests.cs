@@ -987,6 +987,8 @@ public partial class CoLoweredKindConvergenceTests
             ["GenericTypeArgumentSpellingAnalyzer"] =
                 "judges a construction's written type arguments through the binder; it reached expression kinds only "
                 + "through the transition error-union injection #744 removed",
+            ["HostMemberNameAnalyzer"] =
+                "judges a declaration's NAME, and its fields' names, against the members of the type it emits as (#1241)",
             ["ImportGraphAnalyzer"] =
                 "builds a graph over module names and looks for a cycle (#401)",
             ["PropertyVerificationAnalyzer"] =

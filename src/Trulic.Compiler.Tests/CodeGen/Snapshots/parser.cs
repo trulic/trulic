@@ -292,7 +292,7 @@ namespace Snapshot.Parsers;
 public sealed record Basket(
     [property: global::Trulic.Runtime.TrulicTagAttribute("PII")] [property: PIIAttribute] string Owner,
     global::Trulic.Runtime.TrulicList<Line> Lines,
-    global::Trulic.Runtime.TrulicMap<string, string> Labels,
+    [property: global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__TrulicBasket_LabelsForm))] global::Trulic.Runtime.TrulicMap<string, string> Labels,
     global::Trulic.Runtime.Option<string> Note,
     Method Pay,
     global::System.DateTimeOffset PlacedAt,
@@ -513,6 +513,68 @@ public sealed record Basket(
         }
         if (!draft && __ok_Capacity && __ok_Count && !((Count <= Capacity))) errors.Add(new global::Trulic.Runtime.ParseError(path, "Custom:OverCapacity", "Count cannot exceed capacity"));
         return errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<Basket>(new Basket(Owner, Lines, Labels, Note, Pay, PlacedAt, Count, Capacity)) : global::Trulic.Runtime.ParseResult.Failure<Basket>(errors);
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __TrulicBasket_LabelsForm : global::System.Text.Json.Serialization.JsonConverter<global::Trulic.Runtime.TrulicMap<string, string>>
+{
+    public override global::Trulic.Runtime.TrulicMap<string, string> Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.TrulicMap<string, string>> parsed = ParseValue(document.RootElement.Clone(), "", false);
+        if (parsed.IsSuccess) return parsed.Value;
+        throw new global::System.Text.Json.JsonException("not a Basket.Labels");
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicMap<string, string> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    internal static global::Trulic.Runtime.ParseResult<global::Trulic.Runtime.TrulicMap<string, string>> ParseValue(object? input, string path, bool draft)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (input is null) { errors.Add(new global::Trulic.Runtime.ParseError(path, "MissingRequired")); return global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Runtime.TrulicMap<string, string>>(errors); }
+        global::Trulic.Runtime.TrulicMap<string, string> value = default!;
+        bool ok = false;
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> __srcMap_1)) errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat"));
+        else
+        {
+            global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, string>> __pairs_1 = new global::System.Collections.Generic.List<global::System.Collections.Generic.KeyValuePair<string, string>>();
+            bool __mapOk_1 = true;
+            foreach (string __k_1 in global::System.Linq.Enumerable.OrderBy<string, string>(__srcMap_1.Keys, (string __kk_1) => __kk_1, global::Trulic.Runtime.TrulicOrdering.ComparerOf<string>()))
+            {
+                string __entryPath_1 = __TrulicParseSupport.Key(path, __k_1);
+                string __key_1 = default!;
+                bool __keyOk_1 = false;
+                if (__TrulicParseSupport.TryString((object?)__k_1, out string __v_2)) { __key_1 = __v_2; __keyOk_1 = true; }
+                else errors.Add(new global::Trulic.Runtime.ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual((object?)__k_1)));
+                string __val_1 = default!;
+                bool __valOk_1 = false;
+                object? __rawVal_1 = __srcMap_1[__k_1];
+                if (__rawVal_1 is null) errors.Add(new global::Trulic.Runtime.ParseError(__entryPath_1, "MissingRequired"));
+                else
+                {
+                    if (__TrulicParseSupport.TryString(__rawVal_1, out string __v_3)) { __val_1 = __v_3; __valOk_1 = true; }
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__entryPath_1, "InvalidFormat", null, __TrulicParseSupport.MetaActual(__rawVal_1)));
+                }
+                if (__keyOk_1 && __valOk_1) __pairs_1.Add(new global::System.Collections.Generic.KeyValuePair<string, string>(__key_1, __val_1)); else __mapOk_1 = false;
+            }
+            if (__mapOk_1) { global::Trulic.Runtime.TrulicMap<string, string> __mb_1 = global::Trulic.Runtime.TrulicMap.Empty<string, string>(); foreach (global::System.Collections.Generic.KeyValuePair<string, string> __p_1 in __pairs_1) __mb_1 = __mb_1.Set(__p_1.Key, __p_1.Value); value = __mb_1; ok = true; }
+        }
+        return ok && errors.Count == 0 ? global::Trulic.Runtime.ParseResult.Success<global::Trulic.Runtime.TrulicMap<string, string>>(value) : global::Trulic.Runtime.ParseResult.Failure<global::Trulic.Runtime.TrulicMap<string, string>>(errors);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Trulic.Runtime.TrulicMap<string, string> value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        foreach (global::System.Collections.Generic.KeyValuePair<string, string> __w0 in value)
+        {
+            writer.WritePropertyName(__w0.Key);
+            writer.WriteStringValue(__w0.Value);
+        }
+        writer.WriteEndObject();
     }
 }
 

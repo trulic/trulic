@@ -77,6 +77,7 @@ ForeignVariantPatternAnalyzer — converged
 GenericCheckVisibilityAnalyzer — converged
 GenericTypeArgumentSpellingAnalyzer — outside
 GuardCapabilityAnalyzer — rows: 4
+HostMemberNameAnalyzer — outside
 IfRejectPreconditionAnalyzer — converged
 ImplicitRenderingAnalyzer — converged
 ImportGraphAnalyzer — outside

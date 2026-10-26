@@ -456,13 +456,14 @@ public class ProseSeverityClaimTests
         // TRULIC2167 error severities for a union's type cases (#1241, D8).
         // +1 is §3.5.3's TRULIC2169 error severity for an inline case named
         // after a member of the struct a union with type cases emits as
-        // (#1241, review N4).
+        // (#1241, review N4). +1 is §2.3's TRULIC2169 error severity for a
+        // declaration named after a member of the type it emits as (#1241).
         // +4 with #744's guarded arrows: §3.6.1 states TRULIC2097's
         // error for an open chain and TRULIC2049's warning for a dead arrow,
         // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
         // +2 with #744's claims about a transition: §6.9.6 states
         // TRULIC2002's and TRULIC2128's error for a claim row.
-        Assert.Equal(148, harvest.Claims.Count());
+        Assert.Equal(149, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         Assert.Equal(19, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
