@@ -181,7 +181,7 @@ public partial class CoLoweredKindConvergenceTests
             catch (ArgumentException) { continue; }
             if (tested is null || tested.IsAbstract || !typeof(AstNode).IsAssignableFrom(tested)) continue;
 
-            var trueBlock = TrueSuccessor(instructions, i, flow);
+            var trueBlock = TrueSuccessor(instructions, i, flow, token => IsHoistedField(method, token));
             if (trueBlock >= 0) tests.Add((tested.Name, trueBlock));
         }
         if (tests.Count == 0) return result;
@@ -253,13 +253,26 @@ public partial class CoLoweredKindConvergenceTests
     /// holds both shapes.
     /// </para>
     /// </summary>
-    private static int TrueSuccessor(List<Il.Instruction> instructions, int test, Il.ControlFlow flow)
+    private static int TrueSuccessor(
+        List<Il.Instruction> instructions, int test, Il.ControlFlow flow, Func<int, bool>? hoistedField = null)
     {
         var j = test + 1;
         for (var steps = 0; j < instructions.Count && steps < 16; steps++, j++)
         {
             var op = instructions[j].Op;
             if (op == OpCodes.Dup || op == OpCodes.Nop || IsLocalMove(op)) continue;
+            // A pattern variable an iterator or async method keeps in a field
+            // of its generated class: `stfld F; ldarg.0; ldfld F` is a move,
+            // as `stloc; ldloc` is.
+            if (op == OpCodes.Stfld && j + 2 < instructions.Count
+                && instructions[j + 1].Op == OpCodes.Ldarg_0
+                && instructions[j + 2].Op == OpCodes.Ldfld
+                && instructions[j + 2].Token == instructions[j].Token
+                && hoistedField?.Invoke(instructions[j].Token) == true)
+            {
+                j += 2;
+                continue;
+            }
             if (op == OpCodes.Ldnull && j + 1 < instructions.Count && instructions[j + 1].Op == OpCodes.Cgt_Un)
             {
                 j++;
@@ -847,7 +860,7 @@ public partial class CoLoweredKindConvergenceTests
             catch (ArgumentException) { continue; }
             if (tested is null || tested.IsAbstract || !typeof(AstNode).IsAssignableFrom(tested)) continue;
 
-            var trueBlock = TrueSuccessor(instructions, i, flow);
+            var trueBlock = TrueSuccessor(instructions, i, flow, token => IsHoistedField(method, token));
             if (trueBlock >= 0) found.Add((tested.Name, trueBlock, [.. flow.DominatedBy(trueBlock)]));
         }
         return found;
@@ -886,6 +899,57 @@ public partial class CoLoweredKindConvergenceTests
             $"The MemberAccessExpr arm reaches {reach["MemberAccessExpr"].Count} witnesses. "
             + "It has several `when`-guarded sub-cases and each contributes one, so a count "
             + "this low means the read has stopped following the arm past its first branch.");
+    }
+
+    /// <summary>
+    /// A type switch inside an iterator keeps a pattern variable in a field of
+    /// the iterator's generated class when it lives across a <c>yield</c>, and
+    /// a Debug build does so for every one: <c>isinst T; stfld F; ldarg.0;
+    /// ldfld F; brtrue</c>. The arm is still a case, so the read follows the
+    /// field as it follows a local, and Debug and Release read it alike.
+    /// CrossModuleGraph's reference walk is the shipped instance: its
+    /// TypeAliasDecl arm keeps <c>t</c> in a field in both configurations and
+    /// walks the alias's base type through FlattenTypeRef before its first
+    /// <c>yield</c>. (A call the arm makes after a <c>yield</c> is entered
+    /// again from the state switch when the iterator resumes, so the arm does
+    /// not dominate it in either configuration.)
+    /// </summary>
+    [Fact]
+    public void TheCaseRead_SeesAnIteratorsHoistedPatternVariable()
+    {
+        var walk = CompilerAssembly.GetType($"{CodeGenNamespace}.CrossModuleGraph")!
+            .GetNestedTypes(BindingFlags.NonPublic)
+            .Single(type => type.Name.StartsWith("<CollectReferencedTypeNames>", StringComparison.Ordinal))
+            .GetMethod("MoveNext", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)!;
+        var reach = CaseReach(walk);
+        Assert.True(reach.ContainsKey("TypeAliasDecl"), "the TypeAliasDecl arm of the reference walk reads as no case");
+        Assert.Contains("CrossModuleGraph.FlattenTypeRef", reach["TypeAliasDecl"]);
+
+        // The shape itself, hand-built so the pin does not depend on which
+        // configuration compiled this assembly.
+        byte[] hoisted =
+        [
+            0x02,                         //  0: ldarg.0
+            0x02,                         //  1: ldarg.0
+            0x7B, 0x01, 0x00, 0x00, 0x04, //  2: ldfld <>current
+            0x75, 0x01, 0x00, 0x00, 0x02, //  7: isinst T
+            0x7D, 0x02, 0x00, 0x00, 0x04, // 12: stfld <t>
+            0x02,                         // 17: ldarg.0
+            0x7B, 0x02, 0x00, 0x00, 0x04, // 18: ldfld <t>
+            0x2D, 0x02,                   // 23: brtrue.s -> 27
+            0x14,                         // 25: ldnull        (skip)
+            0x2A,                         // 26: ret
+            0x02,                         // 27: ldarg.0       (body)
+            0x7B, 0x02, 0x00, 0x00, 0x04, // 28: ldfld <t>
+            0x28, 0x01, 0x00, 0x00, 0x06, // 33: call H
+            0x2A,                         // 38: ret
+        ];
+        var instructions = Il.Walk(hoisted).ToList();
+        var flow = Il.ControlFlow.Of(instructions);
+        var test = instructions.FindIndex(i => i.Op == OpCodes.Isinst);
+        Assert.Equal(flow.BlockAt(27), TrueSuccessor(instructions, test, flow, _ => true));
+        // A store to a field the method does not own is not a move.
+        Assert.Equal(-1, TrueSuccessor(instructions, test, flow, _ => false));
     }
 
     /// <summary>
@@ -1196,6 +1260,22 @@ public partial class CoLoweredKindConvergenceTests
     private static bool IsCall(OpCode op) =>
         op == OpCodes.Call || op == OpCodes.Callvirt || op == OpCodes.Newobj
         || op == OpCodes.Ldftn || op == OpCodes.Ldvirtftn;
+
+    /// <summary>Whether <paramref name="token"/> names a field of the class
+    /// the compiler generates for <paramref name="method"/>'s iterator or
+    /// async state machine, where a Debug build, and a Release build for a
+    /// variable that lives across a <c>yield</c> or an <c>await</c>, keeps a
+    /// local.</summary>
+    private static bool IsHoistedField(MethodBase method, int token)
+    {
+        var (typeArgs, methodArgs) = Il.ResolutionContext(method);
+        FieldInfo? field;
+        try { field = method.Module.ResolveField(token, typeArgs, methodArgs); }
+        catch (ArgumentException) { return false; }
+        return field?.DeclaringType is { } owner
+            && owner == method.DeclaringType
+            && owner.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), inherit: false);
+    }
 
     private static bool IsLocalMove(OpCode op) =>
         op.Name is { } name
