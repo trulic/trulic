@@ -1128,10 +1128,6 @@ internal sealed class SmtExprEncoder
         }
 
         var result = _ctx.MkITE(cond, thenBranch, elseBranch);
-        // A record a `with` computed stays computed through a conditional,
-        // so a field read off the result does not assume its range.
-        if (IsComputedRecord(thenBranch) || IsComputedRecord(elseBranch))
-            _computedConditionals.Add(result.Id);
         SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
         // Seeding both branches merges through `NarrowerDomain`. This is the
         // path that makes two names meet on one term.
@@ -1475,12 +1471,12 @@ internal sealed class SmtExprEncoder
         if (obj.Sort is SeqSort && string.Equals(memberName, "length", StringComparison.Ordinal))
             return _ctx.MkLength((SeqExpr)obj);
 
-        // A conditional with a `with`-built record in a branch (an `if`, a
-        // `match`, a transition's arrows) is read branch by branch: the
-        // branch the update built carries no assumed range, and an input's
-        // branch keeps its own. One read off the whole conditional would
-        // assume the range of whichever branch is taken (#744).
-        if (_computedConditionals.Contains(obj.Id) && obj.IsITE)
+        // A field of a conditional record (an `if`, a `match`, a
+        // transition's arrows) is read branch by branch, so each branch's
+        // read is an input's, with its range, or a computed one, without
+        // (IsInput). One read off the whole conditional would carry one
+        // answer for both.
+        if (obj.IsITE && obj.Sort is UninterpretedSort)
         {
             var arms = obj.Args;
             return Ite((BoolExpr)arms[0], EncodeProjection(arms[1], memberName), EncodeProjection(arms[2], memberName));
@@ -1511,17 +1507,19 @@ internal sealed class SmtExprEncoder
             _projections[key] = func;
         }
         var app = _ctx.MkApp(func, obj);
-        // A field of a record a `with` built holds what the update computed,
-        // so its range is the update's obligation (EncodeWith), never an
-        // assumption: assumed, it would narrow the update, and through it the
-        // input, to the values that fit (#744). It keeps its width and base
-        // type, so arithmetic over it is still checked.
-        if (_withResults.Contains(obj.Id))
+        // A field's range is assumed only of an input (IsInput). Read off a
+        // value the body computed, it is what the computation produced, and
+        // assuming it would narrow the computation, and through it the
+        // input, to the values that fit (#744): the computation owes it
+        // instead (EncodeWith, TrackArithmetic). The read keeps its width and
+        // base type, so arithmetic over it is still checked.
+        if (!IsInput(obj))
         {
             SeedIntWidth(app, width);
             SeedBaseType(app, baseTypeName);
             return app;
         }
+        _inputs.Add(app.Id);
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
         return RecordProjectionDomain(
@@ -1879,6 +1877,7 @@ internal sealed class SmtExprEncoder
         // needs a total term, not because the match has a default.
         var unmatched = _ctx.MkConst(
             $"{UnmatchedPrefix}{_unmatchedSerial++}", bodies[^1].Sort);
+        _computed.Add(unmatched.Id);
 
         var result = unmatched;
         for (var i = bodies.Count - 1; i >= 0; i--)
@@ -2211,6 +2210,15 @@ internal sealed class SmtExprEncoder
         }
 
         var app = _ctx.MkApp(PayloadAccessorFor(subject, union, variant, field, baseType), subject);
+        // As a field's range (EncodeProjection), a payload's is assumed only
+        // of an input's.
+        if (!IsInput(subject))
+        {
+            SeedIntWidth(app, WidthForBaseType(baseType));
+            SeedBaseType(app, baseType);
+            return app;
+        }
+        _inputs.Add(app.Id);
         return RecordProjectionDomain(
             app,
             $"{variant}.{field}",
@@ -2275,16 +2283,40 @@ internal sealed class SmtExprEncoder
     // updates never share one value.
     private int _withSerial;
 
-    // The records a `with` built, by term id: a field read off one carries no
-    // domain axioms (EncodeProjection).
-    private readonly HashSet<uint> _withResults = new();
+    // The constants this encoder mints for a value the body computes, by
+    // term id: a `with`'s record and a `match`'s unmatched value. Every other
+    // constant is a free input of the question asked.
+    private readonly HashSet<uint> _computed = new();
 
-    // The conditionals one of whose branches is such a record, or another
-    // such conditional, by term id: a field read off one is read per branch.
-    private readonly HashSet<uint> _computedConditionals = new();
+    // The reads already found to be inputs' (IsInput), by term id.
+    private readonly HashSet<uint> _inputs = new();
 
-    private bool IsComputedRecord(Expr term) =>
-        _withResults.Contains(term.Id) || _computedConditionals.Contains(term.Id);
+    /// <summary>
+    /// Whether <paramref name="term"/> is an INPUT, the only kind of value
+    /// whose declared range is assumed (#744): a free constant the question
+    /// quantifies over (a parameter, a <c>forall</c> binding, a generator's
+    /// input) that this encoder did not mint for a computed value, a field
+    /// or payload read off an input, or a conditional whose branches are all
+    /// inputs. A literal time constant is pinned to its value, so it is one
+    /// too. Everything else is computed: a <c>with</c>, a conditional with a
+    /// computed branch, a field of a computed record, an inlined call's
+    /// result, arithmetic. Its range is not assumed; where the host would
+    /// throw on leaving it, the computation records an obligation.
+    /// <para>The rule is an allow-list on purpose. A computed value that
+    /// reached an assumed range by a route the old deny-list did not name
+    /// (a nested field, a conditional, a call) hid a reachable overflow;
+    /// here an unnamed route only loses an assumption, which can refuse a
+    /// claim but never prove a false one.</para>
+    /// </summary>
+    private bool IsInput(Expr term)
+    {
+        if (_inputs.Contains(term.Id)) return true;
+        if (_computed.Contains(term.Id)) return false;
+        if (term.IsConst && term.FuncDecl.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED)
+            return true;
+        if (term.IsITE) return IsInput(term.Args[1]) && IsInput(term.Args[2]);
+        return false;
+    }
 
     /// <summary>
     /// <c>base with { F: v, … }</c> over a shape or entity: a fresh value of
@@ -2318,7 +2350,7 @@ internal sealed class SmtExprEncoder
 
         var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
         SeedBaseType(result, typeName);
-        _withResults.Add(result.Id);
+        _computed.Add(result.Id);
         foreach (var name in fields)
         {
             var read = EncodeProjection(result, name);
