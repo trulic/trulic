@@ -2136,6 +2136,14 @@ pure Route(s: Status): Integer {
     [Fact]
     public void RealValueField_IsNotPeeled_ColumnTypesAsTheField()
     {
+        // Why the column is the helper's parameter: a fact holds no `let` and a
+        // table's column is a lowercase name, so the fact passes the payload field
+        // to `Grade(n: Integer)`, and the column is typed `Integer` by that
+        // declaration. The table result therefore no longer depends on the payload
+        // field's typing through the owner-keyed variant index (an untyped field
+        // would fail the module at TRULIC2157 instead). That typing is pinned by
+        // TransitionFactBindingTests and
+        // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         // Mirrors the dogfooded `Recognized(Value: ConfigSeverity)`: a union
         // variant with a real `Value` field. `evt.Value` must resolve to the
         // field's type (Integer), so the table discharges — not be peeled to
@@ -2294,6 +2302,14 @@ pure Shadow(x: PositiveInt): String {
     [Fact]
     public void FactEventFieldColumn_TypesAndDischarges()
     {
+        // Why the column is the helper's parameter: a fact holds no `let` and a
+        // table's column is a lowercase name, so the fact passes the payload field
+        // to `Grade(n: Integer)`, and the column is typed `Integer` by that
+        // declaration. The table result therefore no longer depends on the payload
+        // field's typing through the owner-keyed variant index (an untyped field
+        // would fail the module at TRULIC2157 instead). That typing is pinned by
+        // TransitionFactBindingTests and
+        // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         var results = RunResults(@"
 module Test.Tables
 
@@ -3703,6 +3719,14 @@ pure Route(z: String): Integer {
     [Fact]
     public void FactEventBinding_CollidingVariant_TypesViaOwner_Discharges()
     {
+        // Why the column is the helper's parameter: a fact holds no `let` and a
+        // table's column is a lowercase name, so the fact passes the payload field
+        // to `Grade(n: Integer)`, and the column is typed `Integer` by that
+        // declaration. The table result therefore no longer depends on the payload
+        // field's typing through the owner-keyed variant index (an untyped field
+        // would fail the module at TRULIC2157 instead). That typing is pinned by
+        // TransitionFactBindingTests and
+        // TransitionHandlesExecutionTests.AFactsBinding_ReadsThePayload_InGuardWithAndCheck.
         var results = RunResults(@"
 module Test.Tables
 
