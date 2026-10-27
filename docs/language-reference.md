@@ -2357,7 +2357,11 @@ the second: a type listed twice, an inline case named like a type case, two
 cases that an instantiation of the union's type parameters could make one
 type (`union Pair<T>(List<T>, List<Integer>)`, and
 `union Held<T>(Map<String, T>, Map<String, Integer>)`, whose keys agree;
-`Map<String, T>` beside `Map<Integer, T>` is legal), and two cases one of which
+`Map<String, T>` beside `Map<Integer, T>` is legal, and so is
+`union Held<T>(Map<T, T>, Map<Integer, String>)`, since a parameter written
+twice stands for one type, while `Map<T, T>` beside `Map<Integer, Integer>` is
+refused; no parameter stands for a type that contains it, so
+`union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)` is legal), and two cases one of which
 is a subtype of the other. The subtypes are a shape or an entity beside a
 trait it declares (`union Pay(Card, Totalled)` with
 `shape Card : Totalled`, in either order, and `Box<Integer>` beside
@@ -3113,8 +3117,15 @@ refuted. And a position with no expandable declared equality is **refused**
 opaque sort. A shape carrying such a field refuses as a whole, naming the
 field. Refused positions are:
 
-- a `List` or `Map`, an `Option` / `Result` / user envelope, a union value, a
-  trait-typed view, or a bare type parameter — no fields to expand. A
+- a `List` or `Map`, an `Option` / `Result` / user envelope, a union value
+  with a payload-bearing variant, a trait-typed view, or a bare type
+  parameter — no fields to expand. A union whose variants carry no payload
+  fields compares by which variant each value is, and a type case
+  (`union Held(Integer, String)`) is not payload-free: two values are equal
+  when they are the same case and the values they hold are equal under the
+  held type's declared equality, so a claim that any two `Held` values are
+  equal is refuted, and a held type whose equality is refused refuses the
+  comparison. A
   trait-typed view reaches the encoder only nested inside a composite, since a
   direct comparison of two trait-typed operands does not compile (TRULIC2079
   above);

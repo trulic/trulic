@@ -968,7 +968,7 @@ internal sealed class SmtExprEncoder
                 VerificationFailureReason.EqualityInexpressible);
         }
 
-        if (VariantEquality(left, right, typeName, path, ref budget) is { } sameVariant)
+        if (VariantEquality(left, right, typeName, path, visiting, ref budget) is { } sameVariant)
         {
             return sameVariant;
         }
@@ -2371,7 +2371,7 @@ internal sealed class SmtExprEncoder
             var variant = q.Parts[^1];
             var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
             if (_variants?.VariantsOf(union) is not { } variants
-                || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+                || !variants.Any(v => v.Name == variant && v.IsPayloadFree))
                 continue;
             var term = Encode(value, env);
             if (!string.Equals(BaseTypeOf(term), union, StringComparison.Ordinal))
@@ -2527,7 +2527,7 @@ internal sealed class SmtExprEncoder
         var variant = q.Parts[^1];
         var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
         if (_variants?.VariantsOf(union) is not { } variants
-            || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+            || !variants.Any(v => v.Name == variant && v.IsPayloadFree))
         {
             return null;
         }
@@ -2540,12 +2540,19 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Equality over a union whose effective variants are all payload-free:
-    /// the two values are the same variant (§3.7.5), one recogniser holding
-    /// over both. A union with a payload-bearing variant answers null, and its
-    /// equality stays refused, since its payloads would need a sort each.
+    /// Equality over a union whose effective variants carry no payload
+    /// fields: the two values are the same variant (§3.7.5), one recogniser
+    /// holding over both, and where that variant is a type case (#1241, D8)
+    /// the values it holds are equal under their own type's declared
+    /// equality. A type case is not payload-free, so reading only the
+    /// recognisers would make any two values of <c>union U(Integer)</c>
+    /// equal. A held type whose equality this tier cannot state refuses
+    /// through <see cref="Equate"/>. A union with a payload-bearing variant
+    /// answers null, and its equality stays refused, since its payloads
+    /// would need a sort each.
     /// </summary>
-    private BoolExpr? VariantEquality(Expr left, Expr right, string union, string? path, ref int budget)
+    private BoolExpr? VariantEquality(
+        Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget)
     {
         if (_variants?.VariantsOf(union) is not { Count: > 0 } variants
             || variants.Any(v => v.PayloadFields.Count > 0))
@@ -2561,12 +2568,49 @@ internal sealed class SmtExprEncoder
         }
         RecordVariantAxioms(left, union, variants);
         RecordVariantAxioms(right, union, variants);
-        var same = variants
-            .Select(v => (BoolExpr)_ctx.MkAnd(
-                (BoolExpr)_ctx.MkApp(RecogniserFor(left, union, v.Name), left),
-                (BoolExpr)_ctx.MkApp(RecogniserFor(right, union, v.Name), right)))
-            .ToArray();
-        return same.Length == 1 ? same[0] : _ctx.MkOr(same);
+        visiting ??= new HashSet<string>(StringComparer.Ordinal);
+        var holds = variants.Any(v => v.Holds is not null);
+        if (holds && !visiting.Add(union))
+        {
+            throw new EncoderRefusalException(
+                $"equality at `{path}` is refused: type `{union}` transitively contains itself, and "
+                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope",
+                VerificationFailureReason.EqualityInexpressible);
+        }
+        try
+        {
+            var same = new BoolExpr[variants.Count];
+            for (var i = 0; i < variants.Count; i++)
+            {
+                var v = variants[i];
+                var both = (BoolExpr)_ctx.MkAnd(
+                    (BoolExpr)_ctx.MkApp(RecogniserFor(left, union, v.Name), left),
+                    (BoolExpr)_ctx.MkApp(RecogniserFor(right, union, v.Name), right));
+                if (v.Holds is not null)
+                {
+                    if (_variants.TypeCaseBaseType(union, v.Name) is not { } caseBase)
+                    {
+                        throw new EncoderRefusalException(
+                            $"equality at `{path}` is refused: the type the case `{union}.{v.Name}` holds "
+                            + "does not resolve to a single visible declaration, so its equality is unpinned",
+                            VerificationFailureReason.EqualityInexpressible);
+                    }
+                    both = _ctx.MkAnd(both, Equate(
+                        CaseValue(left, union, v.Name, caseBase),
+                        CaseValue(right, union, v.Name, caseBase),
+                        $"{path}.{v.Name}",
+                        visiting,
+                        ref budget,
+                        caseBase));
+                }
+                same[i] = both;
+            }
+            return same.Length == 1 ? same[0] : _ctx.MkOr(same);
+        }
+        finally
+        {
+            if (holds) visiting.Remove(union);
+        }
     }
 
     /// <summary>Constrain a union-typed input to be exactly one of its

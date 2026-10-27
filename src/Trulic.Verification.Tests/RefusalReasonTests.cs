@@ -420,7 +420,7 @@ public class RefusalReasonTests : IDisposable
         Assert.Equal(
             new (string Reason, int Sites)[]
             {
-                ("EqualityInexpressible", 7),
+                ("EqualityInexpressible", 9),
                 ("RefusedOperator", 12),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)

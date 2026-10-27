@@ -467,6 +467,8 @@ public class TypeUnionTests
     [InlineData("an instantiation could make one", "union Pair<T>(List<T>, List<Integer>)", 10)]
     [InlineData("one beside an equal key", "union Held<T>(Map<String, T>, Map<String, Integer>)", 10)]
     [InlineData("one a level down", "union Deep<T>(List<List<T>>, List<List<Integer>>)", 10)]
+    [InlineData("one parameter twice, one type twice", "union Same<T>(Map<T, T>, Map<Integer, Integer>)", 10)]
+    [InlineData("two parameters made one", "shape Pair<A, B> {\n  First: A\n  Second: B\n}\n\nunion Swap<T, U>(Pair<T, U>, Pair<U, T>)", 15)]
     [InlineData("an inline case of a type case's name", "union Tender(Card) {\n  Card(Code: String)\n}", 11)]
     public void TwoCasesOneValueCouldFill_AreRefusedAtTheDeclaration(string kind, string union, int line)
     {
@@ -505,6 +507,31 @@ public class TypeUnionTests
               Cash(Amount: Integer)
             }
             """);
+
+        Assert.True(errors.Count == 0, Render(errors));
+    }
+
+    /// <summary>
+    /// A parameter written twice in one case stands for one type (#1241,
+    /// D8): no instantiation makes <c>Map&lt;T, T&gt;</c> the type
+    /// <c>Map&lt;Integer, String&gt;</c>, and no finite type makes
+    /// <c>Pair&lt;T, List&lt;T&gt;&gt;</c> and <c>Pair&lt;List&lt;U&gt;, U&gt;</c>
+    /// one (<c>T</c> would have to contain itself), so the cases are told
+    /// apart and the union is accepted.
+    /// </summary>
+    [Theory]
+    [InlineData("union Held<T>(Map<T, T>, Map<Integer, String>)")]
+    [InlineData("union Nested<T>(List<Map<T, T>>, List<Map<String, List<T>>>)")]
+    [InlineData("union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)")]
+    public void CasesNoInstantiationMakesOne_AreAccepted(string union)
+    {
+        var errors = Errors("""
+            shape Pair<A, B> {
+              First: A
+              Second: B
+            }
+
+            """ + union + "\n");
 
         Assert.True(errors.Count == 0, Render(errors));
     }
