@@ -451,6 +451,9 @@ public static class TransitionDecoration
                 WithTrailingComma = clauses?.WithTrailingComma ?? false,
                 Inherited = true,
                 ClauseCopy = decoration is not null && !(first && index == 0),
+                // The union's `because` on the arrow (#744): the record's
+                // docs show it beside the arrow, as the union's do.
+                StatedRationale = arrow.StatedRationale,
             })
             .ToList();
         return new TransitionEntry(
@@ -462,6 +465,9 @@ public static class TransitionDecoration
             Doc = decoration?.Doc ?? declared.Doc,
             End = decoration?.End ?? declared.End,
             LentFrom = at,
+            // The union's header `because` (#744): a decorating block writes
+            // clauses only, so the rationale it shows is the union's.
+            StatedRationale = declared.StatedRationale,
         };
     }
 
