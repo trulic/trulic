@@ -236,4 +236,61 @@ public class TransitionBecauseTests
         Assert.False(bump.TryGetProperty("because", out _));
         Assert.Equal("each visit counts once", bump.GetProperty("arrows")[0].GetProperty("because").GetString());
     }
+
+    /// <summary>
+    /// A record that decorates a union's graph (#744, Q5) shows the union's
+    /// rationales on its own page and in its <c>docs.json</c> graph: the
+    /// header's under the transition and each arrow's beside the arrow, as
+    /// it shows the union's guards and requirements (Codex P1 on a9343477).
+    /// </summary>
+    [Fact]
+    public void ADecoratingRecord_ShowsItsUnionsRationales()
+    {
+        var module = TrulicParser.Parse(Order(Members).Replace("\r\n", "\n", StringComparison.Ordinal) + """
+
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+
+              transitions on Status {
+                Pay
+                  check amount <= Total rejects OrderError.TooMuch
+
+                verify "order" {
+                  Pay(Order { Status: OrderStatus.Submitted, Total: 30 }, 30) is { Status: OrderStatus.Paid }
+                  Pay(Order { Status: OrderStatus.Submitted, Total: 30 }, 40) rejects OrderError.TooMuch
+                }
+              }
+            }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.Empty(analysis.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}: {d.Message}"));
+
+        // The analysed module, whose decorating block holds the union's
+        // transitions, is the one the build documents.
+        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        var orderPage = md[md.IndexOf("## Shapes\n\n### `Order`", StringComparison.Ordinal)..];
+        Assert.Contains(
+            "**Transition rationale:**\n\n" +
+            "- **Submit** — an order is checked before it is paid\n" +
+            "- **Remind: Draft|Submitted -> unchanged** — a reminder never changes the order\n" +
+            "- **Pay: Submitted -> Paid when amount > 0** — any positive amount settles the order\n\n",
+            orderPage, StringComparison.Ordinal);
+
+        var json = DocumentationJsonEmitter.Emit([.. analysis.Modules], analysis);
+        using var doc = JsonDocument.Parse(json);
+        var edges = doc.RootElement.GetProperty("modules")[0].GetProperty("shapes")
+            .EnumerateArray().Single(s => s.GetProperty("name").GetString() == "Order")
+            .GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray().ToList();
+        string? Field(string name, string from, string field) =>
+            edges.Single(e => e.GetProperty("name").GetString() == name && e.GetProperty("from").GetString() == from)
+                .TryGetProperty(field, out var value) ? value.GetString() : null;
+
+        Assert.Equal("an order is checked before it is paid", Field("Submit", "Draft", "transitionBecause"));
+        Assert.Equal("a reminder never changes the order", Field("Remind", "Draft", "because"));
+        Assert.Equal("any positive amount settles the order", Field("Pay", "Submitted", "because"));
+    }
 }
