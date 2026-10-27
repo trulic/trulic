@@ -2437,15 +2437,30 @@ internal sealed class SmtExprEncoder
     /// <summary>
     /// Equality over a union whose effective variants are all payload-free:
     /// the two values are the same variant (§3.7.5), one recogniser holding
-    /// over both. A union with a payload-bearing variant answers null, and its
-    /// equality stays refused, since its payloads would need a sort each.
+    /// over both. Over a union with a payload-bearing variant, a comparison
+    /// with a payload-free variant named as a value (<c>== Paid</c>) is that
+    /// variant's recogniser over the other side, since every value of the
+    /// variant is that value (#744). Any other equality there answers null,
+    /// and stays refused, since the payloads would need a sort each.
     /// </summary>
     private BoolExpr? VariantEquality(Expr left, Expr right, string union, string? path, ref int budget)
     {
-        if (_variants?.VariantsOf(union) is not { Count: > 0 } variants
-            || variants.Any(v => v.PayloadFields.Count > 0))
+        if (_variants?.VariantsOf(union) is not { Count: > 0 } variants)
         {
             return null;
+        }
+        // Over a union with a payload state, only a side that names a
+        // payload-free variant gives a reading: that variant's recogniser.
+        (Expr Other, string Variant)? named = null;
+        if (variants.Any(v => v.PayloadFields.Count > 0))
+        {
+            named = PayloadFreeVariantValue(right, union, variants) is { } onRight ? (left, onRight)
+                : PayloadFreeVariantValue(left, union, variants) is { } onLeft ? (right, onLeft)
+                : null;
+            if (named is null)
+            {
+                return null;
+            }
         }
         if (--budget < 0)
         {
@@ -2453,6 +2468,11 @@ internal sealed class SmtExprEncoder
                 $"equality at `{path}` is refused: expanding it to the declared equality (§3.7.5) exceeds "
                 + $"the {MaxEqualityConjuncts}-comparison budget",
                 VerificationFailureReason.EqualityInexpressible);
+        }
+        if (named is { } hit)
+        {
+            RecordVariantAxioms(hit.Other, union, variants);
+            return (BoolExpr)_ctx.MkApp(RecogniserFor(hit.Other, union, hit.Variant), hit.Other);
         }
         RecordVariantAxioms(left, union, variants);
         RecordVariantAxioms(right, union, variants);
@@ -2462,6 +2482,17 @@ internal sealed class SmtExprEncoder
                 (BoolExpr)_ctx.MkApp(RecogniserFor(right, union, v.Name), right)))
             .ToArray();
         return same.Length == 1 ? same[0] : _ctx.MkOr(same);
+    }
+
+    /// <summary>The payload-free variant <paramref name="term"/> is the
+    /// value of (<see cref="TryEncodeVariantValue"/>), or null.</summary>
+    private static string? PayloadFreeVariantValue(
+        Expr term, string union, IReadOnlyList<EffectiveVariant> variants)
+    {
+        if (!term.IsConst) return null;
+        var name = term.FuncDecl.Name.ToString();
+        return variants.FirstOrDefault(v => v.PayloadFields.Count == 0
+            && string.Equals(name, $"{VariantValuePrefix}{union}_{v.Name}", StringComparison.Ordinal))?.Name;
     }
 
     /// <summary>Constrain a union-typed input to be exactly one of its

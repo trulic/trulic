@@ -1110,6 +1110,7 @@ public static class DocumentationMarkdownEmitter
         }
 
         WriteTransitionFulfills(sb, shown, transitions, config, diagnostics);
+        WriteTransitionRationale(sb, shown);
         // On a union's own block the row subject is a state of that union.
         var stateUnion = transitions.TargetField is null ? statusUnion.Name : null;
         WriteTransitionVerifications(sb, transitions, stateUnion, config, diagnostics, targetDeclaration, verificationStatus, inferredOf);
@@ -1416,6 +1417,36 @@ public static class DocumentationMarkdownEmitter
             foreach (var arrow in entry.Arrows.Where(arrow => !arrow.ClauseCopy))
                 foreach (var id in arrow.Fulfills)
                     RenderFulfillsRef(id, config, diagnostics, TransitionDecoration.SiteOf(transitions, entry, arrow));
+    }
+
+    /// <summary>
+    /// Why each transition and arrow is there (#744, §3.6.3): a header's
+    /// <c>because</c> under the transition's name, an arrow's beside the
+    /// arrow, as the requirements list shows a <c>fulfills</c>. Facts come
+    /// after the commands, named by their union and variant.
+    /// </summary>
+    private static void WriteTransitionRationale(StringBuilder sb, TransitionsBlock shown)
+    {
+        var lines = new List<(string Head, string Rationale)>();
+        foreach (var entry in shown.Entries)
+        {
+            if (entry.StatedRationale is { } stated)
+                lines.Add((entry.Name, stated));
+            foreach (var arrow in entry.Arrows)
+                if (arrow.StatedRationale is { } why)
+                    lines.Add(($"{entry.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
+        }
+        foreach (var group in shown.Handles)
+            foreach (var fact in group.Facts)
+                foreach (var arrow in fact.Arrows)
+                    if (arrow.StatedRationale is { } why)
+                        lines.Add(($"{group.Union.Name}.{fact.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
+        if (lines.Count == 0) return;
+
+        sb.Append("**Transition rationale:**\n\n");
+        foreach (var (head, rationale) in lines)
+            sb.Append("- **").Append(head).Append("** — ").Append(FlattenWhitespace(rationale)).Append('\n');
+        sb.Append('\n');
     }
 
     /// <summary>

@@ -2612,6 +2612,24 @@ public sealed partial class Parser
             emptyParens = parameters.Count == 0;
         }
 
+        // `Name(params) because "…" { … }` (§3.6.3, #744): why the transition
+        // exists. The header states it for a block of arrows; an arrow states
+        // its own on the line after it.
+        string? rationale = null;
+        if (Kind == TokenKind.Because)
+        {
+            Advance(); // because
+            rationale = Expect(TokenKind.StringLiteral, "after `because` to state why the transition exists",
+                help: "the reason is a quoted string: `Submit because \"an order is checked first\" { ... }`").Value;
+            if (Kind == TokenKind.Colon)
+            {
+                throw Error(
+                    "a transition's header `because` opens a block of arrows",
+                    Current,
+                    help: $"write `{name.Value} because \"...\" {{ From => To }}`, or put `because` on the line after the arrow");
+            }
+        }
+
         if (Kind == TokenKind.Colon)
         {
             Advance();
@@ -2626,7 +2644,7 @@ public sealed partial class Parser
         // A clauses-only transition (#744, Q5): on a shape's or an entity's
         // `on Field` block, the header names a transition of the field's
         // union and the clauses below it add to that transition's arrows.
-        if (clausesOnlyAllowed && Kind != TokenKind.LBrace
+        if (clausesOnlyAllowed && rationale is null && Kind != TokenKind.LBrace
             && (NextPastNewlinesIs(TokenKind.Check) || NextPastNewlinesIs(TokenKind.With) || NextPastNewlinesIs(TokenKind.Fulfills)))
         {
             var clauses = ParseTransitionClauses();
@@ -2683,6 +2701,7 @@ public sealed partial class Parser
             EmptyParens = emptyParens,
             OtherwiseRejects = otherwise,
             OtherwiseLocation = otherwiseLocation,
+            StatedRationale = rationale,
         });
     }
 
@@ -2814,6 +2833,18 @@ public sealed partial class Parser
             }
         }
 
+        // The arrow's own `because` (§3.6.3, #744) comes right after the
+        // arrow and its `when`, before the clauses: a `because` after a
+        // `check` is that check's.
+        string? rationale = null;
+        if (!clausesOnly && NextPastNewlinesIs(TokenKind.Because))
+        {
+            SkipNewlines();
+            Advance(); // because
+            rationale = Expect(TokenKind.StringLiteral, "after `because` to state why the arrow is taken",
+                help: "the reason is a quoted string: `because \"a reminder never changes the order\"`").Value;
+        }
+
         var checks = new List<CheckClause>();
         while (NextPastNewlinesIs(TokenKind.Check))
         {
@@ -2831,8 +2862,18 @@ public sealed partial class Parser
             fulfills = ParseFulfillsClause();
         }
 
+        if (NextPastNewlinesIs(TokenKind.Because))
+        {
+            SkipNewlines();
+            throw Error(
+                "an arrow's `because` follows the arrow, before its clauses",
+                Current,
+                help: "move it up to the line after the arrow; a `because` after a `check` is that check's");
+        }
+
         return Spanned(new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc)
         {
+            StatedRationale = rationale,
             WithTrailingComma = withTrailingComma,
             FromInit = fromInit,
             FromAny = fromAny,

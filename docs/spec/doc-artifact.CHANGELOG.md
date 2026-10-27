@@ -17,7 +17,7 @@ When the shape changes:
 ## 0.27 — 2026-10 (current)
 
 `projection` is retired (#744). A read model is a shape's `transitions`
-block that `handles` its event union, and its facts and rows already appear
+block that takes its event union's facts, and its facts and rows already appear
 in that shape's `transitionGraph`. A module object no longer carries a
 `projections` array, the `projection` definition is gone, and a
 `requirementAnchor` no longer carries `projection`: a `verification` anchor
@@ -41,6 +41,14 @@ command's.
 A `verifyAssertion` gains `from`, the state a row of facts names to
 fold from (`[Ev.Refund] from Paid is Refunded`); its `inputs` then hold the
 sequence alone.
+A transition's rationale (§3.6.3) reaches the artifact:
+- A `transitions` edge gains `because`, the rationale its arrow states with
+  `because "…"` right after it (a fact's arrow included).
+- An edge also gains `transitionBecause`, the rationale its transition's
+  header states (`Name because "…" { … }`).
+- A whole record's command gains `because` from its header, and each of
+  its arrows gains `because` from the arrow.
+- A fact member's arrow gains `because`.
 
 ## 0.26 — 2026-10
 

@@ -435,6 +435,7 @@
                             "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
                           },
                           "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a fact's arrows are read top down. Omitted for an unguarded arrow." },
+                          "because": { "type": "string", "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none." },
                           "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a fact that fails one is refused with its `rejects` value. Omitted when it has none." },
                           "uncertified": { "type": "boolean", "description": "Present and true when the solver could not state the guards of the arrow's chain, so whether an input takes it is not certified, as a coverage cell's `uncertified` says of a command's." }
                         }
@@ -475,6 +476,7 @@
             "properties": {
               "name": { "type": "string", "description": "The command's name." },
               "docs": { "type": "string" },
+              "because": { "type": "string", "description": "The rationale the command's header states, `Name because \"...\" { … }` (§3.6.3). Omitted when it states none." },
               "params": {
                 "type": "array",
                 "items": {
@@ -512,6 +514,7 @@
                       "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
                     },
                     "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a command's arrows are read top down. Omitted for an unguarded arrow." },
+                    "because": { "type": "string", "description": "The rationale the arrow states with `because \"...\"` right after it (§3.6.3). Omitted when it states none." },
                     "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a command that fails one is refused with its `rejects` value. Omitted when it has none." },
                     "fulfills": { "type": "array", "items": { "type": "string" }, "description": "The requirements the arrow fulfills. Omitted when it names none." }
                   }
@@ -562,6 +565,8 @@
               "name": { "type": "string", "description": "Named transition (e.g. `Confirm`)." },
               "when": { "type": "string", "description": "Rendered `when` guard (e.g. `attempts >= 3`): the arrow is taken only when it holds, and the arrows of one transition are read top down. Omitted for an unguarded arrow." },
               "docs": { "type": "string", "description": "Documentation from a `///` comment on the named transition." },
+              "because": { "type": "string", "description": "The rationale the edge's arrow states with `because \"...\"` right after it (§3.6.3), a fact's arrow included. Omitted when it states none." },
+              "transitionBecause": { "type": "string", "description": "The rationale the edge's transition states on its header, `Name because \"...\" { … }` (§3.6.3), on every edge of that transition. Omitted when it states none." },
               "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
               "fulfills": { "type": "array", "items": { "type": "string" } }
             }

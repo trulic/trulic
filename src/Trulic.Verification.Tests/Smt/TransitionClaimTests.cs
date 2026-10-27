@@ -21,7 +21,7 @@ public class TransitionClaimTests
 {
     private static ProofConjectureDispatcher.Output Run(string source)
     {
-        var module = TrulicParser.Parse(source);
+        var module = SourceModule(source);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{d.Code}: {d.Message}")
@@ -29,6 +29,8 @@ public class TransitionClaimTests
         Assert.True(errors.Count == 0, "the fixture must analyse clean:\n" + string.Join("\n", errors));
         return ProofConjectureDispatcher.Run([module], ["test.trulic"]);
     }
+
+    private static Trulic.Compiler.Ast.ModuleDecl SourceModule(string source) => TrulicParser.Parse(source);
 
     private static VerificationResult Claim(ProofConjectureDispatcher.Output output, string entry) =>
         Assert.Single(output.Results, r => r.EntryName == entry);
@@ -324,5 +326,97 @@ public class TransitionClaimTests
         var sets = Claim(output, "forall_Counter_set_always_sets");
         Assert.Equal(VerificationState.Failed, sets.State);
         Assert.Equal("Test.Claims.Counter", sets.TargetFunction);
+    }
+
+    /// <summary>
+    /// A union whose states include one with a payload (#744, showcase):
+    /// a claim compares the transition's result with a payload-free state,
+    /// <c>== Paid</c> or <c>is Paid</c>. That comparison is the state's
+    /// recogniser, since every value of a payload-free variant is that value
+    /// (§3.7.5), so it is proven. It was refused: equality at the union was
+    /// expanded only when no variant carried a payload.
+    /// </summary>
+    private const string PayloadUnion = """
+        module Test.Claims
+
+        error OrderError {
+          WrongAmount
+        }
+
+        union OrderStatus {
+          Draft
+          Submitted
+          Paid
+          Cancelled(Reason: String)
+
+          transitions {
+            init Draft
+            Submit: Draft => Submitted
+            Pay(amount: Integer) {
+              Submitted => Paid when amount > 0
+              otherwise rejects OrderError.WrongAmount
+            }
+            Cancel(reason: String): [Draft, Submitted] => Cancelled(reason)
+
+            verify "paying" {
+              Pay(Submitted, 25) == Paid
+              Pay(Submitted, 0) rejects OrderError.WrongAmount
+              Cancel(Draft, "x") == Cancelled("x")
+            }
+            verify "any positive amount pays" forall (amount) where amount > 0 {
+              Pay(Submitted, amount) == Paid
+            }
+            verify "any positive amount is paid" forall (amount) where amount > 0 {
+              Pay(Submitted, amount) is Paid
+            }
+            verify "paying from any state pays" forall (state, amount) {
+              Pay(state, amount) == Paid
+            }
+            verify "paying submits" forall (amount) {
+              Pay(Submitted, amount) == Submitted
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void AClaimOverAUnionWithAPayloadState_ComparesThePayloadFreeStateByItsRecogniser()
+    {
+        var output = Run(PayloadUnion);
+
+        var pays = Claim(output, "forall_OrderStatus_any_positive_amount_pays");
+        Assert.True(pays.State == VerificationState.Verified, pays.Message);
+        Assert.Null(pays.Reason);
+        var paid = Claim(output, "forall_OrderStatus_any_positive_amount_is_paid");
+        Assert.True(paid.State == VerificationState.Verified, paid.Message);
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_OrderStatus_paying_from_any_state_pays").State);
+
+        var submits = Claim(output, "forall_OrderStatus_paying_submits");
+        Assert.Equal(VerificationState.Failed, submits.State);
+        Assert.Matches(@"amount = [1-9]", submits.Message);
+    }
+
+    /// <summary>
+    /// The sampler answers a transition's claim when Z3 does not (#744). Its
+    /// rows pass the state first, which the typing pass binds as the
+    /// receiver, while the hidden function takes it as a parameter, so the
+    /// row was read as one input short and the sampler threw.
+    /// </summary>
+    [Fact]
+    public void TheSampler_AnswersATransitionsClaim_ReadingTheStateAsTheFirstParameter()
+    {
+        var parsed = SourceModule(PayloadUnion);
+        var modules = new[] { parsed };
+        var module = ProofClaimKeys.Normalize(modules, 0, UfcsRewriter.BuildCalleeEmits(modules));
+        var analysis = ModuleAnalysis.Build(module, modules);
+        var claims = TransitionClaimFunctions.Build(module, analysis);
+
+        var pays = claims.Single(c => c.Source.Name == "any positive amount pays");
+        var held = ConjectureSampler.Sample(pays.Block!, pays.Function!, module, analysis, 0xC0FFEE, caseCount: 50);
+        Assert.True(held.Outcome == ConjectureSampler.Outcome.Verified, held.Detail);
+
+        var submits = claims.Single(c => c.Source.Name == "paying submits");
+        var failed = ConjectureSampler.Sample(submits.Block!, submits.Function!, module, analysis, 0xC0FFEE, caseCount: 50);
+        Assert.True(failed.Outcome == ConjectureSampler.Outcome.Failed, failed.Detail);
     }
 }
