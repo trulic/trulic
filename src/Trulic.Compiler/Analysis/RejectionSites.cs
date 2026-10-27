@@ -381,12 +381,18 @@ internal static class RejectionSites
              && (handling.Kinds.Contains(kind) || QualifiedByTheErrors(handling, matched))
              && matched is not (SomeExpr or NoneExpr or ConstructExpr { Bare: true }));
 
-    // Over a call of several owners (#751), a case qualified by any owner's
-    // error is a kind of that owner.
+    /// <summary>Whether a case's qualifier names the error union, or over a
+    /// call of several owners any one of them (#751), so
+    /// <c>MathError.DivideByZero</c> over an alias whose checks name
+    /// <c>MathError</c> is a kind the call never rejects with, not a case of
+    /// the success value.</summary>
     private static bool QualifiedByTheErrors(RejectionHandling handling, AstNode matched) =>
         Binding.ExpressionTypes.PatternUnionOwner(matched) is { } owner
-        && (string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal)
-            || handling.Owners?.Any(o => string.Equals(owner, o.Errors.Name.Split('.')[^1], StringComparison.Ordinal)) == true);
+        && (NamesOwner(handling, owner)
+            || handling.Owners is { } owners && owners.Any(o => NamesOwner(o, owner)));
+
+    private static bool NamesOwner(RejectionHandling handling, string owner) =>
+        string.Equals(owner, handling.Errors.Name.Split('.')[^1], StringComparison.Ordinal);
 
     /// <summary>A set keyed on call-site identity rather than the structural
     /// equality every AST record has — one handled <c>match Parse(x)</c> must

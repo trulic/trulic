@@ -15,15 +15,15 @@ public static class TypeEmitter
     /// beside the type's own name (CS0542): <c>Value</c>, <c>Create</c>,
     /// <c>CompareTo</c>, <c>Equals</c>, <c>GetHashCode</c>, <c>ToString</c>,
     /// <c>PrintMembers</c>, <c>Deconstruct</c>, the boundary parsers
-    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, and
-    /// <c>Validate</c> and the private <c>Checked</c> a checked alias routes
-    /// every construction through (#751), both held for an alias without a
-    /// <c>check</c> too. <c>HostMemberNameTests</c> compiles each against the emitted struct.
+    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, the throwing
+    /// factory <c>Checked</c> (#751), and <c>Validate</c>, each held for an
+    /// alias without a <c>check</c> too.
+    /// <c>HostMemberNameTests</c> compiles each against the emitted struct.
     /// </summary>
     internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
         "Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
-        "Parse", "ParseDraft", "ParseAt", "Validate", "Checked",
+        "Parse", "ParseDraft", "ParseAt", "Checked", "Validate",
     };
 
     /// <param name="docCrefs">

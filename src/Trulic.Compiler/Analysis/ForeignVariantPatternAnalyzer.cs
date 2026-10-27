@@ -209,9 +209,10 @@ public static class ForeignVariantPatternAnalyzer
                     if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
                     if (!RejectionSites.IsValueArm(handling, arm.Pattern))
                     {
-                        // Over a call of several owners, each arm answers to the
-                        // owner its qualifier names. A bare name two owners
-                        // declare answers to neither: TRULIC2170 reports it.
+                        // Over a call of several owners, each arm answers to
+                        // the owner its qualifier names (#751). A bare name
+                        // two owners declare answers to neither: TRULIC2170
+                        // reports it.
                         if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern, moduleLookup) is not { } errors)
                         {
                             if (handling.Owners is null)
@@ -222,10 +223,10 @@ public static class ForeignVariantPatternAnalyzer
                         CheckPattern(
                             arm.Pattern, errors, subjectText, symbols, analysis, injectionScope,
                             Site.MatchArm, diagnostics, site.Binders);
-                        // A member of the error that the call never rejects with
-                        // (#751): the union declares it, so the pattern rules
-                        // pass it, and the emitted arm would name a value where a
-                        // kind pattern belongs.
+                        // A member of the error that the call never rejects
+                        // with (#751): the union declares it, so the pattern
+                        // rules pass it, and the emitted arm would name a
+                        // value where a kind pattern belongs.
                         if (diagnostics.Count == before
                             && MatchArmSubsumption.VariantName(arm.Pattern) is { } kind
                             && !errors.EffectiveVariants.Any(v => string.Equals(v.Name, kind, StringComparison.Ordinal)))

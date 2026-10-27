@@ -468,9 +468,9 @@ public class ProseSeverityClaimTests
         // TRULIC3003's warning for a declared rejection no landing or callee
         // raises. 147 -> 148: §4.2 states TRULIC2100's error for a
         // handling-form arm that names a member the call never rejects with.
-        // 148 -> 149 with the landing gate (#751): §3.3 states TRULIC2173's
-        // error for a constant that fails its alias.
-        // 149 -> 156 merging main (#1241): both sides added seven.
+        // + 7 from #1241 (union and naming rules) on main: 155. 155 -> 156
+        // with the landing gate (#751): §3.3 states TRULIC2173's error for a
+        // constant that fails its alias.
         Assert.Equal(156, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
