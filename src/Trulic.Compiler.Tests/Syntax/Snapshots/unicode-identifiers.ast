@@ -84,6 +84,7 @@ ModuleDecl @1:1-38:3
                 TrailingComma: false
                 NotTagged: false
               SubjectExplicit: false
+              StartsFromState: false
           Fulfills: []
           Doc: <null>
       Body: Block @20:1-22:2
@@ -137,6 +138,7 @@ ModuleDecl @1:1-38:3
                 TrailingComma: false
                 NotTagged: false
               SubjectExplicit: false
+              StartsFromState: false
           Fulfills: []
           Doc: <null>
       Body: Block @28:1-30:2
@@ -192,6 +194,7 @@ ModuleDecl @1:1-38:3
                 TrailingComma: false
                 NotTagged: false
               SubjectExplicit: false
+              StartsFromState: false
           Fulfills: []
           Doc: <null>
       Body: Block @36:1-38:2

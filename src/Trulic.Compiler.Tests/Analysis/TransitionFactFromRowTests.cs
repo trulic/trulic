@@ -87,6 +87,23 @@ public class TransitionFactFromRowTests
     }
 
     /// <summary>
+    /// The parser's <c>from</c> marker moves no Logic Hash: the state is the
+    /// row's second input, which the hash already reads. Hashing the marker
+    /// would move the specified hash of every declaration with a verify row,
+    /// and with it every accepted survivor in a mutation baseline.
+    /// </summary>
+    [Fact]
+    public void TheFromMarker_MovesNoLogicHash()
+    {
+        var module = TrulicParser.Parse(Union("      [Ev.Refund] from Paid is Refunded"));
+        var union = module.Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>().Single(u => u.Name == "OrderStatus");
+        var row = union.Transitions!.VerifyBlocks[0].Assertions[1];
+        Assert.True(row.StartsFromState);
+
+        Assert.Equal(LogicHasher.NodeHash(row with { StartsFromState = false }), LogicHasher.NodeHash(row));
+    }
+
+    /// <summary>
     /// A function row whose first argument is a list and which passes a
     /// second is no row of facts: only the parser's <c>from</c> marks one,
     /// not the shape of its inputs.

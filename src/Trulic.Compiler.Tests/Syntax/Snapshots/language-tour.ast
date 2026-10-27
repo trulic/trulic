@@ -435,6 +435,7 @@ ModuleDecl @1:1-195:3
                 TrailingComma: false
                 NotTagged: false
               SubjectExplicit: false
+              StartsFromState: false
             [1] VerifyAssertion @127:5-127:32
               Inputs: [1]
                 [0] QualifiedIdentifierExpr @127:6-127:22
@@ -451,6 +452,7 @@ ModuleDecl @1:1-195:3
                 TrailingComma: false
                 NotTagged: false
               SubjectExplicit: false
+              StartsFromState: false
           Fulfills: []
           Doc: <null>
       Body: Block @129:1-135:2
@@ -665,6 +667,7 @@ ModuleDecl @1:1-195:3
                 TrailingComma: false
                 NotTagged: true
               SubjectExplicit: false
+              StartsFromState: false
           Fulfills: []
           Doc: <null>
       Body: Block @173:1-175:2
@@ -748,6 +751,7 @@ ModuleDecl @1:1-195:3
                   TrailingComma: false
                   NotTagged: false
                 SubjectExplicit: false
+                StartsFromState: false
             Fulfills: []
             Doc: <null>
         InitState: <null>

@@ -202,11 +202,15 @@ public static class LogicHasher
     // examples) and traceability (fulfills) are not part of a function's
     // executable logic and must not invalidate its cache when edited.
     // `MatchExpr.Handling` is derived from the callee, whose own hash the
-    // transitive fold already carries.
+    // transitive fold already carries. `VerifyAssertion.StartsFromState`
+    // says how to read a row's second input, which the hash already reads
+    // (#744); hashing it would move every specified hash, and with them
+    // every accepted survivor in a mutation baseline.
     private static readonly HashSet<string> SkippedPropertyNames = new(StringComparer.Ordinal)
     {
         "EqualityContract",
         "Handling",
+        "StartsFromState",
         "VerifyBlocks",
         "ForallBlocks",
         "Examples",

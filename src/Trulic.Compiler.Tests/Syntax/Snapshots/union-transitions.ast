@@ -308,6 +308,7 @@ ModuleDecl @1:1-46:3
                   TrailingComma: false
                   NotTagged: false
                 SubjectExplicit: false
+                StartsFromState: false
               [1] VerifyAssertion @39:7-39:51
                 Inputs: [1]
                   [0] CallExpr @39:7-39:24
@@ -330,6 +331,7 @@ ModuleDecl @1:1-46:3
                   TrailingComma: false
                   NotTagged: false
                 SubjectExplicit: false
+                StartsFromState: false
             Fulfills: []
             Doc: <null>
           [1] VerifyBlock @42:5-44:6
@@ -357,6 +359,7 @@ ModuleDecl @1:1-46:3
                   TrailingComma: false
                   NotTagged: false
                 SubjectExplicit: false
+                StartsFromState: false
             Fulfills: []
             Doc: <null>
         InitState: <null>

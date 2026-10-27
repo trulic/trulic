@@ -61,6 +61,7 @@ ModuleDecl @1:1-7:15
                 TrailingComma: false
                 NotTagged: false
               SubjectExplicit: false
+              StartsFromState: false
           Fulfills: []
       Because: <null>
       ReturnTags: []
