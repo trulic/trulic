@@ -102,7 +102,7 @@ public readonly record struct Money : global::System.IComparable<Money>
         int global::System.IComparable<Rejection>.CompareTo(Rejection? other) =>
             other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;
 
-        private static int RankOf(Rejection rejection) => rejection switch
+        private static long RankOf(Rejection rejection) => rejection switch
         {
             Variants.InvalidMoney => 0,
             _ => throw new global::System.InvalidOperationException(),

@@ -623,6 +623,9 @@ public class ExpressionKindTypingConvergenceTests
                 + "occurrence index exists to reproduce for types that have no chain of their own",
             ["FunctionDecl.Rejects"] = "declined: the rejection type is the E of Result<T, E>; a "
                 + "subject typed by it reaches the variant-domain index, not the alias index",
+            ["FunctionDecl.MoreRejects"] = "declined: as FunctionDecl.Rejects — each further `|` "
+                + "channel (#751) is an error domain or an alias's rejection set, reached through the "
+                + "variant-domain index, never through the alias occurrence map",
             ["ProjectionDecl.Rejects"] = "declined: as FunctionDecl.Rejects — an error domain reached through the variant-domain index, never through the alias occurrence map",
             ["ProjectionDecl.EventUnion"] = "declined: the union NAME keys the variant-domain lookup, "
                 + "and the payload field occurrences behind it are seeded through that owner — "

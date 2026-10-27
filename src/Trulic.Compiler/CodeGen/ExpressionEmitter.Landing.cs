@@ -12,8 +12,8 @@ namespace Trulic.Compiler.CodeGen;
 /// carries the rejection a failed check names, the failure leaves the function
 /// as that rejection instead of throwing:
 /// <code>
-/// WireId w = Landing.Land(i, static __v => (WireId)__v,
-///     static __k => __k is WireId.Variants.OutOfRange);
+/// WireId w = Landing.Land&lt;long, WireId&gt;(i, static (long __v) => (WireId)__v,
+///     static (object __k) => __k is WireId.Variants.OutOfRange);
 /// </code>
 /// <see cref="FunctionEmitter"/> catches the <c>LandingRejectionException</c>
 /// that <c>Land</c> throws at the function's own body and returns its kind as
@@ -149,8 +149,17 @@ public static partial class ExpressionEmitter
         if (accepted.Count == 0)
             return cast;
         _landingEmitted = true;
-        return $"{EmittedTypeNames.Landing}.Land({converted}, static __v => ({alias})__v, "
-            + $"static __k => __k is {string.Join(" or ", accepted)})";
+        // Every type is spelled, so the host infers none (the no-inference
+        // gate): the value is the alias's underlying type, which the alias
+        // converts from whatever its chain.
+        var value = _typeAnalysis?.ResolveBaseType(landing) is { } resolved
+            ? CommonEmitter.SpellBoundType(resolved.Base, BoundTypeNamespace)
+            : null;
+        return value is null
+            ? $"{EmittedTypeNames.Landing}.Land({converted}, static __v => ({alias})__v, "
+                + $"static __k => __k is {string.Join(" or ", accepted)})"
+            : $"{EmittedTypeNames.Landing}.Land<{value}, {alias}>({converted}, static ({value} __v) => ({alias})__v, "
+                + $"static (object __k) => __k is {string.Join(" or ", accepted)})";
     }
 
     /// <summary>

@@ -170,7 +170,7 @@ public static class TypeEmitter
             sb.AppendLine($"        int {EmittedFrameworkTypeNames.IComparable}<Rejection>.CompareTo(Rejection? other) =>");
             sb.AppendLine("            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
             sb.AppendLine();
-            sb.AppendLine("        private static int RankOf(Rejection rejection) => rejection switch");
+            sb.AppendLine("        private static long RankOf(Rejection rejection) => rejection switch");
             sb.AppendLine("        {");
             for (var i = 0; i < inline.EffectiveVariants.Count; i++)
                 sb.AppendLine($"            Variants.{inline.EffectiveVariants[i].Name} => {i},");

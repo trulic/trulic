@@ -36,7 +36,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
         int global::System.IComparable<Rejection>.CompareTo(Rejection? other) =>
             other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;
 
-        private static int RankOf(Rejection rejection) => rejection switch
+        private static long RankOf(Rejection rejection) => rejection switch
         {
             Variants.InvalidQuantity => 0,
             _ => throw new global::System.InvalidOperationException(),

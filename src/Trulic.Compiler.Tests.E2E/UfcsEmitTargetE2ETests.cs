@@ -134,12 +134,22 @@ public class UfcsEmitTargetE2ETests
     [Fact]
     public void RefinedAlias_CreateRejectsTheExcludedValue()
     {
-        var create = Type("PositivePoint").GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
-        Assert.NotNull(create.Invoke(null, [Example("Point", "Up")]));
+        // `Create` answers with a Result (#751, ADR-0040); the constructor is
+        // the construction that throws.
+        var alias = Type("PositivePoint");
+        var create = alias.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.True(IsOk(create.Invoke(null, [Example("Point", "Up")])));
+        Assert.False(IsOk(create.Invoke(null, [Example("Point", "Origin")])));
 
         var thrown = Assert.Throws<TargetInvocationException>(
-            () => create.Invoke(null, [Example("Point", "Origin")]));
+            () => Activator.CreateInstance(alias, Example("Point", "Origin")));
         Assert.IsType<AliasValidationException>(thrown.InnerException);
+    }
+
+    private static bool IsOk(object? result)
+    {
+        Assert.NotNull(result);
+        return (bool)result.GetType().GetProperty("IsOk")!.GetValue(result)!;
     }
 
     [Theory]

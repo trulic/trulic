@@ -126,6 +126,9 @@ remediation guidance below is where it is named.
 | `ForallBindingTypeTests` | 1 | named | low | Same |
 | `ImportQualifierSpecificationBlockTests` | 2 | named | low | Same, and the verification-outcome differential is what sees the mis-strip (#593) |
 | `DecoratedClauseVcTests` | 3 | named | low | Gates its fixtures with `SemanticAnalyzer.Analyze` and runs the generator on the analysed modules, the expanded decorating block included, as the pipeline does |
+| `AliasValueProjectionTests` | 1 | named | low | Gates each fixture with `SemanticAnalyzer.Analyze`, which may report only the missing happy-path row, before it discharges a claim over an alias's `.Value` (#751) |
+| `DecimalProductScaleTests` | 1 | named | low | Same gate before it discharges a claim over a `Decimal` product whose scale can pass 28 places (#751) |
+| `DecimalContractPinTests` | 1 | named | low | Every case runs `VerifyRunner` from source on disk; the one parse re-reads the halving fixture that run admitted to ask Z3 directly, because the pipeline hands the refused product to the sampler and Z3's own refusal is the half being pinned (#751) |
 
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the
 stage under test, so parse-only is usually the right altitude there) and

@@ -6450,8 +6450,8 @@ clause names it (§3.3). A function with no rejection channel still cannot carry
 a rejection row merely because a parameter has an alias type. A row or a match
 arm names an alias rejection without its message: `(-1) rejects
 WireId.OutOfRange`. Writing the message, `WireId.OutOfRange("…")`, is
-**`TRULIC2172`** in a row or an arm, and a parse error (**`TRULIC1001`**) in a
-`rejects` clause.
+**`TRULIC2172`** in a row or an arm, and a `rejects` clause that writes it does
+not parse.
 
 Correct equality and rejection rows are `Verified`. An unexpected construction
 success, a wrong value, or a different rejection identity is `Failed`. An
