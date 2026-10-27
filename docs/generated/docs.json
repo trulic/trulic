@@ -14672,6 +14672,59 @@
               ]
             }
           ]
+        },
+        {
+          "name": "InlineUnionModifier",
+          "docs": "The modifier of the record a union or error with inline cases only emits\nas (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a\nclosed record, so a switch over every variant needs no `_`; any other host\ngets the abstract record with a private constructor. The two forms differ\nby this word only. A union with type cases is a C# `union` declaration on a\nhost whose C# has union types, and the wrapper struct on any other.",
+          "kind": "pure",
+          "returns": "String",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "closedTypes",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "closed on C# 15, abstract before it",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true"
+                  ],
+                  "inputTypes": [
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"closed\"",
+                    "valueType": "String"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false"
+                  ],
+                  "inputTypes": [
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"abstract\"",
+                    "valueType": "String"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": [],

@@ -411,6 +411,21 @@ public static partial class ExpressionEmitter
     [System.ThreadStatic]
     private static Analysis.ModuleAnalysis? _typeAnalysis;
 
+    [System.ThreadStatic]
+    private static CSharpHost? _host;
+
+    /// <summary>
+    /// The host the emitted code compiles on (#1241, D7), which decides how a
+    /// pattern over a union with type cases is spelled; none is C# 14. An
+    /// emission sets it for its whole run and puts back the one it found.
+    /// </summary>
+    internal static CSharpHost? SwapHost(CSharpHost? host)
+    {
+        var previous = _host;
+        _host = host;
+        return previous;
+    }
+
     internal static void SetNumericListElementTargets(
         IReadOnlyDictionary<Analysis.Binding.ExpressionTypes.ExpressionSite, Analysis.BoundType>? targets) =>
         _numericListElementTargets = targets;
@@ -5909,8 +5924,11 @@ public static partial class ExpressionEmitter
     /// pattern over the case's type, <c>{ Value: Card c }</c>, or a property
     /// pattern through its fields, <c>{ Value: Card { Number: 5 } }</c>; an
     /// inline case is its record under <c>Variants</c>. The held value's type
-    /// decides, as on a host with union types: no case's type is a subtype of
-    /// another's (TRULIC2166), so a value fits one case only. Null for a
+    /// decides: no case's type is a subtype of another's (TRULIC2166), so a
+    /// value fits one case only. Where the union is a C# <c>union</c>
+    /// declaration, a pattern over it matches its value already, so the
+    /// case's own pattern is the whole of it: <c>Card c</c>,
+    /// <c>Payment.Variants.Cash { Amount: 5 }</c>. Null for a
     /// pattern that names no case (a wildcard, a binder) or a position of any
     /// other type.
     /// </summary>
@@ -5936,14 +5954,21 @@ public static partial class ExpressionEmitter
 
     /// <summary>
     /// The pattern that matches a value of <paramref name="union"/> holding
-    /// what <paramref name="casePattern"/> matches (#1241, D8): a union with
-    /// type cases emits as a struct that holds its case's value, so the case
-    /// is read from its <c>Value</c>; any other union is its record
-    /// hierarchy, and the pattern is the case's own. One spelling for a
-    /// match arm and for a transition's state (#744, review S1).
+    /// what <paramref name="casePattern"/> matches (#1241, D7, D8): a union
+    /// with type cases emits as a struct that holds its case's value before
+    /// C# 15, so the case is read from its <c>Value</c>; on a host where it
+    /// is a C# <c>union</c> declaration (the rule its own emission reads,
+    /// <see cref="UnionEmitter.EmitsAsUnionDeclaration"/>), a pattern over
+    /// it already applies to its value, and <c>{ Value: … }</c> would be
+    /// CS0117. Any other union is its record hierarchy, and the pattern is
+    /// the case's own. One spelling for a match arm and for a transition's
+    /// state (#744, review S1).
     /// </summary>
     internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
-        union.TypeCases.Count > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
+        union.TypeCases.Count > 0
+        && !(_host is { } host && UnionEmitter.EmitsAsUnionDeclaration(union, host))
+            ? $"{{ Value: {casePattern} }}"
+            : casePattern;
 
     private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {

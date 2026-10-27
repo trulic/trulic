@@ -52,7 +52,10 @@ env:
   # The E2E suite samples its largest grids on a pull request and runs every
   # cell on main (GridSample). A sample keeps each grid's core crossed in full
   # and its contexts pairwise; measured against the full grids, it lost no
-  # covered line and 3 branch arms. GridSampleTests holds this line.
+  # covered line and 3 branch arms. GridSampleTests holds this line. The C#
+  # host axis (CSharpHostAxisTests, #1241 D7) reads the same switch: a pull
+  # request builds, on C# 15 for net10.0 and net11.0, the programs that declare
+  # a union or an error, and main builds every program on both.
   TRULIC_GRIDS: ${{ github.event_name == 'pull_request' && 'sampled' || 'full' }}
 
 jobs:

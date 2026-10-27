@@ -809,6 +809,10 @@
       "Logic": "1141c68bc8d68bca",
       "Rows": "3d05fe0ba101838f"
     },
+    "Trulic.Compiler.CodeGen.TypeMappingPolicy.InlineUnionModifier": {
+      "Logic": "56a3b8d9c92ce107",
+      "Rows": "4afcede6c98112d9"
+    },
     "Trulic.Compiler.CodeGen.TypeMappingPolicy.IsOrderable": {
       "Logic": "2628133f1bf82bc1",
       "Rows": "be80195767e440ac"

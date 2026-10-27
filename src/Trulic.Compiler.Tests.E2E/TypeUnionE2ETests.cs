@@ -16,7 +16,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// matches and destructures a type case; a union mixes type cases and inline
 /// cases; a container is a case, matched by its spelling; two branches of
 /// two cases join at the union that lists both; and the value round-trips
-/// through the tagged wire form <c>{ "case": …, "value": … }</c>.
+/// through the tagged wire form <c>{ "case": …, "value": … }</c>. The cells
+/// that build the host's code run on C# 14, where the union is the wrapper
+/// struct, and on C# 15, where it is a C# <c>union</c> declaration (D7): the
+/// matches read the same cases and the wire form is the same text.
 /// </summary>
 public class TypeUnionE2ETests
 {
@@ -645,16 +648,18 @@ public class TypeUnionE2ETests
     /// them. A generic case is tagged as the union declares it,
     /// <c>List&lt;T&gt;</c>, at every instantiation.
     /// </summary>
-    [Fact]
-    public void AGenericUnionsValue_RoundTripsThroughTheTaggedWireForm()
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AGenericUnionsValue_RoundTripsThroughTheTaggedWireForm(string host)
     {
-        var holder = Compile($$"""
+        var holder = CompileOn($$"""
             module Test.Generic
 
             {{Generic}}
 
             union Holder(Loaded<Integer>, Nested<Integer>)
-            """).GetType("Test.Generic.Holder") ?? throw new InvalidOperationException("Holder not emitted");
+            """, CSharpHostAxis.Named(host)).Assembly.GetType("Test.Generic.Holder")
+            ?? throw new InvalidOperationException("Holder not emitted");
 
         foreach (var json in new[]
         {
@@ -700,14 +705,139 @@ public class TypeUnionE2ETests
         Assert.Equal(["card: Pass", "invoice: Pass"], rows);
     }
 
-    [Fact]
-    public void TheValue_RoundTripsThroughTheTaggedWireForm()
+    /// <summary>The hosts a cell that builds the code runs on: C# 14, and
+    /// C# 15 on <c>net10.0</c>, which this process can load.</summary>
+    public static TheoryData<string> Hosts() =>
+        new(CSharpHostAxis.Net10CSharp14.Name, CSharpHostAxis.Net10CSharp15.Name);
+
+    /// <summary>
+    /// The cases on each host (#1241, D7, D8): a literal and an alias value
+    /// fill their own cases, a case is matched, guarded and destructured, an
+    /// inline case is built by its factory, a container case is matched by
+    /// its spelling, branches join at the union, and a generic union's case
+    /// is matched through its instantiation.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void TheCases_RunTheSame_OnEachHost(string host)
     {
-        var assembly = Compile($$"""
+        var cell = CSharpHostAxis.Named(host);
+        var (assembly, emitted) = CompileOn($$"""
+            module Test.Cases
+
+            type Email: String
+
+            union Mail(Email, String)
+
+            {{Pay}}
+
+            union Amount(Integer, List<Integer>)
+
+            union Loaded<T>(List<T>, Card)
+
+            pure Kind(m: Mail): Integer {
+              return match m {
+                Email e => 1
+                String s => 2
+              };
+            }
+
+            pure FromEmail(e: Email): Integer {
+              return Kind(e);
+            }
+
+            pure FromText(s: String): Integer {
+              return Kind(s);
+            }
+
+            pure Paid(p: Pay): Integer {
+              return match p {
+                Card c when c.Number > 100 => 0
+                Card c => c.Number
+                Invoice { Total: t } => t
+                Cash(amount) => amount
+              };
+            }
+
+            pure OfCard(n: Integer): Integer {
+              return Paid(Pay.Card(Card { Number: n }));
+            }
+
+            pure OfInvoice(n: Integer): Integer {
+              let p: Pay = Invoice { Total: n };
+              return Paid(p);
+            }
+
+            pure OfCash(n: Integer): Integer {
+              return Paid(Cash(n));
+            }
+
+            pure Size(a: Amount): Integer {
+              return match a {
+                Integer n => n
+                List<Integer> xs => xs.length
+              };
+            }
+
+            pure OfOne(n: Integer): Integer {
+              return Size(n);
+            }
+
+            pure OfMany(n: Integer): Integer {
+              return Size([n, n, n]);
+            }
+
+            pure Pick(flag: Boolean, n: Integer): Integer {
+              let p = if (flag) { Card { Number: n } } else { Invoice { Total: n + 1 } };
+              return match p {
+                Card c => c.Number
+                Invoice i => i.Total
+                Cash(amount) => amount
+              };
+            }
+
+            pure Loads(l: Loaded<Integer>): Integer {
+              return match l {
+                Card c => c.Number
+                List<Integer> xs => xs.length
+              };
+            }
+
+            pure OfLoaded(n: Integer): Integer {
+              return Loads(Card { Number: n }) + Loads([n, n]);
+            }
+            """, cell);
+
+        var declared = emitted.Single(file => file.HintName == "Pay.g.cs").SourceText;
+        Assert.Contains(cell.Expected.UnionTypes
+            ? "public union Pay(Card, Invoice, Pay.Variants.Cash)"
+            : "public readonly struct Pay", declared, StringComparison.Ordinal);
+        var functions = assembly.GetType("Test.Cases.CasesFunctions") ?? throw new InvalidOperationException("no functions");
+        long Call(string name, params object[] args) => (long)functions.GetMethod(name)!.Invoke(null, args)!;
+
+        Assert.Equal(1L, Call("FromEmail", Activator.CreateInstance(assembly.GetType("Test.Cases.Email")!, "a@b")!));
+        Assert.Equal(2L, Call("FromText", "a@b"));
+        Assert.Equal(3L, Call("OfCard", 3L));
+        Assert.Equal(0L, Call("OfCard", 300L));
+        Assert.Equal(40L, Call("OfInvoice", 40L));
+        Assert.Equal(5L, Call("OfCash", 5L));
+        Assert.Equal(7L, Call("OfOne", 7L));
+        Assert.Equal(3L, Call("OfMany", 9L));
+        Assert.Equal(3L, Call("Pick", true, 3L));
+        Assert.Equal(4L, Call("Pick", false, 3L));
+        Assert.Equal(6L, Call("OfLoaded", 4L));
+    }
+
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void TheValue_RoundTripsThroughTheTaggedWireForm(string host)
+    {
+        var cell = CSharpHostAxis.Named(host);
+        var assembly = CompileOn($$"""
             module Test.Wire
 
             {{Pay}}
-            """);
+            """, cell).Assembly;
         var pay = assembly.GetType("Test.Wire.Pay")!;
 
         foreach (var (input, json) in new (Dictionary<string, object?> Input, string Json)[]
@@ -730,7 +860,7 @@ public class TypeUnionE2ETests
         // an alias as its base, an inline union tagged with `$type`, a nested
         // union with type cases tagged with `case`, a shape through its
         // fields, each recursively.
-        var mail = Compile($$"""
+        var mail = CompileOn($$"""
             module Test.Mail
 
             type Email: String
@@ -752,7 +882,7 @@ public class TypeUnionE2ETests
             union Mail(Email, String, Shade, Pay, Stamp) {
               Bounced(Reason: Email, Was: Option<Shade>)
             }
-            """).GetType("Test.Mail.Mail") ?? throw new InvalidOperationException("Mail not emitted");
+            """, cell).Assembly.GetType("Test.Mail.Mail") ?? throw new InvalidOperationException("Mail not emitted");
 
         foreach (var json in new[]
         {
@@ -774,11 +904,11 @@ public class TypeUnionE2ETests
         // The scalars the writer spells by hand (review recheck, nit 1): a
         // Uuid, a Date, a Time with and without a fraction, and Bytes as
         // base64, each back to the same text.
-        var raw = Compile("""
+        var raw = CompileOn("""
             module Test.Raw
 
             union Raw(Uuid, Date, Time, Bytes)
-            """).GetType("Test.Raw.Raw") ?? throw new InvalidOperationException("Raw not emitted");
+            """, cell).Assembly.GetType("Test.Raw.Raw") ?? throw new InvalidOperationException("Raw not emitted");
 
         foreach (var json in new[]
         {
@@ -802,10 +932,11 @@ public class TypeUnionE2ETests
     /// of key (a number, a Boolean, a scalar string, an alias). A
     /// text the parser refuses is a parse error, not a value.
     /// </summary>
-    [Fact]
-    public void EveryKindOfValue_RoundTripsThroughTheTaggedWireForm()
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void EveryKindOfValue_RoundTripsThroughTheTaggedWireForm(string host)
     {
-        var value = Compile("""
+        var value = CompileOn("""
             module Test.Kinds
 
             type Code: String
@@ -845,7 +976,7 @@ public class TypeUnionE2ETests
             }
 
             union Held(Integer, Decimal, Boolean, LocalDateTime, Instant, Duration, Tier, Count, Box, Account, Keys)
-            """).GetType("Test.Kinds.Held", throwOnError: true)!;
+            """, CSharpHostAxis.Named(host)).Assembly.GetType("Test.Kinds.Held", throwOnError: true)!;
 
         foreach (var json in new[]
         {
@@ -879,10 +1010,11 @@ public class TypeUnionE2ETests
     /// <c>Parse</c> reads the same keys, and a key whose text is no such
     /// value is <c>InvalidFormat</c> at that key.
     /// </summary>
-    [Fact]
-    public void AShapeOrUnionMapKey_RoundTripsAsTheJsonTextOfItsForm()
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AShapeOrUnionMapKey_RoundTripsAsTheJsonTextOfItsForm(string host)
     {
-        var assembly = Compile("""
+        var assembly = CompileOn("""
             module Test.Keyed
 
             shape Point {
@@ -907,7 +1039,7 @@ public class TypeUnionE2ETests
             }
 
             union Held(Keys, Integer)
-            """);
+            """, CSharpHostAxis.Named(host)).Assembly;
         var held = assembly.GetType("Test.Keyed.Held", throwOnError: true)!;
         const string json = """{"case":"Keys","value":{"ByPoint":{"{\u0022X\u0022:1,\u0022Y\u0022:2}":"a"},"ByDir":{"{\u0022$type\u0022:\u0022North\u0022}":"n","{\u0022$type\u0022:\u0022Ahead\u0022,\u0022Steps\u0022:3}":"s"},"ByPlace":{"{\u0022case\u0022:\u0022Point\u0022,\u0022value\u0022:{\u0022X\u0022:0,\u0022Y\u0022:5}}":7,"{\u0022case\u0022:\u0022String\u0022,\u0022value\u0022:\u0022k\u0022}":8},"BySpot":{"{\u0022X\u0022:4,\u0022Y\u0022:4}":true}}}""";
 
@@ -945,16 +1077,17 @@ public class TypeUnionE2ETests
     /// the inline union's parser reads its fields; a required field stays
     /// <c>MissingRequired</c>.
     /// </summary>
-    [Fact]
-    public void AnOptionalFieldOrCase_ReadsAbsentOrNullAsNone()
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AnOptionalFieldOrCase_ReadsAbsentOrNullAsNone(string host)
     {
-        var assembly = Compile("""
+        var assembly = CompileOn("""
             module Test.Wire
 
             union Tip(Option<Integer>, String) {
               Cash(Amount: Integer, Note: Option<String>)
             }
-            """);
+            """, CSharpHostAxis.Named(host)).Assembly;
         var tip = assembly.GetType("Test.Wire.Tip")!;
 
         foreach (var input in new Dictionary<string, object?>[]
@@ -980,14 +1113,15 @@ public class TypeUnionE2ETests
         Assert.Contains("Amount", error, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void AnUnknownTag_IsAParseErrorThatNamesTheCases()
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public void AnUnknownTag_IsAParseErrorThatNamesTheCases(string host)
     {
-        var assembly = Compile($$"""
+        var assembly = CompileOn($$"""
             module Test.Wire
 
             {{Pay}}
-            """);
+            """, CSharpHostAxis.Named(host)).Assembly;
         var pay = assembly.GetType("Test.Wire.Pay")!;
         var result = pay.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, [new Dictionary<string, object?> { ["case"] = "Coupon", ["value"] = null }])!;
@@ -1089,7 +1223,8 @@ public class TypeUnionE2ETests
         return [.. ((IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!).Cast<object>().Select(e => e.ToString()!)];
     }
 
-    private static Assembly Compile(string source)
+    /// <summary>Builds the program's code for a host and loads it.</summary>
+    private static (Assembly Assembly, List<(string HintName, string SourceText)> Emitted) CompileOn(string source, HostCell host)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
         var errors = analysis.Diagnostics
@@ -1098,15 +1233,15 @@ public class TypeUnionE2ETests
             .ToList();
         Assert.True(errors.Count == 0, "Analysis rejected the fixture:\n" + string.Join("\n", errors));
         var emitted = CodeGenPipeline
-            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null)
+            .EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config: null, host: host.Host)
             .ToList();
         var compilation = CSharpCompilation.Create(
             "TypeUnion_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, host.ParseOptions, path: e.HintName)),
+            host.References,
             new CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using var peStream = new MemoryStream();
-        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, "The fixture did not compile");
-        return Assembly.Load(peStream.ToArray());
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted, $"The fixture did not compile on {host}");
+        return (Assembly.Load(peStream.ToArray()), emitted);
     }
 }

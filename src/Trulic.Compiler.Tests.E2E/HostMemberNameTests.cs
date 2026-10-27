@@ -82,14 +82,26 @@ public class HostMemberNameTests
             [.. ShapeEmitter.ReservedNames, .. TransitionEmitter.ReservedCommandNames], ["State", "N"]),
     };
 
-    public static TheoryData<string> KindNames() => new(Kinds.Keys);
+    /// <summary>Each kind on each host this process can load (#1241, D7):
+    /// on C# 15 a union of inline cases and an error emit as a <c>closed</c>
+    /// record and a union with type cases as a C# <c>union</c>, and the
+    /// tables hold on both forms.</summary>
+    public static TheoryData<string, string> KindNames()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var kind in Kinds.Keys)
+            foreach (var host in new[] { CSharpHostAxis.Net10CSharp14, CSharpHostAxis.Net10CSharp15 })
+                data.Add(kind, host.Name);
+        return data;
+    }
 
     [Theory]
     [MemberData(nameof(KindNames))]
-    public void EachKindsTable_IsTheNamesItsHostTypeCannotCarry(string kindName)
+    public void EachKindsTable_IsTheNamesItsHostTypeCannotCarry(string kindName, string hostName)
     {
         var kind = Kinds[kindName];
-        var sample = Build(kind.Declaration("Sample"));
+        var host = CSharpHostAxis.Named(hostName);
+        var sample = Build(kind.Declaration("Sample"), host);
         Assert.True(sample.Assembly is not null, $"The {kindName} sample did not compile: {sample.Errors}");
 
         var declared = sample.Assembly!.GetTypes()
@@ -106,7 +118,7 @@ public class HostMemberNameTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        var errors = candidates.ToDictionary(name => name, name => Build(kind.Declaration(name)), StringComparer.Ordinal);
+        var errors = candidates.ToDictionary(name => name, name => Build(kind.Declaration(name), host), StringComparer.Ordinal);
         var clashing = candidates.Where(name => errors[name].Assembly is null).ToList();
         var table = kind.Table.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
@@ -118,14 +130,14 @@ public class HostMemberNameTests
 
     /// <summary>Emits the program past analysis, as the generator would emit
     /// a program analysis let through, and compiles it.</summary>
-    private static (Assembly? Assembly, string Errors) Build(string declarations)
+    private static (Assembly? Assembly, string Errors) Build(string declarations, HostCell host)
     {
         var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse("module Test.Names\n\n" + declarations)]);
-        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Names.trulic"], config: null).ToList();
+        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, ["Names.trulic"], config: null, host: host.Host).ToList();
         var compilation = CSharpCompilation.Create(
             "HostMemberName_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, host.ParseOptions, path: e.HintName)),
+            host.References,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
         using var stream = new MemoryStream();
         var result = compilation.Emit(stream);

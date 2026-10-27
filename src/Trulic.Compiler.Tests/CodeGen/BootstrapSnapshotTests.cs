@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// source generator to itself, so its own .trulic modules ship as a
 /// checked-in stage-0 snapshot under <c>src/Trulic.Compiler/Generated/</c>,
 /// compiled as ordinary sources. This test re-emits every compiler-internal
-/// module through the same <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, Compiler.Config.TrulicProjectConfig?)"/>
+/// module through the same <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, Compiler.Config.TrulicProjectConfig?, CSharpHost?)"/>
 /// the source generator uses and fails on any drift between the .trulic
 /// source and the committed snapshot — so the snapshot can never silently
 /// lag the source it was generated from. Regenerate with

@@ -101,6 +101,88 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     private static readonly CompilerDiagnostic NoProjectConfig =
         Trulic.Compiler.Config.TrulicProjectConfigLoader.NoProjectConfigForGenerator();
 
+    /// <summary>
+    /// The C# that compiles this project (#1241, D7): a closed record for a
+    /// union with inline cases where the compilation's language version is 15
+    /// or later and the compiler reading it knows <c>closed</c>, with the
+    /// emitted attribute where the runtime library does not declare one the
+    /// project can reach; and a union declaration for a union with type cases
+    /// where the compiler also knows <c>union</c>, with the emitted attribute
+    /// and interface each where the project cannot reach one.
+    /// </summary>
+    internal static CSharpHost HostOf(ParseOptions parseOptions, Compilation compilation)
+    {
+        // Each feature is asked of the compiler that runs this generator, at
+        // the project's effective language version: a declaration that uses
+        // it compiles there with no error the same declaration does not have
+        // at `preview` (review N1). A compiler that knows a keyword but keeps
+        // its feature in preview at this version reads as not having it.
+        if (parseOptions is not Microsoft.CodeAnalysis.CSharp.CSharpParseOptions csharp)
+            return CSharpHost.CSharp14;
+        var closedTypes = HasFeature(csharp.LanguageVersion, ClosedProbe);
+        var unionTypes = HasFeature(csharp.LanguageVersion, UnionProbe);
+        if (!closedTypes && !unionTypes)
+            return CSharpHost.CSharp14;
+        bool Declares(string metadataName) =>
+            compilation.GetTypeByMetadataName(metadataName) is { } type
+            && compilation.IsSymbolAccessibleWithin(type, compilation.Assembly);
+        return new CSharpHost(
+            ClosedTypes: closedTypes,
+            HasClosedTypeAttribute: closedTypes && Declares("System.Runtime.CompilerServices.IsClosedTypeAttribute"),
+            UnionTypes: unionTypes,
+            // Each looked up on its own (review P2 on #1268): a project that
+            // declares one of them itself gets only the other.
+            HasUnionAttribute: unionTypes && Declares("System.Runtime.CompilerServices.UnionAttribute"),
+            HasUnionInterface: unionTypes && Declares("System.Runtime.CompilerServices.IUnion"));
+    }
+
+    private const string ClosedProbe = "public closed record R;";
+    private const string UnionProbe = "public union U(int, string);";
+
+    /// <summary>The answers of <see cref="HasFeature"/>: they depend on the
+    /// version and the compiler that runs this generator only, so each is
+    /// asked once per process.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<
+        (Microsoft.CodeAnalysis.CSharp.LanguageVersion, string), bool> Features = new();
+
+    /// <summary>
+    /// Whether <paramref name="probe"/>'s feature is available at
+    /// <paramref name="version"/> in the compiler that runs this generator.
+    /// The probe must parse clean at <c>preview</c>, where every feature the
+    /// compiler knows is on, and compile at <paramref name="version"/> with
+    /// the errors it has at <c>preview</c> and no other: a feature the
+    /// version lacks is a parse error (a token the grammar does not have
+    /// there) or a binding error (the feature's language-version error), and
+    /// a check of the parse alone would miss the second (<c>closed</c> on
+    /// Roslyn 5.9 at C# 14). The probe compiles with no references, so both
+    /// sides share the errors of a missing core library.
+    /// </summary>
+    private static bool HasFeature(Microsoft.CodeAnalysis.CSharp.LanguageVersion version, string probe) =>
+        Features.GetOrAdd((version, probe), static key =>
+        {
+            var (atVersion, source) = key;
+            var preview = Microsoft.CodeAnalysis.CSharp.LanguageVersion.Preview;
+            if (Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(
+                    source, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(preview))
+                .GetDiagnostics().Any(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                return false;
+            }
+            return ErrorsAt(atVersion, source) == ErrorsAt(preview, source);
+        });
+
+    private static string ErrorsAt(Microsoft.CodeAnalysis.CSharp.LanguageVersion version, string probe) =>
+        string.Join(",", Microsoft.CodeAnalysis.CSharp.CSharpCompilation.Create(
+                "TrulicFeatureProbe",
+                [Microsoft.CodeAnalysis.CSharp.CSharpSyntaxTree.ParseText(
+                    probe, new Microsoft.CodeAnalysis.CSharp.CSharpParseOptions(version))],
+                options: new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary))
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct()
+            .OrderBy(id => id, System.StringComparer.Ordinal));
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var trulicFiles = context.AdditionalTextsProvider
@@ -158,9 +240,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     ? directory
                     : null);
 
-        context.RegisterSourceOutput(collected.Combine(configs).Combine(projectDirectory).WithTrackingName("TrulicProject"), static (spc, input) =>
+        // The project's LangVersion comes with its parse options, which hold
+        // even for a project with no C# file of its own.
+        var host = context.ParseOptionsProvider.Combine(context.CompilationProvider)
+            .Select(static (input, _) => HostOf(input.Left, input.Right));
+
+        context.RegisterSourceOutput(collected.Combine(configs).Combine(projectDirectory).Combine(host).WithTrackingName("TrulicProject"), static (spc, input) =>
         {
-            var ((modules, configEntries), projectDir) = input;
+            var (((modules, configEntries), projectDir), host) = input;
 
             // Each diagnostic is paired with the file it came from (null when it
             // spans the whole module set) so it can be reported against the right
@@ -277,7 +364,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // originating .trulic paths (for #344/#345 source mapping) flow in
             // via modulePaths.
             foreach (var (hintName, sourceText) in
-                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config))
+                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config, host))
             {
                 spc.AddSource(hintName, sourceText);
             }

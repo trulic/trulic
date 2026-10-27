@@ -74,6 +74,23 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
   - `"Collation"` == false
   - `"ExternFault"` == false
 
+### `pure InlineUnionModifier(closedTypes: Boolean): String`
+
+The modifier of the record a union or error with inline cases only emits
+as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
+closed record, so a switch over every variant needs no `_`; any other host
+gets the abstract record with a private constructor. The two forms differ
+by this word only. A union with type cases is a C# `union` declaration on a
+host whose C# has union types, and the wrapper struct on any other.
+
+**Obligations:** Happy paths 1/1
+
+**Verified behaviors:**
+
+- **closed on C# 15, abstract before it** _[verified]_
+  - `true` == "closed"
+  - `false` == "abstract"
+
 ## Trust
 
 No trust entries.

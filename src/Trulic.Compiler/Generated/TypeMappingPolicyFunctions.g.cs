@@ -84,4 +84,22 @@ public static class TypeMappingPolicyFunctions
         #line default
     }
 
+    /// <summary>
+    /// The modifier of the record a union or error with inline cases only emits
+    /// as (#1241, D7). A host whose C# has closed classes (C# 15 and later) gets a
+    /// closed record, so a switch over every variant needs no <c>_</c>; any other host
+    /// gets the abstract record with a private constructor. The two forms differ
+    /// by this word only. A union with type cases is a C# <c>union</c> declaration on a
+    /// host whose C# has union types, and the wrapper struct on any other.
+    /// </summary>
+    public static string InlineUnionModifier(bool closedTypes)
+    {
+        #line default
+        #line default
+        global::Trulic.Runtime.Verification.VerificationContext.RecordBinding<bool>(0, "closedTypes", closedTypes);
+        #line 113 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
+        return (closedTypes ? (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 1) ? "closed" : default!) : (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(49, 0) ? "abstract" : default!));
+        #line default
+    }
+
 }

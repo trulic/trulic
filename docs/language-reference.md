@@ -2043,8 +2043,23 @@ mix both.
   type it emits as (`union Equals { … }`), nor a payload field its case's
   name (`TRULIC2169`, §2.3).
 - **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
-- **Host Mapping**: a union of inline cases emits as a closed record
-  hierarchy; a union with a type case emits as a wrapper (§3.5.3).
+- **Host Mapping**: a union of inline cases emits as a record hierarchy,
+  and so does an `error` declaration; a union with a type case emits as a
+  C# `union` declaration on C# 15 and as a wrapper struct before it
+  (§3.5.3). The host's C# decides one word of the hierarchy. Where the
+  project compiles with C# 15 or later (`LangVersion` 15 or `preview`, on a
+  compiler that has `closed` at that version), the base is a `public closed record`, so a
+  C# `switch` over every variant needs no `_` arm. Otherwise it is a
+  `public abstract record` with a private constructor, and such a `switch`
+  warns `CS8509`. The source generator reads the project's language
+  version, and asks the compiler whether a declaration that uses the
+  feature compiles at it. A
+  runtime that does not declare `IsClosedTypeAttribute` (`net10.0`) gets an
+  `internal` copy of it in the generated code. A copy the project declares
+  itself, or one a referenced assembly makes visible, is used instead; a
+  copy another source generator adds is not seen (a generator cannot read
+  another's output), and the two copies are `CS0101`, so turn that
+  generator's copy of the attribute off. `trulic compile` builds for C# 14.
 
 ```trulic ignore
 union PaymentMethod {
@@ -2388,9 +2403,11 @@ member its struct declares or inherits, nor `Variants`: `Value`, `Case`,
 `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`,
 `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals` and
 `Finalize`. Inside the struct the member would hide the type's own name,
-so `union Value(Card)` is `TRULIC2169` at the union. A union that lists no
-type emits no such struct, and its inline cases keep those names; the
-union's own name follows the table for a union of inline cases (§2.3).
+so `union Value(Card)` is `TRULIC2169` at the union. The C# 15 `union`
+declaration (below) is such a struct too, and the names are the same on
+every host. A union that lists no type emits no such struct, and its
+inline cases keep those names; the union's own name follows the table for
+a union of inline cases (§2.3).
 
 A union with type cases declares a `transitions` block as any union does
 (§3.6.1), and a shape's block may govern a field of its type. The states
@@ -2406,8 +2423,27 @@ visible union that lists both types as cases.
 constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
 and the inline cases under `Variants` as for any union, each with an
 implicit conversion from its record, so an inline case a pattern narrowed
-fills its union (`Cash c => Worth(c)` with `Worth` taking the union). Its
-JSON form is
+fills its union (`Cash c => Worth(c)` with `Worth` taking the union).
+Where the project compiles with C# 15 or later, on a compiler that knows
+`union`, it emits as a C# `union` declaration over the same cases instead, `public union
+Payment(Card, Invoice, Payment.Variants.Cash)`, so a C# `switch` over every
+case needs no `_` arm (`Card c => …`, `Payment.Variants.Cash k => …`). The
+compiler writes the constructors, the conversions and `Value`; `Case`,
+`TryGet`, the inline cases' factories, equality, order, `Parse` and the
+JSON form are the same members as the struct's. A union declaration holds
+nothing but its value, so it reads the case off the value's type, as a
+match over the struct does; no case's type is a subtype of another's
+(`TRULIC2166`, above), so that type names one case, a trait case's
+included. A project that cannot reach `UnionAttribute` or `IUnion` (on
+`net10.0`) gets an `internal` copy of each it lacks in the generated code,
+where a union with type cases is emitted. Each is looked up on its own, so
+a project that declares one of the two itself gets only the other; the
+same holds for them as for
+`IsClosedTypeAttribute` (§3.5) when another generator adds them. A
+`default` value of the union, which no Trulic code makes, is the one place
+the two forms differ: the struct's reads as its first case holding
+`null`, while the union declaration holds no case (`Case` is empty and
+every `TryGet` is false). Its JSON form is
 tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
 "Card", "value": { "Number": 5 } }`, where the tag is the case's name and
 an inline case's value is the map of its payload fields. The value is in

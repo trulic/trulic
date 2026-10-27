@@ -125,9 +125,7 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
 
         var dispose = Task.Run(runner.Dispose);
         // Dispose must WAIT for the held variant — not return mid-flight.
-        var winner = await Task.WhenAny(dispose, Task.Delay(TimeSpan.FromMilliseconds(200)));
-        Assert.False(ReferenceEquals(winner, dispose),
-            "Dispose returned while a variant run was still in flight");
+        await Assert.ThrowsAsync<TimeoutException>(() => dispose.WaitAsync(TimeSpan.FromMilliseconds(200)));
 
         stage.Release.Set();
         await dispose.WaitAsync(WaitBudget);
@@ -155,11 +153,9 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
         Assert.True(stage.Entered.Wait(WaitBudget), "stage was never entered");
         try
         {
-            var winner = await Task.WhenAny(run, Task.Delay(WaitBudget));
-            Assert.True(ReferenceEquals(winner, run),
-                "runner hung on a non-returning stage call instead of enforcing the wall clock");
-
-            var report = await run;
+            // A TimeoutException: the runner hung on a non-returning stage
+            // call instead of enforcing the wall clock.
+            var report = await run.WaitAsync(WaitBudget);
             var variant = Assert.Single(report.Variants);
             Assert.Equal(MutationVariantOutcome.Unassessed, variant.Outcome);
         }

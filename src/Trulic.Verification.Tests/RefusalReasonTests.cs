@@ -271,8 +271,7 @@ public class RefusalReasonTests : IDisposable
     public void EverySamplerDeclineSite_NamesItsDecline()
     {
         var path = Path.Combine(
-            RecordedProjectMetadata.RepositoryRoot,
-            Path.Combine("src", "Trulic.Verification", "Smt", "ConjectureSampler.cs"));
+            RecordedProjectMetadata.RepositoryRoot, "src", "Trulic.Verification", "Smt", "ConjectureSampler.cs");
         var source = File.ReadAllText(path);
 
         var silent = new List<int>();
@@ -383,9 +382,7 @@ public class RefusalReasonTests : IDisposable
         // would carry a reason — the constructor requires one — but would not
         // join this census, so the sweep is the whole project rather than the
         // two files that happen to raise the exception today.
-        var project = Path.Combine(
-            RecordedProjectMetadata.RepositoryRoot,
-            Path.Combine("src", "Trulic.Verification"));
+        var project = Path.Combine(RecordedProjectMetadata.RepositoryRoot, "src", "Trulic.Verification");
         var sources = Directory.EnumerateFiles(project, "*.cs", SearchOption.AllDirectories)
             .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                 && !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))

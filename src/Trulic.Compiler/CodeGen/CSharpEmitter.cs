@@ -41,13 +41,31 @@ public static class CSharpEmitter
         HashSet<string>? eventUnionNames = null,
         TrulicProjectConfig? config = null,
         string? sourceFile = null,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null) =>
-        CommonEmitter.EnumerateWithOwnedContext(EmitCore(
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
+        CSharpHost? host = null) =>
+        CommonEmitter.EnumerateWithOwnedContext(WithHost(host ?? CSharpHost.CSharp14, EmitCore(
             // Alone, the module is the whole program: a shape that decorates
             // its union's graph (#744, Q5) emits the field machine it makes,
             // as EmitProject emits it.
             allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
-            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits));
+            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host ?? CSharpHost.CSharp14)));
+
+    /// <summary>The module's code with every pattern over a union with type
+    /// cases spelled for the host (#1241, D7), and the host the emitter held
+    /// before put back after.</summary>
+    private static IEnumerable<T> WithHost<T>(CSharpHost host, IEnumerable<T> source)
+    {
+        var previous = ExpressionEmitter.SwapHost(host);
+        try
+        {
+            foreach (var item in source)
+                yield return item;
+        }
+        finally
+        {
+            ExpressionEmitter.SwapHost(previous);
+        }
+    }
 
     private static IEnumerable<(string HintName, string SourceText)> EmitCore(
         ModuleDecl module,
@@ -56,7 +74,8 @@ public static class CSharpEmitter
         HashSet<string>? eventUnionNames,
         TrulicProjectConfig? config,
         string? sourceFile,
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits,
+        CSharpHost host)
     {
         // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
         // does not depend on how many emits ran earlier on this thread.
@@ -344,10 +363,11 @@ public static class CSharpEmitter
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var body = UnionEmitter.EmitUnion(
-                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
-                isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
-                    .Any(visible => visible.Declarations.OfType<TraitDecl>()
-                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
+                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, host,
+                // A case's type as the union's module resolves it: the rule
+                // every pattern over the union reads too (#1241, D7).
+                isTrait: type => emissionAnalysis.BindType(type) is { } bound
+                    && emissionAnalysis.ResolvedDeclarationOf(bound)?.Declaration is TraitDecl,
                 statusColumn: statusColumn,
                 nestedMembers: TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
             if (decl.Transitions is not null)
@@ -376,7 +396,7 @@ public static class CSharpEmitter
         foreach (var decl in errors)
         {
             var body = UnionEmitter.EmitError(
-                BuildEffectiveErrorDecl(visibleModules, decl), docCrefs);
+                BuildEffectiveErrorDecl(visibleModules, decl), docCrefs, host);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

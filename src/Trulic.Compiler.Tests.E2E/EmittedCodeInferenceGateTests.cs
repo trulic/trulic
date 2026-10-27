@@ -327,14 +327,21 @@ internal static class EmittedProgramCorpus
 
     public static IEnumerable<string> Names() => All.Value.Keys.OrderBy(k => k, StringComparer.Ordinal);
 
-    public static CSharpCompilation Compile(string name)
+    public static CSharpCompilation Compile(string name) => Compile(name, CSharpHostAxis.Net10CSharp14);
+
+    /// <summary>The sources of <paramref name="name"/>, each with its path.</summary>
+    public static IReadOnlyList<(string Path, string Source)> Sources(string name) => All.Value[name];
+
+    /// <summary><paramref name="name"/> emitted for <paramref name="host"/>
+    /// and compiled by it (#1241, D7).</summary>
+    public static CSharpCompilation Compile(string name, HostCell host)
     {
         var sources = All.Value[name];
         var modules = sources.Select(s => TrulicParser.Parse(s.Source)).ToList();
         var analysis = Analysis.SemanticAnalyzer.Analyze(modules);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Diagnostics.DiagnosticSeverity.Error);
-        var emitted = CodeGenPipeline.EmitProject(modules, sources.Select(s => s.Path).ToList()).ToList();
-        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
+        var emitted = CodeGenPipeline.EmitProject(modules, sources.Select(s => s.Path).ToList(), config: null, host: host.Host).ToList();
+        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, host.ParseOptions, path: e.HintName)).ToList();
         // An extern module's host implementation is compiled beside it, as
         // the verify pipeline does; it is hand-written, so the walk skips it.
         var root = GoldenFile.RepoRoot();
@@ -343,18 +350,18 @@ internal static class EmittedProgramCorpus
             foreach (var impl in module.ImplPaths)
             {
                 var file = Path.Combine(root, Path.GetDirectoryName(path) ?? "", impl);
-                trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), path: HostInference.HostImplementationPrefix + impl));
+                trees.Add(CSharpSyntaxTree.ParseText(File.ReadAllText(file), host.ParseOptions, path: HostInference.HostImplementationPrefix + impl));
             }
         }
         var compilation = CSharpCompilation.Create(
-            "InferenceGate", trees, RoslynReferences.Shared, RoslynReferences.NrtStrictOptions);
+            "InferenceGate", trees, host.References, RoslynReferences.NrtStrictOptions);
         // The walk classifies a generic call and a conversion by their bound
         // symbols, so a program the host refuses would hide both (review N5).
         var errors = compilation.GetDiagnostics()
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .Select(d => d.ToString())
             .ToList();
-        Assert.True(errors.Count == 0, $"{name} does not compile:\n" + string.Join("\n", errors.Take(10)));
+        Assert.True(errors.Count == 0, $"{name} does not compile on {host.Name}:\n" + string.Join("\n", errors.Take(10)));
         return compilation;
     }
 

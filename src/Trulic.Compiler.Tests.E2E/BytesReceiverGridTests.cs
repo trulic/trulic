@@ -175,11 +175,8 @@ public sealed class BytesReceiverGridTests
             }
             """));
 
-        Assert.Same(
-            walk,
-            await Task.WhenAny(walk, Task.Delay(TimeSpan.FromSeconds(30))));
         Assert.DoesNotContain(
-            await walk, d => d.Code == DiagnosticCodes.BytesMemberReceiver);
+            await walk.WaitAsync(TimeSpan.FromSeconds(30)), d => d.Code == DiagnosticCodes.BytesMemberReceiver);
     }
 
     /// <summary>How the receiver is DECLARED. A receiver whose type is an

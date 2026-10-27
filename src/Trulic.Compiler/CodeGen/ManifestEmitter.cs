@@ -32,7 +32,7 @@ public static class ManifestEmitter
     /// </summary>
     /// <remarks>Alone, the module is the whole program, so a shape that
     /// decorates its union's graph (#744, Q5) emits the rows of the field
-    /// machine it makes, as <see cref="CodeGenPipeline.EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?)"/> emits them.</remarks>
+    /// machine it makes, as <see cref="CodeGenPipeline.EmitProject(IReadOnlyList{ModuleDecl}, IReadOnlyList{string}, TrulicProjectConfig?, CSharpHost?)"/> emits them.</remarks>
     public static IEnumerable<(string HintName, string SourceText)> Emit(ModuleDecl module) =>
         Emit(Analysis.TransitionDecoration.Expand([module])[0], Array.Empty<ModuleDecl>(), sourceFile: string.Empty);
 
