@@ -88,6 +88,7 @@ that kind rather than that the census cannot see it.
 - **`UnencodableTableColumn`** — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.
 - **`StringRefinementBeyondEquality`** — A `String` column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and `.length` against an integer literal; what remains is format (`matches`), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.
 - **`NonExactDecimalDivision`** — `/` whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).
+- **`InexactDecimalProduct`** — `*` over `Decimal` whose exact product can need more than the 28 decimal places the host holds. The solver states the exact real and the host rounds it, so a claim could hold in one and fail in the other.
 - **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
 - **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
 
@@ -261,11 +262,12 @@ Which side of the boundary a refusal cause sits on.
 
 Every missing encoding is the encoder's: an expression form with no case, a
 member with no terms to work over, and a column sort with no datatype. The
-three language-intended causes are answers the language chose: a non-exact
-division must not be modelled as exact rational arithmetic (#268), civil
+four language-intended causes are answers the language chose: a non-exact
+division, and a product past the host's scale, must not be modelled as
+exact rational arithmetic (#268, #910), civil
 conversion is not linear integer arithmetic (ADR-0029), and a claim over an
 unbounded domain must not promise defect-freedom the runtime does not give
-(ADR-0009). Widening the encoder for one of those three would make the
+(ADR-0009). Widening the encoder for one of those four would make the
 answer wrong rather than better.
 
 **Obligations:** Happy paths 4/4
@@ -286,6 +288,7 @@ answer wrong rather than better.
   - `RefusalCause.StringRefinementBeyondEquality` == RefusalOwnership.EncoderOwned
 - **The language intends an answer a wider encoder would make wrong** _[verified]_
   - `RefusalCause.NonExactDecimalDivision` == RefusalOwnership.LanguageIntended
+  - `RefusalCause.InexactDecimalProduct` == RefusalOwnership.LanguageIntended
   - `RefusalCause.CivilConversion` == RefusalOwnership.LanguageIntended
   - `RefusalCause.DefectFreedomUnproven` == RefusalOwnership.LanguageIntended
 

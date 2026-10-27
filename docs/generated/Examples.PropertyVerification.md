@@ -154,12 +154,13 @@ surfaces on reruns.
 
 - **zero rate is the identity** _[proven]_ — `forall (amount)`
   - `(amount, 0.0)` == amount — inferred: `amount: Decimal`
-- **non-negative rate never inflates a non-negative amount** _[proven]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **non-negative rate never inflates a non-negative amount** _[sampled(16)]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
 ## Trust
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
+| sampled | `ApplyDiscount` | `non-negative rate never inflates a non-negative amount` | held on 16 sampled case(s); Z3 refused to prove it: `*` over Decimal is refused when its exact product can need more than 28 decimal places, which the host rounds |
 | accepted survivor | `Abs` | `RelationalSwap < -> <= #1` | Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share. |
 
