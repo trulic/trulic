@@ -237,6 +237,24 @@ internal sealed class TypedModule
 
     internal bool UsedAtTwoTypes(AstNode value) => _usedAtTwoTypes.Contains(value);
 
+    private readonly HashSet<AstNode> _operands = new(ByReference.Instance);
+    private readonly HashSet<SiteKey> _operandsAt = new();
+
+    /// <summary>An operand of a binary operator, typed by the other operand
+    /// (#751): the host reads it as the operator's scalar, so its slot is no
+    /// landing. <c>n &gt; 1000</c> at <c>n: Small</c> runs as
+    /// <c>n.Value &gt; 1000</c>.</summary>
+    internal void RecordOperand(AstNode operand)
+    {
+        _operands.Add(operand);
+        _operandsAt.Add(SiteKey.Of(operand));
+    }
+
+    /// <summary>Whether <paramref name="node"/> is an operand of a binary
+    /// operator (<see cref="RecordOperand"/>).</summary>
+    internal bool IsOperand(AstNode node) =>
+        _operands.Contains(node) || _operandsAt.Contains(SiteKey.Of(node));
+
     private readonly Dictionary<AstNode, BoundType> _pins = new(ByReference.Instance);
 
     /// <summary>An unannotated <c>let</c> whose value took its type from a

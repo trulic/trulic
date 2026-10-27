@@ -53,6 +53,7 @@ internal static class LandingSites
     {
         var typed = analysis.Typed;
         if (!typed.HasConversionEntry(node)
+            || typed.IsOperand(node)
             || typed.SlotAt(node) is not { } slot
             || typed.TypeOf(node) is not { } type
             || ModuleAnalysis.SameType(type, slot)
