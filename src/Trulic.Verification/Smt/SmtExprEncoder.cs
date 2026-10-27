@@ -120,16 +120,16 @@ internal sealed class SmtExprEncoder
     public readonly record struct OverflowObligation(
         ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard, bool Scale = false);
 
-    /// <summary>The refusal a <c>Decimal</c> product the solver cannot prove
+    /// <summary>The refusal a <c>Decimal</c> result the solver cannot prove
     /// exact reports. The census reads its opening words.</summary>
-    public const string InexactProductRefusal =
-        "`*` over Decimal is refused when its exact product can need more than 28 decimal places, "
-        + "which the host rounds";
+    public const string InexactArithmeticRefusal =
+        "`+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal "
+        + "holds (28 decimal places in a 96-bit mantissa), which the host rounds";
 
-    /// <summary>Which <c>*</c> nodes need a <see cref="OverflowObligation.Scale"/>
-    /// obligation: the products whose operands do not bound their places.
-    /// Null records none.</summary>
-    public Func<BinaryExpr, bool>? ProductNeedsScaleProof { get; init; }
+    /// <summary>Which <c>+ - *</c> nodes need a <see cref="OverflowObligation.Scale"/>
+    /// obligation: those whose operands do not bound their digits to what a
+    /// <c>Decimal</c> holds. Null records none.</summary>
+    public Func<BinaryExpr, bool>? NeedsPrecisionProof { get; init; }
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
     /// Empty until a <c>+ - *</c> (or unary <c>-</c>) is encoded: an integer
@@ -329,19 +329,35 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
-    // A `Decimal` product whose operands do not bound its places carries a
-    // scale obligation beside its range obligation (#910).
-    private Expr TrackProductScale(BinaryExpr product, Expr result)
+    // A `Decimal` result whose operands do not bound its digits carries a
+    // precision obligation beside its range obligation (#910, #751).
+    private Expr TrackPrecision(BinaryExpr node, Expr result)
     {
-        if (result is ArithExpr { IsReal: true } real && ProductNeedsScaleProof?.Invoke(product) == true)
+        if (result is ArithExpr { IsReal: true } real && NeedsPrecisionProof?.Invoke(node) == true)
             _overflowObligations.Add(new OverflowObligation(real, DecimalRange, CurrentPathGuard(), Scale: true));
         return result;
     }
 
-    /// <summary>The fact that <paramref name="term"/>'s exact value has at most
-    /// 28 decimal places: <c>term × 10²⁸</c> is a whole number.</summary>
-    public BoolExpr HeldExactly(ArithExpr term) =>
-        _ctx.MkIsInteger((RealExpr)_ctx.MkMul(term, _ctx.MkReal("10000000000000000000000000000")));
+    /// <summary>
+    /// The fact that <paramref name="term"/>'s exact value is one a host
+    /// <c>Decimal</c> holds: at some scale <c>k ≤ 28</c>, <c>term × 10ᵏ</c> is
+    /// a whole number of magnitude at most <c>2⁹⁶ − 1</c>. A value with 28
+    /// places and 30 significant digits is not one: the host rounds it.
+    /// </summary>
+    public BoolExpr HeldExactly(ArithExpr term)
+    {
+        var mantissa = _ctx.MkReal(Numeral(SmtTypeMapping.DecimalCoefficientBound));
+        var negated = (ArithExpr)_ctx.MkUnaryMinus(mantissa);
+        var scales = new BoolExpr[29];
+        var power = System.Numerics.BigInteger.One;
+        for (var k = 0; k < scales.Length; k++, power *= 10)
+        {
+            var scaled = (ArithExpr)_ctx.MkMul(term, _ctx.MkReal(power.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            scales[k] = _ctx.MkAnd(
+                _ctx.MkIsInteger((RealExpr)scaled), _ctx.MkLe(scaled, mantissa), _ctx.MkGe(scaled, negated));
+        }
+        return _ctx.MkOr(scales);
+    }
 
     /// <summary>
     /// The places every <c>Decimal</c> value under <paramref name="term"/>
@@ -413,7 +429,7 @@ internal sealed class SmtExprEncoder
         // claim covers.
         if (obligation.Scale)
             throw new EncoderRefusalException(
-                InexactProductRefusal + "; a `where` clause or a `check` the proof assumes cannot state it",
+                InexactArithmeticRefusal + "; a `where` clause or a `check` the proof assumes cannot state it",
                 VerificationFailureReason.RefusedOperator);
         var (min, max) = obligation.Term.IsReal
             ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
@@ -838,9 +854,9 @@ internal sealed class SmtExprEncoder
 
         return b.Operator switch
         {
-            "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal),
-            "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal),
-            "*" => TrackProductScale(b, TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal)),
+            "+" => TrackPrecision(b, TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal)),
+            "-" => TrackPrecision(b, TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal)),
+            "*" => TrackPrecision(b, TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal)),
             // The #268 decline, not a missing case. The message says so, and it
             // says it in the words `ProofRefusalPredicate` uses for the same
             // operator, so the two tiers report one boundary rather than two:

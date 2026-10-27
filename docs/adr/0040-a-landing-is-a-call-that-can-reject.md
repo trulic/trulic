@@ -60,7 +60,10 @@ tree, the emitter and the docs, but no source could write it.
    each owner and a `From` conversion.
 6. **The handling form.** `match WireId(i) { WireId.OutOfRange => … w => … }`
    handles the rejection in place. The subject does not land, so it needs no
-   clause, and the form is legal in a lambda.
+   clause, and the form is legal in a lambda. The alias's checks may name
+   rejections of several owners; each arm is read against the owner that
+   declares its kind. Two owners' members of one name have no handling form,
+   because a bare arm would name both (TRULIC2170).
 7. **Generated C#.** `Alias.Create(value)` returns `Result<Alias, E>`, where `E`
    is the alias's nested `Rejection` type, the declared error, or a
    `CreateRejection` union for checks with several owners. The constructor and
@@ -70,15 +73,17 @@ tree, the emitter and the docs, but no source could write it.
 8. **The obligations count a landing.** A rejection a landing raises owes a
    `rejects` row (TRULIC3002) like a `reject` statement. A raised rejection that
    the clause does not carry is TRULIC3004. A declared rejection that the body
-   never raises and no callee hands on is TRULIC3003.
+   never raises and no callee hands on is TRULIC3003. A landing in one of the
+   function's own `check` preconditions counts as one in the body.
 
 ## Amendments
 
 - **ADR-0009.** A failed alias check is not a defect. At a landing it is the
   alias's rejection. The closed defect list does not change. The Z3 tier
   encodes a `reject` statement and a landing that rejects as a rejection of
-  the function, so a value claim holds only where the function does not
-  reject, and an alias's `.Value` carries the alias's checks.
+  the function. An input the function rejects leaves a value claim's domain,
+  as an input an inlined callee's `check` rejects does, and an alias's
+  `.Value` carries the alias's checks.
 - **ADR-0010.** Rejection completeness runs for each channel of a `rejects`
   clause that names a whole declared error, not only the first one. A row that
   names a member of any channel is a witness for it.

@@ -200,13 +200,15 @@ public static class ForeignVariantPatternAnalyzer
                 // The handling form: a kind arm answers to the callee's error
                 // union, and a value arm (a binding, a literal, a comparison)
                 // to its success value, which no variant rule judges.
-                if (RejectionSites.ErrorDomainOf(handling, moduleLookup) is not { } errors)
-                    return;
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 foreach (var arm in match.Arms)
                 {
                     if (ExpressionTypes.IsWildcard(arm.Pattern) || RejectionSites.IsValueArm(handling, arm.Pattern))
                         continue;
+                    // Over a call of several owners, each arm answers to the
+                    // owner whose kind it names.
+                    if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern, moduleLookup) is not { } errors)
+                        return;
                     CheckPattern(
                         arm.Pattern, errors, subjectText, symbols, analysis, injectionScope, patternScope,
                         Site.MatchArm, diagnostics, site.Binders);

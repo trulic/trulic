@@ -347,10 +347,11 @@ union RefusalCause {
   /// encoding the solver would accept a model the runtime rounds or rejects,
   /// so the tier declines (#268).
   NonExactDecimalDivision
-  /// `*` over `Decimal` whose exact product can need more than the 28 decimal
-  /// places the host holds. The solver states the exact real and the host
-  /// rounds it, so a claim could hold in one and fail in the other.
-  InexactDecimalProduct
+  /// `+`, `-` or `*` over `Decimal` whose exact result can need more than a
+  /// `Decimal` holds: more than 28 decimal places, or more digits than its
+  /// 96-bit mantissa. The solver states the exact real and the host rounds
+  /// it, so a claim could hold in one and fail in the other.
+  InexactDecimalArithmetic
   /// Reading a civil component off a temporal value. Civil conversion reads a
   /// table of calendar and zone rules, which is not linear integer arithmetic,
   /// so no term over the count the value encodes as gives the component
@@ -390,14 +391,14 @@ pure RefusalOwnershipOf(cause: RefusalCause): RefusalOwnership
   }
   verify "The language intends an answer a wider encoder would make wrong" {
     (RefusalCause.NonExactDecimalDivision) == RefusalOwnership.LanguageIntended
-    (RefusalCause.InexactDecimalProduct) == RefusalOwnership.LanguageIntended
+    (RefusalCause.InexactDecimalArithmetic) == RefusalOwnership.LanguageIntended
     (RefusalCause.CivilConversion) == RefusalOwnership.LanguageIntended
     (RefusalCause.DefectFreedomUnproven) == RefusalOwnership.LanguageIntended
   }
 {
   return match cause {
     NonExactDecimalDivision => RefusalOwnership.LanguageIntended
-    InexactDecimalProduct => RefusalOwnership.LanguageIntended
+    InexactDecimalArithmetic => RefusalOwnership.LanguageIntended
     CivilConversion => RefusalOwnership.LanguageIntended
     DefectFreedomUnproven => RefusalOwnership.LanguageIntended
     UnencodedMatchExpression => RefusalOwnership.EncoderOwned

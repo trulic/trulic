@@ -361,9 +361,11 @@ public static class FunctionEmitter
         // rejection (#751); the body's catch converts the kind Land raised.
         var isUnion = channels is { Groups.Count: > 1 };
         ExpressionEmitter.SetCallerChannels(channels, isUnion);
-        string LandingCatch(string body, string bodyIndent)
+        // `okType` is the success type the wrapped code's `return` builds: the
+        // body's, or the outer one the check guards return through.
+        string LandingCatch(string body, string bodyIndent, string? okType)
         {
-            if (!ExpressionEmitter.TakeLandingEmitted() || resultReturnType is null || resultErrorType is null)
+            if (!ExpressionEmitter.TakeLandingEmitted() || okType is null || resultErrorType is null)
                 return body;
             var kind = isUnion
                 ? $"{resultErrorType}.From(__landing.Kind)"
@@ -380,7 +382,7 @@ public static class FunctionEmitter
             wrapped.AppendLine($"{bodyIndent}}}");
             wrapped.AppendLine($"{bodyIndent}catch ({EmittedTypeNames.LandingRejectionException} __landing)");
             wrapped.AppendLine($"{bodyIndent}{{");
-            wrapped.AppendLine($"{bodyIndent}    return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({kind});");
+            wrapped.AppendLine($"{bodyIndent}    return {EmittedTypeNames.Result}.Error<{okType}, {resultErrorType}>({kind});");
             wrapped.AppendLine($"{bodyIndent}}}");
             return wrapped.ToString();
         }
@@ -401,23 +403,27 @@ public static class FunctionEmitter
         // branch evidence and credit body lines that never executed.
         var bodyTracking = ExpressionEmitter.BranchTrackingEnabled;
         ExpressionEmitter.SetBranchTrackingEnabled(false);
+        // A landing in a check's condition rejects on the clause as one in
+        // the body does (#751), so the guards get the body's catch too.
+        var guards = new StringBuilder();
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
             var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, guardReturnType, resultErrorType);
-            sb.AppendLine($"{indent}if (!({condition}))");
-            sb.AppendLine($"{indent}{{");
+            guards.AppendLine($"{indent}if (!({condition}))");
+            guards.AppendLine($"{indent}{{");
             if (resultReturnType is null)
             {
                 // No rejects clause: EmitResultError returns a throw expression; emit it as a statement.
-                sb.AppendLine($"{indent}    {rejectExpr};");
+                guards.AppendLine($"{indent}    {rejectExpr};");
             }
             else
             {
-                sb.AppendLine($"{indent}    return {rejectExpr};");
+                guards.AppendLine($"{indent}    return {rejectExpr};");
             }
-            sb.AppendLine($"{indent}}}");
+            guards.AppendLine($"{indent}}}");
         }
+        sb.Append(LandingCatch(guards.ToString(), indent, guardReturnType));
         ExpressionEmitter.SetBranchTrackingEnabled(bodyTracking);
 
         if (emitsType is not null)
@@ -435,7 +441,7 @@ public static class FunctionEmitter
             sb.AppendLine($"{indent}{{");
             sb.Append(LandingCatch(
                 ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions),
-                indent + "    "));
+                indent + "    ", resultReturnType));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
@@ -461,7 +467,7 @@ public static class FunctionEmitter
         {
             sb.Append(LandingCatch(
                 ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions),
-                indent));
+                indent, resultReturnType));
         }
         ExpressionEmitter.SetCallerChannels(null, isUnion: false);
 

@@ -630,7 +630,27 @@ public class DocumentationMarkdownEmitterTests
               return w;
             }
             """);
-        Assert.Contains("**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`", md);
+        // The whole section, not a line of it: a channel list that drops or
+        // reorders a channel, or a row that loses its owner, reddens here.
+        var start = md.IndexOf("### `pure Both(", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        var end = md.IndexOf("\n## ", start, StringComparison.Ordinal);
+        var section = (end < 0 ? md.Substring(start) : md.Substring(start, end - start)).TrimEnd();
+        Assert.Equal(
+            string.Join("\n",
+                "### `pure Both(i: Integer, d: Integer): WireId`",
+                "",
+                "**Obligations:** Happy paths 1/1 · Rejections 2/2",
+                "",
+                "**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`",
+                "",
+                "**Verified behaviors:**",
+                "",
+                "- **both**",
+                "  - `(4, 2)` == 2",
+                "  - `(4, 0)` rejects MathError.DivideByZero",
+                "  - `(-4, 2)` rejects WireId.OutOfRange"),
+            section.Replace("\r\n", "\n", StringComparison.Ordinal));
     }
 
     [Fact]

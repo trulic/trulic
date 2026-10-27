@@ -5242,7 +5242,8 @@
           "forallClaims": [
             {
               "name": "addition commutes",
-              "status": "proven",
+              "status": "sampled",
+              "sampleCount": 74,
               "bindings": [
                 {
                   "name": "a"
@@ -5478,7 +5479,13 @@
           "kind": "sampled",
           "declaration": "ApplyDiscount",
           "subject": "non-negative rate never inflates a non-negative amount",
-          "reason": "held on 16 sampled case(s); Z3 refused to prove it: `*` over Decimal is refused when its exact product can need more than 28 decimal places, which the host rounds"
+          "reason": "held on 16 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds"
+        },
+        {
+          "kind": "sampled",
+          "declaration": "Sum",
+          "subject": "addition commutes",
+          "reason": "held on 74 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds"
         },
         {
           "kind": "acceptedSurvivor",
@@ -19112,8 +19119,8 @@
               "docs": "`/` whose operands are not statically exact. Under the Decimal-as-Real\nencoding the solver would accept a model the runtime rounds or rejects,\nso the tier declines (#268)."
             },
             {
-              "name": "InexactDecimalProduct",
-              "docs": "`*` over `Decimal` whose exact product can need more than the 28 decimal\nplaces the host holds. The solver states the exact real and the host\nrounds it, so a claim could hold in one and fail in the other."
+              "name": "InexactDecimalArithmetic",
+              "docs": "`+`, `-` or `*` over `Decimal` whose exact result can need more than a\n`Decimal` holds: more than 28 decimal places, or more digits than its\n96-bit mantissa. The solver states the exact real and the host rounds\nit, so a claim could hold in one and fail in the other."
             },
             {
               "name": "CivilConversion",
@@ -20291,7 +20298,7 @@
                 },
                 {
                   "inputs": [
-                    "RefusalCause.InexactDecimalProduct"
+                    "RefusalCause.InexactDecimalArithmetic"
                   ],
                   "inputTypes": [
                     "RefusalCause"

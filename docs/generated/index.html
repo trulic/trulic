@@ -1821,7 +1821,7 @@ the domain proves both the identity and that no defect is reachable.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Examples.PropertyVerification.Sum" data-name="sum">
+<div class="decl" id="d-Examples.PropertyVerification.Sum" data-name="sum" data-trust="sampled">
 <h3><code>pure Sum(a: Amount, b: Amount): Decimal</code></h3>
 <p>Decimal addition is commutative. Neither claim carries a <code>where</code>
 bound, and it is the <code>Amount</code> type that pays for the first one:
@@ -1850,7 +1850,7 @@ hold would read as that law in the rendered docs.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>addition commutes</strong> <em>[proven]</em> — <code>forall (a, b)</code>
+<li><strong>addition commutes</strong> <em>[sampled(74)]</em> — <code>forall (a, b)</code>
 <ul>
 <li><code>(a, b)</code> == it(b, a) — inferred: <code>a: Amount</code>, <code>b: Amount</code>, <code>it(b, a): Decimal</code></li>
 </ul>
@@ -1922,7 +1922,8 @@ surfaces on reruns.</p>
 <tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>sampled</td><td><code>ApplyDiscount</code></td><td><code>non-negative rate never inflates a non-negative amount</code></td><td>held on 16 sampled case(s); Z3 refused to prove it: <code>*</code> over Decimal is refused when its exact product can need more than 28 decimal places, which the host rounds</td></tr>
+<tr><td>sampled</td><td><code>ApplyDiscount</code></td><td><code>non-negative rate never inflates a non-negative amount</code></td><td>held on 16 sampled case(s); Z3 refused to prove it: <code>+</code>, <code>-</code> or <code>*</code> over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
+<tr><td>sampled</td><td><code>Sum</code></td><td><code>addition commutes</code></td><td>held on 74 sampled case(s); Z3 refused to prove it: <code>+</code>, <code>-</code> or <code>*</code> over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
 <tr><td>accepted survivor</td><td><code>Abs</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because <code>0 - n</code> can overflow at the Integer minimum, which both versions share.</td></tr>
 </tbody>
 </table>
@@ -4993,7 +4994,7 @@ that kind rather than that the census cannot see it.</p>
 <li><strong><code>UnencodableTableColumn</code></strong> — A decision-table column whose declared type reaches no encodable sort — a union, an enum, a date. A datatype sort for the column closes it.</li>
 <li><strong><code>StringRefinementBeyondEquality</code></strong> — A <code>String</code> column carries a refinement the string-hybrid solver cannot state. It states equality and membership over string literals, and <code>.length</code> against an integer literal; what remains is format (<code>matches</code>), prefix and suffix tests, ordering between strings, a comparison against a non-literal, and any relation between two string columns. The string theory closes those.</li>
 <li><strong><code>NonExactDecimalDivision</code></strong> — <code>/</code> whose operands are not statically exact. Under the Decimal-as-Real encoding the solver would accept a model the runtime rounds or rejects, so the tier declines (#268).</li>
-<li><strong><code>InexactDecimalProduct</code></strong> — <code>*</code> over <code>Decimal</code> whose exact product can need more than the 28 decimal places the host holds. The solver states the exact real and the host rounds it, so a claim could hold in one and fail in the other.</li>
+<li><strong><code>InexactDecimalArithmetic</code></strong> — <code>+</code>, <code>-</code> or <code>*</code> over <code>Decimal</code> whose exact result can need more than a <code>Decimal</code> holds: more than 28 decimal places, or more digits than its 96-bit mantissa. The solver states the exact real and the host rounds it, so a claim could hold in one and fail in the other.</li>
 <li><strong><code>CivilConversion</code></strong> — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).</li>
 <li><strong><code>DefectFreedomUnproven</code></strong> — An arithmetic intermediate can leave its runtime width over the quantified domain, so <code>Verified</code> cannot promise defect-freedom (ADR-0009). The author bounds the domain with a <code>where</code> clause or a <code>check</code>.</li>
 </ul>
@@ -5220,7 +5221,7 @@ answer wrong rather than better.</p>
 <li><strong>The language intends an answer a wider encoder would make wrong</strong> <em>[verified]</em>
 <ul>
 <li><code>RefusalCause.NonExactDecimalDivision</code> == RefusalOwnership.LanguageIntended</li>
-<li><code>RefusalCause.InexactDecimalProduct</code> == RefusalOwnership.LanguageIntended</li>
+<li><code>RefusalCause.InexactDecimalArithmetic</code> == RefusalOwnership.LanguageIntended</li>
 <li><code>RefusalCause.CivilConversion</code> == RefusalOwnership.LanguageIntended</li>
 <li><code>RefusalCause.DefectFreedomUnproven</code> == RefusalOwnership.LanguageIntended</li>
 </ul>
@@ -5738,7 +5739,8 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><th>Module</th><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>Examples.PropertyVerification</td><td>sampled</td><td><a href="#d-Examples.PropertyVerification.ApplyDiscount"><code>ApplyDiscount</code></a></td><td><code>non-negative rate never inflates a non-negative amount</code></td><td>held on 16 sampled case(s); Z3 refused to prove it: `*` over Decimal is refused when its exact product can need more than 28 decimal places, which the host rounds</td></tr>
+<tr><td>Examples.PropertyVerification</td><td>sampled</td><td><a href="#d-Examples.PropertyVerification.ApplyDiscount"><code>ApplyDiscount</code></a></td><td><code>non-negative rate never inflates a non-negative amount</code></td><td>held on 16 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
+<tr><td>Examples.PropertyVerification</td><td>sampled</td><td><a href="#d-Examples.PropertyVerification.Sum"><code>Sum</code></a></td><td><code>addition commutes</code></td><td>held on 74 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>

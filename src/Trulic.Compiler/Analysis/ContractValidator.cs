@@ -811,7 +811,8 @@ public sealed class ContractValidator
         IReadOnlyList<RejectionKind> Raised,
         IReadOnlyList<RejectionKind> HandedOn,
         IReadOnlyList<RejectionKind> Demonstrated,
-        IReadOnlyList<(string Spelled, SourceLocation At)> Outside);
+        IReadOnlyList<(string Spelled, SourceLocation At)> Outside,
+        IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous);
 
     /// <summary>
     /// The channel judgement of <paramref name="func"/>, or null where its
@@ -828,20 +829,27 @@ public sealed class ContractValidator
         var channels = RejectionChannels.Of(func, index);
         if (channels.HasProblem || channels.Groups.Count == 0)
             return null;
-        var landed = LandingSites.In(func.Body, analysis)
-            .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Module))
+        var landed = LandingSites.InFunction(func, analysis)
+            .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Declaring, analysis))
             .ToList();
         var listsChannels = channels.Groups.Count > 1
             || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
+        // A single whole-error clause keeps the single-error path because its
+        // diagnostics name the bare member, the wording that clause has always
+        // had and its pinned tests and generated docs carry; the channel path
+        // names the owner.
         if (!listsChannels && landed.Count == 0)
             return null;
 
         var raised = new List<RejectionKind>();
         var outside = new List<(string, SourceLocation)>();
+        var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
         foreach (var use in RejectionUsesOf(func, conversions))
         {
             if (KindIn(channels, use.Variant, use.Union, index) is { } kind)
                 AddKind(raised, kind);
+            else if (use.Union is null && channels.KindsNamed(use.Variant) is { Count: > 1 } candidates)
+                ambiguous.Add((use.Variant, candidates, use.Location));
             else
                 outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
         }
@@ -868,12 +876,17 @@ public sealed class ContractValidator
         var demonstrated = new List<RejectionKind>();
         foreach (var verify in func.VerifyBlocks)
             foreach (var assertion in verify.Assertions)
-                if (assertion.Expected.RejectsValue is { } value
-                    && RejectionForms.Resolve(value) is { } form
-                    && KindIn(channels, form.Variant, form.Owner, index) is { } shown)
+            {
+                if (assertion.Expected.RejectsValue is not { } value
+                    || RejectionForms.Resolve(value) is not { } form)
+                    continue;
+                if (KindIn(channels, form.Variant, form.Owner, index) is { } shown)
                     AddKind(demonstrated, shown);
+                else if (form.Owner is null && channels.KindsNamed(form.Variant) is { Count: > 1 } candidates)
+                    ambiguous.Add((form.Variant, candidates, value.Location));
+            }
 
-        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside);
+        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous);
 
         static void AddKind(List<RejectionKind> into, RejectionKind kind)
         {
@@ -916,6 +929,20 @@ public sealed class ContractValidator
                     $"Rejection '{kind.Spelling}' is used in function '{func.Name}' but has no verification",
                     DiagnosticSeverity.Error,
                     func.Location));
+        }
+        // A bare name two carried owners declare names neither (TRULIC2170).
+        foreach (var (spelled, candidates, at) in judged.Ambiguous)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.AmbiguousRejection,
+                $"Rejection '{spelled}' in function '{func.Name}' is a rejection of "
+                + string.Join(" and ", candidates.Select(c => $"'{c.Group.Name}'"))
+                + $", which `rejects {clause}` each carries. Name the owner the rejection belongs to.",
+                DiagnosticSeverity.Error,
+                at)
+            {
+                Help = "Write " + string.Join(" or ", candidates.Select(c => $"{c.Group.Name}.{spelled}")) + ".",
+            });
         }
         foreach (var (spelled, at) in judged.Outside)
         {

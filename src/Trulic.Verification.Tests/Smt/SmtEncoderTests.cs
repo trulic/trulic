@@ -126,10 +126,10 @@ pure DoubleRate(o: Order): Decimal
     [Fact]
     public void DecimalField_TrueOverReals_StaysVerified()
     {
-        // The positive direction must still discharge: doubling distributes
-        // over addition, which holds for any real Rate. The `where` bound is
-        // ADR-0009's, not the claim's: `Rate + Rate` is a checked decimal add
-        // that throws near the top of the `Decimal` range (#910).
+        // The positive direction must still discharge over the Real field.
+        // The claim reads the field without arithmetic: a Decimal sum or
+        // product over it can need more digits than a Decimal holds, and that
+        // claim is refused (#751).
         var r = Discharge(@"
 module T
 
@@ -137,12 +137,12 @@ shape Order {
   Rate: Decimal
 }
 
-pure DoubleRate(o: Order): Decimal
-  verify ""doubling distributes over addition"" forall (o) where o.Rate >= -1000.0 && o.Rate <= 1000.0 {
-    (o) == o.Rate + o.Rate
+pure HalfRate(o: Order): Decimal
+  verify ""a rate between zero and one is below one"" forall (o) where o.Rate > 0.0 && o.Rate < 1.0 {
+    (o) < 1.0
   }
 {
-  return o.Rate * 2.0;
+  return o.Rate;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -911,17 +911,20 @@ pure SameTotal(c: Cart, b: Bundle): Boolean
     {
         // Two accesses to the same member in the same proof must reuse the
         // cached FuncDecl — exercises the `_projections.TryGetValue` hit
-        // path of EncodeProjection. The `where` bound is ADR-0009's: the sum
-        // of a field with itself throws near the top of the range (#910).
+        // path of EncodeProjection. The field is an Integer: a Decimal sum
+        // over a field can need more digits than a Decimal holds, and that
+        // claim is refused before any projection is read twice (#751). The
+        // `where` bound is ADR-0009's: the sum throws near the top of the
+        // range (#910).
         var r = Discharge(@"
 module T
 
 shape Cart {
-  Total: Decimal
+  Total: Integer
 }
 
-pure Twice(c: Cart): Decimal
-  verify ""twice the projection"" forall (c) where c.Total >= -1000.0 && c.Total <= 1000.0 {
+pure Twice(c: Cart): Integer
+  verify ""twice the projection"" forall (c) where c.Total >= -1000 && c.Total <= 1000 {
     (c) == c.Total + c.Total
   }
 {

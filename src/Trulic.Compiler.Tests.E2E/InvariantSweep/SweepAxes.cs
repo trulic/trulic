@@ -197,6 +197,8 @@ internal static class SweepAxes
         {
             ["MatchExpr.Handling.Success"] = "the rewriter records a callee's success type there",
             ["MatchExpr.Handling.Errors"] = "the rewriter records a callee's error union there",
+            ["RejectionHandling.Owners.Success"] = "the rewriter records each owner's part of a mixed alias call there (#751)",
+            ["RejectionHandling.Owners.Errors"] = "the rewriter records each owner's error type of a mixed alias call there (#751)",
             ["EnumDecl.Variants.Fields.Type"] = "an enum's members project to variants with no fields (TRULIC1011)",
         };
 

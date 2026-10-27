@@ -196,11 +196,13 @@ pure Compute(a: {typeName}): {typeName}
 
     /// <summary>
     /// The other direction, so the widened draw is not a generator that fails
-    /// everything: a bounded claim over the same body stays `Verified` in both
-    /// tiers, and the boundary values the filter excludes cost it nothing.
+    /// everything: a bounded claim over the same body stays `Verified` in the
+    /// sampler, and the proof reaches no defect. The proof still refuses it,
+    /// for the product's precision rather than a defect: a 28-digit input
+    /// doubles past what a Decimal holds (#751).
     /// </summary>
     [Fact]
-    public void BothTiersVerifyTheSameBodyOnceItIsBounded()
+    public void BothTiersReachNoDefectOnceTheBodyIsBounded()
     {
         const string source = @"
 module T
@@ -215,7 +217,9 @@ pure Double(a: Decimal): Decimal
 }
 ";
         Assert.Equal(ConjectureSampler.Outcome.Verified, Sample(source).Outcome);
-        Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
+        var proved = Discharge(source);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, proved.Reason);
     }
 
     /// <summary>

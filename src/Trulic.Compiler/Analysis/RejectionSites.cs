@@ -181,6 +181,22 @@ internal static class RejectionSites
         RejectionHandling handling,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
+        // Several owners (#751): every owner's kinds, under the name of the
+        // type whose call it is.
+        if (handling.Owners is { } owners)
+        {
+            var parts = new List<VariantDomain>();
+            foreach (var form in owners)
+            {
+                if (ErrorDomainOf(form, moduleLookup) is not { } part)
+                    return null;
+                parts.Add(part);
+            }
+            return new VariantDomain(handling.Success.Name, IsError: true, parts.SelectMany(p => p.EffectiveVariants).ToList())
+            {
+                DeclaringModule = handling.ErrorsModule,
+            };
+        }
         if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
             return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
                 string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
@@ -197,6 +213,23 @@ internal static class RejectionSites
                 EffectiveVariants = domain.EffectiveVariants
                     .Where(v => handling.Kinds.Contains(v.Name)).ToList(),
             };
+    }
+
+    /// <summary>
+    /// The error domain a kind arm of the handling form answers to: the
+    /// owner that declares the kind the arm names, where the call rejects on
+    /// several owners, else the one error union.
+    /// </summary>
+    public static VariantDomain? ErrorDomainOfArm(
+        RejectionHandling handling,
+        AstNode pattern,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (handling.Owners is not { } owners)
+            return ErrorDomainOf(handling, moduleLookup);
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        var owner = owners.FirstOrDefault(o => variant is not null && o.Kinds.Contains(variant)) ?? owners[0];
+        return ErrorDomainOf(owner, moduleLookup);
     }
 
     /// <summary>

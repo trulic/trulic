@@ -5783,8 +5783,12 @@ public static partial class ExpressionEmitter
             return EmitPatternOver(pattern, match.Subject);
         if (Analysis.RejectionSites.ValueBinding(handling, pattern) is { } binding)
             return $"{{ IsError: false, Value: {BinderPattern(binding, CommonEmitter.EscapeCSharpIdentifier(binding.Name))} }}";
+        // A call of several owners returns a union that wraps each owner's
+        // value in its Kind (#751).
         if (!Analysis.RejectionSites.IsValueArm(handling, pattern))
-            return $"{{ IsError: true, Error: {EmitPattern(pattern)} }}";
+            return handling.Owners is null
+                ? $"{{ IsError: true, Error: {EmitPattern(pattern)} }}"
+                : $"{{ IsError: true, Error: {{ Kind: {EmitPattern(pattern)} }} }}";
         // An alias over a primitive emits as a record, and a constant or
         // relational pattern applies only to the primitive it wraps.
         var value = EmitPatternOver(pattern, match.Subject);

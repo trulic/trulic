@@ -98,7 +98,7 @@ public class DecimalContractPinTests : IDisposable
         var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
         var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
         Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
-        Assert.Contains("more than 28 decimal places", z3.Detail, StringComparison.Ordinal);
+        Assert.Contains("more digits than a Decimal holds", z3.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>

@@ -141,6 +141,77 @@ public class AliasLandingAnalysisTests
         Assert.Empty(Errors(diagnostics));
     }
 
+    [Fact]
+    public void ALanding_InAPrecondition_RaisesOnTheClause_AndOwesARow()
+    {
+        var diagnostics = Analyze("""
+            pure Use(w: WireId): Integer
+              verify "use" {
+                (WireId(1)) == 1
+              }
+            {
+              return w.Value;
+            }
+
+            pure Bounded(i: Integer): Integer
+              rejects WireId.OutOfRange | MathError.Overflow
+              check Use(i) < 100 rejects MathError.Overflow
+              verify "bounded" {
+                (1) == 1
+                (500) rejects MathError.Overflow
+              }
+            {
+              return i;
+            }
+            """);
+
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.DeadContractMember));
+        var missing = Assert.Single(Codes(diagnostics, DiagnosticCodes.MissingRejectionVerification));
+        Assert.Contains("WireId.OutOfRange", missing, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALanding_OnAnotherModulesErrorOfTheSameName_IsNotTheClausesRejection()
+    {
+        var library = TrulicParser.Parse("""
+            module Al.Lib
+
+            error MathError {
+              Overflow
+            }
+
+            type Money: Integer
+              check value >= 0 rejects MathError.Overflow
+            """);
+        var app = TrulicParser.Parse("""
+            module Al.App
+
+            import Al.Lib { Money }
+
+            error MathError {
+              Overflow
+            }
+
+            pure Price(i: Integer): Integer
+              rejects MathError
+              verify "price" {
+                (1) == 1
+              }
+            {
+              let m: Money = i;
+              return m.Value;
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([library, app]).Diagnostics;
+
+        // The landing rejects with Al.Lib's MathError, which the clause does
+        // not carry: it keeps its throw, and Al.App's Overflow is never raised.
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.MissingRejectionVerification));
+        Assert.Contains(Codes(diagnostics, DiagnosticCodes.DeadContractMember),
+            message => message.Contains("'Overflow'", System.StringComparison.Ordinal));
+    }
+
     // ---- the rejects clause -------------------------------------------------
 
     [Fact]
@@ -165,6 +236,96 @@ public class AliasLandingAnalysisTests
         var message = Assert.Single(Codes(diagnostics, DiagnosticCodes.AmbiguousRejection));
         Assert.Contains("'WireId'", message, System.StringComparison.Ordinal);
         Assert.Contains("'Port'", message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABareReject_TwoCarriedOwnersDeclare_IsAmbiguous_NotOutsideTheClause()
+    {
+        var diagnostics = Analyze("""
+            type Port: Integer
+              check value >= 0 rejects OutOfRange("a port is not negative")
+
+            pure Make(i: Integer): Integer
+              rejects WireId.OutOfRange | Port.OutOfRange
+              verify "rejects" {
+                (1) == 1
+                (-1) rejects WireId.OutOfRange
+              }
+            {
+              if (i < 0) {
+                reject OutOfRange;
+              }
+              return i;
+            }
+            """);
+
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.ClosedRejectionSetViolation));
+        var message = Assert.Single(Codes(diagnostics, DiagnosticCodes.AmbiguousRejection));
+        Assert.Contains("'WireId'", message, System.StringComparison.Ordinal);
+        Assert.Contains("'Port'", message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABareRow_TwoCarriedOwnersDeclare_IsAmbiguous()
+    {
+        var diagnostics = Analyze("""
+            type Port: Integer
+              check value >= 0 rejects OutOfRange("a port is not negative")
+
+            pure Make(i: Integer): Integer
+              rejects WireId.OutOfRange | Port.OutOfRange
+              verify "rejects" {
+                (1) == 1
+                (-1) rejects OutOfRange
+              }
+            {
+              if (i < 0) {
+                reject WireId.OutOfRange;
+              }
+              let p: Port = i;
+              return p.Value;
+            }
+            """);
+
+        Assert.Contains("Port.OutOfRange", Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.AmbiguousRejection).Help!, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AMatchOverAnAlias_WhoseOwnersShareAMemberName_SaysWhyItIsNotTheHandlingForm()
+    {
+        // Low.Bad and High.Bad share a name, so a bare arm `Bad` would name
+        // two rejections: the call lands, and the error says so rather than
+        // leaving the arms' own refusals to explain it.
+        var diagnostics = Analyze("""
+            error Low {
+              Bad
+            }
+
+            error High {
+              Bad
+            }
+
+            type Band: Integer
+              check value >= 0 rejects Low.Bad
+              check value < 10 rejects High.Bad
+
+            pure Handles(i: Integer): Integer
+              verify "handles" {
+                (5) == 5
+              }
+            {
+              return match Band(i) {
+                Low.Bad => -1
+                High.Bad => -2
+                b => b.Value
+              };
+            }
+            """);
+
+        var ambiguous = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.AmbiguousRejection);
+        Assert.Contains("'Low.Bad' and 'High.Bad'", ambiguous.Message, System.StringComparison.Ordinal);
+        Assert.Contains("lands here", ambiguous.Message, System.StringComparison.Ordinal);
     }
 
     [Fact]

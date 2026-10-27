@@ -1742,26 +1742,29 @@ first two rows do not perform, and reading it against a digit count would
 promise a rounding the last two do not. `DecimalContractPinTests.AResultThatRoundsBackIntoRange_IsRefused_ForAnOverflowNoRunReaches`
 holds the first row against all three tiers.
 
-Rounding is also where the PROOF tier parts from the other two, at BOTH ends of
-the range, because that tier reasons over exact rationals and does not model the
-scale reduction. **The two ends part in opposite directions, and only one of
-them is safe.**
+Rounding is also where the PROOF tier could part from the other two, at BOTH
+ends of the range, because that tier reasons over exact rationals and does not
+model the rounding. **It parts only in the safe direction.**
 
 At the FAR end the tier is conservative. `a + 0.1` at the maximum needs a 29th
 digit, so the host drops the fractional one and returns the maximum unchanged,
 while the tier sees an exact result past the bound and answers `refused`. A
 claim is declined where the run is fine — never a false `verified`.
 
-Near ZERO it is not. The tier proves an identity the run rounds away: `a * 0.5`
-is `proven` while `Halve(1e-28) == 0.0` and the sampler, asked directly,
-reports `failed` at that value. Z3 answers, so the pipeline does not sample it. That is a `verified` a run falsifies, which is the one
-direction this language exists to prevent, and it is inherited under #910 rather
-than fixed here. **The proof tier is the one to distrust at the scale limit**,
-and the paragraph on rounding below says so again where a reader meets the
-operation.
+Near ZERO, and wherever a result needs more digits than the type holds, the
+tier refuses rather than proving what the run rounds away (#751). A `+`, `-` or
+`*` over `Decimal` owes the proof that its exact result is one a `Decimal` holds:
+at most 28 places, with a coefficient below `2⁹⁶`. Where the solver cannot prove
+it, the claim is `refused` and the sampler answers it, as for an inexact `/`.
+`a * 0.5` over an unbounded `a` is refused, and the sampler reports `failed` at
+`Halve(1e-28)`, which the host rounds to `0.0`. `a + b` over two unbounded
+inputs is refused too, because `10.0 + 1e-28` needs 30 digits and the host
+rounds it to `10.0`. A shape that is exact whatever the operands are owes
+nothing: a sum with zero, a product by one or zero, and arithmetic whose
+operands' digits fit, such as an `Integer` scaled by a short literal.
 
-Both ends are pinned in `DecimalContractPinTests`, which is why the asymmetry is
-a measured claim rather than a caution.
+Both ends are pinned in `DecimalContractPinTests` and `DecimalPrecisionTests`,
+which is why the rule is a measured claim rather than a caution.
 
 Overflow is the line an author meets first, and it reads the same as the
 integer one: `Integer` throws when a `+`, `-` or `*` leaves its runtime width,
@@ -1806,19 +1809,17 @@ inside.
 obligation is on the VALUE and not on the precision. The `Real` sort carries no
 scale, so the PROOF tier reasons about exact rationals between the bounds and
 does not model the 28-digit granularity where a `Decimal` rounds rather than
-throwing. §4.8.8's refusal predicate covers `/` and `rounded` and does not reach
-a `*` by a literal that adds scale, so a proof is exact only where the operands'
-scales leave room.
+throwing. It refuses instead: a `+`, `-` or `*` whose exact result it cannot
+prove a `Decimal` holds is refused (§3.1.4, §4.8.8), so a proof never rests on
+a result the run rounds.
 
-`a * 0.5` is the shape to know. It discharges, and at the smallest positive
-`Decimal` the run rounds the result to zero, so `Halve(a) > 0` is false there
-and Z3 says `proven` anyway. The other two surfaces do NOT miss it: the
-sampler, asked directly, evaluates in the host decimal and draws the scale
-extreme, so it reports `Failed` with that value, and a `verify` row states the rounding
-directly. The proof tier is the one to distrust at the scale limit, and that is
-the gap #910's rounding row above closes.
-`DecimalContractPinTests.HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers`
-asserts all three answers as measured.
+`a * 0.5` is the shape to know. At the smallest positive `Decimal` the run
+rounds the result to zero, so `Halve(a) > 0` is false there. The proof tier
+refuses the product, and the sampler it hands the claim to evaluates in the host
+decimal, draws the scale extreme and reports `Failed` with that value; a
+`verify` row states the rounding directly.
+`DecimalContractPinTests.HalvingAtTheScaleLimit_IsRefusedByTheProof_AndFalsifiedByTheSampler`
+asserts the answers as measured.
 
 ## 3.2 Physical Quantities (Constrained Aliases)
 
@@ -1911,6 +1912,9 @@ failed check names, the landing rejects the function with it, as a `reject`
 statement does. A body can also write `reject OutOfRange;` itself. Elsewhere, a
 failed check throws `Trulic.Runtime.AliasValidationException`. A landing inside
 a lambda always throws, because the lambda can run after the function returns.
+A landing in one of the function's own `check` preconditions is a landing like
+one in the body: it rejects with the carried rejection and owes its `rejects`
+row.
 
 ```trulic emit
 module Docs.AliasLanding
@@ -4716,11 +4720,16 @@ the value and match it in the arm body, as `v => match v { Some(x) => … None =
 `RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
 host, and runs the emitted program.
 
-An explicit alias call, `match WireId(i) { … }`, is the handling form too when
-the alias's checks name rejections of one owner (§3.3). Its arms name those
-rejections, and a binding takes the alias value. The call does not land, so the
-function needs no `rejects` clause for it, and the form is legal in a lambda,
-where a landing throws.
+An explicit alias call, `match WireId(i) { … }`, is the handling form too
+(§3.3). Its arms name the rejections the alias's checks name, and a binding
+takes the alias value. The call does not land, so the function needs no
+`rejects` clause for it, and the form is legal in a lambda, where a landing
+throws. The checks may name rejections of several owners, an inline one and a
+member of a declared error: `match WireId(i) { WireId.OutOfRange => … MathError.Overflow => … w => … }`.
+A bare arm name is read against each owner. One shape is not the handling form:
+two owners that each declare a member of the same name, because a bare arm
+would name two rejections. That call lands like any other, and the `match` is
+**`TRULIC2170`**, naming both members.
 
 Two subjects are not the handling form. A callee that both rejects and emits
 has an outcome no arm can name, so a `match` over its call handles no
@@ -5783,9 +5792,9 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `verify … forall`)
 
-The Z3 discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding most laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear and discharge cleanly. Two construct classes do not: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a claim, and the sampler answers it (§6.10).
+The Z3 discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear. Three construct classes are refused: any `/` whose operands are not statically exact, any `rounded` operator over a `Decimal`, and a `+`, `-` or `*` whose exact result the solver cannot prove a `Decimal` holds (28 places in a 96-bit coefficient, §3.1.4; #751). The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a claim, and the sampler answers it (§6.10). A law over bounded inputs, or over shapes exact by construction (a sum with zero, a product by one), still discharges.
 
-The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter discharges because halving cannot leave a range the input is already inside; `a + b` over two of them does not, and reports `TRULIC3016` with the bound-the-input hint. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
+The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter cannot leave a range the input is already inside, so the range is not why it refuses: its precision is. `a + b` over two of them can leave the range, and reports `TRULIC3016` with the bound-the-input hint, because the range obligation is judged before the precision one. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
 
 The input assumption is the TIMELINE's modality, not the integer width's, and the difference is worth knowing. A magnitude outside §3.1.4's range is a value no run can hold, so it restricts the quantified domain on the goal side as well as the defect-freedom side, exactly as ADR-0029's host domains do. An out-of-width `Integer` is a value a run reaches and throws on, so its width bound stays on the defect-freedom side alone. A `Decimal` parameter therefore narrows a goal where an `Integer` parameter does not. The refusal reads the rows of the claim, the enclosing function body, and every function they reach.
 
@@ -6981,6 +6990,8 @@ The **callee-`check`** half of the guard is met most often in a `forall` row, in
 The **defect-freedom** half has no such limit: any `&&` or `||` the encoder reads carries its guard, in a row and in a function body alike. A body that writes `return x < 1000 && x * x < 1000000;` has its product discharged under the bound beside it, whatever the claim's own rows are made of. A `where` clause is not on that list, and the reason is the domain rule in §6.9.3 rather than a limit of the guard: the tier raises no defect-freedom obligation there for a guard to carry.
 
 The enclosing function's OWN `check` preconditions are not conditional on anything, so every row assumes them whatever shape the body has.
+
+A rejection the function raises in its body reads the same way (#751). A `reject` statement, and a landing that rejects on the function's `rejects` clause (§3.3), are paths on which no value is produced, so a value claim is answered on the domain without them, as for a `check`: `if (i < 0) { reject E.Neg; } return i;` and `check i >= 0 rejects E.Neg` get one verdict. A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
 
 The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition.
 

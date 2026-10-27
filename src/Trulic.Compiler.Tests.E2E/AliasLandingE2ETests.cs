@@ -148,9 +148,14 @@ public class AliasLandingE2ETests
     private static Type TypeNamed(string name) =>
         Loaded.Value.GetTypes().Single(t => t.Name == name && t.DeclaringType is null);
 
-    private static object? Call(string function, params object[] arguments)
+    private static object? Call(string function, params object[] arguments) =>
+        CallIn(Loaded.Value, function, arguments);
+
+    /// <summary>Calls <paramref name="function"/> of <paramref name="assembly"/>,
+    /// rethrowing what the call throws.</summary>
+    internal static object? CallIn(Assembly assembly, string function, params object[] arguments)
     {
-        var functions = Loaded.Value.GetTypes().Single(t => t.Name.EndsWith("Functions", StringComparison.Ordinal)
+        var functions = assembly.GetTypes().Single(t => t.Name.EndsWith("Functions", StringComparison.Ordinal)
             && t.GetMethod(function, BindingFlags.Public | BindingFlags.Static) is not null);
         try
         {
@@ -162,7 +167,7 @@ public class AliasLandingE2ETests
         }
     }
 
-    private static (bool IsOk, object? Payload) Outcome(object? result)
+    internal static (bool IsOk, object? Payload) Outcome(object? result)
     {
         Assert.NotNull(result);
         var type = result!.GetType();
@@ -300,7 +305,7 @@ public class AliasLandingE2ETests
         Assert.Contains("Overflow", overflow.Payload!.ToString(), StringComparison.Ordinal);
     }
 
-    private static Assembly CompileAndLoad(string source)
+    internal static Assembly CompileAndLoad(string source)
     {
         var module = TrulicParser.Parse(source);
         var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics

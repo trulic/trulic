@@ -1518,18 +1518,21 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
     /// </summary>
     [Theory]
     // Unsatisfiable in ℤ: no input at all, at any range.
-    [InlineData("Integer", "n == n + 1", "10000000000", true)]
+    [InlineData("Integer", "n == n + 1", "10000000000", true, true)]
     // Satisfiable over ℝ, empty under the DOMAIN RULE: every input the filter
     // admits is one its own arithmetic cannot be evaluated on, so the rule that
     // excludes those inputs empties the domain. The discriminator this change
     // turned on, crossed here rather than left to a reader.
-    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0", true)]
-    [InlineData("Integer", "n * n >= 0", "10000000000", false)]
-    [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false)]
-    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0", false)]
-    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false)]
+    // A Decimal filter's sum or product can need more digits than a Decimal
+    // holds, and the host reads the filter rounded, so the proof cannot
+    // assume it and refuses (#751); the sampler reads the host's value.
+    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0", true, false)]
+    [InlineData("Integer", "n * n >= 0", "10000000000", false, true)]
+    [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false, true)]
+    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0", false, false)]
+    [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false, false)]
     public void AFilterThatCannotBeEvaluated_ExcludesTheSample_FromBothTiersDomains(
-        string typeName, string filter, string bound, bool vacuous)
+        string typeName, string filter, string bound, bool vacuous, bool proved)
     {
         // The body is the identity, so only the FILTER and the row can produce
         // a verdict; the row is false for every input the filter excludes.
@@ -1560,9 +1563,12 @@ pure Id(n: {typeName}): {typeName}
 
         var module = TrulicParser.Parse(source);
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+        var proof = ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
         Assert.Equal(
-            ProofDischargeEngine.Outcome.Verified,
-            ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module).Outcome);
+            proved ? ProofDischargeEngine.Outcome.Verified : ProofDischargeEngine.Outcome.Refused,
+            proof.Outcome);
+        if (!proved)
+            Assert.Contains("more digits than a Decimal holds", proof.Detail, System.StringComparison.Ordinal);
     }
 
     /// <summary>A filter that merely evaluates FALSE still filters, and it

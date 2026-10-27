@@ -119,7 +119,10 @@ public static partial class ExpressionEmitter
             _handlingSubject = null;
             return $"{CommonEmitter.SpellBoundType(aliasType, BoundTypeNamespace)}.Create({argument})";
         }
-        return LandAt(aliasType, argument);
+        // A call is a primary expression the source can read a member of
+        // (`WireId(i).Value`), and a C# cast binds looser than member access,
+        // so the landing is parenthesized whole.
+        return $"({LandAt(aliasType, argument)})";
     }
 
     private static string EmitLambdaExpr(LambdaExpr lambda)
@@ -202,7 +205,7 @@ public static partial class ExpressionEmitter
             || analysis.DeclarationOf(landing) is not { Declaration: TypeAliasDecl alias } declaration)
             return [];
 
-        return RejectionChannels.AcceptedAt(channels, alias, declaration.Module.Name)
+        return RejectionChannels.AcceptedAt(channels, alias, declaration.Module, analysis)
             .Select(KindPatternType)
             .Distinct(StringComparer.Ordinal)
             .ToList();

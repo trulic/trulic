@@ -1347,11 +1347,41 @@ public sealed partial class TypeChecker
         void WalkArms(AstNode node)
         {
             if (node is MatchExpr match)
+            {
+                ReportUnhandledAliasMatch(match);
                 foreach (var arm in match.Arms)
                     ReportMessageAsPayload(arm.Pattern, index);
+            }
             foreach (var child in AstWalk.Children(node))
                 WalkArms(child);
         }
+    }
+
+    /// <summary>
+    /// TRULIC2170 (#751): <c>match Band(i)</c> over an alias whose checks name
+    /// two owners' members of one name has no handling form, because a bare
+    /// arm would name two rejections. The call lands instead, and the arms
+    /// then read the alias value, so the error says why rather than leaving
+    /// the arms' own refusals to explain it.
+    /// </summary>
+    private void ReportUnhandledAliasMatch(MatchExpr match)
+    {
+        if (match.Subject is not CallExpr { Arguments.Count: 1 } call
+            || _activeAnalysis is not { } analysis
+            || analysis.AliasCall(call.Target) is not { } plan
+            || analysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias }
+            || AliasRejectionKinds.SharedMemberName(alias) is not { } shared)
+            return;
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.AmbiguousRejection,
+            $"'match {alias.Name}(…)' cannot handle {alias.Name}'s rejections: its checks name "
+            + $"'{shared.First}.{shared.Variant}' and '{shared.Second}.{shared.Variant}', so an arm "
+            + $"'{shared.Variant}' would name two rejections. The call lands here instead.",
+            DiagnosticSeverity.Error,
+            call.Location)
+        {
+            Help = "Rename one of the two members, or land the value in a function whose `rejects` clause names both.",
+        });
     }
 
     private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index)

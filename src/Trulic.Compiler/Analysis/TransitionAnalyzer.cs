@@ -1719,7 +1719,11 @@ public static class TransitionAnalyzer
         CheckDuplicateVariantArms(match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern));
         CheckLiteralPatternCollisions(match, diagnostics);
 
-        var union = BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols);
+        // A call of several owners has no declared union: its kinds are every
+        // owner's (#751).
+        var union = handling.Owners is null
+            ? BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols)
+            : analysis?.ErrorDomainOf(handling);
         var kinds = union is null
             ? null
             : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);

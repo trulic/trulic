@@ -14,7 +14,9 @@ namespace Trulic.Verification.Tests.Smt;
 /// product whose exact value needs more than 28 decimal places. A product whose
 /// operands do not bound its places must be proved exact, and a claim over one
 /// the solver cannot prove exact is refused rather than decided over a value
-/// the host never computes.
+/// the host never computes. The same rule reaches a sum and a difference
+/// that can need more digits than the 96-bit mantissa holds
+/// (<c>DecimalPrecisionTests</c>).
 /// </summary>
 public class DecimalProductScaleTests
 {
@@ -52,7 +54,7 @@ pure Scale(x: Decimal): Boolean
         var r = Discharge(Scaling("x * 0.6666666666666666666666666667", "true"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
-        Assert.Contains("more than 28 decimal places", r.Detail);
+        Assert.Contains("more digits than a Decimal holds", r.Detail);
     }
 
     [Theory]
@@ -65,7 +67,7 @@ pure Scale(x: Decimal): Boolean
         // need more than the host holds, and the solver finds such an `x`.
         var r = Discharge(Scaling(product, product + " > 1.0", where: "where x > 0.0 && x < 2.0"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Contains("more than 28 decimal places", r.Detail);
+        Assert.Contains("more digits than a Decimal holds", r.Detail);
     }
 
     [Theory]
@@ -87,7 +89,7 @@ pure Scale(x: Decimal): Boolean
         // cannot assume the product exact there.
         var r = Discharge(Scaling("x * 2", "true", where: "where x * 0.5 > 0.0 && x < 1.0"));
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Contains("more than 28 decimal places", r.Detail);
+        Assert.Contains("more digits than a Decimal holds", r.Detail);
     }
 
     [Theory]

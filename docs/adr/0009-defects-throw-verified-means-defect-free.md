@@ -8,8 +8,10 @@ amended: 2026-10-27
 > landing it is the alias's rejection: the function rejects with it when its
 > `rejects` clause carries it, and the landing throws elsewhere. The closed
 > defect list does not change. The Z3 tier encodes a `reject` statement and a
-> landing that rejects as a rejection of the function, so a value claim holds
-> only where the function does not reject. See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
+> landing that rejects as a rejection of the function. An input the function
+> rejects leaves a value claim's domain, as an input an inlined callee's `check`
+> rejects does (language reference §6.9.2): the claim is answered on the inputs
+> the function returns on, and fails only on one of those. See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
 
 # Defects throw; `Verified` means defect-free
 

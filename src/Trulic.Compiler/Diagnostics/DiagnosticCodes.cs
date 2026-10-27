@@ -2113,6 +2113,9 @@ public static class DiagnosticCodes
     /// declares inline (#751), in a <c>rejects</c> clause, a verify row, a
     /// <c>reject</c> statement or a match arm. Each alias's name is its own
     /// error, so the author writes the owner: <c>WireId.OutOfRange</c>.
+    /// The same code reports a bare name two channels of one clause declare,
+    /// and a <c>match Band(i)</c> over an alias whose checks name two owners'
+    /// members of one name, which has no handling form.
     /// </summary>
     public const string AmbiguousRejection = "TRULIC2170";
 

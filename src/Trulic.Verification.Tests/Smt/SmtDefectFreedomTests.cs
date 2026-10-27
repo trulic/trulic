@@ -382,11 +382,13 @@ pure Double(a: Decimal): Decimal
     }
 
     [Fact]
-    public void BoundedDecimalProduct_Verifies()
+    public void BoundedDecimalProduct_ReachesNoDefect()
     {
-        // The differential for the refusal above: bounding the input proves the
-        // claim AND defect-freedom, so the bound is what the tier is missing
-        // rather than the Real sort itself.
+        // The differential for the refusal above: bounding the input proves
+        // defect-freedom, so the bound is what the range obligation was
+        // missing. The claim is still refused, for a reason that is no
+        // defect: a 28-digit input doubles past what a Decimal holds, and the
+        // host rounds it (#751).
         var r = Discharge(@"
 module T
 
@@ -398,7 +400,9 @@ pure Double(a: Decimal): Decimal
   return a * 2;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
+        Assert.Contains("more digits than a Decimal holds", r.Detail, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -492,7 +496,9 @@ pure Scale(n: Integer): Decimal
     {
         // The ADR-0009 short-circuit narrowing reads the same on the Real side:
         // the product runs only when the left operand lets it through, so the
-        // bound beside it answers the obligation.
+        // bound beside it answers the range obligation. Range obligations are
+        // judged first, so the refusal that remains is the product's
+        // precision (#751), not a defect.
         var r = Discharge(@"
 module T
 
@@ -504,7 +510,8 @@ pure Small(a: Decimal): Boolean
   return a < 1000.0 && a * 2 < 2000.0;
 }
 ");
-        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason);
     }
 
     /// <summary>Constant arithmetic runs as its folded value, so an

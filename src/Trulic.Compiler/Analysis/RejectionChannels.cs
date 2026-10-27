@@ -65,25 +65,52 @@ internal static class AliasRejectionKinds
         return chain;
     }
 
-    /// <summary>Whether every check of <paramref name="alias"/> names a
-    /// rejection and all of them belong to one owner: the alias itself, or one
-    /// declared error. Only such an alias has one union a handling-form
-    /// <c>match</c> over its call can name kinds of.</summary>
-    public static bool HasOneOwner(TypeAliasDecl alias)
+    /// <summary>
+    /// The owners the checks of <paramref name="alias"/> name, in the order
+    /// the checks first name them: the empty string for the alias's own inline
+    /// names, the error type's name for a declared member. Null when the alias
+    /// has no check, when a check names no rejection (a bare text), or when two
+    /// owners name a member of the same name: a handling-form <c>match</c>
+    /// over the alias's call names each kind by its member name, so the names
+    /// must tell the owners apart.
+    /// </summary>
+    public static IReadOnlyList<string>? HandledOwners(TypeAliasDecl alias) =>
+        SharedMemberName(alias) is null ? OwnersOf(alias) : null;
+
+    /// <summary>
+    /// The first member name two owners of <paramref name="alias"/>'s checks
+    /// both declare, with those owners as the checks spell them, or null. Such
+    /// an alias has no handling form (<see cref="HandledOwners"/>).
+    /// </summary>
+    public static (string Variant, string First, string Second)? SharedMemberName(TypeAliasDecl alias)
+    {
+        var ownerOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var check in alias.Checks)
+        {
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+                continue;
+            var owner = form.OwnerType ?? alias.Name;
+            if (ownerOf.TryGetValue(form.Variant, out var earlier) && !string.Equals(earlier, owner, StringComparison.Ordinal))
+                return (form.Variant, earlier, owner);
+            ownerOf[form.Variant] = owner;
+        }
+        return null;
+    }
+
+    private static List<string>? OwnersOf(TypeAliasDecl alias)
     {
         if (alias.Checks.Count == 0)
-            return false;
-        string? owner = null;
-        for (var i = 0; i < alias.Checks.Count; i++)
+            return null;
+        var owners = new List<string>();
+        foreach (var check in alias.Checks)
         {
-            if (RejectionForms.Resolve(alias.Checks[i].RejectsExpr) is not { } form)
-                return false;
-            var current = form.OwnerType ?? string.Empty;
-            if (i > 0 && !string.Equals(owner, current, StringComparison.Ordinal))
-                return false;
-            owner = current;
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+                return null;
+            var owner = form.OwnerType ?? string.Empty;
+            if (!owners.Contains(owner, StringComparer.Ordinal))
+                owners.Add(owner);
         }
-        return true;
+        return owners;
     }
 
     /// <summary>Whether <paramref name="check"/> names a rejection of its own
@@ -338,27 +365,40 @@ internal static class RejectionChannels
     /// its throw. The emitter's <c>Land</c> and the contract obligations both
     /// read this list, so a landing the code turns into a rejection is the
     /// landing a verify row owes.
+    /// <para>
+    /// A check's rejection is resolved in the alias's own module and compared
+    /// by identity (#714): two modules that each declare <c>error
+    /// MathError</c> declare two errors, and a check of one is no rejection of
+    /// a clause that names the other.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<RejectionKind> AcceptedAt(
-        ChannelSet channels, TypeAliasDecl alias, string aliasModule)
+        ChannelSet channels, TypeAliasDecl alias, ModuleDecl aliasModule, ModuleAnalysis analysis)
     {
         var kinds = new List<RejectionKind>();
-        foreach (var check in alias.Checks)
-        {
-            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
-                continue;
-            var kind = form.Owner is null
-                ? channels.Kinds.FirstOrDefault(k => k.Group.IsAliasRejection
-                    && string.Equals(k.Group.Name, alias.Name, StringComparison.Ordinal)
-                    && string.Equals(k.Group.DeclaringModule, aliasModule, StringComparison.Ordinal)
-                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal))
-                : channels.Kinds.FirstOrDefault(k => !k.Group.IsAliasRejection
-                    && string.Equals(k.Group.Name, form.OwnerType, StringComparison.Ordinal)
-                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
-            if (kind is not null && !kinds.Any(k => k.SameAs(kind)))
-                kinds.Add(kind);
-        }
+        if (channels.IsEmpty)
+            return kinds;
+        foreach (var kind in LandingKinds(alias, aliasModule.Name, ScopeOf(aliasModule, analysis)))
+            if (channels.Kinds.FirstOrDefault(k => k.SameAs(kind)) is { } carried
+                && !kinds.Any(k => k.SameAs(carried)))
+                kinds.Add(carried);
         return kinds;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<
+        ModuleAnalysis, Dictionary<ModuleDecl, RejectionScope>> Scopes = new();
+
+    /// <summary>The rejection scope of <paramref name="module"/> as
+    /// <paramref name="analysis"/> sees it, built once per pair.</summary>
+    private static RejectionScope ScopeOf(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var byModule = Scopes.GetValue(analysis, _ => new Dictionary<ModuleDecl, RejectionScope>(RejectionSites.ReferenceComparer<ModuleDecl>.Instance));
+        lock (byModule)
+        {
+            if (!byModule.TryGetValue(module, out var scope))
+                byModule[module] = scope = RejectionScope.For(module, analysis.VisibleModules.ToList());
+            return scope;
+        }
     }
 
     /// <summary>

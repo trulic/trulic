@@ -21,7 +21,50 @@ internal static class LandingSites
 {
     /// <summary>One landing: the node that lands, and the alias it lands at
     /// with the module that declares it.</summary>
-    internal readonly record struct Landing(AstNode Node, TypeAliasDecl Alias, string Module);
+    internal readonly record struct Landing(AstNode Node, TypeAliasDecl Alias, ModuleDecl Declaring)
+    {
+        /// <summary>The name of the module that declares the alias.</summary>
+        public string Module => Declaring.Name;
+    }
+
+    /// <summary>
+    /// The landings of <paramref name="fn"/>: those in each <c>check</c>
+    /// condition, which run before the body and can reject on the same
+    /// clause, then those in the body.
+    /// </summary>
+    public static IReadOnlyList<Landing> InFunction(FunctionDecl fn, ModuleAnalysis analysis)
+    {
+        var landings = new List<Landing>();
+        foreach (var check in fn.Checks)
+            landings.AddRange(In(check.Condition, analysis));
+        landings.AddRange(In(fn.Body, analysis));
+        return landings;
+    }
+
+    /// <summary>
+    /// The aliases with a check that <paramref name="node"/> lands at through
+    /// the conversion the typing pass records for it, each with the module
+    /// that declares it. Empty where the node converts to no alias. The one
+    /// reading of "this value enters an alias slot": the obligations, the
+    /// emitter and the Z3 tier all ask here.
+    /// </summary>
+    public static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> ConversionLandingsAt(
+        AstNode node, ModuleAnalysis analysis)
+    {
+        var typed = analysis.Typed;
+        if (!typed.HasConversionEntry(node)
+            || typed.SlotAt(node) is not { } slot
+            || typed.TypeOf(node) is not { } type
+            || ModuleAnalysis.SameType(type, slot)
+            || Binding.ConversionLattice.Spelling(typed.ConversionAt(node), type, slot, analysis)
+                is not { TargetLandings.Count: > 0 } conversion)
+            return [];
+        var found = new List<(TypeAliasDecl, ModuleDecl)>();
+        foreach (var landing in conversion.TargetLandings)
+            if (analysis.DeclarationOf(landing) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } alias } declaration)
+                found.Add((alias, declaration.Module));
+        return found;
+    }
 
     /// <summary>The landings under <paramref name="root"/> at an alias with a
     /// check, in source order.</summary>
@@ -47,43 +90,32 @@ internal static class LandingSites
                 return;
             }
 
-            AddConversionLandings(node);
-            if (node is CallExpr call && analysis.AliasCall(call.Target) is { } plan)
-                Add(node, plan.AliasType);
+            foreach (var (alias, declaring) in ConversionLandingsAt(node, analysis))
+                Add(node, alias, declaring);
+            if (node is CallExpr call && analysis.AliasCall(call.Target) is { } plan
+                && analysis.DeclarationOf(plan.AliasType) is
+                    { Declaration: TypeAliasDecl { Checks.Count: > 0 } called } declaration)
+                Add(node, called, declaration.Module);
             foreach (var child in AstWalk.Children(node))
                 Walk(child);
         }
 
-        void AddConversionLandings(AstNode node)
+        void Add(AstNode node, TypeAliasDecl alias, ModuleDecl declaring)
         {
-            var typed = analysis.Typed;
-            if (!typed.HasConversionEntry(node)
-                || typed.SlotAt(node) is not { } slot
-                || typed.TypeOf(node) is not { } type
-                || ModuleAnalysis.SameType(type, slot)
-                || Binding.ConversionLattice.Spelling(typed.ConversionAt(node), type, slot, analysis)
-                    is not { TargetLandings.Count: > 0 } conversion)
-                return;
-            foreach (var landing in conversion.TargetLandings)
-                Add(node, landing);
-        }
-
-        void Add(AstNode node, BoundType alias)
-        {
-            if (analysis.DeclarationOf(alias) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } declared } declaration
-                && !landings.Any(l => ReferenceEquals(l.Node, node) && ReferenceEquals(l.Alias, declared)))
-                landings.Add(new Landing(node, declared, declaration.Module.Name));
+            if (!landings.Any(l => ReferenceEquals(l.Node, node) && ReferenceEquals(l.Alias, alias)))
+                landings.Add(new Landing(node, alias, declaring));
         }
     }
 
     /// <summary>
     /// Whether <paramref name="call"/>, a <c>match</c> subject, is an alias
     /// call the rewriter reads as the handling form: an alias whose checks
-    /// each name a rejection, all of one owner.
+    /// each name a rejection, of one owner or of several
+    /// (<see cref="AliasRejectionKinds.HandledOwners"/>).
     /// </summary>
     public static bool IsHandledAliasCall(CallExpr call, ModuleAnalysis analysis) =>
         call.Arguments.Count == 1
         && analysis.AliasCall(call.Target) is { } plan
         && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl alias }
-        && AliasRejectionKinds.HasOneOwner(alias);
+        && AliasRejectionKinds.HandledOwners(alias) is not null;
 }

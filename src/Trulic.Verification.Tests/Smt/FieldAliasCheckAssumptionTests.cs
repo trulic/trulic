@@ -11,9 +11,10 @@ namespace Trulic.Verification.Tests.Smt;
 /// inherited <c>check</c> clauses into a proof, as a <c>forall</c> binding of
 /// that type does (#458). Without them the field ranged over the whole base
 /// sort and Z3 returned a counter-example the type excludes.
-/// <para>The fixtures use sums and whole-number factors: a product of two
-/// <c>Decimal</c> values can need more places than the host holds, and that
-/// claim is refused before any obligation here is stated.</para>
+/// <para>The fixtures read a <c>Decimal</c> field without arithmetic, and the
+/// alias checks that do arithmetic are over <c>Integer</c>: a <c>Decimal</c>
+/// sum or product can need more digits than the host holds, and that claim is
+/// refused before any obligation here is stated (#751).</para>
 /// </summary>
 public class FieldAliasCheckAssumptionTests
 {
@@ -42,12 +43,15 @@ entity Order {{
   Total: {totalType}
 }}
 
-pure AmountDue(order: Order, waived: Integer): Decimal
-  verify ""a waiver never raises the amount due"" forall (order, waived) where waived >= 0 && waived <= 1 {{
+pure AmountDue(order: Order, waived: Boolean): Decimal
+  verify ""a waiver never raises the amount due"" forall (order, waived) {{
     (order, waived) <= order.Total
   }}
 {{
-  return order.Total * (1 - waived);
+  if (waived) {{
+    return 0.0;
+  }}
+  return order.Total;
 }}
 ";
 
@@ -109,7 +113,7 @@ error BigError {
   OutOfRange
 }
 
-type Big: Decimal
+type Big: Integer
   check value + value >= value rejects BigError.OutOfRange
 
 entity Box {
@@ -117,7 +121,7 @@ entity Box {
   Value: Big
 }
 
-pure Unwrap(box: Box): Decimal
+pure Unwrap(box: Box): Integer
   verify ""the value is the value"" forall (box) {
     (box) == box.Value
   }
@@ -134,7 +138,7 @@ error BigError {
   OutOfRange
 }
 
-type Big: Decimal
+type Big: Integer
   check value + value >= value rejects BigError.OutOfRange
 
 entity Box {
@@ -142,9 +146,9 @@ entity Box {
   Value: Big
 }
 
-pure Fourth(box: Box): Decimal
+pure Fourth(box: Box): Integer
   verify ""four of a value are never negative"" forall (box) {
-    (box) >= 0.0
+    (box) >= 0
   }
 {
   return box.Value + box.Value + box.Value + box.Value;
@@ -165,7 +169,7 @@ error BigError {
   OutOfRange
 }
 
-type Big: Decimal
+type Big: Integer
   check value + value >= value rejects BigError.OutOfRange
 
 entity Box {
@@ -173,8 +177,8 @@ entity Box {
   Value: Big
 }
 
-pure Unwrap(box: Box): Decimal
-  verify ""concrete"" { (Box { Id: ""00000000-0000-0000-0000-000000000000"", Value: 2.0 }) == 2.0 }
+pure Unwrap(box: Box): Integer
+  verify ""concrete"" { (Box { Id: ""00000000-0000-0000-0000-000000000000"", Value: 2 }) == 2 }
   verify ""the value is the value"" forall (box) {
     (box) == box.Value
   }
@@ -223,7 +227,7 @@ error BigError {{
   OutOfRange
 }}
 
-type Big: Decimal
+type Big: Integer
   check value + value >= value rejects BigError.OutOfRange
 
 entity Box {{
@@ -231,9 +235,9 @@ entity Box {{
   Value: Big
 }}
 
-pure Square(box: Box, flag: Boolean): Decimal
+pure Square(box: Box, flag: Boolean): Integer
   verify ""a double is never negative"" forall (box, flag) {{
-    (box, flag) >= 0.0
+    (box, flag) >= 0
   }}
 {{
   return {body};
@@ -248,7 +252,7 @@ pure Square(box: Box, flag: Boolean): Decimal
     /// carries the guard that says which — exactly as a <c>where</c> clause's
     /// and a binding's do.
     ///
-    /// <para>`check value &gt; 100.0 || value + value &gt;= 0.0` admits the
+    /// <para>`check value &gt; 100 || value + value &gt;= 0` admits the
     /// maximum through its LEFT operand, so a `Box` holding it is
     /// constructible and the row that names it runs. Its double is not
     /// representable, so a body that doubles the field reaches a defect the
@@ -272,10 +276,10 @@ pure Square(box: Box, flag: Boolean): Decimal
     /// </summary>
     [Theory]
     // The maximum reaches the body through the check's LEFT operand.
-    [InlineData("value > 100.0 || value + value >= 0.0", "value > 100.0 && value + value >= 0.0")]
+    [InlineData("value > 100 || value + value >= 0", "value > 100 && value + value >= 0")]
     // A large NEGATIVE value reaches it the same way, and doubles past the
     // range just as far — the guard is what excludes it, not the sign.
-    [InlineData("value < 0.0 || value + value < 100.0", "value < 0.0 && value + value < 100.0")]
+    [InlineData("value < 0 || value + value < 100", "value < 0 && value + value < 100")]
     public void ACheckThatShortCircuitsPastItsArithmetic_AssumesItOnlyWhereItEvaluatesIt(
         string shortCircuiting, string guarded)
     {
@@ -286,7 +290,7 @@ error BigError {{
   OutOfRange
 }}
 
-type Big: Decimal
+type Big: Integer
   check {shortCircuiting} rejects BigError.OutOfRange
 
 entity Box {{
@@ -294,9 +298,9 @@ entity Box {{
   Value: Big
 }}
 
-pure Cancel(box: Box): Decimal
+pure Cancel(box: Box): Integer
   verify ""a value doubled and taken away twice is zero"" forall (box) {{
-    (box) == 0.0
+    (box) == 0
   }}
 {{
   return box.Value + box.Value - box.Value - box.Value;

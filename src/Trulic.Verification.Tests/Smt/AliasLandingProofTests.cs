@@ -9,9 +9,10 @@ namespace Trulic.Verification.Tests.Smt;
 /// <summary>
 /// The Z3 tier reads a rejection a function raises (#751, ADR-0040): a
 /// <c>reject</c> statement and a landing whose rejection the clause carries
-/// leave the function as that rejection, so a value claim holds only where the
-/// function does not reject. Before, the encoder read the body as if every
-/// input reached the <c>return</c>, and proved a claim the host refutes.
+/// leave the function as that rejection. An input the function rejects leaves
+/// a value claim's domain, as an input a <c>check</c> rejects does (§6.9.2),
+/// so a claim speaks of the inputs the function returns a value for. A claim
+/// false on a returning input still fails.
 /// </summary>
 public class AliasLandingProofTests : IDisposable
 {
@@ -49,6 +50,9 @@ public class AliasLandingProofTests : IDisposable
           verify "every input lands" forall (i) where i < 1 {
             (i) == i
           }
+          verify "a returning input is zero" forall (i) where i < 2 {
+            (i) == 0
+          }
         {
           let wire: WireId = i;
           return wire.Value;
@@ -66,6 +70,9 @@ public class AliasLandingProofTests : IDisposable
           verify "every input passes" forall (i) {
             (i) == i
           }
+          verify "a returning input is zero" forall (i) where i < 2 {
+            (i) == 0
+          }
         {
           if (i < 0) {
             reject OutOfRange;
@@ -78,7 +85,7 @@ public class AliasLandingProofTests : IDisposable
         Assert.Single(run.Results, r => r.EntryName == entry);
 
     [Fact]
-    public void AValueClaim_HoldsWhereTheLandingAccepts_AndFailsWhereItRejects()
+    public void AnInputTheLandingRejects_LeavesTheClaimsDomain()
     {
         File.WriteAllText(Path.Combine(_tempDir, "Proof.trulic"), Module);
 
@@ -86,22 +93,233 @@ public class AliasLandingProofTests : IDisposable
 
         Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(VerificationState.Verified, Claim(run, "forall_Make_a_non_negative_input_lands").State);
-        var landing = Claim(run, "forall_Make_every_input_lands");
-        Assert.Equal(VerificationState.Failed, landing.State);
-        Assert.Contains("i = -1", landing.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Verified, Claim(run, "forall_Make_every_input_lands").State);
     }
 
     [Fact]
-    public void AValueClaim_HoldsWhereABareRejectDoesNotFire_AndFailsWhereItDoes()
+    public void AnInputABareRejectRejects_LeavesTheClaimsDomain()
     {
         File.WriteAllText(Path.Combine(_tempDir, "Proof.trulic"), Module);
 
         var run = VerifyRunner.Run(_tempDir);
 
         Assert.Equal(VerificationState.Verified, Claim(run, "forall_Bare_a_non_negative_input_passes").State);
-        var bare = Claim(run, "forall_Bare_every_input_passes");
-        Assert.Equal(VerificationState.Failed, bare.State);
-        Assert.Contains("i = -", bare.Message, StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Verified, Claim(run, "forall_Bare_every_input_passes").State);
+    }
+
+    [Theory]
+    [InlineData("forall_Make_a_returning_input_is_zero")]
+    [InlineData("forall_Bare_a_returning_input_is_zero")]
+    public void AClaimFalseOnAReturningInput_StillFails(string entry)
+    {
+        // The differential: the domain loses the rejected inputs only. The
+        // claim holds at 0 and fails at 1, the one returning input it is false
+        // on; a rejected input is never the counter-example.
+        File.WriteAllText(Path.Combine(_tempDir, "Proof.trulic"), Module);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = Claim(run, entry);
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.Contains("i = 1", claim.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ARejectAndTheSameCheck_GetOneVerdict()
+    {
+        // A `reject` statement and the `check` the build says it can be
+        // written as are one function; the tier answers both alike.
+        File.WriteAllText(Path.Combine(_tempDir, "Twins.trulic"), """
+            module Test.LandingTwins
+
+            error E {
+              Neg
+            }
+
+            pure ByCheck(i: Integer): Integer
+              rejects E
+              check i >= 0 rejects E.Neg
+              verify "rows" {
+                (1) == 1
+                (-1) rejects E.Neg
+              }
+              verify "every input" forall (i) {
+                (i) == i
+              }
+            {
+              return i;
+            }
+
+            pure ByReject(i: Integer): Integer
+              rejects E
+              verify "rows" {
+                (1) == 1
+                (-1) rejects E.Neg
+              }
+              verify "every input" forall (i) {
+                (i) == i
+              }
+            {
+              if (i < 0) {
+                reject E.Neg;
+              }
+              return i;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(VerificationState.Verified, Claim(run, "forall_ByCheck_every_input").State);
+        Assert.Equal(VerificationState.Verified, Claim(run, "forall_ByReject_every_input").State);
+    }
+
+    [Fact]
+    public void ACalleeLanding_IsReadAgainstTheCalleesClause()
+    {
+        // `ToWire` declares no rejection, so its landing throws at run time:
+        // it is not `F`'s rejection, and it must not take an input out of
+        // `F`'s claims. Read against `F`'s clause, it excluded every input
+        // below 5 and blessed "never negative".
+        File.WriteAllText(Path.Combine(_tempDir, "Frames.trulic"), """
+            module Test.LandingFrames
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure ToWire(i: Integer): WireId
+              verify "rows" {
+                (1) == 1
+              }
+            {
+              return i;
+            }
+
+            pure F(i: Integer): Integer
+              rejects WireId.OutOfRange
+              verify "rows" {
+                (9) == 4
+                (-1) rejects WireId.OutOfRange
+              }
+              verify "shift" forall (i) where i >= 0 {
+                (i) == i - 5
+              }
+              verify "never negative" forall (i) where i >= 0 {
+                (i) >= 0
+              }
+            {
+              let a: WireId = i;
+              let b: WireId = ToWire(a.Value - 5);
+              return b.Value;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(VerificationState.Verified, Claim(run, "forall_F_shift").State);
+        var negative = Claim(run, "forall_F_never_negative");
+        Assert.Equal(VerificationState.Failed, negative.State);
+        Assert.Contains("i = ", negative.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnUnencodedLandingInAnInlinedCallee_RefusesTheClaim()
+    {
+        // `H` lands `i` at an argument, a position the tier does not encode,
+        // so its claim is refused. `G` reaches the same landing through `H`;
+        // it was proved, because only the top-level body was searched.
+        File.WriteAllText(Path.Combine(_tempDir, "Inlined.trulic"), """
+            module Test.LandingInlined
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Use(w: WireId): Integer
+              verify "rows" {
+                (WireId(1)) == 1
+              }
+            {
+              return w.Value;
+            }
+
+            pure H(i: Integer): Integer
+              rejects WireId.OutOfRange
+              verify "rows" {
+                (1) == 1
+                (-1) rejects WireId.OutOfRange
+              }
+              verify "every input" forall (i) {
+                (i) == i
+              }
+            {
+              return Use(i);
+            }
+
+            pure G(i: Integer): Integer
+              rejects WireId.OutOfRange
+              verify "rows" {
+                (1) == 1
+                (-1) rejects WireId.OutOfRange
+              }
+              verify "every input" forall (i) {
+                (i) == i
+              }
+            {
+              return H(i);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var top = Claim(run, "forall_H_every_input");
+        var inlined = Claim(run, "forall_G_every_input");
+        Assert.NotEqual(VerificationState.Verified, top.State);
+        Assert.Equal(top.State, inlined.State);
+        Assert.Contains("does not encode", inlined.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ALandingInACheck_RefusesTheClaim()
+    {
+        // `Use(i)` in `P`'s check lands `i` at an argument; the tier does not
+        // encode that landing, so it refuses rather than reading the check as
+        // a plain precondition.
+        File.WriteAllText(Path.Combine(_tempDir, "CheckLanding.trulic"), """
+            module Test.LandingInCheck
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+              check value < 1000 rejects TooBig("a wire id is under a thousand")
+
+            pure Use(w: WireId): Integer
+              verify "rows" {
+                (WireId(1)) == 1
+              }
+            {
+              return w.Value;
+            }
+
+            pure P(i: Integer): Integer
+              rejects WireId.OutOfRange | WireId.TooBig
+              check Use(i) < 100 rejects WireId.TooBig
+              verify "p" {
+                (1) == 1
+                (500) rejects WireId.TooBig
+                (-1) rejects WireId.OutOfRange
+              }
+              verify "every input" forall (i) {
+                (i) == i
+              }
+            {
+              let w: WireId = i;
+              return w.Value;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = Claim(run, "forall_P_every_input");
+        Assert.NotEqual(VerificationState.Verified, claim.State);
+        Assert.Contains("does not encode", claim.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -140,5 +358,52 @@ public class AliasLandingProofTests : IDisposable
 
         Assert.Equal(VerificationState.Verified, Claim(run, "vc.reject.Mixed.DivideByZero").State);
         Assert.Equal(VerificationState.Failed, Claim(run, "vc.reject.Mixed.Overflow").State);
+    }
+
+    /// <summary>
+    /// A row's rejection arms carry the kind, not the payload, so a claim
+    /// that states a payload is refused: compared by kind it would pass on
+    /// any payload of that kind. Source writes no `rejects` row in a `forall`
+    /// block (TRULIC1001), so the claim is built from a concrete row's
+    /// expectation and discharged directly.
+    /// </summary>
+    [Fact]
+    public void ARejectsClaimThatStatesAPayload_IsRefused()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse("""
+            module Test.PayloadClaim
+
+            error E {
+              Bad(Code: Integer)
+            }
+
+            pure P(n: Integer): Integer
+              rejects E
+              verify "rows" {
+                (1) == 1
+                (0) rejects E.Bad { Code: 999 }
+              }
+              verify "zero" forall (n) where n == 0 {
+                (n) == n
+              }
+            {
+              if (n <= 0) {
+                reject E.Bad { Code: n };
+              }
+              return n;
+            }
+            """);
+        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var row = fn.VerifyBlocks[0].Assertions[1];
+        var proof = fn.ForallBlocks[0];
+        var claim = proof with
+        {
+            Assertions = [proof.Assertions[0] with { Expected = row.Expected }],
+        };
+
+        var result = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(claim, fn, module);
+
+        Assert.NotEqual(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Verified, result.Outcome);
+        Assert.Contains("payload", result.Detail ?? "", StringComparison.Ordinal);
     }
 }
