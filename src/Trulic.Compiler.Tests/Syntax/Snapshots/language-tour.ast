@@ -298,6 +298,8 @@ ModuleDecl @1:1-195:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -314,6 +316,7 @@ ModuleDecl @1:1-195:3
             OtherwiseLocation: <null>
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [1] TransitionEntry @103:5-105:6
             Name: "Pay"
@@ -328,6 +331,8 @@ ModuleDecl @1:1-195:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -344,6 +349,7 @@ ModuleDecl @1:1-195:3
             OtherwiseLocation: <null>
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
         Never: [1]
           [0] NeverTransitionEntry @107:5-107:59
@@ -800,6 +806,8 @@ ModuleDecl @1:1-195:3
                     Fulfills: []
                     WithTrailingComma: false
                     StatedRationale: <null>
+                    EnteredCase: <null>
+                    SourcePatterns: <null>
                     FromInit: false
                     FromAny: true
                     TargetOmitted: true
@@ -816,6 +824,8 @@ ModuleDecl @1:1-195:3
                 OtherwiseLocation: <null>
                 Clauses: <null>
                 Binding: <null>
+                HeadPattern: IdentifierExpr @188:7-188:18
+                  Name: "OrderPlaced"
                 LentFrom: <null>
         ForallBlocks: []
         Decorated: false

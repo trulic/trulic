@@ -1076,7 +1076,7 @@ public class UndefinedReferenceAnalyzerTests
                 init { Count: 0 }
 
                 Evt {
-                  Bump(evt): _ => with { Count: Count + evt.By }
+                  Bump evt: _ => with { Count: Count + evt.By }
                 }
               }
             }
@@ -1097,7 +1097,7 @@ public class UndefinedReferenceAnalyzerTests
                 init { Count: 0 }
 
                 Evt {
-                  Bump(evt): _ => with { Count: Count + evnt.By }
+                  Bump evt: _ => with { Count: Count + evnt.By }
                 }
               }
             }

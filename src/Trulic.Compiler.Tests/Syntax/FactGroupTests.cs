@@ -49,8 +49,8 @@ public class FactGroupTests
               Paid => Shipped
             }
             PaymentEvent {
-              Captured(c): Draft => Paid
-              Refunded(r) {
+              Captured c: Draft => Paid
+              Refunded r {
                 Paid => Refunded
                 _ => unchanged
               }
@@ -88,7 +88,7 @@ public class FactGroupTests
     {
         var group = Assert.Single(Block(Order("""
                 PaymentEvent {
-                  Captured(c): Draft => Paid
+                  Captured c: Draft => Paid
                     check c.Amount > 0 rejects PayError.Late
                   Refunded: _ => unchanged
                 }
@@ -104,7 +104,7 @@ public class FactGroupTests
 
         var formatted = Formatter.FormatOrThrow(source);
 
-        Assert.Contains("\n        PaymentEvent {\n            Captured(c): Draft => Paid\n", formatted, StringComparison.Ordinal);
+        Assert.Contains("\n        PaymentEvent {\n            Captured c: Draft => Paid\n", formatted, StringComparison.Ordinal);
         Assert.DoesNotContain("handles", formatted, StringComparison.Ordinal);
         Assert.Equal(formatted, Formatter.FormatOrThrow(formatted));
     }

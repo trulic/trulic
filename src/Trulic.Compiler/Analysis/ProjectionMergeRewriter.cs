@@ -420,7 +420,7 @@ public static class ProjectionMergeRewriter
                     return null;
                 var fields = assignments.Select(assignment => Text(source, lineStarts, assignment, reads));
                 var bound = assignments.Any(assignment => Names(assignment, handler.BindingName));
-                return $"{head}{(bound ? $"({handler.BindingName})" : "")}: _ => with {{ {string.Join(", ", fields)} }}";
+                return $"{head}{(bound ? $" {handler.BindingName}" : "")}: _ => with {{ {string.Join(", ", fields)} }}";
             }
             default:
                 return null;

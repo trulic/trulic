@@ -314,18 +314,39 @@ public sealed partial class TypeChecker
         // A command sees its parameters; a fact (#744) the name it binds its
         // variant to. Both write the fields the same way.
         var members = transitions.Entries
-            .Select(entry => (Entry: entry, Names: entry.Params.Select(p => (p.Name, Type: p.Type.Name)).ToList()))
+            .Select(entry => (Entry: entry, Group: (HandlesGroup?)null, Names: entry.Params.Select(p => (p.Name, Type: p.Type.Name)).ToList()))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (
                 Entry: fact,
+                Group: (HandlesGroup?)group,
                 Names: fact.Binding is { } binding ? [(binding, group.Union.Name)] : new List<(string Name, string Type)>()))));
-        foreach (var (entry, names) in members)
+        UnionDecl? UnionNamed(string union) => _symbols.ResolveType(union)?.Declaration as UnionDecl;
+        IReadOnlyList<FieldDecl>? FieldsOf(string type) => _symbols.ResolveType(type)?.Declaration switch
         {
-            var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+        foreach (var (entry, group, names) in members)
+        {
+            var entryScope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
             foreach (var (name, type) in names)
-                scope[name] = type;
+                entryScope[name] = type;
 
             foreach (var arrow in entry.Arrows)
             {
+                // The names the fact's head and the arrow's source bind (#744,
+                // #1241 D16) shadow the fields on this arrow alone.
+                var scope = entryScope;
+                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns,
+                        transitions.WholeRecord ? null : stateType, UnionNamed, FieldsOf) is { Count: > 0 } bound)
+                {
+                    scope = new Dictionary<string, string>(entryScope, StringComparer.Ordinal);
+                    foreach (var (binder, typeName, _) in bound)
+                    {
+                        if (typeName is null) scope.Remove(binder);
+                        else scope[binder] = typeName;
+                    }
+                }
                 CheckTransitionTargetPayload(arrow, stateType, scope);
                 foreach (var update in arrow.WithUpdates)
                 {

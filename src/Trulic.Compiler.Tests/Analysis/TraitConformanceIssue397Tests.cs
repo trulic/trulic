@@ -712,8 +712,8 @@ public class TraitConformanceIssue397Tests
                   Right: Log { Recorded: 0 }
                 }
                 Ev {
-                  Bumped(evt): _ => unchanged when Left == Right
-                  Bumped(evt): _ => unchanged
+                  Bumped evt: _ => unchanged when Left == Right
+                  Bumped evt: _ => unchanged
                 }
               }
             }

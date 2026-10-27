@@ -646,7 +646,7 @@ public class TransitionChainGeneratorTests
               transitions {
                 init Off
                 Ev {
-                  Reading(evt) {
+                  Reading evt {
                     Off => On when evt.N > 10
                     Off => On when evt.N > 20
                     _ => unchanged
@@ -706,7 +706,7 @@ public class TransitionChainGeneratorTests
               transitions on State {
                 init { State: Idle, Limit: 5 }
                 Ev {
-                  Reading(evt) {
+                  Reading evt {
                     Idle => Busy when State == Mode.Busy
                     Idle => Busy when Limit < 0
                     Idle => Busy when evt.N > Limit
@@ -751,7 +751,7 @@ public class TransitionChainGeneratorTests
               transitions {
                 init { Count: 0 }
                 Ev {
-                  Reading(evt) {
+                  Reading evt {
                     _ => with { Count: 1 } when evt.N > 0
                     _ => with { Count: 2 } when evt.N > 5
                     _ => unchanged
@@ -795,7 +795,7 @@ public class TransitionChainGeneratorTests
               transitions {
                 init Off
                 Ev {
-                  Tagged(evt) {
+                  Tagged evt {
                     Off => On when evt.Label < "m"
                     _ => unchanged
                   }

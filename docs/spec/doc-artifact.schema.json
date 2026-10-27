@@ -426,7 +426,8 @@
                   "additionalProperties": false,
                   "properties": {
                     "name": { "type": "string", "description": "The variant the member takes as its fact." },
-                    "binding": { "type": "string", "description": "The name the member binds the fact to (`Paid(evt): …`). Omitted when it binds none." },
+                    "binding": { "type": "string", "description": "The name the member binds the whole fact to (`Paid evt: …`). Omitted when it binds none." },
+                    "head": { "type": "string", "description": "The member's head as written when it is a pattern that binds by position or by field (`Captured(amount)`, `Adjusted { Amount: a, Reason: _ }`), rendered as source. Omitted when the head names the case alone or binds the whole value." },
                     "arrows": {
                       "type": "array",
                       "items": {
@@ -436,6 +437,7 @@
                         "properties": {
                           "from": { "type": "array", "items": { "type": "string" }, "description": "The states the arrow is taken from: those it lists, or every state for `_`, less any an earlier unguarded arrow for the same variant takes first. `_` alone on a whole record, which has no states." },
                           "any": { "type": "boolean", "description": "Present and true when the arrow is written from `_`." },
+                          "patterns": { "type": "object", "additionalProperties": { "type": "string" }, "description": "The pattern each source is written as, keyed by its state, for the sources written as a pattern that binds (`Booked(g)`, `Hold { Until: u }`), rendered as source. Omitted when every source names its state alone." },
                           "to": { "type": "string", "description": "The state the arrow enters. Omitted when it names none and keeps the state." },
                           "unchanged": { "type": "boolean", "description": "Present and true when the arrow names no state and updates nothing: the fact changes nothing." },
                           "with": {

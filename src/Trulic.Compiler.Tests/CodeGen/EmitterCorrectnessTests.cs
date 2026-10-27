@@ -282,7 +282,7 @@ public class EmitterCorrectnessTests
                 init { LastAt: "2024-01-01T00:00:00Z" }
 
                 AccountEvent {
-                  Opened(evt): _ => with { LastAt: evt.At }
+                  Opened evt: _ => with { LastAt: evt.At }
                 }
               }
             }

@@ -32,7 +32,7 @@ shape Counter {
     init { Total: 0 }
 
     Ev {
-      Tick(evt): _ => with { Total: Total.Double() + evt.G.Double() }
+      Tick evt: _ => with { Total: Total.Double() + evt.G.Double() }
     }
 
     verify "folds each tick" {

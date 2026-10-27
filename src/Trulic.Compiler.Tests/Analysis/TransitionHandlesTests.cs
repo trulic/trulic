@@ -319,7 +319,7 @@ public class TransitionHandlesTests
         Assert.Empty(OwedRows(Lamp(Covered)));
 
         const string guarded = """
-                  Surge(s): [Off, On] => Broken when s.Volts > 100
+                  Surge s: [Off, On] => Broken when s.Volts > 100
                   Surge: _ => unchanged
                   Restored: _ => unchanged
             """;
@@ -349,7 +349,7 @@ public class TransitionHandlesTests
     public void AFactOwesARowForEachDistinctTarget_EndingWithItInThatTarget()
     {
         const string facts = """
-                  Surge(s): Off => On when s.Volts < 100
+                  Surge s: Off => On when s.Volts < 100
                   Surge: Off => Broken
                   Surge: On => Broken
                   Surge: Broken => unchanged
@@ -410,7 +410,7 @@ public class TransitionHandlesTests
                 init Draft
                 Pay: Draft => Paid
                 Ev {
-                  Refund(r) {
+                  Refund r {
             {{refund}}
                     _ => unchanged
                   }
@@ -466,7 +466,7 @@ public class TransitionHandlesTests
                 init { Status: Draft }
                 Pay: Draft => Paid
                 Ev {
-                  Refund(r) {
+                  Refund r {
                     Paid => Refunded when r.Amount > 0
                     _ => unchanged
                   }
@@ -549,7 +549,7 @@ public class TransitionHandlesTests
               transitions {
                 Close: Open => Shut
                 DoorEvent {
-                  Kicked(k): Shut => Open when k.Force > 5
+                  Kicked k: Shut => Open when k.Force > 5
                   Kicked: _ => unchanged
                 }
 
@@ -779,10 +779,10 @@ public class TransitionHandlesTests
               transitions {
                 init { T: 0 }
                 Ev {
-                  A(evt): _ => unchanged
+                  A evt: _ => unchanged
                     check evt.N > 1 rejects E1.Boom
-                  B(evt): _ => with { T: T + evt.N * 7 }
-                  C(evt): _ => with { T: T - evt.N }
+                  B evt: _ => with { T: T + evt.N * 7 }
+                  C evt: _ => with { T: T - evt.N }
                 }
 
                 verify "one row claims all three" {
@@ -1145,7 +1145,7 @@ public class TransitionHandlesTests
         var source = "module Test.Generic\n\nunion Ev {\n  Put(N: Integer)\n}\n\n" + owner
             .Replace("UNION_HANDLES", "Ev {\n      Put: _ => Full\n    }", StringComparison.Ordinal)
             .Replace("UNION_ROWS", "verify \"put\" {\n      [Ev.Put { N: 2 }] == Full\n    }", StringComparison.Ordinal)
-            .Replace("HANDLES", "Ev {\n      Put(evt): _ => with { Count: Count + evt.N }\n    }", StringComparison.Ordinal)
+            .Replace("HANDLES", "Ev {\n      Put evt: _ => with { Count: Count + evt.N }\n    }", StringComparison.Ordinal)
             .Replace("ROWS", "verify \"put\" {\n      [Ev.Put { N: 2 }] is { Count: 2 }\n    }", StringComparison.Ordinal);
 
         var error = Assert.Single(Analyze(source), d => d.Severity == DiagnosticSeverity.Error);

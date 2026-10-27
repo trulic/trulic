@@ -371,7 +371,7 @@ public class UfcsRewriterTests
                 init { Count: 0 }
 
                 Ev {
-                  Inc(evt): _ => with { Count: Count + evt.By }
+                  Inc evt: _ => with { Count: Count + evt.By }
                 }
 
                 verify "u" {

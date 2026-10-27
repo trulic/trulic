@@ -200,10 +200,13 @@ public class RetiredTransitionSpellingTests
         return Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
+    /// <summary>A source is a pattern that binds (#744 with #1241, D16), so
+    /// a payload pattern of binders is no longer reserved; one that tests a
+    /// value still is, and points at the guard.</summary>
     [Fact]
-    public void SourcePayloadPattern_Produces_TRULIC1014()
+    public void SourcePayloadPattern_Binds_AndOneThatTestsAValue_Produces_TRULIC1014()
     {
-        var error = ParseError("""
+        const string source = """
             module Test.Reserved
 
             union Booking {
@@ -214,10 +217,14 @@ public class RetiredTransitionSpellingTests
                 Timeout: Waiting(id) => Failed
               }
             }
-            """);
+            """;
+        var (_, binds) = TrulicParser.TryParse(source);
+        Assert.DoesNotContain(binds, d => d.Severity == DiagnosticSeverity.Error);
+
+        var error = ParseError(source.Replace("Waiting(id)", "Waiting(7)", StringComparison.Ordinal));
         Assert.Equal(DiagnosticCodes.ReservedTransitionForm, error.Code);
-        Assert.Equal("a payload pattern on the source state `Waiting` is reserved", error.Message);
-        Assert.Equal("name the source state without a payload: `Waiting => ...`", error.Help);
+        Assert.Equal("a source pattern binds names; `7` tests a value, which is reserved", error.Message);
+        Assert.Equal("bind it to a name and test it in a `when` guard: `... when name == ...`", error.Help);
     }
 
     [Fact]

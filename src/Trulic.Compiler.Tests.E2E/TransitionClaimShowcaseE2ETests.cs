@@ -100,7 +100,7 @@ public class TransitionClaimShowcaseE2ETests
             // ── Facts: news from elsewhere; every state takes every variant ───────
 
             PaymentEvent {
-              Captured(c): Submitted => Paid when c.Amount > 0
+              Captured c: Submitted => Paid when c.Amount > 0
               Captured: _ => unchanged
               Refunded {
                 [Paid, Shipped] => Refunded
@@ -113,13 +113,13 @@ public class TransitionClaimShowcaseE2ETests
             FulfilmentEvent {
               Dispatched: Paid => Shipped
               Dispatched: _ => unchanged
-              Failed(f): Paid => Cancelled(f.Reason)
+              Failed f: Paid => Cancelled(f.Reason)
               Failed: _ => unchanged
             }
 
             // A type case is a fact named by its type, bound to the value it holds.
             NetworkEvent {
-              Chargeback(cb): [Paid, Shipped] => Refunded when cb.Amount > 0
+              Chargeback cb: [Paid, Shipped] => Refunded when cb.Amount > 0
               Chargeback: _ => unchanged
               Settled: _ => unchanged
             }
@@ -227,8 +227,8 @@ public class TransitionClaimShowcaseE2ETests
             Reset: _ => with { Captures: 0, Revenue: 0, Disputes: 0 }
 
             PaymentEvent {
-              Captured(c): _ => with { Captures: Captures + 1, Revenue: Revenue + c.Amount }
-              Refunded(r): _ => with { Revenue: Revenue - r.Amount }
+              Captured c: _ => with { Captures: Captures + 1, Revenue: Revenue + c.Amount }
+              Refunded r: _ => with { Revenue: Revenue - r.Amount }
               Disputed: _ => with { Disputes: Disputes + 1 }
             }
 

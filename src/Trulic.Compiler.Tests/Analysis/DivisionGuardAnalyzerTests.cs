@@ -1736,7 +1736,7 @@ public class DivisionGuardAnalyzerTests
               Count: Decimal
               transitions {
                 init { Count: 0.0 }
-                Ev { Bumped(evt): _ => with { Count: 1.0 / {{divisor}} } }
+                Ev { Bumped evt: _ => with { Count: 1.0 / {{divisor}} } }
               }
             }
             """,

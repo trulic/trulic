@@ -272,6 +272,13 @@ public static class CompletionProvider
         if (group is not null && symbols?.ResolveType(group.Union.Name)?.Declaration is UnionDecl facts)
             foreach (var member in TransitionFacts.MembersOf(facts))
                 completions.Add(new CompletionItem(member, CompletionItemKind.EnumMember, facts.Name));
+        // On an arrow, the names its fact's head and its source bind (#744
+        // with #1241, D16), which are in scope on that arrow alone.
+        var entries = at.Block.Entries.Concat(at.Block.Handles.SelectMany(g => g.Facts));
+        foreach (var entry in entries)
+            foreach (var arrow in entry.Arrows.Where(arrow => arrow.Location.Line == line))
+                foreach (var name in TransitionPatterns.BindersAt(entry, arrow).Select(binder => binder.Name).Distinct(StringComparer.Ordinal))
+                    completions.Add(new CompletionItem(name, CompletionItemKind.Variable, "pattern binding"));
         if (at.States is not { } states)
             return;
         foreach (var state in TransitionFacts.StatesOf(states))

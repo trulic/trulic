@@ -64,15 +64,15 @@ public static class TraitEqualityAnalyzer
                 case ShapeDecl shape:
                     var shapeScope = FieldScope(shape.Fields);
                     WalkChecks(shape.Checks, shapeScope, table, diagnostics, analysis);
-                    WalkTransitions(shape.Transitions, shapeScope, table, diagnostics, analysis);
+                    WalkTransitions(shape.Transitions, shape.Name, shapeScope, table, diagnostics, analysis);
                     break;
                 case EntityDecl entity:
                     var entityScope = FieldScope(entity.Fields);
                     WalkChecks(entity.Checks, entityScope, table, diagnostics, analysis);
-                    WalkTransitions(entity.Transitions, entityScope, table, diagnostics, analysis);
+                    WalkTransitions(entity.Transitions, entity.Name, entityScope, table, diagnostics, analysis);
                     break;
                 case UnionDecl { Transitions: { } unionTransitions }:
-                    WalkTransitions(unionTransitions, FieldScope([]), table, diagnostics, analysis);
+                    WalkTransitions(unionTransitions, ((UnionDecl)decl).Name, FieldScope([]), table, diagnostics, analysis);
                     break;
             }
         }
@@ -119,6 +119,7 @@ public static class TraitEqualityAnalyzer
     /// </summary>
     private static void WalkTransitions(
         TransitionsBlock? transitions,
+        string declaration,
         Dictionary<string, string> fieldScope,
         SymbolTable table,
         List<Diagnostic> diagnostics,
@@ -132,33 +133,63 @@ public static class TraitEqualityAnalyzer
         foreach (var assignment in transitions.InitRecord ?? [])
             Walk(assignment.Value, new Dictionary<string, string>(System.StringComparer.Ordinal), table, diagnostics, analysis);
 
+        // The block's state union, which an arrow's source patterns match
+        // (#744, #1241 D16): the governed field's, or the union's own.
+        var stateUnion = transitions.TargetField is { } governed
+            ? fieldScope.TryGetValue(governed, out var governedType) ? TypeRef.Simple(governedType, transitions.Location) : null
+            : transitions.WholeRecord ? null : TypeRef.Simple(declaration, transitions.Location);
+        UnionDecl? UnionNamed(string union) => table.ResolveType(union)?.Declaration as UnionDecl;
+        IReadOnlyList<FieldDecl>? FieldsOf(string type) => table.ResolveType(type)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+
         foreach (var entry in transitions.Entries)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
             foreach (var p in entry.Params)
                 scope[p.Name] = p.Type.Name;
-            WalkArrows(entry, scope, table, diagnostics, analysis);
+            WalkArrows(entry, null, scope, table, diagnostics, analysis, stateUnion, UnionNamed, FieldsOf);
         }
 
         // A fact (#744) binds its variant and reads the host's fields; its arrows lower as a command's.
-        foreach (var fact in transitions.Handles.SelectMany(group => group.Facts))
-        {
-            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
-            if (fact.Binding is { } binding)
-                scope[binding] = fact.Name;
-            WalkArrows(fact, scope, table, diagnostics, analysis);
-        }
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+            {
+                var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+                if (fact.Binding is { } binding)
+                    scope[binding] = fact.Name;
+                WalkArrows(fact, group, scope, table, diagnostics, analysis, stateUnion, UnionNamed, FieldsOf);
+            }
     }
 
     private static void WalkArrows(
         TransitionEntry entry,
-        Dictionary<string, string> scope,
+        HandlesGroup? group,
+        Dictionary<string, string> entryScope,
         SymbolTable table,
         List<Diagnostic> diagnostics,
-        ModuleAnalysis? analysis)
+        ModuleAnalysis? analysis,
+        TypeRef? stateUnion,
+        System.Func<string, UnionDecl?> unionNamed,
+        System.Func<string, IReadOnlyList<FieldDecl>?> fieldsOf)
     {
         foreach (var arrow in entry.Arrows)
         {
+            // The names the fact's head and the arrow's source bind (#744,
+            // #1241 D16) shadow the fields on this arrow alone.
+            var scope = entryScope;
+            if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, fieldsOf) is { Count: > 0 } bound)
+            {
+                scope = new Dictionary<string, string>(entryScope, System.StringComparer.Ordinal);
+                foreach (var (binder, typeName, _) in bound)
+                {
+                    if (typeName is null) scope.Remove(binder);
+                    else scope[binder] = typeName;
+                }
+            }
             Walk(arrow.Guard, scope, table, diagnostics, analysis);
             WalkChecks(arrow.Checks, scope, table, diagnostics, analysis);
             Walk(arrow.Inherited ? null : arrow.TargetVariant, scope, table, diagnostics, analysis);

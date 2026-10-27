@@ -34,8 +34,8 @@ public class FactEventTallyTests
             init { Total: 0 }
 
             Ev {
-              A(evt): _ => with { Total: Total + evt.N }
-              B(evt): _ => with { Total: Total - evt.N }
+              A evt: _ => with { Total: Total + evt.N }
+              B evt: _ => with { Total: Total - evt.N }
             }
 
             verify "one row" {

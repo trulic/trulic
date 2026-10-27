@@ -764,7 +764,7 @@ public class HoverHandlerTests
             Park(c: Card): Running => c
             Resume: Card => Idle
             Ev {
-              Card(held): _ => unchanged
+              Card held: _ => unchanged
               Stop: _ => unchanged
             }
           }

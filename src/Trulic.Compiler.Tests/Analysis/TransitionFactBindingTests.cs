@@ -48,7 +48,7 @@ public class TransitionFactBindingTests
     {
         var source = Dashboard("""
                   Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-                  PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
+                  PaymentCaptured evt: _ => with { TotalPaid: TotalPaid + evt.Amount }
             """);
 
         Assert.Empty(Errors(source));
@@ -64,7 +64,7 @@ public class TransitionFactBindingTests
     {
         Assert.Empty(Errors(Dashboard("""
                   Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-                  PaymentCaptured(evt) {
+                  PaymentCaptured evt {
                     _ => with { TotalPaid: TotalPaid + evt.Amount } when evt.Amount > 0
                     _ => unchanged
                   }
@@ -76,7 +76,7 @@ public class TransitionFactBindingTests
     {
         var errors = Errors(Dashboard("""
                   Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-                  PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Refund }
+                  PaymentCaptured evt: _ => with { TotalPaid: TotalPaid + evt.Refund }
             """));
 
         Assert.Contains(errors, d => d.Message.Contains("Refund", StringComparison.Ordinal));
@@ -87,7 +87,7 @@ public class TransitionFactBindingTests
     {
         var errors = Errors(Dashboard("""
                   Submitted: _ => with { OrdersSubmitted: evt }
-                  PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
+                  PaymentCaptured evt: _ => with { TotalPaid: TotalPaid + evt.Amount }
             """));
 
         // Refused as an undefined name, as a command's parameter read from
@@ -102,7 +102,7 @@ public class TransitionFactBindingTests
     {
         var errors = Errors(Dashboard("""
                   Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-                  PaymentCaptured(evt): _ => with { TotalPaid: evt.Note }
+                  PaymentCaptured evt: _ => with { TotalPaid: evt.Note }
             """));
 
         Assert.Contains(errors, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch);

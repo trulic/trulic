@@ -94,7 +94,7 @@ public class RejectionObligationIsBindingTests
             init { Balance: 0.00 }
 
             LedgerEvent {
-              Debited(evt): _ => with { Balance: Balance - evt.Amount }
+              Debited evt: _ => with { Balance: Balance - evt.Amount }
                 check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
             }
 

@@ -442,6 +442,11 @@ public static class VariantConstructionAnalyzer
             foreach (var field in fields)
                 if (field.Default is { } value && seen.Add(value))
                     yield return value;
+            // A fact's head and an arrow's source are patterns (#744, #1241
+            // D16), held to a `match` arm's payload rules.
+            foreach (var pattern in TransitionPatterns.AllPatterns(decl))
+                if (seen.Add(pattern))
+                    yield return pattern;
         }
     }
 

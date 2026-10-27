@@ -1190,7 +1190,7 @@ public class CodeGenExecutionTests
             init { Total: 0 }
 
             CountEvent {
-              Incremented(evt): _ => with { Total: Total + evt.By }
+              Incremented evt: _ => with { Total: Total + evt.By }
               Reset: _ => with { Total: 0 }
             }
           }
@@ -1241,7 +1241,7 @@ public class CodeGenExecutionTests
                 init { Final: None }
 
                 Event {
-                  Added(evt): _ => with { Final: evt.Items.last }
+                  Added evt: _ => with { Final: evt.Items.last }
                 }
               }
             }
@@ -1948,7 +1948,7 @@ public class CodeGenExecutionTests
             init { Total: 0 }
 
             Tick {
-              Add(evt): _ => with { Total: Total + evt.N }
+              Add evt: _ => with { Total: Total + evt.N }
               Bad: _ => unchanged
                 check false rejects FoldError.SecondFailed
               Worse: _ => unchanged
@@ -2039,7 +2039,7 @@ public class CodeGenExecutionTests
                 init { Total: 0 }
 
                 Tick {
-                  Add(evt): _ => with { Total: Total + evt.N }
+                  Add evt: _ => with { Total: Total + evt.N }
                 }
               }
             }

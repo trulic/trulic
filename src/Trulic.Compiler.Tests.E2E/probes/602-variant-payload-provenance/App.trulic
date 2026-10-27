@@ -37,7 +37,7 @@ shape Tally {
     init { Count: 0 }
 
     Events {
-      Toggled(evt): _ => with {
+      Toggled evt: _ => with {
         Count: match evt.Enabled {
           true => 1
           false => 2

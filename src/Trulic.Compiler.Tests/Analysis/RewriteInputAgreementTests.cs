@@ -45,7 +45,7 @@ public class RewriteInputAgreementTests
                 init { Passed: 0 }
 
                 Ev {
-                    Scored(evt): _ => with {
+                    Scored evt: _ => with {
                         Passed: match evt.G {
                             Pass => evt.Amount.Twice()
                             Fail => 0
@@ -290,7 +290,7 @@ public class RewriteInputAgreementTests
                 init { Passed: 0 }
 
                 Ev {
-                    Scored(evt): _ => with { Passed: evt.G.Risky() }
+                    Scored evt: _ => with { Passed: evt.G.Risky() }
                 }
             }
         }

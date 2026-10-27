@@ -842,7 +842,7 @@ public class VerifyPredicateEmitGridTests
             init { Total: 0, Lines: [] }
 
             Ev {
-              Bumped(evt): _ => with { Total: Total + evt.By, Lines: [1, 2] }
+              Bumped evt: _ => with { Total: Total + evt.By, Lines: [1, 2] }
             }
 
             verify "a predicate in a row of facts" {

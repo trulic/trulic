@@ -39,7 +39,7 @@ shape Tally {
 
         ReviewEvent {
             // Unguarded bare patterns over the payload, in match expressions.
-            Scored(evt): _ => with {
+            Scored evt: _ => with {
                 Passed: match evt.G {
                     Pass => Passed + 1
                     Fail => Passed
@@ -52,7 +52,7 @@ shape Tally {
 
             // A guarded bare pattern, and a NESTED match whose subject is the
             // record's own field, a second scope the fact must resolve.
-            Weighted(evt): _ => with {
+            Weighted evt: _ => with {
                 Passed: match evt.G {
                     Pass when evt.Weight > 10 => Passed + evt.Weight
                     Pass => match Stage {
@@ -69,13 +69,13 @@ shape Tally {
 
             // A decision table. Its input columns are bare names by grammar,
             // so the payload reaches it through a pure helper's parameter.
-            Tabled(evt): _ => with {
+            Tabled evt: _ => with {
                 Passed: Passed + TablePassed(evt.G, Stage),
                 Failed: Failed + TableFailed(evt.G, Stage)
             }
 
             // A match over the payload whose arms write a larger step.
-            Bound(evt): _ => with {
+            Bound evt: _ => with {
                 Passed: match evt.G {
                     Pass => Passed + 5
                     Fail => Passed

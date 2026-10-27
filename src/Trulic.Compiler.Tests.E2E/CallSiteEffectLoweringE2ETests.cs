@@ -350,7 +350,7 @@ public class CallSiteEffectLoweringE2ETests
                 init { N: 0 }
 
                 Ev {
-                  Tick(evt): _ => with { N: CALL(evt.G) }
+                  Tick evt: _ => with { N: CALL(evt.G) }
                 }
 
                 verify "ticks" {
@@ -373,7 +373,7 @@ public class CallSiteEffectLoweringE2ETests
                 init { N: 0 }
 
                 Ev {
-                  Tick(evt) {
+                  Tick evt {
                     _ => with { N: 4 } when CALL(evt.G) > 2
                     _ => unchanged
                   }
@@ -400,7 +400,7 @@ public class CallSiteEffectLoweringE2ETests
                 init { N: 0 }
 
                 Ev {
-                  Tick(evt): _ => with { N: evt.G }
+                  Tick evt: _ => with { N: evt.G }
                     check CALL(evt.G) > 2 rejects E.Bad("small")
                 }
 
@@ -426,7 +426,7 @@ public class CallSiteEffectLoweringE2ETests
                 init Open
 
                 Ev {
-                  Tick(evt): Open => Closed(CALL(evt.G))
+                  Tick evt: Open => Closed(CALL(evt.G))
                   Tick: _ => unchanged
                 }
 
@@ -526,7 +526,7 @@ public class CallSiteEffectLoweringE2ETests
                     init { W: Instant("2000-01-01T00:00:00Z") }
 
                     Ev {
-                      A(evt): _ => with { W: evt.{{conversion}} }
+                      A evt: _ => with { W: evt.{{conversion}} }
                     }
 
                     verify "at" {
@@ -817,7 +817,7 @@ public class CallSiteEffectLoweringE2ETests
                 init { Total: 0 }
 
                 Ev {
-                  Tick(evt): _ => with {
+                  Tick evt: _ => with {
                     Total: {{value}},
                   }
                 }
@@ -844,7 +844,7 @@ public class CallSiteEffectLoweringE2ETests
         Assert.Equal(DiagnosticCodes.EffectfulCallInCheckClause, refusal.Code);
         Assert.Contains("Fact 'Tick' of shape 'Counter' calls 'Ready' (which emits) in a `with` update",
             refusal.Message, StringComparison.Ordinal);
-        var fact = source.IndexOf("Tick(evt): _", StringComparison.Ordinal);
+        var fact = source.IndexOf("Tick evt: _", StringComparison.Ordinal);
         var index = source.IndexOf("Ready(evt.G)", fact, StringComparison.Ordinal);
         Assert.Equal(
             new SourceLocation(1 + source.Take(index).Count(c => c == '\n'), index - source.LastIndexOf('\n', index)),

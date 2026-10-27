@@ -55,7 +55,7 @@ public class FactRejectionContractTests
                 init { Balance: Seed() }
 
                 LedgerEvent {
-                  Debited(evt): _ => unchanged{{contract}}
+                  Debited evt: _ => unchanged{{contract}}
                 }
               }
             }
@@ -86,7 +86,7 @@ public class FactRejectionContractTests
                 init { Balance: 0.00 }
 
                 LedgerEvent {
-                  Debited(evt): _ => unchanged
+                  Debited evt: _ => unchanged
                     check evt.Amount > 0.00 rejects NotAnError.Field
                 }
               }
@@ -115,7 +115,7 @@ public class FactRejectionContractTests
                 init { Balance: 0.00 }
 
                 LedgerEvent {
-                  Debited(evt): _ => unchanged
+                  Debited evt: _ => unchanged
                     check evt.Amount > 0.00 rejects Nowhere.Gone
                 }
               }
@@ -144,7 +144,7 @@ public class FactRejectionContractTests
                 init { Balance: 0.00 }
 
                 LedgerEvent {
-                  Debited(evt): _ => with { Balance: Balance - evt.Amount }
+                  Debited evt: _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount >= 0.00 rejects LedgerError.Negative { Amount: evt.Amount }
                     check evt.Amount <= Balance rejects OtherError.Nope
                 }
@@ -193,7 +193,7 @@ public class FactRejectionContractTests
                 init { T: 0 }
 
                 Ev {
-                  A(evt): _ => with { T: T + evt.N }
+                  A evt: _ => with { T: T + evt.N }
                     check evt.N > 0 rejects E1.Boom
                     check evt.N < 10 rejects E2.Boom
                 }
@@ -234,7 +234,7 @@ public class FactRejectionContractTests
                 init { Balance: 0.00 }
 
                 LedgerEvent {
-                  Debited(evt): _ => with { Balance: Balance - evt.Amount }
+                  Debited evt: _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
                 }
 

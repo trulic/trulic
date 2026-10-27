@@ -29,7 +29,7 @@ public class TransitionFactsDocsTests
             init { OrdersSubmitted: 0, TotalPaid: 0 }
             OrderEvent {
               Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-              PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
+              PaymentCaptured evt: _ => with { TotalPaid: TotalPaid + evt.Amount }
             }
 
             verify "a day of orders" {
@@ -110,7 +110,7 @@ public class TransitionFactsDocsTests
             "| Fact | Arrow |\n"
             + "|------|-------|\n"
             + "| `Submitted` | `_ => with { OrdersSubmitted: OrdersSubmitted + 1 }` |\n"
-            + "| `PaymentCaptured(evt)` | `_ => with { TotalPaid: TotalPaid + evt.Amount }` |\n",
+            + "| `PaymentCaptured evt` | `_ => with { TotalPaid: TotalPaid + evt.Amount }` |\n",
             dashboard, StringComparison.Ordinal);
     }
 

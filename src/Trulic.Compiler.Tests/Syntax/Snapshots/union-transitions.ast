@@ -58,6 +58,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: true
                 FromAny: false
                 TargetOmitted: false
@@ -75,6 +77,7 @@ ModuleDecl @1:1-46:3
             OtherwiseLocation: <null>
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [1] TransitionEntry @19:5-22:25
             Name: "Submit"
@@ -111,6 +114,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: ["SPEC-7"]
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -127,6 +132,7 @@ ModuleDecl @1:1-46:3
             OtherwiseLocation: <null>
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [2] TransitionEntry @23:5-26:6
             Name: "Decide"
@@ -147,6 +153,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -164,6 +172,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -180,6 +190,7 @@ ModuleDecl @1:1-46:3
             OtherwiseLocation: <null>
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [3] TransitionEntry @27:5-27:40
             Name: "Touch"
@@ -193,6 +204,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -209,6 +222,7 @@ ModuleDecl @1:1-46:3
             OtherwiseLocation: <null>
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
           [4] TransitionEntry @28:5-32:6
             Name: "Recheck"
@@ -229,6 +243,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -252,6 +268,8 @@ ModuleDecl @1:1-46:3
                 Fulfills: []
                 WithTrailingComma: false
                 StatedRationale: <null>
+                EnteredCase: <null>
+                SourcePatterns: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -279,6 +297,7 @@ ModuleDecl @1:1-46:3
             OtherwiseLocation: SourceLocation { Line = 31, Column = 7 }
             Clauses: <null>
             Binding: <null>
+            HeadPattern: <null>
             LentFrom: <null>
         Never: [2]
           [0] NeverTransitionEntry @34:5-34:53

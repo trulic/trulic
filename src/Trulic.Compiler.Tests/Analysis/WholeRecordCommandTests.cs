@@ -55,7 +55,7 @@ public class WholeRecordCommandTests
             }
             Reset: _ => with { Name: "" }
             Ev {
-              Seen(evt) {
+              Seen evt {
                 _ => with { Renames: Renames + evt.N } when evt.N > 0
                 _ => with { Renames: 0 }
               }

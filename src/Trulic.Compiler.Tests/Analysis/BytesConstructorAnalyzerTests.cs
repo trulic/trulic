@@ -250,7 +250,7 @@ public class BytesConstructorAnalyzerTests
                 }
 
                 PacketEvent {
-                  PacketReceived(evt): _ => with { Marker: Bytes.FromHex("zz") }
+                  PacketReceived evt: _ => with { Marker: Bytes.FromHex("zz") }
                 }
               }
             }

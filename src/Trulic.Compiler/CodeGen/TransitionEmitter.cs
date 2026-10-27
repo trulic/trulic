@@ -231,11 +231,18 @@ public static class TransitionEmitter
             // Typed, as every local the emitter writes is: the host infers no type.
             foreach (var binding in bindings)
                 sb.AppendLine($"                {backing} {CommonEmitter.EscapeCSharpIdentifier(binding)} = __fact;");
-            sb.AppendLine($"                return {state.Read} switch");
+            // A head that binds by position or by field (#744, #1241 D16) is
+            // matched with the state, each arm declaring the names its own
+            // patterns bind: the switch reads the state and the fact together.
+            var tupled = arrows.Any(pair => BindingHead(pair.Fact) is not null);
+            sb.AppendLine(tupled
+                ? $"                return ({state.Read}, @event) switch"
+                : $"                return {state.Read} switch");
             sb.AppendLine("                {");
             var closed = new HashSet<string>(StringComparer.Ordinal);
             var closedAll = false;
-            foreach (var (_, arrow) in arrows)
+            var exhaustive = false;
+            foreach (var (fact, arrow) in arrows)
             {
                 if (closedAll)
                     break;
@@ -243,20 +250,26 @@ public static class TransitionEmitter
                 var patterns = arrow.FromAny
                     ? ["_"]
                     : arrow.SourceVariants.Where(source => !closed.Contains(source))
-                        .Select(source => StatePattern(state, source, stateUnion)).ToList();
+                        .Select(source => SourcePattern(state, arrow, source, stateUnion)).ToList();
+                var head = BindingHead(fact) is { } binds ? ExpressionEmitter.EmitTransitionPattern(binds) : "_";
                 foreach (var pattern in patterns)
                 {
-                    sb.Append($"                    {pattern}{guard} => ");
-                    EmitFactOutcome(sb, arrow, Success(arrow, fields, state, selfType), selfType, errorType, "                        ");
+                    var arm = tupled ? $"({pattern}, {head})" : pattern;
+                    sb.Append($"                    {arm}{guard} => ");
+                    EmitFactOutcome(sb, arrow, Success(arrow, fields, state, selfType, entry: fact, stateUnion: stateUnion), selfType, errorType, "                        ");
                     sb.AppendLine(",");
                 }
                 if (arrow.Guard is null)
                 {
-                    if (arrow.FromAny) closedAll = true;
+                    if (arrow.FromAny)
+                    {
+                        closedAll = true;
+                        exhaustive = head == "_";
+                    }
                     else closed.UnionWith(arrow.SourceVariants);
                 }
             }
-            if (!closedAll)
+            if (!exhaustive)
                 sb.AppendLine($"                    _ => throw new global::System.InvalidOperationException(\"the fact '{variant}' has no arrow from this state\"),");
             sb.AppendLine("                };");
             sb.AppendLine("            }");
@@ -545,6 +558,20 @@ public static class TransitionEmitter
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
+    /// <summary>The pattern an arrow leaves <paramref name="variant"/> by:
+    /// its source pattern where it binds (#744, #1241 D16), a <c>match</c>
+    /// arm's pattern over the state, else the state's own.</summary>
+    private static string SourcePattern(StateAccess state, TransitionArrow arrow, string variant, UnionDecl? stateUnion) =>
+        TransitionPatterns.SourceFor(arrow, variant) is { } written && TransitionPatterns.Binds(written)
+            ? ExpressionEmitter.EmitTransitionPattern(written)
+            : StatePattern(state, variant, stateUnion);
+
+    /// <summary>A fact's head where it binds by position or by field
+    /// (#744, #1241 D16); a whole-value binding is declared from the case's
+    /// value instead.</summary>
+    private static AstNode? BindingHead(TransitionEntry fact) =>
+        fact.HeadPattern is { } head && head is not BindingPattern && TransitionPatterns.Binds(head) ? head : null;
+
     /// <summary>The pattern that reads one state: the variant's record, read
     /// through the union value as a match arm reads a case
     /// (<see cref="ExpressionEmitter.TypeUnionValuePattern"/>), so a union
@@ -733,7 +760,7 @@ public static class TransitionEmitter
 
         if (creation)
         {
-            EmitCreationChain(sb, entry, fields, state, selfType, errorType);
+            EmitCreationChain(sb, entry, fields, state, selfType, errorType, stateUnion);
             sb.AppendLine("    }");
             sb.AppendLine();
             EmitCan(sb, entry, typeParamList, paramStr, capabilities);
@@ -762,7 +789,7 @@ public static class TransitionEmitter
         {
             if (closedAll)
                 break;
-            var success = Success(arrow, fields, state, selfType);
+            var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
             var guard = arrow.Guard is { } written ? $" when ({ExpressionEmitter.Emit(written)})" : "";
             // `_` (#744, a whole record's one state) leaves every state.
             if (arrow.FromAny)
@@ -786,7 +813,7 @@ public static class TransitionEmitter
             {
                 if (TransitionChains.ArmShadowed(entry, arrow, sourceVariant))
                     continue;
-                sb.Append($"            {StatePattern(state, sourceVariant, stateUnion)}{guard} =>");
+                sb.Append($"            {SourcePattern(state, arrow, sourceVariant, stateUnion)}{guard} =>");
                 if (arrow.Checks.Count > 0)
                 {
                     sb.AppendLine();
@@ -854,7 +881,7 @@ public static class TransitionEmitter
         // Every arrow carries the shape's clauses alike.
         var own = entry.Arrows[0];
         sb.Append("        return ");
-        EmitOutcome(sb, own, Success(own, fields, state, selfType, movedTo: "__moved.Value"), selfType, errorType, "        ");
+        EmitOutcome(sb, own, Success(own, fields, state, selfType, movedTo: "__moved.Value", entry: entry, stateUnion: stateUnion), selfType, errorType, "        ");
         sb.AppendLine(";");
     }
 
@@ -866,12 +893,12 @@ public static class TransitionEmitter
     /// </summary>
     private static void EmitCreationChain(
         StringBuilder sb, TransitionEntry entry, IReadOnlyList<FieldDecl> fields, StateAccess state,
-        string selfType, string errorType)
+        string selfType, string errorType, UnionDecl? stateUnion)
     {
         sb.Append("        return ");
         foreach (var arrow in entry.Arrows)
         {
-            var success = Success(arrow, fields, state, selfType);
+            var success = Success(arrow, fields, state, selfType, entry: entry, stateUnion: stateUnion);
             if (arrow.Guard is not { } guard)
             {
                 EmitOutcome(sb, arrow, success, selfType, errorType, "        ");
@@ -901,7 +928,7 @@ public static class TransitionEmitter
     /// </summary>
     private static string Success(
         TransitionArrow arrow, IReadOnlyList<FieldDecl> fields, StateAccess state, string selfType,
-        string? movedTo = null)
+        string? movedTo = null, TransitionEntry? entry = null, UnionDecl? stateUnion = null)
     {
         var updates = new List<string>();
         if (movedTo is not null)
@@ -914,8 +941,12 @@ public static class TransitionEmitter
             // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
             // A value that enters a type case (#744 with #1241, D8) is
             // itself, which the union converts.
-            var target = arrow.EnteredCase is not null
-                ? ExpressionEmitter.Emit(targetVariant)
+            // The union converts it, spelled at the state's slot where the
+            // typed table reads the value's type.
+            var target = arrow.EnteredCase is not null || NamesAValue(entry, arrow, targetVariant)
+                ? StateSlot(state, fields, stateUnion) is { } slot
+                    ? ExpressionEmitter.EmitAtCheckedSlot(targetVariant, slot)
+                    : ExpressionEmitter.Emit(targetVariant)
                 : QualifyTargetVariant(targetVariant, state.Type);
             if (state.Field is null)
                 return target;
@@ -968,6 +999,32 @@ public static class TransitionEmitter
     /// <c>OrderStatus.Cancelled(reason)</c>. Already-qualified expressions
     /// (<c>OrderStatus.Confirmed</c>, <c>OrderStatus.Cancelled(reason)</c>) are emitted as-is.
     /// </summary>
+    /// <summary>The type of the slot an arrow's target fills: the governed
+    /// field's, or the union of a union's own block; null where neither is
+    /// known.</summary>
+    private static TypeRef? StateSlot(StateAccess state, IReadOnlyList<FieldDecl> fields, UnionDecl? stateUnion) =>
+        state.Field is { } field
+            ? fields.FirstOrDefault(f => f.Name == field)?.Type
+            // The typing pass reads a union block's slot as the union's own
+            // type, unlocated, so the conversion it records is the one spelled.
+            : stateUnion is { } union
+                ? union.TypeParams.Count == 0
+                    ? TypeRef.Simple(union.Name)
+                    : new TypeRef(union.Name, [.. union.TypeParams.Select(p => TypeRef.Simple(p))], new SourceLocation(0, 0))
+                : null;
+
+    /// <summary>Whether <paramref name="target"/> names a value in the
+    /// arrow's scope, a parameter of the entry or a name a pattern binds
+    /// (<c>Park(h: Hold): Submitted =&gt; h</c>, #744 with #1241 D8). Such a
+    /// target enters a type case as itself, which the union converts; this
+    /// holds for a module emitted without the analysis that writes
+    /// <see cref="TransitionArrow.EnteredCase"/>.</summary>
+    private static bool NamesAValue(TransitionEntry? entry, TransitionArrow arrow, AstNode target) =>
+        entry is not null
+        && target is IdentifierExpr { Name: var name }
+        && (entry.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal))
+            || TransitionPatterns.BindersAt(entry, arrow).Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)));
+
     private static string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
     {
         return targetVariant switch

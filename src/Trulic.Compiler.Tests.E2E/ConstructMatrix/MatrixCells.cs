@@ -842,7 +842,7 @@ internal static class MatrixCells
                     init { Drafts: 0 }
 
                     DocEvent {
-                      Changed(evt): _ => with {
+                      Changed evt: _ => with {
                         Drafts: match evt.S {
                           {{arms}}
                         }

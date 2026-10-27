@@ -16,8 +16,8 @@ shape Ledger {
     init { Total: 0 }
 
     Ev {
-      A(evt): _ => with { Total: Total + evt.N }
-      B(evt): _ => with { Total: Total - evt.N }
+      A evt: _ => with { Total: Total + evt.N }
+      B evt: _ => with { Total: Total - evt.N }
     }
 
     verify "a braced event head a same-module shape re-roots" {

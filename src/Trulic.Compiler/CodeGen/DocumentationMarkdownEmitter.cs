@@ -1169,7 +1169,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("| Fact | Arrow |\n|------|-------|\n");
         foreach (var (group, fact) in facts)
         {
-            var name = fact.Binding is { } binding ? $"{fact.Name}({binding})" : fact.Name;
+            var name = EscapePipe(FactHead(fact));
             foreach (var arrow in fact.Arrows)
             {
                 var taken = TransitionChains.FactArmSources(group, fact.Name, arrow, states);
@@ -1227,9 +1227,21 @@ public static class DocumentationMarkdownEmitter
         sb.Append('\n');
     }
 
+    /// <summary>A fact's head as written (#744 with #1241, D16): the
+    /// pattern, <c>Captured c</c>, <c>Captured(amount)</c> or the case
+    /// alone.</summary>
+    private static string FactHead(TransitionEntry fact) =>
+        fact.HeadPattern is { } head ? TrulicExpressionFormatter.Format(head)
+        : fact.Binding is { } binding ? $"{fact.Name} {binding}"
+        : fact.Name;
+
     private static string FactArrow(TransitionArrow arrow, IReadOnlyList<string>? taken)
     {
-        var listed = taken ?? arrow.SourceVariants;
+        var listed = (taken ?? arrow.SourceVariants)
+            .Select(state => TransitionPatterns.SourceFor(arrow, state) is { } pattern
+                ? TrulicExpressionFormatter.Format(pattern)
+                : state)
+            .ToList();
         var source = arrow.FromAny || listed.Count == 0 ? "_"
             : listed.Count == 1 ? listed[0]
             : $"[{string.Join(", ", listed)}]";

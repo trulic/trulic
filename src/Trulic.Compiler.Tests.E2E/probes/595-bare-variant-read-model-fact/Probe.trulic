@@ -19,7 +19,7 @@ shape Tally {
     init { Drafts: 0 }
 
     DocEvent {
-      Changed(evt): _ => with {
+      Changed evt: _ => with {
         Drafts: match evt.S {
           Draft => Drafts + 1
           Live => Drafts

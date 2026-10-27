@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Verification.Smt;
 
@@ -141,6 +142,14 @@ internal static class TransitionClaimFunctions
         var taken = new List<(AstNode When, AstNode Checks, AstNode Yields)>();
         foreach (var arrow in entry.Arrows)
         {
+            // A source that is a pattern (#744 with #1241, D16) binds the
+            // state's payload for the arrow; this function compares the
+            // state with a case and binds no payload. The pattern is shown
+            // as written, without the qualifier the rewrite gave its case.
+            if (arrow.SourcePatterns?.FirstOrDefault(TransitionPatterns.Binds) is { } binding)
+                return Refuse($"an arrow of `{entry.Name}` starts from the pattern `{TrulicExpressionFormatter.Format(binding).Replace($"{union}.Variants.", "", StringComparison.Ordinal)}`, which binds "
+                    + string.Join(", ", TransitionPatterns.Binders(binding).Select(b => $"`{b.Name}`"))
+                    + " from the state's payload, and this tier does not bind a state's payload");
             AstNode? source = null;
             if (arrow.FromAny)
             {

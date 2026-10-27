@@ -349,7 +349,7 @@ public class ValueNameCaseTests
                 init { Total: 0 }
                 Add(Amount: Integer): _ => with { Total: Total + Amount }
                 Ev {
-                  Paid(amount): _ => with { Total: Total + amount.N }
+                  Paid amount: _ => with { Total: Total + amount.N }
                 }
               }
             }

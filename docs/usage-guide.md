@@ -561,12 +561,12 @@ shape CustomerDashboard {
     }
 
     OrderEvent {
-      OrderSubmitted(evt): _ => with {
+      OrderSubmitted evt: _ => with {
         CustomerId: evt.CustomerId,
         OrdersSubmitted: OrdersSubmitted + 1,
         LastActivityAt: Some(evt.At),
       }
-      PaymentCaptured(evt): _ => with {
+      PaymentCaptured evt: _ => with {
         TotalPaid: TotalPaid + evt.Amount,
         LastActivityAt: Some(evt.At),
       }
@@ -577,7 +577,7 @@ shape CustomerDashboard {
 ```
 
 - `init { … }` seeds the record; no field is in scope there
-- each fact names a variant and binds it (`evt`); a `with` reads the record's fields by name
+- each fact's head is a pattern, as a `match` arm's is: `Variant evt` binds the whole value, `Variant(amount)` a payload field; a `with` reads the record's fields by name
 - every variant of the union needs an arrow with no `when` guard (`TRULIC2029`); `_ => unchanged` keeps the record
 - the generated `CustomerDashboardTransitions` class has `Initial`, `Apply` and `Replay`
 - `projection` is retired (`TRULIC2160`); `trulic compile fix` merges one into the shape of its name

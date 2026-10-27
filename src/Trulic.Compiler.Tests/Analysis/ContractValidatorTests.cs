@@ -737,8 +737,8 @@ public class ContractValidatorTests
                 init { Count: 0 }
 
                 OrderEvent {
-                  Submitted(evt): _ => {{submitted}}
-                  PaymentCaptured(evt): _ => {{captured}}
+                  Submitted evt: _ => {{submitted}}
+                  PaymentCaptured evt: _ => {{captured}}
                   InventoryReserved: _ => unchanged
                 }
             {{rows}}

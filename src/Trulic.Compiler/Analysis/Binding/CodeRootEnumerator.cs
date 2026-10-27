@@ -208,6 +208,21 @@ internal static class CodeRootEnumerator
         // another overload that gives each of them the same type reads it the
         // same; one that types any of them otherwise is its own obligation.
         var writtenScopes = new Dictionary<string, Dictionary<string, TypeRef>>(System.StringComparer.Ordinal);
+        // The block's state union, which an arrow's source patterns match
+        // (#744, #1241 D16): the union a union's block governs, or the
+        // governed field's.
+        var stateUnion = transitions.TargetField is { } governed
+            ? fields.FirstOrDefault(field => field.Name == governed)?.Type
+            : transitions.WholeRecord ? null : TypeRef.Simple(name, transitions.Location);
+        // The union a pattern matches, read through the variant-domain owner
+        // (#613): the module's own, or one it imports.
+        var unionNamed = TransitionFacts.UnionsIn(module, []);
+        IReadOnlyList<FieldDecl>? FieldsOf(string type) => module.Declarations.FirstOrDefault(d => d is ShapeDecl s && s.Name == type || d is EntityDecl e && e.Name == type) switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
         var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
         foreach (var (entry, group) in inputs)
@@ -227,8 +242,26 @@ internal static class CodeRootEnumerator
                 scope[binding] = $"{group.Union.Name}.Variants.{entry.Name}";
                 types.Remove(binding);
             }
+            var entryScope0 = scope;
+            var entryTypes0 = types;
             foreach (var arrow in entry.Arrows)
             {
+                // The names the fact's head and the arrow's source bind (#744,
+                // #1241 D16) are in scope on this arrow alone.
+                scope = entryScope0;
+                types = entryTypes0;
+                if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, FieldsOf) is { Count: > 0 } bound)
+                {
+                    scope = new Dictionary<string, string>(entryScope0, System.StringComparer.Ordinal);
+                    types = new Dictionary<string, TypeRef>(entryTypes0, System.StringComparer.Ordinal);
+                    foreach (var (binder, typeName, type) in bound)
+                    {
+                        types.Remove(binder);
+                        if (typeName is null) scope.Remove(binder);
+                        else scope[binder] = typeName;
+                        if (type is not null) types[binder] = type;
+                    }
+                }
                 if (arrow.Inherited && !arrow.ClauseCopy)
                     writtenScopes[entry.Name] = types;
                 // The arrows of one overload share its scope, so a copy past
@@ -279,6 +312,8 @@ internal static class CodeRootEnumerator
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope);
             }
+            scope = entryScope0;
+            types = entryTypes0;
             // `otherwise rejects E.Member` (#744) runs when a listed source
             // matched and no arrow of its chain fired.
             if (entry.OtherwiseRejects is { } otherwise)

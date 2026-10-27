@@ -2593,7 +2593,7 @@ public sealed partial class Parser
     private NeverTransitionEntry ParseNeverEntry(SourceLocation? entryLoc = null)
     {
         var loc = entryLoc ?? Loc;
-        var (sources, fromInit) = ParseTransitionSources();
+        var (sources, fromInit, _) = ParseTransitionSources(patterns: false);
 
         Expect(TokenKind.Arrow, "in the `never` claim",
             help: "`never` claims are written `never Source => Target [because \"reason\"]`");
@@ -2626,13 +2626,17 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// The source of an arrow or a <c>never</c> claim: a state name, the
-    /// creation source <c>init</c>, or a bracketed list of them. A payload
-    /// pattern on a source (<c>AwaitingHotel(id) =&gt; …</c>) is reserved.
+    /// The source of an arrow or a <c>never</c> claim: a state, the creation
+    /// source <c>init</c>, or a bracketed list of them. On an arrow
+    /// (<paramref name="patterns"/>) a source is a pattern of #1241's D16
+    /// grammar that names its state and may bind (<c>Hold h</c>,
+    /// <c>Booking(rid)</c>, <c>Hold { Until: u }</c>, #744); a <c>never</c>
+    /// claim names states alone.
     /// </summary>
-    private (List<string> Names, bool FromInit) ParseTransitionSources()
+    private (List<string> Names, bool FromInit, List<AstNode>? Patterns) ParseTransitionSources(bool patterns = true)
     {
         var fromInit = false;
+        var written = new List<AstNode>();
         string? Source()
         {
             if (Kind == TokenKind.Init)
@@ -2642,17 +2646,26 @@ public sealed partial class Parser
                 return null;
             }
 
-            var name = Expect(TokenKind.TypeIdentifier, "for the source state",
-                help: "transitions start from a state name, `init`, or a bracketed list: `Draft => ...` or `[Draft, Confirmed] => ...`");
-            if (Kind is TokenKind.LParen or TokenKind.LBrace)
+            if (!patterns)
             {
-                throw Error(
-                    $"a payload pattern on the source state `{name.Value}` is reserved",
-                    Current,
-                    help: $"name the source state without a payload: `{name.Value} => ...`",
-                    code: DiagnosticCodes.ReservedTransitionForm);
+                var name = Expect(TokenKind.TypeIdentifier, "for the source state",
+                    help: "a `never` claim starts from a state name, `init`, or a bracketed list: `never Shipped => ...` or `never [Shipped, Paid] => ...`");
+                if (Kind is TokenKind.LParen or TokenKind.LBrace || (Kind == TokenKind.Identifier && Current.Value != "otherwise"))
+                {
+                    throw Error(
+                        $"a `never` claim names states, found a pattern after `{name.Value}`",
+                        Current,
+                        help: $"name the state alone: `never {name.Value} => ...`");
+                }
+                return name.Value;
             }
-            return name.Value;
+
+            if (!IsTypeNameStart(Kind))
+                Expect(TokenKind.TypeIdentifier, "for the source state",
+                    help: "transitions start from a state, `init`, or a bracketed list: `Draft => ...`, `Hold h => ...` or `[Draft, Confirmed] => ...`");
+            var pattern = BindingOnlyPattern("source");
+            written.Add(pattern);
+            return Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern);
         }
 
         List<string?> names;
@@ -2667,7 +2680,39 @@ public sealed partial class Parser
             names = [Source()];
         }
 
-        return (names.Where(n => n is not null).Select(n => n!).ToList(), fromInit);
+        var binds = written.Any(p => p is not IdentifierExpr);
+        return (names.Where(n => n is not null).Select(n => n!).ToList(), fromInit, binds ? written : null);
+    }
+
+    /// <summary>
+    /// A pattern at a fact's head or an arrow's source (#744): #1241's D16
+    /// arm grammar, read by the same parser as a <c>match</c> arm. It names a
+    /// case and binds names only; a sub-pattern that tests a value (a
+    /// literal, a comparison, a nested case) is reserved (TRULIC1014), since
+    /// a condition on an arrow is its <c>when</c> guard.
+    /// </summary>
+    private AstNode BindingOnlyPattern(string role)
+    {
+        var start = Current;
+        var pattern = TopBinding(InBindingPattern(role, ParseExpr));
+        if (Trulic.Compiler.Analysis.TransitionPatterns.StateName(pattern) is null)
+        {
+            throw Error(
+                $"a {role} names a case, found `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(pattern)}`",
+                start,
+                help: role == "source"
+                    ? "start the arrow from a state, and bind its value after it: `Hold h => ...`"
+                    : "name the case, and bind its value after it: `Captured c: ...`");
+        }
+        if (Trulic.Compiler.Analysis.TransitionPatterns.FirstTest(pattern) is { } test)
+        {
+            throw Error(
+                $"a {role} pattern binds names; `{Trulic.Compiler.CodeGen.TrulicExpressionFormatter.Format(test)}` tests a value, which is reserved",
+                start,
+                help: "bind it to a name and test it in a `when` guard: `... when name == ...`",
+                code: DiagnosticCodes.ReservedTransitionForm);
+        }
+        return pattern;
     }
 
     /// <summary>
@@ -2741,7 +2786,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         var arrows = new List<TransitionArrow>();
-        while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
+        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
         {
             arrows.Add(ParseTransitionArrow());
             ConsumeMemberSep();
@@ -2760,7 +2805,7 @@ public sealed partial class Parser
             otherwiseLocation = otherwiseLoc;
             otherwise = ParseExpr();
             ConsumeMemberSep();
-            if (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore || IsOtherwise())
+            if (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore || IsOtherwise())
             {
                 throw Error(
                     $"`otherwise` is the last member of the transition `{name.Value}`",
@@ -2824,6 +2869,7 @@ public sealed partial class Parser
         var fromAny = false;
         var targetOmitted = false;
         List<string> sources = [];
+        List<AstNode>? sourcePatterns = null;
         var fromInit = false;
         if (clausesOnly)
         {
@@ -2850,7 +2896,7 @@ public sealed partial class Parser
         }
         else
         {
-            (sources, fromInit) = ParseTransitionSources();
+            (sources, fromInit, sourcePatterns) = ParseTransitionSources();
         }
         AstNode? target = null;
         AstNode? guard = null;
@@ -2957,6 +3003,7 @@ public sealed partial class Parser
             TargetOmitted = targetOmitted,
             EmptyWith = emptyWith,
             Guard = guard,
+            SourcePatterns = sourcePatterns,
         });
     }
 
@@ -2996,8 +3043,57 @@ public sealed partial class Parser
         i++;
         while (TokenAt(i).Kind is TokenKind.Newline or TokenKind.DocComment)
             i++;
-        return TokenAt(i).Kind == TokenKind.TypeIdentifier
-            && TokenAt(i + 1).Kind is TokenKind.LParen or TokenKind.Colon or TokenKind.LBrace;
+        return IsTypeNameStart(TokenAt(i).Kind) && MemberIsFact(i);
+    }
+
+    /// <summary>
+    /// Whether the member that starts at token <paramref name="i"/> is a
+    /// fact: its head, a pattern (#744, #1241 D16), is followed by a colon or
+    /// by the brace of its block of arrows, where an arrow's source is
+    /// followed by <c>=&gt;</c>. A parenthesised payload, a type argument
+    /// list and a record payload (<c>{ Field: … }</c>) are part of the head.
+    /// </summary>
+    private bool MemberIsFact(int i)
+    {
+        var depth = 0;
+        for (; ; i++)
+        {
+            switch (TokenAt(i).Kind)
+            {
+                case TokenKind.LParen or TokenKind.LBracket:
+                    depth++;
+                    break;
+                case TokenKind.RParen or TokenKind.RBracket:
+                    if (depth-- == 0) return false;
+                    break;
+                case TokenKind.Colon when depth == 0:
+                    return true;
+                case TokenKind.Arrow when depth == 0:
+                    return false;
+                case TokenKind.LBrace when depth == 0:
+                {
+                    // A record payload is `{ Field: …`; a block of arrows is not.
+                    var j = i + 1;
+                    while (TokenAt(j).Kind == TokenKind.Newline) j++;
+                    if (IsAnyName(TokenAt(j).Kind) && TokenAt(j + 1).Kind == TokenKind.Colon)
+                    {
+                        var braces = 0;
+                        for (; ; i++)
+                        {
+                            if (TokenAt(i).Kind == TokenKind.LBrace) braces++;
+                            else if (TokenAt(i).Kind == TokenKind.RBrace && --braces == 0) break;
+                            else if (TokenAt(i).Kind == TokenKind.Eof) return false;
+                        }
+                        break;
+                    }
+                    return true;
+                }
+                case TokenKind.Newline or TokenKind.RBrace or TokenKind.Eof when depth == 0:
+                    return false;
+                case TokenKind.Eof:
+                    return false;
+            }
+        }
     }
 
     /// <summary>
@@ -3021,7 +3117,7 @@ public sealed partial class Parser
             while (true)
             {
                 var doc = ParseDocComments();
-                if (Kind != TokenKind.TypeIdentifier)
+                if (!IsTypeNameStart(Kind))
                 {
                     if (doc is not null)
                         throw Error("a doc comment in a fact group must describe a fact", Current,
@@ -3069,43 +3165,38 @@ public sealed partial class Parser
         return null;
     }
 
-    /// <summary>One fact of a group: a variant, the name its
-    /// value binds, and its arrows.</summary>
+    /// <summary>One fact of a group: its head, a pattern that names the
+    /// case and binds (#744, #1241 D16), and its arrows.</summary>
     private TransitionEntry ParseFactEntry(DocComment? doc)
     {
         var loc = Loc;
-        var variant = Advance(); // TypeIdentifier (dispatched by caller)
-        string? binding = null;
-        if (Kind == TokenKind.LParen)
-        {
-            Advance();
-            binding = Expect(TokenKind.Identifier, $"to name the value of `{variant.Value}`",
-                help: $"a fact binds its variant to a lowercase name: `{variant.Value}(evt): ...`").Value;
-            Expect(TokenKind.RParen, "to close the fact's binding");
-        }
+        var head = BindingOnlyPattern("fact's head");
+        var name = Trulic.Compiler.Analysis.TransitionPatterns.StateName(head)!;
+        var binding = head is BindingPattern whole ? whole.Name.Name : null;
 
         if (Kind == TokenKind.Colon)
         {
             Advance();
             var arrow = ParseTransitionArrow();
-            return Spanned(new TransitionEntry(variant.Value, [], [arrow], loc) { Doc = doc, Binding = binding });
+            return Spanned(new TransitionEntry(name, [], [arrow], loc) { Doc = doc, Binding = binding, HeadPattern = head });
         }
 
-        var openingBrace = Expect(TokenKind.LBrace, $"to open the fact `{variant.Value}`",
-            help: $"a fact is one arrow, `{variant.Value}: From => To`, or a block of arrows, `{variant.Value} {{ From => To ... }}`");
+        var openingBrace = Expect(TokenKind.LBrace, $"to open the fact `{name}`",
+            help: $"a fact is one arrow, `{name}: From => To`, or a block of arrows, `{name} {{ From => To ... }}`");
         SkipNewlines();
         var arrows = new List<TransitionArrow>();
-        while (Kind is TokenKind.TypeIdentifier or TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
+        while (IsTypeNameStart(Kind) || Kind is TokenKind.LBracket or TokenKind.Init or TokenKind.Underscore)
         {
             arrows.Add(ParseTransitionArrow());
             ConsumeMemberSep();
         }
         SkipNewlines();
-        ExpectTerminator(TokenKind.RBrace, $"to close the fact `{variant.Value}`");
-        return Spanned(new TransitionEntry(variant.Value, [], arrows, loc)
+        ExpectTerminator(TokenKind.RBrace, $"to close the fact `{name}`");
+        return Spanned(new TransitionEntry(name, [], arrows, loc)
         {
             Doc = doc,
             Binding = binding,
+            HeadPattern = head,
             OpeningBraceLocation = new SourceLocation(openingBrace.Line, openingBrace.Column),
         });
     }

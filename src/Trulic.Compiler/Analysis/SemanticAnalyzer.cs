@@ -99,6 +99,18 @@ public sealed class SemanticAnalyzer
             ? module with { Declarations = [.. module.Declarations.Where(d => d is not ProjectionDecl)] }
             : module)];
 
+        // Phase -0.55: a fact's head is a pattern (#744, #1241 D16), and a
+        // head in the retired spelling, `Captured(c)` for the whole value
+        // where a pattern binds otherwise, is TRULIC2160. Every later pass
+        // reads it as the binding it meant, `Captured c`, so nothing else is
+        // reported for it.
+        modules = [.. modules.Select(module =>
+        {
+            var (normalized, retired) = RetiredFactBindings.Normalize(module, TransitionFacts.UnionsIn(module, modules));
+            AddModuleDiagnostics(module.Name, retired);
+            return normalized;
+        })];
+
         // Phase -0.5: a union's graph is declared once (#744, Q5). A shape's
         // or an entity's block over a union that declares its own adds
         // clauses only; what it may not hold is reported on the blocks as

@@ -942,6 +942,8 @@ public static class DocumentationJsonEmitter
             w.WriteString("name", fact.Name);
             if (fact.Binding is { } binding)
                 w.WriteString("binding", binding);
+            else if (TransitionPatterns.Binds(fact.HeadPattern))
+                w.WriteString("head", TrulicExpressionFormatter.Format(fact.HeadPattern!));
             w.WriteStartArray("arrows");
             foreach (var arrow in fact.Arrows)
             {
@@ -957,6 +959,7 @@ public static class DocumentationJsonEmitter
                 w.WriteEndArray();
                 if (arrow.FromAny)
                     w.WriteBoolean("any", true);
+                WriteSourcePatterns(w, arrow, taken);
                 if (arrow.TargetVariant is { } target)
                     w.WriteString("to", CommonEmitter.ResolveVariantName(target));
                 else if (arrow.WithUpdates.Count == 0)
@@ -995,6 +998,25 @@ public static class DocumentationJsonEmitter
             w.WriteEndObject();
         }
         w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// An arrow's <c>patterns</c> (#744 with #1241, D16): each source of
+    /// <paramref name="taken"/> written as a pattern, keyed by its state, as
+    /// written. Omitted when every source names its state alone.
+    /// </summary>
+    private static void WriteSourcePatterns(Utf8JsonWriter w, TransitionArrow arrow, IReadOnlyList<string> taken)
+    {
+        var written = taken
+            .Select(state => (state, pattern: TransitionPatterns.SourceFor(arrow, state)))
+            .Where(source => source.pattern is not null)
+            .ToList();
+        if (written.Count == 0)
+            return;
+        w.WriteStartObject("patterns");
+        foreach (var (state, pattern) in written)
+            w.WriteString(state, TrulicExpressionFormatter.Format(pattern!));
+        w.WriteEndObject();
     }
 
     /// <summary>

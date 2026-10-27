@@ -1236,7 +1236,7 @@ public class CallCapabilityAnalyzerTests
     public void AFactsCall_IsRefused_WhereTheBlockHoldsNoCapability()
     {
         var error = Assert.Single(Analyze(ReadModel(
-            "", "0", "Tick(evt): _ => with { Total: Bump(evt.N) }")));
+            "", "0", "Tick evt: _ => with { Total: Bump(evt.N) }")));
 
         Assert.StartsWith("Fact 'Tick' of shape 'Counter' calls contextual function 'Bump'", error.Message);
     }

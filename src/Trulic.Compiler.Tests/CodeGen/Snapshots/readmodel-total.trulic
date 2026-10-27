@@ -17,7 +17,7 @@ shape Counter {
     init { Total: 0 }
 
     CounterEvent {
-      Incremented(evt): _ => with { Total: Total + evt.By }
+      Incremented evt: _ => with { Total: Total + evt.By }
       Reset: _ => with { Total: 0 }
     }
 

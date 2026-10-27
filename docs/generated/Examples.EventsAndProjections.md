@@ -80,8 +80,8 @@ Total: 120.00
 
 | Fact | Arrow |
 |------|-------|
-| `OrderSubmitted(evt)` | `_ => with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }` |
-| `PaymentCaptured(evt)` | `_ => with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }` |
+| `OrderSubmitted evt` | `_ => with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }` |
+| `PaymentCaptured evt` | `_ => with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }` |
 | `InventoryReserved` | `_ => unchanged` |
 
 **Verified transitions:**
@@ -103,7 +103,7 @@ Total: 120.00
 | Fact | Arrow |
 |------|-------|
 | `OrderSubmitted` | `_ => with { Submitted: true }` |
-| `PaymentCaptured(evt)` | `_ => with { Received: Received + evt.Amount }` `check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }` |
+| `PaymentCaptured evt` | `_ => with { Received: Received + evt.Amount }` `check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }` |
 | `InventoryReserved` | `_ => unchanged` |
 
 **Verified transitions:**

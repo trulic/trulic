@@ -416,7 +416,7 @@ public class ProjectionHandlerPatternE2ETests
                 init { Passed: 0 }
 
                 Ev {
-                    Scored(evt): _ => with {
+                    Scored evt: _ => with {
                         Passed: match evt.G {
                             Pass => Passed + 1
                             Fail => Passed

@@ -386,6 +386,7 @@ internal sealed partial class Typer
             }
             foreach (var arrow in entry.Arrows)
             {
+                ArrowPatterns(null, arrow, state, null);
                 // A guard (#744) is a Boolean over the parameters and the state.
                 if (arrow.Guard is { } guard)
                 {
@@ -448,6 +449,7 @@ internal sealed partial class Typer
                 }
                 foreach (var arrow in fact.Arrows)
                 {
+                    ArrowPatterns(fact, arrow, state, events);
                     if (arrow.Guard is { } guard)
                     {
                         Condition(guard, "a `when` guard");
@@ -537,6 +539,144 @@ internal sealed partial class Typer
             if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
     }
 
+    /// <summary>
+    /// A fact's head and an arrow's sources that bind (#744 with #1241, D16):
+    /// each is typed as a <c>match</c> arm's pattern is, over the group's
+    /// union or the block's state, and the names it binds are in scope in
+    /// each of the arrow's roots. A fact's whole-value binding
+    /// (<c>Captured c</c>) keeps its own reading, the union's value
+    /// (<see cref="_eventBindings"/>).
+    /// </summary>
+    private void ArrowPatterns(TransitionEntry? fact, TransitionArrow arrow, BoundType? state, BoundType? events)
+    {
+        if (arrow.Inherited)
+            return;
+        var roots = ArrowRoots(arrow);
+        var patterns = new List<(AstNode Pattern, BoundType? Subject, bool Seeds)>();
+        if (fact?.HeadPattern is { } head && TransitionPatterns.Binds(head))
+            patterns.Add((head, events, head is not BindingPattern));
+        if (arrow.SourcePatterns is { } sources)
+            foreach (var source in sources)
+                if (TransitionPatterns.Binds(source))
+                    patterns.Add((source, state, true));
+        foreach (var (pattern, subject, seeds) in patterns)
+            _transitionPatterns.Add(new TransitionPattern(pattern, subject, seeds ? roots : []));
+        if (arrow.SourcePatterns is { Count: > 1 } list)
+            _sourceLists.Add(list);
+    }
+
+    /// <summary>The roots of one arrow: its guard, target, checks and
+    /// <c>with</c> values.</summary>
+    private static List<AstNode> ArrowRoots(TransitionArrow arrow)
+    {
+        var roots = new List<AstNode>();
+        if (arrow.Guard is { } guard) roots.Add(guard);
+        if (arrow.TargetVariant is { } target) roots.Add(target);
+        foreach (var check in arrow.Checks)
+        {
+            roots.Add(check.Condition);
+            roots.Add(check.RejectsExpr);
+        }
+        foreach (var update in arrow.WithUpdates)
+            roots.Add(update.Value);
+        return roots;
+    }
+
+    private sealed record TransitionPattern(AstNode Pattern, BoundType? Subject, IReadOnlyList<AstNode> Roots);
+
+    private readonly List<TransitionPattern> _transitionPatterns = [];
+    private readonly List<IReadOnlyList<AstNode>> _sourceLists = [];
+
+    /// <summary>
+    /// Types the patterns <see cref="ArrowPatterns"/> collected, before any
+    /// root: each binder takes the type its position holds, and each root of
+    /// its arrow reads it by that type. The first pattern of a source list
+    /// that binds a name answers for the list; patterns that bind other
+    /// names, or a name at another type, are TRULIC2174.
+    /// </summary>
+    private void TypeTransitionPatterns()
+    {
+        if (_transitionPatterns.Count == 0)
+            return;
+        var walker = new Walker(this, new SiteIndex([]), null, null, null, null,
+            new Dictionary<LetStatement, BoundType>(ByReference.Instance));
+        foreach (var (pattern, subject, roots) in _transitionPatterns)
+        {
+            walker.TransitionPattern(pattern, subject);
+            foreach (var binder in TransitionPatterns.Binders(pattern))
+                foreach (var root in roots)
+                {
+                    if (!_rootNames.TryGetValue(root, out var names))
+                        _rootNames[root] = names = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+                    if (_seededBinders.Add((root, binder.Name)))
+                        names[binder.Name] = _typed.TypeOf(binder);
+                }
+        }
+        foreach (var (node, message, code) in walker.Causes())
+            _typed.ReportHole(new Diagnostic(code, message, DiagnosticSeverity.Error, node.Location), node, [node]);
+        foreach (var (node, cascade) in walker.Holes())
+            _typed.RecordHole(node, new TypedModule.Hole(cascade, [node]));
+        foreach (var list in _sourceLists)
+            SourceListBindings(list);
+    }
+
+    private readonly HashSet<(AstNode, string)> _seededBinders = new(RootNameComparer.Instance);
+
+    private sealed class RootNameComparer : IEqualityComparer<(AstNode Root, string Name)>
+    {
+        public static readonly RootNameComparer Instance = new();
+        public bool Equals((AstNode Root, string Name) x, (AstNode Root, string Name) y) =>
+            ReferenceEquals(x.Root, y.Root) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
+        public int GetHashCode((AstNode Root, string Name) obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Root) ^ StringComparer.Ordinal.GetHashCode(obj.Name);
+    }
+
+    /// <summary>
+    /// A source list's patterns bind the same names with the same types
+    /// (#744, #1241 D16): the guard, the target and the checks read them
+    /// whichever source the arrow left. TRULIC2174 at the first pattern that
+    /// differs from the first, naming both.
+    /// </summary>
+    private void SourceListBindings(IReadOnlyList<AstNode> sources)
+    {
+        static string Spelled(AstNode pattern) => TrulicExpressionFormatter.Format(pattern);
+        string Names(AstNode pattern) => TransitionPatterns.Binders(pattern) is { Count: > 0 } binders
+            ? string.Join(", ", binders.Select(binder => $"`{binder.Name}`"))
+            : "nothing";
+        var first = sources[0];
+        var firstBinders = TransitionPatterns.Binders(first);
+        foreach (var other in sources.Skip(1))
+        {
+            var binders = TransitionPatterns.Binders(other);
+            var sameNames = binders.Select(b => b.Name).OrderBy(n => n, StringComparer.Ordinal)
+                .SequenceEqual(firstBinders.Select(b => b.Name).OrderBy(n => n, StringComparer.Ordinal), StringComparer.Ordinal);
+            string? message = null;
+            if (!sameNames)
+                message = $"the sources of this arrow bind different names: `{Spelled(first)}` binds {Names(first)}, "
+                    + $"`{Spelled(other)}` binds {Names(other)}; each pattern of a source list binds the same names, "
+                    + "which the guard, the target and the checks read whichever state the arrow leaves";
+            else
+                foreach (var binder in binders)
+                {
+                    var mine = _typed.TypeOf(binder);
+                    var theirs = _typed.TypeOf(firstBinders.First(b => b.Name == binder.Name));
+                    if (mine is null || theirs is null || ModuleAnalysis.SameType(mine, theirs))
+                        continue;
+                    message = $"the sources of this arrow bind `{binder.Name}` at two types: `{binder.Name}` is "
+                        + $"`{theirs.Type.Format()}` in `{Spelled(first)}` and `{mine.Type.Format()}` in `{Spelled(other)}`; "
+                        + "each pattern of a source list binds its names with the same types";
+                    break;
+                }
+            if (message is null)
+                continue;
+            _typed.ReportHole(new Diagnostic(DiagnosticCodes.SourcePatternBindingsDiffer, message, DiagnosticSeverity.Error, other.Location)
+            {
+                Help = "bind the same names in each source, or give the sources that bind otherwise their own arrows",
+            }, other, [other]);
+            return;
+        }
+    }
+
     /// <summary>A root that reads <c>self</c>, the shape or entity it
     /// belongs to.</summary>
     private void Self(AstNode root, BoundType? owner)
@@ -580,6 +720,7 @@ internal sealed partial class Typer
     public static TypedModule Type(ModuleDecl module, ModuleAnalysis analysis, LetStatement? unannotated = null)
     {
         var typer = new Typer(module, analysis) { _unannotated = unannotated };
+        typer.TypeTransitionPatterns();
         var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
         foreach (var root in roots)
             typer.TypeRoot(root);
@@ -2785,6 +2926,16 @@ internal sealed partial class Typer
         }
 
         private ImmutableDictionary<string, Symbol> _patternEnv = ImmutableDictionary<string, Symbol>.Empty;
+
+        /// <summary>A fact's head or an arrow's source (#744, #1241 D16),
+        /// typed as a <c>match</c> arm's pattern over
+        /// <paramref name="subject"/>.</summary>
+        public void TransitionPattern(AstNode pattern, BoundType? subject)
+        {
+            var binders = new HashSet<AstNode>(ExpressionTypes.ArmBindingIdentifiers(pattern), ByReference.Instance);
+            _patternEnv = ImmutableDictionary.Create<string, Symbol>(StringComparer.Ordinal);
+            Pattern(pattern, subject, binders, null);
+        }
 
         /// <summary>Whether the arm being typed is one the emitter drops
         /// (<see cref="MatchArmSubsumption.LiveArms(MatchExpr, bool)"/>): a

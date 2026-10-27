@@ -142,11 +142,15 @@ public static class NumericNarrowingAnalyzer
             {
                 foreach (var assertion in block.Assertions)
                 {
-                    // A row of facts (#744) is a list of its group's union: a
-                    // type case's value stands in it as itself (#1241, D8).
+                    // A row of facts (#744) over a union with type cases is a
+                    // list of its group's union: a type case's value stands in
+                    // it as itself (#1241, D8). A row over a union without
+                    // type cases stays untargeted, so a value of another type
+                    // in it is still refused as a mixed list (probe 989).
+                    var unions = ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null;
                     if (TransitionFacts.SequenceOf(assertion) is { } sequence
-                        && TransitionFacts.GroupOf(transitions, sequence,
-                            ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null) is { } group)
+                        && TransitionFacts.GroupOf(transitions, sequence, unions) is { } group
+                        && unions?.Invoke(group.Union.Name) is { TypeCases.Count: > 0 })
                         TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
                     if (assertion.TransitionHead() is not { } head)
                         continue;

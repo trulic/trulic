@@ -808,14 +808,22 @@ public static class UndefinedReferenceAnalyzer
 
             foreach (var arrow in entry.Arrows)
             {
+                // The names the fact's head and the arrow's source bind
+                // (#744, #1241 D16) are in scope on the arrow alone.
+                var arrowScope = scope;
+                if (TransitionPatterns.BindersAt(entry, arrow) is { Count: > 0 } binders)
+                {
+                    arrowScope = Scope(scope);
+                    arrowScope.UnionWith(binders.Select(binder => binder.Name));
+                }
                 if (arrow.Guard is { } guard)
-                    Walk(guard, Scope(scope), context);
+                    Walk(guard, Scope(arrowScope), context);
                 foreach (var check in arrow.Checks)
-                    WalkCheck(check, scope, context);
+                    WalkCheck(check, arrowScope, context);
                 foreach (var update in arrow.WithUpdates)
-                    Walk(update.Value, scope, context);
+                    Walk(update.Value, arrowScope, context);
                 if (!arrow.Inherited && arrow.TargetVariant is { } target)
-                    WalkTransitionTarget(target, scope, context);
+                    WalkTransitionTarget(target, arrowScope, context);
             }
             if (entry.OtherwiseRejects is { } otherwise)
                 WalkRejection(otherwise, Scope(scope), context);

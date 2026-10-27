@@ -301,7 +301,7 @@ internal static class SweepAxes
         $"    {union} {{\n"
         + (rejects is null
             ? "      A: _ => unchanged\n    }\n"
-            : $"      Tick(t): _ => unchanged\n        check t.N > 0 rejects {rejects}.A\n    }}\n\n"
+            : $"      Tick t: _ => unchanged\n        check t.N > 0 rejects {rejects}.A\n    }}\n\n"
                 + $"    verify \"r\" {{\n      [Ev.Tick(1)] {kept}\n      [Ev.Tick(0)] rejects {rejects}.A\n    }}\n");
 
     /// <summary>The same group on a union's own block, from its `init` state.</summary>

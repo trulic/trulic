@@ -28,7 +28,7 @@ public class FactChainDocsTests
           transitions {
             init Off
             Ev {
-              Tagged(evt) {
+              Tagged evt {
                 Off => On when evt.Label < "m"
                 _ => unchanged
               }
@@ -63,8 +63,8 @@ public class FactChainDocsTests
 
         var markdown = DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _, verificationStatus: status);
 
-        Assert.Contains("| `Tagged(evt)` | `Off => On when evt.Label < \"m\"` (uncertified) |\n", markdown, StringComparison.Ordinal);
-        Assert.Contains("| `Tagged(evt)` | `_ => unchanged` |\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("| `Tagged evt` | `Off => On when evt.Label < \"m\"` (uncertified) |\n", markdown, StringComparison.Ordinal);
+        Assert.Contains("| `Tagged evt` | `_ => unchanged` |\n", markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("(uncertified)", DocumentationMarkdownEmitter.Emit(module, config: null, externTaint: null, out _), StringComparison.Ordinal);
     }
 

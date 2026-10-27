@@ -423,7 +423,10 @@ internal sealed partial class DocBuilder
     /// </summary>
     private Doc BuildTransitionEntry(TransitionEntry e)
     {
-        var header = e.Binding is { } binding ? T(e.Name + "(" + binding + ")")
+        // A fact's head is a pattern (#744, #1241 D16), printed as a
+        // `match` arm's is.
+        var header = e.HeadPattern is { } head ? BuildPattern(head)
+            : e.Binding is { } binding ? T(e.Name + " " + binding)
             : e.Params.Count == 0 ? T(e.Name)
             : Doc.Concat(T(e.Name), ParamList(e.Params));
         // The header's `because` (#744) opens a block, so such a transition
@@ -473,13 +476,13 @@ internal sealed partial class DocBuilder
 
     private Doc BuildTransitionArrow(TransitionArrow arrow)
     {
-        var source = arrow.FromAny ? "_" : SourceList(arrow.SourceVariants, arrow.FromInit);
+        var source = arrow.FromAny ? T("_") : SourceDoc(arrow);
         // `=> with { … }` (#744): the updates stand where the target would.
         var head = arrow.TargetOmitted
-            ? Doc.Concat(T(source + " => with "),
+            ? Doc.Concat(source, T(" => with "),
                 BraceFields(arrow.WithUpdates.Select(BuildFieldAssignment).ToList(), arrow.WithTrailingComma))
             : Doc.Concat(
-                T(source + " => "),
+                source, T(" => "),
                 arrow.TargetVariant is { } target ? Expr(target) : T("unchanged"));
         if (arrow.Guard is { } guard)
             head = Doc.Concat(head, T(" when "), Expr(guard));
@@ -518,6 +521,20 @@ internal sealed partial class DocBuilder
         if (e.Because is not null)
             return Doc.Concat(doc, T(" because " + Quote(e.Because)));
         return doc;
+    }
+
+    /// <summary>An arrow's sources as written: a source that binds is a
+    /// pattern (#744, #1241 D16), printed as a <c>match</c> arm's is.</summary>
+    private Doc SourceDoc(TransitionArrow arrow)
+    {
+        if (arrow.SourcePatterns is not { } written)
+            return T(SourceList(arrow.SourceVariants, arrow.FromInit));
+        var parts = written.Select(BuildPattern).ToList();
+        if (arrow.FromInit)
+            parts.Insert(0, T("init"));
+        return parts.Count == 1
+            ? parts[0]
+            : Doc.Concat(T("["), Doc.Join(T(", "), parts), T("]"));
     }
 
     /// <summary>A source list as written: one name bare, several bracketed,

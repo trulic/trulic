@@ -52,7 +52,7 @@ public class FactRenameCounterTests
             }
 
             CounterEvent {
-              Incremented(evt): _ => with {
+              Incremented evt: _ => with {
                 Total: Total + match evt {
                   Incremented { By: evt } => evt
                   _ => 0

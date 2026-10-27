@@ -44,7 +44,7 @@ public class PlainArrowTests
                 On => Off
                 _ => unchanged
               }
-              Reading(r) {
+              Reading r {
                 On => Broken when r.Level > 10
         {{reading}}
                 _ => unchanged
@@ -94,7 +94,7 @@ public class PlainArrowTests
               transitions {
                 init Shut
                 Ev {
-                  Lock(evt) {
+                  Lock evt {
                     Shut => Locked(evt.Code)
                     _ => unchanged
                   }

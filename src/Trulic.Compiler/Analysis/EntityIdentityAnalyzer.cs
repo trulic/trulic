@@ -331,6 +331,12 @@ public static class EntityIdentityAnalyzer
                     names.Add(param.Name);
                 if (entry.Binding is { } binding)
                     names.Add(binding);
+                // A head or a source that is a pattern (#1241 D16) binds its names.
+                foreach (var binder in TransitionPatterns.Binders(entry.HeadPattern))
+                    names.Add(binder.Name);
+                foreach (var arrow in entry.Arrows)
+                    foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                        names.Add(binder.Name);
 
                 CollectBindings(entry.OtherwiseRejects);
                 foreach (var arrow in entry.Arrows)

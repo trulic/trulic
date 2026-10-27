@@ -577,7 +577,7 @@ public static class ManifestEmitter
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
         var eventType = ResolveDomainType(group.Union);
         var stateCs = CommonEmitter.ResolveTypeName(declName);
-        var events = sequence.Elements.Select(evt => EmitFactEvent(evt, module, importedModules));
+        var events = sequence.Elements.Select(evt => EmitFactEvent(evt, group.Union, module, importedModules));
         var eventArray = $"new {eventType}[] {{ {string.Join(", ", events)} }}";
         var replay = TransitionFacts.FromStateOf(assertion) is { } from
             ? transitions.TargetField is { } governed
@@ -614,10 +614,12 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            var expectedType = OwnsTypeCases(module, declName, transitions)
-                ? stateCs
-                : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
-            sb.AppendLine($"                    {expectedType} __expected = {EmitValue(expected.EqualityValue)};");
+            var owns = OwnsTypeCases(module, declName, transitions);
+            var expectedType = owns ? stateCs : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            var expectedValue = owns
+                ? ExpressionEmitter.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
+                : EmitValue(expected.EqualityValue);
+            sb.AppendLine($"                    {expectedType} __expected = {expectedValue};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
         }
         else
@@ -1299,10 +1301,13 @@ public static class ManifestEmitter
             sb.AppendLine("                        return;");
             sb.AppendLine("                    }");
             sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
-            var expectedCode = EmitValue(expected.EqualityValue);
-            var expectedType = OwnsTypeCases(module, declName, transitions)
-                ? ownerCs
-                : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            // A type case's value lands at the union (#744 with #1241, D8),
+            // spelled as the typed table reads it.
+            var owns = OwnsTypeCases(module, declName, transitions);
+            var expectedCode = owns
+                ? ExpressionEmitter.EmitAtCheckedSlot(expected.EqualityValue, TypeRef.Simple(declName))
+                : EmitValue(expected.EqualityValue);
+            var expectedType = owns ? ownerCs : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
             sb.AppendLine($"                    {expectedType} __expected = {expectedCode};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
         }
@@ -2462,10 +2467,12 @@ public static class ManifestEmitter
     /// factory call.
     /// </summary>
     private static string EmitFactEvent(
-        AstNode evt, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+        AstNode evt, TypeRef union, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
+        // A type case's value (#744 with #1241, D8) lands at the group's
+        // union, spelled as the typed table reads it.
         if (evt is not ConstructExpr construct)
-            return EmitValue(evt);
+            return CoerceValue(evt, union);
 
         var sourceTypeName = ExpressionEmitter.StripImportQualifier(construct.Type.Name);
         var parts = sourceTypeName.Split('.');
@@ -2473,7 +2480,7 @@ public static class ManifestEmitter
             ? ResolveVariantAcrossModules(module, importedModules, parts[0], parts[^1])
             : null;
         if (variant is null)
-            return EmitValue(evt);
+            return CoerceValue(evt, union);
 
         var typeName = $"{ResolveDomainType(TypeRef.Simple(parts[0]))}.{parts[^1]}";
 

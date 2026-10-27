@@ -141,6 +141,22 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             systemSources[systemPaths.IndexOf(filePath)] = merged.Output;
         }
 
+        // Phase 1c, over the system: a fact's head in the retired spelling
+        // (#744, #1241 D16, TRULIC2160), `Captured(c)` where a pattern would
+        // bind otherwise, becomes `Captured c`. The heads are the ones
+        // analysis reports, read over every module's unions.
+        var heads = RetiredFactBindings.Rewrite(systemSources);
+        for (var i = 0; i < pending.Count; i++)
+        {
+            var (filePath, fileName, original, input, fixes) = pending[i];
+            var index = systemPaths.IndexOf(filePath);
+            var head = heads[index];
+            if (head.Applied == 0)
+                continue;
+            pending[i] = (filePath, fileName, original, head.Output, fixes + head.Applied);
+            systemSources[index] = head.Output;
+        }
+
         // Phase 2, over the system: the one foreign spelling with a fix
         // (#1246). `DateTime` was a Trulic name, and `LocalDateTime` means
         // what it meant. Its sites are the ones analysis reports, so a name

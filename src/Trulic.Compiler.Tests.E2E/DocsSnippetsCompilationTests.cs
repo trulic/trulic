@@ -138,6 +138,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
+        "docs/language-reference.md#Docs.TypeCases",
         "docs/language-reference.md#Docs.UnionMachine",
     ];
 
@@ -374,6 +375,9 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.Traceability", 4),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
+        // §3.6.1's type cases (#744 with #1241, D8): three command rows and
+        // three rows of facts.
+        ("docs/language-reference.md#Docs.TypeCases", 6),
         // §3.6.1's union machine (#744): the review path and two refusals.
         ("docs/language-reference.md#Docs.UnionMachine", 4),
     ];
@@ -552,9 +556,10 @@ public class DocsSnippetsCompilationTests
 
         // 6 -> 10 with §3.6.1's guarded arrows (#744): three arrow claims and
         // one fallthrough claim. 10 -> 11 with §3.3's landing example (#751):
-        // its alias adds one check-satisfiability claim.
-        Assert.Equal(11, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(12, claims.Count);
+        // its alias adds one check-satisfiability claim. 11 -> 13 with
+        // §3.6.1's type cases (#744 with #1241, D8).
+        Assert.Equal(13, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(14, claims.Count);
     }
 
     [Fact]

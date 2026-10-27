@@ -71,7 +71,7 @@ public class TransitionTypeCaseTests
     public void ATypeCase_IsAFactMember_NamedByItsType_AndItsBindingIsTheHeldValue()
     {
         Assert.Empty(Errors(Tally(
-            "      Card(c): _ => with { Total: Total + c.Number }\n      Stop: _ => unchanged",
+            "      Card c: _ => with { Total: Total + c.Number }\n      Stop: _ => unchanged",
             "      [Card { Number: 2 }, Ev.Stop, Card { Number: 3 }] is { Total: 5 }")));
     }
 
@@ -79,7 +79,7 @@ public class TransitionTypeCaseTests
     public void ATypeCaseMember_ReadsOnlyTheFieldsOfItsType()
     {
         var errors = Errors(Tally(
-            "      Card(c): _ => with { Total: Total + c.Missing }\n      Stop: _ => unchanged",
+            "      Card c: _ => with { Total: Total + c.Missing }\n      Stop: _ => unchanged",
             "      [Card { Number: 2 }] is { Total: 2 }"));
 
         Assert.Contains(errors, e => e.Contains("'Missing'", StringComparison.Ordinal));
@@ -185,7 +185,7 @@ public class TransitionTypeCaseTests
             .Replace("union Ev {", "union Net(Card) {\n  Settled\n}\n\nunion Ev {", StringComparison.Ordinal)
             .Replace("    verify \"moves\" {",
                 "    Net {\n"
-                + "      Card(c): Running => Idle when c.Number > 0\n"
+                + "      Card c: Running => Idle when c.Number > 0\n"
                 + "      Card: _ => unchanged\n"
                 + "      Settled: _ => unchanged\n"
                 + "    }\n\n"

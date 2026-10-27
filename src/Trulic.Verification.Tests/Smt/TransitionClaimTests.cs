@@ -476,4 +476,56 @@ public class TransitionClaimTests
         var parks = Claim(output, "forall_St_parking_holds_the_card");
         Assert.True(parks.State == VerificationState.Refused, $"{parks.State}: {parks.Message}");
     }
+
+    /// <summary>
+    /// An arrow whose source is a pattern that binds (#744 with #1241, D16)
+    /// reads the state's payload by the names it binds. The hidden function
+    /// compares the state with a case and binds no payload, so a claim about
+    /// such a transition is refused with the reason, not read as one whose
+    /// guard names nothing.
+    /// </summary>
+    [Fact]
+    public void AClaimOverATransitionWhoseSourceBinds_IsRefusedWithTheReason()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            error StError {
+              Blank
+            }
+
+            union St {
+              Idle
+              Closed(Reason: String)
+
+              transitions {
+                init Idle
+                Close(why: String): Idle => Closed(why)
+                Reopen {
+                  Closed(reason) => Idle when reason != ""
+                  otherwise rejects StError.Blank
+                }
+                Start: Idle => unchanged
+
+                verify "moves" {
+                  Close(Idle, "x") == Closed("x")
+                  Reopen(Closed("x")) == Idle
+                  Reopen(Closed("")) rejects StError.Blank
+                  Start(Idle) == Idle
+                }
+                verify "a stated reason reopens" forall (r: String) where r != "" {
+                  Reopen(Closed(r)) == Idle
+                }
+                verify "starting stays" forall (state) {
+                  Start(state) == state
+                }
+              }
+            }
+            """);
+
+        var reopens = Claim(output, "forall_St_a_stated_reason_reopens");
+        Assert.True(reopens.State == VerificationState.Refused, $"{reopens.State}: {reopens.Message}");
+        Assert.True(reopens.Message!.Contains("`Closed(reason)`", StringComparison.Ordinal), reopens.Message);
+        Assert.Contains("binds `reason`", reopens.Message, StringComparison.Ordinal);
+    }
 }

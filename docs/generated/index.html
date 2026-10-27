@@ -1078,8 +1078,8 @@ Total: 120.00
 <tr><th>Fact</th><th>Arrow</th></tr>
 </thead>
 <tbody>
-<tr><td><code>OrderSubmitted(evt)</code></td><td><code>_ =&gt; with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }</code></td></tr>
-<tr><td><code>PaymentCaptured(evt)</code></td><td><code>_ =&gt; with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }</code></td></tr>
+<tr><td><code>OrderSubmitted evt</code></td><td><code>_ =&gt; with { CustomerId: evt.CustomerId, OrdersSubmitted: OrdersSubmitted + 1, LastActivityAt: Some(evt.At) }</code></td></tr>
+<tr><td><code>PaymentCaptured evt</code></td><td><code>_ =&gt; with { TotalPaid: TotalPaid + evt.Amount, LastActivityAt: Some(evt.At) }</code></td></tr>
 <tr><td><code>InventoryReserved</code></td><td><code>_ =&gt; unchanged</code></td></tr>
 </tbody>
 </table>
@@ -1111,7 +1111,7 @@ Total: 120.00
 </thead>
 <tbody>
 <tr><td><code>OrderSubmitted</code></td><td><code>_ =&gt; with { Submitted: true }</code></td></tr>
-<tr><td><code>PaymentCaptured(evt)</code></td><td><code>_ =&gt; with { Received: Received + evt.Amount }</code> <code>check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }</code></td></tr>
+<tr><td><code>PaymentCaptured evt</code></td><td><code>_ =&gt; with { Received: Received + evt.Amount }</code> <code>check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }</code></td></tr>
 <tr><td><code>InventoryReserved</code></td><td><code>_ =&gt; unchanged</code></td></tr>
 </tbody>
 </table>

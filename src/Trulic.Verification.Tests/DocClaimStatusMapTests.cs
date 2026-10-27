@@ -386,7 +386,7 @@ public class DocClaimStatusMapTests
                 init { Total: 0 }
 
                 Ev {
-                  Added(evt): _ => with { Total: Total + evt.Amount }
+                  Added evt: _ => with { Total: Total + evt.Amount }
                 }
 
                 verify "counts" {

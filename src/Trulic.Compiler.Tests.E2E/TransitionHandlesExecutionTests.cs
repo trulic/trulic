@@ -302,7 +302,7 @@ public class TransitionHandlesExecutionTests
             init { OrdersSubmitted: 0, TotalPaid: 0, LargestPayment: 0 }
             OrderEvent {
               Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-              PaymentCaptured(evt) {
+              PaymentCaptured evt {
                 _ => with { TotalPaid: TotalPaid + evt.Amount, LargestPayment: evt.Amount }
                   when evt.Amount > LargestPayment
                 _ => with { TotalPaid: TotalPaid + evt.Amount }
@@ -353,8 +353,8 @@ public class TransitionHandlesExecutionTests
           transitions {
             init AwaitingFlightLock
             LockResult {
-              Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
-              Locked(relock) {
+              Locked lock: AwaitingFlightLock => AwaitingHotel(lock.Id)
+              Locked relock {
                 AwaitingHotel => AwaitingHotel(relock.Id) when relock.Id > 0
                 _ => unchanged
               }
@@ -659,7 +659,7 @@ public class TransitionHandlesExecutionTests
           transitions {
             init { Total: 0 }
             Ev {
-              Card(c): _ => with { Total: Total + c.Number }
+              Card c: _ => with { Total: Total + c.Number }
               Stop: _ => unchanged
             }
 
@@ -694,7 +694,7 @@ public class TransitionHandlesExecutionTests
               Halt: _ => unchanged
             }
             Net {
-              Card(c): Running => Idle when c.Number > 0
+              Card c: Running => Idle when c.Number > 0
               Card: _ => unchanged
               Settled: _ => unchanged
             }
@@ -732,6 +732,118 @@ public class TransitionHandlesExecutionTests
         var ev = Activator.CreateInstance(host.Assembly.GetType("Probe.TypeCases.Ev")!, card)!;
         var tally = host.Call("Apply", host.Initial, ev);
         Assert.Equal(4L, Property(tally, "Total"));
+    }
+
+    /// <summary>
+    /// A fact's head and an arrow's source are patterns (#744 with #1241,
+    /// D16), run: a positional head and a destructured one bind payload
+    /// fields, a type case's head its value, and a source binds the state it
+    /// leaves, by name, by position or by field, for the guard, the target
+    /// and the checks; a source list binds one name in each state.
+    /// </summary>
+    private const string Patterns = """
+        module Probe.Patterns
+
+        shape Chargeback {
+          Amount: Integer
+        }
+
+        union Pay(Chargeback) {
+          Captured(Amount: Integer)
+          Adjusted(Amount: Integer, Reason: String)
+          Voided
+        }
+
+        shape Ledger {
+          Total: Integer
+          Count: Integer
+
+          transitions {
+            init { Total: 0, Count: 0 }
+            Pay {
+              Captured(amount): _ => with { Total: Total + amount }
+              Adjusted { Amount: a, Reason: _ }: _ => with { Total: Total + a, Count: Count + 1 }
+              Chargeback cb: _ => with { Total: Total - cb.Amount }
+              Voided: _ => with { Total: 0 }
+            }
+
+            verify "ledger" {
+              [Pay.Captured(5), Pay.Adjusted { Amount: 2, Reason: "fee" }, Chargeback { Amount: 3 }] is { Total: 4, Count: 1 }
+              [Pay.Captured(5), Pay.Voided] is { Total: 0, Count: 0 }
+            }
+          }
+        }
+
+        union Desk {
+          Opened(Guest: Integer)
+          Tick
+        }
+
+        error RoomError {
+          Late
+          Empty
+        }
+
+        union Room {
+          Free
+          Hold(Until: Integer)
+          Booked(Guest: Integer)
+          Staying(Guest: Integer)
+
+          transitions {
+            init Free
+            Reserve(until: Integer): Free => Hold(until)
+            Confirm(guest: Integer, now: Integer) {
+              Hold h => Booked(guest) when h.Until >= now
+              otherwise rejects RoomError.Late
+            }
+            Arrive: Booked(g) => Staying(g)
+            Leave {
+              [Booked(g), Staying { Guest: g }] => Free when g > 0
+              otherwise rejects RoomError.Empty
+            }
+            Desk {
+              Opened(guest): Free => Booked(guest)
+              Opened(guest): Booked(g) => Staying(g) when g == guest
+              Opened: _ => unchanged
+              Tick: Hold { Until: u } => Free when u < 3
+              Tick: _ => unchanged
+            }
+
+            verify "rooms" {
+              Reserve(Free, 10) == Hold(10)
+              Confirm(Hold(10), 7, 5) == Booked(7)
+              Confirm(Hold(10), 7, 11) rejects RoomError.Late
+              Confirm(Free, 7, 1) rejects NotAllowed
+              Arrive(Booked(7)) == Staying(7)
+              Leave(Staying(7)) == Free
+              Leave(Booked(7)) == Free
+              Leave(Booked(0)) rejects RoomError.Empty
+              [Desk.Opened(4)] == Booked(4)
+              [Desk.Opened(4), Desk.Opened(4)] == Staying(4)
+              [Desk.Tick] from Hold(2) == Free
+              [Desk.Tick] from Hold(5) == Hold(5)
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void HeadsAndSources_BindWhatTheirPatternsMatch()
+    {
+        Assert.Equal(
+            [("ledger", true), ("ledger", true),
+             ("rooms", true), ("rooms", true), ("rooms", true), ("rooms", true), ("rooms", true), ("rooms", true),
+             ("rooms", true), ("rooms", true), ("rooms", true), ("rooms", true), ("rooms", true), ("rooms", true)],
+            RunRows(Patterns));
+
+        // A positional head reads the payload field it binds. `Pay` holds a
+        // type case, so its inline case is built by the union's factory.
+        var host = new Host(Compile(Patterns), "Probe.Patterns", "Ledger");
+        var captured = host.Assembly.GetType("Probe.Patterns.Pay")!
+            .GetMethod("Captured", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [6L])!;
+        var ledger = host.Call("Apply", host.Initial, captured);
+        Assert.Equal(6L, Property(ledger, "Total"));
     }
 
     private static List<(string Block, bool Passed)> RunRows(string source) =>

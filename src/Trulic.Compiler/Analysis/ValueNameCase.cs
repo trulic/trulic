@@ -126,10 +126,22 @@ public static class ValueNameCase
         // Always lowercase (the parser reads an identifier), listed for the
         // rename's capture check, as a projection's event binding is: a
         // fact binds its variant's value (#744).
+        // A fact's head and an arrow's source are patterns (#1241 D16), read
+        // as a match arm's is: a name that binds the whole value (`Captured
+        // c`, `Hold h`) is a site, at the name.
         foreach (var group in transitions.Handles)
             foreach (var fact in group.Facts)
-                if (fact.Binding is { } binding)
+            {
+                if (fact.HeadPattern is BindingPattern whole)
+                    add("fact binding", whole.Name.Name, whole.Name.Location);
+                else if (fact.HeadPattern is null && fact.Binding is { } binding)
                     add("fact binding", binding, fact.Location);
+            }
+        foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
+            foreach (var arrow in entry.Arrows.Where(arrow => !arrow.Inherited))
+                foreach (var source in arrow.SourcePatterns ?? [])
+                    if (source is BindingPattern held)
+                        add("source binding", held.Name.Name, held.Name.Location);
         // A claim about a transition binds its values as a function's
         // `forall` does (#744's claims, merged into D16).
         foreach (var block in transitions.ForallBlocks)

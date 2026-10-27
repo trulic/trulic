@@ -527,7 +527,7 @@ internal sealed class DocumentSymbolWalker
                 }
 
                 foreach (var arrow in entry.Arrows)
-                    WalkArrow(arrow, entityName, unionTypeName);
+                    WalkArrowWithSources(arrow, entityName, unionTypeName);
 
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkExpr(otherwise);
@@ -559,11 +559,23 @@ internal sealed class DocumentSymbolWalker
                     AddDefinition(SymbolKind.Local, entityName, binding, fact, fact.Location);
                     locals[binding] = typeCase is null ? null : _analysis.BindType(typeCase);
                 }
+                else if (fact.HeadPattern is { } head && TransitionPatterns.Binds(head))
+                {
+                    // A head that binds by position or by field (#1241 D16)
+                    // defines its names as a match arm's pattern does, over
+                    // the group's union.
+                    var union = _analysis.BindType(group.Union);
+                    WithLocals(entityName, [], () =>
+                    {
+                        foreach (var (name, type) in CollectPatternLocals(head, union))
+                            locals[name] = type;
+                    });
+                }
 
                 WithLocals(entityName, locals, () =>
                 {
                     foreach (var arrow in fact.Arrows)
-                        WalkArrow(arrow, entityName, unionTypeName);
+                        WalkArrowWithSources(arrow, entityName, unionTypeName);
                 });
             }
         }
@@ -594,15 +606,55 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
+    /// <summary>One arrow of a transition or a fact, with the names its
+    /// source patterns bind (#1241 D16) in scope: each pattern of a source
+    /// list defines them, over the block's state union.</summary>
+    private void WalkArrowWithSources(TransitionArrow arrow, string entityName, string? unionTypeName)
+    {
+        if (arrow.Inherited || arrow.SourcePatterns is not { } sources || !sources.Any(TransitionPatterns.Binds))
+        {
+            WalkArrow(arrow, entityName, unionTypeName);
+            return;
+        }
+        var state = unionTypeName is null ? null : _analysis.BindType(TypeRef.Simple(unionTypeName, arrow.Location));
+        var locals = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
+        WithLocals(entityName, [], () =>
+        {
+            foreach (var source in sources.Where(TransitionPatterns.Binds))
+                foreach (var (name, type) in CollectPatternLocals(source, state))
+                    locals.TryAdd(name, type);
+        });
+        WithLocals(entityName, locals, () => WalkArrow(arrow, entityName, unionTypeName));
+    }
+
     /// <summary>One arrow of a transition or a fact: its source and target
     /// variants, its guard, checks, <c>with</c> updates and fulfils.</summary>
     private void WalkArrow(TransitionArrow arrow, string entityName, string? unionTypeName)
     {
         WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
         if (arrow.TargetVariant is { } target)
+        {
             WalkPattern(
                 target,
                 name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
+            // A target is a value, so its payload reads names: a parameter,
+            // or a name the head or the source binds (#744 with #1241, D16).
+            // The pattern walk takes a bare name for a binder and walks no
+            // argument of a bare case, so those reads are walked here.
+            switch (target)
+            {
+                case CallExpr call:
+                    foreach (var argument in call.Arguments)
+                        if (call.Target is IdentifierExpr || argument is IdentifierExpr)
+                            WalkExpr(argument);
+                    break;
+                case ConstructExpr construct:
+                    foreach (var assignment in construct.Assignments)
+                        if (assignment.Value is IdentifierExpr value)
+                            WalkExpr(value);
+                    break;
+            }
+        }
 
         if (arrow.Guard is { } guard)
             WalkExpr(guard);

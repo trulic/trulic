@@ -201,7 +201,7 @@ _Avoid_: incremental verification, dirty-set tracking.
 ### Events, read models, and governance
 
 **Read model**:
-A pure `(State, Event) -> State` left-fold over an event stream: a shape's `transitions` block that `handles <EventUnion> { Variant(evt): _ => with { ... } }` from an `init { ... }` record. Each variant is a fact, and every variant must have one (exhaustiveness enforced by `TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).
+A pure `(State, Event) -> State` left-fold over an event stream: a shape's `transitions` block with a fact group headed by the event union's name, `EventUnion { Variant evt: _ => with { ... } }`, folded from an `init { ... }` record. Each variant is a fact, and every variant must have one (exhaustiveness enforced by `TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).
 _Avoid_: reducer, projection, view.
 
 **Typed tag**:

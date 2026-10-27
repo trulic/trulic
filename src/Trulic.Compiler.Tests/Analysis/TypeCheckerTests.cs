@@ -331,7 +331,7 @@ public class TypeCheckerTests
 
               transitions {
                 GhostEvent {
-                  Created(e): _ => unchanged
+                  Created e: _ => unchanged
                 }
               }
             }

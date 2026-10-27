@@ -194,6 +194,7 @@
 | TRULIC2170 | AmbiguousRejection |
 | TRULIC2171 | UnknownRejectionChannel |
 | TRULIC2172 | RejectionMessageAsPayload |
+| TRULIC2174 | SourcePatternBindingsDiffer |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

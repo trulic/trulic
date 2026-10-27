@@ -260,4 +260,39 @@ public class CompletionContractTests
                 Token.Keywords.ContainsKey(keyword) || contextual.Contains(keyword),
                 $"transitions completion suggests '{keyword}', which neither lexes as a keyword nor is a contextual word");
     }
+
+    [Fact]
+    public void OnAnArrow_SuggestsTheNamesItsHeadAndSourceBind()
+    {
+        // A fact's head and an arrow's source are patterns (#744 with #1241,
+        // D16): the names they bind are in scope on that arrow alone.
+        const string source = """
+            module Test.Patterns
+
+            union Ev {
+              Bumped(By: Integer)
+            }
+
+            union St {
+              Idle
+              Holding(Count: Integer)
+
+              transitions {
+                init Idle
+                Ev {
+                  Bumped(amount): Holding(count) => Holding(count + amount)
+                  Bumped: Idle => unchanged
+                }
+              }
+            }
+            """;
+        var workspace = WorkspaceWith("file:///p.trulic", source);
+
+        var onArrow = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 14, 49);
+        Assert.Contains(onArrow, c => c.Label == "amount" && c.Kind == CompKind.Variable);
+        Assert.Contains(onArrow, c => c.Label == "count" && c.Kind == CompKind.Variable);
+
+        var elsewhere = CompletionProvider.GetCompletions(workspace, "file:///p.trulic", 15, 23);
+        Assert.DoesNotContain(elsewhere, c => c.Label is "amount" or "count");
+    }
 }

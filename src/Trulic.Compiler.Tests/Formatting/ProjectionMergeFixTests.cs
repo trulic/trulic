@@ -115,7 +115,7 @@ public class ProjectionMergeFixTests
                 init { OrdersSubmitted: 0, TotalPaid: 0 }
                 OrderEvent {
                   Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
-                  PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
+                  PaymentCaptured evt: _ => with { TotalPaid: TotalPaid + evt.Amount }
                   Reserved: _ => unchanged
                 }
 
@@ -237,11 +237,11 @@ public class ProjectionMergeFixTests
     [InlineData(
         "state.Count + evt.Lines.sum(state => state.Count)",
         "[Ev.Added { Lines: [Line { Count: 2 }], Prior: None, Extra: None, Bonus: 0 }] is { Count: 2 }",
-        "Added(evt): _ => with { Count: Count + evt.Lines.sum(state => state.Count) }")]
+        "Added evt: _ => with { Count: Count + evt.Lines.sum(state => state.Count) }")]
     [InlineData(
         "match evt.Prior { Some(state) => state.Count, None => state.Count }",
         "[Ev.Added { Lines: [], Prior: Some(Line { Count: 3 }), Extra: None, Bonus: 0 }] is { Count: 3 }",
-        "Added(evt): _ => with { Count: match evt.Prior { Some(state) => state.Count, None => Count } }")]
+        "Added evt: _ => with { Count: match evt.Prior { Some(state) => state.Count, None => Count } }")]
     public void AStateReadUnderABindingNamedState_IsLeftAsWritten(string count, string row, string fact)
     {
         var source = Tally(count, row);

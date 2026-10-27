@@ -550,8 +550,8 @@ public class RenameEngineTests
           transitions {
             init { Total: 0.00 }
             OrderEvent {
-              Submitted(evt): _ => with { Total: Total + evt.Amount }
-              Captured(evt): _ => with { Total: Total + evt.Amount }
+              Submitted evt: _ => with { Total: Total + evt.Amount }
+              Captured evt: _ => with { Total: Total + evt.Amount }
             }
           }
         }
@@ -580,8 +580,8 @@ public class RenameEngineTests
         workspace.OpenDocument("file:///facts.trulic", FactsModule
             .Replace("union OrderEvent {", "error LedgerError {\n  Negative\n}\n\nunion OrderEvent {", StringComparison.Ordinal)
             .Replace(
-                "Submitted(evt): _ => with { Total: Total + evt.Amount }",
-                "Submitted(evt): _ => with { Total: Total + evt.Amount }\n        check evt.Amount > 0.00 rejects LedgerError.Negative",
+                "Submitted evt: _ => with { Total: Total + evt.Amount }",
+                "Submitted evt: _ => with { Total: Total + evt.Amount }\n        check evt.Amount > 0.00 rejects LedgerError.Negative",
                 StringComparison.Ordinal));
 
         var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 3, 8, "BookError");
@@ -683,7 +683,7 @@ public class RenameEngineTests
             init { Status: Phase.Open, Count: Start() }
             Close: Open => Shut
             Tick {
-              Bumped(t): _ => unchanged with { Count: Count + t.By }
+              Bumped t: _ => unchanged with { Count: Count + t.By }
             }
           }
         }
@@ -1341,8 +1341,8 @@ public class RenameEngineTests
             Resume: Card => Idle
             never Idle => Card
             Ev {
-              Card(held): Running => held when held.Number > 0
-              Card(held): _ => unchanged
+              Card held: Running => held when held.Number > 0
+              Card held: _ => unchanged
               Stop: _ => unchanged
             }
 
@@ -1384,6 +1384,50 @@ public class RenameEngineTests
         var outcome = RenameEngine.Rename(workspace, "file:///tc.trulic", 4, 4, "Digits");
 
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
-        Assert.Equal([(4, 3), (21, 45)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+        Assert.Equal([(4, 3), (21, 44)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    // A fact's head and an arrow's source are patterns (#744 with #1241,
+    // D16): each name one binds is a local of the arrow, defined at the
+    // pattern and read in the guard, the target and the updates.
+    private const string PatternModule = """
+        module Rn.Patterns
+
+        union Ev {
+          Bumped(By: Integer)
+          Reset
+        }
+
+        union St {
+          Idle
+          Holding(Count: Integer)
+
+          transitions {
+            init Idle
+            Drop: Holding(held) => Idle when held > 0
+            Ev {
+              Bumped(amount): Holding(count) => Holding(count + amount)
+              Bumped: Idle => unchanged
+              Reset: _ => Idle
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData(16, 14, "step", new[] { 16, 14, 16, 57 })]
+    [InlineData(14, 19, "kept", new[] { 14, 19, 14, 38 })]
+    [InlineData(16, 31, "n", new[] { 16, 31, 16, 49 })]
+    public void Rename_ANamePatternBinds_RewritesItsBinderAndItsReads(int line, int column, string newName, int[] expected)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///patterns.trulic", PatternModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///patterns.trulic", line, column, newName);
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(
+            expected.Chunk(2).Select(pair => (pair[0], pair[1])),
+            outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
 }

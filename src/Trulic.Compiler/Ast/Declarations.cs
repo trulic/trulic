@@ -545,10 +545,20 @@ public record TransitionEntry(
 
     /// <summary>
     /// On a fact (a member of a <see cref="HandlesGroup"/>, #744): the name
-    /// written after the variant (<c>PaymentCaptured(evt): …</c>), or null.
-    /// A fact takes no parameters.
+    /// that binds the whole value the member takes, <c>Captured c: …</c>
+    /// (the name a <see cref="BindingPattern"/> head binds), or null. A fact
+    /// takes no parameters.
     /// </summary>
     public string? Binding { get; init; }
+
+    /// <summary>
+    /// On a fact (#744): the head as written, a pattern of #1241's D16
+    /// grammar that binds only (<c>Captured</c>, <c>Captured c</c>,
+    /// <c>Captured(amount)</c>, <c>Captured { Amount: a }</c>,
+    /// <c>List&lt;Money&gt; xs</c>). <see cref="Name"/> is the case it names;
+    /// null on a transition, and on a fact built by no parser.
+    /// </summary>
+    public AstNode? HeadPattern { get; init; }
 
     /// <summary>
     /// On a decorating block's transition (#744, Q5): the index, in its
@@ -591,6 +601,15 @@ public record TransitionArrow(
     /// before analysis. Derived from the target, so no part of the Logic Hash.
     /// </summary>
     public string? EnteredCase { get; init; }
+
+    /// <summary>
+    /// The sources as written, one per <see cref="SourceVariants"/> entry,
+    /// when any of them is a pattern that binds (#744, #1241 D16):
+    /// <c>Hold h =&gt; …</c>, <c>[Booking(rid), Checking(rid, _)] =&gt; …</c>.
+    /// A source that names its state alone is its name. Null when every
+    /// source names its state alone.
+    /// </summary>
+    public IReadOnlyList<AstNode>? SourcePatterns { get; init; }
 
     /// <summary>
     /// True when the source is <c>init</c>: a creation arrow, which enters its

@@ -1718,6 +1718,21 @@ public static partial class ExpressionEmitter
     /// CS1503 (#645). The hops are spelled out as explicit casts around the
     /// value coerced to the chain's terminal type.</para>
     /// </summary>
+    /// <summary>
+    /// <paramref name="value"/> at the slot the typing pass checked it at,
+    /// where that slot is a union with type cases (#744 with #1241, D8): an
+    /// arrow's target and a row's expected state are such slots, which no
+    /// written type spells. Elsewhere, <see cref="EmitCoerced"/> at
+    /// <paramref name="targetType"/>.
+    /// </summary>
+    internal static string EmitAtCheckedSlot(AstNode value, TypeRef? targetType)
+    {
+        if (_typeAnalysis?.Typed.SlotAt(value) is { } slot
+            && EmitAtTypeUnion(value, slot, typeUntypedNone: false) is { } atUnion)
+            return atUnion;
+        return EmitCoerced(value, targetType);
+    }
+
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         if (targetType is not null
@@ -5799,6 +5814,14 @@ public static partial class ExpressionEmitter
             value = $"{{ Value: {value} }}";
         return $"{{ IsError: false, Value: {value} }}";
     }
+
+    /// <summary>
+    /// A fact's head or an arrow's source that binds (#744 with #1241, D16),
+    /// emitted as a <c>match</c> arm's pattern is, over the type the typing
+    /// pass matched it against.
+    /// </summary>
+    internal static string EmitTransitionPattern(AstNode pattern) =>
+        EmitPattern(pattern, _typeAnalysis?.Typed.PatternSlotOf(pattern));
 
     private static string EmitPattern(AstNode pattern, Analysis.BoundType? target = null) => pattern switch
     {

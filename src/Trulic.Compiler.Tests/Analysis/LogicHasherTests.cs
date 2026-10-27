@@ -406,7 +406,7 @@ public class LogicHasherTests
                 init { Count: 0 }
 
                 Tick {
-                  Bump(evt): _ => with { Count: Count + evt.By }
+                  Bump evt: _ => with { Count: Count + evt.By }
                 }
               }
             }
@@ -440,7 +440,7 @@ public class LogicHasherTests
                 init { Count: 0 }
 
                 Tick {
-                  Bump(evt): _ => with { Count: Count {{op}} evt.By }
+                  Bump evt: _ => with { Count: Count {{op}} evt.By }
                 }
               }
             }

@@ -380,8 +380,8 @@ public class RejectsRowSpellingE2ETests
                 init { Balance: 0 }
 
                 LedgerEvent {
-                  Deposited(evt): _ => with { Balance: Balance + evt.Amount }
-                  Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
+                  Deposited evt: _ => with { Balance: Balance + evt.Amount }
+                  Withdrawn evt: _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
                 }
 
@@ -498,7 +498,7 @@ public class RejectsRowSpellingE2ETests
                 init { Balance: 0 }
 
                 LedgerEvent {
-                  Deposited(evt): _ => with { Balance: Balance + evt.Amount }
+                  Deposited evt: _ => with { Balance: Balance + evt.Amount }
                 }
 
                 verify "deposits accumulate" {

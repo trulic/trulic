@@ -376,8 +376,10 @@ describe("P4 — operators inside every body that holds an expression", () => {
   });
 
   // #744 PR 4: a whole-record block with a record seed and a group of
-  // facts headed by its union's name; a fact head names a variant and, in
-  // parentheses, its binding. One line cannot tell a group's head from a
+  // facts headed by its union's name; a fact head is a pattern (#1241 D16)
+  // that names a variant and the names it binds: the whole value after the
+  // case, payload fields by position in parentheses, and a closed generic
+  // type case with its arguments. One line cannot tell a group's head from a
   // transition's block head, so the head takes the transition scope.
   it("scopes a fact group and its facts", () => {
     const all = tokens(
@@ -388,9 +390,11 @@ describe("P4 — operators inside every body that holds an expression", () => {
         "  transitions {",
         "    init { Visits: 0 }",
         "    VisitEvent {",
-        "      Visited(evt): _ => with { Visits: Visits + evt.Count }",
+        "      Visited evt: _ => with { Visits: Visits + evt.Count }",
         "        check evt.Count > 0 rejects VisitError.Empty",
         "      Ignored: _ => unchanged",
+        "      Counted(n, _): _ => with { Visits: Visits + n }",
+        "      List<Integer> xs: _ => with { Visits: Visits + xs.length() }",
         "      Paused {",
         "        _ => unchanged",
         "      }",
@@ -404,6 +408,10 @@ describe("P4 — operators inside every body that holds an expression", () => {
     expect(scopeOf(all, "Visited")).toBe("entity.name.function.fact.trulic");
     expect(scopesOf(all, "evt")[0]).toBe("variable.parameter.trulic");
     expect(scopeOf(all, "Ignored")).toBe("entity.name.function.fact.trulic");
+    expect(scopeOf(all, "Counted")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "n")[0]).toBe("variable.parameter.trulic");
+    expect(scopeOf(all, "List<Integer>")).toBe("entity.name.function.fact.trulic");
+    expect(scopesOf(all, "xs")[0]).toBe("variable.parameter.trulic");
     expect(scopeOf(all, "Paused")).toBe("entity.name.function.fact.trulic");
     expect(scopesOf(all, "unchanged")).toEqual([
       "constant.language.unchanged.trulic",

@@ -338,7 +338,7 @@ public class RejectingCallHandlingFormE2ETests
             + "  transitions {\n"
             + $"    init {{ Last: {initial} }}\n\n"
             + "    Ev {\n"
-            + "      Tick(evt): _ => with {\n"
+            + "      Tick evt: _ => with {\n"
             + $"        Last: match {call} {{\n"
             + $"          {Indent(arms, "          ")}\n"
             + "        }\n"
@@ -1044,7 +1044,7 @@ public class RejectingCallHandlingFormE2ETests
     /// </summary>
     private static SourceLocation LocationOf(string app, string arms, string host, int arm)
     {
-        var anchor = host == "fact" ? "Tick(evt): _ => with" : "pure Host";
+        var anchor = host == "fact" ? "Tick evt: _ => with" : "pure Host";
         var index = app.IndexOf("match ", app.IndexOf(anchor, StringComparison.Ordinal), StringComparison.Ordinal);
         var armTexts = arms.Split('\n');
         for (var i = 0; i < arm; i++)

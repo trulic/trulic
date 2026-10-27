@@ -1428,7 +1428,7 @@ public class SymbolGraphTests
               transitions {
                 init { Count: 0 }
                 Evt {
-                  Bumped(evt): _ => with { Count: Count + evt.By }
+                  Bumped evt: _ => with { Count: Count + evt.By }
                 }
               }
             }

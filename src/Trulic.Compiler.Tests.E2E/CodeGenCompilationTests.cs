@@ -2186,7 +2186,7 @@ public class CodeGenCompilationTests
                 init { LastAt: "2024-01-01T00:00:00Z", Count: 0 }
 
                 AccountEvent {
-                  Opened(evt): _ => with { LastAt: evt.At, Count: Count + 1 }
+                  Opened evt: _ => with { LastAt: evt.At, Count: Count + 1 }
                   Glitched: _ => unchanged
                     check false rejects FeedError.Corrupt
                 }

@@ -45,7 +45,7 @@ shape Ledger {
     init { Total: 0.00 }
 
     Payment {
-      Paid(evt): _ => with { Total: Total + evt.Amount }
+      Paid evt: _ => with { Total: Total + evt.Amount }
     }
 
     verify "sums the payments" {

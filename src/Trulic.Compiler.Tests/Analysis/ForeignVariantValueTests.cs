@@ -2390,7 +2390,7 @@ public class ForeignVariantValueTests
                   Latest: Ev.Reset
                 }
                 Ev {
-                  Bump(e): _ => with { Latest: Other.Nix }
+                  Bump e: _ => with { Latest: Other.Nix }
                   Reset: _ => unchanged
                 }
               }

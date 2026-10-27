@@ -758,7 +758,7 @@ public class ForeignVariantPatternTests
                   Latest: Ev.Reset
                 }
                 Ev {
-                  Bump(e): _ => with {
+                  Bump e: _ => with {
                     Latest: match Latest {
                       Other.Nix => Ev.Reset
                       _ => Ev.Bump

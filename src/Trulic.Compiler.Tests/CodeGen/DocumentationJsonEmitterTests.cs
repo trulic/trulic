@@ -1214,8 +1214,8 @@ public class DocumentationJsonEmitterTests
                 }
 
                 OrderEvent {
-                  Submitted(evt): _ => with { Count: Count + 1 }
-                  Paid(evt): _ => with { Total: Total + evt.Amount }
+                  Submitted evt: _ => with { Count: Count + 1 }
+                  Paid evt: _ => with { Total: Total + evt.Amount }
                 }
               }
             }
@@ -1254,7 +1254,7 @@ public class DocumentationJsonEmitterTests
                 init { Balance: 0 }
 
                 LedgerEvent {
-                  Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
+                  Withdrawn evt: _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
                 }
               }
@@ -1296,8 +1296,8 @@ public class DocumentationJsonEmitterTests
                 init { Balance: 0, Audits: 0 }
 
                 LedgerEvent {
-                  Deposited(evt): _ => with { Balance: Balance + evt.Amount }
-                  Withdrawn(evt): _ => with { Balance: Balance - evt.Amount } when evt.Amount > 0
+                  Deposited evt: _ => with { Balance: Balance + evt.Amount }
+                  Withdrawn evt: _ => with { Balance: Balance - evt.Amount } when evt.Amount > 0
                     check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
                   Withdrawn: _ => unchanged
                   Audited: _ => with { Audits: Audits + 1 }
@@ -1390,7 +1390,7 @@ public class DocumentationJsonEmitterTests
                 init { Count: 0 }
 
                 OrderEvent {
-                  Submitted(evt): _ => with { Count: Count + 1 }
+                  Submitted evt: _ => with { Count: Count + 1 }
                 }
 
                 verify "counts submissions" {
@@ -1460,7 +1460,7 @@ public class DocumentationJsonEmitterTests
                 }
 
                 Evt {
-                  A(evt): _ => with { Count: Count + 1 }
+                  A evt: _ => with { Count: Count + 1 }
                 }
               }
             }
@@ -2373,7 +2373,7 @@ public class DocumentationJsonEmitterTests
               transitions {
                 init { Total: 0 }
                 OrderEvent {
-                  Placed(evt): _ => with { Total: Total + evt.Amount }
+                  Placed evt: _ => with { Total: Total + evt.Amount }
                 }
               }
             }
@@ -2696,7 +2696,7 @@ public class DocumentationJsonEmitterTests
                 }
 
                 OrderEvent {
-                  Placed(evt): _ => with { Total: Total + 1 }
+                  Placed evt: _ => with { Total: Total + 1 }
                 }
 
                 verify "counts" fulfills("REQ-7") {
@@ -2790,7 +2790,7 @@ public class DocumentationJsonEmitterTests
                 }
 
                 OrderEvent {
-                  Placed(evt): _ => with { Total: Total + 1 }
+                  Placed evt: _ => with { Total: Total + 1 }
                 }
 
                 verify "counts" fulfills("REQ-9") {

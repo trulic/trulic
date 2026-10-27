@@ -712,7 +712,7 @@ public sealed class BareVariantValueTests : IDisposable
                 init { H: Nothing }
 
                 Ev {
-                  Put(e): _ => with { H: Holds(e.N) }
+                  Put e: _ => with { H: Holds(e.N) }
                   Clear: _ => with { H: Nothing }
                 }
 

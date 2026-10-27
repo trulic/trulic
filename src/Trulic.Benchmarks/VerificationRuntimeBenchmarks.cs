@@ -251,12 +251,12 @@ public partial class VerificationRuntimeBenchmarks
             init { Balance: 0.00, Deposits: 0, Withdrawals: 0, LastActivityAt: None }
 
             AccountEvent {
-              Deposited(evt): _ => with {
+              Deposited evt: _ => with {
                 Balance: Balance + evt.Amount,
                 Deposits: Deposits + 1,
                 LastActivityAt: Some(evt.At),
               }
-              Withdrawn(evt): _ => with {
+              Withdrawn evt: _ => with {
                 Balance: Balance - evt.Amount,
                 Withdrawals: Withdrawals + 1,
                 LastActivityAt: Some(evt.At),

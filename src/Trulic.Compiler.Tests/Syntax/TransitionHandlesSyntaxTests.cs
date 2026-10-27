@@ -172,8 +172,8 @@ public class TransitionHandlesSyntaxTests
                 transitions {
                     init AwaitingFlightLock
                     LockResult {
-                        Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
-                        Locked(relock) {
+                        Locked lock: AwaitingFlightLock => AwaitingHotel(lock.Id)
+                        Locked relock {
                             AwaitingHotel => AwaitingHotel(relock.Id) when relock.Id > 0
                             _ => unchanged
                         }

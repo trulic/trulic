@@ -17,7 +17,7 @@ shape Counter {
     init { Count: 0 }
 
     Ev {
-      Added(evt): _ => with { Count: evt.By / 2 }
+      Added evt: _ => with { Count: evt.By / 2 }
     }
 
     verify "adds" {

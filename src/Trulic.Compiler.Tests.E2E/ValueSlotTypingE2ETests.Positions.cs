@@ -113,11 +113,15 @@ public partial class ValueSlotTypingE2ETests
         ["TraitDecl.Fields"] = Members,
         ["TransitionArrow.Checks"] = Checks,
         ["TransitionArrow.Guard"] = Condition,
+        // An arrow's source and a fact's head are patterns (#744 with #1241,
+        // D16), binders only: they bind from the state and the fact.
+        ["TransitionArrow.SourcePatterns"] = Pattern,
         ["TransitionArrow.TargetVariant"] = Name,
         ["TransitionArrow.WithUpdates"] = Rows,
         ["TransitionEntry.Arrows"] = Members,
         ["TransitionEntry.Clauses"] = "a clauses-only transition's clauses (#744, Q5): the decoration copies them onto the union's arrows before any pass types a value, so their positions are TransitionArrow.Checks and TransitionArrow.WithUpdates",
         ["TransitionEntry.Doc"] = Doc,
+        ["TransitionEntry.HeadPattern"] = Pattern,
         ["TransitionEntry.OtherwiseRejects"] = "the error a guarded chain rejects with when no guard holds: its payload positions are CallExpr.Arguments, and no declaration types the error itself",
         ["TransitionEntry.Params"] = Members,
         ["TransitionsBlock.Entries"] = Members,
@@ -143,7 +147,6 @@ public partial class ValueSlotTypingE2ETests
         ["UnionVariant.Doc"] = Doc,
         ["UnionVariant.Fields"] = Members,
         ["VerifyAssertion.Expected"] = Rows,
-        ["VerifyBlock.Assertions"] = Rows,
         ["VerifyBlock.Doc"] = Doc,
         ["VerifyExpectation.EmitsValues"] = "the events a row expects: compared against what the call emits, not against a declared slot",
         ["VerifyExpectation.PatternItems"] = Pattern,
@@ -165,6 +168,10 @@ public partial class ValueSlotTypingE2ETests
     {
         ["FieldDecl.Default"] = "no parser production fills a field default and no emitter lowers one; "
             + "WalkStructureMembers checks it so the position is typed on the day the parser produces it",
+        ["VerifyBlock.Assertions"] = "a row of facts over a union with type cases (#744 with #1241, D8): the "
+            + "analysis targets its sequence at a list of the group's union, so a type case's value stands in "
+            + "it as itself; the manifest writes the sequence at that list type in its own row walk, not "
+            + "through EmitCoerced. Every other row's typed values are VerifyAssertion.Inputs",
     };
 
     /// <summary>The positions the emitter types and the analysis does not, each with why.</summary>
@@ -308,7 +315,7 @@ public partial class ValueSlotTypingE2ETests
         var withoutResultFlow = AnalysisCoverage(includeResultFlow: false);
 
         var lost = full.Except(withoutResultFlow).OrderBy(p => p, StringComparer.Ordinal).ToList();
-        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result"], lost);
+        Assert.Equal(["ExprStatement.Expression", "IfExpr.ElseBranch", "IfExpr.ThenBranch", "TableRow.Result", "VerifyBlock.Assertions"], lost);
     }
 
     /// <summary>

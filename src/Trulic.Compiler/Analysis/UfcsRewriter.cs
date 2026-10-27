@@ -1103,9 +1103,15 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
+        // The block's state union, which an arrow's source patterns match
+        // (#744, #1241 D16): the union a union's block governs, or the
+        // governed field's.
+        var stateType = transitions.TargetField is { } governed
+            ? shapeFieldScope.Where(field => field.Key == governed).Select(field => field.Value).FirstOrDefault()
+            : transitions.WholeRecord ? null : TypeRef.Simple(hostTypeName, transitions.Location);
         var entries = transitions.Entries
             .Select(e => RewriteTransitionEntry(
-                e, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName))
+                e, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName, stateType: stateType))
             .ToList();
         // A transition's verify subject is the host shape, so its fields seed
         // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
@@ -1137,7 +1143,7 @@ internal static class UfcsRewriter
             .Select(group => group with
             {
                 Facts = group.Facts
-                    .Select(fact => RewriteFact(fact, group, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName))
+                    .Select(fact => RewriteFact(fact, group, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName, stateType))
                     .ToList(),
             })
             .ToList();
@@ -1160,10 +1166,12 @@ internal static class UfcsRewriter
         string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        TypeRef? stateType)
     {
         if (fact.Binding is not { } binding)
-            return RewriteTransitionEntry(fact, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName);
+            return RewriteTransitionEntry(fact, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName,
+                stateType: stateType, group: group);
         var bindingTypeName = $"{group.Union.Name}.Variants.{fact.Name}";
         var scope = CopyScope(shapeFieldScope);
         scope.Remove(binding);
@@ -1180,7 +1188,8 @@ internal static class UfcsRewriter
             overlay[bindingTypeName] = payload;
             factTypeFields = overlay;
         }
-        var rewritten = RewriteTransitionEntry(fact, hostTypeName, scope, functionsByName, factTypeFields, bindingScope);
+        var rewritten = RewriteTransitionEntry(fact, hostTypeName, scope, functionsByName, factTypeFields, bindingScope,
+            stateType, group);
         return rewritten;
     }
 
@@ -1190,7 +1199,9 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
-        IReadOnlyDictionary<string, TypeRef>? locals = null)
+        IReadOnlyDictionary<string, TypeRef>? locals = null,
+        TypeRef? stateType = null,
+        HandlesGroup? group = null)
     {
         var scope = CopyScope(locals ?? shapeFieldScope);
         foreach (var param in entry.Params)
@@ -1222,16 +1233,31 @@ internal static class UfcsRewriter
                 scope["self"] = TypeRef.Simple(hostTypeName, entry.Location);
         }
 
+        // A fact's head that binds by position or by field (#744, #1241 D16)
+        // is a `match` arm's pattern over its group's union: qualified as one,
+        // and its names in scope on each of the fact's arrows. A whole-value
+        // binding keeps its own reading (RewriteFact).
+        var head = entry.HeadPattern;
+        var headScope = scope;
+        if (group is not null && head is not null && head is not BindingPattern && TransitionPatterns.Binds(head))
+        {
+            var domain = TransitionDomain(group.Union, out var bound);
+            headScope = ArmScope(scope, head, domain, group.Union);
+            head = QualifyPayloadPattern(QualifyVariantPattern(head, domain), domain, bound);
+        }
+        var headShadowed = ShadowTransitionFields(entry.HeadPattern is BindingPattern || entry.HeadPattern is null ? [] : [entry.HeadPattern]);
+
         var arrows = entry.Arrows
-            .Select(a => RewriteTransitionArrow(a, scope, functionsByName, typeFieldsByName))
+            .Select(a => RewriteTransitionArrow(a, headScope, functionsByName, typeFieldsByName, stateType))
             .ToList();
+        RestoreShadowedTransitionFields(headShadowed);
 
         var otherwise = entry.OtherwiseRejects is { } o
             ? RewriteExpr(o, CopyScope(scope), functionsByName, typeFieldsByName)
             : null;
 
         _transitionFieldRefs = prevFieldRefs;
-        return entry with { Arrows = arrows, OtherwiseRejects = otherwise };
+        return entry with { Arrows = arrows, OtherwiseRejects = otherwise, HeadPattern = head };
     }
 
     /// <summary>
@@ -1253,6 +1279,53 @@ internal static class UfcsRewriter
                 parts, scope.TryGetValue(parts[0], out var type) ? type : null, _moduleAnalysis));
 
     private static TransitionArrow RewriteTransitionArrow(
+        TransitionArrow arrow,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName,
+        TypeRef? stateType = null)
+    {
+        // A source that binds (#744, #1241 D16) is a `match` arm's pattern
+        // over the block's state: qualified as one, and its names in scope
+        // on the arrow, where they shadow a field of the same name. A source
+        // list's patterns bind the same names (TRULIC2174), so its first
+        // pattern that binds types them.
+        var sourcePatterns = arrow.SourcePatterns;
+        List<string>? shadowed = null;
+        if (sourcePatterns is not null && stateType is not null && !arrow.Inherited)
+        {
+            var domain = TransitionDomain(stateType, out var bound);
+            if (sourcePatterns.FirstOrDefault(TransitionPatterns.Binds) is { } binding)
+                scope = ArmScope(CopyScope(scope), binding, domain, stateType);
+            sourcePatterns = sourcePatterns
+                .Select(source => source is IdentifierExpr
+                    ? source
+                    : QualifyPayloadPattern(QualifyVariantPattern(source, domain), domain, bound))
+                .ToList();
+            shadowed = ShadowTransitionFields(arrow.SourcePatterns!.Where(TransitionPatterns.Binds));
+        }
+        try
+        {
+            return RewriteArrowClauses(arrow, scope, functionsByName, typeFieldsByName) with { SourcePatterns = sourcePatterns };
+        }
+        finally
+        {
+            RestoreShadowedTransitionFields(shadowed);
+        }
+    }
+
+    /// <summary>The variant domain of a union an arrow's pattern matches,
+    /// and its bound type, as a <c>match</c> subject's is resolved.</summary>
+    private static VariantSubjectDomain? TransitionDomain(TypeRef union, out BoundType? bound)
+    {
+        bound = _moduleAnalysis?.BindType(union);
+        var resolved = bound is null ? null : _moduleAnalysis!.ResolveBaseType(bound);
+        return resolved is not null
+            ? ResolveVariantDomain(resolved)
+            : ResolveVariantDomain(union, SubjectAlias.None);
+    }
+
+    private static TransitionArrow RewriteArrowClauses(
         TransitionArrow arrow,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,

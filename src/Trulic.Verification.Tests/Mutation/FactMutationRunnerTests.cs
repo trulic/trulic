@@ -62,7 +62,7 @@ public sealed class FactMutationRunnerTests : IDisposable
               On => Off
             }
             PowerEvent {
-              Surge(s) {
+              Surge s {
                 On => Broken when s.Volts > 100
                 _ => On
               }
@@ -181,7 +181,7 @@ public sealed class FactMutationRunnerTests : IDisposable
             Park(c: Card): Running => c
             Resume: Card => Idle
             Ev {
-              Card(held) {
+              Card held {
                 Running => held when held.Number > 0
                 _ => unchanged
               }

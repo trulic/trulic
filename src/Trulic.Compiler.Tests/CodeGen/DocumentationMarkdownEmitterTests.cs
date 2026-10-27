@@ -695,8 +695,8 @@ public class DocumentationMarkdownEmitterTests
                 }
 
                 Evt {
-                  A(evt): _ => with { Count: Count + 1 }
-                  B(evt): _ => with { Count: Count - 1 }
+                  A evt: _ => with { Count: Count + 1 }
+                  B evt: _ => with { Count: Count - 1 }
                 }
               }
             }
@@ -999,7 +999,7 @@ public class DocumentationMarkdownEmitterTests
                 }
 
                 OrderEvent {
-                  Placed(evt): _ => with { Total: Total + 1 }
+                  Placed evt: _ => with { Total: Total + 1 }
                 }
 
                 verify "counts" fulfills("REQ-7") {
@@ -1072,7 +1072,7 @@ public class DocumentationMarkdownEmitterTests
                 }
 
                 OrderEvent {
-                  Placed(evt): _ => with { Total: Total + 1 }
+                  Placed evt: _ => with { Total: Total + 1 }
                 }
 
                 verify "counts" fulfills("REQ-9") {
@@ -1128,7 +1128,7 @@ public class DocumentationMarkdownEmitterTests
             }
 
             OrderEvent {
-              Placed(evt): _ => with { Total: Total + 1 }
+              Placed evt: _ => with { Total: Total + 1 }
             }
 
             verify "counts" fulfills("REQ-3") {

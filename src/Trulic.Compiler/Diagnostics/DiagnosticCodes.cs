@@ -2054,8 +2054,10 @@ public static class DiagnosticCodes
     /// <summary>
     /// A retired <c>transitions</c> spelling (#744): the keyword <c>never</c>
     /// replaces, empty parentheses on a parameterless transition
-    /// (<c>Ship()</c>), or an empty <c>with { }</c>. <c>compile fix</c>
-    /// rewrites each one.
+    /// (<c>Ship()</c>), an empty <c>with { }</c>, or a fact's head
+    /// <c>Captured(c)</c> that bound the whole value before a head was a
+    /// pattern (#1241, D16) and that the pattern reading fails or reads
+    /// otherwise. <c>compile fix</c> rewrites each one.
     /// </summary>
     public const string RetiredTransitionSpelling = "TRULIC2160";
 
@@ -2198,6 +2200,15 @@ public static class DiagnosticCodes
     /// so a use names the rejection alone.
     /// </summary>
     public const string RejectionMessageAsPayload = "TRULIC2172";
+
+    /// <summary>
+    /// The patterns of an arrow's source list bind different names, or one
+    /// name at two types (#744 with #1241, D16):
+    /// <c>[Booked(g), Staying(s)] =&gt; …</c>. The guard, the target and the
+    /// checks read the names whichever source the arrow left, so each
+    /// pattern binds the same names with the same types.
+    /// </summary>
+    public const string SourcePatternBindingsDiffer = "TRULIC2174";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

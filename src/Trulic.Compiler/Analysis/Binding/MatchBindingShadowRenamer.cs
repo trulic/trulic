@@ -136,6 +136,11 @@ internal static class MatchBindingShadowRenamer
             foreach (var p in entry.Params) bound.Add(p.Name);
             foreach (var tp in typeParams) bound.Add(tp);
             AddCapabilityNames(bound, transitions.Capabilities);
+            // An arrow's source pattern (#1241 D16) declares its names in the
+            // emitted switch arm.
+            foreach (var arrow in entry.Arrows)
+                foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                    bound.Add(binder.Name);
             var counter = new Counter();
             var arrows = RewriteArrows(entry.Arrows, bound, counter);
             var otherwise = entry.OtherwiseRejects is { } o ? RewriteRoot(o, bound, counter) : null;
@@ -179,8 +184,18 @@ internal static class MatchBindingShadowRenamer
                 var fact = group.Facts[i];
                 var bound = new HashSet<string>(System.StringComparer.Ordinal) { "self", "event" };
                 foreach (var sibling in group.Facts)
-                    if (string.Equals(sibling.Name, fact.Name, System.StringComparison.Ordinal) && sibling.Binding is { } binding)
-                        bound.Add(binding);
+                    if (string.Equals(sibling.Name, fact.Name, System.StringComparison.Ordinal))
+                    {
+                        if (sibling.Binding is { } binding)
+                            bound.Add(binding);
+                        // A head and a source that are patterns (#1241 D16)
+                        // declare their names in the emitted switch arm.
+                        foreach (var binder in TransitionPatterns.Binders(sibling.HeadPattern))
+                            bound.Add(binder.Name);
+                        foreach (var arrow in sibling.Arrows)
+                            foreach (var binder in TransitionPatterns.AllSourceBinders(arrow))
+                                bound.Add(binder.Name);
+                    }
                 var arrows = RewriteArrows(fact.Arrows, bound, counter);
                 var next = arrows == fact.Arrows ? fact : fact with { Arrows = arrows };
                 if (!ReferenceEquals(next, fact) && facts is null)

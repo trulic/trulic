@@ -198,8 +198,8 @@
     | "init"→keyword.declaration.trulic  "{"→punctuation.section.block.begin.trulic  "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Uuid"→support.type.primitive.trulic  "."→punctuation.accessor.trulic  "Empty"→variable.other.member.trulic  ", "→meta.block.trulic  "OrdersSubmitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "0.00"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "LastActivityAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "None"→constant.language.option.trulic  "}"→punctuation.section.block.end.trulic
 117 |     OrderEvent {
     | "OrderEvent"→entity.name.function.transition.trulic  "{"→punctuation.section.block.begin.trulic
-118 |       OrderSubmitted(evt): _ => with {
-    | "OrderSubmitted"→entity.name.function.fact.trulic  "("→punctuation.section.parameters.begin.trulic  "evt"→variable.parameter.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
+118 |       OrderSubmitted evt: _ => with {
+    | "OrderSubmitted"→entity.name.function.fact.trulic  "evt"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
 119 |         CustomerId: evt.CustomerId,
     | "CustomerId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "CustomerId"→variable.other.member.trulic  ","→meta.block.trulic
 120 |         OrdersSubmitted: OrdersSubmitted + 1,
@@ -208,8 +208,8 @@
     | "LastActivityAt"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Some"→constant.language.option.trulic  "(evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "At"→variable.other.member.trulic  "),"→meta.block.trulic
 122 |       }
     | "}"→punctuation.section.block.end.trulic
-123 |       PaymentCaptured(evt): _ => with {
-    | "PaymentCaptured"→entity.name.function.fact.trulic  "("→punctuation.section.parameters.begin.trulic  "evt"→variable.parameter.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
+123 |       PaymentCaptured evt: _ => with {
+    | "PaymentCaptured"→entity.name.function.fact.trulic  "evt"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic
 124 |         TotalPaid: TotalPaid + evt.Amount,
     | "TotalPaid"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "TotalPaid"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  ","→meta.block.trulic
 125 |         LastActivityAt: Some(evt.At),
@@ -300,8 +300,8 @@
     | "OrderEvent"→entity.name.function.transition.trulic  "{"→punctuation.section.block.begin.trulic
 174 |       OrderSubmitted: _ => with { Submitted: true }
     | "OrderSubmitted"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Submitted"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "true"→constant.language.boolean.trulic  "}"→punctuation.section.block.end.trulic
-175 |       PaymentCaptured(evt): _ => with { Received: Received + evt.Amount }
-    | "PaymentCaptured"→entity.name.function.fact.trulic  "("→punctuation.section.parameters.begin.trulic  "evt"→variable.parameter.trulic  ")"→punctuation.section.parameters.end.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Received"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
+175 |       PaymentCaptured evt: _ => with { Received: Received + evt.Amount }
+    | "PaymentCaptured"→entity.name.function.fact.trulic  "evt"→variable.parameter.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "with"→keyword.control.trulic  "{"→punctuation.section.block.begin.trulic  "Received"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Received"→entity.name.type.custom.trulic  "+"→keyword.operator.arithmetic.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "Amount"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
 176 |         check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }
     | "check"→keyword.control.trulic  "Submitted"→entity.name.type.custom.trulic  "rejects"→keyword.control.trulic  "LedgerError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "PaymentBeforeSubmission"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  " evt"→meta.block.trulic  "."→punctuation.accessor.trulic  "OrderId"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic
 177 |       InventoryReserved: _ => unchanged
