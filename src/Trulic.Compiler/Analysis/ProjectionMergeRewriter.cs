@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -16,7 +17,9 @@ namespace Trulic.Compiler.Analysis;
 /// verify blocks move with it. A handler becomes an arrow only when its
 /// body is <c>return state;</c> (<c>_ =&gt; unchanged</c>) or
 /// <c>return state with { … };</c> (<c>_ =&gt; with { … }</c>, each
-/// <c>state.Field</c> read as <c>Field</c>).
+/// <c>state.Field</c> read as <c>Field</c>). Only a read of the accumulator
+/// is rewritten: the shared binder tells it from a lambda parameter or a
+/// match binding named <c>state</c>, whose reads stay as written.
 /// <para>
 /// A <c>handles</c> group names a union itself (an alias is
 /// <c>TRULIC2004</c>), so a projection over an alias of a union is merged
@@ -172,9 +175,10 @@ public static class ProjectionMergeRewriter
         {
             var module = modules[k];
             var at = k;
+            var analysis = new Lazy<ModuleAnalysis>(() => ModuleAnalysis.BuildWithoutCallReturnTypes(module, modules));
             results[parsed[k].Index] = RewriteModule(
                 sources[parsed[k].Index], module, tables.TryGetValue(module.Name, out var own) ? own : null, tables,
-                merged => Refusal(at, merged));
+                analysis, merged => Refusal(at, merged));
         }
         return results!;
     }
@@ -186,7 +190,7 @@ public static class ProjectionMergeRewriter
 
     private static RewriteResult RewriteModule(
         string source, ModuleDecl module, SymbolTable? table, IReadOnlyDictionary<string, SymbolTable> tables,
-        Func<string, string?> refusal)
+        Lazy<ModuleAnalysis> analysis, Func<string, string?> refusal)
     {
         var lineStarts = LineStartOffsets(source);
         var edits = new List<Edit>();
@@ -214,7 +218,7 @@ public static class ProjectionMergeRewriter
                 refused.Add($"projection '{projection.Name}': {events}");
                 continue;
             }
-            if (Merge(source, lineStarts, projection, handles, out var block, out var reason) is not { } removal)
+            if (Merge(source, lineStarts, projection, handles, analysis, out var block, out var reason) is not { } removal)
             {
                 refused.Add($"projection '{projection.Name}': {reason}");
                 continue;
@@ -258,7 +262,8 @@ public static class ProjectionMergeRewriter
     /// <summary>The <c>transitions</c> block a projection becomes, and the
     /// edit that removes it; null, with the reason, when it cannot.</summary>
     private static Edit? Merge(
-        string source, int[] lineStarts, ProjectionDecl projection, string handles, out string block, out string reason)
+        string source, int[] lineStarts, ProjectionDecl projection, string handles, Lazy<ModuleAnalysis> analysis,
+        out string block, out string reason)
     {
         block = "";
         reason = "";
@@ -304,9 +309,9 @@ public static class ProjectionMergeRewriter
         sb.Append(" {\n");
         foreach (var handler in projection.Handlers)
         {
-            if (Fact(source, lineStarts, handler) is not { } fact)
+            if (Fact(source, lineStarts, handler, analysis, out var why) is not { } fact)
             {
-                reason = $"the handler for '{handler.EventVariantName}' is not `return state;` or `return state with {{ ... }};`, " +
+                reason = why ?? $"the handler for '{handler.EventVariantName}' is not `return state;` or `return state with {{ ... }};`, " +
                     "so it has no arrow to become; write it as a fact by hand";
                 return null;
             }
@@ -395,9 +400,13 @@ public static class ProjectionMergeRewriter
     }
 
     /// <summary>A handler as a fact line, or null when its body is not one
-    /// of the two forms an arrow says.</summary>
-    private static string? Fact(string source, int[] lineStarts, WhenHandler handler)
+    /// of the two forms an arrow says. <paramref name="reason"/> is set when
+    /// the body is one of them but its <c>state.Field</c> reads cannot be
+    /// rewritten as they mean.</summary>
+    private static string? Fact(
+        string source, int[] lineStarts, WhenHandler handler, Lazy<ModuleAnalysis> analysis, out string? reason)
     {
+        reason = null;
         if (handler.Body is not { Statements: [ReturnStatement { Value: var value }], TrailingExpr: null })
             return null;
         var head = handler.EventVariantName;
@@ -405,12 +414,10 @@ public static class ProjectionMergeRewriter
         {
             case IdentifierExpr { Name: "state" }:
                 return $"{head}: _ => unchanged";
-            case WithExpr { Base: IdentifierExpr { Name: "state" }, Assignments: var assignments }:
+            case WithExpr { Base: IdentifierExpr { Name: "state" }, Assignments: var assignments } update:
             {
-                var reads = new List<MemberAccessExpr>();
-                foreach (var assignment in assignments)
-                    if (!StateReads(assignment, reads))
-                        return null;
+                if (AccumulatorReads(update, handler, analysis.Value, out reason) is not { } reads)
+                    return null;
                 var fields = assignments.Select(assignment => Text(source, lineStarts, assignment, reads));
                 var bound = assignments.Any(assignment => Names(assignment, handler.BindingName));
                 return $"{head}{(bound ? $"({handler.BindingName})" : "")}: _ => with {{ {string.Join(", ", fields)} }}";
@@ -420,18 +427,64 @@ public static class ProjectionMergeRewriter
         }
     }
 
-    /// <summary>Collects each <c>state.Field</c> under <paramref name="node"/>;
-    /// false when <c>state</c> is read any other way.</summary>
-    private static bool StateReads(AstNode node, List<MemberAccessExpr> reads)
+    /// <summary>
+    /// Each <c>state.Field</c> under a handler's <c>with</c> that reads the
+    /// accumulator, which the fact writes <c>Field</c>. The shared binder
+    /// (<see cref="BoundSites"/>) says which <c>state</c> each is: a lambda
+    /// parameter or a match binding named <c>state</c> shadows the
+    /// accumulator, and a read of it is left as written. Null when
+    /// <c>state</c> is the accumulator read some other way (no arrow says
+    /// it; <paramref name="reason"/> stays null); when a read's field name is
+    /// bound at the read, so <c>Field</c> would read the binding; or when the
+    /// binder reaches no site for a <c>state</c>, so it cannot tell which it
+    /// is. The last two set <paramref name="reason"/>.
+    /// </summary>
+    private static List<MemberAccessExpr>? AccumulatorReads(
+        WithExpr update, WhenHandler handler, ModuleAnalysis analysis, out string? reason)
     {
-        if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "state" } } read)
+        reason = null;
+        var noScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        var binders = new Dictionary<(SourceLocation, SourceLocation?), ISet<string>>();
+        foreach (var assignment in update.Assignments)
+            foreach (var site in BoundSites.Collect(
+                assignment, noScope, analysis, Array.Empty<PathGuard>(), node => node is IdentifierExpr { Name: "state" }))
+                binders[(site.Node.Location, site.Node.End)] = site.Binders;
+
+        var reads = new List<MemberAccessExpr>();
+        string? why = null;
+        bool Visit(AstNode node, AstNode? parent)
         {
-            reads.Add(read);
-            return true;
+            if (node is IdentifierExpr { Name: "state" } state)
+            {
+                if (!binders.TryGetValue((state.Location, state.End), out var bound))
+                {
+                    why = $"in the handler for '{handler.EventVariantName}', the binder cannot tell whether `state` at "
+                        + $"{state.Location.Line}:{state.Location.Column} is the record or a binding named `state`; write it as a fact by hand";
+                    return false;
+                }
+                if (bound.Contains("state"))
+                    return true;
+                if (parent is not MemberAccessExpr read || !ReferenceEquals(read.Object, state))
+                    return false;
+                if (bound.Contains(read.MemberName)
+                    || string.Equals(read.MemberName, handler.BindingName, StringComparison.Ordinal))
+                {
+                    why = $"in the handler for '{handler.EventVariantName}', `state.{read.MemberName}` would become "
+                        + $"`{read.MemberName}`, which a binding at that read names; rename the binding, then run `compile fix` again";
+                    return false;
+                }
+                reads.Add(read);
+                return true;
+            }
+            return AstWalk.EvaluatedChildren(node).All(child => Visit(child, node));
         }
-        if (node is IdentifierExpr { Name: "state" })
-            return false;
-        return AstWalk.Children(node).All(child => StateReads(child, reads));
+
+        if (!update.Assignments.All(assignment => Visit(assignment, null)))
+        {
+            reason = why;
+            return null;
+        }
+        return reads;
     }
 
     private static bool Names(AstNode node, string name) =>
