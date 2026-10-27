@@ -49,35 +49,27 @@ internal static class LandingConstantJudge
         // element takes the other operand's type, and TRULIC2094 already
         // refuses its conversion (AliasMixingAnalyzer), so it is not judged
         // again here. An explicit `Alias(value)` there still lands.
+        // The walk is the landing walk's (LandingSites.Children): evaluated
+        // positions only, so a pattern is never judged, and a handled-form
+        // match lands nothing itself. Unlike LandingSites.In it enters a
+        // lambda, because a constant fails there on every run too.
         void Walk(AstNode node, bool inComparison)
         {
-            if (node is MatchExpr { Subject: CallExpr subject } match
-                && LandingSites.IsHandledAliasCall(subject, analysis))
-            {
-                foreach (var argument in subject.Arguments)
-                    Walk(argument, inComparison: false);
-                foreach (var child in AstWalk.Children(match))
-                    if (!ReferenceEquals(child, subject))
-                        Walk(child, inComparison: false);
-                return;
-            }
-
-            if (!inComparison)
+            var handled = LandingSites.IsHandledMatch(node, analysis);
+            if (!inComparison && !handled)
                 foreach (var (alias, _) in LandingSites.ConversionLandingsAt(node, analysis))
                     Judge(node, alias);
-            if (node is CallExpr { Arguments: [var landed] } call
-                && analysis.AliasCall(call.Target) is { } plan
-                && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } called })
-                Judge(landed, called);
-            var elements = node is BinaryExpr { Operator: "==" or "!=" }
-                || (inComparison && TakesTheOtherSide(node));
-            foreach (var child in AstWalk.Children(node))
+            if (!handled && LandingSites.AliasCalled(node, analysis) is { } called)
+                Judge(((CallExpr)node).Arguments[0], called.Alias);
+            var elements = !handled
+                && (node is BinaryExpr { Operator: "==" or "!=" } || (inComparison && TakesTheOtherSide(node)));
+            foreach (var child in LandingSites.Children(node, analysis))
                 Walk(child, elements);
         }
 
         void Judge(AstNode landed, TypeAliasDecl alias)
         {
-            foreach (var leaf in LandingSites.ResultLeaves(landed))
+            foreach (var leaf in ResultFlow.Leaves(landed))
                 JudgeLeaf(leaf, alias);
         }
 

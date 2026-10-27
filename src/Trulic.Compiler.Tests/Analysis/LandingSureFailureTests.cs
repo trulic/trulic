@@ -285,4 +285,67 @@ public class LandingSureFailureTests
     public void TheLandingGateCodes_CannotBeLowered(string code) =>
         Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
             .ConfigSeverityPolicyFunctions.IsOverridable(3, code));
+
+    /// <summary>
+    /// A pattern binds and builds no value, so a literal pattern over an
+    /// alias subject is no landing, in a <c>match</c> arm or a <c>table</c>
+    /// row (probe r3). The host compares the subject with the literal and
+    /// builds no alias from it.
+    /// </summary>
+    [Theory]
+    [InlineData("""
+        return match w {
+          -1 => 5
+          _ => w.Value
+        };
+        """)]
+    [InlineData("""
+        return table (w) {
+          (-1) => 5
+          (_) => w.Value
+        };
+        """)]
+    public void ALiteralPatternOverAnAliasSubject_IsNoLanding(string body)
+    {
+        var diagnostics = Analyze($$"""
+            pure Pick(w: WireId): Integer
+              verify "rows" {
+                (1) == 1
+                (0) == 0
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+    }
+
+    /// <summary>
+    /// Each result of a value lands on its own through the shared result-flow
+    /// walk, an arm body included, which the tree stores as a statement
+    /// (probe r1). A constant result is judged; one that fails is the error,
+    /// at the constant.
+    /// </summary>
+    [Theory]
+    [InlineData("WireId(match i { _ => -1 })", 13, 33)]
+    [InlineData("WireId(match i { 1 => 1, _ => -1 })", 13, 41)]
+    [InlineData("WireId(if (i > 0) { 1 } else { -1 })", 13, 42)]
+    public void AConstantResultOfAWrappedBranch_IsJudged(string value, int line, int column)
+    {
+        var diagnostics = Analyze($$"""
+            pure Make(i: Integer): Integer
+              verify "rows" {
+                (1) == 1
+              }
+            {
+              let w = {{value}};
+              return w.Value;
+            }
+            """);
+
+        var error = Assert.Single(Sure(diagnostics));
+        Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
+        Assert.StartsWith("-1 is not a valid WireId", error.Message, System.StringComparison.Ordinal);
+    }
 }

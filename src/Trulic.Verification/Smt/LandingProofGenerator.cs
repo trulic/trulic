@@ -152,7 +152,7 @@ internal static class LandingProofGenerator
                     continue;
                 var value = ValueOf(site.Known, alias, analysis);
                 var reached = ValueOf(site.Site.Node, alias, site.Known, analysis);
-                if (LandingSites.ResultLeaves(reached).All(leaf => JudgedWithoutZ3(leaf, alias, analysis)))
+                if (ResultFlow.Leaves(reached).All(leaf => JudgedWithoutZ3(leaf, alias, analysis)))
                     continue;
                 var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, alias, declaring, analysis);
                 var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
@@ -295,7 +295,7 @@ internal static class LandingProofGenerator
             if (landings.Count == 0)
                 return false;
             foreach (var (alias, _) in landings)
-                foreach (var leaf in LandingSites.ResultLeaves(ValueOf(node, alias, Known(node), _analysis)))
+                foreach (var leaf in ResultFlow.Leaves(ValueOf(node, alias, Known(node), _analysis)))
                     if (!ReferenceEquals(leaf, node))
                         _results.Add(leaf);
             return true;
@@ -407,7 +407,7 @@ internal static class LandingProofGenerator
         public Outcome Prove(Owed landing, LandingSite site, string sourceFile)
         {
             var value = ValueOf(site.Site.Node, landing.Alias, site.Known, _analysis);
-            var leaves = LandingSites.ResultLeaves(value);
+            var leaves = ResultFlow.Leaves(value).ToList();
             if (leaves.Count == 1 && ReferenceEquals(leaves[0], value))
                 return ProveAt(landing, landing.Value, site.Site, site.Order, value, sourceFile);
 
@@ -496,7 +496,7 @@ internal static class LandingProofGenerator
                     var failing = owedChecks.FirstOrDefault(c => model.Eval(c.Holds) == "false");
                     var check = failing.Check ?? landing.Checks[0];
                     var bindings = inputs
-                        .Where(input => Mentions(shown, input.Name))
+                        .Where(input => FreeIdentifiers.ReferencesName(shown, input.Name))
                         .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
@@ -1110,26 +1110,20 @@ internal static class LandingProofGenerator
             return (owed.Count == 1 ? owed[0] : _ctx.MkAnd(owed.ToArray()), checks);
         }
 
-        private static bool Mentions(AstNode root, string name)
-        {
-            if (root is IdentifierExpr id && string.Equals(id.Name, name, StringComparison.Ordinal)) return true;
-            if (root is QualifiedIdentifierExpr q && string.Equals(q.Parts[0], name, StringComparison.Ordinal)) return true;
-            foreach (var child in AstWalk.Children(root))
-                if (Mentions(child, name)) return true;
-            return false;
-        }
     }
 
     /// <summary>
-    /// A node as an author reads it. The expression formatter cannot print a
-    /// <c>match</c>, a <c>table</c>, an <c>if</c> or a block, so those are
-    /// spelled here from their parts, and one nested where the formatter would
-    /// leave a placeholder reads as <c>…</c>.
+    /// A node as an author reads it, for every gate message. The expression
+    /// formatter cannot print a <c>match</c>, a <c>table</c>, an <c>if</c>, a
+    /// block or the statement an arm body is stored in, so those are spelled
+    /// here from their parts, and any other node the formatter would leave as
+    /// a placeholder (<c>&lt;ExprStatement&gt;</c>) reads as <c>…</c>.
     /// </summary>
     internal static string Describe(AstNode node)
     {
         var spelled = node switch
         {
+            ExprStatement statement => Describe(statement.Expression),
             MatchExpr match => $"match {Describe(match.Subject)} {{ "
                 + string.Join("  ", match.Arms.Select(arm =>
                     $"{Describe(arm.Pattern)}{(arm.Guard is null ? "" : $" when {Describe(arm.Guard)}")} => {Describe(arm.Body)}"))
@@ -1144,8 +1138,12 @@ internal static class LandingProofGenerator
         return Placeholder.Replace(spelled, "…");
     }
 
+    /// <summary>The formatter's placeholder for a node it cannot print, the
+    /// node's type name in angle brackets. A type argument (<c>List&lt;Integer&gt;</c>)
+    /// is not one: every AST node type name ends in one of these words.</summary>
     private static readonly System.Text.RegularExpressions.Regex Placeholder = new(
-        "<[A-Z][A-Za-z]*>", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+        "<[A-Z][A-Za-z]*(Expr|Statement|Decl|Block|Arm|Pattern|Clause|Row|Node)>",
+        System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>What Z3 does not read: the expression it was reading, and
     /// the encoder's reason.</summary>
@@ -1167,13 +1165,13 @@ internal static class LandingProofGenerator
         Owed landing, AstNode shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, CheckClause check)
     {
         var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
-        var spelled = TrulicExpressionFormatter.Format(shown);
+        var spelled = Describe(shown);
         var found = shown is IdentifierExpr || bindings.Count == 0
             ? $"Z3 found it can be {value}"
             : $"Z3 found that for {string.Join(", ", bindings)} it is {value}";
         var message =
             $"`{spelled}` may not be a valid {landing.Alias.Name}: "
-            + $"{found}, which fails `{TrulicExpressionFormatter.Format(check.Condition)}`"
+            + $"{found}, which fails `{Describe(check.Condition)}`"
             + (rejection is null ? "." : $" ({rejection}).");
         return Report(landing, sourceFile, target, VerificationState.Failed, VerificationFailureReason.ProofDisproven, message);
     }
@@ -1183,7 +1181,7 @@ internal static class LandingProofGenerator
         VerificationState state, VerificationFailureReason reason)
     {
         var message =
-            $"cannot prove that `{TrulicExpressionFormatter.Format(shown)}` is a valid {landing.Alias.Name}: "
+            $"cannot prove that `{Describe(shown)}` is a valid {landing.Alias.Name}: "
             + $"Z3 does not read {unread}.";
         return Report(landing, sourceFile, target, state, reason, message);
     }
@@ -1194,8 +1192,8 @@ internal static class LandingProofGenerator
     {
         var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
         var message =
-            $"`{TrulicExpressionFormatter.Format(shown)}` is never a valid {landing.Alias.Name}: it fails "
-            + $"`{TrulicExpressionFormatter.Format(check.Condition)}`"
+            $"`{Describe(shown)}` is never a valid {landing.Alias.Name}: it fails "
+            + $"`{Describe(check.Condition)}`"
             + (rejection is null ? "" : $" ({rejection})")
             + " wherever the code reaches it. "
             + "The value fails on every path, so a declared rejection does not make it valid.";
@@ -1274,7 +1272,7 @@ internal static class LandingProofGenerator
     internal static string Remedies(Owed landing)
     {
         var alias = landing.Alias.Name;
-        var value = TrulicExpressionFormatter.Format(landing.Value);
+        var value = Describe(landing.Value);
         var check = landing.Checks[0];
         var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
         var remedies = new List<string>
@@ -1282,7 +1280,7 @@ internal static class LandingProofGenerator
             landing.Value is IdentifierExpr id
                 ? $"take `{id.Name}` as a `{alias}` parameter, so the caller lands it"
                 : $"take the value as a `{alias}` parameter, so the caller lands it",
-            $"guard the landing with `if ({TrulicExpressionFormatter.Format(check.Condition).Replace("value", value)}) {{ … }}`",
+            $"guard the landing with `if ({Describe(check.Condition).Replace("value", value)}) {{ … }}`",
             rejection is null
                 ? $"handle it with `match {alias}({value}) {{ … }}`"
                 : $"handle it with `match {alias}({value}) {{ {rejection} => …  w => … }}`",

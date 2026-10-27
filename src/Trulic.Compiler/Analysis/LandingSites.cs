@@ -104,19 +104,10 @@ internal static class LandingSites
         {
             if (node is LambdaExpr)
                 return;
-            if (node is MatchExpr { Subject: CallExpr subject } match && IsHandledAliasCall(subject, analysis))
-            {
-                foreach (var argument in subject.Arguments)
-                    Walk(argument);
-                foreach (var child in AstWalk.Children(match))
-                    if (!ReferenceEquals(child, subject))
-                        Walk(child);
-                return;
-            }
-
-            foreach (var (alias, declaring) in LandingsAt(node, analysis))
-                Add(node, alias, declaring);
-            foreach (var child in AstWalk.Children(node))
+            if (!IsHandledMatch(node, analysis))
+                foreach (var (alias, declaring) in LandingsAt(node, analysis))
+                    Add(node, alias, declaring);
+            foreach (var child in Children(node, analysis))
                 Walk(child);
         }
 
@@ -128,42 +119,35 @@ internal static class LandingSites
     }
 
     /// <summary>
-    /// The results a landing value produces (R2.1): each arm of a
-    /// <c>match</c>, each row of a <c>table</c>, each side of an <c>if</c>,
-    /// and a block's trailing value, followed down; the value itself for any
-    /// other form. Each result lands on its own, so each is judged alone.
+    /// The children a landing walk descends into: the evaluated ones
+    /// (<see cref="AstWalk.EvaluatedChildren"/>), so a pattern, which binds and
+    /// builds no value, is never read as a landing. Under a handling-form
+    /// <c>match</c> the subject call is replaced by its argument: the call
+    /// hands its rejection to the arms and does not land, while its argument
+    /// is ordinary code. <see cref="In"/> and the constant judge
+    /// (<see cref="LandingConstantJudge"/>) both walk with it.
     /// </summary>
-    public static IReadOnlyList<AstNode> ResultLeaves(AstNode value)
+    public static IEnumerable<AstNode> Children(AstNode node, ModuleAnalysis analysis)
     {
-        var leaves = new List<AstNode>();
-        Collect(value);
-        return leaves;
-
-        void Collect(AstNode node)
+        var subject = IsHandledMatch(node, analysis) ? ((MatchExpr)node).Subject as CallExpr : null;
+        foreach (var child in AstWalk.EvaluatedChildren(node))
         {
-            switch (node)
+            if (subject is not null && ReferenceEquals(child, subject))
             {
-                case MatchExpr match:
-                    foreach (var arm in match.Arms)
-                        Collect(arm.Body);
-                    break;
-                case TableExpr table:
-                    foreach (var row in table.Rows)
-                        Collect(row.Result);
-                    break;
-                case IfExpr conditional:
-                    Collect(conditional.ThenBranch);
-                    Collect(conditional.ElseBranch);
-                    break;
-                case Block { Statements.Count: 0, TrailingExpr: { } trailing }:
-                    Collect(trailing);
-                    break;
-                default:
-                    leaves.Add(node);
-                    break;
+                foreach (var argument in subject.Arguments)
+                    yield return argument;
+                continue;
             }
+            yield return child;
         }
     }
+
+    /// <summary>Whether <paramref name="node"/> is a handling-form
+    /// <c>match</c>: one whose subject is an alias call the rewriter reads as
+    /// handled (<see cref="IsHandledAliasCall"/>). Such a match is not itself
+    /// read as a landing by the walks.</summary>
+    public static bool IsHandledMatch(AstNode node, ModuleAnalysis analysis) =>
+        node is MatchExpr { Subject: CallExpr subject } && IsHandledAliasCall(subject, analysis);
 
     /// <summary>
     /// Whether <paramref name="call"/>, a <c>match</c> subject, is an alias

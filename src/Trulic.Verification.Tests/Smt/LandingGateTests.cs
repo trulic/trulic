@@ -364,6 +364,27 @@ public class LandingGateTests
           }
           return 0;
         }
+
+        pure ArmWrapper(i: Integer): Integer
+          verify "rows" { (1) == 0 }
+        {
+          let w = WireId(match i { _ => 0 });
+          return w.Value;
+        }
+
+        pure GuardedArmLeaf(i: Integer): Integer
+          verify "rows" { (1) == 1 }
+        {
+          let w = WireId(match i { _ when i >= 0 => i, _ => 0 });
+          return w.Value;
+        }
+
+        pure ArmLeafOwed(i: Integer): Integer
+          verify "rows" { (1) == 1 }
+        {
+          let w = WireId(match i { 1 => 1, _ => i });
+          return w.Value;
+        }
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>
@@ -624,5 +645,37 @@ public class LandingGateTests
         // reaches it, so the gate owes it and Z3 reads the callee.
         Assert.Equal(VerificationState.Failed, LandingAt("CallConstant", 315, 21).State);
         Assert.StartsWith("`Minus(5)` may not be a valid WireId", UnprovenAt(315, 21).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnArmBody_IsALeafOfItsLanding_NotAStatementZ3CannotRead()
+    {
+        // Probe r1: the arm body is stored as a statement. Read through the
+        // shared result flow, the constant `0` is judged valid and nothing is
+        // owed; read as the statement, the gate refused it as unreadable.
+        Assert.DoesNotContain(_run.Diagnostics, d => (d.Code == Unproven || d.Code == "TRULIC2173")
+            && d.Location.Line == 324);
+        // A guarded arm's leaf is read under its guard.
+        Assert.Equal(VerificationState.Verified, LandingAt("GuardedArmLeaf", 331, 18).State);
+        // A leaf no fact decides is owed at the landing, and the message
+        // names the leaf as written.
+        Assert.StartsWith(
+            "`i` may not be a valid WireId: Z3 found it can be -1,",
+            UnprovenAt(338, 18).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoGateMessage_CarriesTheFormattersPlaceholder()
+    {
+        // Every message, remedy and row the gate writes spells its nodes from
+        // source (LandingProofGenerator.Describe), never as the expression
+        // formatter's placeholder, `<MatchExpr>` or `<ExprStatement>`, across
+        // every form this module lands. The pattern is spelled out here, like
+        // the code above, so the file states the contract on its own.
+        var placeholder = new System.Text.RegularExpressions.Regex(
+            "<[A-Z][A-Za-z]*(Expr|Statement|Decl|Block|Arm|Pattern|Clause|Row|Node)>");
+        var texts = _run.Diagnostics.SelectMany(d => new[] { d.Message, d.Help ?? "" })
+            .Concat(_run.Results.Select(r => r.Message ?? ""));
+        Assert.DoesNotContain(texts, placeholder.IsMatch);
     }
 }
