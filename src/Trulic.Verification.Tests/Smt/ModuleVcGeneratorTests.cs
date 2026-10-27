@@ -976,14 +976,31 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
         Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
     }
 
-    [Fact]
-    public void MatchExhaustiveness_AfterAnEarlyExitOverAnotherName_RoutesToRefused_AsUnderAnElse()
+    [Theory]
+    [InlineData("if (stop) { return ns; }\n  return ns.filter(x => match n {\n    _ when n > 0 => true,\n    _ when n <= 0 => false,\n  });")]
+    [InlineData("if (stop) { return ns; } else {\n    return ns.filter(x => match n {\n      _ when n > 0 => true,\n      _ when n <= 0 => false,\n    });\n  }")]
+    public void MatchExhaustiveness_UnderAConditionOverAnotherName_IsAnswered_InEitherSpelling(string body)
     {
-        // A listed verdict change of #751: the code after `if (stop) { return
-        // ns; }` runs under `!stop`, a path guard like the one an explicit
-        // `else` gives, and this tier refuses any path guard. Before the binder
-        // recorded the narrowing, this match was answered (Failed at n = 0)
-        // while the same program with an `else` was refused.
+        // The code after `if (stop) { return ns; }` runs under `!stop`, as an
+        // `else` does (#751). `stop` is neither the subject nor a name a guard
+        // reads, so the condition constrains nothing this claim reads and the
+        // claim answers, here Verified, in both spellings.
+        var output = Run($@"
+module Test.Match
+
+pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {{
+  {body}
+}}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UnderAConditionOverAnotherName_StillFindsAGap()
+    {
+        // The same rule does not hide a gap: with `n == 0` covered by no arm,
+        // the claim answers Failed under the unrelated condition.
         var output = Run(@"
 module Test.Match
 
@@ -996,8 +1013,8 @@ pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {
 }
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-        Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
     }
 
     [Fact]

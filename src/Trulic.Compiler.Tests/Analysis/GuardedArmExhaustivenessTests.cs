@@ -171,8 +171,6 @@ public class GuardedArmExhaustivenessTests
     [InlineData("", "n: Integer, p: String", "", "1 => 1\n    _ when p == \"y\" => 9")]
     // a path guard
     [InlineData("", "n: Integer", "if (n > 5) { return match n { _ when n > 7 => 1 }; }", "_ when n > 9 => 9")]
-    // the path guard an early exit leaves, as an `else` would (#751)
-    [InlineData("", "n: Integer, stop: Boolean", "if (stop) { return 2; }", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
     // a `let`-bound subject
     [InlineData("", "k: Integer", "let n = k;", "_ when n > 9 => 9")]
     // another mention of the subject in the root
@@ -197,6 +195,58 @@ public class GuardedArmExhaustivenessTests
               return match n {
                 {{arms}}
               };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// A path condition over names the match does not read narrows nothing
+    /// the guard-cover proof reads, so the proof answers the match under it
+    /// (#751). An early exit and an explicit <c>else</c> are one condition,
+    /// so the two spellings build alike. The full analysis runs, so "builds"
+    /// means no error at all.
+    /// </summary>
+    [Theory]
+    [InlineData("if (stop) { return 2; }\n  return match n {\n    _ when n > 0 => 1\n    _ when n <= 0 => 0\n  };")]
+    [InlineData("if (stop) { return 2; } else {\n    return match n {\n      _ when n > 0 => 1\n      _ when n <= 0 => 0\n    };\n  }")]
+    public void AGuardedMatch_UnderAConditionOverAnotherName_IsLeftToTheProof(string body)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Guarded
+
+            pure Sign(n: Integer, stop: Boolean): Integer
+              verify "rows" {
+                (1, false) == 1
+                (-1, false) == 0
+                (0, true) == 2
+              }
+            {
+              {{body}}
+            }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+
+        Assert.True(errors.Count == 0, string.Join("\n", errors.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    /// <summary>
+    /// The control: a path condition that reads the subject may narrow it,
+    /// so the proof declines and TRULIC2097 keeps the match, in either
+    /// spelling.
+    /// </summary>
+    [Theory]
+    [InlineData("if (n > 5) { return 2; }\n  return match n {\n    _ when n > 0 => 1\n    _ when n <= 0 => 0\n  };")]
+    [InlineData("if (n > 5) { return 2; } else {\n    return match n {\n      _ when n > 0 => 1\n      _ when n <= 0 => 0\n    };\n  }")]
+    public void AGuardedMatch_UnderAConditionOnItsSubject_KeepsTRULIC2097(string body)
+    {
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+
+            pure Sign(n: Integer): Integer {
+              {{body}}
             }
             """));
     }

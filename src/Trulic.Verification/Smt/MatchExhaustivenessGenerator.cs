@@ -158,9 +158,11 @@ internal static class MatchExhaustivenessGenerator
         // Three sources, and the third is the reason the first two are not a
         // complete list on their own:
         //
-        //   * PATH GUARDS — enclosing if/match/table narrowing plus the entry
-        //     preconditions CodeRootEnumerator attaches to the root (a function
-        //     body runs only under its `check` clauses).
+        //   * PATH GUARDS — enclosing if/match/table narrowing, an early exit,
+        //     plus the entry preconditions CodeRootEnumerator attaches to the
+        //     root (a function body runs only under its `check` clauses) —
+        //     each one that reads the subject or a guard name. One over other
+        //     names only constrains no value this claim reads (#751).
         //   * A LET-BOUND SUBJECT — its defining equality lives in site.Lets;
         //     without it the constant is free.
         //   * ANY OTHER MENTION OF THE SUBJECT IN THIS ROOT. `site.Guards`
