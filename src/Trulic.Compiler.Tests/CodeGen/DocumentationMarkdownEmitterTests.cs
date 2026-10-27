@@ -602,6 +602,38 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void FunctionSection_RendersEveryRejectsChannel()
+    {
+        // #751: the clause is a set of channels, and the page names each one.
+        var md = EmitMarkdown("""
+            module Test.Channels
+
+            error MathError {
+              DivideByZero
+            }
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Both(i: Integer, d: Integer): WireId
+              rejects MathError.DivideByZero | WireId.OutOfRange
+              verify "both" {
+                (4, 2) == 2
+                (4, 0) rejects MathError.DivideByZero
+                (-4, 2) rejects WireId.OutOfRange
+              }
+            {
+              if (d == 0) {
+                reject MathError.DivideByZero;
+              }
+              let w: WireId = i - d;
+              return w;
+            }
+            """);
+        Assert.Contains("**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`", md);
+    }
+
+    [Fact]
     public void ProjectionSection_RendersHandlerTable()
     {
         var md = EmitMarkdown("""

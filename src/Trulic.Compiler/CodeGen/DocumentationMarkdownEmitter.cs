@@ -798,7 +798,11 @@ public static class DocumentationMarkdownEmitter
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)
-                sb.Append("**Rejects:** `").Append(effectiveRejects.Format()).Append("`\n\n");
+                sb.Append("**Rejects:** `")
+                  .Append(f.Kind == FunctionKind.Extern
+                      ? effectiveRejects.Format()
+                      : string.Join(" | ", f.RejectsChannels.Select(c => c.Format())))
+                  .Append("`\n\n");
 
             if (f.Capabilities.Count > 0)
                 sb.Append("**Uses capabilities:** ")

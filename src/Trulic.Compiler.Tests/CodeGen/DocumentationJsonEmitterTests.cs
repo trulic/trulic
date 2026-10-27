@@ -331,7 +331,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.26", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.27", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -880,7 +880,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.26", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.27", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]
@@ -914,6 +914,95 @@ public class DocumentationJsonEmitterTests
         var check = checks[0];
         Assert.Equal("value >= 0.0", check.GetProperty("condition").GetString());
         Assert.Contains("InvalidMoney", check.GetProperty("rejects").GetString());
+    }
+
+    // =========================================================================
+    // #751 — an alias's rejection is scoped and carries a message; a rejects
+    // clause of several channels lists each one.
+    // =========================================================================
+
+    [Fact]
+    public void AliasCheck_CarriesItsScopedRejectionAndMessage()
+    {
+        var json = EmitJson("""
+            module Test.AliasRejections
+
+            error MathError {
+              Overflow
+            }
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+              check value <= 100 rejects MathError.Overflow
+            """);
+        var doc = ParseJson(json);
+        var checks = doc.RootElement.GetProperty("modules")[0].GetProperty("types")[0].GetProperty("checks");
+        Assert.Equal("WireId.OutOfRange", checks[0].GetProperty("rejection").GetString());
+        Assert.Equal("a wire id is not negative", checks[0].GetProperty("message").GetString());
+        Assert.Equal("MathError.Overflow", checks[1].GetProperty("rejection").GetString());
+        Assert.False(checks[1].TryGetProperty("message", out _));
+    }
+
+    [Fact]
+    public void FunctionChecks_CarryNoAliasRejection()
+    {
+        var json = EmitJson("""
+            module Test.FunctionChecks
+
+            error E {
+              Bad
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n > 0 rejects E.Bad
+              verify "rows" {
+                (1) == 1
+                (0) rejects E.Bad
+              }
+            {
+              return n;
+            }
+            """);
+        var doc = ParseJson(json);
+        var check = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("checks")[0];
+        Assert.False(check.TryGetProperty("rejection", out _));
+    }
+
+    [Fact]
+    public void RejectsClause_OfSeveralChannels_ListsEachChannel()
+    {
+        var json = EmitJson("""
+            module Test.Channels
+
+            error MathError {
+              DivideByZero
+            }
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Both(i: Integer, d: Integer): WireId
+              rejects MathError.DivideByZero | WireId.OutOfRange
+              verify "both" {
+                (4, 2) == 2
+                (4, 0) rejects MathError.DivideByZero
+                (-4, 2) rejects WireId.OutOfRange
+              }
+            {
+              if (d == 0) {
+                reject MathError.DivideByZero;
+              }
+              let w: WireId = i - d;
+              return w;
+            }
+            """);
+        var doc = ParseJson(json);
+        var func = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.Equal("MathError.DivideByZero | WireId.OutOfRange", func.GetProperty("rejects").GetString());
+        Assert.Equal(
+            new[] { "MathError.DivideByZero", "WireId.OutOfRange" },
+            func.GetProperty("rejectsChannels").EnumerateArray().Select(c => c.GetString() ?? "").ToArray());
     }
 
     [Fact]

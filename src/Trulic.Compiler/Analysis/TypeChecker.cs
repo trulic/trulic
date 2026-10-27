@@ -1363,8 +1363,9 @@ public sealed partial class TypeChecker
         switch (call.Target)
         {
             case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
-                when index.AliasRejectionsOf(path.Parts[^2]) is { } alias && alias.Declares(path.Parts[^1])
-                     && RejectionForms.DeclaredErrorDomainFor(path.Parts[^2], index) is null:
+                when OwnerSegment(path) is { } ownerName
+                     && index.AliasRejectionsOf(ownerName) is { } alias && alias.Declares(path.Parts[^1])
+                     && RejectionForms.DeclaredErrorDomainFor(ownerName, index) is null:
                 owner = alias;
                 variant = path.Parts[^1];
                 break;
@@ -1386,6 +1387,19 @@ public sealed partial class TypeChecker
         {
             Help = $"Write `{owner.Name}.{variant}` without the parentheses.",
         });
+
+        // A match arm reaches this check after the rewriter has re-rooted it
+        // at the owner's `Variants` holder (`WireId.Variants.OutOfRange`), and
+        // the emitted owner may carry its namespace.
+        static string? OwnerSegment(QualifiedIdentifierExpr path)
+        {
+            if (!string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal))
+                return path.Parts[^2];
+            if (path.Parts.Count < 3)
+                return null;
+            var emitted = path.Parts[^3];
+            return emitted[(emitted.LastIndexOf('.') + 1)..];
+        }
     }
 
     /// <summary>

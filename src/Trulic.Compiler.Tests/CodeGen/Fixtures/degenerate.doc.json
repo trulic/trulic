@@ -1,5 +1,5 @@
 {
-  "version": "0.26",
+  "version": "0.27",
   "modules": [
     {
       "name": "Test.Degenerate",
@@ -14,7 +14,8 @@
             {
               "anchor": "#/types/Code/check/0",
               "condition": "value.length > 0",
-              "rejects": "EmptyCode"
+              "rejects": "EmptyCode",
+              "rejection": "Code.EmptyCode"
             }
           ],
           "verifications": []
