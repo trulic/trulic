@@ -2333,8 +2333,38 @@ internal sealed class SmtExprEncoder
     /// an accessor from the union's sort to the case type's, the inverse of
     /// the case's constructor (<see cref="ConstructCase"/>).
     /// </summary>
-    private Expr CaseValue(Expr subject, string union, string caseName, string caseBase) =>
-        _ctx.MkApp(CaseValueFor(subject.Sort, union, caseName, SmtTypeMapping.SortFor(_ctx, caseBase)), subject);
+    /// <remarks>
+    /// The held value is a payload like any other, so it carries the facts
+    /// its declared type implies the way <see cref="BindPayloadField"/>'s
+    /// read does, through <see cref="RecordProjectionDomain"/>: its width,
+    /// and the <c>check</c> clauses of a refined alias it holds. Held by an
+    /// input it is an input, so the fields read off it, and the case values
+    /// of a union it is, carry theirs in turn. Minting it bare let the case
+    /// <c>Positive</c> of <c>union Only(Positive)</c> range over every
+    /// integer, and a check no positive value meets reported its type
+    /// INHABITED. Held by a value the body computed, it is what the
+    /// computation put there (<see cref="ConstructCase"/>), and assumes
+    /// nothing.
+    /// </remarks>
+    private Expr CaseValue(Expr subject, string union, string caseName, string caseBase)
+    {
+        var app = _ctx.MkApp(CaseValueFor(subject.Sort, union, caseName, SmtTypeMapping.SortFor(_ctx, caseBase)), subject);
+        if (!IsInput(subject))
+        {
+            SeedIntWidth(app, WidthForBaseType(caseBase));
+            SeedBaseType(app, caseBase);
+            return app;
+        }
+        _inputs.Add(app.Id);
+        return RecordProjectionDomain(
+            app,
+            $"{union}.{caseName}",
+            caseBase,
+            WidthForBaseType(caseBase),
+            // A held value is a declared type's value, never a size.
+            nonNegative: false,
+            _variants?.TypeCaseAliasChecks(union, caseName) ?? Array.Empty<CheckClause>());
+    }
 
     private FuncDecl CaseValueFor(Sort unionSort, string union, string caseName, Sort caseSort)
     {

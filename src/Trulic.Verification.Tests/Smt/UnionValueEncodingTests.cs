@@ -236,6 +236,46 @@ public class UnionValueEncodingTests
     }
 
     /// <summary>
+    /// A union input's held value ranges over what its type admits (#1241):
+    /// a refined alias it holds, a refined field of a shape it holds, and the
+    /// value of a union it holds in turn. So a claim that holds of every
+    /// value a run can build is proven, rather than refuted by a value no
+    /// run has (<c>a = Positive -1</c>).
+    /// </summary>
+    [Theory]
+    [InlineData("union Only(Positive)", "Only", "Positive n => n", "(1) == 1")]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card c => c.Number", "(Card { Number: 2 }) == 2")]
+    [InlineData("union Inner {\n  Num(Value: Positive)\n}\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Num(v) => v\n    }", "(Inner.Num(1)) == 1")]
+    public void AClaimOverAUnionInput_HoldsOfWhatItsHeldTypeAdmits(
+        string declarations, string union, string arms, string row)
+    {
+        var output = Run($$"""
+            module Test.Unions
+
+            type Positive: Integer
+              check value > 0 rejects "not positive"
+
+            {{declarations}}
+
+            pure Pick(a: {{union}}): Integer
+              verify "p" {
+                {{row}}
+              }
+              verify "pick is positive" forall (a: {{union}}) {
+                (a) > 0
+              }
+            {
+              return match a {
+                {{arms}}
+              };
+            }
+            """);
+
+        var result = Claim(output, "forall_Pick_pick_is_positive");
+        Assert.True(result.State == VerificationState.Verified, $"{result.State}: {result.Message}");
+    }
+
+    /// <summary>
     /// A record input reads as the fields the claim reads off it, nested
     /// records the same way, and two inputs of one type each by their own
     /// values. The solver's projection functions (<c>Field_A</c>) name no
