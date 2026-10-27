@@ -47,6 +47,23 @@ internal sealed class SmtEncoder : IDisposable
 
     private readonly Dictionary<string, FunctionDecl> _functionsByName;
     private readonly ModuleAnalysis _analysis;
+
+    // The ways the body under encoding leaves as a rejection (#751), in the
+    // order the body evaluates them: where each is reached, and the identity
+    // of its kind (null where the kind does not resolve). Set while a row of a
+    // rejecting function encodes its body; null elsewhere, where a `reject`
+    // stays out of the tier. A `reject` statement, and a landing whose check
+    // the enclosing function's clause carries, each add one arm.
+    private List<(BoolExpr When, string? Kind)>? _rejectionArms;
+
+    // The channels of each function whose body is being encoded, innermost
+    // last: a `reject` and a landing are read against the clause of the body
+    // they are written in, as the emitted code reads them.
+    private readonly List<ChannelSet> _channelFrames = new();
+
+    // The nodes whose landing the encoder modelled, so a landing it did not
+    // reach (an argument, a field) refuses the row rather than proving it.
+    private readonly HashSet<object> _modelledLandings = new(ReferenceEqualityComparer.Instance);
     // The shared expression substrate owns the operator / projection /
     // `/ 1` short-circuit logic. SmtEncoder layers proof-only constructs
     // (call inlining, ReturnStatement unwrapping) on top via the fallback
@@ -1201,7 +1218,31 @@ internal sealed class SmtEncoder : IDisposable
         // itself (the R2 guard, one level down).
         var bodyAntecedent = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
-        var lhsValue = EncodeFunctionBody(Function, callEnv);
+        // A rejecting function's body may leave as a rejection (#751): its
+        // `reject` statements and the landings its clause carries are arms.
+        var rejecting = ExternContracts.GetEffectiveRejects(Function) is not null;
+        _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
+        _modelledLandings.Clear();
+        Expr lhsValue;
+        List<(BoolExpr When, string? Kind)> arms;
+        try
+        {
+            lhsValue = EncodeFunctionBody(Function, callEnv);
+            arms = _rejectionArms ?? [];
+        }
+        finally
+        {
+            _rejectionArms = null;
+        }
+        if (rejecting && Function.Body is { } rejectingBody)
+        {
+            var channels = RejectionChannels.Of(Function, _analysis.RejectionDomains);
+            foreach (var landing in LandingSites.In(rejectingBody, _analysis))
+                if (!_modelledLandings.Contains(landing.Node)
+                    && RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Module).Count > 0)
+                    throw new EncoderUnknownException(
+                        $"a landing at `{landing.Alias.Name}` that rejects is in a position the SMT tier does not encode");
+        }
         var bodyCalleeEnd = _calleeCheckAssumptions.Count;
         var bodyGated = new List<GatedCheck>();
         for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
@@ -1210,12 +1251,11 @@ internal sealed class SmtEncoder : IDisposable
             bodyStart, _exprEncoder.OverflowObligations.Count, bodyAntecedent, bodyGated));
 
         var expectation = assertion.Expected;
-        if (expectation.RejectsValue is not null)
-        {
-            // The day-one encoder does not represent the partiality of
-            // rejecting functions; treat such assertions as undischarged.
-            throw new EncoderUnknownException("`rejects` expectations are not yet encoded by the SMT tier");
-        }
+        if (expectation.RejectsValue is { } rejected)
+            return EncodeRejectsRow(assertion, rejected, callEnv, arms, calleeMark, regions);
+        if (arms.Count > 0 && CompareCalleeRejections)
+            throw new EncoderUnknownException(
+                "the function rejects through its body, which a comparison of two calls does not model");
         Expr? rhsValue = null;
         BoolExpr? patternComparison = null;
         if (expectation.PatternItems is { Count: > 0 } items && !CompareCalleeRejections)
@@ -1259,6 +1299,9 @@ internal sealed class SmtEncoder : IDisposable
         }
 
         var comparison = patternComparison ?? BuildComparison(lhsValue, rhsValue!, expectation.ComparisonOp);
+        // A value row holds only where the body returns (#751).
+        if (arms.Count > 0)
+            comparison = _ctx.MkAnd(_ctx.MkNot(Disjoin(arms.Select(arm => arm.When))), comparison);
         var goal = rowPreconditions.Count switch
         {
             0 => comparison,
@@ -1273,6 +1316,96 @@ internal sealed class SmtEncoder : IDisposable
             assertion.Location.Line,
             assertion.Location.Column,
             regions);
+    }
+
+    /// <summary>
+    /// A <c>rejects</c> row (#751): the call rejects, and the FIRST rejection
+    /// it meets, in the order the code runs, is the row's kind. The function's
+    /// own checks run first, each rejecting where it fails and every check
+    /// before it passed; the body's arms follow, reached only when every check
+    /// passed. A row whose kind the clause does not carry stays out of the tier.
+    /// Inlined callees' checks remain the row's antecedent, as for a value row.
+    /// </summary>
+    private RowEncoding EncodeRejectsRow(
+        VerifyAssertion assertion,
+        AstNode rejected,
+        Environment callEnv,
+        List<(BoolExpr When, string? Kind)> bodyArms,
+        int calleeMark,
+        List<DefectRegion> regions)
+    {
+        if (CompareCalleeRejections)
+            throw new EncoderUnknownException("a `rejects` row is not a comparison of two calls");
+        var channels = RejectionChannels.Of(Function, _analysis.RejectionDomains);
+        _channelFrames.Add(channels);
+        string? wanted;
+        var arms = new List<(BoolExpr When, string? Kind)>();
+        try
+        {
+            wanted = KindIdentity(rejected);
+            BoolExpr passed = _ctx.MkTrue();
+            foreach (var check in Function.Checks)
+            {
+                if (Encode(check.Condition, callEnv) is not BoolExpr holds)
+                    throw new EncoderUnknownException("`check` precondition did not encode as Boolean");
+                arms.Add((_ctx.MkAnd(passed, _ctx.MkNot(holds)), KindIdentity(check.RejectsExpr)));
+                passed = _ctx.MkAnd(passed, holds);
+            }
+            foreach (var arm in bodyArms)
+                arms.Add((_ctx.MkAnd(passed, arm.When), arm.Kind));
+        }
+        finally
+        {
+            _channelFrames.RemoveAt(_channelFrames.Count - 1);
+        }
+        if (wanted is null)
+            throw new EncoderUnknownException("the `rejects` row names a rejection the function's clause does not carry");
+
+        var first = new List<BoolExpr>();
+        BoolExpr earlier = _ctx.MkFalse();
+        foreach (var arm in arms)
+        {
+            if (string.Equals(arm.Kind, wanted, StringComparison.Ordinal))
+                first.Add(_ctx.MkAnd(_ctx.MkNot(earlier), arm.When));
+            earlier = _ctx.MkOr(earlier, arm.When);
+        }
+        var comparison = Disjoin(first);
+
+        var preconditions = new List<BoolExpr>();
+        var tracked = new List<UnsatCoreAssumption>();
+        if (_calleeCheckAssumptions.Count > calleeMark)
+        {
+            preconditions.AddRange(
+                _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
+            _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
+            _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
+            _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
+            tracked.AddRange(
+                _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
+            _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
+        }
+        var goal = preconditions.Count == 0
+            ? comparison
+            : _ctx.MkImplies(Conjoin(preconditions), comparison);
+        return new RowEncoding(
+            goal,
+            comparison,
+            preconditions,
+            tracked,
+            assertion.Location.Line,
+            assertion.Location.Column,
+            regions);
+    }
+
+    private BoolExpr Disjoin(IEnumerable<BoolExpr> terms)
+    {
+        var list = terms.ToList();
+        return list.Count switch
+        {
+            0 => _ctx.MkFalse(),
+            1 => list[0],
+            _ => _ctx.MkOr(list.ToArray()),
+        };
     }
 
     /// <summary>
@@ -1537,15 +1670,99 @@ internal sealed class SmtEncoder : IDisposable
                 $"call to `{fn.Name}` is not encoded by the SMT expression encoder: it has no "
                 + "body to inline");
         }
-        return EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType));
+        var framed = _rejectionArms is not null && ExternContracts.GetEffectiveRejects(fn) is not null;
+        if (framed)
+            _channelFrames.Add(RejectionChannels.Of(fn, _analysis.RejectionDomains));
+        try
+        {
+            return EncodeBlock(fn.Body, env, _analysis.BaseTypeName(fn.ReturnType))
+                ?? throw new EncoderUnknownException(
+                    $"`{fn.Name}` rejects on every path, so the tier has no value to compare");
+        }
+        finally
+        {
+            if (framed)
+                _channelFrames.RemoveAt(_channelFrames.Count - 1);
+        }
     }
 
-    private Expr EncodeBlock(Block block, Environment env, string? resultBaseType = null)
+    private Expr? EncodeBlock(Block block, Environment env, string? resultBaseType = null)
     {
         return EncodeBlock(block, env.Fork(), resultBaseType, startIndex: 0);
     }
 
-    private Expr EncodeBlock(
+    /// <summary>
+    /// The identity of the kind a written rejection names, read against the
+    /// clause of the innermost body (#751): a bare name when exactly one carried
+    /// kind has it, a qualified one when its owner is a carried owner.
+    /// </summary>
+    private string? KindIdentity(AstNode written)
+    {
+        if (_channelFrames.Count == 0 || RejectionForms.Resolve(written) is not { } form)
+            return null;
+        var channels = _channelFrames[^1];
+        if (form.Owner is null)
+        {
+            var named = channels.KindsNamed(form.Variant);
+            return named.Count == 1 ? named[0].Identity : null;
+        }
+        var owner = RejectionForms.LastSegment(form.Owner);
+        return channels.Kinds.FirstOrDefault(k =>
+            string.Equals(k.Group.Name, owner, StringComparison.Ordinal)
+            && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal))?.Identity;
+    }
+
+    /// <summary>
+    /// The rejections a landing of <paramref name="value"/> (encoded as
+    /// <paramref name="encoded"/>) adds (#751): for each alias the slot lands
+    /// it at, each check whose rejection the innermost clause carries rejects
+    /// where it fails and every check before it passed. A check the clause does
+    /// not carry throws, which a row does not model; it adds nothing.
+    /// </summary>
+    private void RecordLandingRejections(AstNode value, Expr encoded)
+    {
+        if (_rejectionArms is null || _channelFrames.Count == 0)
+            return;
+        var typed = _analysis.Typed;
+        if (typed.SlotAt(value) is not { } slot
+            || typed.TypeOf(value) is not { } type
+            || ModuleAnalysis.SameType(type, slot)
+            || Trulic.Compiler.Analysis.Binding.ConversionLattice.Spelling(typed.ConversionAt(value), type, slot, _analysis)
+                is not { TargetLandings.Count: > 0 } conversion)
+            return;
+        var channels = _channelFrames[^1];
+        var guard = _exprEncoder.CurrentPathGuard();
+        foreach (var landing in conversion.TargetLandings)
+        {
+            if (_analysis.DeclarationOf(landing) is not { Declaration: TypeAliasDecl alias } declaration
+                || alias.Checks.Count == 0)
+                continue;
+            var accepted = RejectionChannels.AcceptedAt(channels, alias, declaration.Module.Name);
+            if (accepted.Count == 0)
+                continue;
+            _modelledLandings.Add(value);
+            var checkEnv = new Environment();
+            checkEnv.Bind("value", encoded);
+            BoolExpr passed = _ctx.MkTrue();
+            foreach (var check in alias.Checks)
+            {
+                if (Encode(check.Condition, checkEnv) is not BoolExpr holds)
+                    throw new EncoderUnknownException("an alias check at a landing did not encode as Boolean");
+                var kind = AliasRejectionKinds.KindOf(
+                    check, declaration.Module.Name, alias,
+                    RejectionScope.For(declaration.Module, _analysis.VisibleModules.ToList()));
+                var carried = kind is null ? null : accepted.FirstOrDefault(k => k.SameAs(kind));
+                if (carried is not null)
+                {
+                    var fails = _ctx.MkAnd(passed, _ctx.MkNot(holds));
+                    _rejectionArms.Add((guard is null ? fails : _ctx.MkAnd(guard, fails), carried.Identity));
+                }
+                passed = _ctx.MkAnd(passed, holds);
+            }
+        }
+    }
+
+    private Expr? EncodeBlock(
         Block block,
         Environment localEnv,
         string? resultBaseType,
@@ -1559,17 +1776,25 @@ internal sealed class SmtEncoder : IDisposable
                 case LetStatement let:
                     // A `let` names its own slot when it is annotated, the same
                     // way a parameter does.
-                    localEnv.Bind(
-                        let.Name,
-                        Encode(
-                            let.Value,
-                            localEnv,
-                            let.TypeAnnotation is { } annotated
-                                ? _analysis.BaseTypeName(annotated)
-                                : null));
+                    var bound = Encode(
+                        let.Value,
+                        localEnv,
+                        let.TypeAnnotation is { } annotated
+                            ? _analysis.BaseTypeName(annotated)
+                            : null);
+                    RecordLandingRejections(let.Value, bound);
+                    localEnv.Bind(let.Name, bound);
                     break;
                 case ReturnStatement ret:
-                    return Encode(ret.Value, localEnv, resultBaseType);
+                {
+                    var returned = Encode(ret.Value, localEnv, resultBaseType);
+                    RecordLandingRejections(ret.Value, returned);
+                    return returned;
+                }
+                case RejectStatement reject when _rejectionArms is not null && _channelFrames.Count > 0:
+                    // The path leaves as the rejection; its value is never read.
+                    _rejectionArms.Add((_exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(), KindIdentity(reject.Error)));
+                    return null;
                 case IfStatement ifs:
                     // A returning guard's false branch is the rest of this
                     // block. This is the value-producing form of
@@ -1585,12 +1810,12 @@ internal sealed class SmtEncoder : IDisposable
                     // condition so an unreachable branch's arithmetic can't refuse a
                     // real proof (ADR-0009); mirrors EncodeIfExpr.
                     _exprEncoder.PushPathGuard(bcond);
-                    Expr thenE;
+                    Expr? thenE;
                     try { thenE = EncodeBlock(ifs.ThenBlock, localEnv, resultBaseType); }
                     finally { _exprEncoder.PopPathGuard(); }
 
                     _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
-                    Expr elseE;
+                    Expr? elseE;
                     try
                     {
                         elseE = ifs.ElseBlock is { } elseBlock
@@ -1599,6 +1824,11 @@ internal sealed class SmtEncoder : IDisposable
                     }
                     finally { _exprEncoder.PopPathGuard(); }
 
+                    // A branch that rejects has no value: the other branch's
+                    // value stands for the statement, and the rejection arm the
+                    // branch recorded says when it is never read (#751).
+                    if (thenE is null || elseE is null)
+                        return thenE ?? elseE;
                     // Propagate the branches' integer width to the ITE result so
                     // arithmetic on it is checked at the right width (ADR-0009).
                     return _exprEncoder.Ite(bcond, thenE, elseE);
@@ -1613,7 +1843,9 @@ internal sealed class SmtEncoder : IDisposable
         {
             throw new EncoderUnknownException("block has no trailing expression and no return");
         }
-        return Encode(block.TrailingExpr, localEnv, resultBaseType);
+        var trailing = Encode(block.TrailingExpr, localEnv, resultBaseType);
+        RecordLandingRejections(block.TrailingExpr, trailing);
+        return trailing;
     }
 
     private Expr Encode(AstNode node, Environment env, string? expectedBaseType = null)

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
@@ -50,7 +51,7 @@ internal static class RejectionWitnessIndex
             foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn || fn.Rejects is null) continue;
-                var rejectsName = fn.Rejects.Name;
+                var channels = fn.RejectsChannels.Select(c => c.Name).ToList();
                 var target = $"{module.Name}.{fn.Name}";
 
                 foreach (var block in fn.VerifyBlocks)
@@ -59,13 +60,14 @@ internal static class RejectionWitnessIndex
                     {
                         var rej = block.Assertions[i].Expected.RejectsValue;
                         if (rej is null) continue;
-                        var variantKey = VariantKeyOf(rej, rejectsName);
-                        if (variantKey is null) continue;
-
                         var entryName = VerifyEntryNaming.EntryName(
                             fn.Name, block.Name, i, block.Assertions.Count);
-                        if (passed.Contains((target, entryName)))
-                            witnessed.Add($"{target}::{variantKey}");
+                        if (!passed.Contains((target, entryName))) continue;
+                        foreach (var rejectsName in channels)
+                        {
+                            if (VariantKeyOf(rej, rejectsName) is { } variantKey)
+                                witnessed.Add($"{target}::{variantKey}");
+                        }
                     }
                 }
             }
@@ -75,7 +77,9 @@ internal static class RejectionWitnessIndex
 
     /// <summary>
     /// The `{rejectsName}.{Variant}` key a row addresses, or null when it
-    /// addresses no variant of this function's declared rejects union. The
+    /// addresses no variant of the channel <paramref name="rejectsName"/>. A
+    /// bare variant is keyed under every channel; only a channel that declares
+    /// it is ever looked up, and a bare name two channels share is TRULIC2003. The
     /// spelling resolves through <see cref="RejectionForms"/> — the owner
     /// <c>ContractValidator</c> and <c>ManifestEmitter</c> read — so a row the
     /// manifest checked against a member credits that same member here.
