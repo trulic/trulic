@@ -259,7 +259,7 @@ internal static class TransitionClaimFunctions
                 => q.Parts[^1],
             _ => null,
         };
-        return name is not null && variants.Any(v => v.Name == name && v.PayloadFields.Count == 0) ? name : null;
+        return name is not null && variants.Any(v => v.Name == name && v.IsPayloadFree) ? name : null;
     }
 
     /// <summary>
@@ -273,7 +273,7 @@ internal static class TransitionClaimFunctions
         if (value is not IdentifierExpr id || bound.Contains(id.Name)) return value;
         var union = analysis.BaseTypeName(slot);
         if (analysis.EffectiveVariantsOf(union) is not { } variants
-            || !variants.Any(v => v.Name == id.Name && v.PayloadFields.Count == 0))
+            || !variants.Any(v => v.Name == id.Name && v.IsPayloadFree))
         {
             return value;
         }

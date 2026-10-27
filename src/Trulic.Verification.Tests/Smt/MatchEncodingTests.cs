@@ -103,6 +103,8 @@ public class MatchEncodingTests
         Assert.Equal(VerificationState.Failed, result.State);
     }
 
+    private const string Card = "Card { Number: 1 }";
+
     private const string Pay =
         "shape Card {\n"
         + "  Number: Integer\n"
@@ -247,6 +249,104 @@ public class MatchEncodingTests
         var result = Assert.Single(claim);
         Assert.True(result.State == state,
             $"{result.State}: {result.Message}\n" + string.Join("\n", run.Results.Select(r => r.EntryName)));
+    }
+
+    /// <summary>
+    /// Two values of a union with type cases are equal when they are the same
+    /// case holding equal values (#1241, D8, §3.7.5), not merely the same
+    /// case: a type case carries a value, so it is not payload-free. A claim
+    /// that any two values are equal is disproved, even over a union of one
+    /// case (<c>union Only(Integer)</c>, where every value is the same case
+    /// and reading only the case proved it), a reflexive one is proved,
+    /// and equality of the values the union is built from is equality of the
+    /// unions. A held type whose equality the solver cannot state refuses
+    /// rather than proves.
+    /// </summary>
+    [Theory]
+    [InlineData("union Only(Integer)\n\n", "Only", "1", "(a, b) == true", VerificationState.Failed)]
+    [InlineData("union Only(Integer)\n\n", "Only", "1", "(a, a) == true", VerificationState.Verified)]
+    [InlineData(Pay + "union Lone(Card)\n\n", "Lone", Card, "(a, b) == true", VerificationState.Failed)]
+    [InlineData("union Held(Integer, String)\n\n", "Held", "1", "(a, b) == true", VerificationState.Failed)]
+    [InlineData("union Held(Integer, String)\n\n", "Held", "1", "(a, a) == true", VerificationState.Verified)]
+    [InlineData(Pay, "Pay", Card, "(a, b) == true", VerificationState.Failed)]
+    [InlineData(Pay, "Pay", Card, "(a, a) == true", VerificationState.Verified)]
+    [InlineData(Pay + "union Tender(Card) {\n  Cash\n}\n\n", "Tender", Card, "(a, b) == true", VerificationState.Failed)]
+    [InlineData(Pay + "union Tender(Card) {\n  Cash\n}\n\n", "Tender", Card, "(a, a) == true", VerificationState.Verified)]
+    public void EqualityOverTypeCases_ComparesTheValuesHeld(
+        string declarations, string union, string value, string claim, VerificationState state)
+    {
+        var run = Verify("module Match.CaseEquality\n\n" + declarations
+            + $"pure Same(a: {union}, b: {union}): Boolean\n"
+            + $"  verify \"one value\" {{\n    ({value}, {value}) == true\n  }}\n"
+            + "  verify \"every pair\" forall (a, b) {\n"
+            + $"    {claim}\n"
+            + "  }\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
+        Assert.True(result.State == state, $"{result.State}: {result.Message}");
+    }
+
+    /// <summary>
+    /// Equality of two integers is equality of the unions built from them:
+    /// the claim holds only if the comparison reads the values held.
+    /// </summary>
+    [Fact]
+    public void EqualityOfTheValuesHeld_IsEqualityOfTheUnions()
+    {
+        var run = Verify("module Match.CaseEqualityBuilt\n\n"
+            + "union Held(Integer, String)\n\n"
+            + "pure Same(a: Held, b: Held): Boolean\n"
+            + "  verify \"one value\" {\n    (1, 1) == true\n  }\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "}\n\n"
+            + "pure SameNumber(x: Integer, y: Integer): Boolean\n"
+            + "  verify \"one pair\" {\n    (1, 2) == false\n  }\n"
+            + "  verify \"every pair\" forall (x, y) {\n"
+            + "    (x, y) == (x == y)\n"
+            + "  }\n"
+            + "{\n"
+            + "  return Same(x, y);\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName.Contains("SameNumber", StringComparison.Ordinal)
+            && r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
+        Assert.True(result.State == VerificationState.Verified, $"{result.State}: {result.Message}");
+    }
+
+    /// <summary>
+    /// A type case whose held type has no equality the solver can state (a
+    /// union with a payload, or a type that holds the union again) refuses
+    /// rather than proving a claim that reads only which case each value is.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "union Inner {\n  Num(Value: Integer)\n}\n\nunion Outer(Inner)\n\n",
+        "Inner.Num(1)",
+        "`Inner` has no declared equality")]
+    [InlineData(
+        "shape Node {\n  Next: Outer\n}\n\nunion Outer(Node) {\n  End\n}\n\n",
+        "Outer.End",
+        "`Outer` transitively contains itself")]
+    public void EqualityOverATypeCaseWithoutAnExpressibleEquality_Refuses(
+        string declarations, string value, string refusal)
+    {
+        var run = Verify("module Match.CaseEqualityOpaque\n\n" + declarations
+            + "pure Same(a: Outer, b: Outer): Boolean\n"
+            + $"  verify \"one value\" {{\n    ({value}, {value}) == true\n  }}\n"
+            + "  verify \"every pair\" forall (a, b) {\n"
+            + "    (a, b) == true\n"
+            + "  }\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
+        Assert.True(result.State == VerificationState.Refused, $"{result.State}: {result.Message}");
+        Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>

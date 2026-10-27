@@ -85,8 +85,16 @@ internal readonly record struct BoundAliasCall(
 /// for it, so one owner answers that question. The order is what lets a
 /// positional pattern (<c>Circle(r)</c>) and a named one
 /// (<c>Circle { Radius: r }</c>) name the same field.
+/// <para>A type case (#1241, D8) has no payload fields of its own but holds
+/// a value of <see cref="Holds"/>, so it is never payload-free: two values of
+/// it are equal only when the values they hold are.</para>
 /// </remarks>
-internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
+internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields, TypeRef? Holds = null)
+{
+    /// <summary>Whether every value of this variant is the same value: no
+    /// payload field and no held value tells two apart (§3.7.5).</summary>
+    public bool IsPayloadFree => PayloadFields.Count == 0 && Holds is null;
+}
 
 /// <summary>One reading of the root of a path as an example: the example's
 /// type, the segments the root spans, and the import spelling and declaring
@@ -830,7 +838,7 @@ internal sealed class ModuleAnalysis
         {
             var effective = domain.EffectiveVariants
                 .Select(v => new EffectiveVariant(
-                    v.Name, v.Fields.Select(f => f.Name).ToList()))
+                    v.Name, v.Fields.Select(f => f.Name).ToList(), UnionCases.TypeOf(v)))
                 .ToList();
             if (ownerVariants.TryGetValue(domain.Name, out var seenVariants))
             {
@@ -2718,7 +2726,8 @@ internal sealed class ModuleAnalysis
     // One line per variant, so two domains claiming a name are compared by what
     // they DECLARE rather than by list identity.
     private static IEnumerable<string> RenderVariants(IEnumerable<EffectiveVariant> variants) =>
-        variants.Select(v => v.Name + "(" + string.Join(",", v.PayloadFields) + ")");
+        variants.Select(v => v.Name + "(" + string.Join(",", v.PayloadFields) + ")"
+                             + (v.Holds is null ? "" : ":" + v.Holds.Format()));
 
     /// <summary>
     /// Whether a VISIBLE union or error named <paramref name="unionName"/>

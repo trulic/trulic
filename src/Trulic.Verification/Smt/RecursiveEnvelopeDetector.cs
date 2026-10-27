@@ -37,8 +37,8 @@ internal static class RecursiveEnvelopeDetector
     /// <summary>
     /// The names of every shape / entity / union in <paramref name="module"/>
     /// that can reach itself through field-type references (directly, through the
-    /// built-in containers <c>Option</c> / <c>List</c> / <c>Map</c>, and through
-    /// generic type arguments).
+    /// built-in containers <c>Option</c> / <c>List</c> / <c>Map</c>, through
+    /// generic type arguments, and through the type cases a union lists).
     /// </summary>
     public static IReadOnlySet<string> Collect(ModuleDecl module)
     {
@@ -46,6 +46,7 @@ internal static class RecursiveEnvelopeDetector
         // (the only nodes that participate in the type-reference graph).
         var declNames = new HashSet<string>(System.StringComparer.Ordinal);
         var fieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(System.StringComparer.Ordinal);
+        var casesByName = new Dictionary<string, IReadOnlyList<TypeRef>>(System.StringComparer.Ordinal);
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -64,6 +65,10 @@ internal static class RecursiveEnvelopeDetector
                     foreach (var variant in u.Variants)
                         variantFields.AddRange(variant.Fields);
                     fieldsByName[u.Name] = variantFields;
+                    // A type case holds a value of its type, as a field does
+                    // (#1241, D8), so `union Link(Node)` beside
+                    // `shape Node { Next: Link }` is a cycle.
+                    casesByName[u.Name] = u.TypeCases;
                     break;
             }
         }
@@ -76,6 +81,9 @@ internal static class RecursiveEnvelopeDetector
             var refs = new HashSet<string>(System.StringComparer.Ordinal);
             foreach (var field in fieldsByName[name])
                 CollectDeclaredTypeNames(field.Type, declNames, refs);
+            if (casesByName.TryGetValue(name, out var cases))
+                foreach (var typeCase in cases)
+                    CollectDeclaredTypeNames(typeCase, declNames, refs);
             edges[name] = new List<string>(refs);
         }
 

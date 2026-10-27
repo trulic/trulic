@@ -225,22 +225,66 @@ internal static class TypeUnionAnalyzer
         string.Equals(owner.Name, module.Name, StringComparison.Ordinal) ? name : $"{owner.Name}.{name}";
 
     /// <summary>Whether two written types could be one type at some
-    /// instantiation of the union's parameters: a parameter stands for any
-    /// type, and otherwise the names and arguments agree. Two equal names with
-    /// no arguments agree (the <c>String</c> keys of <c>Map&lt;String, T&gt;</c>
+    /// instantiation of the union's parameters: the two unify, with one
+    /// substitution for the parameters across both (a parameter written twice
+    /// stands for one type, so <c>Map&lt;T, T&gt;</c> and
+    /// <c>Map&lt;Integer, String&gt;</c> are never one type), and a parameter
+    /// never bound to a type that contains it (no finite type makes
+    /// <c>Pair&lt;T, List&lt;T&gt;&gt;</c> and <c>Pair&lt;List&lt;U&gt;, U&gt;</c>
+    /// one). Otherwise the names and arguments agree. Two equal names with no
+    /// arguments agree (the <c>String</c> keys of <c>Map&lt;String, T&gt;</c>
     /// and <c>Map&lt;String, Integer&gt;</c>); two cases written alike are
     /// refused as one listed twice before this is asked.</summary>
-    private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters)
+    private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters) =>
+        Unify(left, right, parameters, new Dictionary<string, TypeRef>(StringComparer.Ordinal));
+
+    private static bool Unify(TypeRef left, TypeRef right, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
     {
-        var leftParameter = left.TypeArgs.Count == 0 && parameters.Contains(left.Name);
-        var rightParameter = right.TypeArgs.Count == 0 && parameters.Contains(right.Name);
-        if (leftParameter || rightParameter)
+        left = Resolve(left, parameters, bound);
+        right = Resolve(right, parameters, bound);
+        var leftParameter = IsParameter(left, parameters);
+        var rightParameter = IsParameter(right, parameters);
+        if (leftParameter && rightParameter && string.Equals(left.Name, right.Name, StringComparison.Ordinal))
             return true;
+        if (leftParameter)
+            return Bind(left.Name, right, parameters, bound);
+        if (rightParameter)
+            return Bind(right.Name, left, parameters, bound);
         if (!string.Equals(left.Name, right.Name, StringComparison.Ordinal) || left.TypeArgs.Count != right.TypeArgs.Count)
             return false;
         for (var i = 0; i < left.TypeArgs.Count; i++)
-            if (!Unify(left.TypeArgs[i], right.TypeArgs[i], parameters))
+            if (!Unify(left.TypeArgs[i], right.TypeArgs[i], parameters, bound))
                 return false;
         return true;
+    }
+
+    private static bool IsParameter(TypeRef type, HashSet<string> parameters) =>
+        type.TypeArgs.Count == 0 && parameters.Contains(type.Name);
+
+    /// <summary>The type a parameter stands for under the substitution so
+    /// far, followed to its end; any other type as it is.</summary>
+    private static TypeRef Resolve(TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    {
+        while (IsParameter(type, parameters) && bound.TryGetValue(type.Name, out var next))
+            type = next;
+        return type;
+    }
+
+    private static bool Bind(string parameter, TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    {
+        if (Occurs(parameter, type, parameters, bound))
+            return false;
+        bound[parameter] = type;
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="parameter"/> occurs in
+    /// <paramref name="type"/> under the substitution so far.</summary>
+    private static bool Occurs(string parameter, TypeRef type, HashSet<string> parameters, Dictionary<string, TypeRef> bound)
+    {
+        type = Resolve(type, parameters, bound);
+        return IsParameter(type, parameters)
+            ? string.Equals(type.Name, parameter, StringComparison.Ordinal)
+            : type.TypeArgs.Any(argument => Occurs(parameter, argument, parameters, bound));
     }
 }
