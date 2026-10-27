@@ -293,8 +293,24 @@ internal sealed class DocumentSymbolWalker
         // `value` is the implicit subject of type alias checks
         WithLocals(alias.Name, new Dictionary<string, BoundType?> { ["value"] = _analysis.BindType(alias.BaseType) }, () =>
         {
+            var declared = new HashSet<string>(StringComparer.Ordinal);
             foreach (var check in alias.Checks)
+            {
+                // An inline rejection name declares a member of the alias's
+                // own rejection set (#751): the first check that writes it is
+                // its definition, and a later one refers to it.
+                if (InlineRejectionName(check) is { } name)
+                {
+                    WalkExpr(check.Condition);
+                    if (declared.Add(name))
+                        AddDefinition(SymbolKind.Variant, alias.Name, name, check, check.RejectsExpr.Location);
+                    else
+                        AddRefAt(new SymbolKey(SymbolKind.Variant, _module.Name, alias.Name, name),
+                            check.RejectsExpr.Location, name, Effective(UsageKind.ValuePosition));
+                    continue;
+                }
                 WalkCheck(check);
+            }
         });
         foreach (var verify in alias.VerifyBlocks)
             WalkVerify(verify, alias.BaseType.Name);
@@ -423,8 +439,8 @@ internal sealed class DocumentSymbolWalker
         // Return-type tag annotations (#117): rename/references must include
         // them, or renaming a tag would skip the declassification contracts.
         WalkTags(function.ReturnTags);
-        if (function.Rejects is not null)
-            WalkTypeRef(function.Rejects);
+        foreach (var channel in function.RejectsChannels)
+            WalkRejectsChannel(channel);
 
         WalkFulfills(function.Fulfills, function.Location);
 
@@ -750,6 +766,70 @@ internal sealed class DocumentSymbolWalker
     // Types
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// One channel of a <c>rejects</c> clause (#751): a whole error is a type
+    /// reference; <c>Owner.Member</c> refers to the owner and to its member,
+    /// an alias's own rejection included; a bare name refers to the one alias
+    /// rejection it names.
+    /// </summary>
+    private void WalkRejectsChannel(TypeRef channel)
+    {
+        var dot = channel.Name.LastIndexOf('.');
+        if (dot > 0)
+        {
+            var owner = channel.Name[..dot];
+            var member = channel.Name[(dot + 1)..];
+            if (VariantKeyOf(owner, member) is { } memberKey
+                && _table.ResolveType(owner, includeErrorTypes: true) is { } ownerEntry)
+            {
+                var ownerSpan = FindNameSpan(channel.Location, owner);
+                if (ownerSpan is not null)
+                    _references.Add(new SymbolReference(TypeKeyOf(ownerEntry), ownerSpan, Effective(UsageKind.TypePosition)));
+                var after = ownerSpan is not null
+                    ? new SourceLocation(ownerSpan.Line, ownerSpan.Column + ownerSpan.Length)
+                    : channel.Location;
+                if (FindNameSpan(after, member) is { } memberSpan)
+                    _references.Add(new SymbolReference(memberKey, memberSpan, Effective(UsageKind.TypePosition)));
+                return;
+            }
+        }
+        else if (ResolveTypeKey(channel.Name) is null && AliasRejectionKey(channel.Name) is { } bare)
+        {
+            if (FindNameSpan(channel.Location, channel.Name) is { } span)
+                _references.Add(new SymbolReference(bare, span, Effective(UsageKind.TypePosition)));
+            return;
+        }
+        WalkTypeRef(channel);
+    }
+
+    /// <summary>The name an alias check declares inline, or null when the
+    /// check names a member of a declared error.</summary>
+    private static string? InlineRejectionName(CheckClause check) =>
+        RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } form ? form.Variant : null;
+
+    /// <summary>The inline rejection names an alias declares, in check order.</summary>
+    private static IEnumerable<string> InlineRejectionNames(TypeAliasDecl alias) =>
+        alias.Checks.Select(InlineRejectionName).OfType<string>().Distinct(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The alias rejection a bare name denotes: the one visible alias that
+    /// declares it inline, or null when none or several do (#751, TRULIC2170).
+    /// </summary>
+    private SymbolKey? AliasRejectionKey(string name)
+    {
+        SymbolKey? found = null;
+        foreach (var module in _moduleLookup.Values)
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                if (InlineRejectionNames(alias).Contains(name, StringComparer.Ordinal)
+                    && _table.ResolveType(alias.Name) is { ModuleName: var declaring } && declaring == module.Name)
+                {
+                    if (found is not null)
+                        return null;
+                    found = new SymbolKey(SymbolKind.Variant, module.Name, alias.Name, name);
+                }
+        return found;
+    }
+
     private void WalkTypeRef(TypeRef typeRef)
     {
         // Generic args first establish search bounds: List<LineItem> has the
@@ -955,6 +1035,11 @@ internal sealed class DocumentSymbolWalker
             AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
         }
+
+        // A bare alias rejection (#751): `reject OutOfRange;`, a `rejects
+        // OutOfRange` row. It names the one visible alias that declares it.
+        if (AliasRejectionKey(id.Name) is { } rejectionKey)
+            AddRefAt(rejectionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
     }
 
     /// <summary>
@@ -1274,6 +1359,7 @@ internal sealed class DocumentSymbolWalker
             UnionDecl u when u.Name == union => u.Variants.Any(v => v.Name == variant),
             EnumDecl en when en.Name == union => en.Members.Any(m => m.Name == variant),
             ErrorDecl e when e.Name == union => e.Variants.Any(v => v.Name == variant),
+            TypeAliasDecl a when a.Name == union => InlineRejectionNames(a).Contains(variant, StringComparer.Ordinal),
             _ => false,
         });
 
@@ -1772,12 +1858,13 @@ internal sealed class DocumentSymbolWalker
         var entry = _table.ResolveType(typeName, includeErrorTypes: true);
         var variants = entry?.Declaration switch
         {
-            UnionDecl union => union.Variants,
-            EnumDecl en => en.Variants,
-            ErrorDecl error => error.Variants,
+            UnionDecl union => union.Variants.Select(v => v.Name),
+            EnumDecl en => en.Variants.Select(v => v.Name),
+            ErrorDecl error => error.Variants.Select(v => v.Name),
+            TypeAliasDecl alias => InlineRejectionNames(alias),
             _ => null,
         };
-        if (variants is null || variants.All(v => v.Name != variantName))
+        if (variants is null || !variants.Contains(variantName, StringComparer.Ordinal))
             return null;
 
         return new SymbolKey(SymbolKind.Variant, entry!.ModuleName, entry.Name, variantName);
@@ -1824,12 +1911,13 @@ internal sealed class DocumentSymbolWalker
             return null;
         var (name, variants) = declared.Declaration switch
         {
-            UnionDecl union => (union.Name, union.Variants),
-            EnumDecl en => (en.Name, en.Variants),
-            ErrorDecl error => (error.Name, error.Variants),
-            _ => (null, null),
+            UnionDecl union => (union.Name, union.Variants.Select(v => v.Name)),
+            EnumDecl en => (en.Name, en.Variants.Select(v => v.Name)),
+            ErrorDecl error => (error.Name, error.Variants.Select(v => v.Name)),
+            TypeAliasDecl alias => (alias.Name, InlineRejectionNames(alias)),
+            _ => ((string?)null, (IEnumerable<string>?)null),
         };
-        return name is null || variants!.All(v => v.Name != variantName)
+        return name is null || !variants!.Contains(variantName, StringComparer.Ordinal)
             ? null
             : new SymbolKey(SymbolKind.Variant, declared.Module.Name, name, variantName);
     }

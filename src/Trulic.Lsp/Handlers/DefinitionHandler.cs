@@ -47,7 +47,9 @@ public static class DefinitionResolver
     {
         var graph = workspace.GetSymbolGraph();
         var key = graph.FindSymbolAt(uri, line, column);
-        if (key is not { Kind: SymbolKind.Module })
+        // A variant, an alias's own rejection among them (#751), is indexed
+        // in the graph with the span of its name.
+        if (key is not { Kind: SymbolKind.Module or SymbolKind.Variant })
             return null;
 
         var definition = graph.GetDefinition(key);
