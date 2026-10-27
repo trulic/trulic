@@ -32,11 +32,11 @@ public class TransitionHandlesTests
     private static List<string> AllErrors(string source) =>
         [.. Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => $"{d.Code} {d.Message}")];
 
-    private static string Lamp(string facts, string extra = "") => $$"""
+    private static string Lamp(string facts, string extra = "", string surge = "Surge") => $$"""
         module Test.Lamp
 
         union PowerEvent {
-          Surge
+          {{surge}}
           Restored
         }
 
@@ -282,10 +282,23 @@ public class TransitionHandlesTests
         Assert.Equal(DiagnosticCodes.UndeclaredRejection, error.Code);
     }
 
+    /// <summary>
+    /// A guarded fact arrow that moves the state owes a row of facts that
+    /// takes it. A plain one (<c>Surge: [Off, On] =&gt; Broken</c>, no guard,
+    /// <c>with</c>, payload or <c>check</c>) owes none, as an unguarded
+    /// command arrow owes none.
+    /// </summary>
     [Fact]
     public void AFactArrowThatMovesTheState_OwesARowOfFacts_ThatTakesIt()
     {
-        var error = Assert.Single(OwedRows(Lamp(Covered)));
+        Assert.Empty(OwedRows(Lamp(Covered)));
+
+        const string guarded = """
+                  Surge(s): [Off, On] => Broken when s.Volts > 100
+                  Surge: _ => unchanged
+                  Restored: _ => unchanged
+            """;
+        var error = Assert.Single(OwedRows(Lamp(guarded, surge: "Surge(Volts: Integer)")));
 
         Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, error.Code);
         Assert.Equal(
@@ -293,35 +306,38 @@ public class TransitionHandlesTests
                 "a fact arrow that moves the state owes a row for each distinct target",
             error.Message);
         // `Restored: _ => unchanged` moves nothing, so it owes nothing.
-        Assert.Empty(OwedRows(Lamp(Covered, """
+        Assert.Empty(OwedRows(Lamp(guarded, """
                 verify "power" {
-                  [PowerEvent.Restored, PowerEvent.Surge] == Broken
+                  [PowerEvent.Restored, PowerEvent.Surge(200)] == Broken
                 }
-            """)));
+            """, surge: "Surge(Volts: Integer)")));
     }
 
     /// <summary>
-    /// A fact's arrows owe a row each per distinct target, as a guarded
-    /// command's do: a row whose last fact is the fact and whose result is the
-    /// target. A row that ends on another fact, or in another state, does not
-    /// pin the arrow down.
+    /// A guarded fact's arrows owe a row each per distinct target, as a
+    /// guarded command's do: a row whose last fact is the fact and whose
+    /// result is the target. A row that ends on another fact, or in another
+    /// state, does not pin the arrow down. A plain arm of the chain
+    /// (<c>Surge: On =&gt; Broken</c>) owes its row too.
     /// </summary>
     [Fact]
     public void AFactOwesARowForEachDistinctTarget_EndingWithItInThatTarget()
     {
         const string facts = """
-                  Surge: Off => On
+                  Surge(s): Off => On when s.Volts < 100
+                  Surge: Off => Broken
                   Surge: On => Broken
                   Surge: Broken => unchanged
                   Restored: _ => unchanged
             """;
+        static string Lamp(string facts, string extra) => TransitionHandlesTests.Lamp(facts, extra, surge: "Surge(Volts: Integer)");
         static string Rows(string rows) => $$"""
                 verify "power" {
             {{rows}}
                 }
             """;
 
-        var bothOwed = OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge, PowerEvent.Restored] == On")));
+        var bothOwed = OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge(5), PowerEvent.Restored] == On")));
         Assert.Equal(
             [
                 "Fact 'Lamp.Surge' has no row of facts that ends with it in 'On': " +
@@ -334,10 +350,10 @@ public class TransitionHandlesTests
             "add a row of facts that ends with `PowerEvent.Surge` and whose result is 'Broken'",
             bothOwed[1].Help);
 
-        var broken = Assert.Single(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge] == On"))));
+        var broken = Assert.Single(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge(5)] == On"))));
         Assert.Contains("in 'Broken'", broken.Message, StringComparison.Ordinal);
 
-        Assert.Empty(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge] == On\n      [PowerEvent.Surge, PowerEvent.Surge] == Broken"))));
+        Assert.Empty(OwedRows(Lamp(facts, Rows("      [PowerEvent.Surge(5)] == On\n      [PowerEvent.Surge(5), PowerEvent.Surge(5)] == Broken"))));
     }
 
     /// <summary>
@@ -348,6 +364,7 @@ public class TransitionHandlesTests
     /// target that starts from such a state, and the help writes one; the
     /// same arrow from a state a row from the seed reaches owes a row as
     /// before, which a row from the seed or a <c>from</c> row discharges.
+    /// The arrows are guarded: a plain one owes no row from any state.
     /// </summary>
     [Fact]
     public void AFactArrowFromAStateOnlyACommandEnters_OwesAFromRow_FromOneOfThoseStates()
@@ -356,7 +373,7 @@ public class TransitionHandlesTests
             module Exp.Mixed
 
             union Ev {
-              Refund
+              Refund(Amount: Integer)
             }
 
             union OrderStatus {
@@ -368,21 +385,21 @@ public class TransitionHandlesTests
                 init Draft
                 Pay: Draft => Paid
                 handles Ev {
-                  Refund {
+                  Refund(r) {
             {{refund}}
                     _ => unchanged
                   }
                 }
                 verify "pay" {
                   Pay(Draft) is Paid
-                  [Ev.Refund] is Draft
+                  [Ev.Refund(5)] is Draft
             {{rows}}
                 }
               }
             }
             """;
 
-        var owed = Assert.Single(OwedRows(Mixed("        Paid => Refunded", "")));
+        var owed = Assert.Single(OwedRows(Mixed("        Paid => Refunded when r.Amount > 0", "")));
         Assert.Equal(
             "Fact 'OrderStatus.Refund' has no row of facts that ends with it in 'Refunded': " +
                 "a fact arrow that moves the state owes a row for each distinct target",
@@ -391,15 +408,15 @@ public class TransitionHandlesTests
             "no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one " +
                 "and ends with `Ev.Refund` in 'Refunded': `[Ev.Refund] from Paid is Refunded`",
             owed.Help);
-        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded", "      [Ev.Refund] from Paid is Refunded")));
-        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded", "      [Ev.Refund] from Paid == Refunded")));
+        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded when r.Amount > 0", "      [Ev.Refund(5)] from Paid is Refunded")));
+        Assert.Equal([], AllErrors(Mixed("        Paid => Refunded when r.Amount > 0", "      [Ev.Refund(5)] from Paid == Refunded")));
 
-        var reached = Assert.Single(OwedRows(Mixed("        [Draft, Paid] => Refunded", "")));
+        var reached = Assert.Single(OwedRows(Mixed("        [Draft, Paid] => Refunded when r.Amount > 0", "")));
         Assert.Equal(
             "add a row of facts that ends with `Ev.Refund` and whose result is 'Refunded'",
             reached.Help);
-        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded", "      [Ev.Refund] is Refunded")));
-        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded", "      [Ev.Refund] from Paid is Refunded")));
+        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded when r.Amount > 0", "      [Ev.Refund(5)] is Refunded")));
+        Assert.Empty(OwedRows(Mixed("        [Draft, Paid] => Refunded when r.Amount > 0", "      [Ev.Refund(5)] from Paid is Refunded")));
 
         // A field machine starts where its record seed puts the governed
         // field, and a `from` row sets the governed field of that record.
@@ -407,7 +424,7 @@ public class TransitionHandlesTests
             module Exp.MixedField
 
             union Ev {
-              Refund
+              Refund(Amount: Integer)
             }
 
             union OrderStatus {
@@ -423,14 +440,14 @@ public class TransitionHandlesTests
                 init { Status: Draft }
                 Pay: Draft => Paid
                 handles Ev {
-                  Refund {
-                    Paid => Refunded
+                  Refund(r) {
+                    Paid => Refunded when r.Amount > 0
                     _ => unchanged
                   }
                 }
                 verify "pay" {
                   Pay(Order { Status: OrderStatus.Draft }) is { Status: OrderStatus.Paid }
-                  [Ev.Refund] is { Status: OrderStatus.Draft }
+                  [Ev.Refund(5)] is { Status: OrderStatus.Draft }
             {{rows}}
                 }
               }
@@ -438,7 +455,7 @@ public class TransitionHandlesTests
             """;
         var field = Assert.Single(OwedRows(Field("")));
         Assert.EndsWith("`[Ev.Refund] from Paid is { Status: Refunded }`", field.Help, StringComparison.Ordinal);
-        Assert.Equal([], AllErrors(Field("      [Ev.Refund] from Paid is { Status: OrderStatus.Refunded }")));
+        Assert.Equal([], AllErrors(Field("      [Ev.Refund(5)] from Paid is { Status: OrderStatus.Refunded }")));
     }
 
     /// <summary>
@@ -496,7 +513,7 @@ public class TransitionHandlesTests
             module Test.Door
 
             union DoorEvent {
-              Kicked
+              Kicked(Force: Integer)
             }
 
             union Door {
@@ -506,7 +523,7 @@ public class TransitionHandlesTests
               transitions {
                 Close: Open => Shut
                 handles DoorEvent {
-                  Kicked: Shut => Open
+                  Kicked(k): Shut => Open when k.Force > 5
                   Kicked: _ => unchanged
                 }
 

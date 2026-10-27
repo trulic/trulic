@@ -759,7 +759,9 @@ internal static class MutationVariantGenerator
     /// <summary>
     /// The arrow operators of a transitions block: step each arrow's target to
     /// the next declared zero-payload state, drop and negate each guard, and
-    /// swap each arrow with the next arrow that shares a source with it. These
+    /// swap each arrow with the next arrow that shares a source with it. A
+    /// plain arrow (<see cref="TransitionChains.IsPlain"/>) outside a guarded
+    /// chain keeps its target, and two plain arrows are not swapped. These
     /// edit the arrow structure rather than an expression, so they walk the
     /// block itself, not a code root. The target step resolves the target
     /// against the block's own state union (the union itself, or the type of
@@ -778,6 +780,18 @@ internal static class MutationVariantGenerator
         var targetFqn = $"{ctx.Module.Name}.{name}";
         var domain = stateUnion is null ? null : SingleDomainNamed(ctx, stateUnion);
 
+        // The entries whose arrows form a guarded chain: a transition with a
+        // guard or an `otherwise`, and every member of a fact whose variant
+        // has a guard on any arrow.
+        var chained = new HashSet<TransitionEntry>();
+        foreach (var entry in transitions.Entries)
+            if (TransitionChains.IsGuarded(entry) || entry.OtherwiseRejects is not null)
+                chained.Add(entry);
+        foreach (var group in transitions.Handles)
+            foreach (var fact in group.Facts)
+                if (TransitionFacts.ArrowsOf(group, fact.Name).Any(pair => pair.Arrow.Guard is not null))
+                    chained.Add(fact);
+
         // A fact's arrows (#744) are edited as a transition's are.
         foreach (var entry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
         {
@@ -786,7 +800,13 @@ internal static class MutationVariantGenerator
             for (var i = 0; i < entry.Arrows.Count; i++)
             {
                 var arrow = entry.Arrows[i];
-                if (domain is not null && arrow.TargetVariant is { } target)
+                // A plain arrow outside a guarded chain owes no row: its
+                // target is the spec itself, and stepping it writes a
+                // different machine, not a fault in this one. An arm of a
+                // guarded chain owes a row ending in its target, which the
+                // step tests.
+                if (domain is not null && arrow.TargetVariant is { } target
+                    && (chained.Contains(entry) || !TransitionChains.IsPlain(arrow)))
                     AddArrowTargetSwap(ctx, domain, arrow, target, targetFqn);
 
                 if (arrow.Guard is { } guard)
@@ -804,6 +824,11 @@ internal static class MutationVariantGenerator
                 {
                     if (!ShareASource(entry.Arrows[j], arrow))
                         continue;
+                    // Two plain arrows that share a source: the swap leaves
+                    // the second never taken from that source, which the
+                    // compiler reports (TRULIC2049), so it tests no row.
+                    if (TransitionChains.IsPlain(arrow) && TransitionChains.IsPlain(entry.Arrows[j]))
+                        break;
                     var arrows = new List<TransitionArrow>(entry.Arrows);
                     (arrows[i], arrows[j]) = (arrows[j], arrows[i]);
                     Emit(ctx, entry, entry with { Arrows = arrows }, MutationOp.ArrowReorder, targetFqn,
