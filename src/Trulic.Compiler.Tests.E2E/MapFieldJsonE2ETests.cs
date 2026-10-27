@@ -173,6 +173,67 @@ public class MapFieldJsonE2ETests
         Assert.Contains("Bag.Items", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A map field of a generic declaration that does not use every type
+    /// parameter (#1241): its converter is generic over the parameters its
+    /// field's type uses, in declaration order, and over none when it uses
+    /// none. A converter generic over a parameter the field does not use had
+    /// no argument the factory could match it against, so the host rejected
+    /// the converter's attribute and neither wrote nor read the declaration.
+    /// </summary>
+    private const string PartlyGeneric = """
+        module Test.Boxes
+
+        shape Box<T> {
+          Item: T
+          Counts: Map<String, Integer>
+        }
+
+        shape Two<T, U> {
+          A: T
+          B: Map<String, U>
+        }
+
+        entity Bin<T> {
+          Id: Uuid
+          Item: T
+          Counts: Map<String, Integer>
+        }
+
+        entity Pair<T, U> {
+          Id: Uuid
+          A: T
+          B: Map<String, U>
+        }
+        """;
+
+    public static TheoryData<string, string[], string> PartlyGenericCases() => new()
+    {
+        { "Box", ["Integer"], """{"Item":5,"Counts":{"a":1,"b":2}}""" },
+        { "Two", ["String", "Integer"], """{"A":"x","B":{"k":2}}""" },
+        { "Two", ["Integer", "String"], """{"A":7,"B":{"k":"v"}}""" },
+        { "Bin", ["String"], """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","Item":"x","Counts":{"a":1}}""" },
+        { "Pair", ["String", "Integer"], """{"Id":"0f8fad5b-d9cb-469f-a165-70867728950e","A":"x","B":{"k":2}}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(PartlyGenericCases))]
+    public void AMapFieldUsingSomeTypeParameters_RoundTripsThroughJsonSerializerAndParse(
+        string declaration, string[] arguments, string json)
+    {
+        var assembly = Compile(PartlyGeneric);
+        var open = assembly.GetType($"Test.Boxes.{declaration}`{arguments.Length}", throwOnError: true)!;
+        var closed = open.MakeGenericType([.. arguments.Select(a => a == "Integer" ? typeof(long) : typeof(string))]);
+        var parsers = arguments.Select(ScalarParser).ToArray();
+
+        var parsed = Parse(closed, json, parsers);
+        var written = JsonSerializer.Serialize(parsed, closed);
+
+        Assert.Equal(json, written);
+        Assert.Equal(parsed, Parse(closed, written, parsers));
+        Assert.Equal(parsed, JsonSerializer.Deserialize(written, closed));
+    }
+
     /// <summary>The closed type and the parser <c>Parse</c> takes for its
     /// type argument: <c>Integer</c>'s and <c>String</c>'s read the scalar,
     /// <c>Point</c>'s is its own <c>ParseAt</c>.</summary>
@@ -182,15 +243,9 @@ public class MapFieldJsonE2ETests
         switch (argument)
         {
             case "Integer":
-                return (open.MakeGenericType(typeof(long)), (Func<object?, string, bool, Trulic.Runtime.ParseResult<long>>)((raw, path, draft) =>
-                    Unwrap(raw) is long value
-                        ? Trulic.Runtime.ParseResult.Success(value)
-                        : Trulic.Runtime.ParseResult.Failure<long>(new Trulic.Runtime.ParseError(path, "InvalidFormat"))));
+                return (open.MakeGenericType(typeof(long)), ScalarParser(argument));
             case "String":
-                return (open.MakeGenericType(typeof(string)), (Func<object?, string, bool, Trulic.Runtime.ParseResult<string>>)((raw, path, draft) =>
-                    Unwrap(raw) is string value
-                        ? Trulic.Runtime.ParseResult.Success(value)
-                        : Trulic.Runtime.ParseResult.Failure<string>(new Trulic.Runtime.ParseError(path, "InvalidFormat"))));
+                return (open.MakeGenericType(typeof(string)), ScalarParser(argument));
             default:
                 var point = assembly.GetType("Test.Boxes.Point", throwOnError: true)!;
                 var parseAt = point.GetMethod("ParseAt", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)!;
@@ -200,6 +255,18 @@ public class MapFieldJsonE2ETests
         }
     }
 
+    /// <summary>The parser <c>Parse</c> takes for an <c>Integer</c> or a
+    /// <c>String</c> type argument: it reads the scalar.</summary>
+    private static Delegate ScalarParser(string argument) => argument == "Integer"
+        ? (Func<object?, string, bool, Trulic.Runtime.ParseResult<long>>)((raw, path, draft) =>
+            Unwrap(raw) is long value
+                ? Trulic.Runtime.ParseResult.Success(value)
+                : Trulic.Runtime.ParseResult.Failure<long>(new Trulic.Runtime.ParseError(path, "InvalidFormat")))
+        : (Func<object?, string, bool, Trulic.Runtime.ParseResult<string>>)((raw, path, draft) =>
+            Unwrap(raw) is string value
+                ? Trulic.Runtime.ParseResult.Success(value)
+                : Trulic.Runtime.ParseResult.Failure<string>(new Trulic.Runtime.ParseError(path, "InvalidFormat")));
+
     private static object? Unwrap(object? raw) => raw switch
     {
         JsonElement { ValueKind: JsonValueKind.Number } number when number.TryGetInt64(out var value) => value,
@@ -207,10 +274,10 @@ public class MapFieldJsonE2ETests
         _ => raw,
     };
 
-    private static object Parse(Type type, string json, Delegate parser)
+    private static object Parse(Type type, string json, params Delegate[] parsers)
     {
         var input = JsonSerializer.Deserialize<Dictionary<string, object?>>(json)!;
-        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input, parser])!;
+        var result = type.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [input, .. parsers])!;
         var errors = ((System.Collections.IEnumerable)result.GetType().GetProperty("Errors")!.GetValue(result)!)
             .Cast<object>().Select(e => e.ToString());
         Assert.True((bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!, string.Join("; ", errors));
