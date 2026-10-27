@@ -126,6 +126,12 @@ public class TransitionClaimShowcaseE2ETests
             verify "news from payments" {
               [PaymentEvent.Captured(10)] == Draft
               [PaymentEvent.Disputed, PaymentEvent.Refunded(5)] == Draft
+              [PaymentEvent.Captured(10)] from Submitted == Paid
+            }
+
+            // Paid is reached only by commands, so a row of facts needs a start state.
+            verify "news from fulfilment" {
+              [FulfilmentEvent.Failed("no stock")] from Paid == Cancelled("no stock")
             }
 
             // Paid is reached only by commands, so a row of facts needs a start state.
