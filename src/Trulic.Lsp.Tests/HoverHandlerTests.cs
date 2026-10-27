@@ -614,7 +614,10 @@ public class HoverHandlerTests
             result.Markdown);
     }
 
-    private const string HandlesSource = """
+    // Read with `\n` line endings whatever the checkout wrote (a Windows
+    // checkout writes CRLF), since the command test edits it with `\n`
+    // spellings. A CRLF document has its own case, below.
+    private static readonly string HandlesSource = """
         module Test.Handles
 
         union PaymentEvent {
@@ -634,7 +637,7 @@ public class HoverHandlerTests
             }
           }
         }
-        """;
+        """.ReplaceLineEndings("\n");
 
     /// <summary>
     /// A fact group's head says what it promises (#744): the group is total
@@ -663,10 +666,36 @@ public class HoverHandlerTests
     public void Handle_OnACommandsName_SaysNothingOfFacts()
     {
         var workspace = new TrulicWorkspace();
-        workspace.OpenDocument("file:///handles.trulic", HandlesSource.Replace("    init Draft\n", "    init Draft\n    Close: Paid => Draft\n", StringComparison.Ordinal));
+        var source = WithACommand(HandlesSource);
+        workspace.OpenDocument("file:///handles.trulic", source);
 
         var command = HoverProvider.GetHover(workspace, "file:///handles.trulic", 14, 6);
 
+        Assert.Equal("    Close: Paid => Draft", source.Split('\n')[13]);
+        Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
+    }
+
+    private static string WithACommand(string source) =>
+        source.Replace("    init Draft\n", "    init Draft\n    Close: Paid => Draft\n", StringComparison.Ordinal);
+
+    /// <summary>
+    /// A document with CRLF line endings, as a Windows editor writes it, is
+    /// read by line and column as an LF one is: the group's head says it
+    /// takes facts, and a command on the same line of another document says
+    /// nothing of them.
+    /// </summary>
+    [Fact]
+    public void Handle_OnACrlfDocument_FindsTheGroupHeadAndTheCommandAsInAnLfOne()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///group.trulic", HandlesSource.ReplaceLineEndings("\r\n"));
+        workspace.OpenDocument("file:///command.trulic", WithACommand(HandlesSource).ReplaceLineEndings("\r\n"));
+
+        var head = HoverProvider.GetHover(workspace, "file:///group.trulic", 14, 6);
+        var command = HoverProvider.GetHover(workspace, "file:///command.trulic", 14, 6);
+
+        Assert.NotNull(head);
+        Assert.Contains("Facts: every state takes every variant of `PaymentEvent`.", head.Markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
     }
 }
