@@ -3752,4 +3752,101 @@ public class TaintAnalyzerTests
     [InlineData("return match b {\n    Option<Card> o => match o {\n      Some(c) => c.Brand\n      None => \"none\"\n    }\n    _ => \"x\"\n  };")]
     public void AnUntaggedFieldOfANarrowedCase_StaysClean(string body) =>
         Assert.Empty(CaseLeaks(body));
+
+    private static List<Diagnostic> DestructureLeaks(string body, string returns = "@Public String")
+    {
+        var source = $$"""
+            module Test.Held
+
+            tag PII propagates
+            tag Public
+
+            /// A person.
+            shape Person {
+              @PII
+              Email: String
+              Name: String
+            }
+
+            /// A card.
+            shape Card {
+              @PII
+              Number: String
+              Brand: String
+              Owner: Person
+            }
+
+            /// An invoice.
+            shape Invoice {
+              Total: Integer
+            }
+
+            /// A holder of a card.
+            shape Holder {
+              Inner: Card
+              Label: String
+            }
+
+            /// An account.
+            entity Account {
+              Id: Uuid
+
+              @PII
+              Email: String
+              Handle: String
+            }
+
+            /// A payment.
+            union Pay(Card, Invoice)
+
+            /// A wrapped card.
+            union Wrap(Holder, Invoice)
+
+            /// An owner.
+            union Owned(Account, Invoice)
+
+            /// Shows one.
+            pure Shown(p: Pay, w: Wrap, a: Owned, t: @PII Pay): {{returns}}
+            {
+              {{body}}
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var leaks = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation
+                        && d.Message.Contains("@PII") && d.Message.Contains("'Shown'"))
+            .ToList();
+        var others = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !leaks.Contains(d)
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(others.Count == 0, string.Join("\n", others));
+        return leaks;
+    }
+
+    // A type case destructures through the fields of the type it holds
+    // (#1241): `Card { Number: n }` over a `Pay` binds the card's @PII
+    // `Number`, a held shape's field destructured in turn binds its own
+    // tagged field, a held entity's tagged field is the same, a tag on the
+    // union-typed parameter reaches every destructured field, and a field
+    // whose type contains a tagged field carries that containment.
+    [Theory]
+    [InlineData("return match p {\n    Card { Number: n } => n\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match w {\n    Holder { Inner: Card { Number: n } } => n\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match w {\n    Holder { Inner: i } => i.Number\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match a {\n    Account { Email: e } => e\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match t {\n    Card { Brand: b } => b\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match p {\n    Card { Owner: o } => o\n    _ => Person { Email: \"\", Name: \"\" }\n  };", "@Public Person")]
+    public void ATypeCasesDestructuredField_TakesItsDeclaredTags(string body, string returns) =>
+        Assert.Single(DestructureLeaks(body, returns));
+
+    // The untagged fields the same patterns read stay clean.
+    [Theory]
+    [InlineData("return match p {\n    Card { Brand: b } => b\n    _ => \"\"\n  };")]
+    [InlineData("return match w {\n    Holder { Inner: Card { Brand: b } } => b\n    _ => \"\"\n  };")]
+    [InlineData("return match w {\n    Holder { Label: l } => l\n    _ => \"\"\n  };")]
+    [InlineData("return match a {\n    Account { Handle: h } => h\n    _ => \"\"\n  };")]
+    public void ATypeCasesDestructuredUntaggedField_StaysClean(string body) =>
+        Assert.Empty(DestructureLeaks(body));
 }

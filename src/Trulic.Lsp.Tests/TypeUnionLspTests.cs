@@ -1,4 +1,5 @@
 using Trulic.Lsp.Handlers;
+using Trulic.Lsp.Refactoring;
 using CompKind = Trulic.Lsp.Handlers.CompletionItemKind;
 
 namespace Trulic.Lsp.Tests;
@@ -128,5 +129,54 @@ public class TypeUnionLspTests
 
         Assert.NotNull(hover);
         Assert.Equal("```trulic\nCard\n```", hover.Markdown);
+    }
+
+    /// <summary>
+    /// A name a type case binds reads the fields of the type the case holds
+    /// (#1241): <c>Card c</c> binds a <c>Card</c>, and <c>Card { Owner: o }</c>
+    /// binds the card's <c>Owner</c>, as an inline case's payload binder
+    /// reads its field. So renaming the field a body reads off such a name
+    /// renames that read too, as it does through an inline case's binder.
+    /// </summary>
+    [Theory]
+    [InlineData("Card { Owner: o } => o.Name.length", 21, 28)]
+    [InlineData("Card c => c.Owner.Name.length", 21, 23)]
+    [InlineData("Wire { Who: w } => w.Name.length", 21, 26)]
+    public void ARenamedField_IsRenamedWhereANameItsCaseBindsReadsIt(string arm, int line, int column)
+    {
+        const string uri = "file:///owner.trulic";
+        var source = $$"""
+            module Test.Owner
+
+            shape Person {
+              Email: String
+              Name: String
+            }
+
+            shape Card {
+              Number: Integer
+              Owner: Person
+            }
+
+            union Tender(Card) {
+              Cash(Amount: Integer)
+              Wire(Who: Person)
+            }
+
+            pure Named(t: Tender): Integer
+            {
+              return match t {
+                {{arm}}
+                _ => 0
+              };
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 5, 4, "FullName");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(["5:3", $"{line}:{column}"], outcome.Edits!.Select(e => $"{e.Line}:{e.Column}").OrderBy(e => e.Length).ThenBy(e => e, StringComparer.Ordinal));
     }
 }
