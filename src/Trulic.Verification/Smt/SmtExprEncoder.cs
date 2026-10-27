@@ -2007,6 +2007,52 @@ internal sealed class SmtExprEncoder
         return null;
     }
 
+    /// <summary>
+    /// What a counter-example shows of <paramref name="variant"/> when a
+    /// union input <paramref name="subject"/> is that case (#1241, D8): each
+    /// payload field of an inline case, by name; each declared field of the
+    /// shape or entity a type case holds, by name; or, for a type case over
+    /// any other type, the held value itself, with no name. A reading this
+    /// tier cannot encode is left out, and the case is then shown with what
+    /// remains. The terms are read off the input as a match arm reads them,
+    /// so the facts their declared types carry are the ones a match assumes.
+    /// </summary>
+    internal IReadOnlyList<(string? Field, Expr Value)> CaseReadings(
+        Expr subject, string union, EffectiveVariant variant)
+    {
+        ArgumentNullException.ThrowIfNull(variant);
+        var readings = new List<(string? Field, Expr Value)>();
+        if (variant.Holds is null)
+        {
+            foreach (var field in variant.PayloadFields)
+                AddReading(readings, field, () => BindPayloadField(subject, union, variant.Name, field));
+            return readings;
+        }
+        if (_variants?.TypeCaseBaseType(union, variant.Name) is not { } caseBase)
+            return readings;
+        var held = CaseValue(subject, union, variant.Name, caseBase);
+        if (_equality?.DeclaredFieldsOf(caseBase) is { Count: > 0 } fields)
+        {
+            foreach (var field in fields)
+                AddReading(readings, field, () => EncodeProjection(held, field));
+            return readings;
+        }
+        readings.Add((null, held));
+        return readings;
+
+        static void AddReading(List<(string? Field, Expr Value)> into, string field, Func<Expr> read)
+        {
+            try
+            {
+                into.Add((field, read()));
+            }
+            catch (EncoderUnknownException)
+            {
+                // Left out: the counter-example shows the case without it.
+            }
+        }
+    }
+
     /// <summary>The expression an arm yields. An arm body parses to a statement
     /// wrapper; a block-bodied arm is a statement sequence this tier does not
     /// lower to a value.</summary>
@@ -2510,7 +2556,8 @@ internal sealed class SmtExprEncoder
         || name.StartsWith(UnmatchedPrefix, StringComparison.Ordinal)
         || name.StartsWith(WithPrefix, StringComparison.Ordinal)
         || _recognisers.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
-        || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
+        || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
+        || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
 
     /// <summary>
     /// A payload-free variant named as a value (<c>Status.Paid</c>, or the

@@ -551,6 +551,7 @@ internal sealed class SmtEncoder : IDisposable
         var status = solver.Check(goals.Cast<Expr>()
             .Concat(recordFields.Select(f => f.Value))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
+            .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.Select(reading => reading.Value))))
             .ToArray());
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
@@ -845,12 +846,18 @@ internal sealed class SmtEncoder : IDisposable
         var bindings = ExtractBindings(model, minted);
         // A union input reads as the variant whose recogniser the model sets,
         // not as the solver's name for an element of an uninterpreted sort.
+        // Where the case carries values the model reads, the binding shows
+        // them too (#1241, D8), and the witness holds the case as a variant.
+        var cases = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
         foreach (var input in unionInputs)
         {
             var index = bindings.FindIndex(b => string.Equals(b.Name, input.Name, StringComparison.Ordinal));
-            var variant = input.Recognisers
-                .FirstOrDefault(r => string.Equals(model.Eval(r.Test), "true", StringComparison.Ordinal)).Variant;
-            if (index >= 0 && variant is not null) bindings[index] = (input.Name, variant);
+            var chosen = input.Recognisers
+                .FirstOrDefault(r => string.Equals(model.Eval(r.Test), "true", StringComparison.Ordinal));
+            if (index < 0 || chosen.Variant is null) continue;
+            var (text, witness) = ShowCase(model, chosen.Variant, chosen.Readings);
+            bindings[index] = (input.Name, text);
+            if (witness is not null) cases[input.Name] = witness;
         }
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
         var rowLabel = rowIndex >= 0
@@ -883,13 +890,82 @@ internal sealed class SmtEncoder : IDisposable
         return new DischargeResult(
             DischargeStatus.Failed, detail,
             VerificationFailureReason.ProofDisproven,
-            WithRecordFields(BuildWitness(shown, omitted), model, recordFields));
+            WithRecordFields(WithCases(BuildWitness(shown, omitted), cases), model, recordFields));
+    }
+
+    /// <summary>
+    /// A union input's case as a counter-example shows it: the case alone,
+    /// the case and the one value a type case holds (<c>Integer 3</c>), or
+    /// the case and its named values (<c>Card { Number: 3 }</c>). A value the
+    /// model gives no readable form for (an element of a sort the solver
+    /// cannot show, such as a union with a payload) is left out, so a case
+    /// with none left is shown by its name, and its witness is the name.
+    /// </summary>
+    private static (string Text, WitnessModel? Witness) ShowCase(
+        RemoteModel model, string variant, IReadOnlyList<(string? Field, Expr Value)> readings)
+    {
+        var shown = new List<(string? Field, string Value)>();
+        foreach (var (field, value) in readings)
+        {
+            if (Readable(model.Eval(value)) is { } text)
+                shown.Add((field, text));
+        }
+        if (shown.Count == 0)
+            return (variant, null);
+        if (shown is [{ Field: null } held])
+        {
+            return ($"{variant} {held.Value}", new WitnessModel(
+                WitnessKind.Variant,
+                VariantName: variant,
+                Fields: new Dictionary<string, WitnessModel>(StringComparer.Ordinal)
+                {
+                    ["value"] = new(WitnessKind.Primitive, PrimitiveValue: held.Value),
+                }));
+        }
+        var named = shown.Where(s => s.Field is not null).ToList();
+        return (
+            $"{variant} {{ {string.Join(", ", named.Select(s => $"{s.Field}: {s.Value}"))} }}",
+            new WitnessModel(
+                WitnessKind.Variant,
+                VariantName: variant,
+                Fields: named.ToDictionary(
+                    s => s.Field!,
+                    s => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: s.Value),
+                    StringComparer.Ordinal)));
+
+        // Z3 writes a negative number as `(- 3)`, and an element of an
+        // uninterpreted sort as `Sort!val!0`, which names no value.
+        static string? Readable(string? value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Contains('!', StringComparison.Ordinal)
+                || value.StartsWith("__", StringComparison.Ordinal))
+            {
+                return null;
+            }
+            return value.StartsWith("(- ", StringComparison.Ordinal) && value.EndsWith(')')
+                ? "-" + value[3..^1]
+                : value;
+        }
+    }
+
+    /// <summary>The witness with each union input that shows a case's values
+    /// given as that case.</summary>
+    private static WitnessModel? WithCases(WitnessModel? witness, Dictionary<string, WitnessModel> cases)
+    {
+        if (cases.Count == 0 || witness?.Fields is not { } shown) return witness;
+        var fields = new Dictionary<string, WitnessModel>(shown, StringComparer.Ordinal);
+        foreach (var (name, model) in cases)
+        {
+            if (fields.ContainsKey(name)) fields[name] = model;
+        }
+        return witness with { Fields = fields };
     }
 
     /// <summary>A quantified input of a union type, with the recogniser test
     /// of each of its variants, registered with the check so a counter-example
     /// names the variant (#744).</summary>
-    private sealed record UnionInput(string Name, IReadOnlyList<(string Variant, Expr Test)> Recognisers);
+    private sealed record UnionInput(
+        string Name, IReadOnlyList<(string Variant, Expr Test, IReadOnlyList<(string? Field, Expr Value)> Readings)> Recognisers);
 
     /// <summary>
     /// Each binding and parameter whose type is a union this tier has the
@@ -909,9 +985,14 @@ internal sealed class SmtEncoder : IDisposable
             var union = _analysis.BaseTypeName(type);
             if (_analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants) continue;
             _exprEncoder.AssertVariantDomain(term, union, variants);
+            // The readings are shown, not claimed: whatever obligations their
+            // encoding records belong to no row.
+            var mark = _exprEncoder.OverflowObligations.Count;
             inputs.Add(new UnionInput(name, variants
-                .Select(v => (v.Name, (Expr)_ctx.MkApp(_exprEncoder.RecogniserFor(term, union, v.Name), term)))
+                .Select(v => (v.Name, (Expr)_ctx.MkApp(_exprEncoder.RecogniserFor(term, union, v.Name), term),
+                    _exprEncoder.CaseReadings(term, union, v)))
                 .ToList()));
+            _exprEncoder.DropObligationsSince(mark);
         }
         return inputs;
     }
