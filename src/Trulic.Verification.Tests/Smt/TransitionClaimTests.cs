@@ -281,4 +281,48 @@ public class TransitionClaimTests
 
         Assert.Equal(VerificationState.Refused, Claim(output, "forall_Counter_a_taken_bump_adds_one").State);
     }
+
+    /// <summary>
+    /// A whole record's command (#744) starts from <c>_</c> and updates the
+    /// record: its claims are built as a field machine's are, with no union
+    /// to read (Codex round 3 class audit). They were refused as if the
+    /// record's state were a union this tier did not know.
+    /// </summary>
+    [Fact]
+    public void AWholeRecordsClaims_ReadTheRecordAndItsUpdates()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            shape Counter {
+              Count: Integer
+              Step: Integer
+
+              transitions {
+                init { Count: 0, Step: 1 }
+                Set(n: Integer) {
+                  _ => with { Count: n } when n > 0
+                  _ => unchanged
+                }
+
+                verify "set" {
+                  Set(Counter { Count: 0, Step: 1 }, 2) is { Count: 2 }
+                  Set(Counter { Count: 3, Step: 1 }, 0) is { Count: 3 }
+                }
+                verify "set keeps the step" forall (state, n) {
+                  Set(state, n) is { Step: state.Step }
+                }
+                verify "set always sets" forall (state, n) {
+                  Set(state, n) is { Count: n }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Claim(output, "forall_Counter_set_keeps_the_step").State);
+        // `_ => unchanged` keeps the count when n is not positive.
+        var sets = Claim(output, "forall_Counter_set_always_sets");
+        Assert.Equal(VerificationState.Failed, sets.State);
+        Assert.Equal("Test.Claims.Counter", sets.TargetFunction);
+    }
 }

@@ -468,4 +468,51 @@ public class TransitionChainGeneratorTests
             ],
             chains);
     }
+
+    /// <summary>
+    /// A whole record's guarded command (#744) has one chain, from `_`, and
+    /// its arrows' reachability is read there as any chain's (pinned by the
+    /// Codex round 3 class audit: the chain reads TransitionChains, which
+    /// keys a `_` arrow by `_`, not by the graph's sources). The last arrow
+    /// here is never taken: the guards above it cover every number.
+    /// </summary>
+    [Fact]
+    public void AWholeRecordsGuardedCommand_HasItsChainFromTheRecordsOneState()
+    {
+        var output = Run("""
+            module Test.Chains
+
+            shape Profile {
+              Level: Integer
+
+              transitions {
+                init { Level: 0 }
+                Set(n: Integer) {
+                  _ => with { Level: n } when n > 0
+                  _ => with { Level: 0 } when n <= 0
+                  _ => unchanged
+                }
+
+                verify "set" {
+                  Set(Profile { Level: 1 }, 2) is { Level: 2 }
+                  Set(Profile { Level: 1 }, 0) is { Level: 0 }
+                  Set(Profile { Level: 1 }, 3) is { Level: 3 }
+                }
+              }
+            }
+            """);
+
+        var arrows = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability)
+            .OrderBy(r => r.EntryName, StringComparer.Ordinal)
+            .Select(r => (r.EntryName, r.State))
+            .ToList();
+        Assert.Equal(
+            [
+                ("vc.arrow.Profile.Set._.0", VerificationState.Verified),
+                ("vc.arrow.Profile.Set._.1", VerificationState.Verified),
+                ("vc.arrow.Profile.Set._.2", VerificationState.Failed),
+            ],
+            arrows);
+    }
 }

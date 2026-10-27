@@ -1858,4 +1858,53 @@ shape SearchFlags {
         Assert.Equal("vc.invariant.Page.Load.0.0", vc.EntryName);
         Assert.Equal("Test.OnceInvariant.Page.Load", vc.TargetFunction);
     }
+
+    /// <summary>
+    /// A fact's arrow (#744) updates the record as a command's does, so it
+    /// owes invariant preservation for each of the shape's checks (Codex
+    /// round 3 class audit: the generator read commands only). A fact's
+    /// obligation names its union, since two groups may name a variant alike.
+    /// </summary>
+    [Fact]
+    public void InvariantPreservation_CoversAFactsArrows()
+    {
+        var output = Run(@"
+module Test.FactInvariant
+
+error WalletError {
+  Bad
+}
+
+union Ev {
+  Spent(N: Integer)
+}
+
+shape Wallet {
+  Balance: Integer
+  Label: String
+
+  transitions {
+    init { Balance: 0, Label: """" }
+    handles Ev {
+      Spent(evt): _ => with { Balance: Balance - evt.N }
+    }
+  }
+
+  check Balance >= 0 rejects WalletError.Bad
+  check Label != ""x"" rejects WalletError.Bad
+}
+");
+        var invariantVcs = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation)
+            .OrderBy(r => r.EntryName, StringComparer.Ordinal)
+            .Select(r => (r.EntryName, r.State, r.TargetFunction))
+            .ToList();
+
+        Assert.Equal(
+            [
+                ("vc.invariant.Wallet.Ev.Spent.0.0", VerificationState.Unverified, "Test.FactInvariant.Wallet.Ev.Spent"),
+                ("vc.invariant.Wallet.Ev.Spent.0.1", VerificationState.Verified, "Test.FactInvariant.Wallet.Ev.Spent"),
+            ],
+            invariantVcs);
+    }
 }

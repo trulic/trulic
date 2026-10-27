@@ -864,7 +864,14 @@ internal static class MutationVariantGenerator
     private static string ArrowText(TransitionArrow arrow)
     {
         var sources = string.Join(", ", TransitionChains.SourcesOf(arrow));
-        var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t) : "unchanged";
+        // An arrow that names no state keeps it, setting what its `with`
+        // sets: a whole record's arrows (#744) are all of this form, and
+        // `unchanged` would name two different arrows alike.
+        var target = arrow.TargetVariant is { } t ? TrulicExpressionFormatter.Format(t)
+            : arrow.WithUpdates.Count > 0
+                ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
+                    $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"
+                : "unchanged";
         return arrow.Guard is { } guard
             ? $"{sources} => {target} when {TrulicExpressionFormatter.Format(guard)}"
             : $"{sources} => {target}";

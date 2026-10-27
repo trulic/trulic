@@ -68,10 +68,88 @@ public class WholeRecordCommandTests
         }
         """;
 
+    private static string Without(params string[] rows) =>
+        Profile(string.Join("\n", Rows.Split('\n').Where(line => !rows.Contains(line))));
+
     [Fact]
     public void TheFixture_AnalysesClean()
     {
         Assert.Equal([], OwedRows(Profile()).Select(d => $"{d.Code} {d.Message}"));
+    }
+
+    /// <summary>
+    /// Each arrow of a guarded whole-record command owes a successful row
+    /// that checks the record it ends in (TRULIC3001), as each arrow with a
+    /// distinct target of a graph block's guarded command does. A row's
+    /// arrow is the guards' business, so the rows are counted, and the
+    /// arrows past the count owe one each. A <c>rejects</c> row is no
+    /// success.
+    /// </summary>
+    [Fact]
+    public void AGuardedWholeRecordCommand_OwesASuccessfulRowPerArrow()
+    {
+        var one = Assert.Single(OwedRows(Without("      Rename(Profile { Name: \"a\", Renames: 0 }, \"\") == Profile { Name: \"a\", Renames: 0 }")));
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, one.Code);
+        Assert.Equal(
+            "Transition 'Profile.Rename' has 2 arrows and 1 successful row that check the record it ends in: " +
+                "a guarded transition on a whole record owes such a row for each arrow",
+            one.Message);
+        Assert.Equal(21, one.Location.Line);
+
+        var both = OwedRows(Without(
+            "      Rename(Profile { Name: \"a\", Renames: 0 }, \"b\") is { Name: \"b\", Renames: 1 }",
+            "      Rename(Profile { Name: \"a\", Renames: 0 }, \"\") == Profile { Name: \"a\", Renames: 0 }"));
+        Assert.Equal([19, 21], both.Select(d => d.Location.Line));
+        Assert.All(both, d => Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, d.Code));
+    }
+
+    /// <summary>The coordinator's case: one guarded arrow closed by
+    /// <c>otherwise</c>, and no success row, owes one.</summary>
+    [Fact]
+    public void AGuardedWholeRecordCommandClosedByOtherwise_OwesItsSuccessRow()
+    {
+        var source = """
+            module Test.Rename
+
+            error ProfileError {
+              Blank
+            }
+
+            shape Profile {
+              Name: String
+
+              transitions {
+                init { Name: "" }
+                Rename(name: String) {
+                  _ => with { Name: name } when name != ""
+                  otherwise rejects ProfileError.Blank
+                }
+
+                verify "rename" {
+                  Rename(Profile { Name: "a" }, "") rejects ProfileError.Blank
+                ROW
+                }
+              }
+            }
+            """;
+
+        var owed = Assert.Single(OwedRows(source.Replace("ROW", "", StringComparison.Ordinal)));
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, owed.Code);
+        Assert.Equal(13, owed.Location.Line);
+        Assert.Empty(OwedRows(source.Replace("ROW", "  Rename(Profile { Name: \"a\" }, \"b\") is { Name: \"b\" }", StringComparison.Ordinal)));
+    }
+
+    /// <summary>A whole record's fact has no target to tell its arms apart
+    /// either: each arm that sets fields owes a row that takes the fact.</summary>
+    [Fact]
+    public void AWholeRecordFactsArms_EachOweARowThatTakesTheFact()
+    {
+        var owed = Assert.Single(OwedRows(Without("      [Ev.Seen(0)] is { Renames: 0 }")));
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, owed.Code);
+        Assert.Equal(
+            "Fact 'Profile.Seen' has 2 arms that set fields and 1 row of facts that take it: on a whole record each arm owes a row",
+            owed.Message);
+        Assert.Equal(27, owed.Location.Line);
     }
 
     /// <summary>
@@ -164,5 +242,20 @@ public class WholeRecordCommandTests
         Assert.Equal("init -> Draft", GovernanceViews.FormatArrow(phase.Entries[0].Arrows[0]));
         Assert.Equal("Paid -> unchanged", GovernanceViews.FormatArrow(phase.Entries[1].Arrows[1]));
         Assert.Equal("_ -> with { Name: name }", GovernanceViews.FormatArrow(profile.Entries[0].Arrows[0]));
+    }
+
+    /// <summary>A mutation report names an arrow as written: a whole
+    /// record's arrow by its updates, not as <c>unchanged</c>, which named
+    /// both of Rename's arrows alike.</summary>
+    [Fact]
+    public void AMutationReport_NamesAWholeRecordsArrowByItsUpdates()
+    {
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(Profile())]);
+        var variants = Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator.Generate(analysis.Modules[0], analysis.Modules);
+
+        Assert.Contains(variants, v => v.Op == Trulic.Compiler.Analysis.Mutation.MutationOp.ArrowReorder
+            && v.Original == "_ => with { Name: name, Renames: Renames + 1 } when name != \"\"; _ => unchanged");
+        Assert.Contains(variants, v => v.Op == Trulic.Compiler.Analysis.Mutation.MutationOp.ArrowGuardEdit
+            && v.Original == "_ => with { Renames: Renames + evt.N } when evt.N > 0");
     }
 }

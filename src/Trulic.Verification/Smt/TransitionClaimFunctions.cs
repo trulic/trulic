@@ -98,8 +98,14 @@ internal static class TransitionClaimFunctions
 
         // The union the state ranges over: the host for a union's block, the
         // governed field's type for a shape's or an entity's.
+        // A whole record (#744) is its one state: its arrows start from `_`,
+        // enter no state and update the record, so no union is read.
         string? union;
-        if (transitions.TargetField is not { } field)
+        if (transitions.WholeRecord)
+        {
+            union = null;
+        }
+        else if (transitions.TargetField is not { } field)
         {
             union = host;
         }
@@ -114,7 +120,9 @@ internal static class TransitionClaimFunctions
             union = fields.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal))?.Type
                 is { } declared ? analysis.BaseTypeName(declared) : null;
         }
-        if (union is null || analysis.EffectiveVariantsOf(union) is not { Count: > 0 } variants)
+        IReadOnlyList<EffectiveVariant> variants = [];
+        if (!transitions.WholeRecord
+            && (union is null || (variants = analysis.EffectiveVariantsOf(union) ?? []) is not { Count: > 0 }))
             return Refuse($"the state of `{host}` is not a union whose variants this tier knows");
 
         var at = block.Location;
@@ -122,7 +130,7 @@ internal static class TransitionClaimFunctions
             ? (AstNode)new QualifiedIdentifierExpr([Self, governed], at)
             : new IdentifierExpr(Self, at);
 
-        AstNode Variant(string name) => new QualifiedIdentifierExpr([union, "Variants", name], at);
+        AstNode Variant(string name) => new QualifiedIdentifierExpr([union!, "Variants", name], at);
         AstNode True() => new LiteralExpr(LiteralKind.Boolean, "true", at);
         AstNode False() => new LiteralExpr(LiteralKind.Boolean, "false", at);
         AstNode And(AstNode left, AstNode right) => new BinaryExpr(left, "&&", right, at);
@@ -134,7 +142,11 @@ internal static class TransitionClaimFunctions
         foreach (var arrow in entry.Arrows)
         {
             AstNode? source = null;
-            if (!arrow.FromInit)
+            if (arrow.FromAny)
+            {
+                source = True();
+            }
+            else if (!arrow.FromInit)
             {
                 foreach (var name in arrow.SourceVariants)
                 {
@@ -156,15 +168,16 @@ internal static class TransitionClaimFunctions
             AstNode? target = null;
             if (arrow.TargetVariant is { } written)
             {
-                if (VariantName(written, union, variants) is not { } name)
+                if (union is null || VariantName(written, union, variants) is not { } name)
                     return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
                 target = Variant(name);
             }
             AstNode yields;
-            if (transitions.TargetField is { } targetField)
+            if (transitions.TargetField is { } || transitions.WholeRecord)
             {
                 var updates = new List<AstNode>();
-                if (target is not null) updates.Add(new FieldAssignment([targetField], target, at));
+                if (target is not null && transitions.TargetField is { } targetField)
+                    updates.Add(new FieldAssignment([targetField], target, at));
                 updates.AddRange(arrow.WithUpdates);
                 yields = updates.Count == 0
                     ? new IdentifierExpr(Self, at)
