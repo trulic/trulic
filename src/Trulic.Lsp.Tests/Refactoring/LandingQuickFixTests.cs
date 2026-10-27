@@ -112,12 +112,16 @@ public class LandingQuickFixTests
     }
 
     /// <summary>Applies the edits from the last position to the first, so
-    /// each edit's range still names the text it replaces.</summary>
+    /// each edit's range still names the text it replaces. Two inserts at one
+    /// position land in the order the action lists them, as LSP states.</summary>
     private static string Apply(string source, CodeAction action)
     {
         var edits = Assert.Single(action.Edit!.Changes!).Value
-            .OrderByDescending(e => e.Range.Start.Line)
-            .ThenByDescending(e => e.Range.Start.Character);
+            .Select((edit, order) => (Edit: edit, Order: order))
+            .OrderByDescending(e => e.Edit.Range.Start.Line)
+            .ThenByDescending(e => e.Edit.Range.Start.Character)
+            .ThenByDescending(e => e.Order)
+            .Select(e => e.Edit);
         foreach (var edit in edits)
         {
             var lines = source.Split('\n');
@@ -223,6 +227,186 @@ public class LandingQuickFixTests
 
         Assert.Contains("WireId.OutOfRange => 1\n", fixedSource, StringComparison.Ordinal);
         AssertBuilds(fixedSource);
+    }
+
+    [Fact]
+    public async Task ABooleanAliasFallback_IsTheBooleanItsCheckAccepts()
+    {
+        // `false` fails `value`, so the rejection arm returns `true`.
+        const string source = """
+            module Test.Landing
+
+            type On: Boolean
+              check value rejects IsOff("the switch is on")
+
+            pure Lit(b: Boolean): Boolean
+              verify "rows" {
+                (true) == true
+              }
+            {
+              let o: On = b;
+              return o.Value;
+            }
+            """;
+        const string message =
+            "`b` may not be a valid On: Z3 found it can be false, which fails `value` (On.IsOff).";
+
+        var action = Assert.Single(await LandingActionsAsync(message, source, new Position(10, 14)),
+            a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
+        var fixedSource = Apply(source, action);
+
+        Assert.Contains("  let o: On = match On(b) {\n    On.IsOff => true\n    landed => landed\n  };\n", fixedSource, StringComparison.Ordinal);
+        AssertBuilds(fixedSource);
+    }
+
+    [Fact]
+    public async Task AFunctionWithAClause_GetsTheRejectionAddedToIt()
+    {
+        // The clause is one line, so the rejection joins it as one more
+        // channel rather than as a second clause.
+        const string source = """
+            module Test.Landing
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            type Small: Integer
+              check value <= 10 rejects TooBig("small")
+
+            pure Both(i: Integer): Integer
+              rejects Small.TooBig
+              verify "rows" {
+                (1) == 2
+                (11) rejects Small.TooBig
+              }
+            {
+              let s: Small = i;
+              let w: WireId = i;
+              return s.Value + w.Value;
+            }
+            """;
+
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(16, 18)),
+            a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
+        var fixedSource = Apply(source, action);
+
+        Assert.Equal(
+            source.Replace("  rejects Small.TooBig\n", "  rejects Small.TooBig | WireId.OutOfRange\n", StringComparison.Ordinal)
+                .Replace("    (11) rejects Small.TooBig\n", "    (11) rejects Small.TooBig\n    (-1) rejects WireId.OutOfRange\n", StringComparison.Ordinal),
+            fixedSource);
+        AssertBuilds(fixedSource);
+    }
+
+    [Fact]
+    public async Task AFunctionWithNoVerifyBlock_GetsTheClauseAndABlockBeforeItsBody()
+    {
+        const string source = """
+            module Test.Landing
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Bare(i: Integer): Integer
+            {
+              let w: WireId = i;
+              return w.Value;
+            }
+            """;
+
+        var action = Assert.Single(await LandingActionsAsync(Counterexample, source, new Position(7, 18)),
+            a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
+
+        Assert.Equal(
+            """
+            module Test.Landing
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Bare(i: Integer): Integer
+              rejects WireId.OutOfRange
+              verify "boundary" {
+                (-1) rejects WireId.OutOfRange
+              }
+            {
+              let w: WireId = i;
+              return w.Value;
+            }
+            """,
+            Apply(source, action));
+    }
+
+    [Theory]
+    // The counterexample names `i`; the function also takes `k`, so the row
+    // has no value for it.
+    [InlineData("`i` may not be a valid WireId: Z3 found it can be -1, which fails `value >= 0` (WireId.OutOfRange).")]
+    // A value that is no name gives no input at all.
+    [InlineData("`i + k` may not be a valid WireId: Z3 found it can be -1, which fails `value >= 0` (WireId.OutOfRange).")]
+    public async Task ACounterexampleWithoutEveryInput_GetsNoDeclareFix(string message)
+    {
+        const string source = """
+            module Test.Landing
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Pair(i: Integer, k: Integer): Integer
+              verify "rows" {
+                (1, 2) == 1
+              }
+            {
+              let w: WireId = i;
+              return w.Value;
+            }
+            """;
+
+        var actions = await LandingActionsAsync(message + "\nRemedies, in order: 4) declare the rejection: `rejects WireId.OutOfRange`.",
+            source, new Position(10, 18));
+
+        Assert.DoesNotContain(actions, a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ARejectionOrAParameterMissing_GivesNoDeclareFix()
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(Source);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, Source);
+        var tokens = workspace.GetTokens(Uri);
+        var bare = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var reading = LandingQuickFixes.Read(Counterexample)!;
+
+        Assert.Null(LandingQuickFixes.DeclareRejection(Source, tokens, bare, reading with { Rejection = null }));
+        Assert.Null(LandingQuickFixes.DeclareRejection(Source, tokens, bare with { Params = [] }, reading));
+        Assert.NotNull(LandingQuickFixes.DeclareRejection(Source, tokens, bare, reading));
+    }
+
+    [Theory]
+    // The source at the diagnostic is not the value the message names.
+    [InlineData(10, 17)]
+    // The position is past the line, or before the file.
+    [InlineData(10, 30)]
+    [InlineData(40, 0)]
+    public async Task ASourceThatIsNotTheValue_GetsNoHandleFix(int line, int character)
+    {
+        var actions = await LandingActionsAsync(Counterexample, Source, new Position(line, character));
+
+        Assert.DoesNotContain(actions, a => a.Title.StartsWith("Handle", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AnAliasWithNoConstantItsChecksAccept_GetsNoHandleFix()
+    {
+        // `/` is no form the judge reads, so no fallback is known to pass;
+        // an alias the module does not declare has none either.
+        var source = Source.Replace("check value >= 0", "check value / 2 >= 1", StringComparison.Ordinal);
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        var reading = LandingQuickFixes.Read(Counterexample)!;
+
+        Assert.Null(LandingQuickFixes.WrapInMatch(source, module, 11, 19, reading));
+        Assert.Null(LandingQuickFixes.WrapInMatch(Source, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19,
+            reading with { Alias = "Elsewhere" }));
+        Assert.NotNull(LandingQuickFixes.WrapInMatch(Source, Trulic.Compiler.Syntax.TrulicParser.Parse(Source), 11, 19, reading));
     }
 
     [Fact]

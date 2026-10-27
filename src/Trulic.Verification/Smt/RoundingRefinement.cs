@@ -260,7 +260,7 @@ internal static class RoundingRefinement
 
     /// <summary>The rational rounded to <paramref name="places"/> places in a
     /// Trulic rounding mode (<c>Trulic.Runtime.TrulicMath.Round</c>).</summary>
-    private static (BigInteger, BigInteger)? RoundTo((BigInteger Num, BigInteger Den) value, int places, string mode)
+    internal static (BigInteger, BigInteger)? RoundTo((BigInteger Num, BigInteger Den) value, int places, string mode)
     {
         var scale = BigInteger.Pow(10, places);
         var num = value.Num * scale;

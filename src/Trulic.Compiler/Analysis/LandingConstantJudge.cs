@@ -146,8 +146,15 @@ internal static class LandingConstantJudge
             _ => Array.Empty<string>(),
         };
         foreach (var candidate in candidates.Distinct(StringComparer.Ordinal))
-            if (Passes(Spelled(candidate, at), alias, baseType is "Decimal") == true)
+        {
+            // A Boolean is no constant a landing is judged at (ConstantOf),
+            // but a check still reads it.
+            var constant = baseType is "Boolean"
+                ? candidate == "true"
+                : ConstantOf(Spelled(candidate, at), baseType is "Decimal");
+            if (PassesAll(constant, alias) == true)
                 return candidate;
+        }
         if (baseType is not "String")
             return null;
         var lengths = numbers
@@ -184,7 +191,6 @@ internal static class LandingConstantJudge
     /// <summary>A candidate's source text as the node the judge reads.</summary>
     private static AstNode Spelled(string candidate, SourceLocation at) => candidate switch
     {
-        "true" or "false" => new LiteralExpr(LiteralKind.Boolean, candidate, at),
         _ when candidate.StartsWith("-", StringComparison.Ordinal) => new UnaryExpr("-", Spelled(candidate[1..], at), at),
         _ => new LiteralExpr(candidate.IndexOf('.') >= 0 ? LiteralKind.Decimal : LiteralKind.Integer, candidate, at),
     };
@@ -192,9 +198,12 @@ internal static class LandingConstantJudge
     /// <summary>Whether <paramref name="value"/> passes every check of
     /// <paramref name="alias"/>: true or false where this judge decides it,
     /// null where it does not.</summary>
-    internal static bool? Passes(AstNode value, TypeAliasDecl alias, bool isDecimal)
+    internal static bool? Passes(AstNode value, TypeAliasDecl alias, bool isDecimal) =>
+        PassesAll(ConstantOf(value, isDecimal), alias);
+
+    private static bool? PassesAll(object? constant, TypeAliasDecl alias)
     {
-        if (ConstantOf(value, isDecimal) is not { } constant)
+        if (constant is null)
             return null;
         foreach (var check in alias.Checks)
         {
@@ -232,13 +241,10 @@ internal static class LandingConstantJudge
                 ? $"{alias.Name}.{form.Variant}"
                 : $"{RejectionForms.LastSegment(form.Owner)}.{form.Variant}";
 
-    private static string Render(object value) => value switch
-    {
-        decimal d => d.ToString(CultureInfo.InvariantCulture),
-        long l => l.ToString(CultureInfo.InvariantCulture),
-        string text => $"\"{CommonEmitter.EscapeStringLiteral(text)}\"",
-        _ => value.ToString() ?? "",
-    };
+    // A constant is a long, a decimal or a string (ConstantOf).
+    private static string Render(object value) => value is string text
+        ? $"\"{CommonEmitter.EscapeStringLiteral(text)}\""
+        : ((IFormattable)value).ToString(null, CultureInfo.InvariantCulture);
 
     /// <summary>The host value of a constant at a slot of the given base: a
     /// number (a literal, a negated one, or <c>+ - *</c> over them) or a
