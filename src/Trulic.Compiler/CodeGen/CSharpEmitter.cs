@@ -343,8 +343,12 @@ public static class CSharpEmitter
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var body = UnionEmitter.EmitUnion(
-                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, statusColumn,
-                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
+                decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs,
+                isTrait: type => (allModules ?? (IReadOnlyList<ModuleDecl>)[module])
+                    .Any(visible => visible.Declarations.OfType<TraitDecl>()
+                        .Any(trait => string.Equals(trait.Name, type.Name.Split('.')[^1], StringComparison.Ordinal))),
+                statusColumn: statusColumn,
+                nestedMembers: TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);
@@ -500,7 +504,9 @@ public static class CSharpEmitter
                 types.Any(t => TypeRefUsesDateOrTime(t.BaseType))
                 || shapes.SelectMany(s => s.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
                 || entities.SelectMany(e => e.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
-                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type));
+                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
+                // A union's type case is parsed as its type is (#1241, D8).
+                || unions.SelectMany(u => u.TypeCases).Any(TypeRefUsesDateOrTime);
             yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
         }
     }

@@ -157,6 +157,11 @@ internal static class ExpressionTypes
         public void Dispose() => _known = outer;
     }
 
+    /// <summary>Whether a <see cref="KnownTypes"/> scope is open on this
+    /// thread: a table typed now is typed while another table answers, so it
+    /// is not one to share (<see cref="TypedTables"/>).</summary>
+    internal static bool KnownTypesOpen => _known is not null;
+
     /// <summary>
     /// The type a reader outside the typing pass asks for: the typed table's
     /// entry for the node (<see cref="TypedModule.TypeOf"/>, #1241). A node the
@@ -2205,14 +2210,6 @@ internal static class ExpressionTypes
     }
 
     /// <summary>
-    /// A numeric literal (or its unary negation) that SPELLS
-    /// <paramref name="slotBase"/>, for verify-row expectations that are not a
-    /// <see cref="BinaryExpr"/>.
-    /// </summary>
-    public static bool NumericLiteralSpellsBase(AstNode node, string slotBase) =>
-        AsNumericLiteral(node) is { } lit && LiteralSpellsBase(lit, slotBase);
-
-    /// <summary>
     /// What an arithmetic operator over two base primitives denotes when a
     /// temporal operand is involved.
     /// </summary>
@@ -2849,8 +2846,20 @@ internal static class ExpressionTypes
         {
             switch (pattern)
             {
-                case IdentifierExpr id when id.Name != "_":
+                case IdentifierExpr id when IsBinder(id):
                     yield return (id.Name, subjectType);
+                    yield break;
+                case BindingPattern binding:
+                    // `Case name` (#1241, D16): the case's own binders, then
+                    // the name. The whole value (`_`), `Some`, `None` and a
+                    // headless destructure hold the subject's type; a variant
+                    // narrows to its case, which no name-keyed scope spells,
+                    // so that name is left to the typed table.
+                    foreach (var inner in ArmBindingTypeRefs(binding.Case, subjectType, subjectOwner, analysis))
+                        yield return inner;
+                    if (binding.Case is IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr
+                        or ConstructExpr { Bare: true })
+                        yield return (binding.Name.Name, subjectType);
                     yield break;
                 case SomeExpr some when subjectType is { Name: "Option", TypeArgs.Count: 1 }:
                     foreach (var inner in ArmBindingTypeRefs(
@@ -2934,11 +2943,19 @@ internal static class ExpressionTypes
     {
         switch (pattern)
         {
+            case BindingPattern binding:
+                // `Case name` (#1241, D16): the case's payload positions, then
+                // the name, which binds the matched value whole and so has no
+                // payload position.
+                foreach (var inner in ArmBindingPositions(binding.Case))
+                    yield return inner;
+                yield return new ArmBindingPosition(binding.Name.Name, -1, null);
+                break;
             case CallExpr call:
                 // Positional destructuring: `Bumped(amount, _)`.
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
-                    if (call.Arguments[i] is IdentifierExpr id)
+                    if (call.Arguments[i] is IdentifierExpr id && IsBinder(id))
                     {
                         yield return new ArmBindingPosition(id.Name, i, null);
                     }
@@ -2954,7 +2971,7 @@ internal static class ExpressionTypes
                 // a switch over call shapes alone never sees its binder.
                 // `BindingWalkConvergenceTests` crosses this spelling against
                 // every other binder-reading owner.
-                if (some.Value is IdentifierExpr someId)
+                if (some.Value is IdentifierExpr someId && IsBinder(someId))
                 {
                     yield return new ArmBindingPosition(someId.Name, 0, null);
                 }
@@ -2970,7 +2987,7 @@ internal static class ExpressionTypes
                 // `(name, field)` index (which a same-named shape would own).
                 foreach (var asn in ctor.Assignments)
                 {
-                    if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
+                    if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id && IsBinder(id))
                     {
                         yield return new ArmBindingPosition(id.Name, -1, fa.Path[0]);
                     }
@@ -2992,6 +3009,7 @@ internal static class ExpressionTypes
     /// </summary>
     public static string? PatternUnionOwner(AstNode pattern) => pattern switch
     {
+        BindingPattern binding => PatternUnionOwner(binding.Case),
         CallExpr { Target: { } target } => PatternUnionOwner(target),
         ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.')),
         QualifiedIdentifierExpr q => QualifiedOwner(q.Parts),
@@ -3019,6 +3037,7 @@ internal static class ExpressionTypes
     /// </summary>
     public static string? PatternOwnerPrefix(AstNode pattern) => pattern switch
     {
+        BindingPattern binding => PatternOwnerPrefix(binding.Case),
         CallExpr { Target: { } target } => PatternOwnerPrefix(target),
         ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.')),
         QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts),
@@ -3090,13 +3109,26 @@ internal static class ExpressionTypes
     /// over, if any: its binding arm binds the success value
     /// (<see cref="RejectionSites.ValueBinding"/>).</param>
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern, RejectionHandling? handling) =>
-        RejectionSites.ValueBinding(handling, pattern) is { } value ? [value] : ArmBindingIdentifiers(pattern);
+        ArmBindingIdentifiers(pattern);
 
-    /// <summary>The identifier nodes a pattern binds outside any handling form.</summary>
+    /// <summary>
+    /// The identifier nodes a pattern binds (#1241, D16): a lowercase name
+    /// binds at the top of an arm and at any depth, a case followed by a
+    /// name binds that name, and a PascalCase name is a case and binds
+    /// nothing. The handling form reads the same rule.
+    /// </summary>
     public static IEnumerable<IdentifierExpr> ArmBindingIdentifiers(AstNode pattern)
     {
         switch (pattern)
         {
+            case IdentifierExpr top when IsBinder(top):
+                yield return top;
+                break;
+            case BindingPattern binding:
+                foreach (var nested in ArmBindingIdentifiers(binding.Case))
+                    yield return nested;
+                yield return binding.Name;
+                break;
             case SomeExpr some:
                 // `Some(x)` parses to its own node, not a call over `Some`.
                 foreach (var binding in BindingIdentifiers(some.Value))
@@ -3118,13 +3150,28 @@ internal static class ExpressionTypes
     // One binder POSITION: a plain identifier binds (unless it is the discard);
     // anything else is a sub-pattern whose own binder positions are read
     // recursively. A literal / relational sub-pattern yields nothing.
-    private static IEnumerable<IdentifierExpr> BindingIdentifiers(AstNode subPattern)
-    {
-        if (subPattern is IdentifierExpr identifier)
-        {
-            if (identifier.Name != "_") yield return identifier;
-            yield break;
-        }
-        foreach (var nested in ArmBindingIdentifiers(subPattern)) yield return nested;
-    }
+    private static IEnumerable<IdentifierExpr> BindingIdentifiers(AstNode subPattern) =>
+        ArmBindingIdentifiers(subPattern);
+
+    /// <summary>Whether <paramref name="name"/> is spelled as a value
+    /// (#1241, D16): it starts with a lowercase letter or <c>_</c>, or with a
+    /// letter of a script without case. A PascalCase name is a type, a case,
+    /// a field or a capability.</summary>
+    public static bool IsValueName(string name) => name.Length > 0 && !char.IsUpper(name[0]);
+
+    /// <summary>Whether a pattern node is a name that binds: a value name
+    /// other than the discard <c>_</c> (#1241, D16).</summary>
+    public static bool IsBinder(AstNode pattern) =>
+        pattern is IdentifierExpr { Name: not "_" } id && IsValueName(id.Name);
+
+    /// <summary>The case a pattern matches, without the name a
+    /// <see cref="BindingPattern"/> binds: what every rule that reads the
+    /// case (exhaustiveness, the variant it names, its payload) reads.</summary>
+    public static AstNode CaseOf(AstNode pattern) => pattern is BindingPattern binding ? binding.Case : pattern;
+
+    /// <summary>The name a lowercase name at the top of an arm binds: the
+    /// whole value, with no case (#1241, D16). The parser reads it as the
+    /// wildcard case with that name; null for any other pattern.</summary>
+    public static IdentifierExpr? TopBinder(AstNode pattern) =>
+        pattern is BindingPattern { Case: IdentifierExpr { Name: "_" } } binding ? binding.Name : null;
 }

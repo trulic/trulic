@@ -1,9 +1,16 @@
 ---
-status: accepted
+status: accepted (the pattern bullet superseded in part by ADR-0040)
 date: 2026-07-15
+amended: 2026-10-24
 ---
 
 # Variant construction and patterns: named-record required at two or more fields
+
+> **Amendment 2026-10-24 (#1241).** [ADR-0040](0040-one-pattern-grammar-read-by-case.md)
+> reads every pattern by case. The arity rule below still governs construction
+> and a payload pattern. A field's pattern no longer always binds: a
+> lowercase name binds and a PascalCase name is a case, so `{ St: Draft }`
+> matches the case `Draft` and `{ St: s }` binds.
 
 A union/error variant with named payload fields could be constructed both
 positionally (`OrderSubmitted(order.Id, order.CustomerId, Moment)`) and as a

@@ -562,6 +562,79 @@ public class TransitionHandlesExecutionTests
         Assert.Contains(("order", false), RunRows(wrongField));
     }
 
+    /// <summary>
+    /// Facts over a union with type cases (#744 with #1241, D8): the union
+    /// emits as a struct that holds its case, so a fact's arm reads each
+    /// state through the value it holds, as an entry's does, on the union's
+    /// own block and on a shape field it types. A value a type case holds is
+    /// no listed state; only a fact's <c>_</c> arm takes it.
+    /// </summary>
+    private const string TypeCaseStates = """
+        module Probe.TypeCaseStates
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev {
+          Go
+          Stop
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Start: Idle => Running
+            Ev {
+              Go: Idle => Running
+              Go: _ => unchanged
+              Stop: Running => Idle
+              Stop: _ => unchanged
+            }
+
+            verify "facts" {
+              [Ev.Go] == Running
+              [Ev.Go, Ev.Stop] == Idle
+              [Ev.Stop] from Running is Idle
+            }
+          }
+        }
+
+        union Stage(Card) {
+          Open
+          Closed
+        }
+
+        shape Ticket {
+          State: Stage
+          Closes: Integer
+
+          transitions on State {
+            init { State: Open, Closes: 0 }
+            Ev {
+              Stop: Open => Closed with { Closes: Closes + 1 }
+              Stop: _ => unchanged
+              Go: _ => unchanged
+            }
+
+            verify "ticket" {
+              [Ev.Stop, Ev.Stop] is { State: Stage.Closed, Closes: 1 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void FactsOverAUnionWithTypeCases_ReadEachStateThroughItsValue()
+    {
+        Assert.Equal(
+            [("facts", true), ("facts", true), ("facts", true), ("ticket", true)],
+            RunRows(TypeCaseStates));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>

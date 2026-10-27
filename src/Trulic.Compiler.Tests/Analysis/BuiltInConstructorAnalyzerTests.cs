@@ -342,10 +342,10 @@ public class BuiltInConstructorAnalyzerTests
     /// </para>
     /// </summary>
     [Theory]
-    // A SIBLING match arm binds the name. This arm does not.
+    // A SIBLING match arm names the case `Zone` (#1241, D16); it binds nothing.
     [InlineData("return match s {\n    Ready(Zone) => false\n"
         + "    Idle => Zone.Utc.text == \"UTC\"\n  };")]
-    // A SIBLING table row binds the name. This row does not.
+    // A SIBLING table row names the case too.
     [InlineData("return table (s) {\n    (Ready(Zone)) => false\n"
         + "    (Idle) => Zone.Utc.text == \"UTC\"\n  };")]
     // A lambda parameter binds the name inside the lambda alone.
@@ -361,12 +361,8 @@ public class BuiltInConstructorAnalyzerTests
     /// bind their own name, and each is a row here.
     /// </summary>
     [Theory]
-    // The arm that binds the name.
-    [InlineData("return match s {\n    Ready(Zone) => Zone.Utc.text == \"UTC\"\n"
-        + "    Idle => false\n  };")]
-    // The table row that binds the name.
-    [InlineData("return table (s) {\n    (Ready(Zone)) => Zone.Utc.text == \"UTC\"\n"
-        + "    (Idle) => false\n  };")]
+    // No arm or row: an arm binder is lowercase (#1241, D16), so `Ready(Zone)`
+    // names a case and binds nothing, and no binder there can collide.
     // The lambda body.
     [InlineData("return [1].map(Zone => Zone.Utc.text == \"UTC\").length == 1;")]
     public void ABinderInScope_RefusesThePathAsACollision(string body)

@@ -12,7 +12,7 @@ public partial class ValueSlotTypingE2ETests
     private const string Condition = "a condition: Boolean by the binder, and no declaration types it";
     private const string Operand = "an operand or receiver: the operator or member it feeds reads its type; no declaration types it";
     private const string Subject = "a subject: read for its own type, which the patterns are typed against; no declaration types it";
-    private const string Pattern = "a pattern: it binds from its subject, and PatternSlots types its positions; the owner reads those through ReportIfNarrowing, not CheckValue";
+    private const string Pattern = "a pattern: it binds from its subject, and the typing pass types its positions (PatternPositions); the owner reads those through ReportIfNarrowing, not CheckValue";
     private const string Statements = "statements or a block: the values in them are typed at ReturnStatement.Value, LetStatement.Value and Block.TrailingExpr";
     private const string Rows = "rows, arms or assignments: their typed value is the position each one holds (MatchArm.Body, TableRow.Result, FieldAssignment.Value, VerifyAssertion.Inputs)";
     private const string Checks = "check clauses: their conditions and rejections are positions of their own";
@@ -24,6 +24,8 @@ public partial class ValueSlotTypingE2ETests
     {
         ["BinaryExpr.Left"] = Operand,
         ["BinaryExpr.Right"] = Operand,
+        ["BindingPattern.Case"] = Pattern,
+        ["BindingPattern.Name"] = Name,
         ["Block.Statements"] = Statements,
         ["CallExpr.Target"] = Name,
         ["CheckClause.Condition"] = Condition,
@@ -130,9 +132,11 @@ public partial class ValueSlotTypingE2ETests
         ["TypeAliasDecl.Doc"] = Doc,
         ["TypeAliasDecl.RejectsType"] = TypeSpelling,
         ["TypeAliasDecl.VerifyBlocks"] = Rows,
+        ["TypeCasePattern.Type"] = TypeSpelling,
         ["TypeRef.TypeArgs"] = TypeSpelling,
         ["UnaryExpr.Operand"] = Operand,
         ["UnionDecl.Doc"] = Doc,
+        ["UnionDecl.TypeCases"] = TypeSpelling,
         ["UnionDecl.Transitions"] = Members,
         ["UnionDecl.Variants"] = Members,
         ["UnionVariant.Doc"] = Doc,

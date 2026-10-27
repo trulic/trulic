@@ -295,6 +295,9 @@ public class QualifiedVariantReferenceE2ETests
     /// observable <c>global::Acme.Probe.Lib.Entry</c> spelling. The qualifier
     /// spelling axis remains covered by <see cref="Qualifiers"/>; unfiltered
     /// import parity remains covered by the five-cell import-order fixture.
+    /// A value name starts lowercase (#1241, D16), so each binder is the
+    /// type's spelling less its case; the PascalCase spelling is refused at
+    /// the binder (<c>TRULIC2165</c>, <see cref="ValueNameCaseAnalyzer"/>).
     /// </summary>
     [Fact]
     public void ValueHeadSharingADeclaredTypeName_RemainsAValuePath()
@@ -312,23 +315,23 @@ public class QualifiedVariantReferenceE2ETests
 
             union Holder { One(Value: Entry) }
 
-            pure Read(Entry: Entry): Integer
+            pure Read(entry: Entry): Integer
               verify "parameter value path" { (Entry { Value: 7 }) is 7 }
             {
-              return Entry.Value;
+              return entry.Value;
             }
 
             pure ReadLambda(entries: List<Entry>): List<Integer>
               verify "lambda value path" { ([Entry { Value: 7 }]) is [7] }
             {
-              return entries.map(Entry => Entry.Value);
+              return entries.map(entry => entry.Value);
             }
 
             pure ReadPattern(holder: Holder): Integer
               verify "pattern value path" { (Holder.One(Entry { Value: 7 })) is 7 }
             {
               return match holder {
-                One(Entry) => Entry.Value
+                One(entry) => entry.Value
               };
             }
 
@@ -354,12 +357,12 @@ public class QualifiedVariantReferenceE2ETests
         var appFunctions = Assert.Single(emitted, file =>
             file.HintName == "AppFunctions.g.cs"
             && file.SourceText.Contains("namespace Acme.Probe.App;", StringComparison.Ordinal));
-        Assert.Contains("return Entry.Value;", appCode, StringComparison.Ordinal);
-        Assert.Contains(" Entry) => Entry.Value", appCode, StringComparison.Ordinal);
+        Assert.Contains("return entry.Value;", appCode, StringComparison.Ordinal);
+        Assert.Contains(" entry) => entry.Value", appCode, StringComparison.Ordinal);
         Assert.Contains("return global::Acme.Probe.Lib.Entry.Sample.Value;", appCode, StringComparison.Ordinal);
         Assert.DoesNotContain("global::Acme.Probe.Lib.Entry.Value", appCode, StringComparison.Ordinal);
         Assert.Equal(3, appFunctions.SourceText.Split(
-            ["Entry.Value"], StringSplitOptions.None).Length - 1);
+            ["entry.Value"], StringSplitOptions.None).Length - 1);
         Assert.Equal(1, appFunctions.SourceText.Split(
             ["global::Acme.Probe.Lib.Entry.Sample.Value"], StringSplitOptions.None).Length - 1);
 

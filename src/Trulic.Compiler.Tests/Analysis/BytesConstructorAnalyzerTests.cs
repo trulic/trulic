@@ -352,8 +352,8 @@ public class BytesConstructorAnalyzerTests
     [InlineData("pure F(Bytes: Blob, s: String): Integer\n{\n  return Bytes.FromHex(s);\n}")]
     // A lambda parameter.
     [InlineData("pure F(xs: List<Blob>, s: String): List<Integer>\n{\n  return xs.map(Bytes => Bytes.FromHex(s));\n}")]
-    // A match-arm payload, read in the arm body.
-    [InlineData("pure F(o: Option<Blob>): Integer\n{\n  return match o {\n    Some(Bytes) => Bytes.FromHex(\"zz\")\n    None => 0\n  };\n}")]
+    // No match-arm payload row: an arm binder is lowercase (#1241, D16), so
+    // `Some(Bytes)` names a case and binds nothing.
     public void AValueNamedBytes_IsNotTheConstructor(string function)
     {
         Assert.Empty(Analyze("module Test.App\n" + Blob + function));

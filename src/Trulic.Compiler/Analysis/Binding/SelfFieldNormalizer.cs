@@ -56,6 +56,10 @@ internal static class SelfFieldNormalizer
                 return c with { Target = Normalize(c.Target), Arguments = NormalizeList(c.Arguments) };
             case SomeExpr se:
                 return se with { Value = Normalize(se.Value) };
+            case BindingPattern bp:
+                // Only reached inside a pattern, which MatchExpr skips; the
+                // name is a binder and stays as written.
+                return bp with { Case = Normalize(bp.Case) };
             case ListExpr le:
                 return le with { Elements = NormalizeList(le.Elements) };
             case WithExpr we:

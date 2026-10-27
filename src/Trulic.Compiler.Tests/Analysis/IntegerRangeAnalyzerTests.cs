@@ -198,7 +198,8 @@ pure F({parameters}): Integer
     // binder gives it, not the parameter's, so a check over a `Decimal` the
     // binder rebinds stays silent.
     [Theory]
-    [InlineData("Inner: Small, s: WideSlot", "match s { HoldsWide(Inner) => Inner.Count > 9223372036854775807, _ => true }")]
+    // A value name is lowercase (#1241, D16): the PascalCase `Inner` row
+    // that once shadowed a parameter is the `o` row below.
     [InlineData("o: Small, s: WideSlot", "match s { HoldsWide(o) => o.Count > 9223372036854775807, _ => true }")]
     [InlineData("o: Small, ws: List<Wide>", "ws.all(o => o.Count > 9223372036854775807)")]
     [InlineData("n: Integer, ws: List<Decimal>", "ws.all(n => n > 9223372036854775807)")]

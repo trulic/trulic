@@ -1209,18 +1209,16 @@ error TxErr {
     {
         // The arrow check `Cap <= 100` references the FIELD `Cap`, so it is
         // UFCS-rewritten to `self.Cap <= 100`. Inside the target payload a
-        // match arm REBINDS `Cap` as a variant payload binder (`Closed(Cap)` —
-        // an UPPERCASE arm binder parses, unlike let/lambda/column names — over
-        // the Fee field, full Integer domain), and a `let x = Cap` feeds it to
-        // a table column. Shadow-dropping runs at WALK time: if it sees the
-        // un-normalized `self.Cap` form, its head is `self`, not `Cap`, so the
-        // stale guard survives the rebind — and discharge-time normalization
-        // then asserts `Cap <= 100` over the minted `Cap` const, which the
-        // let-equality `x == Cap` links to the PAYLOAD column, making the
-        // `(> 100)` row read unreachable (a false Failed). The binder must
-        // normalize BEFORE the walk so the guard is seen to reference `Cap`
-        // and is dropped on the rebind: the payload table then ranges over the
-        // full Integer domain and the row is reachable (Verified).
+        // match arm binds the payload as `cap` (`Closed(cap)`, over the Fee
+        // field, full Integer domain; a binder starts lowercase, #1241, D16,
+        // so it can no longer be spelled `Cap` and the guard and the binder
+        // are two names), and a `let x = cap` feeds it to a table column. The
+        // guard must not reach the payload column: the table ranges over the
+        // full Integer domain and the `(> 100)` row is reachable (Verified),
+        // where a guard read onto the binder makes it read unreachable (a
+        // false Failed). Before D16 the binder could be spelled `Cap`, and
+        // dropping the guard on that rebind is what this pinned; the two
+        // spellings now keep it apart.
         var results = RunResults(@"
 module Test.Tables
 
@@ -1236,8 +1234,8 @@ shape Acct {
   transitions on Status {
     Adjust(amount: Integer) {
       Open => Closed(match Status {
-        Closed(Cap) => {
-          let x = Cap;
+        Closed(cap) => {
+          let x = cap;
           return table (x) {
             (> 100) => x
             (_) => 0
@@ -3139,22 +3137,23 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     /// <summary>
-    /// A bare name is no catch-all. Over a typed column it names no variant, so
-    /// analysis refuses it (TRULIC2100, #674). Fed one anyway, the later arm's
-    /// table Refuses: reading the name as "every value" excluded every value
-    /// from the `_` arm and reported its table Verified over an empty domain.
+    /// A lowercase name at the top of an arm binds the whole value (#1241,
+    /// D16; before, #674 refused it as no variant), so it is a catch-all and
+    /// the `_` arm after it is unreachable (TRULIC2049). Its table must still
+    /// never report Verified over the empty domain the binder leaves it.
     /// </summary>
     [Fact]
-    public void MatchArm_BareName_OverATableColumn_IsRefusedByAnalysis()
+    public void MatchArm_BareName_OverATableColumn_BindsAndClosesTheMatch()
     {
-        var refusal = Assert.Single(
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(BareNameOverAColumn)]).Diagnostics,
-            d => d.Code == DiagnosticCodes.UnknownVariantPattern);
-        Assert.Equal(DiagnosticSeverity.Error, refusal.Severity);
-        Assert.Equal((8, 5), (refusal.Location.Line, refusal.Location.Column));
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(BareNameOverAColumn)]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error
+            && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        var unreachable = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+        Assert.Equal((9, 5), (unreachable.Location.Line, unreachable.Location.Column));
     }
 
-    /// <summary>The generator half of the case above, fed the refused program.</summary>
+    /// <summary>The generator half of the case above: the table the binder
+    /// leaves no value is Refused, never Verified.</summary>
     [Fact]
     public void MatchArm_BareName_OverATableColumn_NeverNarrows()
     {
@@ -3163,16 +3162,14 @@ pure Route(x: Integer, y: Integer): Integer {
     }
 
     /// <summary>
-    /// The route that used to be analysis-clean: a <c>let</c> bound from a
-    /// rejecting call was untyped, so TRULIC2100 declined and only the host
-    /// refused the program
-    /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>). The
-    /// typing pass types the <c>let</c> (an <c>Integer</c>, read from the
-    /// table), so the bare name is TRULIC2100, the arm rule for a subject
-    /// with no variants (#1241). The table claim stays Refused, never Verified.
+    /// The same over a <c>let</c> bound from a rejecting call
+    /// (<c>probes/1109-a-bare-name-over-a-let-from-a-rejecting-call</c>): the
+    /// typing pass types the <c>let</c>, and the lowercase name binds it whole
+    /// (#1241, D16), so the `_` arm is unreachable. The table claim stays
+    /// Refused, never Verified.
     /// </summary>
     [Fact]
-    public void MatchArm_BareName_OverALetFromARejectingCall_IsRefusedAtAnalysis_AndNeverNarrows()
+    public void MatchArm_BareName_OverALetFromARejectingCall_BindsAndClosesTheMatch_AndNeverNarrows()
     {
         const string Source = @"
 module Test.Tables
@@ -3210,11 +3207,10 @@ pure Route(n: Integer): Integer
   };
 }
 ";
-        var refusal = Assert.Single(
-            SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics,
-            d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, refusal.Code);
-        Assert.Equal((29, 5), (refusal.Location.Line, refusal.Location.Column));
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(Source)]).Diagnostics;
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var unreachable = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+        Assert.Equal((30, 5), (unreachable.Location.Line, unreachable.Location.Column));
 
         var cov = Assert.Single(Coverage(RunResults(Source)));
         Assert.Equal(VerificationState.Refused, cov.State);

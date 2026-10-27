@@ -1377,8 +1377,8 @@ pure BillingWindowStartOrEarlier(local: LocalDateTime, zone: Zone): Instant
 ```
 
 The third is to HANDLE the kinds in place. A `match` over the conversion is the
-handling form (language-reference §4.2): an arm names each kind, and a bare name
-binds the instant. The rule then declares no channel.
+handling form (language-reference §4.2): an arm names each kind, and a lowercase
+name binds the instant. The rule then declares no channel.
 
 ```trulic ignore
 /// HANDLE. Each kind has its own answer, and the instant reaches `start`.

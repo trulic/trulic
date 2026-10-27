@@ -449,7 +449,7 @@ public static class BoxTransitions
             Phase.Variants.Open =>
                 !(self.Body switch
         {
-            Payload.Variants.Wrapped { V: long V } => (V > 100),
+            Payload.Variants.Wrapped { V: long v } => (v > 100),
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
         })
@@ -470,7 +470,7 @@ public static class BoxTransitions
             Phase.Variants.Open =>
                 !(self.Body switch
         {
-            Payload.Variants.Wrapped { V: long V } when (V > 100) => true,
+            Payload.Variants.Wrapped { V: long v } when (v > 100) => true,
             Payload.Variants.Wrapped { V: _ } => false,
             Payload.Variants.Empty => false,
             _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
@@ -489,8 +489,8 @@ public static class BoxTransitions
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
     public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Apply(Box self, Box.Command command) => command switch
     {
-        Box.Command.Seal => Seal(self),
-        Box.Command.Guarded => Guarded(self),
+        Box.Command.Seal _ => Seal(self),
+        Box.Command.Guarded _ => Guarded(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 
@@ -521,6 +521,22 @@ internal static class __TrulicParseSupport
             // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
             ["actual"] = raw is null ? "null" : (global::System.Convert.ToString(raw, global::System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
         };
+
+    // A map key that is a shape or a union is the JSON text of its
+    // value; a text that is no JSON stays a string, which its parser
+    // refuses as InvalidFormat.
+    internal static object? KeyValue(string key)
+    {
+        try
+        {
+            using (global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.Parse(key))
+                return Unwrap(document.RootElement.Clone());
+        }
+        catch (global::System.Text.Json.JsonException)
+        {
+            return key;
+        }
+    }
 
     internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
     {

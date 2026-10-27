@@ -75,6 +75,14 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (3, "raw is right: tag applications attach to declared variants, and a union's transitions "
                     + "block (#744) carries `fulfills` rows like a shape's"),
+            ["src/Trulic.Compiler/Analysis/TypeUnionAnalyzer.cs"] =
+                (2, "raw is right: validates the type cases the author DECLARED on each union of the module, "
+                    + "and reads the trait cases DECLARED by the unions of modules that cannot see one of its shapes "
+                    + "(#1241, D8b); no variant is resolved, and a case's type is bound through ModuleAnalysis"),
+            ["src/Trulic.Compiler/Analysis/Binding/Typer.Joins.cs"] =
+                (1, "raw is right for the D4 join's candidate set only: which visible unions list types as cases "
+                    + "is a declaration question (#1241, D4); every case they hold is read through the variant "
+                    + "domain (ConversionLattice.TypeCaseFit)"),
         };
 
     /// <summary>
@@ -99,6 +107,8 @@ public class VariantOwnershipRatchetTests
             // Raw is right — author-facing validation and rendering (#613 table 1).
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (3, "raw is right: validates the names the author declared (union, error and enum members)"),
+            ["src/Trulic.Compiler/Analysis/HostMemberNameAnalyzer.cs"] =
+                (2, "raw is right: validates the payload field names the author declared against their case (#1241)"),
             ["src/Trulic.Compiler/Analysis/ForeignSpellingRewriter.cs"] =
                 (2, "raw is right: the `compile fix` rename declines when the author declared the name, "
                     + "a union or error variant among them (#1246)"),
@@ -109,15 +119,16 @@ public class VariantOwnershipRatchetTests
             // absent: it routes every membership/payload lookup through the
             // VariantDomains owner and carries no countable .Variants read.
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
-                (2, "raw is right: emits the declared shape"),
+                (5, "raw is right: emits the declared shape, a type union's inline cases among them (#1241, D8)"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
-                (2, "raw is right: prints source"),
+                (3, "raw is right: prints source, and a union of type cases alone prints no brace (#1241, D8)"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
-                (5, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                (6, "raw is right: renders what the author wrote (uses the effective helper where faults matter); "
+                    + "a union's `cases` list its declared inline cases after its type cases (#1241, D8), "
                     + "the transition graph reads the declared states of its union (#744), and a fact's `_` "
                     + "arrow draws an edge from each of them (#744, PR 4)"),
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
@@ -129,8 +140,9 @@ public class VariantOwnershipRatchetTests
             // are derived from raw declarations. Every name-resolution consumer
             // routes through it; a fifth site here is a new derivation to review.
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (6, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave; "
-                    + "an enum's payload-less member view (EnumDecl.Variants, #353) enters the same two switches"),
+                (4, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave; "
+                    + "an enum's payload-less member view (EnumDecl.Variants, #353) enters the same two switches. "
+                    + "Ratcheted 6 -> 4 in #1241: a union's cases, its type cases first, enter through UnionCases.Of"),
 
             // Residual raw reads in routed files — each author-facing, none an index.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
@@ -221,7 +233,7 @@ public class VariantOwnershipRatchetTests
     [
         "LspSymbolKind", "LspCompletionKind", "TraceObligation", "RejectionDischarge",
         "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
-        "ScalarClass", "LiteralPatternFit", "LiteralRemedy",
+        "ScalarClass", "LiteralPatternFit", "LiteralRemedy", "CaseFit",
     ];
 
     [Fact]

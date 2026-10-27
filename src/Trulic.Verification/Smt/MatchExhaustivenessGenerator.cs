@@ -255,10 +255,8 @@ internal static class MatchExhaustivenessGenerator
             var encoder = SmtEncoder.ForModuleVc(ctx, analysis);
 
             // The subject is in scope under its own name for every arm's
-            // guard. Trulic has no identifier BINDING pattern — the non-variant
-            // arm grammar is `_`, comparison predicates and literals (language
-            // reference §4.7.6) — so a guard reads the subject by the name the
-            // enclosing declaration gave it, not by an arm-local alias (#601).
+            // guard (#601). A name an arm binds at the top is the subject too
+            // (#1241, D16); the arm's own pattern predicate binds it.
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
             var otherConsts = new List<(Expr Const, string DeclaredTypeName)>();
             foreach (var (name, otherDeclared) in otherNames)

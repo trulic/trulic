@@ -71,6 +71,27 @@ public class RecursiveEnvelopeDetectorTests
     }
 
     [Fact]
+    public void TypeCaseRecursion_IsRecursive()
+    {
+        // A union recurses through a type case it lists (#1241, D8): the
+        // case holds a value of its type, as a field does.
+        Assert.Equal(["Link", "Node"], Recursive("""
+            module Test.TypeCaseRec
+
+            shape Node { Next: Link }
+
+            union Link(Node) {
+              End
+            }
+            """));
+        Assert.Equal(["Forest"], Recursive("""
+            module Test.TypeCaseSelf
+
+            union Forest(List<Forest>, Integer)
+            """));
+    }
+
+    [Fact]
     public void MultiNodeCycle_DetectsExactlyTheCycleMembers()
     {
         // A → B → C → A is one SCC {A, B, C}: all three are recursive.

@@ -909,10 +909,15 @@ public class RenameEngineTests
         Assert.Equal(12, outcome.Refusal.Line);
     }
 
+    /// <summary>
+    /// A PascalCase name in a pattern is a case and binds nothing (#1241,
+    /// D16), so <c>Done(ProductId)</c> does not shadow the identity field and
+    /// the rename goes through, leaving the pattern as written. A binder
+    /// starts lowercase, so no binder can be spelled like the field.
+    /// </summary>
     [Fact]
-    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByMatchPattern()
+    public void Rename_Entity_NotRefused_ByAPascalCaseNameInAMatchPattern()
     {
-        // A match-pattern payload binding named like the identity field shadows it.
         const string matchShadow = """
             module Rn.MatchShadow
 
@@ -937,22 +942,19 @@ public class RenameEngineTests
         // "Product" entity definition at line 12, col 8
         var outcome = RenameEngine.Rename(workspace, "file:///matchshadow.trulic", 12, 8, "Item");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
-        Assert.Contains("ProductId", outcome.Refusal.Message);
-        // The message names the shadowing binding kinds so the user understands why.
-        Assert.Contains("match-pattern", outcome.Refusal.Message);
-        Assert.Contains("transition parameter", outcome.Refusal.Message);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Line == 14);
     }
 
     // The binder owns which names a pattern binds (BoundSites.BindersUnder):
-    // a union-qualified arm head and a named-record sub-pattern each bind
-    // `ProductId` as surely as `Done(ProductId)` does.
+    // under a union-qualified arm head and in a named-record sub-pattern a
+    // PascalCase name is a case as surely as in `Done(ProductId)` (D16).
     [Theory]
     [InlineData("(match Phase { Outcome.Pending => true, Outcome.Done(ProductId) => true })")]
     [InlineData("(match Phase { Pending => true, Done { Payload: ProductId } => true })")]
-    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByAnyPatternBinder(string condition)
+    public void Rename_Entity_NotRefused_ByAPascalCaseNameInAnyPattern(string condition)
     {
         var source = $$"""
             module Rn.PatternShadow
@@ -978,16 +980,17 @@ public class RenameEngineTests
         // "Product" entity definition at line 12, col 8
         var outcome = RenameEngine.Rename(workspace, "file:///patternshadow.trulic", 12, 8, "Item");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
-        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Line == 14);
     }
 
-    // A decision-table row binds its payload names as a match arm does. A
-    // column is a lower-case name, so the table reads a transition parameter.
+    // A decision-table row reads a PascalCase name as a match arm does: a
+    // case, which binds nothing (D16). A column is a lower-case name, so the
+    // table reads a transition parameter; the arrow's `ProductId` is the field.
     [Fact]
-    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByTableRowBinder()
+    public void Rename_Entity_NotRefused_ByAPascalCaseNameInATableRow()
     {
         const string tableShadow = """
             module Rn.TableShadow
@@ -1018,10 +1021,10 @@ public class RenameEngineTests
         // "Product" entity definition at line 12, col 8
         var outcome = RenameEngine.Rename(workspace, "file:///tableshadow.trulic", 12, 8, "Item");
 
-        Assert.Null(outcome.Edits);
-        Assert.NotNull(outcome.Refusal);
-        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
-        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Line == 18);
     }
 
     [Fact]
@@ -1248,5 +1251,72 @@ public class RenameEngineTests
         Assert.Null(outcome.Refusal);
         Assert.NotNull(outcome.Edits);
         Assert.All(outcome.Edits, e => Assert.Equal("_total", e.NewText, StringComparer.Ordinal));
+    }
+
+    private const string PatternFieldSource = """
+        module Rn.PatternFields
+
+        shape Card {
+          Number: Integer
+        }
+
+        shape Other {
+          Number: Integer
+        }
+
+        shape Holder {
+          Inner: Card
+        }
+
+        union Tender(Card, Holder) {
+          Cash(Amount: Integer)
+        }
+
+        pure Paid(t: Tender, o: Other): Integer {
+          return match t {
+            Card { Number: n } => n + o.Number
+            Holder { Inner: Card { Number: m } } => m
+            Cash { Amount: a } => a
+          };
+        }
+
+        pure Five(t: Tender): Integer {
+          return table (t) {
+            (Cash { Amount: 5 }) => 1,
+            (_) => 0
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A field renamed is renamed where a pattern writes it (#1241): a type
+    /// case's destructure (<c>Card { Number: n }</c>), one nested in a held
+    /// shape's field, an inline case's (<c>Cash { Amount: a }</c>), and a
+    /// <c>table</c> cell's. A same-named field of another type
+    /// (<c>Other.Number</c>, read as <c>o.Number</c>) keeps its name, and the
+    /// renamed module analyses clean. An inline case renamed is renamed at
+    /// the head of such a pattern too.
+    /// </summary>
+    [Theory]
+    [InlineData(4, 3, "Digits", new[] { "Card { Digits: n } => n + o.Number", "Holder { Inner: Card { Digits: m } }", "  Digits: Integer\n}\n\nshape Other {\n  Number: Integer" })]
+    [InlineData(16, 8, "Sum", new[] { "Cash { Sum: a } => a", "(Cash { Sum: 5 }) => 1", "Cash(Sum: Integer)" })]
+    [InlineData(12, 3, "Held", new[] { "Holder { Held: Card { Number: m } }", "  Held: Card" })]
+    [InlineData(16, 3, "Coins", new[] { "Coins { Amount: a } => a", "(Coins { Amount: 5 }) => 1", "Coins(Amount: Integer)" })]
+    public void Rename_Field_RewritesItWhereAPatternWritesIt(int line, int column, string newName, string[] expected)
+    {
+        const string uri = "file:///patternfields.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, PatternFieldSource);
+
+        var outcome = RenameEngine.Rename(workspace, uri, line, column, newName);
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(PatternFieldSource, outcome.Edits!, uri);
+        foreach (var text in expected)
+            Assert.Contains(text, rewritten, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewritten)]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                 && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
     }
 }

@@ -7,8 +7,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <summary>
 /// A <c>match</c> arm names a union variant while its subject is a callback
 /// lambda parameter. A callback over a <c>Map</c> receives an
-/// <c>Entry&lt;K, V&gt;</c> (#1103), which declares no variants, so the arm is
-/// TRULIC2100. A callback whose call has an untyped receiver has no type at
+/// <c>Entry&lt;K, V&gt;</c> (#1103), which declares no variants, so an arm
+/// naming a variant of another union is TRULIC2098 (#1241, D16). A callback whose call has an untyped receiver has no type at
 /// all, and the arm is TRULIC2124.
 /// </summary>
 /// <remarks>
@@ -68,12 +68,12 @@ public class MapCallbackVariantPatternTests
             }
             """));
 
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, d.Code));
         Assert.Equal(2, errors.Count);
         Assert.Equal(
-            "Pattern 'Online' names no variant: match subject 'kv' is an entry of a 'Map<String, Status>', "
-            + "which declares no variants, and Trulic has no binding pattern. The arm can never match; "
-            + "write `_`, a literal or a comparison, and read the subject in a guard.",
+            "Pattern 'Online' is a variant of 'Status', and match subject 'kv' is an entry of a "
+            + "'Map<String, Status>', which declares no variants. The arm can never match; write `_`, a "
+            + "literal, a comparison, or a lowercase name such as `online` to bind the value.",
             errors[0].Message);
         Assert.Equal(new Ast.SourceLocation(11, 5), errors[0].Location);
     }
@@ -95,7 +95,7 @@ public class MapCallbackVariantPatternTests
             """));
 
         var diagnostic = Assert.Single(errors);
-        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diagnostic.Code);
     }
 
     /// <summary>`fold` is curried, and the ELEMENT stage is the entry, so the
@@ -115,7 +115,27 @@ public class MapCallbackVariantPatternTests
             """));
 
         Assert.Equal(2, errors.Count);
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, d.Code));
+    }
+
+    /// <summary>A callback whose call has a receiver nothing types has no
+    /// type at all, so a variant arm over it answers to no union
+    /// (TRULIC2124), bare or with a payload; a wildcard arm is not one.</summary>
+    [Fact]
+    public void AVariantArmOverACallbackOfAnUntypedReceiver_IsRefused()
+    {
+        var errors = Diagnostics(Module("""
+            pure Walk(n: Integer): Boolean {
+              return missing.any(x => match x {
+                Online => true
+                Offline(_) => true
+                _ => false
+              });
+            }
+            """)).Where(d => d.Code == DiagnosticCodes.VariantPatternOverUntypedCallback).ToList();
+
+        Assert.Equal(["Online", "Offline"], errors.Select(d => d.Message.Split('\'')[1]));
+        Assert.All(errors, d => Assert.Contains("'x' is a callback parameter", d.Message, StringComparison.Ordinal));
     }
 
     /// <summary>The arm over the entry's VALUE answers to the value's union,
@@ -155,7 +175,7 @@ public class MapCallbackVariantPatternTests
             """));
 
         Assert.Equal(2, errors.Count);
-        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.UnknownVariantPattern, d.Code));
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, d.Code));
         Assert.All(errors, d => Assert.Contains("'kv'", d.Message, StringComparison.Ordinal));
     }
 

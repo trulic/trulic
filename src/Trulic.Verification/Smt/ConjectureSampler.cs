@@ -1273,7 +1273,7 @@ public sealed class ConjectureSampler
             var variant = q.Parts[^1];
             var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
             return _analysis?.EffectiveVariantsOf(union) is { } variants
-                && variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0)
+                && variants.Any(v => v.Name == variant && v.IsPayloadFree)
                 ? new VariantValue(union, variant)
                 : null;
         }
@@ -1395,10 +1395,15 @@ public sealed class ConjectureSampler
 
             foreach (var arm in match.Arms)
             {
-                if (!PatternTakes(arm.Pattern, subject)) continue;
+                // A lowercase name at the top of an arm takes every subject
+                // and binds it whole (#1241, D16), for the guard and the body.
+                var armEnv = env;
+                if (ExpressionTypes.TopBinder(arm.Pattern) is { } binder)
+                    armEnv = new Dictionary<string, object>(env, env.Comparer) { [binder.Name] = subject };
+                else if (!PatternTakes(arm.Pattern, subject)) continue;
                 if (arm.Guard is not null)
                 {
-                    var guard = Eval(arm.Guard, env);
+                    var guard = Eval(arm.Guard, armEnv);
                     if (guard is not bool taken)
                     {
                         throw new InterpreterUnknownException("match arm `when` guard is not bool");
@@ -1408,9 +1413,9 @@ public sealed class ConjectureSampler
 
                 return arm.Body switch
                 {
-                    ExprStatement statement => Eval(statement.Expression, env),
-                    Block block => EvalBlock(block, env),
-                    var other => Eval(other, env),
+                    ExprStatement statement => Eval(statement.Expression, armEnv),
+                    Block block => EvalBlock(block, armEnv),
+                    var other => Eval(other, armEnv),
                 };
             }
 
@@ -1432,18 +1437,13 @@ public sealed class ConjectureSampler
         /// Whether an arm's pattern takes <paramref name="subject"/>.
         /// </summary>
         /// <remarks>
-        /// Two forms, and NOTHING binds: Trulic has no identifier binding
-        /// pattern. The non-variant arm grammar is the wildcard, comparison
-        /// predicates and literals (language reference §4.7.6), which is why
-        /// <c>MatchExhaustivenessGenerator</c> and
-        /// <c>SmtExprEncoder.PatternPredicate</c> have no binding branch
-        /// either. A bare identifier arm is a SPECIFIC VALUE to the analyzer —
-        /// that is what TRULIC2102 reports — and the emitter refuses to lower
-        /// it, so reading one as a catch-all here would take arms the emitted
-        /// program does not, in the matching-too-often direction. It refuses
-        /// with the form named instead. An arm reads the subject by the name
-        /// the enclosing declaration gave it, never by an arm-local alias
-        /// (#601), so no arm needs a child environment.
+        /// Two forms: the wildcard and a literal. A lowercase name at the top
+        /// of an arm binds the subject (#1241, D16), which
+        /// <see cref="EvalMatch"/> reads before this, with a child
+        /// environment that holds the name. Every other form (a case, a
+        /// comparison predicate) refuses with the form named, rather than
+        /// being read as a catch-all and taking arms the emitted program does
+        /// not, in the matching-too-often direction.
         /// </remarks>
         private bool PatternTakes(AstNode pattern, object subject)
         {

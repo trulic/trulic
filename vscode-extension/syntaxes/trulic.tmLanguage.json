@@ -60,6 +60,9 @@
       "include": "#unionDefs"
     },
     {
+      "include": "#unionTypeCases"
+    },
+    {
       "include": "#enumDefs"
     },
     {
@@ -1394,10 +1397,36 @@
         }
       ]
     },
+    "unionTypeCases": {
+      "comment": "A union that lists only types as its cases and has no inline body (#1241, D8): `union Payment(Card, Invoice)`. A union with a body takes #unionDefs.",
+      "match": "\\b(union)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?\\s*\\(([^)\\n]*)\\)(?!\\s*\\{)",
+      "captures": {
+        "1": {
+          "name": "storage.type.union.trulic"
+        },
+        "2": {
+          "name": "entity.name.union.trulic"
+        },
+        "3": {
+          "name": "variable.parameter.type.trulic"
+        },
+        "4": {
+          "patterns": [
+            {
+              "include": "#identTypes"
+            },
+            {
+              "name": "punctuation.separator.comma.trulic",
+              "match": ","
+            }
+          ]
+        }
+      }
+    },
     "unionDefs": {
       "comment": "A union body scopes one variant per line, with an optional payload list, and may close with its own `transitions` block (#744). It takes `#block`'s column-0 exit.",
       "name": "meta.union.trulic",
-      "begin": "\\b(union)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?\\s*(\\{)",
+      "begin": "\\b(union)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?\\s*(?:\\(([^)\\n]*)\\)\\s*)?(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.union.trulic"
@@ -1409,6 +1438,18 @@
           "name": "variable.parameter.type.trulic"
         },
         "4": {
+          "comment": "The type cases a union lists (#1241, D8): `union Tender(Card, List<Money>) { … }`.",
+          "patterns": [
+            {
+              "include": "#identTypes"
+            },
+            {
+              "name": "punctuation.separator.comma.trulic",
+              "match": ","
+            }
+          ]
+        },
+        "5": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },

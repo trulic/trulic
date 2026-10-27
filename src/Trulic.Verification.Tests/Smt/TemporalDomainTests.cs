@@ -342,8 +342,8 @@ public class TemporalDomainTests : IDisposable
         Assert.Equal(VerificationState.Failed, result.State);
         var min = DateOnly.MinValue.DayNumber - EpochDay;
         var max = DateOnly.MaxValue.DayNumber - EpochDay;
-        Assert.Contains($"Field_A = {min}", result.Message!, StringComparison.Ordinal);
-        Assert.Contains($"Field_B = {max}", result.Message!, StringComparison.Ordinal);
+        Assert.Contains($"w = Window {{ A: {min}, B: {max} }}", result.Message!, StringComparison.Ordinal);
+        Assert.DoesNotContain("Field_", result.Message!, StringComparison.Ordinal);
     }
 
     private static string FieldSpanModule(int bound) => $$"""

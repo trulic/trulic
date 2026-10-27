@@ -338,6 +338,19 @@ internal static class TransitionChainGenerator
                 solver.Assert(ctx.MkNot(Encode(encoder, prior.Guard!, env)));
             if (guard is not null)
                 solver.Assert(Encode(encoder, guard, env));
+            // What each case of a union input carries, read as a match arm
+            // reads it, so the witness shows it (#1241). Read before the
+            // domain axioms are asserted, so the facts the reads' declared
+            // types carry are among them.
+            var readings = consts
+                .Where(c => c.Variants is not null)
+                .ToDictionary(
+                    c => c.Name,
+                    c => c.Variants!.ToDictionary(
+                        v => v.Name,
+                        v => encoder.CaseReadings(c.Const, c.TypeName, v),
+                        System.StringComparer.Ordinal),
+                    System.StringComparer.Ordinal);
             foreach (var axiom in encoder.DomainAxioms)
                 solver.Assert(axiom);
 
@@ -346,6 +359,7 @@ internal static class TransitionChainGenerator
                 .SelectMany(c => c.Variants is null
                     ? [c.Const]
                     : c.Variants.Select(v => ctx.MkApp(encoder.RecogniserFor(c.Const, c.TypeName, v.Name), c.Const)))
+                .Concat(readings.Values.SelectMany(r => r.Values).SelectMany(r => r.Select(reading => reading.Value)))
                 .ToArray();
             switch (solver.Check(evaluations))
             {
@@ -354,7 +368,7 @@ internal static class TransitionChainGenerator
                     // The witness names the inputs the guards read, nothing else.
                     var read = priors.Select(p => p.Guard!).Append(guard).OfType<AstNode>()
                         .SelectMany(Names).ToHashSet(System.StringComparer.Ordinal);
-                    var (witness, rendered) = Witness(encoder, solver.Model, consts.Where(c => read.Contains(c.Name)).ToList());
+                    var (witness, rendered) = Witness(encoder, solver.Model, consts.Where(c => read.Contains(c.Name)).ToList(), readings);
                     var message = onSat(rendered, witness);
                     return Result(subject, VerificationState.Verified, message, reason: null,
                         witness: message is null ? null : witness);
@@ -411,7 +425,8 @@ internal static class TransitionChainGenerator
     private static (WitnessModel Model, string Rendered) Witness(
         SmtExprEncoder encoder,
         RemoteModel model,
-        IReadOnlyList<(string Name, string TypeName, Expr Const, IReadOnlyList<EffectiveVariant>? Variants)> consts)
+        IReadOnlyList<(string Name, string TypeName, Expr Const, IReadOnlyList<EffectiveVariant>? Variants)> consts,
+        Dictionary<string, Dictionary<string, IReadOnlyList<(string? Field, Expr Value)>>> readings)
     {
         var fields = new Dictionary<string, WitnessModel>(System.StringComparer.Ordinal);
         var parts = new List<string>();
@@ -422,9 +437,16 @@ internal static class TransitionChainGenerator
                 : model.Eval(term);
             if (value is null || value.StartsWith("__", System.StringComparison.Ordinal) || value.Contains('!'))
                 continue;
-            fields[name] = variants is not null
-                ? new WitnessModel(WitnessKind.Variant, VariantName: value)
-                : new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
+            if (variants is not null)
+            {
+                // A union input shows what its case carries, as a forall
+                // counter-example does (#1241): `Integer 2`, `After { Seconds: 5 }`.
+                var (text, shown) = SmtEncoder.ShowCase(model, value, readings[name][value]);
+                fields[name] = shown ?? new WitnessModel(WitnessKind.Variant, VariantName: value);
+                parts.Add($"{name} = {text}");
+                continue;
+            }
+            fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
             parts.Add($"{name} = {value}");
         }
         return (new WitnessModel(WitnessKind.Shape, Fields: fields), string.Join(", ", parts));

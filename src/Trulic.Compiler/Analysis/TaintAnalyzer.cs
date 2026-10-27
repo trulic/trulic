@@ -338,28 +338,48 @@ public static class TaintAnalyzer
         /// <summary>
         /// The propagating tagged fields of a bound type, read in the module
         /// that declares it, or null when it has none. An alias reaches the
-        /// shape or entity it names.
+        /// shape or entity it names, and an inline case a pattern narrowed to
+        /// (<c>Cash c</c>) has its payload's fields (#1241, D16).
         /// </summary>
         public Dictionary<string, HashSet<string>>? GetFieldTags(BoundType type)
         {
             if (_boundFieldTagsCache.TryGetValue(type.Identity, out var cached))
                 return cached.Count > 0 ? cached : null;
 
-            var declaration = Analysis?.ResolvedDeclarationOf(type);
-            var fieldTags = PropagatingFieldTags(declaration?.Declaration, declaration?.Module.Name);
+            Dictionary<string, HashSet<string>> fieldTags;
+            if (Analysis is { } analysis
+                && type.Identity is BoundTypeIdentity.Case @case
+                && analysis.UnionOfCase(type) is { } union)
+            {
+                var payload = analysis.VariantDomainOf(union, _injectionScope ??= analysis.VariantInjectionScope())
+                    ?.PayloadOf(@case.CaseName);
+                fieldTags = PropagatingFieldTags(
+                    payload is null ? new Dictionary<string, HashSet<string>>() : CollectFieldTags(payload),
+                    analysis.DeclaringModuleOf(union)?.Name);
+            }
+            else
+            {
+                var declaration = Analysis?.ResolvedDeclarationOf(type);
+                fieldTags = PropagatingFieldTags(declaration?.Declaration, declaration?.Module.Name);
+            }
             _boundFieldTagsCache[type.Identity] = fieldTags;
             return fieldTags.Count > 0 ? fieldTags : null;
         }
 
         private Dictionary<string, HashSet<string>> PropagatingFieldTags(
-            AstNode? declaration, string? declaringModule)
+            AstNode? declaration, string? declaringModule) =>
+            PropagatingFieldTags(
+                declaration switch
+                {
+                    ShapeDecl shape => CollectFieldTags(shape.Fields),
+                    EntityDecl entity => CollectFieldTags(entity.Fields),
+                    _ => new Dictionary<string, HashSet<string>>(),
+                },
+                declaringModule);
+
+        private Dictionary<string, HashSet<string>> PropagatingFieldTags(
+            Dictionary<string, HashSet<string>> rawFieldTags, string? declaringModule)
         {
-            var rawFieldTags = declaration switch
-            {
-                ShapeDecl shape => CollectFieldTags(shape.Fields),
-                EntityDecl entity => CollectFieldTags(entity.Fields),
-                _ => new Dictionary<string, HashSet<string>>(),
-            };
 
             // Filter to propagating tags, judged where the type is defined.
             var definingCtx = declaringModule is not null ? ContextForModule(declaringModule) : this;
@@ -910,10 +930,18 @@ public static class TaintAnalyzer
                     new HashSet<string>(subject.Tags),
                     new HashSet<string>(subject.DirectTags),
                     subject.Type ?? ctx.Bind(handling.Success));
-            else if (arm.Pattern is not IdentifierExpr)
+            else if (ExpressionTypes.CaseOf(arm.Pattern) is not IdentifierExpr)
+            {
+                // A kind followed by a name binds the rejection whole (D16).
+                if (arm.Pattern is BindingPattern { Name: var kindValue })
+                    scope.Bind(kindValue.Name,
+                        new HashSet<string>(subject.RejectionTags ?? new HashSet<string>()),
+                        new HashSet<string>(),
+                        ctx.Bind(handling.Errors));
                 BindVariantPattern(
-                    arm.Pattern, subject.RejectionTags ?? new HashSet<string>(), ctx.Bind(handling.Errors), ctx, scope,
-                    ctx.Analysis?.ErrorDomainOf(handling));
+                    ExpressionTypes.CaseOf(arm.Pattern), subject.RejectionTags ?? new HashSet<string>(),
+                    ctx.Bind(handling.Errors), ctx, scope, ctx.Analysis?.ErrorDomainOf(handling));
+            }
             return scope;
         }
         BindTopPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.Type, ctx, scope);
@@ -951,8 +979,8 @@ public static class TaintAnalyzer
     }
 
     /// <summary>
-    /// Bind a whole arm or cell pattern. A bare name at the top is a variant
-    /// reference and binds nothing (§4.7.6, #611), so a body that reads the same
+    /// Bind a whole arm or cell pattern. A PascalCase name at the top is a
+    /// case and binds nothing (§4.7.6, #611, #1241 D16), so a body that reads the same
     /// name reads the enclosing declaration and keeps its tags.
     /// </summary>
     private static void BindTopPattern(
@@ -1042,6 +1070,12 @@ public static class TaintAnalyzer
             ? ctx.Bind(let.TypeAnnotation)
             : ResolveSubjectType(let.Value, func, ctx, locals);
 
+    /// <summary>The type of an arm's binder: the type the typing pass
+    /// records for it, else <paramref name="fallback"/>, the type of the value
+    /// the pattern position holds.</summary>
+    private static BoundType? BinderType(AstNode binder, BoundType? fallback, TaintContext ctx) =>
+        ctx.Analysis?.Typed.TypeOf(binder) ?? fallback;
+
     /// <summary>
     /// Bind the variables a match pattern introduces into <paramref name="scope"/>,
     /// recursing through nested patterns so no nesting depth launders taint.
@@ -1061,13 +1095,28 @@ public static class TaintAnalyzer
     {
         switch (pattern)
         {
+            // A name that binds the matched value whole: a lowercase name at
+            // the top (the wildcard case) or after a case (#1241, D16). It
+            // carries the subject's taint, and its case binds as it would alone.
+            // The name holds the value its case narrows to: a type case's
+            // value (`Card c` over a `Pay` is a `Card`), an inline case's
+            // payload, as the typing pass records it (#1241, D8).
+            case BindingPattern binding:
+                scope.Bind(binding.Name.Name,
+                    new HashSet<string>(subjectTags),
+                    new HashSet<string>(subjectDirect),
+                    BinderType(binding.Name, subjectType, ctx));
+                BindArmPattern(binding.Case, subjectTags, subjectDirect, subjectType, ctx, scope);
+                break;
+
             // A payload variable binds the matched value; its declared type,
             // when known, is carried through for precise member-access lookup.
-            case IdentifierExpr id when id.Name != "_":
+            // A PascalCase name is a case and binds nothing (D16).
+            case IdentifierExpr id when ExpressionTypes.IsBinder(id):
                 scope.Bind(id.Name,
                     new HashSet<string>(subjectTags),
                     new HashSet<string>(subjectDirect),
-                    subjectType);
+                    BinderType(id, subjectType, ctx));
                 break;
 
             // `Some(p)` — p matches the unwrapped payload, carrying the
@@ -1127,6 +1176,21 @@ public static class TaintAnalyzer
             : subjectType;
         var domain = errors ?? (owner is not null ? ctx.VariantDomainOf(owner) : null);
         var fields = variant is not null ? domain?.PayloadOf(variant) : null;
+        var declaringModule = domain?.DeclaringModule;
+        // A named destructure of a type case reads the fields of the shape or
+        // entity the case holds, and one of a shape-typed position the
+        // fields of that shape (#1241, D8): the typing pass records the type
+        // the head reads (`Card` in `Card { Number: n }` over a `Pay`), and
+        // its declaration holds the fields, their tags and their module. The
+        // case's stand-in in the union's domain declares no fields.
+        if (errors is null
+            && pattern is ConstructExpr { Type: var head }
+            && ctx.Analysis?.Typed.TypeOf(head) is { } read
+            && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: ShapeDecl or EntityDecl } record)
+        {
+            fields = record.Declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)record.Declaration).Fields;
+            declaringModule = record.Module.Name;
+        }
 
         IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
         {
@@ -1144,14 +1208,14 @@ public static class TaintAnalyzer
 
         // A field's tag propagates as its declaring module says, as a shape
         // field's does (GetFieldTags), and its type is bound there too.
-        var tagContext = domain?.DeclaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
+        var tagContext = declaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
             BoundType? fieldType = null;
             if (field is not null)
             {
-                fieldType = ctx.Bind(field.Type);
+                fieldType = tagContext.Bind(field.Type);
                 foreach (var tag in field.Tags)
                 {
                     if (!tagContext.IsPropagating(tag.Name))
@@ -1445,8 +1509,13 @@ public static class TaintAnalyzer
                         tags.UnionWith(fieldTagSet);
                     // Direct taint, computed exactly from declarations — never
                     // by subtracting containment, which would erase a direct
-                    // tag that shares its name with a field tag.
-                    tags.UnionWith(InferDirectTags(member.Object, func, ctx, locals));
+                    // tag that shares its name with a field tag. A field of an
+                    // inline case a pattern narrowed to (`Cash c => c.Note`)
+                    // carries the subject's taint, as the same field bound by
+                    // position (`Cash(note)`) does.
+                    tags.UnionWith(objectType.Identity is BoundTypeIdentity.Case
+                        ? InferExpressionTags(member.Object, func, ctx, locals)
+                        : InferDirectTags(member.Object, func, ctx, locals));
                 }
                 else
                 {

@@ -18,6 +18,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [3.4 Standard Library and Boundary Types](#34-standard-library-and-boundary-types)
   - [3.5 Unions](#35-unions-sum-types)
     - [3.5.2 Enums](#352-enums-closed-constant-sets)
+    - [3.5.3 Cases Named by a Type](#353-cases-named-by-a-type)
   - [3.6 Shapes](#36-shapes-domain-records)
   - [3.7 Entities](#37-entities-identity-bearing-records)
   - [3.8 Traits](#38-traits-polymorphic-contracts)
@@ -612,6 +613,40 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 identifier, not a reserved word. Case-based classification means a script
 without case (Hangul, CJK) yields identifiers, not type names. `foreach` is a
 reserved word, so a value cannot take the name.
+
+**Names the host type holds.** A declaration emits as a C# type, and on the
+host a member may not share its type's name (CS0542), while a member the type
+inherits from `object` hides the type wherever the generated code names it
+(CS0119). So each kind of declaration may not take the name of a member of the
+type it emits as, and the declaration is **`TRULIC2169`** (error,
+non-overridable):
+
+| Kind | Names it may not take |
+|---|---|
+| `shape`, `entity` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Validate` |
+| `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseDraft`, `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`, `ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `error` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Variants` |
+| `enum` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
+| `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Validate` |
+
+`Validate` is held for a shape, an entity or an alias without a `check` too,
+so adding a check later cannot break the name. A trait emits as an interface
+and holds none of these.
+
+A `transitions` block adds members to the type it governs (§3.6.1), and a
+declaration that generates one may not take its name either, also
+`TRULIC2169`: a shape, an entity or a union whose block generates the nested
+`Command` union may not be named `Command`, and a union that is a status
+column (a payload-free union a graph governs, its own or a shape's) may not be
+named `Name` or `Parse`. Without the member the name is free: `union Command { … }`
+with no block, or a union a shape decorates, whose `Command` is the
+shape's. A field may not take the name of its own shape or
+entity (`shape Code { Code: String }`), nor a payload field the name of its
+inline case (`Spot(Spot: String)`); each is `TRULIC2169` at the field. Each
+table sits beside the emitter of its kind, and a test compiles every name in
+it against that emitter's output, so the table and the generated type cannot
+drift apart.
 
 ## 3. Type System & Host Mapping (Illustrative)
 
@@ -1994,17 +2029,33 @@ The convention is yours: `Rate` is `0.0..1.0`, but the same concept expressed as
 
 ## 3.5 Unions (Sum Types)
 
-Unions are closed hierarchies representing mutually exclusive states.
+A union is a closed set of mutually exclusive cases. Each case is either
+declared inline, as a **variant** with its own payload, or **named by an
+existing type**, whose values are the case's values (§3.5.3). One union can
+mix both.
 
-- **Syntax**: `union <Name> { Variant1, Variant2(Type), ... }`
+- **Syntax**: `union <Name> { Variant1, Variant2(Field: Type), ... }` for
+  inline cases, `union <Name>(Type1, Type2, ...)` for type cases, and
+  `union <Name>(Type1, ...) { Variant1, ... }` for both.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
-- **State machine**: a union may declare a `transitions { … }` block after its variants. The whole union value is then the state (§3.6.1).
-- **Host Mapping (Proposed)**: Map to host-language sum types or tagged records with explicit pattern matching.
+  A type case is named by its type as written, less a module qualifier:
+  `Card`, `List<Money>`. A union may not take the name of a member of the
+  type it emits as (`union Equals { … }`), nor a payload field its case's
+  name (`TRULIC2169`, §2.3).
+- **State machine**: a union may declare a `transitions { … }` block after its inline cases. The whole union value is then the state (§3.6.1).
+- **Host Mapping**: a union of inline cases emits as a closed record
+  hierarchy; a union with a type case emits as a wrapper (§3.5.3).
 
 ```trulic ignore
 union PaymentMethod {
   Cash
   Card(Info: CardInfo)
+}
+
+union Payment(Card, Invoice)
+
+union Tender(Card, Invoice) {
+  Cash(Amount: Money)
 }
 ```
 
@@ -2019,7 +2070,10 @@ How a variant is constructed follows from its payload **arity**:
   `TRULIC2067`, with a `compile fix` quick-fix — two same-typed fields could
   otherwise be silently swapped.
 - The same arity rule governs **patterns**: destructuring a multi-field variant in
-  `match` binds by field name, closing the mirror-image swap bug.
+  `match` names each field, closing the mirror-image swap bug. Each field's
+  pattern is read by case, as every pattern is (§4.7.6,
+  [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)): `{ Count: c }`
+  binds, and `{ State: Draft }` matches the case `Draft`.
 
 **A bare variant takes its union from the slot it fills.** A variant written
 without its union (`Pending`, `InvalidZipCode("…")`,
@@ -2156,6 +2210,227 @@ declared and the member name otherwise. The host-side escape hatches a C#
 whose members do not include `0` — are host defects, outside what the
 boundary guarantees.
 
+
+### 3.5.3 Cases Named by a Type
+
+A union can list existing types as its cases (#1241, D8). Any type can be
+a case: a shape, an entity, an alias, a trait, another union, an enum, a
+built-in and a container such as `List<Money>`. The value a type case
+holds is a value of that type, so nothing is wrapped by hand.
+
+**A value of a case type fills a slot of the union as it is.** The case
+is chosen by the value's type: the case whose type is the value's own type
+wins, otherwise the one case the value converts to in one step of the
+lattice (§3.15.1): a widening, a walk along an alias chain to its base or
+to an alias (however many hops), or a trait. Two steps fill no case, so a
+`Count` (`type Count: Integer`) fills an `Integer` case and no `Decimal`
+case. A literal's own type is its literal type, so `"a@b"` at
+a `Mail` slot below is the `String` case, and an `Email` value is the
+`Email` case. `Mail.Email(e)` spells the case explicitly; its argument must
+be a value of the case type.
+
+```trulic emit
+module Docs.Mail
+
+type Email: String
+
+union Mail(Email, String)
+
+pure Kind(m: Mail): Integer
+  verify "a literal is the String case" {
+    ("a@b") == 2
+  }
+{
+  return match m {
+    Email e => 1
+    String s => 2
+  };
+}
+
+pure FromEmail(e: Email): Integer
+  verify "an Email value is the Email case" {
+    ("a@b") == 1
+  }
+{
+  return Kind(e) + Kind(Mail.Email(e)) - 1;
+}
+```
+
+A value that is neither case and converts to two of them leaves nothing to
+pick, and the use is **`TRULIC2168`** (error, non-overridable). The message
+names both cases; spell the one meant, as `Tally.Count(5)`:
+
+```trulic fails TRULIC2168
+module Docs.Tally
+
+type Count: Integer
+
+type Age: Integer
+
+union Tally(Count, Age)
+
+pure F(): Integer
+  verify "one" {
+    () == 1
+  }
+{
+  // error TRULIC2168: `5` converts to both `Count` and `Age`
+  let t: Tally = 5;
+  return 1;
+}
+```
+
+A value converts one step only. A `Card` fills a `Payment` slot, and does
+not fill the slot of a union `All(Payment, Coupon)` unless `All` also lists
+`Card`. A `List<Card>` does not fill a `List<Payment>`: no container
+converts to one of another element (§3.6). A slot whose type is an alias
+over such a union, `type Pick: Payment`, is a slot of the alias: it takes
+a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
+and `card` alone is **`TRULIC2147`**.
+
+**A `match` names a type case as it names every case** (§4.7.6): `Card c`
+binds the value, `Card` matches it, and `Card { Number: n }` destructures
+it through the case type's fields. A case with type arguments is written
+with them: `List<Money> xs`. In a generic union, a case over a type
+parameter is filled and matched at the instantiation the slot or subject
+has: with `union Loaded<T>(List<T>, Card)`, `[n, n]` at a `Loaded<Integer>`
+slot is the `List<T>` case, and over a `Loaded<Integer>` the arm
+`List<Integer> xs` matches it, as `Map<String, T>`, `Option<T>` and
+`List<List<T>>` cases are spelled for their instantiation. An arm spelled
+for another instantiation, `List<String> xs` there, names no case of the
+subject and is **`TRULIC2100`**. An arm matches by the type of the value
+the union holds, which the declaration rules below keep from fitting two
+cases: with `union Pay(Totalled, Invoice)`, a card held by the `Totalled`
+case matches `Totalled t`. Exhaustiveness,
+reachability and the redundant-arm rule read a type case, a container case
+among them, as they read a variant, so a match over every case needs no
+`_`, and a second arm for one case is **`TRULIC2086`**:
+
+```trulic emit
+module Docs.Tender
+
+shape Card {
+  Number: Integer
+}
+
+shape Invoice {
+  Total: Integer
+}
+
+union Tender(Card, Invoice) {
+  Cash(Amount: Integer)
+}
+
+pure Amount(t: Tender): Integer
+  verify "each case" {
+    (Card { Number: 3 }) == 3
+    (Invoice { Total: 40 }) == 40
+    (Cash(5)) == 5
+  }
+{
+  return match t {
+    Card c => c.Number
+    Invoice { Total: total } => total
+    Cash(amount) => amount
+  };
+}
+```
+
+**The declaration refuses cases it could not tell apart.** Two cases that
+one value could fill alike are **`TRULIC2166`** (error, non-overridable) at
+the second: a type listed twice, an inline case named like a type case, two
+cases that an instantiation of the union's type parameters could make one
+type (`union Pair<T>(List<T>, List<Integer>)`, and
+`union Held<T>(Map<String, T>, Map<String, Integer>)`, whose keys agree;
+`Map<String, T>` beside `Map<Integer, T>` is legal, and so is
+`union Held<T>(Map<T, T>, Map<Integer, String>)`, since a parameter written
+twice stands for one type, while `Map<T, T>` beside `Map<Integer, Integer>` is
+refused; no parameter stands for a type that contains it, so
+`union Knot<T, U>(Pair<T, List<T>>, Pair<List<U>, U>)` is legal), and two cases one of which
+is a subtype of the other. The subtypes are a shape or an entity beside a
+trait it declares (`union Pay(Card, Totalled)` with
+`shape Card : Totalled`, in either order, and `Box<Integer>` beside
+`Totalled` with `shape Box<T> : Totalled`), and two traits that one shape
+or entity declares both of. The shapes read are those of every module
+compiled together: one in the union's module or in a module it imports is
+reported at the union, and one in any other module, which the union cannot
+see, at that shape, at the second of the two traits it declares, naming the
+union. A trait beside a type that does not declare it is legal,
+`union Pay(Totalled, Invoice)`, and so are two traits no shape declares
+both of. A trait declares no other trait, an alias over a shape is a type of
+its own that declares nothing, and a container is invariant on the host, so
+`union Hand(List<Card>, List<Totalled>)` is legal. A host type that
+implements both traits' interfaces outside Trulic is held as whichever case
+filled it and matched as the first of the two cases listed. An alias beside its base
+is no overlap, since every value has its own type and that case wins:
+`union Mail(Email, String)` is legal. A bare type parameter as a case is
+**`TRULIC2167`** (error, non-overridable), because an instantiation could
+make it any other case; a container over it, as `List<T>`, is a case:
+
+```trulic fails TRULIC2167
+module Docs.Loaded
+
+shape Failure {
+  Why: String
+}
+
+// error TRULIC2167: `T` is a type parameter of `Loaded`
+union Loaded<T>(T, Failure)
+```
+
+An inline case may not take the name of a member of the struct the union
+emits as (below): `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`,
+`ToString`, `CompareTo`, `Parse`, `ParseDraft`, `ParseAt`, `GetType`,
+`MemberwiseClone` and `ReferenceEquals`. The case's factory would sit
+beside that member, so the declaration is **`TRULIC2169`** (error,
+non-overridable) at the case. The union itself may not take the name of a
+member its struct declares or inherits, nor `Variants`: `Value`, `Case`,
+`TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseDraft`,
+`ParseAt`, `Variants`, `GetType`, `MemberwiseClone`, `ReferenceEquals` and
+`Finalize`. Inside the struct the member would hide the type's own name,
+so `union Value(Card)` is `TRULIC2169` at the union. A union that lists no
+type emits no such struct, and its inline cases keep those names; the
+union's own name follows the table for a union of inline cases (§2.3).
+
+A union with type cases declares a `transitions` block as any union does
+(§3.6.1), and a shape's block may govern a field of its type. The states
+are its inline cases: a value held by a type case is in no state an arrow
+lists, so every transition refuses it with `NotAllowed`.
+
+**Branches of two cases join at the union** (§3.15.6): with no slot,
+`if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
+visible union that lists both types as cases.
+
+**Host form and wire form.** A union with a type case emits as a
+`readonly struct` that holds the case's value: an implicit conversion and a
+constructor per type case, `TryGet(out T)` for each, `Value` and `Case`,
+and the inline cases under `Variants` as for any union, each with an
+implicit conversion from its record, so an inline case a pattern narrowed
+fills its union (`Cash c => Worth(c)` with `Worth` taking the union). Its
+JSON form is
+tagged, because JSON cannot tell the cases of `Mail` apart: `{ "case":
+"Card", "value": { "Number": 5 } }`, where the tag is the case's name and
+an inline case's value is the map of its payload fields. The value is in
+the form its own type's parser reads, at any depth: an alias as its base
+value (`{ "case": "Email", "value": "a@b" }`), a shape or an entity as the
+map of its fields, an enum as its wire string, an inline union tagged with
+`$type` beside its payload fields, and a union with type cases tagged with
+`case` again; a map key that is a shape or a union is the JSON text of
+its form (§3.9.6). An `Option` reads absent or `null` as `None`, whether
+it is an inline case's field or a type case's type. `Parse`, `ParseDraft` and
+the host's `JsonSerializer` read this form, and `JsonSerializer` writes
+it, so a value round-trips through either. A tag the union does not list
+is the parse error `UnknownUnionTag`, which names the cases. A case over
+a type parameter is tagged as the union declares it, so a `Loaded<Integer>`
+holding a list is `{ "case": "List<T>", "value": [1, 2] }` and every
+instantiation reads the same tags (the host's default encoder writes `<`
+and `>` as `\u003C` and `\u003E`, which read the same). A generic
+union, as `Batch<T>`, carries no JSON converter: `JsonSerializer` neither
+reads nor writes it, and it is read through `Parse` with a parser for each
+type argument. A case whose type is a trait has no JSON form of its own:
+its parser takes only a host value of the trait, and its writer writes the
+value as the host does.
+
 ## 3.6 Shapes (Domain Records)
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
@@ -2163,8 +2438,8 @@ The typing pass ([§3.15](#315-type-inference)) types every shape value; a shape
 
 - **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
-- **Naming**: Shape property names are PascalCase (C#-style properties).
-- **Host Mapping (Proposed)**: Map to host-language record/struct types.
+- **Naming**: Shape property names are PascalCase (C#-style properties). A shape may not take the name of a member of the record it emits as (`Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseDraft`, `ParseAt`, `Validate`), nor a field the shape's own name, nor `Command` when its `transitions` block generates the nested `Command` union; each is `TRULIC2169` (§2.3). The same holds for an entity (§3.7).
+- **Host Mapping (Proposed)**: Map to host-language record/struct types. A field whose type holds a `Map` carries a JSON converter, so the host's `JsonSerializer` writes and reads it in the form `Parse` reads (§3.9.6) rather than as the host's array of `{ "Key": …, "Value": … }` objects.
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 - **Nominal**: A value of a declared type fills only a slot of that declaration. A shape, entity, union, enum, error or trait value at a slot of a different shape, entity, union, enum or error is `TRULIC2147`, even when the fields match: an argument, a verify-row input, a return, a field, a `fold` step against its seed (each result of an `if`, `match` or `table` step, read in its own scope; a literal seed is taken at the slot the fold fills), and inside an `Option` or a `List` on both sides at any depth (`Some(a)` at an `Option<B>`, a `List<A>` at a `List<B>`, a `List<Option<A>>` at a `List<Option<B>>`, and each result of an `if`, `match` or `table` inside a `Some` or a list literal in one, or in a `map` callback). A fold nested in a fold's step accumulates at the slot the outer fold fills. An `==` between two such values is the same refusal, and an operand that branches is each of its results, also when both operands branch. An alias over the slot's type fills it in both directions, and a variant fills its own union; a variant of another union written by its qualified name at a union, enum or error slot is `TRULIC2099`, and any other qualified value, such as an enum member at a shape slot or an imported call named like a variant, takes this rule. An alias that names itself through a list, directly or through another alias, fills its own slot. A slot declared in another module is judged against the declaration it names there: an imported function's `Item` parameter, where the caller declares its own `Item`, takes only the imported `Item`, and the message names both by module (`Lib.Items.Item` and `App.Cross.Item`). The same holds for the value an imported function returns.
@@ -2523,9 +2798,9 @@ A whole-record block has no `IsTerminal`: its one state is never final.
 
 The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
 
-A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, or `Can` followed by another transition's name) is `TRULIC2104`.
+A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, `Can` followed by another transition's name, or the `{Name}Transitions` class the entries sit in) is `TRULIC2104`. A declaration named `Command` beside a block that generates it is `TRULIC2169` (§2.3).
 
-A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`.
+A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`, and such a union named `Name` or `Parse` is `TRULIC2169` (§2.3). A union with type cases (§3.5.3) is no status column, since a type case holds a value; its block generates the rest of this API, each state read through the value the union holds.
 
 **Host Usage (Illustrative):**
 
@@ -2925,8 +3200,15 @@ refuted. And a position with no expandable declared equality is **refused**
 opaque sort. A shape carrying such a field refuses as a whole, naming the
 field. Refused positions are:
 
-- a `List` or `Map`, an `Option` / `Result` / user envelope, a union value, a
-  trait-typed view, or a bare type parameter — no fields to expand. A
+- a `List` or `Map`, an `Option` / `Result` / user envelope, a union value
+  with a payload-bearing variant, a trait-typed view, or a bare type
+  parameter — no fields to expand. A union whose variants carry no payload
+  fields compares by which variant each value is, and a type case
+  (`union Held(Integer, String)`) is not payload-free: two values are equal
+  when they are the same case and the values they hold are equal under the
+  held type's declared equality, so a claim that any two `Held` values are
+  equal is refuted, and a held type whose equality is refused refuses the
+  comparison. A
   trait-typed view reaches the encoder only nested inside a composite, since a
   direct comparison of two trait-typed operands does not compile (TRULIC2079
   above);
@@ -3349,6 +3631,23 @@ written in source as a literal, `Map<K, V> { "a": 1 }`. The empty literal
 copy with one key replaced or inserted, and `keys`/`values` read it back as a
 `List` each, in ascending key order (§3.12). `keys` and `values` share one
 order, so a key and its value stay aligned when read as two projections.
+At the boundary a map is a JSON object, whose property names are text: a
+key that is a scalar, or an alias over one, is its own text, and a key
+that is a shape or a union is the JSON text of its own form (§3.5.3), so
+a `Map<Point, String>` key is `{"X":1,"Y":2}`. `Parse` and `ParseDraft`
+read that text, a text in no such form is the parse error
+`InvalidFormat` at the entry, and the JSON form of a union with type
+cases writes that text, so such a map round-trips through it. A shape's
+or an entity's field whose type holds a map (`Map<String, Integer>`,
+`List<Map<…>>`, `Option<Map<…>>`) is written by the host's
+`JsonSerializer` in that same form, an object keyed by each key's text with
+each value in the form its parser reads, and read back through the field's
+parser, so `JsonSerializer` and `Parse` agree on it. A generic shape's or
+entity's map field is written in the same form: a value of a type parameter
+(`Map<String, T>`) is written and read as the host's `JsonSerializer` writes
+and reads the type argument, as it does a field of type `T`, and `Parse` reads
+it with the parser the caller passes for `T`. A type parameter is never a key,
+since it orders nothing (`TRULIC2125`).
 
 A map's key test is `containsKey`. `contains` is the ELEMENT test, and a map's
 element is an entry (§3.12), which no expression builds, so a `Map`
@@ -4022,6 +4321,7 @@ verified Trulic policy:
 | ToBase | The slot is a type along the value's alias chain. |
 | ToAlias | The slot is an alias over the value's type: the alias checks the value. |
 | ToTrait | The slot is a trait the value's shape or entity declares. |
+| ToCase | The slot is a union with a case of the value's own type, or with one case the value reaches in one of the steps above (§3.5.3). |
 | Refused | Nothing above. |
 
 Nothing narrows, so a conversion never loses a value (§3.3.1).
@@ -4264,10 +4564,15 @@ pure Pick(p: Boolean, n: Integer): Integer
 }
 ```
 
+Two types that one visible union lists as cases join at that union in the
+same way (§3.5.3): `if (p) { card } else { invoice }` is a `Payment` for
+`union Payment(Card, Invoice)`.
+
 A later use of the `let` at a slot picks the type before any join, as
-§3.15.3 states. Two traits that both declare, and nothing that picks one,
-are `TRULIC2147` at the branch, naming each; so is a pair with no trait in
-common. Write the type, as `let v: Totalled = …`, or use `v` where a slot
+§3.15.3 states. Two traits that both declare, a trait and a union that
+both hold the results, or two such unions, with nothing that picks one,
+are `TRULIC2147` at the branch, naming each; so is a pair with no trait or
+union in common. Write the type, as `let v: Totalled = …`, or use `v` where a slot
 states it.
 
 ```trulic fails TRULIC2147
@@ -4641,15 +4946,16 @@ conversion that rejects, such as
 `local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
-  (`MathError.DivideByZero`) or with a payload (`Bad(why)`, `Bad { Why: why }`).
-  The arm runs when the call rejects with that kind. A qualified kind can name
-  the union through any import of the module that declares it, also an import
-  that does not name the union: `L.MathError.Bad(why)` under
-  `import Hf.Lib as L { Risky }`.
-- A **binding**: a bare name that names no kind. It binds the success value, and
-  it is the one place where a bare name at the top of an arm binds (§4.7.6).
-- A **literal** or a **comparison** (`0 =>`, `> 3 =>`), which tests the success
-  value.
+  (`MathError.DivideByZero`), with a payload (`Bad(why)`, `Bad { Why: why }`)
+  or followed by a name (`Bad failure`). The arm runs when the call rejects
+  with that kind. A qualified kind can name the union through any import of
+  the module that declares it, also an import that does not name the union:
+  `L.MathError.Bad(why)` under `import Hf.Lib as L { Risky }`.
+- A **binding**: a lowercase name (`previous =>`). It binds the success value,
+  as a lowercase name at the top of any arm binds its subject (§4.7.6).
+- A **case**, **literal** or **comparison** of the success value
+  (`Some(x) =>` over an `Option`, `0 =>`, `> 3 =>`), which tests the success
+  value as it would over a subject of the success type.
 - The wildcard `_`, which takes a kind and a success value alike.
 
 ```trulic emit
@@ -4701,23 +5007,15 @@ guarded arm in a match that its unguarded arms do not close is **`TRULIC2097`**.
 unguarded binding closes only the success value: an arm after it that can only
 match the success value (another binding, a literal or a comparison) is
 unreachable (**`TRULIC2049`**), and a kind arm after it stays reachable. Any arm
-after `_` is unreachable (**`TRULIC2049`**). A
-qualified or payload kind that the union does not declare is **`TRULIC2100`**. A
-bare name that names no kind is a binding, so three rules keep a misspelled kind
-from binding the success value in silence. A bare name that any visible union
-declares as a variant, the success type's own or another, is **`TRULIC2098`**:
-it would bind rather than match, so name a kind, or bind the value and match it
-in the arm body. A bare name that spells a visible union, or the success type,
-is **`TRULIC2100`**: Trulic has no type pattern, and in `Other => Other.Active`
-the member read would look like a variant of the union `Other`. Rename the
-binding. A bare name that no union declares, and that the arm's guard
-and body never read, is **`TRULIC2100`**: a binding the arm never reads is a
-misspelled kind or an arm that wants `_`. A mention under a nested `let`, lambda
-parameter or arm binding of the same name is not a read. So `DivideByZro => fallback` is
-refused, while `c when c > 1 => 0` binds. A `Some` or `None` arm names no kind and
-does not test the success value: over an `Option` success type it is
-**`TRULIC2098`**, and over any other success type it is **`TRULIC2100`**. Bind
-the value and match it in the arm body, as `v => match v { Some(x) => … None => … }`.
+after `_` is unreachable (**`TRULIC2049`**). A PascalCase name is a case and
+never binds, so a misspelled kind cannot bind the success value in silence. A
+PascalCase name that is neither a kind of the error union nor a case of the
+success type is **`TRULIC2100`**, or **`TRULIC2098`** when another visible union
+declares it: so `DivideByZro => fallback` is refused, while `c when c > 1 => 0`
+binds. A qualified or payload kind that the union does not declare is
+**`TRULIC2100`** too. A `Some` or `None` arm is a case of the success value: over
+an `Option` success type it tests the success value, as `Some(x) => x` does
+above, and over any other success type it is **`TRULIC2100`**.
 `RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
 host, and runs the emitted program.
 
@@ -5144,29 +5442,33 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-**A bare name is a variant, not a binding.** Trulic has no binding pattern. A bare name at the top of an arm or a `table` cell names a variant of the subject's union. Over a subject whose type declares no variants — a built-in such as `Integer`, `String`, `Date`, `Option` or `List`, a shape, an entity, or an alias over one of them — no variant answers the name, so `TRULIC2100` (error, non-overridable) refuses it. In a `match` arm, write `_`, a literal or a comparison instead, and read the subject in a guard. In a `table` cell, write `_`, a literal or a comparison, and read the input in the row's result. A name that spells the subject's own type, such as `Box =>` over a `Box`, is refused with a message of its own: Trulic has no type pattern, so write `_`. A bare name in a payload position, as in `Circle(r)` or `Some(v)`, binds, unless the type of the position declares it as a variant (see **A bare name in a payload** below). There is one exception: over a call that can reject and does not emit, a bare name that names no kind of the callee's error union binds the success value (the handling form, §4.2). Three rules keep the partition there: a bare name that any visible union declares as a variant is `TRULIC2098`, a bare name that spells a visible union or the success type is `TRULIC2100`, and a binding that the arm's guard and body never read is `TRULIC2100`. A `Some` or `None` arm there is `TRULIC2098` over an `Option` success type and `TRULIC2100` over any other. Two subjects are not judged: a subject the binder cannot type, which includes a `let` bound from a rejecting call (`probes/1109-a-bare-name-over-a-let-from-a-rejecting-call`), and a `Result` value, whose arms may name the rejection kinds.
+**A lowercase name binds; a PascalCase name is a case.** The case of a name in a pattern decides what it is (#1241, [ADR-0040](adr/0040-one-pattern-grammar-read-by-case.md)). The grammar of a pattern is:
+
+```text
+pattern := _ | literal | > v | name | Case [name] [payload] | { Field: pattern }
+```
+
+- A **lowercase name** binds. At the top of an arm or a `table` cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth.
+- A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields; a case with type arguments is written with them, as `List<Money> xs`.
+- A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
+
+A value name always starts lowercase, so a binder can never be mistaken for a case: a parameter, an entry parameter, a lambda parameter, a `forall` binding or an arm binding spelled in PascalCase is `TRULIC2165`, once, at its declaration. The message names the rename, and `trulic compile fix` applies it to the declaration and every read of it.
 
 ```trulic ignore
 match n {                      // n: Integer
-  m => 1                       // TRULIC2100 — 'Integer' declares no variants
-  _ => 0
+  0 => 1
+  m => m * 2                   // binds the subject, and closes the match
 }
-```
-
-**A bare name in a payload.** A payload position is a `Some(…)` payload, a variant payload, or the field of a shape or entity destructure, at any depth. A bare name there names a variant when the type of the position is a union or an enum that declares the name, as a bare name at the top of an arm names a variant of the subject's union. The name then binds nothing, and the arm body reads it as the variant. Any other bare name binds the value at the position: a plain name, and the name of a variant of another union. `PatternPositionGridTests` holds both halves at each payload position.
-
-```trulic ignore
-union Status { Online  Offline }
-union Color { Red  Blue }
 
 match o {                      // o: Option<Status>
-  Some(Online) => 1            // the variant Status.Online
-  Some(Red) => 2               // binds `Red`: Status declares no Red
-  _ => 0
+  Some(Online) => 1            // the case Status.Online
+  Some(Red) => 2               // TRULIC2098 — Red is a case of Color, not of Status
+  Some(s) => 3                 // binds the payload
+  None => 0
 }
 ```
 
-A program that bound a payload to a name its union declares now reads the variant. Rename the binding to keep the binding: `Some(d) => Rank(d)` (`probes/1134-a-bare-variant-in-an-option-payload`).
+Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name; a case that the error union does not declare, or that names the success type, is refused at the pattern.
 
 **Aliased subjects.** A subject typed by a constrained alias is matched in the domain the alias renames. Over a primitive base that means the predicate and literal patterns above compare against the base value; over a **union** base it means the union's variants are the subject's patterns, in every spelling — bare, union-qualified, positional, and named-record — and through a chain of aliases:
 
@@ -5299,14 +5601,14 @@ A named-record pattern must assign **every** field the variant declares; `Rect {
 | the same beside a second field every arm binds, `{ V: true, N: n }` | yes |
 | `{ V: Some(0) }` and `{ V: None }` — the `Some` constrains, so the payload stays open | no |
 | `{ V: Inner.X }` and `{ V: Inner.Y }` — every variant of a nested union, qualified | no |
-| `{ V: X }` and `{ V: Y }` — the same, spelled bare | **no, and worse — see below** |
+| `{ V: X }` and `{ V: Y }` — the same, spelled bare | no |
 | `{ V: > 0 }` and `{ V: <= 0 }` — a relational pair over a numeric field | no |
 | two constrained fields, `{ L: true, R: true }` and its three siblings | no |
 | any of the above over a field declared through an **alias**, `type Yes: Boolean` | no |
 
 Each "no" is a decline the compiler states rather than approximates, and each has its own reason. A nested union's variants do not close a field because the rule does not derive a finite cover for that nested domain. A relational pair needs an interval solver. Two constrained fields need the **cross** of their domains, which the rule computes no product for. Alias-typed payload literals and comparisons execute in their primitive base domain, while a binding retains the alias wrapper and its validation identity.
 
-> **A bare name in a field position always BINDS.** `A { P: X }` binds `X` to the payload, even when `X` names a variant of that field's union — so the arm matches every `A` and `A(Y)` takes it and returns the wrong arm's answer. ONE such arm draws nothing at all; write the pair and `TRULIC2086` reports arm 2 unreachable, which is the strongest signal the toolchain gives on this shape and says nothing about the binding. The qualified spelling `A { P: Inner.X }` is the one that means "constrain", and it does not compile today. There is therefore no working way to match on a nested union's variant inside a field, and a nested `match` on the bound payload is the shape to write instead.
+> **A bare PascalCase name in a field position is a case.** `A { P: X }` constrains `P` to the variant `X` of the field's union, as `A { P: Inner.X }` does, and a lowercase name (`A { P: x }`) binds the payload (§4.7.6, #1241). Before D16 the bare spelling bound, so `A { P: X }` matched every `A`; it no longer can. The pair still does not close the field, for the reason above, so a nested `match` on the bound payload is the shape that covers it.
 
 An arm that covers nothing still names its variant, so `TRULIC2077` says *"does not cover variant `Rect`"* beside an arm that plainly reads `Rect`. The diagnostic's `help:` line says which of the two cases you are in — an arm that constrains a field, or no arm at all — and asks for an unguarded wildcard. It asks for nothing else. A total arm added beside constrained ones that already exhaust the field's host type is unreachable in the emitted C#, and **nothing reports it**: the redundant-arm rule records a subsumer only for an arm that is total on its own, which a constrained arm never is, so the host is the first to say so. `probes/990-total-arm-after-an-exhaustive-pair` records that shape. **No command prints the `help:` line today** — analysis, `trulic compile` and `trulic compile` all print the message alone — so it reaches a reader through the rendered form the message snapshots pin.
 
@@ -5436,7 +5738,7 @@ No rule over inferred candidates can accept the first and reject the second, and
 
 **Reachability.** Ordered first-match makes some arms provably dead:
 
-- Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). The same code covers an arm after a **Boolean subject's `true`/`false` pair**: those two arms cover the whole domain, so nothing after them can fire. The pair closes the match only when the subject is positively typed as `Boolean` — a literal pair over any other subject covers nothing, and is left alone.
+- Any arm **after an unguarded wildcard**, or after an unguarded lowercase name at the top of an arm (`m =>`, which binds the whole value, §4.7.6), is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). The warning names the closer: `arm 2 binds 'm', which matches all values`. The same code covers an arm after a **Boolean subject's `true`/`false` pair**: those two arms cover the whole domain, so nothing after them can fire. The pair closes the match only when the subject is positively typed as `Boolean` — a literal pair over any other subject covers nothing, and is left alone.
 - An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is deliberately overridable (as `TRULIC2030` and `TRULIC2102` are) — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
 A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2097`.
@@ -5474,7 +5776,7 @@ An unresolved qualifier supplies no declaration to this rule. A resolved qualifi
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-`TRULIC2100` also refuses a bare name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. There is no union to answer the name, and Trulic has no binding pattern, so the arm can never match (§4.7.6). Over a call that rejects and does not emit, the handling form (§4.2), the rule judges a qualified or payload pattern against the callee's error union, and a bare name that names no kind binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form (`probes/1105-a-bare-name-over-a-zero-argument-call-form`).
+`TRULIC2100` also refuses a PascalCase name over a subject whose type declares no variants at all, such as an `Integer`, a `String`, an `Option`, a shape or an alias over a primitive. A PascalCase name in a pattern is a case, and there is no union to answer it, so the arm can never match; a lowercase name binds the value instead (§4.7.6). Over a call that rejects and does not emit, the handling form (§4.2), the rule judges a case against the callee's error union, and a lowercase name binds the success value. The rule does not judge an alias construction, whose checks can reject, or a `Result` value, whose arms may name the rejection kinds. A member call that cannot reject, such as `xs.count(x => x > 0)`, is judged. The call form of a zero-argument member, such as `s.length()`, is judged as its parenless form.
 
 Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — an unresolved nested return type, an ambiguous callee, a callee whose return type name means a different declaration in the calling module (`probes/680-unpinned-subject-same-named-qualified-head`), or a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
@@ -7008,7 +7310,7 @@ Each timeline input is assumed inside its host range, on both sides of the disch
 
 `a.plus(span)`, `a.plusClamping(span)` and `a.calendarDurationUntil(b)` refuse for the sibling reason: a `CalendarDuration` carries months, and a month is not a fixed number of days, so no linear term over the day count a label encodes as gives the shifted label. That refusal is the whole reason the model carries two duration types — the `Duration` row above reaches `Int` and discharges, and this one does not. `CalendarDuration` still compares by value: the name carries an uninterpreted sort, and `=` over two elements of one such sort says exactly what the emitted comparison does.
 
-`==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`, and a union whose variants all carry no payload by variant, `a == b` exactly when both are the same variant. A position with no expandable declared equality — a collection, envelope, a union with a payload-bearing variant, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element. A counter-example names a union input by its variant (`state = Candidate`).
+`==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`, and a union whose variants all carry no payload by variant, `a == b` exactly when both are the same variant. A position with no expandable declared equality — a collection, envelope, a union with a payload-bearing variant, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element. A counter-example names a union input by its variant (`state = Candidate`), followed by what the variant carries where the model gives it: an inline case's payload fields (`reply = Text { Size: 4 }`), the fields of the shape or entity a type case holds (`a = Card { Number: 10 }`), or the value a type case over any other type holds (`a = Integer 2`). The structured witness the editor and `trulic compile` render holds the same, the case as a variant whose fields are those values, a held scalar under `value` as the JSON form writes it. A value the model gives no readable form for, such as a held union with a payload, whose values are elements of a sort the solver cannot show, is left out, and a case left with none is named alone (`a = Inner`). The value a type case holds carries what its declared type admits, as an inline case's payload field does: `Positive n` over `union Only(Positive)` binds a positive `n`, a field read off a held shape carries its own alias checks, and a held union's held value carries its type's in turn. A guarded chain's fallthrough witness shows a union input as a counter-example does (`delay = After { Seconds: 0 }`). A shape or entity input is shown by the fields the claim reads off it, nested records the same way (`w = Window { A: 0, B: 1 }`, `o = Outer { In: Window { B: 2 }, C: 0 }`), and its structured witness is a shape of those fields. The solver's own functions are not inputs and are not listed: a field projection (`Field_A`), which gives one value for no input when two inputs of one type are read, and a case constructor.
 
 `<`, `<=`, `>` and `>=` encode as the solver's ordering, which this tier states over the whole-number and `Real` sorts alone. A legal scalar or temporal ordering over another sort, such as `String` or `LocalDateTime`, is **refused**, and the reason names that type. Two operands whose sorts do not meet are refused as a mismatch naming both types. An aggregate or container operand never reaches this tier, except an `Option` the language orders (§3.10): analysis reports TRULIC2126 before it creates an obligation, and the tier refuses an `Option` ordering.
 
@@ -7677,6 +7979,8 @@ pure Combine(a: @PII String, b: @Secret String): String {
 ```
 
 Propagation is structural: binary operators, branches of `if`/`match` expressions, list literals, `with` updates, and local `let` bindings all carry the union of their constituents' tags. A call site carries the callee's output tags — declared return tags when the callee is annotated, the tags inferred from its return expressions when it isn't.
+
+A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does. A type case destructures through the fields of the type it holds, so `Card { Number: n }` binds `n` with the tag `Card` puts on `Number` and the subject's taint, a held entity's tagged field the same way, and a record pattern nested in it (`Holder { Inner: Card { Number: n } }`) reads the inner type's fields in turn.
 
 Data flowing into a field not tagged for it — a shape construct, a `with` update, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
 

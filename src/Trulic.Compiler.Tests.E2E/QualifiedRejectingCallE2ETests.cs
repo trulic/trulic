@@ -1407,12 +1407,18 @@ public class QualifiedRejectingCallE2ETests
     }
 
     /// <summary>
-    /// A value spelled with a built-in type name reaches a call target only
-    /// through UFCS, and the rewriter lowers that to a BARE call before emit —
-    /// so it never presents as <c>Bytes.Risky</c> either.
+    /// A value spelled like a built-in type name (less its case: a value name
+    /// starts lowercase, #1241 D16) reaches a call target only through UFCS,
+    /// and the rewriter lowers that to a BARE call before emit — so it never
+    /// presents as <c>Bytes.Risky</c> either. The call on a value is typed by
+    /// the callee's success type wherever it stands, a <c>let</c> or an
+    /// operand: the hoist that unwraps it declared <c>Result&lt;var, E&gt;</c>
+    /// (CS0825) once the value was lowercase, which is now the only spelling.
     /// </summary>
-    [Fact]
-    public void AParameterNamedLikeABuiltInType_KeepsItsPropagation()
+    [Theory]
+    [InlineData("let safe = bytes.Risky();\n  return safe + 1;")]
+    [InlineData("return bytes.Risky() + 1;")]
+    public void AParameterNamedLikeABuiltInType_KeepsItsPropagation(string body)
     {
         var modules = new[] { $$"""
             module Hd.App2
@@ -1420,17 +1426,16 @@ public class QualifiedRejectingCallE2ETests
             {{RejectingCallee}}
 
             /// Adds one to a doubled number.
-            pure Bump(Bytes: Integer): Integer
+            pure Bump(bytes: Integer): Integer
               rejects E
               verify "bumps a non-negative number" {
                 (2) == 5
               }
             {
-              let safe = Bytes.Risky();
-              return safe + 1;
+              {{body}}
             }
             """ }.Select(TrulicParser.Parse).ToList();
-        var assembly = Load(modules, ["App2.trulic"], "a UFCS call on a parameter named `Bytes`");
+        var assembly = Load(modules, ["App2.trulic"], "a UFCS call on a parameter named `bytes`");
 
         var bump = Function(assembly, "Hd.App2", "App2Functions", "Bump");
         var rejected = bump.Invoke(null, [-1L])!;

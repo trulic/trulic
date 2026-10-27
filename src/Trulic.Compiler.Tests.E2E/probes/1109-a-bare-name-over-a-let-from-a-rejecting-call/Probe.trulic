@@ -1,10 +1,12 @@
 module Probe.BareNameOverALetFromARejectingCall
 
-// TRULIC2100 refuses a bare name over a subject with no variants (#674), but
-// only where the binder types the subject. A `let` bound from a rejecting call
-// holds the success value, an `Integer`, and the binder leaves it untyped, so
-// the rule declines. The arm reaches the host as a constant pattern naming
-// nothing (CS0103). PR #1113 found this route. The binder owns the gap (#1109).
+// A `let` bound from a rejecting call holds the success value, an `Integer`,
+// and a lowercase name at the top of an arm binds it (#1241, D16). The arm
+// covers every value, so the `_` after it is unreachable (a TRULIC2049
+// warning) and the program runs. Before D16 the name was read as a case; the
+// binder left the subject untyped, so the arm reached the host as a constant
+// pattern naming nothing (CS0103), PR #1113's route (#1109), until TRULIC2100
+// refused it.
 
 error MathError {
   DivideByZero
@@ -24,7 +26,7 @@ pure Predecessor(n: Integer): Integer
 pure Classify(n: Integer): Integer
   rejects MathError
   verify "rows" {
-    (2) == 1
+    (2) == 0
     (0) rejects DivideByZero
   }
 {

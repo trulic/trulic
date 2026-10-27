@@ -2,6 +2,10 @@ module Probe.App
 
 import Probe.Lib as L
 
+// A value name starts lowercase (#1241, D16), so an arm binder spelled `L`
+// is a case, and is refused; the binder below is `l`, which no import alias
+// can share. The probe keeps the alias strip honest beside the binder.
+
 /// A wrapper around a doc.
 shape Wrapper {
   Doc: Doc
@@ -23,7 +27,7 @@ entity Holder {
   example Sample {
     Id: 1,
     Level: match Box.Held(Wrapper { Doc: Doc { Level: 7 } }) {
-      Box.Held(L) => L.Doc.Level
+      Box.Held(l) => l.Doc.Level
       _ => 0
     }
   }

@@ -28,6 +28,12 @@
             {
               "name": "Sole"
             }
+          ],
+          "cases": [
+            {
+              "name": "Sole",
+              "kind": "inline"
+            }
           ]
         }
       ],

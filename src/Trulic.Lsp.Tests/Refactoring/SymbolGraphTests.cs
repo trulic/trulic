@@ -606,6 +606,8 @@ public class SymbolGraphTests
         Assert.Equal(21, flagsInVerify[0].Span.Line);
     }
 
+    // A binder starts lowercase (#1241, D16), so the nested binder is the
+    // field's spelling less its case, and its read is no field reference.
     [Fact]
     public void References_Field_InVerifyPredicate_NestedPatternBindingShadowsField()
     {
@@ -620,7 +622,7 @@ public class SymbolGraphTests
               verify "nested shadow" {
                 () is {
                   match value {
-                    Some(Some(Priority)) => Priority > 0
+                    Some(Some(priority)) => priority > 0
                     None => true
                   },
                 }
@@ -719,13 +721,16 @@ public class SymbolGraphTests
         Assert.Equal(15, fieldReference.Span.Line);
     }
 
+    // A binder starts lowercase (#1241, D16), so the pattern local is the
+    // colliding names' spelling less its case, and each read of it is the
+    // local's, never the field's, the function's or the type's.
     [Theory]
-    [InlineData("Some(Ready)", "Ready")]
-    [InlineData("Some(Ready)", "Ready()")]
-    [InlineData("Some(Ready)", "Ready.Level")]
-    [InlineData("Some(Some(Ready))", "Ready")]
-    [InlineData("Some(Some(Ready))", "Ready()")]
-    [InlineData("Some(Some(Ready))", "Ready.Level")]
+    [InlineData("Some(ready)", "ready")]
+    [InlineData("Some(ready)", "ready()")]
+    [InlineData("Some(ready)", "ready.Level")]
+    [InlineData("Some(Some(ready))", "ready")]
+    [InlineData("Some(Some(ready))", "ready()")]
+    [InlineData("Some(Some(ready))", "ready.Level")]
     public void References_VerifyPredicate_PatternLocalWinsEveryCollidingNameClass(
         string pattern,
         string use)
@@ -758,10 +763,10 @@ public class SymbolGraphTests
             """));
 
         var localKey = new SymbolKey(
-            SymbolKind.Local, "Refs.PatternLocalCollision", "Build", "Ready");
+            SymbolKind.Local, "Refs.PatternLocalCollision", "Build", "ready");
         var definition = graph.GetDefinition(localKey);
         Assert.NotNull(definition);
-        Assert.Equal((17, pattern.LastIndexOf("Ready", StringComparison.Ordinal) + 9, 5),
+        Assert.Equal((17, pattern.LastIndexOf("ready", StringComparison.Ordinal) + 9, 5),
             (definition.NameSpan.Line, definition.NameSpan.Column, definition.NameSpan.Length));
 
         var reference = Assert.Single(graph.GetReferences(localKey));

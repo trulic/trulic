@@ -1713,21 +1713,19 @@ public class GuardedArmExhaustivenessTests
     }
 
     /// <summary>
-    /// A binding over the handling form that the arm never reads is
-    /// TRULIC2100, and a read means a mention the arm's own binding answers: a
-    /// nested <c>let</c> or lambda parameter of the same name hides the
-    /// mentions under it, so a misspelled kind cannot evade the rule by
-    /// re-binding its own name. A mention under a binder of another name is a
-    /// read.
+    /// Over the handling form a name reads by its case, as in any arm (#1241,
+    /// D16): a lowercase name binds the success value whether or not the arm
+    /// reads it, and a PascalCase name is a case. A misspelled kind is
+    /// therefore a case nothing declares (TRULIC2100) rather than a binding
+    /// that matches every value, and the rule that judged a binding by its
+    /// reads is gone.
     /// </summary>
     [Theory]
-    // A `let` cannot name a PascalCase binding, so the `let` cell shadows a
-    // lowercase binding; a lambda parameter can take a kind's spelling.
-    [InlineData("return match Risky(n) {\n    DivideByZro => [1].count(DivideByZro => DivideByZro > 0)\n    _ => 1\n  };", "DivideByZro")]
-    [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      let v = 1;\n      return v;\n    }\n  };", "v")]
+    [InlineData("return match Risky(n) {\n    DivideByZro => 0\n    _ => 1\n  };", "DivideByZro")]
+    [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      return 1;\n    }\n  };", null)]
     [InlineData("return match Risky(n) {\n    DivideByZero => 0\n    v => [1].count(x => x > v)\n  };", null)]
     [InlineData("match Risky(n) {\n    DivideByZero => {\n      return 0;\n    }\n    v => {\n      let w = v;\n      return w;\n    }\n  };", null)]
-    public void RejectingCallee_ABindingReadOnlyUnderAShadow_IsUnread(string body, string? refused)
+    public void RejectingCallee_AMisspelledKindIsACase_AndABindingIsNeverJudgedByItsReads(string body, string? refused)
     {
         var module = TrulicParser.Parse($$"""
             module Test.Shadow
@@ -1747,29 +1745,31 @@ public class GuardedArmExhaustivenessTests
               {{body}}
             }
             """);
-        var unread = SemanticAnalyzer.Analyze([module]).Diagnostics
+        var unknown = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Code == DiagnosticCodes.UnknownVariantPattern)
             .ToList();
         if (refused is null)
         {
-            Assert.Empty(unread);
+            Assert.Empty(unknown);
             return;
         }
-        var d = Assert.Single(unread);
-        Assert.Equal(
-            $"Pattern '{refused}' names no kind of 'MathError', and as a binding the arm never reads it; "
-            + "check the spelling, or write `_`",
-            d.Message);
-        Assert.Equal(refused == "v" ? (19, 5) : (16, 5), (d.Location.Line, d.Location.Column));
+        var d = Assert.Single(unknown);
+        Assert.StartsWith(
+            $"Pattern '{refused}' names nothing: no union declares '{refused}', and match subject 'Risky(n)' "
+            + "has type 'Integer'",
+            d.Message, StringComparison.Ordinal);
+        Assert.Equal((16, 5), (d.Location.Line, d.Location.Column));
     }
 
     /// <summary>
-    /// The handling form's binding is a bare name, so a variant of the success
-    /// union written bare would bind the value rather than match the variant.
-    /// TRULIC2098 refuses it, at the arm.
+    /// A variant of the success union written bare over the handling form is
+    /// a case of the success value (#1241, D16): it matches that variant, as
+    /// it would over a subject of the success type, and binds nothing. A
+    /// misspelled one is a case the success union does not declare
+    /// (TRULIC2100).
     /// </summary>
     [Fact]
-    public void RejectingCallee_ASuccessVariantWrittenBare_IsRefused()
+    public void RejectingCallee_ASuccessVariantWrittenBare_MatchesThatVariant()
     {
         var consumer = TrulicParser.Parse("""
             module Test.Guarded
@@ -1782,16 +1782,30 @@ public class GuardedArmExhaustivenessTests
               };
             }
             """);
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([consumer, TrulicParser.Parse(ParseLibrary)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RejectingCallee_AMisspelledSuccessVariant_IsUnknown()
+    {
+        var consumer = TrulicParser.Parse("""
+            module Test.Guarded
+            import Other.Lib
+            pure Describe(n: Integer): String {
+              return match Parse(n) {
+                Bad(code) => "err"
+                Draf => "d"
+                _ => "other"
+              };
+            }
+            """);
         var diagnostic = Assert.Single(
             SemanticAnalyzer.Analyze([consumer, TrulicParser.Parse(ParseLibrary)]).Diagnostics,
             d => d.Severity == DiagnosticSeverity.Error && d.Code.StartsWith("TRULIC2", StringComparison.Ordinal));
-        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diagnostic.Code);
-        Assert.Equal(
-            "Pattern 'Draft' is a variant of 'Status', the success type of 'Parse(n)', not a kind of "
-            + "'ParseError'. Over a rejecting call a bare name that names no kind binds the success value, "
-            + "so this arm binds it and matches every value. Bind the value and match it in the arm body, "
-            + "as `v => match v { Draft => … }`, or rename the binding.",
-            diagnostic.Message);
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
+        Assert.StartsWith("Pattern 'Draf' is not a variant of 'Status'", diagnostic.Message, StringComparison.Ordinal);
         Assert.Equal((6, 5), (diagnostic.Location.Line, diagnostic.Location.Column));
     }
 

@@ -31,6 +31,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// which is why every case here asserts the emitted TEXT and then RUNS the
 /// emitted code and reads the example back.
 /// </para>
+/// <para>
+/// A binder is lowercase and an import alias PascalCase (#1241, D16), so the
+/// two can no longer share a spelling: <c>Box.Held(L)</c> is a case, which
+/// <see cref="TheAliasesSpelling_IsACase_NotABinder"/> pins. The cells keep
+/// the binder beside the alias it reads like, <c>l</c> beside <c>L</c>, and
+/// still read the shipped value back.
+/// </para>
 /// </summary>
 public class ExampleBlockQualifierShadowingE2ETests
 {
@@ -50,7 +57,7 @@ public class ExampleBlockQualifierShadowingE2ETests
         """;
 
     /// <summary>
-    /// `L` is the import's alias AND the arm binder. `L.Ev.Tock` reads either as
+    /// `L` is the import's alias and `l` the arm binder. `L.Ev.Tock` read either as
     /// "the alias, then the union `Ev`, then its variant `Tock`" — which the
     /// strip would rewrite to `Ev.Tock` — or as "the arm binding, then its `Ev`
     /// field, then that shape's `Tock` field", which is what it actually is.
@@ -84,7 +91,7 @@ public class ExampleBlockQualifierShadowingE2ETests
 
           example Sample {
             Flag: match Box.Held(Wrapper { Ev: Slot { Tock: Ev.Tick } }) {
-              Box.Held(L) => L.Ev.Tock == Ev.Tock
+              Box.Held(l) => l.Ev.Tock == Ev.Tock
               _ => false
             }
           }
@@ -98,7 +105,7 @@ public class ExampleBlockQualifierShadowingE2ETests
           example Sample {
             Id: 1,
             Flag: match Box.Held(Wrapper { Ev: Slot { Tock: Ev.Tick } }) {
-              Box.Held(L) => L.Ev.Tock == Ev.Tock
+              Box.Held(l) => l.Ev.Tock == Ev.Tock
               _ => false
             }
           }
@@ -133,7 +140,7 @@ public class ExampleBlockQualifierShadowingE2ETests
 
           example Sample {
             Level: match Box.Held(Wrapper { Doc: Doc { Level: 7 } }) {
-              Box.Held(L) => L.Doc.Level
+              Box.Held(l) => l.Doc.Level
               _ => 0
             }
           }
@@ -147,20 +154,35 @@ public class ExampleBlockQualifierShadowingE2ETests
           example Sample {
             Id: 1,
             Level: match Box.Held(Wrapper { Doc: Doc { Level: 7 } }) {
-              Box.Held(L) => L.Doc.Level
+              Box.Held(l) => l.Doc.Level
               _ => 0
             }
           }
         }
         """;
 
+    /// <summary>The colliding spelling itself: a PascalCase name in a payload
+    /// is a case (D16), and nothing declares <c>L</c> as one, so the arm is
+    /// refused at the name rather than binding a value the alias shadows.</summary>
+    [Fact]
+    public void TheAliasesSpelling_IsACase_NotABinder()
+    {
+        var app = LoudAppSource.Replace("Box.Held(l) => l.Doc.Level", "Box.Held(L) => L.Doc.Level", StringComparison.Ordinal);
+        var modules = new[] { TrulicParser.Parse(LibSource), TrulicParser.Parse(app) };
+        var refusals = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Code == "TRULIC2100")
+            .ToList();
+        Assert.Equal(2, refusals.Count);
+        Assert.All(refusals, d => Assert.StartsWith("Pattern 'L' names nothing", d.Message, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData("ShapeHolder.g.cs")]
     [InlineData("EntityHolder.g.cs")]
     public void ExampleArmBinder_KeepsTheWholePath_InEmittedText(string hint)
     {
-        AssertEmits(EmitAll(SilentAppSource), hint, "=> (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(L.Ev.Tock, global::Probe.Lib.Ev.Tock))");
-        AssertEmits(EmitAll(LoudAppSource), hint, "=> L.Doc.Level");
+        AssertEmits(EmitAll(SilentAppSource), hint, "=> (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(l.Ev.Tock, global::Probe.Lib.Ev.Tock))");
+        AssertEmits(EmitAll(LoudAppSource), hint, "=> l.Doc.Level");
     }
 
     /// <summary>

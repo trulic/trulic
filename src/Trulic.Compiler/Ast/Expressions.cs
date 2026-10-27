@@ -298,9 +298,45 @@ public record ConstructExpr(
 public record SomeExpr(
     AstNode Value,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>True for the case written without its payload in an arm
+    /// pattern (<c>Some s</c>, <c>Some =&gt;</c>, #1241 D16); its
+    /// <see cref="Value"/> is then the wildcard.</summary>
+    public bool NoPayload { get; init; }
+}
 
 public record NoneExpr(SourceLocation Location) : AstNode(Location);
+
+// ---------------------------------------------------------------------------
+// Patterns (#1241, D16)
+// ---------------------------------------------------------------------------
+
+/// <summary>
+/// A case pattern that binds the value it matches: <c>Gone a</c>,
+/// <c>Card c</c>, <c>Some s</c>, <c>Cash c when c.Amount &gt; 10</c>
+/// (#1241, D16). <see cref="Case"/> is the case as a pattern of its own
+/// (a variant, an enum member, a type case, <c>Some</c> or <c>None</c>, with
+/// any payload); <see cref="Name"/> binds the whole value the case matches.
+/// A lowercase name alone binds without a case, and stays an
+/// <see cref="IdentifierExpr"/>.
+/// </summary>
+public record BindingPattern(
+    AstNode Case,
+    IdentifierExpr Name,
+    SourceLocation Location
+) : AstNode(Location);
+
+/// <summary>
+/// A type case written with type arguments in a pattern: the head of
+/// <c>List&lt;Money&gt; xs =&gt;</c> over <c>union Amount(Money, List&lt;Money&gt;)</c>
+/// (#1241, D8b). A type case without type arguments is written as its name,
+/// as a variant is.
+/// </summary>
+public record TypeCasePattern(
+    TypeRef Type,
+    SourceLocation Location
+) : AstNode(Location);
 
 // ---------------------------------------------------------------------------
 // Control flow

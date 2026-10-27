@@ -758,7 +758,11 @@ public class RefusalCensusTests
         // 10 -> 9 in #744: probe 989's row asserting the injected transition
         // member failed when it ran; nothing is injected now, so the probe is
         // refused at analysis (TRULIC3004) and its rows no longer run.
-        Assert.Equal(9, census.ReasonlessByClaim["Verify"]);
+        // +2 in #1241 (D16): probe 994 is analysis-clean now that its
+        // parameter is lowercase, so its two verify rows run, and each fails
+        // as written (a pattern that names `St.Cancelled` without its payload,
+        // and a rejection the field guard never makes).
+        Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -823,14 +827,16 @@ public class RefusalCensusTests
         // #744's guarded arrows: DeletionStatus in examples/Core.trulic adds
         // three arrow claims and one fallthrough. +2 verified in #744 PR3:
         // the AC1 lifecycle probe's guarded `Fail` adds two
-        // arrow-reachability VCs. 192 -> 190 in #744 PR4: probe
+        // arrow-reachability VCs. +2 in #1241 (D16): probe 1109 is
+        // analysis-clean now that a lowercase name binds, so its two
+        // table-reach VCs run, and verify. -2 in #744 PR4: probe
         // 619-state-outside-init is retired with the projection handler's
         // implicit `state` (D5), and its two verified table-reach VCs on
         // `Box` go with it.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 190),
+                ("Verified", 192),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

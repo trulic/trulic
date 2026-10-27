@@ -95,6 +95,105 @@ public class TransitionChainGeneratorTests
         Assert.Empty(output.Diagnostics);
     }
 
+    /// <summary>
+    /// A union input in a fallthrough witness shows what its case carries,
+    /// as a forall counter-example does (#1241): the payload fields of an
+    /// inline case, not the case alone.
+    /// </summary>
+    [Fact]
+    public void AFallthroughWitness_ShowsWhatAUnionInputsCaseCarries()
+    {
+        var output = Run(Header + """
+            union Delay {
+              Never
+              After(Seconds: Integer)
+            }
+
+            union Job {
+              Candidate
+              Failed
+              Manual
+              Done
+
+              transitions {
+                Wait(delay: Delay) {
+                  Candidate => Manual when match delay {
+                    Never => true
+                    After(s) => s >= 3
+                  }
+                  Candidate => Failed when match delay {
+                    Never => false
+                    After(s) => s == 1
+                  }
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "wait" {
+                  Wait(Candidate, Delay.Never) == Manual
+                  Wait(Candidate, Delay.After(1)) == Failed
+                  Wait(Candidate, Delay.After(0)) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.True(fallthrough.State == VerificationState.Verified, $"{fallthrough.State}: {fallthrough.Message}");
+        Assert.Matches(@"e\.g\. delay = After \{ Seconds: -?[0-9]+ \}$", fallthrough.Message);
+        var delay = Assert.IsType<WitnessModel>(fallthrough.Witness).Fields!["delay"];
+        Assert.Equal(WitnessKind.Variant, delay.Kind);
+        Assert.Equal("After", delay.VariantName);
+        var seconds = long.Parse(delay.Fields!["Seconds"].PrimitiveValue!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(seconds is < 3 and not 1, $"Seconds = {seconds} does not fall through");
+    }
+
+    /// <summary>
+    /// A guard reads a union input's held value as a match arm does, so the
+    /// value ranges over what its type admits (#1241): over
+    /// <c>union Only(Positive)</c>, guards that take every positive value
+    /// leave the <c>otherwise</c> no input reaches, rather than one a
+    /// non-positive value no run has would reach.
+    /// </summary>
+    [Fact]
+    public void AGuardOverAHeldRefinedValue_SeesOnlyTheValuesItsTypeAdmits()
+    {
+        var output = Run(Header + """
+            type Positive: Integer
+              check value > 0 rejects "not positive"
+
+            union Only(Positive)
+
+            union Job {
+              Candidate
+              Failed
+              Manual
+              Done
+
+              transitions {
+                Wait(o: Only) {
+                  Candidate => Manual when match o {
+                    Positive n => n >= 5
+                  }
+                  Candidate => Failed when match o {
+                    Positive n => n >= 1
+                  }
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "wait" {
+                  Wait(Candidate, 5) == Manual
+                  Wait(Candidate, 1) == Failed
+                  Wait(Candidate, 2) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.True(fallthrough.State == VerificationState.Failed, $"{fallthrough.State}: {fallthrough.Message}");
+        Assert.Equal(VerificationFailureReason.TransitionArrowUnreachable, fallthrough.Reason);
+    }
+
     [Fact]
     public void AnArrowTheEarlierGuardsCover_IsAVerifiedDefect()
     {

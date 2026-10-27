@@ -673,12 +673,13 @@ public class RejectingCallHandlingFormE2ETests
     // -----------------------------------------------------------------
 
     /// <summary>
-    /// In a transition arrow, a binding takes the success value even when the
-    /// host has a field of the same name: the binding shadows the field, as a
-    /// payload binding does. The arrow's verify rows run.
+    /// In a transition arrow, a binding takes the success value beside a
+    /// field it is spelled like: a value name is lowercase and a field
+    /// PascalCase (#1241, D16), so <c>ready</c> binds and <c>Ready</c> is
+    /// the field the update writes. The arrow's verify rows run.
     /// </summary>
     [Fact]
-    public void ABindingInATransition_ShadowsTheFieldOfItsName_AndRuns()
+    public void ABindingInATransition_TakesTheSuccessValue_BesideTheFieldItIsSpelledLike_AndRuns()
     {
         const string source = """
             module Hf.Move
@@ -716,7 +717,7 @@ public class RejectingCallHandlingFormE2ETests
                   Draft => Done
                     with { Ready: match Less(n) {
                       Bad => 0
-                      Ready => Ready
+                      ready => ready
                     } }
                 }
 
@@ -980,10 +981,12 @@ public class RejectingCallHandlingFormE2ETests
             "TRULIC2097", "arm 3", 3, IsError: true, ["TRULIC2077", "TRULIC2097"]),
         new("misspelled-kind-before-wildcard", "TYPO => fallback\n_ => OTHER",
             "TRULIC2100", "'TYPO'", 1, IsError: true, ["TRULIC2100"]),
+        // A PascalCase name is a case, never a binding (D16), so the
+        // misspelled kind leaves the success value uncovered as well as K2.
         new("misspelled-kind-before-the-kind", "TYPO => fallback\nK1 => fallback",
-            "TRULIC2100", "'TYPO'", 1, IsError: true, ["TRULIC2077", "TRULIC2100"]),
+            "TRULIC2100", "'TYPO'", 1, IsError: true, ["TRULIC2077", "TRULIC2077", "TRULIC2100"]),
         new("variant-of-an-unrelated-union", "K1 => fallback\nK2 => fallback\nRed => OTHER",
-            "TRULIC2098", "'Color'", 3, IsError: true, ["TRULIC2098"], ColorUnion),
+            "TRULIC2098", "'Color'", 3, IsError: true, ["TRULIC2077", "TRULIC2098"], ColorUnion),
         new("some-arm-over-a-plain-value", "K1 => fallback\nK2 => fallback\nSome(x) => fallback\n_ => OTHER",
             "TRULIC2100", "'Some(x)'", 3, IsError: true, ["TRULIC2100"]),
         new("none-arm-over-a-plain-value", "K1 => fallback\nK2 => fallback\nNone => fallback\n_ => OTHER",
@@ -1055,17 +1058,15 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
-    /// Over a callee whose success type is an <c>Option</c>, a <c>Some</c> or
-    /// <c>None</c> arm names a variant of the success type, not a kind, so it
-    /// is TRULIC2098 at the pattern: the arm would test the error union. The
-    /// value is matched by binding it and matching it in the arm body.
+    /// Over a callee whose success type is an <c>Option</c>, <c>Some</c> and
+    /// <c>None</c> are cases of the success value, as over any subject of that
+    /// type (#1241, D16): the arms test the value the call returned, and the
+    /// kinds answer the error union. The program runs and picks each arm.
     /// </summary>
-    [Theory]
-    [InlineData("Some(x) => x", "'Some(x)'")]
-    [InlineData("None => 0", "'None'")]
-    public void ASomeOrNoneArm_OverAnOptionSuccess_IsRefusedAtThePattern(string arm, string names)
+    [Fact]
+    public void SomeAndNoneArms_OverAnOptionSuccess_TestTheSuccessValue_AndRun()
     {
-        var app = $$"""
+        var app = """
             module Hf.Opt
 
             /// A failure.
@@ -1073,15 +1074,19 @@ public class RejectingCallHandlingFormE2ETests
               DivideByZero
             }
 
-            /// Wraps a nonzero number.
+            /// Wraps a small nonzero number.
             pure RiskyOpt(n: Integer): Option<Integer>
               rejects MathError
               check n != 0 rejects MathError.DivideByZero
-              verify "wraps a nonzero number" {
+              verify "wraps a small nonzero number" {
                 (4) == Some(4)
+                (9) == None
                 (0) rejects MathError.DivideByZero
               }
             {
+              if (n > 5) {
+                return None;
+              }
               return Some(n);
             }
 
@@ -1089,13 +1094,14 @@ public class RejectingCallHandlingFormE2ETests
             pure Host(n: Integer): Integer
               verify "answers" {
                 (4) == 4
+                (9) == 0
                 (0) == -1
               }
             {
               return match RiskyOpt(n) {
                 DivideByZero => -1
-                {{arm}}
-                _ => 7
+                Some(x) => x
+                None => 0
               };
             }
             """;
@@ -1103,14 +1109,13 @@ public class RejectingCallHandlingFormE2ETests
             .Where(d => d.Code.StartsWith("TRULIC20", StringComparison.Ordinal)
                         || d.Code.StartsWith("TRULIC21", StringComparison.Ordinal))
             .ToList();
-        var diagnostic = Assert.Single(reported);
-        Assert.Equal("TRULIC2098", diagnostic.Code);
-        Assert.Contains(names, diagnostic.Message, StringComparison.Ordinal);
-        Assert.EndsWith("bind the value and match it in the arm body", diagnostic.Message, StringComparison.Ordinal);
-        var index = app.IndexOf(arm, StringComparison.Ordinal);
-        Assert.Equal(
-            new SourceLocation(1 + app.Take(index).Count(c => c == '\n'), index - app.LastIndexOf('\n', index)),
-            diagnostic.Location);
+        Assert.Empty(reported);
+
+        var assembly = Load([TrulicParser.Parse(app)], ["Opt.trulic"], "Some and None over an Option success");
+        var host = Function(assembly, "Hf.Opt", "OptFunctions", "Host");
+        Assert.Equal(4L, host.Invoke(null, [4L]));
+        Assert.Equal(0L, host.Invoke(null, [9L]));
+        Assert.Equal(-1L, host.Invoke(null, [0L]));
     }
 
     // -----------------------------------------------------------------
@@ -1249,18 +1254,20 @@ public class RejectingCallHandlingFormE2ETests
     }
 
     /// <summary>
-    /// A binding that shares a visible union's name reads as a type pattern,
-    /// and a member read through it as a variant of that union, so it is
-    /// refused at the pattern (TRULIC2100) in a block arm as in an expression
-    /// arm. The binding still binds the value, so a member read through it is
-    /// never judged as a variant of that union (TRULIC2099).
+    /// A PascalCase name over the handling form is a case, never a binding
+    /// (#1241, D16), in a block arm as in an expression arm. A union's own
+    /// name — another union, the success type, the error union — is no case
+    /// of the success type, so it is refused at the pattern (TRULIC2100), and
+    /// the arm's body reads the name as what it declares: <c>Other.Active</c>
+    /// is a variant of <c>Other</c>, which a <c>Pick</c> result refuses
+    /// (TRULIC2099).
     /// </summary>
     [Theory]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };")]
-    [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };")]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  };")]
-    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  };")]
-    public void ABindingNamedAsAUnion_IsRefusedAtThePattern_InEveryArmForm(string body)
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Other => Other.Active\n  };", true)]
+    [InlineData("match Find(n) {\n    DivideByZero => {\n      Pick.Dot;\n    }\n    Other => {\n      Other.Active;\n    }\n  };", true)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    Pick => Pick.Wide\n  };", false)]
+    [InlineData("return match Find(n) {\n    DivideByZero => Pick.Dot\n    MathError => Pick.Wide\n  };", false)]
+    public void AUnionsName_IsACase_AndIsRefusedAtThePattern_InEveryArmForm(string body, bool readsAnotherUnion)
     {
         var app = $$"""
             module Hf.Named
@@ -1306,28 +1313,28 @@ public class RejectingCallHandlingFormE2ETests
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
-        // A member read through the binding still reads the value: TRULIC2123
-        // may follow, and TRULIC2099 (a variant of that union) never does.
-        Assert.DoesNotContain(errors, d => d.Code == "TRULIC2099");
-        Assert.All(errors, d => Assert.Contains(d.Code, (string[])["TRULIC2100", "TRULIC2123"]));
-        var error = Assert.Single(errors, d => d.Code == "TRULIC2100");
-        var binding = body.Split('\n')
+        var name = body.Split('\n')
             .Select(l => l.Trim())
             .First(l => l.Contains("=>") && !l.StartsWith("DivideByZero", StringComparison.Ordinal))
             .Split(' ')[0];
-        Assert.Contains($"Pattern '{binding}' names a type", error.Message);
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2100");
+        Assert.StartsWith($"Pattern '{name}' is not a variant of 'Pick'", error.Message, StringComparison.Ordinal);
         var hostLine = app.Split('\n').ToList().FindIndex(l => l.Contains("pure Host"));
         var armLine = app.Split('\n').Select((l, i) => (l, i))
-            .First(x => x.i > hostLine && x.l.TrimStart().StartsWith(binding + " =>", StringComparison.Ordinal)).i;
+            .First(x => x.i > hostLine && x.l.TrimStart().StartsWith(name + " =>", StringComparison.Ordinal)).i;
         Assert.Equal(armLine + 1, error.Location.Line);
+        Assert.Equal(readsAnotherUnion ? ["TRULIC2099", "TRULIC2100"] : ["TRULIC2100"],
+            errors.Select(d => d.Code).Order(StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>
-    /// A binding that spells the success type is refused when that type is no
-    /// union, too: <c>Integer =&gt; Integer + 1</c> reads as a type pattern.
+    /// The success type's own name is a case when that type is no union, too
+    /// (D16): <c>Integer =&gt; Integer + 1</c> is refused at the pattern as
+    /// naming the type, and the body's <c>Integer</c> is a type, which is no
+    /// value (TRULIC2157).
     /// </summary>
     [Fact]
-    public void ABindingNamedAsTheSuccessType_IsRefusedAtThePattern()
+    public void TheSuccessTypesName_IsACase_AndIsRefusedAtThePattern()
     {
         var app = """
             module Hf.Named
@@ -1364,10 +1371,12 @@ public class RejectingCallHandlingFormE2ETests
         var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(app)]).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
-        var error = Assert.Single(errors);
-        Assert.Equal("TRULIC2100", error.Code);
-        Assert.Contains("Pattern 'Integer' names a type", error.Message);
-        Assert.Equal(28, error.Location.Line);
+        var error = Assert.Single(errors, d => d.Code == "TRULIC2100");
+        Assert.StartsWith(
+            "Pattern 'Integer' names the type of the match subject, not a case", error.Message, StringComparison.Ordinal);
+        Assert.Equal((28, 5), (error.Location.Line, error.Location.Column));
+        var read = Assert.Single(errors, d => d.Code != "TRULIC2100");
+        Assert.Equal(("TRULIC2157", 28, 16), (read.Code, read.Location.Line, read.Location.Column));
     }
 
     /// <summary>

@@ -101,6 +101,7 @@ public class BindingWalkConvergenceTests
             ["ProjectionDecl"] = "retired (#744): TRULIC2160, and SemanticAnalyzer drops it before any walker runs",
             ["WhenHandler"] = "retired with ProjectionDecl (#744): no walker runs over a handler body",
             ["TypeRef"] = "type structure only; can never host walker-rooted code",
+            ["TypeCasePattern"] = "a type case in a pattern (`List<Money>`, #1241 D8b); its one child is a TypeRef",
             ["QualifiedIdentifierExpr"] = "a dotted name; its head type arguments (`Box<Integer>.Empty`) are type structure only",
         };
 
@@ -1155,7 +1156,7 @@ public class BindingWalkConvergenceTests
 
     /// <summary>
     /// Pattern kinds <c>ExpressionEmitter.EmitPattern</c> lowers as a pattern
-    /// that the shared descent <c>PatternSlots.Collect</c> does not enter, each
+    /// that the shared descent <c>PatternPositions.Collect</c> does not enter, each
     /// with the reason it holds no position to type.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> PatternLeavesTheDescentSkips =
@@ -1171,7 +1172,7 @@ public class BindingWalkConvergenceTests
     /// #683: every pattern kind the EMITTER lowers as a pattern is one the
     /// shared descent enters, or a leaf listed with a reason. The emitter side
     /// is read from <c>EmitPattern</c>'s IL and the descent side from
-    /// <c>PatternSlots.Collect</c>'s, so a new case in the emitter fails here
+    /// <c>PatternPositions.Collect</c>'s (#1241), so a new case in the emitter fails here
     /// until the descent names it. TRULIC2101's pre-scan and its report both
     /// ride that one descent, so they cannot disagree.
     /// <para>
@@ -1195,10 +1196,10 @@ public class BindingWalkConvergenceTests
 
         var undescended = Undescended(emitted, descended, PatternLeavesTheDescentSkips.Keys);
         Assert.True(undescended.Count == 0,
-            "ExpressionEmitter.EmitPattern lowers these pattern kinds, and PatternSlots.Collect "
+            "ExpressionEmitter.EmitPattern lowers these pattern kinds, and PatternPositions.Collect "
             + "does not enter them, so a literal inside is typed by no rule: "
             + string.Join(", ", undescended)
-            + ".\nAdd a case to PatternSlots.Collect, or a leaf entry with a reason.");
+            + ".\nAdd a case to PatternPositions.Collect, or a leaf entry with a reason.");
 
         var stale = PatternLeavesTheDescentSkips.Keys
             .Where(k => !emitted.Contains(k) || descended.Contains(k))
@@ -1231,9 +1232,9 @@ public class BindingWalkConvergenceTests
 
     private static HashSet<string> PatternKindsTheDescentEnters() =>
         DispatchedTypes(
-                typeof(PatternSlots<DeclaredTypeSubject>).GetMethod(
+                typeof(PatternPositions).GetMethod(
                     "Collect", BindingFlags.Public | BindingFlags.Static)
-                ?? throw new InvalidOperationException("PatternSlots.Collect not found."))
+                ?? throw new InvalidOperationException("PatternPositions.Collect not found."))
             .Select(t => t.Name)
             .ToHashSet(StringComparer.Ordinal);
 

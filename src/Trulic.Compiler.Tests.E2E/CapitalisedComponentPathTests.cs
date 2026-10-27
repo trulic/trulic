@@ -48,42 +48,42 @@ public class CapitalisedComponentPathTests
         }
 
         /// The same path in a function body, over a parameter.
-        pure DayOf(Label: LocalDateTime): Integer
+        pure DayOf(label: LocalDateTime): Integer
           verify "the first day of February" {
             (LocalDateTime("2026-02-01T09:30:00")) == 1
           }
         {
-          return Label.Date.Day;
+          return label.Date.Day;
         }
 
         /// The component's TYPE, not only its value. A host `System.DateTime`
         /// carries a `.Date` of its own, and that one is another
         /// `System.DateTime` rather than a `Date`.
-        pure LabelDate(Label: LocalDateTime): Date
+        pure LabelDate(label: LocalDateTime): Date
           verify "the calendar day of a label" {
             (LocalDateTime("2026-02-01T09:30:00")) == Date("2026-02-01")
           }
         {
-          return Label.Date;
+          return label.Date;
         }
 
         /// The host spells this one `TimeOfDay`, so a verbatim lowering names
         /// a member that does not exist.
-        pure LabelTime(Label: LocalDateTime): Time
+        pure LabelTime(label: LocalDateTime): Time
           verify "the time of day of a label" {
             (LocalDateTime("2026-02-01T09:30:00")) == Time("09:30:00")
           }
         {
-          return Label.Time;
+          return label.Time;
         }
 
         /// The host reads a weekday as its own enumeration.
-        pure LabelWeekday(Label: LocalDateTime): DayOfWeek
+        pure LabelWeekday(label: LocalDateTime): DayOfWeek
           verify "the first of February 2026 is a Sunday" {
             (LocalDateTime("2026-02-01T09:30:00")) == DayOfWeek.Sunday
           }
         {
-          return Label.Date.DayOfWeek;
+          return label.Date.DayOfWeek;
         }
         """;
 

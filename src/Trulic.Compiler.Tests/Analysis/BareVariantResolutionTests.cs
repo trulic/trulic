@@ -74,6 +74,9 @@ public class BareVariantResolutionTests
         Assert.Empty(Errors(source));
     }
 
+    /// <summary>A value spelled like a variant reads the value, never the
+    /// variant. A value name starts lowercase (#1241, D16), so each such
+    /// name is also refused at its declaration, once.</summary>
     [Fact]
     public void ANameBoundAtThePosition_IsNotResolved()
     {
@@ -88,7 +91,9 @@ public class BareVariantResolutionTests
             """;
 
         Assert.Empty(Resolve(source));
-        Assert.Empty(Errors(source));
+        Assert.Equal(
+            [DiagnosticCodes.PascalCaseValueName, DiagnosticCodes.PascalCaseValueName],
+            Errors(source).Select(d => d.Code));
     }
 
     [Fact]

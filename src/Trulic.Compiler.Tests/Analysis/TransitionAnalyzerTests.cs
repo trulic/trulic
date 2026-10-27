@@ -1525,64 +1525,10 @@ public class TransitionAnalyzerTests
 
     // -----------------------------------------------------------------
     // TRULIC2104: the entry method spells the state union
-    // and the rejection channel in MEMBER position, so a same-named
-    // parameter or type parameter captures them.
+    // and the rejection channel in MEMBER position, so a same-named type
+    // parameter captures them. A same-named entry parameter is PascalCase,
+    // which TRULIC2165 refuses (#1241, D16).
     // -----------------------------------------------------------------
-
-    [Fact]
-    public void EntryParamNamedLikeTheStateUnion_ProducesTRULIC2104()
-    {
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order {
-              Total: Decimal
-              Status: Status
-              transitions on Status {
-                Pay(Status: Integer) {
-                  Confirmed => Paid
-                }
-              }
-            }
-            """);
-        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
-        Assert.Contains("Status", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("field 'Status' is declared 'Status'", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("Order.Pay", hit.Message, StringComparison.Ordinal);
-        // Located at the offending parameter, not at the block.
-        Assert.Equal(10, hit.Location.Line);
-    }
-
-    [Fact]
-    public void EntryParamNamedLikeTheRejectionChannel_ProducesTRULIC2104()
-    {
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            error OrderError { BadPay }
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order {
-              Total: Decimal
-              Status: Status
-              transitions on Status {
-                Pay(OrderError: Integer) {
-                  Confirmed => Paid
-                    check OrderError >= 0 rejects OrderError.BadPay
-                }
-              }
-            }
-            """);
-        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
-        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains("returns rejections through 'OrderError'", hit.Message, StringComparison.Ordinal);
-    }
 
     [Fact]
     public void TypeParamNamedLikeTheStateUnion_ProducesTRULIC2104()
@@ -1657,6 +1603,35 @@ public class TransitionAnalyzerTests
             d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
     }
 
+    /// <summary>
+    /// An entry parameter could capture a name the emitted entry method
+    /// spells (the state union, the rejection channel) only by a PascalCase
+    /// name, which a value name no longer is (#1241, D16). TRULIC2165 refuses
+    /// it once, at the parameter, and TRULIC2104 says nothing more about it;
+    /// the remedies it offered (the Color Color declaration, a rename) are the
+    /// rename TRULIC2165 names. The sources are the ones TRULIC2104 reported.
+    /// </summary>
+    [Theory]
+    [InlineData("the state union", 10, "module Test.Trans\nunion Status {\n  Confirmed\n  Paid\n}\nshape Order {\n  Total: Decimal\n  Status: Status\n  transitions on Status {\n    Pay(Status: Integer) {\n      Confirmed => Paid\n    }\n  }\n}")]
+    [InlineData("the rejection channel", 11, "module Test.Trans\nerror OrderError { BadPay }\nunion Status {\n  Confirmed\n  Paid\n}\nshape Order {\n  Total: Decimal\n  Status: Status\n  transitions on Status {\n    Pay(OrderError: Integer) {\n      Confirmed => Paid\n        check OrderError >= 0 rejects OrderError.BadPay\n    }\n  }\n}")]
+    [InlineData("an alias of its own type", 11, "module Test.Trans\nunion Status {\n  Confirmed\n  Paid\n}\ntype Handle: Status\nshape Order {\n  Total: Decimal\n  Status: Status\n  transitions on Status {\n    Pay(Status: Handle) {\n      Confirmed => Paid\n    }\n  }\n}")]
+    [InlineData("a type parameter the emitter re-spells", 10, "module Test.Trans\nunion Status {\n  Confirmed\n  Paid\n}\nshape Order<Status> {\n  Total: Decimal\n  Stage: Status\n  transitions on Stage {\n    Pay(Status: Integer) {\n      Confirmed => Paid\n    }\n  }\n}")]
+    public void AnEntryParamThatWouldCaptureAName_IsRefusedOnce_ByTheValueNameRule(
+        string capture, int line, string source)
+    {
+        var (shape, symbols) = ParseShapeWithUnion(source);
+        Assert.DoesNotContain(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        var refusal = Assert.Single(errors, d => d.Code == DiagnosticCodes.PascalCaseValueName);
+        Assert.True(line == refusal.Location.Line, capture);
+        Assert.DoesNotContain(errors, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
     [Fact]
     public void EntryParamNamedLikeTheDeclaringType_NoTRULIC2104()
     {
@@ -1706,67 +1681,6 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-    }
-
-    [Fact]
-    public void EntryParamDeclaredWithAnAliasOfItsOwnType_ProducesTRULIC2104()
-    {
-        // An alias RESOLVES to the union but emits as its own C# type, which
-        // carries no `Variants` member — so Color Color does not apply and the
-        // capture is real.
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            union Status {
-              Confirmed
-              Paid
-            }
-            type Handle: Status
-            shape Order {
-              Total: Decimal
-              Status: Status
-              transitions on Status {
-                Pay(Status: Handle) {
-                  Confirmed => Paid
-                }
-              }
-            }
-            """);
-        var hit = Assert.Single(
-            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
-            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains("not declared with that type", hit.Message, StringComparison.Ordinal);
-        // The Color Color escape is a real exit here, so it is offered.
-        Assert.Contains("'Status: Status'", hit.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void EntryParamCapture_OffersNoRemedyThatRepeatsItself()
-    {
-        // When the name is ALSO a type parameter, `Status: Status` types the
-        // parameter with the parameter, which `IsColorColor` refuses — so the
-        // advice would return the same code with the same message. This code
-        // is not overridable, so the only honest remedy left is a rename.
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order<Status> {
-              Total: Decimal
-              Stage: Status
-              transitions on Stage {
-                Pay(Status: Integer) {
-                  Confirmed => Paid
-                }
-              }
-            }
-            """);
-        var hit = Assert.Single(
-            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
-            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains("rename the parameter", hit.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("declare it", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1882,34 +1796,6 @@ public class TransitionAnalyzerTests
         Assert.Contains("rename the type parameter", hit.Message, StringComparison.Ordinal);
         Assert.Contains(
             "no longer refers to the parameter", hit.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void TypeParamAndEntryParamClaimingOneName_ReportsOnlyTheParameter()
-    {
-        // The emitter re-spells a type parameter an entry parameter claims, so
-        // that entry's method never spells the bare name. Only the parameter
-        // captures, and only the parameter is reported.
-        var (shape, symbols) = ParseShapeWithUnion("""
-            module Test.Trans
-            union Status {
-              Confirmed
-              Paid
-            }
-            shape Order<Status> {
-              Total: Decimal
-              Stage: Status
-              transitions on Stage {
-                Pay(Status: Integer) {
-                  Confirmed => Paid
-                }
-              }
-            }
-            """);
-        var hit = Assert.Single(
-            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
-            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains("Parameter 'Status'", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2533,8 +2419,6 @@ public class TransitionAnalyzerTests
             d.Message.Contains("Statuss") &&
             d.Severity == DiagnosticSeverity.Error);
     }
-
-
 
     private static FunctionDecl ParseFunction(string source) =>
         TrulicParser.Parse(source).Declarations.OfType<FunctionDecl>().First();

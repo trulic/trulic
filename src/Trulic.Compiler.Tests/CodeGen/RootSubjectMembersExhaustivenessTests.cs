@@ -91,6 +91,10 @@ public class RootSubjectMembersExhaustivenessTests
             [typeof(PathSegment)] = "handled via indexed assignment",
             [typeof(MatchArm)] = "handled via MatchExpr",
             [typeof(TableRow)] = "handled via TableExpr",
+            // Pattern-only nodes (#1241, D16): the Match/Table cases leave
+            // arm and row patterns unrooted, so neither reaches the rewriter.
+            [typeof(BindingPattern)] = "pattern only; MatchExpr/TableExpr leave patterns unrooted",
+            [typeof(TypeCasePattern)] = "pattern only; MatchExpr/TableExpr leave patterns unrooted",
 
             // Type references and doc comments carry no subject members.
             [typeof(TypeRef)] = "type reference, not an expression",

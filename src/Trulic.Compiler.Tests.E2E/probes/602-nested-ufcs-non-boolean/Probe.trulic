@@ -35,11 +35,11 @@ pure Twice(o: Outer): Integer
   return o.Inner.Amount.Double();
 }
 
-pure TwiceCapitalized(Outer: Outer): Integer
-  verify "the nested UFCS path lowers (capitalized head)" {
+pure TwiceCapitalized(outer: Outer): Integer
+  verify "the nested UFCS path lowers (the head was capitalized before D16, #1241)" {
     (Outer { Inner: Inner { Amount: 3 } }) == 6
     (Outer { Inner: Inner { Amount: 0 } }) == 0
   }
 {
-  return Outer.Inner.Amount.Double();
+  return outer.Inner.Amount.Double();
 }

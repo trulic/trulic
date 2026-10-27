@@ -1093,6 +1093,11 @@ public sealed partial class TypeChecker
         // shared owner carries.
         if (owner.SameAs(required))
             return;
+        // A variant of a union the required union lists as a type case fills
+        // that case as it is (#1241, D8): `Wrap(Status)` takes `Status.Draft`.
+        if (_activeAnalysis?.Typed.ConversionAt(value) is Binding.Conversion.ToCase
+            || required.TypeCaseOf(owner.Name) is not null)
+            return;
 
         ReportForeignVariant(value, variantName, [owner], required, position);
     }

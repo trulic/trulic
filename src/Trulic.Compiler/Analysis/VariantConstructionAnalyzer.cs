@@ -59,8 +59,22 @@ public static class VariantConstructionAnalyzer
                     || rejectionHeads.Contains(call)
                     || Resolve(call.Target, variants, shadowing, named) is not { } target
                     || target.Variant.Fields.Count >= 2
-                    || target.Variant.Fields.Count == call.Arguments.Count)
+                    || target.Variant.Fields.Count == call.Arguments.Count
+                       && UnionCases.TypeOf(target.Variant) is null)
                 {
+                    continue;
+                }
+                // A type case is written over the one value it holds:
+                // `Payment.Card(card)` (#1241, D8).
+                if (UnionCases.TypeOf(target.Variant) is not null)
+                {
+                    if (call.Arguments.Count != 1)
+                        yield return new Diagnostic(
+                            DiagnosticCodes.PositionalVariantArity,
+                            $"Case '{target.Owner}.{target.Variant.Name}' holds one value of type '{target.Variant.Name}' but is applied to {call.Arguments.Count} argument(s); "
+                            + $"write '{target.Owner}.{target.Variant.Name}(value)'.",
+                            DiagnosticSeverity.Error,
+                            call.Location);
                     continue;
                 }
                 yield return new Diagnostic(

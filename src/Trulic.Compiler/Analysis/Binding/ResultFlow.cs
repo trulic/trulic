@@ -30,8 +30,9 @@ internal static class ResultFlow
     /// Every leaf a value's result flows from: each branch of an <c>if</c>,
     /// each arm body of a <c>match</c>, each row result of a <c>table</c>, the
     /// trailing expression of a block, through the <c>ExprStatement</c> an
-    /// arm body is stored in. A value that does not branch is its own leaf; a
-    /// block with no trailing expression has none.
+    /// arm body is stored in, so no leaf is an <c>ExprStatement</c>. A value
+    /// that does not branch is its own leaf; a block with no trailing
+    /// expression has none.
     /// </summary>
     public static IEnumerable<AstNode> Leaves(AstNode value) => value switch
     {

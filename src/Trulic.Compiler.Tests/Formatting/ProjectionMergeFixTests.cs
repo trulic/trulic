@@ -288,7 +288,11 @@ public class ProjectionMergeFixTests
     /// <summary>
     /// The same class the other way: a read of the accumulator whose field
     /// name a binding at the read takes would, written bare, read the
-    /// binding. The projection is left as written, with the reason.
+    /// binding. A value name starts lowercase (#1241, D16) and a field name
+    /// is PascalCase, so no binding can take a field's name: <c>Some(Count)</c>
+    /// names a case, which nothing declares. The merge the rewriter writes
+    /// is checked like every other one, and that check refuses it, so the
+    /// projection is left as written, with the reason.
     /// </summary>
     [Fact]
     public void AnAccumulatorReadWhoseFieldNameABindingTakes_IsLeftAsWritten_WithTheReason()
@@ -301,9 +305,6 @@ public class ProjectionMergeFixTests
 
         Assert.Equal(source, result.Output);
         Assert.Equal(0, result.Applied);
-        Assert.Equal(
-            ["projection 'Tally': in the handler for 'Added', `state.Count` would become `Count`, which a binding at that read names; "
-                + "rename the binding, then run `compile fix` again"],
-            result.Refused);
+        Assert.StartsWith("projection 'Tally': merged, the next compile would", Assert.Single(result.Refused), StringComparison.Ordinal);
     }
 }

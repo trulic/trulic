@@ -210,6 +210,24 @@ describe("P2 — variant names, field names and types in union and error bodies"
     ]);
   });
 
+  it("scopes the types a union lists as its cases as types, with and without a body (#1241)", () => {
+    const bare = tokens("union Payment(Card, Invoice)\n\npure After(x: Integer): Integer");
+    expect(scopeOf(bare, "union")).toBe("storage.type.union.trulic");
+    expect(scopeOf(bare, "Payment")).toBe("entity.name.union.trulic");
+    expect(scopeOf(bare, "Card")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(bare, "Invoice")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(bare, "After")).toBe("entity.name.function.trulic");
+
+    const mixed = tokens(
+      ["union Tender(Card, List<Money>) {", "  Cash(Amount: Money)", "}"].join("\n"),
+    );
+    expect(scopeOf(mixed, "Tender")).toBe("entity.name.union.trulic");
+    expect(scopeOf(mixed, "Card")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(mixed, "List")).toBe("support.type.generic.trulic");
+    expect(scopeOf(mixed, "Cash")).toBe("variable.other.variant.trulic");
+    expect(scopeOf(mixed, "Amount")).toBe("variable.other.field.trulic");
+  });
+
   it("applies the same split in an error body", () => {
     const all = tokens(
       [

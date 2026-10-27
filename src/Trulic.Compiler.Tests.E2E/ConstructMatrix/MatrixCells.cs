@@ -3298,7 +3298,7 @@ internal static class MatrixCells
               }
             {
               return match b {
-                Full(Held) => Held.Home.City
+                Full(held) => held.Home.City
                 Empty => ""
               };
             }

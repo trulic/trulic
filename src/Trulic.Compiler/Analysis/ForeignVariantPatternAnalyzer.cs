@@ -191,24 +191,36 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions,
         List<Diagnostic> diagnostics)
     {
-        var patternScope = new PatternScope(moduleLookup, consumingModule);
         switch (site.Node)
         {
             case MatchExpr match when RejectionSites.HandlingOf(match) is { } handling:
             {
                 // The handling form: a kind arm answers to the callee's error
-                // union, and a value arm (a binding, a literal, a comparison)
-                // to its success value, which no variant rule judges.
+                // union, and a value arm to its success value (#1241, D16): a
+                // case there answers to the success type as it would over a
+                // subject of that type, so a misspelled kind is a name nothing
+                // declares rather than a binding.
                 if (RejectionSites.ErrorDomainOf(handling, moduleLookup) is not { } errors)
                     return;
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
+                var success = analysis.BindType(handling.Success);
+                var successUnion = success is null ? null : analysis.VariantDomainOf(success, injectionScope);
                 foreach (var arm in match.Arms)
                 {
-                    if (ExpressionTypes.IsWildcard(arm.Pattern) || RejectionSites.IsValueArm(handling, arm.Pattern))
+                    if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
+                    if (!RejectionSites.IsValueArm(handling, arm.Pattern))
+                    {
+                        CheckPattern(
+                            arm.Pattern, errors, subjectText, symbols, analysis, injectionScope,
+                            Site.MatchArm, diagnostics, site.Binders);
                         continue;
-                    CheckPattern(
-                        arm.Pattern, errors, subjectText, symbols, analysis, injectionScope, patternScope,
-                        Site.MatchArm, diagnostics, site.Binders);
+                    }
+                    if (successUnion is not null)
+                        CheckPattern(
+                            arm.Pattern, successUnion, $"the success value of {subjectText}", symbols, analysis,
+                            injectionScope, Site.MatchArm, diagnostics, site.Binders);
+                    else if (success is not null)
+                        CheckBareName(arm.Pattern, success, match.Subject, Site.MatchArm, analysis, symbols, diagnostics);
                 }
                 return;
             }
@@ -233,13 +245,14 @@ public static class ForeignVariantPatternAnalyzer
                     if (noVariants is not null && !MayReject(match.Subject, site.Scope, symbols, functions, conversions))
                         foreach (var arm in match.Arms)
                         {
-                            CheckBareName(arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, diagnostics);
+                            CheckBareName(arm.Pattern, noVariants, match.Subject, Site.MatchArm, analysis, symbols, diagnostics);
                             // An `Option` subject: a variant in its `Some(…)` payload answers to
                             // the type argument, as one in a variant payload answers to the field.
                             CheckSubPattern(
                                 arm.Pattern, noVariants,
                                 $"the payload of match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'",
-                                symbols, analysis, injectionScope, patternScope, Site.MatchArm, diagnostics, site.Binders);
+                                symbols, analysis, injectionScope, Site.MatchArm, diagnostics, site.Binders,
+                                nested: false);
                         }
                     return;
                 }
@@ -247,7 +260,7 @@ public static class ForeignVariantPatternAnalyzer
                     $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 foreach (var arm in match.Arms)
                     CheckPattern(
-                        arm.Pattern, union, subjectText, symbols, analysis, injectionScope, patternScope,
+                        arm.Pattern, union, subjectText, symbols, analysis, injectionScope,
                         Site.MatchArm, diagnostics, site.Binders);
                 return;
             }
@@ -281,16 +294,17 @@ public static class ForeignVariantPatternAnalyzer
                             CheckPattern(
                                 row.Patterns[col], union,
                                 $"table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
-                                symbols, analysis, injectionScope, patternScope, Site.TableRow, diagnostics, site.Binders);
+                                symbols, analysis, injectionScope, Site.TableRow, diagnostics, site.Binders);
                         else if (columns[col].Typing.NoVariants is { } noVariants)
                         {
                             CheckBareName(
                                 row.Patterns[col], noVariants, columns[col].Subject, Site.TableRow, analysis,
-                                diagnostics);
+                                symbols, diagnostics);
                             CheckSubPattern(
                                 row.Patterns[col], noVariants,
                                 $"the payload of table input '{TransitionAnalyzer.DescribeSubject(columns[col].Subject)}'",
-                                symbols, analysis, injectionScope, patternScope, Site.TableRow, diagnostics, site.Binders);
+                                symbols, analysis, injectionScope, Site.TableRow, diagnostics, site.Binders,
+                                nested: false);
                         }
                     }
                 }
@@ -322,8 +336,8 @@ public static class ForeignVariantPatternAnalyzer
 
     /// <summary>
     /// Refuse a qualified name at a pattern position whose subject has no
-    /// variants (TRULIC2131). The positions and their types are
-    /// <see cref="PatternSlots{TSubject}"/>'s: the subject itself, each
+    /// variants (TRULIC2131). The positions and their types are the typing
+    /// pass's (<see cref="PatternPositions"/>): the subject itself, each
     /// payload a variant pattern destructures, and a <c>Some(…)</c> payload. A
     /// position is judged only where its type is positively a built-in scalar or
     /// a declared shape or entity, so an untyped subject, a type parameter and a
@@ -345,19 +359,22 @@ public static class ForeignVariantPatternAnalyzer
     {
         if (subject is null)
             return;
-        var resolver = new DeclaredTypeSubjects(
-            symbols, moduleLookup, consumingModule, analysis, injectionScope);
-
-        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
-        PatternSlots<DeclaredTypeSubject>.Collect(
-            pattern, subject, describes: null, analysis, resolver,
-            new PatternScope(moduleLookup, consumingModule),
+        pattern = ExpressionTypes.CaseOf(pattern);
+        var positions = new List<PatternPosition>();
+        PatternPositions.Collect(
+            pattern, subject.Bound, describes: null, analysis,
             static node => node is QualifiedIdentifierExpr or MemberAccessExpr or BinaryExpr or LiteralExpr
                 or IdentifierExpr,
-            slots);
+            positions);
 
-        foreach (var slot in slots)
+        foreach (var at in positions)
         {
+            var slot = new Slot(
+                at.Node,
+                ReferenceEquals(at.Node, pattern) ? subject
+                : at.Slot is { } held ? DeclaredTypeSubjects.ResolveBound(held, analysis, injectionScope)
+                : null,
+                at.Describes);
             if (slot.Node is QualifiedIdentifierExpr ambiguous
                 && !binders.Contains(ambiguous.Parts[0])
                 && analysis.HasTwoExampleRoots(ambiguous.Parts))
@@ -425,7 +442,7 @@ public static class ForeignVariantPatternAnalyzer
     /// </summary>
     private static void ReportLiteralOverAggregate(
         LiteralExpr literal,
-        PatternSlots<DeclaredTypeSubject>.Slot slot,
+        Slot slot,
         AstNode pattern,
         AstNode subjectExpr,
         Site where,
@@ -567,13 +584,16 @@ public static class ForeignVariantPatternAnalyzer
     /// <summary>The bare variant name a pattern writes, or null when the
     /// pattern is not one — a wildcard, a literal, a comparison, or an
     /// already-qualified variant, which answers to its own union.</summary>
-    private static string? BareVariantName(AstNode pattern) => pattern switch
+    private static string? BareVariantName(AstNode pattern) => ExpressionTypes.CaseOf(pattern) switch
     {
-        IdentifierExpr { Name: "_" } => null,
-        IdentifierExpr id => id.Name,
-        CallExpr { Target: IdentifierExpr { Name: not "_" } head } => head.Name,
+        IdentifierExpr id when !ExpressionTypes.IsValueName(id.Name) => id.Name,
+        CallExpr { Target: IdentifierExpr head } when !ExpressionTypes.IsValueName(head.Name) => head.Name,
         _ => null,
     };
+
+    /// <summary>A position of a pattern with the subject its value denotes,
+    /// read from the typed table (<see cref="PatternPositions"/>).</summary>
+    private readonly record struct Slot(AstNode Node, DeclaredTypeSubject? Subject, string? Describes);
 
     /// <summary>The construct the pattern sits in — vocabulary for the message.</summary>
     private enum Site
@@ -705,12 +725,11 @@ public static class ForeignVariantPatternAnalyzer
     }
 
     /// <summary>
-    /// Refuses a bare name at the top of a pattern over a subject whose type
-    /// declares no variants (#674). Trulic has no binding pattern (§4.7.6), so
-    /// the name is a variant reference that nothing answers. Only the bare
-    /// <see cref="IdentifierExpr"/> spelling is judged: <c>true</c>,
-    /// <c>false</c>, <c>None</c> and <c>Some(v)</c> are their own nodes, and a
-    /// bare name in a payload position binds.
+    /// Refuses a case at the top of a pattern over a subject whose type
+    /// declares no variants (#674, #1241 D16). A PascalCase name is a case,
+    /// and the subject has none, so the arm can never match: a name another
+    /// union declares is <c>TRULIC2098</c>, and one nothing declares is
+    /// <c>TRULIC2100</c>. A lowercase name binds and is not judged here.
     /// </summary>
     private static void CheckBareName(
         AstNode pattern,
@@ -718,33 +737,110 @@ public static class ForeignVariantPatternAnalyzer
         AstNode subject,
         Site site,
         ModuleAnalysis analysis,
+        SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        if (pattern is not IdentifierExpr { Name: not "_" } name)
-            return;
+        var subjectNoun = site == Site.MatchArm ? "match subject" : "table input";
+        CheckBareName(
+            pattern, subjectType, subjectNoun, $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subject)}'",
+            site, analysis, symbols, diagnostics);
+    }
 
-        var (subjectNoun, siteNoun, read) = site == Site.MatchArm
-            ? ("match subject", "arm", "read the subject in a guard")
-            : ("table input", "row", "read the input in the result");
-        var subjectText =
-            $"{subjectNoun} '{TransitionAnalyzer.DescribeSubject(subject)}' {MapEntry.TypeClause(subjectType, '\'')}";
+    /// <summary>The same refusal at any position: <paramref name="described"/>
+    /// names the position (<c>match subject 'n'</c>, <c>payload field 'V' of
+    /// 'Gold'</c>) and <paramref name="subjectNoun"/> what it is.</summary>
+    private static void CheckBareName(
+        AstNode pattern,
+        BoundType subjectType,
+        string subjectNoun,
+        string described,
+        Site site,
+        ModuleAnalysis analysis,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        var matched = ExpressionTypes.CaseOf(pattern);
+        var siteNoun = site == Site.MatchArm ? "arm" : "row";
+        var subjectText = $"{described} {MapEntry.TypeClause(subjectType, '\'')}";
+
+        // `Some(…)` and `None` are the cases of an Option, and of nothing else.
+        if (matched is SomeExpr or NoneExpr)
+        {
+            if (analysis.ResolveBaseType(subjectType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" })
+                return;
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{TransitionAnalyzer.DescribeSubject(matched)}' is a case of 'Option', and {subjectText}, "
+                + $"which is not an Option. The {siteNoun} can never match; bind the value with a lowercase name "
+                + "such as `v`, or write `_`.",
+                DiagnosticSeverity.Error,
+                matched.Location));
+            return;
+        }
+
+        // A case with a payload names its case by its head.
+        var head = matched is CallExpr { Target: IdentifierExpr target } ? target : matched;
+        if (head is not IdentifierExpr { Name: not "_" } name
+            || ExpressionTypes.IsValueName(name.Name))
+            return;
         var baseName = analysis.ResolveBaseType(subjectType)?.Base.Identity switch
         {
             BoundTypeIdentity.Declared declared => declared.Name,
             BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
             _ => null,
         };
-        // The subject's own type name lowered to a host type pattern, which
-        // matched every value; Trulic has no type pattern, so `_` says the same.
-        var message = string.Equals(name.Name, subjectType.Type.Name, StringComparison.Ordinal)
-                      || string.Equals(name.Name, baseName, StringComparison.Ordinal)
-            ? $"Pattern '{name.Name}' names the type of the {subjectNoun}, not a variant: {subjectText}, " +
-              $"and Trulic has no type pattern. Write `_` to match every value."
-            : $"Pattern '{name.Name}' names no variant: {subjectText}, " +
-              "which declares no variants, and Trulic has no binding pattern. " +
-              $"The {siteNoun} can never match; write `_`, a literal or a comparison, and {read}.";
-        diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.UnknownVariantPattern, message, DiagnosticSeverity.Error, pattern.Location));
+        var owners = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var entry in symbols.AllTypes)
+            if (VariantDomains.DomainOf(entry, symbols) is { } owner && owner.Declares(name.Name))
+                owners.Add(owner.Name);
+        // A call of a function or of a built-in type's constructor is a value
+        // the pattern would compare with, and the typing pass refuses it as
+        // no constant (TRULIC2158), which says more than "no case".
+        if (owners.Count == 0 && matched is CallExpr
+            && (analysis.FunctionsByName.ContainsKey(name.Name)
+                || SymbolTable.IsBuiltInTypeName(name.Name)))
+            return;
+        var binding = char.ToLowerInvariant(name.Name[0]) + name.Name[1..];
+        if (string.Equals(name.Name, subjectType.Type.Name, StringComparison.Ordinal)
+            || string.Equals(name.Name, baseName, StringComparison.Ordinal))
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{name.Name}' names the type of the {subjectNoun}, not a case: {subjectText}. "
+                + $"Write `_` to match every value, or a lowercase name such as `{binding}` to bind it.",
+                DiagnosticSeverity.Error,
+                name.Location));
+            return;
+        }
+
+        // Another type's name is no case either: a bare type is not a
+        // pattern (D16), and "names nothing" would be false about it.
+        if (owners.Count == 0 && symbols.ResolveType(name.Name, includeErrorTypes: true) is not null)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{name.Name}' names a type, not a case: {subjectText}, which declares no variants. "
+                + $"A bare type is no pattern, so the {siteNoun} can never match; write `_`, or a lowercase "
+                + $"name such as `{binding}` to bind the value.",
+                DiagnosticSeverity.Error,
+                name.Location));
+            return;
+        }
+        diagnostics.Add(owners.Count > 0
+            ? new Diagnostic(
+                DiagnosticCodes.ForeignUnionVariantPattern,
+                $"Pattern '{name.Name}' is a variant of {string.Join(" or ", owners.Select(o => $"'{o}'"))}, "
+                + $"and {subjectText}, which declares no variants. The {siteNoun} can never match; "
+                + $"write `_`, a literal, a comparison, or a lowercase name such as `{binding}` to bind the value.",
+                DiagnosticSeverity.Error,
+                name.Location)
+            : new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{name.Name}' names nothing: no union declares '{name.Name}', and {subjectText}, "
+                + $"which declares no variants. A PascalCase name in a pattern is a case, so the {siteNoun} can "
+                + $"never match; check the spelling, or write a lowercase name such as `{binding}` to bind the value.",
+                DiagnosticSeverity.Error,
+                name.Location));
     }
 
     private static void CheckPattern(
@@ -754,7 +850,6 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
-        PatternScope patternScope,
         Site site,
         List<Diagnostic> diagnostics,
         ISet<string> binders)
@@ -763,6 +858,7 @@ public static class ForeignVariantPatternAnalyzer
         // early return is a clarity guard rather than a behavioural one: without
         // it the owner lookup below simply finds nothing for a null name, so a
         // mutant removing it is equivalent.
+        pattern = ExpressionTypes.CaseOf(pattern);
         var variant = MatchArmSubsumption.VariantName(pattern);
         if (variant is null)
             return;
@@ -781,7 +877,7 @@ public static class ForeignVariantPatternAnalyzer
                 || analysis.PatternQualifierNames(pattern, subjectUnion.Name, subjectUnion.DeclaringModule);
             if (namesSubjectUnion && subjectUnion.PayloadOf(variant) is { } payload)
                 CheckSubPatterns(
-                    pattern, variant, payload, symbols, analysis, injectionScope, patternScope, site, diagnostics, binders);
+                    pattern, variant, payload, symbols, analysis, injectionScope, site, diagnostics, binders);
             return;
         }
 
@@ -861,7 +957,6 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
-        PatternScope patternScope,
         Site site,
         List<Diagnostic> diagnostics,
         ISet<string> binders)
@@ -871,7 +966,7 @@ public static class ForeignVariantPatternAnalyzer
             if (field is not null && analysis.BindType(field.Type) is { } fieldType)
                 CheckSubPattern(
                     subPattern, fieldType, $"payload field '{field.Name}' of '{variant}'",
-                    symbols, analysis, injectionScope, patternScope, site, diagnostics, binders);
+                    symbols, analysis, injectionScope, site, diagnostics, binders);
         }
 
         switch (pattern)
@@ -896,13 +991,30 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope,
-        PatternScope patternScope,
         Site site,
         List<Diagnostic> diagnostics,
-        ISet<string> binders)
+        ISet<string> binders,
+        bool nested = true)
     {
+        subPattern = ExpressionTypes.CaseOf(subPattern);
         switch (subPattern)
         {
+            // A PascalCase name in a payload is a case, as at the top (D16):
+            // over a union it names one of its variants, and over a type with
+            // no variants it can never match. The top of a pattern is the
+            // caller's (`CheckBareName` over the subject), so only a nested
+            // position is judged here.
+            case IdentifierExpr { Name: not "_" } name
+                when nested && !ExpressionTypes.IsValueName(name.Name)
+                     && analysis.VariantDomainOf(fieldType, injectionScope) is { } nameUnion:
+                CheckPattern(
+                    name, nameUnion, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders);
+                break;
+            case IdentifierExpr or CallExpr { Target: IdentifierExpr } or SomeExpr or NoneExpr
+                when nested && analysis.VariantDomainOf(fieldType, injectionScope) is null
+                     && !(subPattern is SomeExpr && IsOption(fieldType, analysis)):
+                CheckBareName(subPattern, fieldType, "payload field", fieldText, site, analysis, symbols, diagnostics);
+                break;
             case SomeExpr some
                 when analysis.ResolveBaseType(fieldType)?.Base is
                 {
@@ -911,12 +1023,12 @@ public static class ForeignVariantPatternAnalyzer
                 } option:
                 CheckSubPattern(
                     some.Value, option.TypeArguments[0], fieldText,
-                    symbols, analysis, injectionScope, patternScope, site, diagnostics, binders);
+                    symbols, analysis, injectionScope, site, diagnostics, binders);
                 break;
             case ConstructExpr or CallExpr or QualifiedIdentifierExpr
                 when analysis.VariantDomainOf(fieldType, injectionScope) is { } union:
                 CheckPattern(
-                    subPattern, union, fieldText, symbols, analysis, injectionScope, patternScope, site, diagnostics, binders);
+                    subPattern, union, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders);
                 break;
             // A shape or entity destructure: each field answers to its declared
             // type, as a variant payload field does (#1130). The shared walk
@@ -924,20 +1036,17 @@ public static class ForeignVariantPatternAnalyzer
             case ConstructExpr ctor
                 when DeclaredTypeSubjects.ResolveBound(fieldType, analysis, injectionScope)
                     is { Terminal: TerminalKind.Aggregate } aggregate:
-                var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
-                PatternSlots<DeclaredTypeSubject>.Collect(
-                    ctor, aggregate, describes: null, analysis,
-                    new DeclaredTypeSubjects(
-                        symbols, patternScope.ModuleLookup, patternScope.ConsumingModule, analysis, injectionScope),
-                    patternScope, node => !ReferenceEquals(node, ctor), slots);
-                foreach (var slot in slots)
+                var positions = new List<PatternPosition>();
+                PatternPositions.Collect(
+                    ctor, aggregate.Bound, describes: null, analysis, node => !ReferenceEquals(node, ctor), positions);
+                foreach (var position in positions)
                 {
-                    if (slot.Subject?.Bound is not { } memberType || slot.Describes is not { } describes)
+                    if (position.Slot is not { } memberType || position.Describes is not { } describes)
                         continue;
                     var dot = describes.LastIndexOf('.');
                     CheckSubPattern(
-                        slot.Node, memberType, $"field '{describes[(dot + 1)..]}' of '{describes[..dot]}'",
-                        symbols, analysis, injectionScope, patternScope, site, diagnostics, binders);
+                        position.Node, memberType, $"field '{describes[(dot + 1)..]}' of '{describes[..dot]}'",
+                        symbols, analysis, injectionScope, site, diagnostics, binders);
                 }
                 break;
         }
@@ -1149,4 +1258,7 @@ public static class ForeignVariantPatternAnalyzer
         collision && domain.DeclaringModule is not null
             ? $"{domain.DeclaringModule}.{domain.Name}"
             : domain.Name;
+
+    private static bool IsOption(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
 }

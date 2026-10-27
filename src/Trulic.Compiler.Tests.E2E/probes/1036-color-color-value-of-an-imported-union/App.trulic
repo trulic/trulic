@@ -3,6 +3,11 @@ module Probe.App
 import Probe.Lib
 
 rationale {
+  A value name starts lowercase (#1241, D16), and trulic compile fix renamed
+  the parameter Status to status, so Status.Ready(1) names the union with
+  no value in the way. The probe keeps the emitted qualification honest.
+  What follows was written of the PascalCase spelling.
+
   A value whose declared type has its own name keeps the static reading
   (Color Color), so `Status.Ready(1)` constructs a variant. With an IMPORTED
   union the emitted parameter type is `global::Probe.Lib.Status`, so the
@@ -11,7 +16,7 @@ rationale {
   leaves such a variant out, so the emitter names the variant's owner.
 }
 
-pure Make(Status: Status): Status
+pure Make(status: Status): Status
   verify "ready" {
     (Status.Draft) == Status.Ready(1)
   }

@@ -343,8 +343,8 @@ public static class OrderTransitions
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Apply(Order self, Order.Command command) => command switch
     {
-        Order.Command.Confirm => Confirm(self),
-        Order.Command.Pay => Pay(self),
+        Order.Command.Confirm _ => Confirm(self),
+        Order.Command.Pay _ => Pay(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 
@@ -375,6 +375,22 @@ internal static class __TrulicParseSupport
             // Convert.ToString returns "" (not null) for a null input, so guard it explicitly.
             ["actual"] = raw is null ? "null" : (global::System.Convert.ToString(raw, global::System.Globalization.CultureInfo.InvariantCulture) ?? "null"),
         };
+
+    // A map key that is a shape or a union is the JSON text of its
+    // value; a text that is no JSON stays a string, which its parser
+    // refuses as InvalidFormat.
+    internal static object? KeyValue(string key)
+    {
+        try
+        {
+            using (global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.Parse(key))
+                return Unwrap(document.RootElement.Clone());
+        }
+        catch (global::System.Text.Json.JsonException)
+        {
+            return key;
+        }
+    }
 
     internal static bool AsMap(object? raw, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)
     {

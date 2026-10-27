@@ -97,10 +97,10 @@ public static class DiagnosticRenderer
         sb.Append('\n').Append(pad).Append(" |");
         sb.Append('\n').Append(gutter).Append(" | ").Append(windowedLine);
         sb.Append('\n').Append(pad).Append(" | ");
-        sb.Append(new string(' ', windowedCaretCol - 1));
+        sb.Append(' ', windowedCaretCol - 1);
         if (color)
             sb.Append(Bold).Append(severityColor);
-        sb.Append(new string('^', Math.Min(caretWidth, Math.Max(windowedLine.Length - windowedCaretCol + 2, 1))));
+        sb.Append('^', Math.Min(caretWidth, Math.Max(windowedLine.Length - windowedCaretCol + 2, 1)));
         if (!string.IsNullOrEmpty(diagnostic.Label))
             sb.Append(' ').Append(diagnostic.Label);
         if (color)

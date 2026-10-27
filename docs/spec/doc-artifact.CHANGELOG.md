@@ -16,6 +16,12 @@ When the shape changes:
 
 ## 0.27 — 2026-10 (current)
 
+A union gains a required `cases` array (#1241, D8): every case in the order
+the declaration lists them, each a `unionCase` with its `name` and a `kind`,
+`type` for a case named by an existing type (with the `type` it holds) or
+`inline` for a variant the union declares (with its `fields`). `variants`
+keeps the inline cases alone, so a consumer of 0.25 reads what it read.
+
 `projection` is retired (#744). A read model is a shape's `transitions`
 block that takes its event union's facts, and its facts and rows already appear
 in that shape's `transitionGraph`. A module object no longer carries a

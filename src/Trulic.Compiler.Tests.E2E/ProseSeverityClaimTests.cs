@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -448,33 +448,43 @@ public class ProseSeverityClaimTests
         // errors in one item (2026 was a warning), and the benefits list whose
         // guardrail item restated TRULIC2092 left with the retired keyword;
         // item 12 still states it.
-        // 136 -> 140 with #744's guarded arrows: §3.6.1 states TRULIC2097's
+        // +3 come with the pattern grammar read by case (#1241, D16): §4.2's
+        // rule for a PascalCase name over a rejecting call's success type
+        // states TRULIC2100's and TRULIC2098's error severity, and §4.7.6's
+        // rule for a name its position does not declare states them in one
+        // sentence where two stated one. +2 are §3.5.3's TRULIC2166 and
+        // TRULIC2167 error severities for a union's type cases (#1241, D8).
+        // +1 is §3.5.3's TRULIC2169 error severity for an inline case named
+        // after a member of the struct a union with type cases emits as
+        // (#1241, review N4). +1 is §2.3's TRULIC2169 error severity for a
+        // declaration named after a member of the type it emits as (#1241).
+        // +4 with #744's guarded arrows: §3.6.1 states TRULIC2097's
         // error for an open chain and TRULIC2049's warning for a dead arrow,
         // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
-        // 140 -> 142 with #744's claims about a transition: §6.9.6 states
+        // +2 with #744's claims about a transition: §6.9.6 states
         // TRULIC2002's and TRULIC2128's error for a claim row.
-        // 142 -> 145 with #744's facts (PR 4): §3.6.1 states TRULIC2095 for a
+        // +3 with #744's facts (PR 4): §3.6.1 states TRULIC2095 for a
         // `check` in a group without `rejects`, and its obligations rule puts
         // TRULIC3001 and TRULIC3002 beside a fact's `rejects` row.
-        // 145 -> 143 with the projection's retirement (#744 PR 4, D5): §3.6's
+        // -2 with the projection's retirement (#744 PR 4, D5): §3.6's
         // projection prose leaves, and with it TRULIC2002's claim for `state`
         // in `init`, TRULIC2095's for a handler and for the `init` block, and
         // TRULIC2028's for a callee of another union (a fact calls no
         // rejecting function, TRULIC2141); TRULIC2140's §4.3 claim is
         // TRULIC2141's now. The read model's closed-set sentence states
         // TRULIC3004's error and TRULIC3003's warning.
-        // 143 -> 145 with #744 PR 4's review: §3.6.1's graph rule states
+        // +2 with #744 PR 4's review: §3.6.1's graph rule states
         // TRULIC2049's warning for a fact arrow never taken, and the retired
         // projection's `compile fix` paragraph states TRULIC3001 and
         // TRULIC2141 beside "rejects" for a merge that would not compile; the
         // obligations rule's TRULIC3001 sentence no longer carries a severity
         // word.
-        // 145 -> 146 with facts as a group headed by the union's name (#744
+        // +1 with facts as a group headed by the union's name (#744
         // PR 4): §3.6.1's coverage rule states TRULIC2029 beside "refused",
         // and its rejection rule states TRULIC3004 beside "reject" where it
         // stated TRULIC2095 beside "rejects"; the error channel's sentence
         // still states TRULIC2095.
-        Assert.Equal(146, harvest.Claims.Count());
+        Assert.Equal(153, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with the read model's closed set: TRULIC3003's warning.
@@ -703,9 +713,13 @@ public class ProseSeverityClaimTests
     [Fact]
     public void WhatThisGateDoesNotRead_IsRecordedAsANumber()
     {
+        // TRULIC2168 joined with the type cases (#1241, D8): the typing pass
+        // raises it as a hole, and the one site that turns holes into
+        // diagnostics reads the code from the hole, so no raise site names it
+        // beside a severity. A hole is always an error.
         Assert.Equal(
-            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC3006", "TRULIC3007", "TRULIC3008",
-             "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3006", "TRULIC3007",
+             "TRULIC3008", "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();

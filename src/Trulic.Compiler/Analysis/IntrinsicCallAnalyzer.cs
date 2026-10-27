@@ -399,12 +399,11 @@ public static class IntrinsicCallAnalyzer
                 // parameter, so a result that does not fit it is refused
                 // where it stands. The table types a branch at its slot
                 // (#1241), so the results are judged even when it does.
-                foreach (var result in ResultSites.At(
-                             call.Arguments[i], slot, site.Scope, site.Types, site.BoundTypes, analysis))
+                foreach (var result in analysis.Typed.ResultsAt(call.Arguments[i], slot, analysis))
                 {
                     // A constant fits only a slot it spells, as a whole
                     // argument does (an integer literal at a `Decimal`).
-                    var resultNode = result.Node is ExprStatement { Expression: var inner } ? inner : result.Node;
+                    var resultNode = result.Node;
                     var resultSlot = result.Slot;
                     // A `Some` of a constant types as nothing on its own, so
                     // its payload is judged at the slot's payload.
@@ -415,9 +414,7 @@ public static class IntrinsicCallAnalyzer
                     {
                         (resultNode, resultSlot) = (payload, payloadSlot);
                     }
-                    var judged = ReferenceEquals(resultSlot, result.Slot)
-                        ? result.Type
-                        : ExpressionTypes.Read(resultNode, result.Scope, site.Types, site.BoundTypes, analysis, site.Binders);
+                    var judged = ReferenceEquals(resultSlot, result.Slot) ? result.Type : analysis.Typed.TypeOf(resultNode);
                     if (judged is not { } resultType
                         || analysis.ValueFitsSlot(resultType, resultSlot)
                         || IntrinsicCallSignatures.ConstantSpellsSlot(resultNode, resultSlot, analysis))

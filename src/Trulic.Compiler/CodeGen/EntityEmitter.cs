@@ -11,6 +11,18 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class EntityEmitter
 {
+    /// <summary>
+    /// The names an entity cannot take (TRULIC2169): the members of the
+    /// record it emits as, as for a shape (<see cref="ShapeEmitter.ReservedNames"/>):
+    /// each would sit beside the type's own name (CS0542). <c>HostMemberNameTests</c>
+    /// compiles each against the emitted record.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
+        "Parse", "ParseDraft", "ParseAt", "Validate",
+    };
+
     public static string Emit(
         EntityDecl decl,
         IReadOnlyList<string> identityFields,
@@ -35,11 +47,14 @@ public static class EntityEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
 
-        // Record parameters (positional constructor)
+        // Record parameters (positional constructor); a field whose type
+        // holds a map is written and read in the form its parser reads (#1241).
+        var converters = WireFormWriter.FieldConverters(name, decl.TypeParams, decl.Fields, parserRegistry);
         var paramList = string.Join(",\n    ",
             decl.Fields.Select(f =>
             {
-                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls);
+                var tagAttrs = CommonEmitter.EmitFieldTagAttributes(f.Tags, tagDecls)
+                    + (converters.Attributes.TryGetValue(f.Name, out var converter) ? converter : "");
                 return $"{tagAttrs}{CommonEmitter.ResolveType(f.Type, context, SubstituteTypeParameter)} {f.Name}";
             }));
 
@@ -100,6 +115,7 @@ public static class EntityEmitter
 
         sb.AppendLine("}");
         ShapeEmitter.EmitExampleCompanion(sb, name, decl.TypeParams, decl.Examples, decl.Fields, context, docCrefs);
+        sb.Append(converters.Classes);
         return sb.ToString();
     }
 

@@ -196,7 +196,13 @@ internal sealed partial class DocBuilder
 
     private Doc BuildUnion(UnionDecl u)
     {
-        var header = T("union " + u.Name + FormatTypeParams(u.TypeParams));
+        var typeCases = u.TypeCases.Count == 0
+            ? ""
+            : "(" + string.Join(", ", u.TypeCases.Select(c => c.Format())) + ")";
+        var header = T("union " + u.Name + FormatTypeParams(u.TypeParams) + typeCases);
+        // A union of type cases alone has no brace (#1241, D8).
+        if (u.TypeCases.Count > 0 && u.Variants.Count == 0)
+            return WithDocAndTags(u.Doc, Array.Empty<TagApplication>(), header);
         var members = u.Variants
             .Select(v => new MemberItem(EffectiveTopLine(v), v.Location.Line, () => BuildVariant(v)))
             .ToList();
