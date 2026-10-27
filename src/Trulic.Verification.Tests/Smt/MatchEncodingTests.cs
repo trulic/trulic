@@ -504,6 +504,48 @@ public class MatchEncodingTests
         Assert.Equal(VerificationState.Verified, result.State);
     }
 
+    /// <summary>
+    /// The value a type case holds is a payload like a named field's, so it
+    /// carries what its declared type admits (#1241): the alias checks of a
+    /// refined alias it is, the alias checks of a field read off a shape it
+    /// is, and, for a union it is, those of the value that union holds in
+    /// turn. Each narrowed arm no runtime value meets reports the type
+    /// uninhabited; each control that one meets leaves it inhabited.
+    /// </summary>
+    /// <remarks>
+    /// The held value was minted bare, so <c>Positive n</c> ranged over every
+    /// integer and <c>n &lt;= 0</c> reported a <c>Holder</c> no run can build.
+    /// </remarks>
+    [Theory]
+    [InlineData("union Only(Positive)", "Only", "Positive n => n <= 0", VerificationState.Failed)]
+    [InlineData("union Only(Positive)", "Only", "Positive n => n > 5", VerificationState.Verified)]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card c => c.Number <= 0", VerificationState.Failed)]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card { Number: n } => n <= 0", VerificationState.Failed)]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card c => c.Number > 5", VerificationState.Verified)]
+    [InlineData("union Inner(Positive)\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Positive n => n <= 0\n    }", VerificationState.Failed)]
+    [InlineData("union Inner(Positive)\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Positive n => n > 5\n    }", VerificationState.Verified)]
+    [InlineData("union Inner {\n  Num(Value: Positive)\n}\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Num(v) => v <= 0\n    }", VerificationState.Failed)]
+    public void ATypeCasesHeldValue_CarriesWhatItsTypeAdmits(
+        string declarations, string union, string arm, VerificationState expected)
+    {
+        var run = Verify(
+            "module Match.HeldRefinement\n\n"
+            + "type Positive: Integer\n"
+            + "  check value > 0 rejects \"not positive\"\n\n"
+            + declarations + "\n\n"
+            + "shape Holder {\n"
+            + "  Held: " + union + "\n"
+            + "  check match Held {\n"
+            + "    " + arm + "\n"
+            + "  } rejects \"narrowed\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
+        Assert.True(result.State == expected, $"{result.State} ({result.Reason}): {result.Message}");
+        if (expected == VerificationState.Failed)
+            Assert.Equal(VerificationFailureReason.TypeUninhabited, result.Reason);
+    }
+
     // ---- the refusals that remain ------------------------------------------
 
     /// <summary>

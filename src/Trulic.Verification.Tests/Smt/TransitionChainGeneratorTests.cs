@@ -147,6 +147,53 @@ public class TransitionChainGeneratorTests
         Assert.True(seconds is < 3 and not 1, $"Seconds = {seconds} does not fall through");
     }
 
+    /// <summary>
+    /// A guard reads a union input's held value as a match arm does, so the
+    /// value ranges over what its type admits (#1241): over
+    /// <c>union Only(Positive)</c>, guards that take every positive value
+    /// leave the <c>otherwise</c> no input reaches, rather than one a
+    /// non-positive value no run has would reach.
+    /// </summary>
+    [Fact]
+    public void AGuardOverAHeldRefinedValue_SeesOnlyTheValuesItsTypeAdmits()
+    {
+        var output = Run(Header + """
+            type Positive: Integer
+              check value > 0 rejects "not positive"
+
+            union Only(Positive)
+
+            union Job {
+              Candidate
+              Failed
+              Manual
+              Done
+
+              transitions {
+                Wait(o: Only) {
+                  Candidate => Manual when match o {
+                    Positive n => n >= 5
+                  }
+                  Candidate => Failed when match o {
+                    Positive n => n >= 1
+                  }
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "wait" {
+                  Wait(Candidate, 5) == Manual
+                  Wait(Candidate, 1) == Failed
+                  Wait(Candidate, 2) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.True(fallthrough.State == VerificationState.Failed, $"{fallthrough.State}: {fallthrough.Message}");
+        Assert.Equal(VerificationFailureReason.TransitionArrowUnreachable, fallthrough.Reason);
+    }
+
     [Fact]
     public void AnArrowTheEarlierGuardsCover_IsAVerifiedDefect()
     {
