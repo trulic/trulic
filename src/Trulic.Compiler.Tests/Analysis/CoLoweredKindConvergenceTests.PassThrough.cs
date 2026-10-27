@@ -147,6 +147,11 @@ public partial class CoLoweredKindConvergenceTests
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
+            // A reject statement declares no name; the lambda in its payload
+            // does, and the walk reaches it there (#751, #1241 D16).
+            [("ValueNameCaseAnalyzer", "RejectStatement")] = (
+                DiagnosticCodes.PascalCaseValueName,
+                "pure F(n: Integer): Integer\n  rejects E\n  verify \"rows\" {\n    (1) rejects E.Bad(2)\n  }\n{\n  reject E.Bad([n].map(Item => Item + 1).length);\n}"),
             // Not a diagnostic: the binder names LSP rename refuses over. A
             // pattern binder under a comparison is still one of them.
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (

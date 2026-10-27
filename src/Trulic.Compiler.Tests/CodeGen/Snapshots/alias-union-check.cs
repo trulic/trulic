@@ -28,11 +28,25 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
 
     private Accepted(Grade value, bool __checked) => __value = value;
 
-    public Grade Value { get => __value; init => __value = Create(value).__value; }
+    public Grade Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out Grade Value) => Value = __value;
 
-    public static Accepted Create(Grade value)
+    /// <summary>The value as a Accepted, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<Accepted, global::Test.AliasUnionCheck.GradeError> Create(Grade value)
+    {
+        if (!(value switch
+        {
+            Grade.Variants.Pass => true,
+            Grade.Variants.Merit => true,
+            Grade.Variants.Fail => false,
+            _ => throw new global::System.InvalidOperationException("Non-exhaustive match")
+        }))
+            return global::Trulic.Runtime.Result.Error<Accepted, global::Test.AliasUnionCheck.GradeError>(GradeError.NotAccepted("a failing grade is not accepted"));
+        return global::Trulic.Runtime.Result.Ok<Accepted, global::Test.AliasUnionCheck.GradeError>(new Accepted(value, __checked: true));
+    }
+
+    private static Accepted Checked(Grade value)
     {
         if (!(value switch
         {
@@ -43,8 +57,9 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
         }))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:NotAccepted", "a failing grade is not accepted"),
-                "NotAccepted", null, nameof(value),
-                $"Value '{value}' is not a valid Accepted");
+                "Test.AliasUnionCheck.GradeError.NotAccepted", null, nameof(value),
+                $"Value '{value}' is not a valid Accepted: a failing grade is not accepted",
+                rejection: GradeError.NotAccepted("a failing grade is not accepted"));
         return new Accepted(value, __checked: true);
     }
 
@@ -61,7 +76,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>
     }
 
     public static implicit operator Grade(Accepted self) => self.Value;
-    public static implicit operator Accepted(Grade value) => Create(value);
+    public static implicit operator Accepted(Grade value) => Checked(value);
 
     public bool Equals(Accepted other) => global::Trulic.Runtime.TrulicEquality.AreEqual<Grade>(this.Value, other.Value);
 

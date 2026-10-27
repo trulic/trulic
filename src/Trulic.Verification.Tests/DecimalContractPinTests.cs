@@ -46,26 +46,20 @@ public class DecimalContractPinTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, name), content);
 
     /// <summary>
-    /// A `Decimal` ROUNDS at the 28th fractional digit rather than throwing, and
-    /// the PROOF tier does not model that: it encodes `Decimal` as an exact
-    /// real, where halving a positive is positive. The runtime rounds
-    /// <c>Halve(1e-28)</c> to <c>0</c>, so the claim is false for the smallest
-    /// positive `Decimal` and the proof reports `Verified` anyway.
+    /// A `Decimal` ROUNDS at the 28th fractional digit rather than throwing.
+    /// The runtime rounds <c>Halve(1e-28)</c> to <c>0</c>, so "a positive
+    /// input stays positive" is false for the smallest positive `Decimal`.
     ///
-    /// <para>The other two surfaces see it. The sampler evaluates in the host
-    /// decimal AND now draws the scale extreme, so it reports `Failed` with
-    /// that value as the counter-example; a `verify` row states the rounding
-    /// directly and passes. So the three surfaces answer three ways on one
-    /// body, and the PROOF is the one that is wrong.</para>
-    ///
-    /// <para>THAT is the #910 rounding gap, and this asserts all three as
-    /// measured. Retire by stating the rounding rule as Trulic's own (§3.1.4's
-    /// open row) and making the proof tier answer for it: it either models the
-    /// scale limit or refuses a `*` that adds scale. This is #910's, not
-    /// #979's — the pin cites the issue whose fix retires it.</para>
+    /// <para>RETIRED (#910). The proof tier encoded `Decimal` as an exact real,
+    /// where halving a positive is positive, and reported `Verified`. It now
+    /// refuses a `*` whose exact product can need more than 28 places, so the
+    /// claim goes to the sampler. The sampler evaluates in the host decimal and
+    /// draws the scale extreme, so the claim reports `Failed` with that value
+    /// as the counter-example. A `verify` row states the rounding directly and
+    /// passes. All three surfaces now agree.</para>
     /// </summary>
     [Fact]
-    public void HalvingAtTheScaleLimit_IsProvedTrue_AndFalsifiedByTheOtherTwoTiers()
+    public void HalvingAtTheScaleLimit_IsRefusedByTheProof_AndFalsifiedByTheSampler()
     {
         WriteSource("halve.trulic", """
             module Audit.DecimalPrecision
@@ -91,18 +85,20 @@ public class DecimalContractPinTests : IDisposable
             run.Results, r => r.EntryName.Contains("halves_to_zero", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, row.State);
 
-        // The proof says every positive input stays positive, over the reals,
-        // where it is true.
+        // The proof refuses the product, and the sampler it hands the claim to
+        // falsifies it with the value the row states.
         var proof = Assert.Single(run.Results, r => r.EntryName == "forall_Halve_a_positive_input_stays_positive");
-        Assert.Equal(VerificationState.Verified, proof.State);
-        Assert.Null(proof.SampledCases);
-
-        // And the sampler falsifies the proof with the value the row states,
-        // because it evaluates where the host rounds.
-        var conjecture = SamplerTier.Answer(run, "forall_Halve_a_positive_input_stays_positive");
-        Assert.Equal(VerificationState.Failed, conjecture.State);
+        Assert.Equal(VerificationState.Failed, proof.State);
+        Assert.NotNull(proof.SampledCases);
         Assert.Contains(
-            "0.0000000000000000000000000001", conjecture.Message, StringComparison.Ordinal);
+            "0.0000000000000000000000000001", proof.Message, StringComparison.Ordinal);
+
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(
+            File.ReadAllText(Path.Combine(_tempDir, "halve.trulic")));
+        var fn = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single();
+        var z3 = Trulic.Verification.Smt.ProofDischargeEngine.Discharge(fn.ForallBlocks[0], fn, module);
+        Assert.Equal(Trulic.Verification.Smt.ProofDischargeEngine.Outcome.Refused, z3.Outcome);
+        Assert.Contains("more digits than a Decimal holds", z3.Detail, StringComparison.Ordinal);
     }
 
     /// <summary>

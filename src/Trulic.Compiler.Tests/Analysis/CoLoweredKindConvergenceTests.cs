@@ -984,9 +984,6 @@ public partial class CoLoweredKindConvergenceTests
                 "reads an import's module name off the import list (ADR-0017)",
             ["ExternModuleAnalyzer"] =
                 "judges which DECLARATIONS an extern module may hold (ADR-0001)",
-            ["GenericTypeArgumentSpellingAnalyzer"] =
-                "judges a construction's written type arguments through the binder; it reached expression kinds only "
-                + "through the transition error-union injection #744 removed",
             ["HostMemberNameAnalyzer"] =
                 "judges a declaration's NAME, and its fields' names, against the members of the type it emits as (#1241)",
             ["ImportGraphAnalyzer"] =
@@ -999,8 +996,6 @@ public partial class CoLoweredKindConvergenceTests
                 "judges WHERE the subject keyword may appear, by row position (ADR-0012)",
             ["TypeUnionAnalyzer"] =
                 "judges the TYPES a union lists as its cases, a declaration with no expression (#1241, D8b)",
-            ["ValueNameCaseAnalyzer"] =
-                "judges the SPELLING of a value's declaration, a parameter or a binder (#1241, D16)",
             ["VerifyLabelAnalyzer"] =
                 "compares a function's verify block labels, never an expression (#922)",
         };

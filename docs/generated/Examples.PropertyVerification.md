@@ -111,7 +111,7 @@ hold would read as that law in the rendered docs.
 
 **Forall claims:**
 
-- **addition commutes** _[proven]_ — `forall (a, b)`
+- **addition commutes** _[sampled(74)]_ — `forall (a, b)`
   - `(a, b)` == it(b, a) — inferred: `a: Amount`, `b: Amount`, `it(b, a): Decimal`
 - **adding zero reaches no defect** _[proven]_ — `forall (a)`
   - `(a, 0.0)` == a + 0.0 — inferred: `a: Amount`, `a + 0.0: Decimal`
@@ -154,12 +154,14 @@ surfaces on reruns.
 
 - **zero rate is the identity** _[proven]_ — `forall (amount)`
   - `(amount, 0.0)` == amount — inferred: `amount: Decimal`
-- **non-negative rate never inflates a non-negative amount** _[proven]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **non-negative rate never inflates a non-negative amount** _[sampled(16)]_ — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
 ## Trust
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
+| sampled | `ApplyDiscount` | `non-negative rate never inflates a non-negative amount` | held on 16 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds |
+| sampled | `Sum` | `addition commutes` | held on 74 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds |
 | accepted survivor | `Abs` | `RelationalSwap < -> <= #1` | Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share. |
 

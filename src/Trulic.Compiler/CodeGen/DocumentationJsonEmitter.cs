@@ -392,10 +392,8 @@ public static class DocumentationJsonEmitter
         w.WriteString("name", t.Name);
         WriteDoc(w, t.Doc);
         w.WriteString("baseType", t.BaseType.Format());
-        if (t.RejectsType is not null)
-            w.WriteString("rejects", t.RejectsType.Format());
         if (t.Checks.Count > 0)
-            WriteChecksArray(w, t.Checks, "/types/" + t.Name);
+            WriteChecksArray(w, t.Checks, "/types/" + t.Name, t.Name);
         w.WriteStartArray("verifications");
         foreach (var v in t.VerifyBlocks)
         {
@@ -426,7 +424,8 @@ public static class DocumentationJsonEmitter
     /// and an unlabelled one falls back to its position
     /// (<c>#/types/Age/check/0</c>).
     /// </summary>
-    private static void WriteCheckClause(Utf8JsonWriter w, CheckClause check, string anchorBase, int index)
+    private static void WriteCheckClause(
+        Utf8JsonWriter w, CheckClause check, string anchorBase, int index, string? aliasName = null)
     {
         w.WriteStartObject();
         if (check.Label is not null)
@@ -434,6 +433,14 @@ public static class DocumentationJsonEmitter
         w.WriteString("anchor", CheckAnchor.Fragment(anchorBase, check.Label, index));
         w.WriteString("condition", TrulicExpressionFormatter.Format(check.Condition));
         w.WriteString("rejects", TrulicExpressionFormatter.Format(check.RejectsExpr));
+        // #751: an alias's check names a real rejection, scoped to the alias
+        // when the name is its own, and the text after it is a message.
+        if (aliasName is not null && RejectionForms.Resolve(check.RejectsExpr) is { } form)
+        {
+            w.WriteString("rejection", form.Owner is null ? $"{aliasName}.{form.Variant}" : form.Owner + "." + form.Variant);
+            if (AliasRejectionKinds.MessageOf(check) is { } message)
+                w.WriteString("message", message);
+        }
         if (check.Because is not null)
             w.WriteString("because", check.Because);
         w.WriteEndObject();
@@ -941,11 +948,12 @@ public static class DocumentationJsonEmitter
     /// a <c>check ... because ...</c> is declared round-trips through the
     /// documentation pipeline with identical shape.
     /// </summary>
-    private static void WriteChecksArray(Utf8JsonWriter w, IReadOnlyList<CheckClause> checks, string anchorBase)
+    private static void WriteChecksArray(
+        Utf8JsonWriter w, IReadOnlyList<CheckClause> checks, string anchorBase, string? aliasName = null)
     {
         w.WriteStartArray("checks");
         for (var i = 0; i < checks.Count; i++)
-            WriteCheckClause(w, checks[i], anchorBase, i);
+            WriteCheckClause(w, checks[i], anchorBase, i, aliasName);
         w.WriteEndArray();
     }
 
@@ -1254,7 +1262,18 @@ public static class DocumentationJsonEmitter
         // Rejection target (for functions that can reject domain errors)
         var effectiveRejects = ExternContracts.GetEffectiveRejects(func);
         if (effectiveRejects is not null)
-            w.WriteString("rejects", effectiveRejects.Format());
+        {
+            // #751: `rejects A | B` is a set of channels. `rejects` keeps the
+            // clause as written, and `rejectsChannels` lists each channel.
+            var channels = func.Kind == FunctionKind.Extern
+                ? [effectiveRejects]
+                : func.RejectsChannels.ToList();
+            w.WriteString("rejects", string.Join(" | ", channels.Select(c => c.Format())));
+            w.WriteStartArray("rejectsChannels");
+            foreach (var channel in channels)
+                w.WriteStringValue(channel.Format());
+            w.WriteEndArray();
+        }
 
         // Ambient capabilities required by contextual functions
         if (func.Capabilities.Count > 0)

@@ -326,6 +326,7 @@ public class RefusalCensusTests
         {
             "CivilConversion",
             "DefectFreedomUnproven",
+            "InexactDecimalArithmetic",
             "NonExactDecimalDivision",
         };
 
@@ -390,6 +391,14 @@ public class RefusalCensusTests
             "module CensusFixture.Division\n\nshape Rate {\n  Num: Decimal\n"
             + "  check Num / 3.0 > 0.0 rejects \"not positive\"\n}\n",
             "NonExactDecimalDivision", "LanguageIntended", "Refused"
+        },
+        {
+            "Product",
+            "module CensusFixture.Product\n\npure Scale(a: Decimal, b: Decimal): Decimal\n"
+            + "  verify \"concrete\" { (2.0, 3.0) == 6.0 }\n"
+            + "  verify \"commutes\" forall (a, b) where a >= 0.0 && a <= 10.0 && b >= 0.0 && b <= 10.0 {\n"
+            + "    (a, b) == b * a\n  }\n{\n  return a * b;\n}\n",
+            "InexactDecimalArithmetic", "LanguageIntended", "Refused"
         },
         {
             "OpaqueEquality",
@@ -593,6 +602,8 @@ public class RefusalCensusTests
         var expected = new (string Cause, int Refused, int EncoderGap, int Modules)[]
         {
             ("UnencodedCollectionMember", 3, 0, 3),
+            // ApplyDiscount's product and Sum's sum, one module (#751).
+            ("InexactDecimalArithmetic", 2, 0, 1),
             ("NonExactDecimalDivision", 2, 0, 1),
             ("CivilConversion", 1, 0, 1),
             ("DefectFreedomUnproven", 1, 0, 1),
@@ -692,7 +703,7 @@ public class RefusalCensusTests
 
         Assert.Equal(2, byOwnership.Count);
         Assert.Equal(5, byOwnership["EncoderOwned"]);
-        Assert.Equal(4, byOwnership["LanguageIntended"]);
+        Assert.Equal(6, byOwnership["LanguageIntended"]);
     }
 
     /// <summary>
@@ -872,12 +883,16 @@ public class RefusalCensusTests
     {
         var census = Taken.Value;
 
-        // The corpus holds no sampled Verified row today.
+        // The corpus holds two sampled Verified rows: ApplyDiscount's product
+        // the solver cannot prove exact (#910), and Sum's commuted sum, which
+        // can need more digits than a Decimal holds (#751).
         // `ASampledClaim_StillCountsZ3sRefusal_OnTheRefusedChannel` drives that
-        // arm from a fixture, so its absence here is a measurement.
+        // arm from a fixture as well.
         Assert.Equal(
             new[]
             {
+                "examples/PropertyVerification.trulic forall_ApplyDiscount_non_negative_rate_never_inflates_a_non_negative_amount Verified RefusedOperator Refused",
+                "examples/PropertyVerification.trulic forall_Sum_addition_commutes Verified RefusedOperator Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/716-unbounded-high-degree-polynomial/Probe.trulic forall_PowN_no_integer_in_the_band_hits_that_value Failed ProofDisproven none",
                 "src/Trulic.Compiler.Tests.E2E/probes/796-instant-shift-past-the-host-range/Probe.trulic forall_Shift_shifting_by_a_non_negative_window_never_moves_back Refused DefectFreedomUnproven Refused",
                 "src/Trulic.Compiler.Tests.E2E/probes/827-civil-component-of-a-date/Probe.trulic forall_YearOf_a_year_is_positive Refused RefusedOperator Refused",
@@ -892,27 +907,36 @@ public class RefusalCensusTests
 
     /// <summary>
     /// The finding about the example corpus, not about the engine (#897): the
-    /// shipped examples do reach refusals, and every one of them is a
-    /// whole-module VC. No <c>verify</c> claim, with or without <c>forall</c>,
-    /// in <c>examples/</c> refuses, which is why
-    /// <c>docs/generated/docs.json</c> documents no refused claim and
-    /// the documentation surface exercises no refusal at all.
-    /// <para>One row is left, and it is the reason the render did not move when
-    /// the examples' decision tables started discharging: the file records
-    /// documented claims, and a module VC is not one.</para>
+    /// shipped examples reach three refusals. One is a whole-module VC, and it
+    /// is the reason the render did not move when the examples' decision
+    /// tables started discharging: the file records documented claims, and a
+    /// module VC is not one.
+    /// <para>The others are <c>forall</c> claims Z3 refuses and the sampler
+    /// then holds: ApplyDiscount's <c>amount * (1.0 - rate)</c> can need more
+    /// places than the host holds (#910), and Sum's <c>a + b</c> more digits
+    /// (#751), and the solver finds such inputs. Each row reports
+    /// <c>Verified</c> with a case count, so the documented claim is sampled
+    /// rather than refused.</para>
     /// </summary>
     [Fact]
-    public void TheExampleCorpus_RefusesOnlyModuleVcs_SoItsDocumentedClaimsShowNone()
+    public void TheExampleCorpus_RefusesOneModuleVc_AndSamplesTwoClaims()
     {
         var census = Taken.Value;
         var fromExamples = census.AllRows
             .Where(r => r.Module.StartsWith("examples/", StringComparison.Ordinal))
+            .OrderBy(r => r.Entry, StringComparer.Ordinal)
             .ToList();
 
-        Assert.Single(fromExamples);
-        Assert.DoesNotContain(fromExamples, r =>
-            r.Entry.StartsWith("forall_", StringComparison.Ordinal));
-        Assert.All(fromExamples, r => Assert.StartsWith("vc.", r.Entry, StringComparison.Ordinal));
+        Assert.Equal(3, fromExamples.Count);
+        Assert.Equal(
+            "forall_ApplyDiscount_non_negative_rate_never_inflates_a_non_negative_amount", fromExamples[0].Entry);
+        Assert.Equal("forall_Sum_addition_commutes", fromExamples[1].Entry);
+        foreach (var sampled in fromExamples.Take(2))
+        {
+            Assert.Equal("InexactDecimalArithmetic", NameOf(Assert.Single(CausesMatching(sampled.Reason, sampled.Message))));
+            Assert.Contains("sampled", sampled.Message, StringComparison.Ordinal);
+        }
+        Assert.StartsWith("vc.", fromExamples[2].Entry, StringComparison.Ordinal);
     }
 
     // ---- the instrument ----------------------------------------------------
@@ -1174,6 +1198,9 @@ public class RefusalCensusTests
 
         if (message.Contains("is refused unless the operands are statically exact", StringComparison.Ordinal))
             matched.Add(RefusalCause.NonExactDecimalDivision);
+
+        if (message.Contains("`+`, `-` or `*` over Decimal is refused when its exact result can need more digits than", StringComparison.Ordinal))
+            matched.Add(RefusalCause.InexactDecimalArithmetic);
 
         if (message.Contains("civil conversion is not linear integer arithmetic", StringComparison.Ordinal))
             matched.Add(RefusalCause.CivilConversion);

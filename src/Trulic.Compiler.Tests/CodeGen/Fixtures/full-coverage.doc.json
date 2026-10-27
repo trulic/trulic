@@ -46,6 +46,8 @@
               "anchor": "#/types/Money/check/0",
               "condition": "value >= 0.0",
               "rejects": "InvalidMoney(\"must be non-negative\")",
+              "rejection": "Money.InvalidMoney",
+              "message": "orders can't be negative",
               "because": "orders can't be negative"
             }
           ],
@@ -59,7 +61,9 @@
               "label": "positive",
               "anchor": "#/types/Quantity/check/positive",
               "condition": "value > 0",
-              "rejects": "InvalidQuantity(\"must be positive\")"
+              "rejects": "InvalidQuantity(\"must be positive\")",
+              "rejection": "Quantity.InvalidQuantity",
+              "message": "must be positive"
             }
           ],
           "verifications": []
@@ -567,6 +571,9 @@
             }
           ],
           "rejects": "OrderError",
+          "rejectsChannels": [
+            "OrderError"
+          ],
           "capabilities": [
             "Moment"
           ],

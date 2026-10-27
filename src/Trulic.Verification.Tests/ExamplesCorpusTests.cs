@@ -120,15 +120,25 @@ public class ExamplesCorpusTests
                 optedIn.Results.Count(r => r.State == state));
         }
 
-        // Evidence comes from a Z3 proof only. Every forall claim in the
-        // examples is proven, none sampled, so evidence covers all of them.
-        Assert.DoesNotContain(optedIn.Results, r => r.SampledCases is not null);
+        // Evidence comes from a Z3 proof only. Two forall claims in the
+        // examples are sampled: ApplyDiscount's non-negative rate, whose
+        // `amount * (1.0 - rate)` the solver cannot prove the host holds
+        // without rounding (#910), and Sum's commuted `a + b`, which can need
+        // more digits than a Decimal holds (#751). Every other forall claim
+        // is proven, so evidence covers all of them.
+        Assert.Equal(
+            [
+                "forall_ApplyDiscount_non_negative_rate_never_inflates_a_non_negative_amount",
+                "forall_Sum_addition_commutes",
+            ],
+            optedIn.Results.Where(r => r.SampledCases is not null).Select(r => r.EntryName).Order(StringComparer.Ordinal));
         var verifiedProofs = optedIn.Results
             .Where(VerificationStatePolicy.IsProven)
             .ToArray();
         // 7 -> 9: DeletionStatus's two claims about a transition (#744) are
-        // proven and carry evidence like a function's.
-        Assert.Equal(9, verifiedProofs.Length);
+        // proven and carry evidence like a function's. 9 -> 8 -> 7: the two
+        // sampled claims above.
+        Assert.Equal(7, verifiedProofs.Length);
         Assert.All(verifiedProofs, r => Assert.NotNull(r.ProofEvidence));
         Assert.All(optedIn.Results.Except(verifiedProofs), r => Assert.Null(r.ProofEvidence));
     }

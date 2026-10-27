@@ -2180,6 +2180,34 @@ public static class DiagnosticCodes
     /// </summary>
     public const string HostMemberName = "TRULIC2169";
 
+    /// <summary>
+    /// A bare rejection name that more than one visible constrained alias
+    /// declares inline (#751), in a <c>rejects</c> clause, a verify row, a
+    /// <c>reject</c> statement or a match arm. Each alias's name is its own
+    /// error, so the author writes the owner: <c>WireId.OutOfRange</c>.
+    /// The same code reports a bare name two channels of one clause declare,
+    /// and a bare arm of <c>match Band(i)</c> whose name two owners of the
+    /// alias's checks declare.
+    /// </summary>
+    public const string AmbiguousRejection = "TRULIC2170";
+
+    /// <summary>
+    /// A channel of a function's <c>rejects</c> clause that names no rejection
+    /// (#751): a constrained alias as a whole (<c>rejects WireId</c>), where the
+    /// clause names one of its rejections (<c>rejects WireId.OutOfRange</c>), or
+    /// <c>Owner.Name</c> where the owner declares no rejection of that name.
+    /// </summary>
+    public const string UnknownRejectionChannel = "TRULIC2171";
+
+    /// <summary>
+    /// A constrained alias's own rejection written with a value where it is
+    /// named (#751): <c>(-1) rejects WireId.OutOfRange("negative")</c> in a
+    /// verify row, or a match arm <c>WireId.OutOfRange("negative") =&gt; …</c>.
+    /// The text after a name in a check is the check's message, not a payload,
+    /// so a use names the rejection alone.
+    /// </summary>
+    public const string RejectionMessageAsPayload = "TRULIC2172";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

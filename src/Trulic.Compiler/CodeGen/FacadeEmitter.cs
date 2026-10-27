@@ -131,7 +131,7 @@ public static class FacadeEmitter
         var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
         string errorType;
         if (func.Rejects is not null)
-            errorType = hasValidatedAliasParam ? "object" : CommonEmitter.ResolveType(func.Rejects, context);
+            errorType = hasValidatedAliasParam ? "object" : FunctionEmitter.ErrorTypeOf(func, context)!;
         else
             errorType = "string";
         var fullReturnType = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";

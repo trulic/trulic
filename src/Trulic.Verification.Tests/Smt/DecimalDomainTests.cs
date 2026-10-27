@@ -91,21 +91,28 @@ public class DecimalDomainTests
             SmtExprEncoder.Numeral(CoefficientBound));
 
     /// <summary>
-    /// The differential the bound buys. One claim, two domains: the product of
-    /// two inputs the `where` clause bounds is inside the range and discharges,
-    /// and the same product over the whole type is not and refuses. Without the
-    /// obligation both answer <c>Verified</c>, which is the verdict this change
-    /// retires.
+    /// The differential the bound buys. One claim, three domains: over the
+    /// whole type the product leaves the range, a defect; under the `where`
+    /// bound it stays inside the range, so no defect is reached, and it is
+    /// refused only because a 28-digit input doubles past what a Decimal holds
+    /// (#751); at one input it is exact and discharges. Without the range
+    /// obligation the first answered <c>Verified</c>, which is the verdict this
+    /// change retires.
     /// </summary>
     [Fact]
     public void TheBound_SeparatesAProvableProductFromAnUnprovableOne()
     {
+        var unbounded = Discharge("where a >= 0.0");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, unbounded.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, unbounded.Reason);
+
+        var bounded = Discharge("where a >= 0.0 && a <= 1000.0");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, bounded.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, bounded.Reason);
+
         Assert.Equal(
             ProofDischargeEngine.Outcome.Verified,
-            Discharge("where a >= 0.0 && a <= 1000.0").Outcome);
-        Assert.Equal(
-            ProofDischargeEngine.Outcome.Refused,
-            Discharge("where a >= 0.0").Outcome);
+            Discharge("where a == 1000.0").Outcome);
     }
 
     private static ProofDischargeEngine.Result Discharge(string whereClause)
@@ -113,12 +120,12 @@ public class DecimalDomainTests
         var module = TrulicParser.Parse($@"
 module T
 
-pure Square(a: Decimal): Decimal
-  verify ""a square is never negative"" forall (a) {whereClause} {{
+pure Double(a: Decimal): Decimal
+  verify ""a double is never negative"" forall (a) {whereClause} {{
     (a) >= 0.0
   }}
 {{
-  return a * a;
+  return a * 2;
 }}
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);

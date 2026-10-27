@@ -1918,6 +1918,11 @@
           "match": "\\&\\&|\\|\\|"
         },
         {
+          "name": "punctuation.separator.channel.trulic",
+          "match": "\\|",
+          "comment": "`rejects A | B` joins the channels of a rejects clause (#751). `||` is taken first, so a lone bar is the separator."
+        },
+        {
           "name": "keyword.operator.comparison.trulic",
           "match": "==|!=|<=|>=|<|>"
         },

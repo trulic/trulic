@@ -82,6 +82,7 @@ public sealed partial class TypeChecker
 
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
     {
+        _checkedModule = module;
         _activeAnalysis = _analysis ?? ModuleAnalysis.Build(module, _allModules ?? [module]);
         foreach (var decl in module.Declarations)
         {
@@ -105,6 +106,7 @@ public sealed partial class TypeChecker
                 case TypeAliasDecl a:
                     var aliasBase = a.BaseType;
                     CheckTypeRef(aliasBase);
+                    CheckInlineRejectionNames(a);
                     if (_symbols.ResolveType(aliasBase.Name)?.Declaration is TraitDecl
                         && !SymbolTable.IsBuiltInTypeName(aliasBase.Name))
                         _diagnostics.Add(new Diagnostic(
@@ -113,8 +115,6 @@ public sealed partial class TypeChecker
                                 + "and a trait has no values of its own. Use the trait directly",
                             DiagnosticSeverity.Error,
                             aliasBase.Location));
-                    if (a.RejectsType is not null)
-                        CheckTypeRef(a.RejectsType, includeErrorTypes: true);
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);
@@ -136,6 +136,7 @@ public sealed partial class TypeChecker
         _conversions = TemporalRejectionSites.Collect(
             module, _activeAnalysis).ByNode;
         CheckRejectionCallGraph(module);
+        CheckRejectionMessages(module);
         CheckProjectionRejections(module);
         CheckEffectfulCallsInConditionalPositions(module);
 
@@ -1000,22 +1001,11 @@ public sealed partial class TypeChecker
         // Return type
         CheckTypeRef(func.ReturnType);
 
-        // Rejects must reference an error decl (or a built-in error like ExternFault)
-        if (func.Rejects is not null)
-        {
-            CheckTypeRef(func.Rejects, includeErrorTypes: true);
-            var resolved = _symbols.ResolveType(func.Rejects.Name, includeErrorTypes: true);
-            if (resolved is not null
-                && resolved.Declaration is not ErrorDecl
-                && !IsBuiltInErrorType(resolved))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TypeMismatch,
-                    $"Function '{func.Name}' rejects type '{func.Rejects.Name}' which is not an error declaration",
-                    DiagnosticSeverity.Error,
-                    func.Rejects.Location));
-            }
-        }
+        // Each channel of the rejects clause names an error decl (or a
+        // built-in error like ExternFault), or one rejection: a member of an
+        // error, or a name a constrained alias's check declares (#751).
+        foreach (var channel in func.RejectsChannels)
+            CheckRejectsChannel(func, channel);
 
         foreach (var binding in func.ForallBlocks.SelectMany(p => p.Bindings))
             if (binding.Type is not null)
@@ -1230,6 +1220,281 @@ public sealed partial class TypeChecker
     }
 
     // -----------------------------------------------------------------------
+    // Rejection channels (#751)
+    // -----------------------------------------------------------------------
+
+    private ModuleDecl? _checkedModule;
+    private VariantDomainIndex? _channelIndex;
+
+    /// <summary>The variant domains the checked module can name, alias
+    /// rejections included: the scope its <c>rejects</c> clauses resolve
+    /// in.</summary>
+    private VariantDomainIndex ChannelIndex() =>
+        _channelIndex ??= DomainsOf(_checkedModule?.Name)
+            ?? VariantDomains.BuildIndex(_checkedModule!, _allModules, _moduleLookup);
+
+    /// <summary>The channels <paramref name="func"/> declares, resolved in
+    /// the scope of the module that declares it.</summary>
+    private ChannelSet ChannelsOf(FunctionDecl func, string? declaringModule) =>
+        RejectionChannels.Of(func, DomainsOf(declaringModule) ?? ChannelIndex());
+
+    private void CheckRejectsChannel(FunctionDecl func, TypeRef channel)
+    {
+        var entry = RejectionChannels.Resolve(channel, ChannelIndex());
+        switch (entry.Problem)
+        {
+            case ChannelProblem.None:
+                if (entry.Member is null)
+                    CheckTypeRef(channel, includeErrorTypes: true);
+                break;
+
+            case ChannelProblem.NotAnError:
+                CheckTypeRef(channel, includeErrorTypes: true);
+                var resolved = _symbols.ResolveType(channel.Name, includeErrorTypes: true);
+                if (resolved is not null
+                    && resolved.Declaration is not ErrorDecl
+                    && !IsBuiltInErrorType(resolved))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TypeMismatch,
+                        $"Function '{func.Name}' rejects type '{channel.Name}' which is not an error declaration",
+                        DiagnosticSeverity.Error,
+                        channel.Location));
+                }
+                break;
+
+            case ChannelProblem.AliasAsWhole:
+            {
+                var alias = entry.Candidates[0];
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownRejectionChannel,
+                    $"Function '{func.Name}' rejects '{channel.Name}', which is a constrained alias, not an "
+                    + "error type. A rejects clause names each rejection of an alias it can reject with.",
+                    DiagnosticSeverity.Error,
+                    channel.Location)
+                {
+                    Help = "Write " + string.Join(" | ", alias.EffectiveVariants.Select(v => $"{alias.Name}.{v.Name}")) + ".",
+                });
+                break;
+            }
+
+            case ChannelProblem.UnknownMember:
+            {
+                var dot = channel.Name.LastIndexOf('.');
+                var owner = channel.Name.Substring(0, dot);
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownRejectionChannel,
+                    entry.Candidates.Count == 0
+                        ? $"Function '{func.Name}' rejects '{channel.Name}', but '{owner}' is not an error type "
+                          + "or a constrained alias with a rejection of its own."
+                        : $"Function '{func.Name}' rejects '{channel.Name}', but '{owner}' declares no "
+                          + $"rejection '{channel.Name.Substring(dot + 1)}'.",
+                    DiagnosticSeverity.Error,
+                    channel.Location)
+                {
+                    Help = entry.Candidates.Count == 0
+                        ? null
+                        : $"'{owner}' declares: "
+                          + string.Join(", ", entry.Candidates[0].EffectiveVariants.Select(v => v.Name)) + ".",
+                });
+                break;
+            }
+
+            case ChannelProblem.Ambiguous:
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.AmbiguousRejection,
+                    $"Function '{func.Name}' rejects '{channel.Name}', which "
+                    + string.Join(" and ", entry.Candidates.Select(c => $"'{c.Name}'"))
+                    + " each declare. Name the alias the rejection belongs to.",
+                    DiagnosticSeverity.Error,
+                    channel.Location)
+                {
+                    Help = "Write " + string.Join(" or ", entry.Candidates.Select(c => $"{c.Name}.{channel.Name}")) + ".",
+                });
+                break;
+        }
+    }
+
+    /// <summary>The members an alias's emitted type already has, which an
+    /// inline rejection of the same name would collide with (#751).</summary>
+    private static readonly HashSet<string> AliasMemberNames = new(StringComparer.Ordinal)
+    {
+        "Value", "Create", "Checked", "Validate", "Parse", "ParseDraft", "ParseAt",
+        "Rejection", "Variants", "Deconstruct", "Equals", "GetHashCode", "ToString", "CompareTo",
+    };
+
+    /// <summary>
+    /// TRULIC2172 (#751): an alias's own rejection is named, never built. The
+    /// text a check writes after the name is the check's message, so a verify
+    /// row or a match arm that writes <c>WireId.OutOfRange("…")</c> states a
+    /// payload the rejection does not carry.
+    /// </summary>
+    private void CheckRejectionMessages(ModuleDecl module)
+    {
+        var index = ChannelIndex();
+        foreach (var decl in module.Declarations)
+        {
+            IEnumerable<VerifyBlock> blocks = decl switch
+            {
+                FunctionDecl f => f.VerifyBlocks,
+                TypeAliasDecl a => a.VerifyBlocks,
+                _ => [],
+            };
+            foreach (var block in blocks)
+                foreach (var assertion in block.Assertions)
+                    if (assertion.Expected.RejectsValue is { } value)
+                        ReportMessageAsPayload(value, index);
+            if (decl is FunctionDecl { Body: { } body })
+                WalkArms(body);
+        }
+
+        void WalkArms(AstNode node)
+        {
+            if (node is MatchExpr match)
+            {
+                ReportUnhandledAliasMatch(match);
+                foreach (var arm in match.Arms)
+                    ReportMessageAsPayload(arm.Pattern, index);
+            }
+            foreach (var child in AstWalk.Children(node))
+                WalkArms(child);
+        }
+    }
+
+    /// <summary>
+    /// TRULIC2170 (#751): over <c>match Band(i)</c>, where the alias's checks
+    /// name two owners' members of one name, a bare arm names two rejections.
+    /// A qualified arm (<c>Low.Bad</c>) names one and is the handling form's.
+    /// </summary>
+    private void ReportUnhandledAliasMatch(MatchExpr match)
+    {
+        if (RejectionSites.HandlingOf(match) is not { Owners: not null } handling)
+            return;
+        foreach (var (arm, i) in match.Arms.Select((arm, i) => (arm, i)))
+        {
+            if (RejectionSites.IsValueArm(handling, arm.Pattern)
+                || MatchArmSubsumption.VariantName(arm.Pattern) is not { } variant
+                || RejectionSites.OwnersSharing(handling, variant) is not { Count: > 0 } sharing
+                || RejectionSites.ArmOwner(handling, arm.Pattern) is not null)
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.AmbiguousRejection,
+                $"Match arm {i + 1} names '{variant}', which "
+                + string.Join(" and ", sharing.Select(o => $"'{o.Errors.Name}'"))
+                + $" each declare as a rejection of '{handling.Success.Name}'. Name the owner the arm handles.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location)
+            {
+                Help = "Write " + string.Join(" or ", sharing.Select(o => $"{o.Errors.Name}.{variant}")) + ".",
+            });
+        }
+    }
+
+    private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index)
+    {
+        if (written is not CallExpr { Arguments.Count: > 0 } call)
+            return;
+        VariantDomain? owner = null;
+        string? variant = null;
+        switch (call.Target)
+        {
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path
+                when OwnerSegment(path) is { } ownerName
+                     && index.AliasRejectionsOf(ownerName) is { } alias && alias.Declares(path.Parts[^1])
+                     && RejectionForms.DeclaredErrorDomainFor(ownerName, index) is null:
+                owner = alias;
+                variant = path.Parts[^1];
+                break;
+            case IdentifierExpr id
+                when !index.Domains.Any(d => d.Declares(id.Name))
+                     && index.AliasRejections.FirstOrDefault(d => d.Declares(id.Name)) is { } bare:
+                owner = bare;
+                variant = id.Name;
+                break;
+        }
+        if (owner is null || variant is null)
+            return;
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.RejectionMessageAsPayload,
+            $"'{owner.Name}.{variant}' is named, not built: the text after it in the alias's check is the "
+            + "check's message, not a payload.",
+            DiagnosticSeverity.Error,
+            call.Location)
+        {
+            Help = $"Write `{owner.Name}.{variant}` without the parentheses.",
+        });
+
+        // A match arm reaches this check after the rewriter has re-rooted it
+        // at the owner's `Variants` holder (`WireId.Variants.OutOfRange`), and
+        // the emitted owner may carry its namespace.
+        static string? OwnerSegment(QualifiedIdentifierExpr path)
+        {
+            if (!string.Equals(path.Parts[^2], "Variants", StringComparison.Ordinal))
+                return path.Parts[^2];
+            if (path.Parts.Count < 3)
+                return null;
+            var emitted = path.Parts[^3];
+            return emitted[(emitted.LastIndexOf('.') + 1)..];
+        }
+    }
+
+    /// <summary>
+    /// An inline rejection name is a real error member (#751), so it may not
+    /// share its name with an error type, an error member the module can see,
+    /// or a member the alias's emitted type already has: a bare spelling would
+    /// name two things (TRULIC2003).
+    /// </summary>
+    private void CheckInlineRejectionNames(TypeAliasDecl alias)
+    {
+        if (_checkedModule is null)
+            return;
+        var index = ChannelIndex();
+        var errors = index.Domains.Where(d => d.IsError)
+            .Concat(VariantDomains.BuiltInErrorDomains)
+            .ToList();
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var check in alias.Checks)
+        {
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } form
+                || !reported.Add(form.Variant))
+                continue;
+            if (AliasMemberNames.Contains(form.Variant)
+                || string.Equals(form.Variant, alias.Name, StringComparison.Ordinal))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"Alias '{alias.Name}' names the rejection '{form.Variant}', which is a name the alias "
+                    + "already has as a type.",
+                    DiagnosticSeverity.Error,
+                    check.RejectsExpr.Location)
+                {
+                    Help = $"Rename the rejection, for example `{alias.Name}{form.Variant}`.",
+                });
+                continue;
+            }
+            var clash = errors.FirstOrDefault(e => string.Equals(e.Name, form.Variant, StringComparison.Ordinal));
+            var member = clash is null
+                ? errors.FirstOrDefault(e => e.Declares(form.Variant))
+                : null;
+            if (clash is null && member is null)
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DuplicateDeclaration,
+                clash is not null
+                    ? $"Alias '{alias.Name}' names the rejection '{form.Variant}', which is also an error type."
+                    : $"Alias '{alias.Name}' names the rejection '{form.Variant}', which is also a member of "
+                      + $"error '{member!.Name}'.",
+                DiagnosticSeverity.Error,
+                check.RejectsExpr.Location)
+            {
+                Help = member is not null
+                    ? $"Name the declared member, `rejects {member.Name}.{form.Variant}`, or rename the alias's rejection."
+                    : "Rename the alias's rejection.",
+            });
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Rejection call-graph analysis
     // -----------------------------------------------------------------------
 
@@ -1257,22 +1522,29 @@ public sealed partial class TypeChecker
                     continue;
 
                 var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
+                var calleeChannels = ChannelsOf(callee, calleeModule);
 
                 if (func.Rejects is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
-                        $"Function '{func.Name}' calls '{written}' which rejects '{calleeRejects.Name}', but '{func.Name}' does not declare a rejects clause",
+                        $"Function '{func.Name}' calls '{written}' which rejects '{calleeChannels.Spelling}', but '{func.Name}' does not declare a rejects clause",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }
-                else if (IncompatibleChannel(func.Rejects, calleeRejects, calleeModule) is { } channels)
+                else if (IncompatibleChannels(func, callee, calleeChannels, calleeModule) is { } channels)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
                         $"Function '{func.Name}' rejects '{channels.Caller}' but calls '{written}' which rejects '{channels.Callee}'; use match to handle the rejection",
                         DiagnosticSeverity.Error,
-                        func.Location));
+                        func.Location)
+                    {
+                        Help = channels.Missing is { Count: > 0 } missing
+                            ? $"'{func.Name}' does not declare " + string.Join(", ", missing.Select(k => k.Spelling))
+                              + ". Handle each in a match, or add it to the rejects clause."
+                            : null,
+                    });
                 }
             }
 
@@ -1289,8 +1561,9 @@ public sealed partial class TypeChecker
                         DiagnosticSeverity.Error,
                         call.Location));
                 }
-                else if (!string.Equals(
-                    func.Rejects.Name, member.Rejects, StringComparison.Ordinal))
+                else if (!ChannelsOf(func, _checkedModule?.Name).Groups.Any(g =>
+                             !g.IsAliasRejection && string.Equals(g.Name, member.Rejects, StringComparison.Ordinal))
+                         && !string.Equals(func.Rejects.Name, member.Rejects, StringComparison.Ordinal))
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
@@ -1329,6 +1602,44 @@ public sealed partial class TypeChecker
     // -----------------------------------------------------------------------
     // Rejection channel identity (#714)
     // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// How to report a callee whose rejections the caller's <c>rejects</c>
+    /// clause does not carry, or null when it carries every one (#751). The
+    /// rule is SET INCLUSION over identities: each kind the callee can reject
+    /// with must be a kind the caller declares. A clause that names one
+    /// channel on each side, and either side that does not resolve, keeps the
+    /// identity comparison below.
+    /// </summary>
+    private (string Caller, string Callee, IReadOnlyList<RejectionKind>? Missing)? IncompatibleChannels(
+        FunctionDecl func, FunctionDecl callee, ChannelSet calleeChannels, string? calleeModule)
+    {
+        var callerChannels = ChannelsOf(func, _checkedModule?.Name);
+        var resolved = !callerChannels.HasProblem && !calleeChannels.HasProblem
+            && callerChannels.Kinds.Count > 0 && calleeChannels.Kinds.Count > 0;
+        if (!resolved)
+        {
+            return func.MoreRejects.Count == 0 && callee.MoreRejects.Count == 0
+                   && IncompatibleChannel(func.Rejects!, ExternContracts.GetEffectiveRejects(callee)!, calleeModule)
+                       is { } single
+                ? (single.Caller, single.Callee, null)
+                : null;
+        }
+
+        var missing = callerChannels.Missing(calleeChannels);
+        if (missing.Count == 0)
+            return null;
+        var caller = callerChannels.Spelling;
+        var calleeSpelling = calleeChannels.Spelling;
+        // Same spelling, different declarations: each side is written with
+        // its owner, so the report does not name a type against itself.
+        if (string.Equals(caller, calleeSpelling, StringComparison.Ordinal))
+        {
+            caller = string.Join(" | ", callerChannels.Groups.Select(g => $"{g.DeclaringModule}.{g.Name}"));
+            calleeSpelling = string.Join(" | ", calleeChannels.Groups.Select(g => $"{g.DeclaringModule}.{g.Name}"));
+        }
+        return (caller, calleeSpelling, missing);
+    }
 
     /// <summary>
     /// How to report the two channels when the callee's rejection cannot travel

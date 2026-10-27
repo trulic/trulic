@@ -494,7 +494,7 @@ probe:989-payload-value-naming-a-parameter	Info TRULIC6001 15:3
 probe:989-payload-value-naming-nothing	Error TRULIC2157 12:26
 probe:989-payload-value-naming-nothing	Info TRULIC6001 15:3
 probe:989-rejection-head-shares-an-imported-function-name	Info TRULIC6001 17:3
-probe:989-rejects-payload-at-a-refusing-alias	Info TRULIC6001 23:3
+probe:989-rejects-payload-at-a-refusing-alias	Info TRULIC6001 19:3
 probe:989-rejects-value-naming-no-member	Info TRULIC6001 16:3
 probe:989-union-named-as-a-rejection-owner	Info TRULIC6001 20:3
 probe:990-alias-bound-payload-literal	Warning TRULIC2077 25:10

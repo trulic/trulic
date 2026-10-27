@@ -201,8 +201,6 @@ public static class ForeignVariantPatternAnalyzer
                 // case there answers to the success type as it would over a
                 // subject of that type, so a misspelled kind is a name nothing
                 // declares rather than a binding.
-                if (RejectionSites.ErrorDomainOf(handling, moduleLookup) is not { } errors)
-                    return;
                 var subjectText = $"match subject '{TransitionAnalyzer.DescribeSubject(match.Subject)}'";
                 var success = analysis.BindType(handling.Success);
                 var successUnion = success is null ? null : analysis.VariantDomainOf(success, injectionScope);
@@ -211,9 +209,36 @@ public static class ForeignVariantPatternAnalyzer
                     if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
                     if (!RejectionSites.IsValueArm(handling, arm.Pattern))
                     {
+                        // Over a call of several owners, each arm answers to
+                        // the owner its qualifier names (#751). A bare name
+                        // two owners declare answers to neither: TRULIC2170
+                        // reports it.
+                        if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern, moduleLookup) is not { } errors)
+                        {
+                            if (handling.Owners is null)
+                                return;
+                            continue;
+                        }
+                        var before = diagnostics.Count;
                         CheckPattern(
                             arm.Pattern, errors, subjectText, symbols, analysis, injectionScope,
                             Site.MatchArm, diagnostics, site.Binders);
+                        // A member of the error that the call never rejects
+                        // with (#751): the union declares it, so the pattern
+                        // rules pass it, and the emitted arm would name a
+                        // value where a kind pattern belongs.
+                        if (diagnostics.Count == before
+                            && MatchArmSubsumption.VariantName(arm.Pattern) is { } kind
+                            && !errors.EffectiveVariants.Any(v => string.Equals(v.Name, kind, StringComparison.Ordinal)))
+                        {
+                            diagnostics.Add(new Diagnostic(
+                                DiagnosticCodes.UnknownVariantPattern,
+                                $"Pattern '{kind}' names a member of '{errors.Name}' that {subjectText} never rejects with; "
+                                + "it rejects with " + string.Join(", ", errors.EffectiveVariants.Select(v => v.Name))
+                                + ". The arm can never match; name one of those or remove it.",
+                                DiagnosticSeverity.Error,
+                                arm.Pattern.Location));
+                        }
                         continue;
                     }
                     if (successUnion is not null)
@@ -1168,6 +1193,13 @@ public static class ForeignVariantPatternAnalyzer
             // which declaration a spelling names.
             var bound = analysis.BindPatternQualifier(pattern);
             var owner = bound is not null ? analysis.VariantDomainOf(bound, injectionScope) : null;
+            // Over a call that rejects with an alias's own rejections (#751),
+            // the qualifier names the alias, and the alias owns the kinds.
+            if (owner is null && subjectUnion.IsAliasRejection
+                && bound?.Identity is BoundTypeIdentity.Declared { } aliasNamed
+                && string.Equals(aliasNamed.Name, subjectUnion.Name, StringComparison.Ordinal)
+                && string.Equals(aliasNamed.ModuleName, subjectUnion.DeclaringModule, StringComparison.Ordinal))
+                owner = subjectUnion;
             if (owner is null)
                 return bound is not null && analysis.ResolveBaseType(bound) is not null
                     ? Verdict.NonUnion(qualifier)

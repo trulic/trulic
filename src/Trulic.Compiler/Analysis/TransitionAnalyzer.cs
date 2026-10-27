@@ -1705,10 +1705,16 @@ public static class TransitionAnalyzer
                     match.Arms[i].Location));
             }
         }
-        CheckDuplicateVariantArms(match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern));
+        CheckDuplicateVariantArms(
+            match, diagnostics, pattern => !RejectionSites.IsValueArm(handling, pattern),
+            pattern => RejectionSites.KindKey(handling, pattern));
         CheckLiteralPatternCollisions(match, diagnostics);
 
-        var union = BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols);
+        // A call of several owners has no declared union: its kinds are every
+        // owner's (#751).
+        var union = handling.Owners is null
+            ? BoundVariantDomain(handling.Errors.Name, handling.ErrorsModule, symbols)
+            : analysis?.ErrorDomainOf(handling);
         var kinds = union is null
             ? null
             : SubjectDomain.Union(union.Name, handling.Kinds, handling.ErrorsModule);
@@ -1735,10 +1741,20 @@ public static class TransitionAnalyzer
             Arms = match.Arms.Where(arm => !RejectionSites.IsValueArm(handling, arm.Pattern)).ToList(),
         };
         var payloadOf = PayloadDomains(() => union);
-        var covered = MatchArmSubsumption.CoveredVariants(kindArms, payloadOf);
+        // Two owners that share a member name make two kinds of it (#751):
+        // an arm covers the one its qualifier names.
+        var kindKeys = RejectionSites.KindKeys(handling);
+        var covered = kindKeys.Count == handling.Kinds.Count
+            ? MatchArmSubsumption.CoveredVariants(kindArms, payloadOf)
+            : new HashSet<string>(
+                kindArms.Arms
+                    .Where(arm => MatchArmSubsumption.FullyCoveredVariant(arm) is not null)
+                    .Select(arm => RejectionSites.KindKey(handling, arm.Pattern))
+                    .OfType<string>(),
+                StringComparer.Ordinal);
         var unguardedValue = valueIndex >= 0;
-        var everyKind = handling.Kinds.All(covered.Contains);
-        foreach (var kind in handling.Kinds.Where(kind => !covered.Contains(kind)))
+        var everyKind = kindKeys.All(covered.Contains);
+        foreach (var kind in kindKeys.Where(kind => !covered.Contains(kind)))
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.NonExhaustiveVariantMatch,
@@ -3530,7 +3546,8 @@ public static class TransitionAnalyzer
     /// (TRULIC2087, fail-closed); this is variant-only.
     /// </summary>
     private static void CheckDuplicateVariantArms(
-        MatchExpr match, List<Diagnostic> diagnostics, Func<AstNode, bool>? namesAVariant = null)
+        MatchExpr match, List<Diagnostic> diagnostics, Func<AstNode, bool>? namesAVariant = null,
+        Func<AstNode, string?>? kindOf = null)
     {
         // Variant name → index of the earliest *unguarded* total arm covering it.
         // Subsumer side: only an unguarded total variant pattern (bare variant, or
@@ -3553,7 +3570,7 @@ public static class TransitionAnalyzer
         {
             if (IsWildcard(arm.Pattern) || namesAVariant?.Invoke(arm.Pattern) == false)
                 continue;
-            var name = MatchArmSubsumption.VariantName(arm.Pattern);
+            var name = kindOf is null ? MatchArmSubsumption.VariantName(arm.Pattern) : kindOf(arm.Pattern);
             if (name is null)
                 continue;
 

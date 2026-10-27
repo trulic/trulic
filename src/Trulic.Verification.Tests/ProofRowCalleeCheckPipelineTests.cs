@@ -1152,9 +1152,12 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// answer for the same claim over the same domain, and the row runs.
     ///
     /// <para>The claim is FALSE inside the excluded band, so a tier that keeps
-    /// the band reddens here rather than passing quietly: <c>n * n</c> leaves
-    /// the range past about <c>2.8 × 10¹⁴</c>, and the row states
-    /// <c>n &lt; 10²⁰</c>.</para>
+    /// the band reddens here rather than passing quietly: over <c>Integer</c>,
+    /// <c>n * n</c> leaves the range past about <c>3 × 10⁹</c> and the row
+    /// states <c>n &lt; 10¹⁰</c>. Over <c>Decimal</c> the check's own
+    /// arithmetic can need more digits than a <c>Decimal</c> holds, which the
+    /// host rounds and a check the proof assumes cannot state, so the proof
+    /// refuses there; <c>ConjectureSamplerTests</c> pins that row (#751).</para>
     ///
     /// <para>The check's arithmetic is the alias's own, so it is an antecedent
     /// in one of the positions language reference §6.9.3 names; the
@@ -1164,7 +1167,6 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// above hold that line.</para>
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "value * value >= 0.0", "100000000000000000000.0", "2.0")]
     [InlineData("Integer", "value * value >= 0", "10000000000", "2")]
     public void AnAliasCheckThatCannotBeEvaluated_ExcludesTheInput_AndBothTiersAgree(
         string baseType, string check, string bound, string row)
@@ -1215,25 +1217,23 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
     /// leak: an input the antecedent raises on is outside the claim's domain,
     /// so the body is never asked about it.
     ///
-    /// <para>The alias's own <c>value * value</c> and the body's <c>n * n</c>
+    /// <para>The alias's own <c>value + value</c> and the body's <c>n + n</c>
     /// are the same Z3 term, so the assumption the antecedent states discharges
     /// the obligation the body records. Both tiers answer <c>Verified</c>, and
     /// the row runs.</para>
     ///
-    /// <para>The CONTROL is the discriminator: a body whose product the
+    /// <para>The CONTROL is the discriminator: a body whose sum the
     /// antecedent does not name keeps its obligation, so the proof tier
-    /// declines <c>n * n * n * n</c>. Without it this fixture would pass on a
+    /// declines <c>n + n + n + n</c>. Without it this fixture would pass on a
     /// change that silenced every obligation the antecedent's position could
     /// reach.</para>
     ///
-    /// <para>The control's sampler row is <c>Verified</c>, and that is the
-    /// draw-reach limit rather than the domain rule: the alias excludes every
-    /// magnitude whose square leaves the range, so no surviving boundary is
-    /// large enough for a fourth power to overflow, and the random arm draws
-    /// under 1024. Pre-existing and reproducible at the merge base — a proof
-    /// refusing where the sampler cannot draw is the conservative direction, and
-    /// asserting it here keeps the pair honest instead of reading the control as
-    /// agreement.</para>
+    /// <para>The control's sampler row is asserted exactly as measured, so a
+    /// change that moves it is seen. The fixture used squares once, then
+    /// <c>Decimal</c> sums; both can need more digits than a <c>Decimal</c>
+    /// holds, and such a claim is refused for precision whatever the
+    /// antecedent assumes (#751), so the fixture is over <c>Integer</c>, whose
+    /// overflow obligation is the one the shared term discharges.</para>
     /// </summary>
     [Fact]
     public void ATermTheAntecedentShares_IsOneTerm_AndTheBodysCopyIsAssumedToo()
@@ -1245,31 +1245,31 @@ public class ProofRowCalleeCheckPipelineTests : IDisposable
               OutOfRange
             }
 
-            type Big: Decimal
-              check value * value >= 0.0 rejects BigError.OutOfRange
+            type Big: Integer
+              check value + value >= value rejects BigError.OutOfRange
 
-            pure Square(n: Big): Decimal
-              verify "concrete" { (2.0) == 4.0 }
+            pure Square(n: Big): Integer
+              verify "concrete" { (2) == 4 }
               verify "a square is never negative" forall (n) {
-                (n) >= 0.0
+                (n) >= 0
               }
               verify "a square is never negative, sampled" forall (n) {
-                (n) >= 0.0
+                (n) >= 0
               }
             {
-              return n * n;
+              return n + n;
             }
 
-            pure Fourth(n: Big): Decimal
-              verify "concrete" { (2.0) == 16.0 }
+            pure Fourth(n: Big): Integer
+              verify "concrete" { (2) == 8 }
               verify "a fourth power is never negative" forall (n) {
-                (n) >= 0.0
+                (n) >= 0
               }
               verify "a fourth power is never negative, sampled" forall (n) {
-                (n) >= 0.0
+                (n) >= 0
               }
             {
-              return n * n * n * n;
+              return n + n + n + n;
             }
             """);
 

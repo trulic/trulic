@@ -19,7 +19,9 @@
             {
               "anchor": "#/types/UserId/check/0",
               "condition": "value.length > 0",
-              "rejects": "InvalidUserId(\"User ID cannot be empty\")"
+              "rejects": "InvalidUserId(\"User ID cannot be empty\")",
+              "rejection": "UserId.InvalidUserId",
+              "message": "User ID cannot be empty"
             }
           ],
           "verifications": [
@@ -438,6 +440,8 @@
               "anchor": "#/types/RadiusKm/check/positive-radius",
               "condition": "value > 0",
               "rejects": "RadiusError.NotPositive",
+              "rejection": "RadiusError.NotPositive",
+              "message": "a radius must be positive",
               "because": "a radius must be positive"
             }
           ],
@@ -2205,6 +2209,9 @@
             }
           ],
           "rejects": "ItemLimitError",
+          "rejectsChannels": [
+            "ItemLimitError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/AddItem/check/0",
@@ -2383,6 +2390,9 @@
             }
           ],
           "rejects": "MathError",
+          "rejectsChannels": [
+            "MathError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/SplitEvenly/check/0",
@@ -2460,6 +2470,9 @@
             }
           ],
           "rejects": "MathError",
+          "rejectsChannels": [
+            "MathError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/CompletionRatio/check/0",
@@ -2530,6 +2543,9 @@
             }
           ],
           "rejects": "MathError",
+          "rejectsChannels": [
+            "MathError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/PageCount/check/0",
@@ -2615,6 +2631,9 @@
             }
           ],
           "rejects": "MathError",
+          "rejectsChannels": [
+            "MathError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/SplitBill/check/0",
@@ -3158,6 +3177,9 @@
             }
           ],
           "rejects": "OrderError",
+          "rejectsChannels": [
+            "OrderError"
+          ],
           "capabilities": [
             "Moment"
           ],
@@ -3410,6 +3432,9 @@
             }
           ],
           "rejects": "ClampError",
+          "rejectsChannels": [
+            "ClampError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/BoundedValue/check/0",
@@ -3564,6 +3589,9 @@
             }
           ],
           "rejects": "ClampError",
+          "rejectsChannels": [
+            "ClampError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/BoundedValueQualified/check/0",
@@ -4609,7 +4637,8 @@
             {
               "anchor": "#/types/Money/check/0",
               "condition": "value >= 0.0",
-              "rejects": "InvalidMoney"
+              "rejects": "OrderError.InvalidMoney",
+              "rejection": "OrderError.InvalidMoney"
             }
           ],
           "verifications": [
@@ -4626,7 +4655,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "InvalidMoney",
+                    "value": "OrderError.InvalidMoney",
                     "valueType": "ValidationError"
                   }
                 },
@@ -5166,7 +5195,8 @@
             {
               "anchor": "#/types/Amount/check/0",
               "condition": "value >= -1000000.0 && value <= 1000000.0",
-              "rejects": "AmountError.OutOfRange"
+              "rejects": "AmountError.OutOfRange",
+              "rejection": "AmountError.OutOfRange"
             }
           ],
           "verifications": [
@@ -5362,7 +5392,8 @@
           "forallClaims": [
             {
               "name": "addition commutes",
-              "status": "proven",
+              "status": "sampled",
+              "sampleCount": 74,
               "bindings": [
                 {
                   "name": "a"
@@ -5559,7 +5590,8 @@
             },
             {
               "name": "non-negative rate never inflates a non-negative amount",
-              "status": "proven",
+              "status": "sampled",
+              "sampleCount": 16,
               "bindings": [
                 {
                   "name": "amount"
@@ -5594,6 +5626,18 @@
       "projections": [],
       "trust": [
         {
+          "kind": "sampled",
+          "declaration": "ApplyDiscount",
+          "subject": "non-negative rate never inflates a non-negative amount",
+          "reason": "held on 16 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds"
+        },
+        {
+          "kind": "sampled",
+          "declaration": "Sum",
+          "subject": "addition commutes",
+          "reason": "held on 74 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds"
+        },
+        {
           "kind": "acceptedSurvivor",
           "declaration": "Abs",
           "subject": "RelationalSwap < -> <= #1",
@@ -5615,7 +5659,9 @@
             {
               "anchor": "#/types/Money/check/0",
               "condition": "value >= 0.0",
-              "rejects": "InvalidMoney(\"Money cannot be negative\")"
+              "rejects": "InvalidMoney(\"Money cannot be negative\")",
+              "rejection": "Money.InvalidMoney",
+              "message": "Money cannot be negative"
             }
           ],
           "verifications": []
@@ -5627,7 +5673,9 @@
             {
               "anchor": "#/types/Quantity/check/0",
               "condition": "value > 0",
-              "rejects": "InvalidQuantity(\"Quantity must be positive\")"
+              "rejects": "InvalidQuantity(\"Quantity must be positive\")",
+              "rejection": "Quantity.InvalidQuantity",
+              "message": "Quantity must be positive"
             }
           ],
           "verifications": [
@@ -5672,7 +5720,9 @@
             {
               "anchor": "#/types/Sku/check/0",
               "condition": "value.length > 0",
-              "rejects": "InvalidSku(\"SKU cannot be empty\")"
+              "rejects": "InvalidSku(\"SKU cannot be empty\")",
+              "rejection": "Sku.InvalidSku",
+              "message": "SKU cannot be empty"
             }
           ],
           "verifications": [
@@ -5717,7 +5767,9 @@
             {
               "anchor": "#/types/Email/check/0",
               "condition": "value.contains(\"@\")",
-              "rejects": "InvalidEmail(\"Invalid email format\")"
+              "rejects": "InvalidEmail(\"Invalid email format\")",
+              "rejection": "Email.InvalidEmail",
+              "message": "Invalid email format"
             }
           ],
           "verifications": []
@@ -5729,7 +5781,9 @@
             {
               "anchor": "#/types/ZipCode/check/0",
               "condition": "value.length == 5",
-              "rejects": "InvalidZipCode(\"ZipCode must be 5 characters\")"
+              "rejects": "InvalidZipCode(\"ZipCode must be 5 characters\")",
+              "rejection": "ZipCode.InvalidZipCode",
+              "message": "ZipCode must be 5 characters"
             }
           ],
           "verifications": []
@@ -5741,7 +5795,9 @@
             {
               "anchor": "#/types/Rate/check/0",
               "condition": "value >= 0.0 && value <= 1.0",
-              "rejects": "InvalidRate(\"Rate must be between 0.0 and 1.0\")"
+              "rejects": "InvalidRate(\"Rate must be between 0.0 and 1.0\")",
+              "rejection": "Rate.InvalidRate",
+              "message": "Rate must be between 0.0 and 1.0"
             }
           ],
           "verifications": [
@@ -5850,6 +5906,9 @@
             }
           ],
           "rejects": "ClampError",
+          "rejectsChannels": [
+            "ClampError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/Clamp/check/0",
@@ -6220,6 +6279,9 @@
             }
           ],
           "rejects": "MoneyError",
+          "rejectsChannels": [
+            "MoneyError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/Add/check/0",
@@ -6304,6 +6366,9 @@
             }
           ],
           "rejects": "MoneyError",
+          "rejectsChannels": [
+            "MoneyError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/Subtract/check/0",
@@ -6441,6 +6506,9 @@
             }
           ],
           "rejects": "MoneyError",
+          "rejectsChannels": [
+            "MoneyError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/LessThan/check/0",
@@ -6532,6 +6600,9 @@
             }
           ],
           "rejects": "MoneyError",
+          "rejectsChannels": [
+            "MoneyError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/GreaterThan/check/0",
@@ -6624,6 +6695,9 @@
             }
           ],
           "rejects": "AllocationError",
+          "rejectsChannels": [
+            "AllocationError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/Allocate/check/0",
@@ -6779,6 +6853,9 @@
             }
           ],
           "rejects": "AllocationError",
+          "rejectsChannels": [
+            "AllocationError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/AllocateEvenly/check/0",
@@ -6856,6 +6933,9 @@
             }
           ],
           "rejects": "AllocationError",
+          "rejectsChannels": [
+            "AllocationError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/AllocationDrift/check/0",
@@ -20541,6 +20621,10 @@
               "docs": "`/` whose operands are not statically exact. Under the Decimal-as-Real\nencoding the solver would accept a model the runtime rounds or rejects,\nso the tier declines (#268)."
             },
             {
+              "name": "InexactDecimalArithmetic",
+              "docs": "`+`, `-` or `*` over `Decimal` whose exact result can need more than a\n`Decimal` holds: more than 28 decimal places, or more digits than its\n96-bit mantissa. The solver states the exact real and the host rounds\nit, so a claim could hold in one and fail in the other."
+            },
+            {
               "name": "CivilConversion",
               "docs": "Reading a civil component off a temporal value. Civil conversion reads a\ntable of calendar and zone rules, which is not linear integer arithmetic,\nso no term over the count the value encodes as gives the component\n(ADR-0029)."
             },
@@ -20604,6 +20688,11 @@
               "name": "NonExactDecimalDivision",
               "kind": "inline",
               "docs": "`/` whose operands are not statically exact. Under the Decimal-as-Real\nencoding the solver would accept a model the runtime rounds or rejects,\nso the tier declines (#268)."
+            },
+            {
+              "name": "InexactDecimalArithmetic",
+              "kind": "inline",
+              "docs": "`+`, `-` or `*` over `Decimal` whose exact result can need more than a\n`Decimal` holds: more than 28 decimal places, or more digits than its\n96-bit mantissa. The solver states the exact real and the host rounds\nit, so a claim could hold in one and fail in the other."
             },
             {
               "name": "CivilConversion",
@@ -21605,7 +21694,7 @@
         },
         {
           "name": "RefusalOwnershipOf",
-          "docs": "Which side of the boundary a refusal cause sits on.\n\nEvery missing encoding is the encoder's: an expression form with no case, a\nmember with no terms to work over, and a column sort with no datatype. The\nthree language-intended causes are answers the language chose: a non-exact\ndivision must not be modelled as exact rational arithmetic (#268), civil\nconversion is not linear integer arithmetic (ADR-0029), and a claim over an\nunbounded domain must not promise defect-freedom the runtime does not give\n(ADR-0009). Widening the encoder for one of those three would make the\nanswer wrong rather than better.",
+          "docs": "Which side of the boundary a refusal cause sits on.\n\nEvery missing encoding is the encoder's: an expression form with no case, a\nmember with no terms to work over, and a column sort with no datatype. The\nfour language-intended causes are answers the language chose: a non-exact\ndivision, and a product past the host's scale, must not be modelled as\nexact rational arithmetic (#268, #910), civil\nconversion is not linear integer arithmetic (ADR-0029), and a claim over an\nunbounded domain must not promise defect-freedom the runtime does not give\n(ADR-0009). Widening the encoder for one of those four would make the\nanswer wrong rather than better.",
           "kind": "pure",
           "returns": "RefusalOwnership",
           "obligations": {
@@ -21783,6 +21872,19 @@
                 },
                 {
                   "inputs": [
+                    "RefusalCause.InexactDecimalArithmetic"
+                  ],
+                  "inputTypes": [
+                    "RefusalCause"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RefusalOwnership.LanguageIntended",
+                    "valueType": "RefusalOwnership"
+                  }
+                },
+                {
+                  "inputs": [
                     "RefusalCause.CivilConversion"
                   ],
                   "inputTypes": [
@@ -21830,7 +21932,9 @@
             {
               "anchor": "#/types/Sha256Digest/check/0",
               "condition": "value.length == 32",
-              "rejects": "InvalidSha256Digest(\"A SHA-256 digest is 32 bytes\")"
+              "rejects": "InvalidSha256Digest(\"A SHA-256 digest is 32 bytes\")",
+              "rejection": "Sha256Digest.InvalidSha256Digest",
+              "message": "A SHA-256 digest is 32 bytes"
             }
           ],
           "verifications": []
@@ -21843,7 +21947,9 @@
             {
               "anchor": "#/types/Sha512Digest/check/0",
               "condition": "value.length == 64",
-              "rejects": "InvalidSha512Digest(\"A SHA-512 digest is 64 bytes\")"
+              "rejects": "InvalidSha512Digest(\"A SHA-512 digest is 64 bytes\")",
+              "rejection": "Sha512Digest.InvalidSha512Digest",
+              "message": "A SHA-512 digest is 64 bytes"
             }
           ],
           "verifications": []
@@ -21856,7 +21962,9 @@
             {
               "anchor": "#/types/HmacSha256Tag/check/0",
               "condition": "value.length == 32",
-              "rejects": "InvalidHmacSha256Tag(\"An HMAC-SHA256 tag is 32 bytes\")"
+              "rejects": "InvalidHmacSha256Tag(\"An HMAC-SHA256 tag is 32 bytes\")",
+              "rejection": "HmacSha256Tag.InvalidHmacSha256Tag",
+              "message": "An HMAC-SHA256 tag is 32 bytes"
             }
           ],
           "verifications": []
@@ -21869,7 +21977,9 @@
             {
               "anchor": "#/types/HmacSha512Tag/check/0",
               "condition": "value.length == 64",
-              "rejects": "InvalidHmacSha512Tag(\"An HMAC-SHA512 tag is 64 bytes\")"
+              "rejects": "InvalidHmacSha512Tag(\"An HMAC-SHA512 tag is 64 bytes\")",
+              "rejection": "HmacSha512Tag.InvalidHmacSha512Tag",
+              "message": "An HMAC-SHA512 tag is 64 bytes"
             }
           ],
           "verifications": []
@@ -21882,7 +21992,9 @@
             {
               "anchor": "#/types/Md5Digest/check/0",
               "condition": "value.length == 16",
-              "rejects": "InvalidMd5Digest(\"An MD5 digest is 16 bytes\")"
+              "rejects": "InvalidMd5Digest(\"An MD5 digest is 16 bytes\")",
+              "rejection": "Md5Digest.InvalidMd5Digest",
+              "message": "An MD5 digest is 16 bytes"
             }
           ],
           "verifications": []
@@ -21895,7 +22007,9 @@
             {
               "anchor": "#/types/Sha1Digest/check/0",
               "condition": "value.length == 20",
-              "rejects": "InvalidSha1Digest(\"A SHA-1 digest is 20 bytes\")"
+              "rejects": "InvalidSha1Digest(\"A SHA-1 digest is 20 bytes\")",
+              "rejection": "Sha1Digest.InvalidSha1Digest",
+              "message": "A SHA-1 digest is 20 bytes"
             }
           ],
           "verifications": []
@@ -22039,6 +22153,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "RFC 4648 hex encoding",
@@ -22088,6 +22205,9 @@
             }
           ],
           "rejects": "EncodingError",
+          "rejectsChannels": [
+            "EncodingError"
+          ],
           "verifications": [
             {
               "name": "decodes valid hex, rejects invalid",
@@ -22137,6 +22257,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "RFC 4648 base64 encoding",
@@ -22186,6 +22309,9 @@
             }
           ],
           "rejects": "EncodingError",
+          "rejectsChannels": [
+            "EncodingError"
+          ],
           "verifications": [
             {
               "name": "decodes valid base64, rejects invalid",
@@ -22274,6 +22400,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "UTF-8 encoding",
@@ -22336,6 +22465,9 @@
             }
           ],
           "rejects": "EncodingError",
+          "rejectsChannels": [
+            "EncodingError"
+          ],
           "verifications": [
             {
               "name": "decodes valid UTF-8, rejects invalid bytes",
@@ -22484,6 +22616,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "NIST known-answer vectors",
@@ -22533,6 +22668,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "NIST known-answer vectors",
@@ -22586,6 +22724,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "RFC 4231 test case 1",
@@ -22628,6 +22769,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "RFC 4231 test case 1",
@@ -22678,6 +22822,9 @@
             }
           ],
           "rejects": "SecurityError",
+          "rejectsChannels": [
+            "SecurityError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/Pbkdf2/check/0",
@@ -22807,6 +22954,9 @@
             }
           ],
           "rejects": "SecurityError",
+          "rejectsChannels": [
+            "SecurityError"
+          ],
           "checks": [
             {
               "anchor": "#/functions/Pbkdf2Bytes/check/0",
@@ -22940,6 +23090,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "matching hash accepts, mismatching hash rejects",
@@ -23005,6 +23158,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "canonical check value (0xCBF43926)",
@@ -23041,6 +23197,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "RFC 1321 known-answer vectors",
@@ -23090,6 +23249,9 @@
             }
           ],
           "rejects": "ExternFault",
+          "rejectsChannels": [
+            "ExternFault"
+          ],
           "verifications": [
             {
               "name": "known-answer vectors",

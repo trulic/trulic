@@ -332,14 +332,16 @@ internal static class MatchArmSubsumption
                 continue;
             }
 
-            var variant = VariantName(arm.Pattern);
+            // Over the handling form a kind is the member name, or the
+            // owner's where two owners share it (#751).
+            var variant = handling is null ? VariantName(arm.Pattern) : RejectionSites.KindKey(handling, arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
                 continue;
 
             live.Add((arm, i));
 
-            if (FullyCoveredVariant(arm) is { } covered)
-                coveredVariants.Add(covered);
+            if (FullyCoveredVariant(arm) is not null && variant is not null)
+                coveredVariants.Add(variant);
         }
         return live;
     }

@@ -14,7 +14,8 @@
             {
               "anchor": "#/types/Code/check/0",
               "condition": "value.length > 0",
-              "rejects": "EmptyCode"
+              "rejects": "EmptyCode",
+              "rejection": "Code.EmptyCode"
             }
           ],
           "verifications": []

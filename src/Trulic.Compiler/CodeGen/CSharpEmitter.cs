@@ -306,7 +306,7 @@ public static class CSharpEmitter
                 parserRegistry,
                 docCrefs,
                 chainTypes,
-                rejection => RejectionForms.IdentityOf(rejection, rejectionScope));
+                rejection => AliasRejectionKinds.CheckIdentity(rejection, module.Name, decl.Name, rejectionScope));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -470,6 +470,20 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
+                // A clause naming more than one owner rejects with a union of
+                // its own, nested beside the function (#751).
+                if (FunctionEmitter.ChannelsOf(decl) is { Groups.Count: > 1 } channels)
+                {
+                    sb.Append(RejectionUnionEmitter.Emit(
+                        FunctionEmitter.RejectionUnionName(decl),
+                        channels.Groups
+                            .Select(group => new RejectionUnionEmitter.Group(
+                                group.Name, ExpressionEmitter.GroupTypeName(group, emitContext, qualified: true)))
+                            .ToList(),
+                        $"The rejections {decl.Name} declares: {channels.Spelling}.",
+                        "    "));
+                    sb.AppendLine();
+                }
                 sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
                     calleeCapabilities, docCrefs));
                 sb.AppendLine();

@@ -46,7 +46,8 @@ public static class RejectionRowAnalyzer
         string? Channel,
         string Subject,
         HashSet<string>? AliasRejections = null,
-        bool TransitionRow = false);
+        bool TransitionRow = false,
+        IReadOnlyList<(string Module, TypeAliasDecl Alias)>? AliasChain = null);
 
     /// <summary>
     /// <paramref name="scopeModules"/> is the module set the analysis runs
@@ -81,7 +82,7 @@ public static class RejectionRowAnalyzer
 
             if (row.AliasRejections is { } aliasRejections)
             {
-                var identity = RejectionForms.IdentityOf(row.Value, names)
+                var identity = AliasRejectionKinds.RowIdentity(row.Value, row.AliasChain ?? [], names)
                     ?? CommonEmitter.ResolveVariantName(row.Value);
                 if (!aliasRejections.Contains(identity))
                 {
@@ -395,10 +396,11 @@ public static class RejectionRowAnalyzer
                 case TypeAliasDecl alias:
                 {
                     var kinds = AliasKinds(alias, module, scopeModules, names);
+                    var chain = AliasRejectionKinds.ChainOf(alias, module, ModuleAnalysis.Build(module, scopeModules));
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)
                             if (assertion.Expected.RejectsValue is { } value)
-                                yield return new Row(value, null, $"type alias '{alias.Name}'", kinds);
+                                yield return new Row(value, null, $"type alias '{alias.Name}'", kinds, AliasChain: chain);
                     break;
                 }
 
@@ -449,7 +451,8 @@ public static class RejectionRowAnalyzer
                 ? names
                 : RejectionScope.For(declaration.Module, scopeModules);
             foreach (var check in current.Checks)
-                kinds.Add(RejectionForms.IdentityOf(check.RejectsExpr, ownerScope)
+                kinds.Add(AliasRejectionKinds.CheckIdentity(
+                        check.RejectsExpr, declaration.Module.Name, current.Name, ownerScope)
                     ?? CommonEmitter.ResolveVariantName(check.RejectsExpr));
         }
         return kinds;

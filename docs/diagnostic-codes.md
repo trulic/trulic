@@ -192,6 +192,9 @@
 | TRULIC2167 | TypeParameterUnionCase |
 | TRULIC2168 | AmbiguousUnionCase |
 | TRULIC2169 | HostMemberName |
+| TRULIC2170 | AmbiguousRejection |
+| TRULIC2171 | UnknownRejectionChannel |
+| TRULIC2172 | RejectionMessageAsPayload |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

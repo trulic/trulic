@@ -35,7 +35,7 @@ public class FacadeEmitterTests
         string baseType = "Decimal",
         IReadOnlyList<CheckClause>? checks = null)
     {
-        return new TypeAliasDecl(name, TypeRef.Simple(baseType), checks ?? [], null, null, Loc);
+        return new TypeAliasDecl(name, TypeRef.Simple(baseType), checks ?? [], null, Loc);
     }
 
     [Fact]
