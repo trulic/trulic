@@ -195,6 +195,14 @@ internal sealed class ModuleAnalysis
     /// <summary>The modules this module's names can reach, itself included.</summary>
     internal IEnumerable<ModuleDecl> VisibleModules => _moduleLookup.Values;
 
+    private VariantDomainIndex? _rejectionDomains;
+
+    /// <summary>The error and union domains this module's names reach, an
+    /// alias's inline rejections included: the scope a <c>rejects</c> clause
+    /// resolves in (#751).</summary>
+    internal VariantDomainIndex RejectionDomains =>
+        _rejectionDomains ??= VariantDomains.BuildIndex(_module, _moduleLookup.Values.ToList(), _moduleLookup);
+
     internal ModuleDecl? ModuleNamed(string name) =>
         _moduleLookup.TryGetValue(name, out var module) ? module : null;
 
@@ -2109,6 +2117,13 @@ internal sealed class ModuleAnalysis
                    && string.Equals(
                        Binding.ExpressionTypes.PatternUnionOwner(pattern), unionName, StringComparison.Ordinal);
         }
+        // An alias names its own rejections (#751): `WireId.OutOfRange` is
+        // qualified by the alias itself, not by the type it wraps.
+        if (qualifier.Identity is BoundTypeIdentity.Declared own
+            && string.Equals(own.Name, unionName, StringComparison.Ordinal)
+            && (declaringModule is null || string.Equals(own.ModuleName, declaringModule, StringComparison.Ordinal))
+            && DeclarationOf(qualifier) is { Declaration: TypeAliasDecl })
+            return true;
         if (ResolveBaseType(qualifier)?.Base.Identity is not { } identity)
             return false;
         var (module, name) = identity switch

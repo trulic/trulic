@@ -2488,12 +2488,18 @@ internal static class UfcsRewriter
                 || _calleeEmits is null || !_calleeEmits.TryGetValue((owner, callee.Name), out var emits)
                 || _handlingScope is null || !_handlingScope.TryGetValue(owner, out var ownerModule))
                 return null;
-            var declared = VariantDomains.BuildIndex(ownerModule, null, _handlingScope).DomainOf(rejects.Name);
+            var declared = RejectionSites.HandledErrors(
+                callee, VariantDomains.BuildIndex(ownerModule, null, _handlingScope));
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return RejectionSites.HandlingFormOf(callee, emits, declared);
         }
         if (_moduleAnalysis is null || subject is not CallExpr call)
             return null;
+        if (AliasCallHandling(call, out var aliasErrors) is { } aliasForm)
+        {
+            errors = aliasErrors;
+            return aliasForm;
+        }
         var namedScope = scope.ToDictionary(
             pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         if (TemporalRejectionSites.RejectingMember(call, namedScope, _moduleAnalysis) is not { } member
@@ -2524,6 +2530,50 @@ internal static class UfcsRewriter
             || _moduleLookup is null || !_moduleLookup.TryGetValue(owner, out var ownerModule))
             return null;
         return LookupDomain(ownerModule, returned.Name);
+    }
+
+    /// <summary>
+    /// The handling form of an explicit alias call, <c>match WireId(i)</c>
+    /// (#751): the arms name the rejections the alias's checks name, and a
+    /// binding arm takes the checked value. Only an alias whose checks all
+    /// name rejections of one owner has a single union to qualify arms
+    /// against; any other alias call is not the handling form.
+    /// </summary>
+    private static RejectionHandling? AliasCallHandling(CallExpr call, out VariantSubjectDomain? errors)
+    {
+        errors = null;
+        if (_moduleAnalysis is null
+            || !LandingSites.IsHandledAliasCall(call, _moduleAnalysis)
+            || _moduleAnalysis.AliasCall(call.Target) is not { } plan
+            || _moduleAnalysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration)
+            return null;
+
+        var forms = alias.Checks.Select(check => RejectionForms.Resolve(check.RejectsExpr)!.Value).ToList();
+        VariantDomain? domain;
+        if (forms.All(form => form.Owner is null))
+        {
+            domain = AliasRejectionKinds.DomainOf(declaration.Module.Name, alias);
+        }
+        else
+        {
+            if (forms[0].OwnerType is not { } ownerName
+                || _handlingScope is null
+                || !_handlingScope.TryGetValue(declaration.Module.Name, out var aliasModule))
+                return null;
+            var whole = VariantDomains.BuildIndex(aliasModule, null, _handlingScope).DomainOf(ownerName);
+            if (whole is not { IsError: true })
+                return null;
+            var named = new HashSet<string>(forms.Select(form => form.Variant), StringComparer.Ordinal);
+            domain = whole with { EffectiveVariants = whole.EffectiveVariants.Where(v => named.Contains(v.Name)).ToList() };
+        }
+        if (domain is null)
+            return null;
+        errors = SubjectDomainOf(domain) is { } handled ? handled with { Handling = true } : null;
+        return new RejectionHandling(
+            plan.AliasType.Type,
+            TypeRef.Simple(domain.Name, call.Location),
+            domain.DeclaringModule,
+            domain.EffectiveVariants.Select(v => v.Name).ToList());
     }
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>

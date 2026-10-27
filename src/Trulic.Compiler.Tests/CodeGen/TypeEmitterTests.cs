@@ -150,10 +150,10 @@ public class TypeEmitterTests
               check value >= 0.0 rejects InvalidMoney("negative")
             """);
 
-        // The from-base conversion reaches the same first-failure path as an
-        // explicit Create call.
+        // The from-base conversion reaches the throwing first-failure path;
+        // Create returns the rejection as a value instead (#751).
         Assert.DoesNotContain("implicit operator Money(decimal value) => new Money(value);", code);
-        Assert.Contains("public static implicit operator Money(decimal value) => Create(value);", code);
+        Assert.Contains("public static implicit operator Money(decimal value) => Checked(value);", code);
     }
 
     [Fact]

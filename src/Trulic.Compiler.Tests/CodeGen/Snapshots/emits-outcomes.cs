@@ -21,17 +21,56 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
 
     private Quantity(long value, bool __checked) => __value = value;
 
-    public long Value { get => __value; init => __value = Create(value).__value; }
+    public long Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out long Value) => Value = __value;
 
-    public static Quantity Create(long value)
+    /// <summary>The rejections Quantity's checks name.</summary>
+    public abstract record Rejection : global::System.IComparable<Rejection>
+    {
+        private protected Rejection() { }
+
+        /// <summary>The message the check states, or null.</summary>
+        public abstract string? Message { get; }
+
+        int global::System.IComparable<Rejection>.CompareTo(Rejection? other) =>
+            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;
+
+        private static int RankOf(Rejection rejection) => rejection switch
+        {
+            Variants.InvalidQuantity => 0,
+            _ => throw new global::System.InvalidOperationException(),
+        };
+    }
+
+    /// <summary>One record per rejection the checks name.</summary>
+    public static class Variants
+    {
+        public sealed record InvalidQuantity() : Rejection
+        {
+            public override string? Message => "must be positive";
+            public override string ToString() => "InvalidQuantity";
+        }
+    }
+
+    public static readonly Rejection InvalidQuantity = new Variants.InvalidQuantity();
+
+    /// <summary>The value as a Quantity, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<Quantity, Rejection> Create(long value)
+    {
+        if (!((value > 0)))
+            return global::Trulic.Runtime.Result.Error<Quantity, Rejection>(Quantity.InvalidQuantity);
+        return global::Trulic.Runtime.Result.Ok<Quantity, Rejection>(new Quantity(value, __checked: true));
+    }
+
+    private static Quantity Checked(long value)
     {
         if (!((value > 0)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidQuantity", "must be positive"),
-                "InvalidQuantity", null, nameof(value),
-                $"Value '{value}' is not a valid Quantity");
+                "Snapshot.EmitOutcomes.Quantity.InvalidQuantity", null, nameof(value),
+                $"Value '{value}' is not a valid Quantity: must be positive",
+                rejection: Quantity.InvalidQuantity);
         return new Quantity(value, __checked: true);
     }
 
@@ -42,7 +81,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>
     }
 
     public static implicit operator long(Quantity self) => self.Value;
-    public static implicit operator Quantity(long value) => Create(value);
+    public static implicit operator Quantity(long value) => Checked(value);
 
     public bool Equals(Quantity other) => global::Trulic.Runtime.TrulicEquality.AreEqual<long>(this.Value, other.Value);
 

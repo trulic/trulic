@@ -26,10 +26,6 @@ shape Reading {
 type Fahrenheit: Decimal
     check value > -459.67 rejects InvalidFahrenheit("Below absolute zero")
 
-error TemperatureError {
-    InvalidFahrenheit(Reason: String)
-}
-
 /// pure over a PRIMITIVE receiver: no `this`.
 pure IsWarm(celsius: Decimal): Boolean
     verify "Warm above twenty" {

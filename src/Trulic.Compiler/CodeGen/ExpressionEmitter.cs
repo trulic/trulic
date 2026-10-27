@@ -685,6 +685,11 @@ public static partial class ExpressionEmitter
         _calleeParams = null;
         _visibleRejects = null;
         _emittingDomains = null;
+        _emittingModuleName = null;
+        _callerChannels = null;
+        _callerIsUnion = false;
+        _landingEmitted = false;
+        _lambdaDepth = 0;
         _visibleEmits = null;
         _hoisted = null;
         _ownEmits = null;
@@ -722,6 +727,9 @@ public static partial class ExpressionEmitter
         && _calleeParams is null
         && _visibleRejects is null
         && _emittingDomains is null
+        && _emittingModuleName is null
+        && _callerChannels is null
+        && !_callerIsUnion
         && _visibleEmits is null
         && _hoisted is null
         && _ownEmits is null
@@ -1021,7 +1029,7 @@ public static partial class ExpressionEmitter
         var arms = LiveArms(match).Select(live =>
             $"{EmitArmPattern(match, live.Arm.Pattern)}{(live.Arm.Guard is null ? "" : $" when {EmitGuard(live.Arm.Guard)}")} => {live.Index}");
         var fallback = Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match) ? "" : ", _ => -1";
-        return $"({Emit(match.Subject)} switch {{ {string.Join(", ", arms)}{fallback} }})";
+        return $"({EmitMatchSubject(match)} switch {{ {string.Join(", ", arms)}{fallback} }})";
     }
 
     /// <summary>The declared payload of a union / error variant: its owning
@@ -1094,7 +1102,8 @@ public static partial class ExpressionEmitter
     /// identity the variant owner uses).
     /// </para>
     /// </summary>
-    private readonly record struct ErrorChannel(string TypeName, string? DeclaringModule);
+    private readonly record struct ErrorChannel(
+        string TypeName, string? DeclaringModule, Analysis.ChannelSet? Channels = null);
 
     /// <summary>
     /// What each callable in <see cref="_calleeParams"/>' scope REJECTS with,
@@ -1237,7 +1246,8 @@ public static partial class ExpressionEmitter
             {
                 var typeName = declared.Name;
                 rejects[fn.Name] = new ErrorChannel(
-                    typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule);
+                    typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule,
+                    Analysis.RejectionChannels.Of(fn, DomainsOf(owner)));
             }
             if (EmitsOf(owner).ContainsKey(fn.Name))
                 emits.Add(fn.Name);
@@ -1245,6 +1255,7 @@ public static partial class ExpressionEmitter
 
         _visibleRejects = rejects;
         _emittingDomains = DomainsOf(emittingModule);
+        _emittingModuleName = emittingModule.Name;
         _visibleEmits = emits;
         _calleeParamsFromBuild = map;
         return map;
@@ -1768,7 +1779,7 @@ public static partial class ExpressionEmitter
 
             var converted = ReadForLanding(value, conversion).Value;
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = LandAt(landing, converted);
             return converted;
         }
 
@@ -1889,7 +1900,7 @@ public static partial class ExpressionEmitter
                 return Emit(value);
             var converted = ReadForLanding(value, conversion).Value;
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = LandAt(landing, converted);
             return converted;
         }
 
@@ -2335,7 +2346,7 @@ public static partial class ExpressionEmitter
         ListExpr list => EmitList(list),
         RoundedExpr rounded => EmitRounded(rounded),
         FieldAssignment fa => EmitFieldAssignment(fa),
-        LambdaExpr lambda => $"({LambdaParameter(lambda)}) => {Emit(lambda.Body)}",
+        LambdaExpr lambda => EmitLambdaExpr(lambda),
         // The match-arm parser fallbacks (StatementParser.Statement.Try())
         // wrap any expression body in an ExprStatement before falling
         // through to the bare Expr branch — so `Draft => 0` arms arrive
@@ -2813,6 +2824,10 @@ public static partial class ExpressionEmitter
 
         if (!_visibleRejects.TryGetValue(calleeName, out var callee))
             return false;
+        // Set inclusion (#751): every rejection the callee can raise travels
+        // one of the caller's channels, whatever the clauses spell.
+        if (CalleeChannelsIncluded(calleeName) is { } included)
+            return included;
         if (callee.TypeName != currentErrorType)
             return false;
 
@@ -2904,7 +2919,7 @@ public static partial class ExpressionEmitter
 
     internal static string EmitResultError(AstNode errorExpr, string? resultReturnType, string? resultErrorType)
     {
-        var error = Emit(errorExpr);
+        var error = AliasRejectionValue(errorExpr) ?? Emit(errorExpr);
         if (resultReturnType is not null && resultErrorType is not null)
             return $"{EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({error})";
         // Reject/check statements should only appear in functions with a rejects clause,
@@ -3621,7 +3636,7 @@ public static partial class ExpressionEmitter
         {
             var converted = UnwrapAlias(value, conversion.SourceUnwrapHops);
             foreach (var landing in conversion.TargetLandings)
-                converted = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({converted})";
+                converted = LandAt(landing, converted);
             // A shape lands at a trait it declares as the trait's interface,
             // so a converted list or option holds the interface (#1220).
             if (depth > 0 && Analysis.TraitConformance.Declares(source, target, analysis))
@@ -4391,10 +4406,9 @@ public static partial class ExpressionEmitter
                 new Analysis.Binding.ExpressionTypes.ExpressionSite(call.Location, call.End),
                 out var aliasCall))
         {
-            target = CommonEmitter.SpellBoundType(aliasCall.AliasType, BoundTypeNamespace) + ".Create";
             var aliasArgs = string.Join(", ", call.Arguments.Select(
                 argument => EmitCoerced(argument, aliasCall.ParameterType)));
-            return $"{target}({aliasArgs})";
+            return EmitAliasCall(call, aliasCall.AliasType, aliasArgs);
         }
         if (call.Target is IdentifierExpr or QualifiedIdentifierExpr
             && GenericUnionSpelling(call.Target, call) is { } instance)
@@ -4799,7 +4813,7 @@ public static partial class ExpressionEmitter
             argument, conversion.SourceResolution.Base.Type, typeUntypedNone: false);
         value = UnwrapAlias(value, conversion.SourceUnwrapHops);
         foreach (var landing in conversion.TargetLandings)
-            value = $"({CommonEmitter.SpellBoundType(landing, BoundTypeNamespace)})({value})";
+            value = LandAt(landing, value);
         return value;
     }
 
@@ -5448,7 +5462,7 @@ public static partial class ExpressionEmitter
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var sb = new StringBuilder();
-        sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
+        sb.AppendLine($"{indent}switch ({EmitMatchSubject(match)})");
         sb.AppendLine($"{indent}{{");
         var hasWildcard = false;
         foreach (var (arm, armIndex) in liveArms)
@@ -5726,7 +5740,7 @@ public static partial class ExpressionEmitter
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
         var liveArms = LiveArms(match);
         if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
-        var subject = Emit(match.Subject);
+        var subject = EmitMatchSubject(match);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");

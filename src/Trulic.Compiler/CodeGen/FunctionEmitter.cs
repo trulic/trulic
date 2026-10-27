@@ -148,21 +148,58 @@ public static class FunctionEmitter
     /// <summary>The C# type a call to <paramref name="decl"/> returns: the
     /// success type, in <c>DomainOutcome&lt;T&gt;</c> when it
     /// <paramref name="emits"/>, in <c>Result&lt;…, E&gt;</c> when it rejects.</summary>
-    internal static string ReturnTypeOf(FunctionDecl decl, bool emits, EmitContext? context)
+    internal static string ReturnTypeOf(
+        FunctionDecl decl, bool emits, EmitContext? context,
+        VariantDomainIndex? index = null, string? moduleName = null)
     {
         var t = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
         if (emits)
             t = $"{EmittedTypeNames.DomainOutcome}<{t}>";
-        var rejectsType = ExternContracts.GetEffectiveRejects(decl);
-        if (rejectsType is not null)
-        {
-            var rejectsCs = decl.Kind == FunctionKind.Extern
-                && !ExternContracts.TryGetExternResultErrorType(decl, out _)
-                ? EmittedTypeNames.ExternFault
-                : CommonEmitter.ResolveType(rejectsType, context);
+        if (ErrorTypeOf(decl, context, index, moduleName) is { } rejectsCs)
             t = $"{EmittedTypeNames.Result}<{t}, {rejectsCs}>";
-        }
         return t;
+    }
+
+    /// <summary>
+    /// The C# type <paramref name="decl"/> rejects with, or null when it does
+    /// not reject (#751): the owner's type when every channel is one owner's
+    /// (an alias's own rejections are <c>Alias.Rejection</c>), and the union
+    /// <see cref="RejectionUnionName"/> emitted beside the function when the
+    /// channels name more than one owner. <paramref name="index"/> is the
+    /// declaring module's scope; the module under emission answers without one.
+    /// </summary>
+    internal static string? ErrorTypeOf(
+        FunctionDecl decl, EmitContext? context, VariantDomainIndex? index = null, string? moduleName = null)
+    {
+        if (ExternContracts.GetEffectiveRejects(decl) is not { } rejectsType)
+            return null;
+        if (decl.Kind == FunctionKind.Extern && !ExternContracts.TryGetExternResultErrorType(decl, out _))
+            return EmittedTypeNames.ExternFault;
+        if (ChannelsOf(decl, index) is { } channels)
+        {
+            if (channels.Groups.Count == 1)
+                return ExpressionEmitter.GroupTypeName(channels.Groups[0], context);
+            var module = moduleName ?? ExpressionEmitter.EmittingModuleName;
+            return module is null
+                ? RejectionUnionName(decl)
+                : $"{ExpressionEmitter.FunctionsClassSpelling(module)}.{RejectionUnionName(decl)}";
+        }
+        return CommonEmitter.ResolveType(rejectsType, context);
+    }
+
+    /// <summary>The union a function whose channels name several owners
+    /// rejects with, nested in its module's functions class.</summary>
+    internal static string RejectionUnionName(FunctionDecl decl) => decl.Name + "Rejection";
+
+    /// <summary>The resolved channels of <paramref name="decl"/>, or null
+    /// where they do not resolve to one or more owners (an extern's fault
+    /// channel, or a clause the analysis refuses).</summary>
+    internal static ChannelSet? ChannelsOf(FunctionDecl decl, VariantDomainIndex? index = null)
+    {
+        if ((index ?? ExpressionEmitter.EmittingDomains) is not { } scope)
+            return null;
+        var channels = RejectionChannels.Of(decl, scope);
+        return channels is { HasProblem: false, Groups.Count: > 0 } ? channels : null;
     }
 
     private static void EmitExternWrapperBody(
@@ -314,10 +351,38 @@ public static class FunctionEmitter
 
         string? resultReturnType = null;
         string? resultErrorType = null;
+        var channels = decl.Rejects is null ? null : ChannelsOf(decl);
         if (decl.Rejects is not null)
         {
             resultReturnType = CommonEmitter.ResolveType(decl.ReturnType, context);
-            resultErrorType = CommonEmitter.ResolveType(decl.Rejects, context);
+            resultErrorType = ErrorTypeOf(decl, context);
+        }
+        // A landing whose rejection the clause carries leaves the body as that
+        // rejection (#751); the body's catch converts the kind Land raised.
+        var isUnion = channels is { Groups.Count: > 1 };
+        ExpressionEmitter.SetCallerChannels(channels, isUnion);
+        string LandingCatch(string body, string bodyIndent)
+        {
+            if (!ExpressionEmitter.TakeLandingEmitted() || resultReturnType is null || resultErrorType is null)
+                return body;
+            var kind = isUnion
+                ? $"{resultErrorType}.From(__landing.Kind)"
+                : $"({resultErrorType})__landing.Kind";
+            var wrapped = new StringBuilder();
+            wrapped.AppendLine($"{bodyIndent}try");
+            wrapped.AppendLine($"{bodyIndent}{{");
+            foreach (var line in body.Split('\n'))
+            {
+                if (line.Length == 0)
+                    continue;
+                wrapped.AppendLine(line.TrimStart().StartsWith("#", StringComparison.Ordinal) ? line : "    " + line);
+            }
+            wrapped.AppendLine($"{bodyIndent}}}");
+            wrapped.AppendLine($"{bodyIndent}catch ({EmittedTypeNames.LandingRejectionException} __landing)");
+            wrapped.AppendLine($"{bodyIndent}{{");
+            wrapped.AppendLine($"{bodyIndent}    return {EmittedTypeNames.Result}.Error<{resultReturnType}, {resultErrorType}>({kind});");
+            wrapped.AppendLine($"{bodyIndent}}}");
+            return wrapped.ToString();
         }
 
         // Emit precondition guards (check ... rejects ...) before the body.
@@ -363,12 +428,14 @@ public static class FunctionEmitter
             // not need to know about the outer DomainOutcome wrapping.
             var innerReturnType = resultReturnType ?? CommonEmitter.ResolveType(decl.ReturnType, context);
             if (decl.Rejects is not null)
-                innerReturnType = $"{EmittedTypeNames.Result}<{innerReturnType}, {CommonEmitter.ResolveType(decl.Rejects, context)}>";
+                innerReturnType = $"{EmittedTypeNames.Result}<{innerReturnType}, {resultErrorType}>";
 
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
             sb.AppendLine($"{indent}{innerReturnType} __Inner()");
             sb.AppendLine($"{indent}{{");
-            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions));
+            sb.Append(LandingCatch(
+                ExpressionEmitter.EmitBlock(decl.Body!, indent + "    ", resultReturnType, resultErrorType, rejectingFunctions),
+                indent + "    "));
             sb.AppendLine($"{indent}}}");
             sb.AppendLine();
             sb.Append(ExpressionEmitter.ResetLineMapping(indent));
@@ -379,7 +446,7 @@ public static class FunctionEmitter
                 // depends on intents only being observable when the function
                 // succeeds.
                 var t = CommonEmitter.ResolveType(decl.ReturnType, context);
-                var e = CommonEmitter.ResolveType(decl.Rejects, context);
+                var e = resultErrorType;
                 sb.AppendLine($"{indent}return __result.IsOk");
                 sb.AppendLine($"{indent}    ? {EmittedTypeNames.Result}.Ok<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(new {EmittedTypeNames.DomainOutcome}<{t}>(__result.Value, __intents))");
                 sb.AppendLine($"{indent}    : {EmittedTypeNames.Result}.Error<{EmittedTypeNames.DomainOutcome}<{t}>, {e}>(__result.Error);");
@@ -392,8 +459,11 @@ public static class FunctionEmitter
         }
         else
         {
-            sb.Append(ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions));
+            sb.Append(LandingCatch(
+                ExpressionEmitter.EmitBlock(decl.Body!, indent, resultReturnType, resultErrorType, rejectingFunctions),
+                indent));
         }
+        ExpressionEmitter.SetCallerChannels(null, isUnion: false);
 
         // #344: seal the body so the method's closing brace and any following
         // member don't inherit the last statement's .trulic mapping.

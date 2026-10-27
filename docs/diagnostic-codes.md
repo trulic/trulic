@@ -187,6 +187,9 @@
 | TRULIC2162 | NeverHoldsButRouteExists |
 | TRULIC2163 | CreationArrowNotAllowed |
 | TRULIC2164 | UngovernedGraphField |
+| TRULIC2170 | AmbiguousRejection |
+| TRULIC2171 | UnknownRejectionChannel |
+| TRULIC2172 | RejectionMessageAsPayload |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 

@@ -342,6 +342,22 @@ internal sealed partial class Typer
         else _opaqueRejections.Add(form);
     }
 
+    /// <summary>Whether <paramref name="form"/> names a constrained alias's
+    /// own rejection, bare or under its alias (#751), and no declared variant
+    /// of that name is visible.</summary>
+    private bool NamesAliasRejection(AstNode form)
+    {
+        if (RejectionForms.Resolve(form) is not { } written)
+            return false;
+        var index = _analysis.RejectionDomains;
+        return written.Owner is null
+            ? !index.Domains.Any(d => d.Declares(written.Variant))
+              && index.AliasRejections.Any(d => d.Declares(written.Variant))
+            : index.AliasRejectionsOf(written.OwnerType!) is { } alias
+              && alias.Declares(written.Variant)
+              && RejectionForms.DeclaredErrorDomainFor(written.OwnerType!, index) is null;
+    }
+
     private void Target(AstNode form)
     {
         _rejectionTargets.Add(form);
@@ -1096,6 +1112,11 @@ internal sealed partial class Typer
                     Value(ret.Value, env, returnSlot);
                     return;
                 case RejectStatement reject:
+                    // An alias's own rejection is a name with no value
+                    // declaration behind it (#751): the clause's channels,
+                    // not the scope, say what it is.
+                    if (typer.NamesAliasRejection(reject.Error))
+                        typer.Target(reject.Error);
                     Value(reject.Error, env, null);
                     return;
                 case EmitStatement emit:

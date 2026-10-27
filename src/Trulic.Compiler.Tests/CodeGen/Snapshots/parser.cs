@@ -21,17 +21,56 @@ public readonly record struct Code : global::System.IComparable<Code>
 
     private Code(string value, bool __checked) => __value = value;
 
-    public string Value { get => __value; init => __value = Create(value).__value; }
+    public string Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out string Value) => Value = __value;
 
-    public static Code Create(string value)
+    /// <summary>The rejections Code's checks name.</summary>
+    public abstract record Rejection : global::System.IComparable<Rejection>
+    {
+        private protected Rejection() { }
+
+        /// <summary>The message the check states, or null.</summary>
+        public abstract string? Message { get; }
+
+        int global::System.IComparable<Rejection>.CompareTo(Rejection? other) =>
+            other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;
+
+        private static int RankOf(Rejection rejection) => rejection switch
+        {
+            Variants.InvalidCode => 0,
+            _ => throw new global::System.InvalidOperationException(),
+        };
+    }
+
+    /// <summary>One record per rejection the checks name.</summary>
+    public static class Variants
+    {
+        public sealed record InvalidCode() : Rejection
+        {
+            public override string? Message => "Code must be 3 characters";
+            public override string ToString() => "InvalidCode";
+        }
+    }
+
+    public static readonly Rejection InvalidCode = new Variants.InvalidCode();
+
+    /// <summary>The value as a Code, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<Code, Rejection> Create(string value)
+    {
+        if (!((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))))
+            return global::Trulic.Runtime.Result.Error<Code, Rejection>(Code.InvalidCode);
+        return global::Trulic.Runtime.Result.Ok<Code, Rejection>(new Code(value, __checked: true));
+    }
+
+    private static Code Checked(string value)
     {
         if (!((global::Trulic.Runtime.TrulicEquality.AreEqual<long>(global::Trulic.Runtime.TrulicString.Length(value), 3))))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
-                "InvalidCode", null, nameof(value),
-                $"Value '{value}' is not a valid Code");
+                "Snapshot.Parsers.Code.InvalidCode", null, nameof(value),
+                $"Value '{value}' is not a valid Code: Code must be 3 characters",
+                rejection: Code.InvalidCode);
         return new Code(value, __checked: true);
     }
 
@@ -42,7 +81,7 @@ public readonly record struct Code : global::System.IComparable<Code>
     }
 
     public static implicit operator string(Code self) => self.Value;
-    public static implicit operator Code(string value) => Create(value);
+    public static implicit operator Code(string value) => Checked(value);
 
     public bool Equals(Code other) => global::Trulic.Runtime.TrulicEquality.AreEqual<string>(this.Value, other.Value);
 

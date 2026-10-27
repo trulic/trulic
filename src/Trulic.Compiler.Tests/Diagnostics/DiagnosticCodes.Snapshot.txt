@@ -170,6 +170,9 @@ TRULIC2161	InitDeclaredAndUsed
 TRULIC2162	NeverHoldsButRouteExists
 TRULIC2163	CreationArrowNotAllowed
 TRULIC2164	UngovernedGraphField
+TRULIC2170	AmbiguousRejection
+TRULIC2171	UnknownRejectionChannel
+TRULIC2172	RejectionMessageAsPayload
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

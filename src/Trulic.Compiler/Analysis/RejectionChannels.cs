@@ -1,0 +1,379 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// The rejections a constrained alias's checks name (#751). A check names
+/// either a declared error member (<c>rejects RadiusError.NotPositive</c>) or a
+/// name of its own (<c>rejects OutOfRange("a wire id is 32 bits")</c>). A name
+/// of its own is an INLINE rejection: a real error member, scoped to the alias,
+/// written <c>WireId.OutOfRange</c>, and bare where exactly one visible alias
+/// declares the name. The text in parentheses is its message, not a payload.
+/// </summary>
+internal static class AliasRejectionKinds
+{
+    /// <summary>The stable identity of an inline rejection: the declaring
+    /// module, the alias and the name. A declared member's identity has the
+    /// same three parts, with the error type in the middle.</summary>
+    public static string IdentityOf(string module, string alias, string variant) =>
+        $"{module}.{alias}.{variant}";
+
+    /// <summary>
+    /// The identity a check's rejection carries at run time
+    /// (<c>AliasValidationException.RejectionKind</c>): module, alias and
+    /// name for an inline name, module, error and member for a declared one.
+    /// </summary>
+    public static string? CheckIdentity(
+        AstNode rejectsExpr, string module, string alias, RejectionScope scope) =>
+        RejectionForms.Resolve(rejectsExpr) is { Owner: null } form
+            ? IdentityOf(module, alias, form.Variant)
+            : RejectionForms.IdentityOf(rejectsExpr, scope);
+
+    /// <summary>
+    /// The identity an alias's verify row names: a bare name is the inline
+    /// rejection of the first alias on the chain whose check declares it, and
+    /// a qualified one resolves as anywhere else. A bare name no check declares
+    /// keeps its spelling, which matches no identity.
+    /// </summary>
+    public static string? RowIdentity(
+        AstNode rowValue,
+        IReadOnlyList<(string Module, TypeAliasDecl Alias)> chain,
+        RejectionScope scope)
+    {
+        if (RejectionForms.Resolve(rowValue) is not { Owner: null } form)
+            return RejectionForms.IdentityOf(rowValue, scope);
+        foreach (var (module, alias) in chain)
+            foreach (var check in alias.Checks)
+                if (RejectionForms.Resolve(check.RejectsExpr) is { Owner: null } declared
+                    && string.Equals(declared.Variant, form.Variant, StringComparison.Ordinal))
+                    return IdentityOf(module, alias.Name, form.Variant);
+        return form.Variant;
+    }
+
+    /// <summary>The alias and every alias on its base chain, each with the
+    /// module that declares it, outermost first.</summary>
+    public static IReadOnlyList<(string Module, TypeAliasDecl Alias)> ChainOf(
+        TypeAliasDecl alias, ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var chain = new List<(string, TypeAliasDecl)> { (module.Name, alias) };
+        foreach (var declaration in analysis.AliasDeclarationsOf(alias.BaseType))
+            if (declaration.Declaration is TypeAliasDecl further)
+                chain.Add((declaration.Module.Name, further));
+        return chain;
+    }
+
+    /// <summary>Whether every check of <paramref name="alias"/> names a
+    /// rejection and all of them belong to one owner: the alias itself, or one
+    /// declared error. Only such an alias has one union a handling-form
+    /// <c>match</c> over its call can name kinds of.</summary>
+    public static bool HasOneOwner(TypeAliasDecl alias)
+    {
+        if (alias.Checks.Count == 0)
+            return false;
+        string? owner = null;
+        for (var i = 0; i < alias.Checks.Count; i++)
+        {
+            if (RejectionForms.Resolve(alias.Checks[i].RejectsExpr) is not { } form)
+                return false;
+            var current = form.OwnerType ?? string.Empty;
+            if (i > 0 && !string.Equals(owner, current, StringComparison.Ordinal))
+                return false;
+            owner = current;
+        }
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="check"/> names a rejection of its own
+    /// rather than a member of a declared error.</summary>
+    public static bool IsInline(CheckClause check) =>
+        RejectionForms.Resolve(check.RejectsExpr) is { Owner: null };
+
+    /// <summary>
+    /// The domain of the alias's inline rejections, or null when every check
+    /// names a declared member (or the alias has no check). Each name is a
+    /// member with no fields, in the order the checks first name it.
+    /// </summary>
+    public static VariantDomain? DomainOf(string declaringModule, TypeAliasDecl alias)
+    {
+        var variants = new List<UnionVariant>();
+        foreach (var check in alias.Checks)
+        {
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } form)
+                continue;
+            if (variants.Any(v => string.Equals(v.Name, form.Variant, StringComparison.Ordinal)))
+                continue;
+            variants.Add(new UnionVariant(form.Variant, [], null, check.RejectsExpr.Location));
+        }
+        return variants.Count == 0
+            ? null
+            : new VariantDomain(alias.Name, IsError: true, variants)
+            {
+                DeclaringModule = declaringModule,
+                IsAliasRejection = true,
+            };
+    }
+
+    /// <summary>
+    /// The message a check states for its rejection: the <c>because</c> text,
+    /// or else the string written in parentheses after an inline name. It
+    /// reaches the host exception, the hover and the docs (#751).
+    /// </summary>
+    public static string? MessageOf(CheckClause check) =>
+        check.Because
+        ?? (check.RejectsExpr is CallExpr { Arguments: [LiteralExpr { Kind: LiteralKind.String } literal, ..] }
+            ? literal.RawValue
+            : null);
+
+    /// <summary>
+    /// The rejection a check names, resolved in the scope of the module that
+    /// declares the alias: the alias's own inline domain, or the declared error
+    /// the qualified owner names. Null when the owner names nothing visible.
+    /// </summary>
+    public static RejectionKind? KindOf(
+        CheckClause check, string declaringModule, TypeAliasDecl alias, RejectionScope ownerScope)
+    {
+        if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+            return null;
+        if (form.Owner is null)
+        {
+            var own = DomainOf(declaringModule, alias);
+            return own?.Variant(form.Variant) is { } inline ? new RejectionKind(own, inline) : null;
+        }
+        var target = RejectionForms.ResolveTarget(check.RejectsExpr, form.OwnerType, ownerScope);
+        return target is { Domain: { } domain, Member: { } member } ? new RejectionKind(domain, member) : null;
+    }
+}
+
+/// <summary>One rejection: a member of an error type or of an alias's inline
+/// rejections, with the domain that declares it.</summary>
+internal sealed record RejectionKind(VariantDomain Group, UnionVariant Variant)
+{
+    /// <summary>The module-qualified identity: module, owner, member.</summary>
+    public string Identity => $"{Group.DeclaringModule}.{Group.Name}.{Variant.Name}";
+
+    /// <summary>The spelling an author writes: <c>Owner.Member</c>.</summary>
+    public string Spelling => $"{Group.Name}.{Variant.Name}";
+
+    /// <summary>Whether two kinds are the same member of the same declared
+    /// owner.</summary>
+    public bool SameAs(RejectionKind other) =>
+        Group.SameAs(other.Group)
+        && string.Equals(Variant.Name, other.Variant.Name, StringComparison.Ordinal);
+}
+
+/// <summary>Why one channel of a <c>rejects</c> clause names nothing usable.</summary>
+internal enum ChannelProblem
+{
+    /// <summary>The channel resolves.</summary>
+    None,
+
+    /// <summary>The name is not an error type, and no visible alias names a
+    /// rejection by it. The type checker's existing TRULIC2004 path owns
+    /// it.</summary>
+    NotAnError,
+
+    /// <summary>The name is a constrained alias. An alias is not an error
+    /// type: a clause names one of its rejections, <c>WireId.OutOfRange</c>.</summary>
+    AliasAsWhole,
+
+    /// <summary><c>Owner.Name</c> where the owner declares no such
+    /// rejection, or names nothing that declares rejections.</summary>
+    UnknownMember,
+
+    /// <summary>A bare name more than one visible alias declares.</summary>
+    Ambiguous,
+}
+
+/// <summary>One channel of a <c>rejects</c> clause, resolved: a whole error
+/// type (<see cref="Member"/> null), or one member of an error type or of an
+/// alias's inline rejections.</summary>
+internal sealed record ChannelEntry(
+    TypeRef Written,
+    VariantDomain? Group,
+    UnionVariant? Member,
+    ChannelProblem Problem,
+    IReadOnlyList<VariantDomain> Candidates)
+{
+    /// <summary>The kinds this channel carries.</summary>
+    public IEnumerable<RejectionKind> Kinds =>
+        Group is null
+            ? []
+            : Member is not null
+                ? [new RejectionKind(Group, Member)]
+                : Group.EffectiveVariants.Select(v => new RejectionKind(Group, v));
+}
+
+/// <summary>
+/// Every channel a function's <c>rejects</c> clause names (#751):
+/// <c>rejects MathError | WireId.OutOfRange</c>. The set is closed: the
+/// function may reject with these kinds and no other, and a caller that
+/// propagates them names each one (set inclusion).
+/// </summary>
+internal sealed class ChannelSet
+{
+    public ChannelSet(IReadOnlyList<ChannelEntry> entries)
+    {
+        Entries = entries;
+        var groups = new List<VariantDomain>();
+        var kinds = new List<RejectionKind>();
+        foreach (var entry in entries)
+        {
+            if (entry.Group is null)
+                continue;
+            if (!groups.Any(g => g.SameAs(entry.Group)))
+                groups.Add(entry.Group);
+            foreach (var kind in entry.Kinds)
+                if (!kinds.Any(k => k.SameAs(kind)))
+                    kinds.Add(kind);
+        }
+        Groups = groups;
+        Kinds = kinds;
+    }
+
+    /// <summary>A set with no channel: the function rejects nothing.</summary>
+    public static ChannelSet Empty { get; } = new([]);
+
+    public IReadOnlyList<ChannelEntry> Entries { get; }
+
+    /// <summary>The distinct owners of the kinds, in the order written. One
+    /// owner emits as that owner's own type; more emit as a generated union.</summary>
+    public IReadOnlyList<VariantDomain> Groups { get; }
+
+    /// <summary>Every kind the set carries, distinct, in the order written.</summary>
+    public IReadOnlyList<RejectionKind> Kinds { get; }
+
+    public bool IsEmpty => Entries.Count == 0;
+
+    /// <summary>Whether a channel failed to resolve.</summary>
+    public bool HasProblem => Entries.Any(e => e.Problem != ChannelProblem.None);
+
+    /// <summary>Whether the set carries <paramref name="kind"/>.</summary>
+    public bool Carries(RejectionKind kind) => Kinds.Any(k => k.SameAs(kind));
+
+    /// <summary>Whether the set carries <paramref name="variant"/> of
+    /// <paramref name="group"/>.</summary>
+    public bool Carries(VariantDomain group, string variant) =>
+        Kinds.Any(k => k.Group.SameAs(group) && string.Equals(k.Variant.Name, variant, StringComparison.Ordinal));
+
+    /// <summary>The kinds named <paramref name="variant"/>, for a bare
+    /// spelling: one is a resolution, more is an ambiguity.</summary>
+    public IReadOnlyList<RejectionKind> KindsNamed(string variant) =>
+        Kinds.Where(k => string.Equals(k.Variant.Name, variant, StringComparison.Ordinal)).ToList();
+
+    /// <summary>The kinds of <paramref name="other"/> this set does not
+    /// carry: empty when <paramref name="other"/> is included.</summary>
+    public IReadOnlyList<RejectionKind> Missing(ChannelSet other) =>
+        other.Kinds.Where(k => !Carries(k)).ToList();
+
+    /// <summary>The written clause, as an author reads it: <c>A | B.K</c>.</summary>
+    public string Spelling => string.Join(" | ", Entries.Select(e => e.Written.Name));
+}
+
+/// <summary>
+/// The single owner of "which kinds does this <c>rejects</c> clause name"
+/// (#751). Every consumer that needs more than the first channel's name asks
+/// here, so the type checker, the row analyzer and the emitter cannot disagree
+/// about a clause.
+/// </summary>
+internal static class RejectionChannels
+{
+    /// <summary>The channels <paramref name="fn"/> declares, resolved in its
+    /// own module's scope. An extern's effective channel stands in for the
+    /// first.</summary>
+    public static ChannelSet Of(FunctionDecl fn, VariantDomainIndex index)
+    {
+        if (ExternContracts.GetEffectiveRejects(fn) is not { } first)
+            return ChannelSet.Empty;
+        var entries = new List<ChannelEntry> { Resolve(first, index) };
+        foreach (var more in fn.MoreRejects)
+            entries.Add(Resolve(more, index));
+        return new ChannelSet(entries);
+    }
+
+    /// <summary>The channel <paramref name="written"/> names.</summary>
+    public static ChannelEntry Resolve(TypeRef written, VariantDomainIndex index)
+    {
+        var name = written.Name;
+        var dot = name.LastIndexOf('.');
+        if (dot < 0)
+        {
+            if (RejectionForms.DeclaredErrorDomainFor(name, index) is { } whole)
+            {
+                return whole.IsError
+                    ? new ChannelEntry(written, whole, null, ChannelProblem.None, [])
+                    : new ChannelEntry(written, null, null, ChannelProblem.NotAnError, []);
+            }
+            if (index.AliasRejectionsOf(name) is { } aliasNamed)
+                return new ChannelEntry(written, null, null, ChannelProblem.AliasAsWhole, [aliasNamed]);
+            var owners = index.AliasRejections
+                .Where(d => d.Declares(name))
+                .GroupBy(d => (d.DeclaringModule, d.Name))
+                .Select(g => g.First())
+                .ToList();
+            return owners.Count switch
+            {
+                1 => new ChannelEntry(written, owners[0], owners[0].Variant(name), ChannelProblem.None, []),
+                0 => new ChannelEntry(written, null, null, ChannelProblem.NotAnError, []),
+                _ => new ChannelEntry(written, null, null, ChannelProblem.Ambiguous, owners),
+            };
+        }
+
+        var ownerName = name.Substring(0, dot);
+        var memberName = name.Substring(dot + 1);
+        var owner = RejectionForms.ErrorDomainFor(ownerName, index);
+        if (owner is not { IsError: true } || owner.Variant(memberName) is not { } member)
+            return new ChannelEntry(
+                written, null, null, ChannelProblem.UnknownMember, owner is null ? [] : [owner]);
+        return new ChannelEntry(written, owner, member, ChannelProblem.None, []);
+    }
+
+    /// <summary>
+    /// The kinds of <paramref name="channels"/> a landing at
+    /// <paramref name="alias"/>, declared in <paramref name="aliasModule"/>,
+    /// leaves the function as (#751): each rejection a check names that the
+    /// clause carries. A check whose rejection the clause does not carry keeps
+    /// its throw. The emitter's <c>Land</c> and the contract obligations both
+    /// read this list, so a landing the code turns into a rejection is the
+    /// landing a verify row owes.
+    /// </summary>
+    public static IReadOnlyList<RejectionKind> AcceptedAt(
+        ChannelSet channels, TypeAliasDecl alias, string aliasModule)
+    {
+        var kinds = new List<RejectionKind>();
+        foreach (var check in alias.Checks)
+        {
+            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
+                continue;
+            var kind = form.Owner is null
+                ? channels.Kinds.FirstOrDefault(k => k.Group.IsAliasRejection
+                    && string.Equals(k.Group.Name, alias.Name, StringComparison.Ordinal)
+                    && string.Equals(k.Group.DeclaringModule, aliasModule, StringComparison.Ordinal)
+                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal))
+                : channels.Kinds.FirstOrDefault(k => !k.Group.IsAliasRejection
+                    && string.Equals(k.Group.Name, form.OwnerType, StringComparison.Ordinal)
+                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
+            if (kind is not null && !kinds.Any(k => k.SameAs(kind)))
+                kinds.Add(kind);
+        }
+        return kinds;
+    }
+
+    /// <summary>
+    /// The kinds a landing at <paramref name="alias"/> can reject with: one per
+    /// check, through the alias chain is the caller's concern. Resolved in the
+    /// scope of the module that declares the alias.
+    /// </summary>
+    public static IReadOnlyList<RejectionKind> LandingKinds(
+        TypeAliasDecl alias, string declaringModule, RejectionScope ownerScope)
+    {
+        var kinds = new List<RejectionKind>();
+        foreach (var check in alias.Checks)
+            if (AliasRejectionKinds.KindOf(check, declaringModule, alias, ownerScope) is { } kind
+                && !kinds.Any(k => k.SameAs(kind)))
+                kinds.Add(kind);
+        return kinds;
+    }
+}

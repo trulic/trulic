@@ -1,9 +1,5 @@
 module Probe.RefusingAlias
 
-error AliasFault {
-  NotPositive(Why: String)
-}
-
 type Positive: Integer
   check value > 0 rejects NotPositive("must be positive")
 

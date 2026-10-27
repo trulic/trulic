@@ -27,11 +27,23 @@ public readonly record struct Rating : global::System.IComparable<Rating>
 
     private Rating(Shape value, bool __checked) => __value = value;
 
-    public Shape Value { get => __value; init => __value = Create(value).__value; }
+    public Shape Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out Shape Value) => Value = __value;
 
-    public static Rating Create(Shape value)
+    /// <summary>The value as a Rating, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<Rating, string> Create(Shape value)
+    {
+        if (!(value switch
+        {
+            Shape.Variants.Circle { Radius: long __arm0_errors } => (__arm0_errors >= 0),
+            _ => true,
+        }))
+            return global::Trulic.Runtime.Result.Error<Rating, string>("negative radius");
+        return global::Trulic.Runtime.Result.Ok<Rating, string>(new Rating(value, __checked: true));
+    }
+
+    private static Rating Checked(Shape value)
     {
         if (!(value switch
         {
@@ -41,7 +53,8 @@ public readonly record struct Rating : global::System.IComparable<Rating>
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Unknown", null),
                 "Unknown", null, nameof(value),
-                $"Value '{value}' is not a valid Rating");
+                $"Value '{value}' is not a valid Rating",
+                rejection: null);
         return new Rating(value, __checked: true);
     }
 
@@ -56,7 +69,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>
     }
 
     public static implicit operator Shape(Rating self) => self.Value;
-    public static implicit operator Rating(Shape value) => Create(value);
+    public static implicit operator Rating(Shape value) => Checked(value);
 
     public bool Equals(Rating other) => global::Trulic.Runtime.TrulicEquality.AreEqual<Shape>(this.Value, other.Value);
 

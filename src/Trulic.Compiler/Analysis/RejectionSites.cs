@@ -130,9 +130,35 @@ internal static class RejectionSites
     public static RejectionHandling? HandlingFormOf(FunctionDecl callee, bool emits, VariantDomain? errors) =>
         !emits && errors is not null && ExternContracts.GetEffectiveRejects(callee) is { } rejects
             ? new RejectionHandling(
-                ExternContracts.GetSuccessType(callee), rejects, errors.DeclaringModule,
+                ExternContracts.GetSuccessType(callee),
+                string.Equals(rejects.Name, errors.Name, StringComparison.Ordinal)
+                    ? rejects
+                    : new TypeRef(errors.Name, [], rejects.Location),
+                errors.DeclaringModule,
                 errors.EffectiveVariants.Select(v => v.Name).ToList())
             : null;
+
+    /// <summary>
+    /// The error domain a <c>match</c> over a call to <paramref name="callee"/>
+    /// handles, read in <paramref name="calleeScope"/>, the scope of the module
+    /// that declares the callee: the one owner its <c>rejects</c> clause names,
+    /// narrowed to the kinds the clause carries (#751). A clause of one whole
+    /// error is that error. Null when the clause names no owner, or more than
+    /// one: a match over several owners has no single union to qualify its
+    /// arms against.
+    /// </summary>
+    public static VariantDomain? HandledErrors(FunctionDecl callee, VariantDomainIndex calleeScope)
+    {
+        var channels = RejectionChannels.Of(callee, calleeScope);
+        if (channels.HasProblem || channels.Groups.Count != 1)
+            return channels.Entries.Count == 1 && channels.HasProblem
+                ? calleeScope.DomainOf(ExternContracts.GetEffectiveRejects(callee)!.Name)
+                : null;
+        var group = channels.Groups[0];
+        return channels.Kinds.Count == group.EffectiveVariants.Count
+            ? group
+            : group with { EffectiveVariants = channels.Kinds.Select(k => k.Variant).ToList() };
+    }
 
     /// <summary>The handling form of a rejecting civil conversion
     /// (<see cref="TemporalRejectionSites"/>), whose error union is built in.</summary>
@@ -158,9 +184,19 @@ internal static class RejectionSites
         if (string.Equals(handling.ErrorsModule, VariantDomains.BuiltInModule, StringComparison.Ordinal))
             return VariantDomains.BuiltInErrorDomains.FirstOrDefault(d =>
                 string.Equals(d.Name, handling.Errors.Name, StringComparison.Ordinal));
-        return handling.ErrorsModule is { } owner && moduleLookup.TryGetValue(owner, out var module)
-            ? VariantDomains.BuildIndex(module, null, moduleLookup).DomainOf(handling.Errors.Name)
-            : null;
+        if (handling.ErrorsModule is not { } owner || !moduleLookup.TryGetValue(owner, out var module))
+            return null;
+        var index = VariantDomains.BuildIndex(module, null, moduleLookup);
+        var domain = index.DomainOf(handling.Errors.Name) ?? index.AliasRejectionsOf(handling.Errors.Name);
+        // The kinds the callee's clause carries (#751): a clause that names
+        // some members of an error handles those alone.
+        return domain is null || domain.EffectiveVariants.Count == handling.Kinds.Count
+            ? domain
+            : domain with
+            {
+                EffectiveVariants = domain.EffectiveVariants
+                    .Where(v => handling.Kinds.Contains(v.Name)).ToList(),
+            };
     }
 
     /// <summary>
