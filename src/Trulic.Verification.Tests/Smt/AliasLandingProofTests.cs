@@ -125,6 +125,44 @@ public class AliasLandingProofTests : IDisposable
     }
 
     [Fact]
+    public void AnOperandOfAComparison_IsNoLanding_SoTheClaimIsNotVacuous()
+    {
+        // `n > 2000` runs as `n.Value > 2000`: the literal is typed by the
+        // other operand but never becomes a `Small`. Read as a landing, it
+        // refused the claim here, and once every landing position is encoded
+        // it would fail on every input, reject every input under the carried
+        // clause, and leave the claim an empty domain to be Verified over.
+        // The claim is false on every input the function returns for.
+        File.WriteAllText(Path.Combine(_tempDir, "Operand.trulic"), """
+            module Test.LandingOperand
+
+            type Small: Integer
+              check value <= 1000 rejects TooBig("a small number is at most 1000")
+
+            pure Flag(i: Integer): Integer
+              rejects Small.TooBig
+              verify "rows" {
+                (5) == 0
+                (2000) rejects Small.TooBig
+              }
+              verify "never seven" forall (i) {
+                (i) == 7
+              }
+            {
+              let n: Small = i;
+              if (n > 2000) {
+                return 1;
+              }
+              return 0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(VerificationState.Failed, Claim(run, "forall_Flag_never_seven").State);
+    }
+
+    [Fact]
     public void ARejectAndTheSameCheck_GetOneVerdict()
     {
         // A `reject` statement and the `check` the build says it can be
