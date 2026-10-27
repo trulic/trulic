@@ -272,8 +272,11 @@ public sealed class ContractValidator
     }
 
     /// <summary>
-    /// The rows a block's facts owe (#744). A fact's arrows owe a row for
-    /// each distinct target, as a guarded command's do: a row whose last fact
+    /// The rows a block's facts owe (#744). A plain arrow
+    /// (<see cref="TransitionChains.IsPlain"/>) owes none, as an unguarded
+    /// command's owes none, unless a guard on another arrow of its variant
+    /// makes it an arm of a guarded chain. Otherwise a fact's arrows owe a
+    /// row for each distinct target, as a guarded command's do: a row whose last fact
     /// is the fact and whose result is the target (on a field machine, the
     /// governed field its pattern, record or <c>with</c> sets). An arrow that
     /// keeps the state and sets fields (<c>=&gt; with { … }</c>) owes a row
@@ -346,8 +349,14 @@ public sealed class ContractValidator
             foreach (var fact in group.Facts)
             {
                 var named = $"`{group.Union.Name}.{fact.Name}`";
+                // A plain arrow owes no row, as an unguarded command's owes
+                // none, unless its variant's arrows form a guarded chain:
+                // then each is an arm the guards choose between.
+                var chained = TransitionFacts.ArrowsOf(group, fact.Name).Any(pair => pair.Arrow.Guard is not null);
                 foreach (var arrow in fact.Arrows)
                 {
+                    if (!chained && TransitionChains.IsPlain(arrow))
+                        continue;
                     if (arrow.FromInit || !(reached is null
                             ? arrow.FromAny
                                 ? !TransitionChains.FactArmShadowed(group, fact.Name, arrow, null)

@@ -78,6 +78,18 @@ internal static class TransitionChains
     internal static string FactChainOwner(string owner, HandlesGroup group, string variant) =>
         $"{owner}.{group.Union.Name}.{variant}";
 
+    /// <summary>
+    /// Whether an arrow is plain (#744): no <c>when</c> guard, no
+    /// <c>with</c>, no payload on its target and no <c>check</c>, as
+    /// <c>Off =&gt; On</c> or <c>_ =&gt; unchanged</c>. Such an arrow says
+    /// all there is to say about itself: outside a guarded chain it owes no
+    /// row and the mutation step does not step its target, and the step
+    /// never reorders it against another plain arrow.
+    /// </summary>
+    internal static bool IsPlain(TransitionArrow arrow) =>
+        arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
+        && arrow.TargetVariant is not (CallExpr or ConstructExpr);
+
     /// <summary>Whether any arrow of the transition carries a guard.</summary>
     internal static bool IsGuarded(TransitionEntry entry) =>
         entry.Arrows.Any(arrow => arrow.Guard is not null);

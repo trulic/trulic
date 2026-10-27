@@ -95,7 +95,7 @@ public sealed class ArrowMutationRunnerTests : IDisposable
         Assert.Equal(
             new Dictionary<MutationOp, int>
             {
-                [MutationOp.ArrowTargetSwap] = 4,
+                [MutationOp.ArrowTargetSwap] = 3,
                 [MutationOp.ArrowGuardEdit] = 4,
                 [MutationOp.ArrowReorder] = 1,
             },
@@ -103,13 +103,15 @@ public sealed class ArrowMutationRunnerTests : IDisposable
         // Each target swap, pinned to the gate that tells it apart (#744 N5).
         // A swap that leaves a guarded chain with a target no row ends in is
         // refused before it runs (TRULIC3001, the row the chain owes); a swap
-        // the owed rows already cover runs and fails a row.
+        // the owed rows already cover runs and fails a row. `Succeed:
+        // Candidate => Deleted` is a plain arrow, whose target is not stepped;
+        // `Candidate => Failed` is plain too, but an arm of Fail's guarded
+        // chain, so it is.
         Assert.Equal(
             """
             Candidate => Manual when reason == Permanent || attempts >= 3 -> Candidate => Deleted when reason == Permanent || attempts >= 3: DistinguishedByAnalysis
             Candidate => Failed -> Candidate => Manual: DistinguishedByRowFailure
             Failed => Candidate when attempts < 3 -> Failed => Failed when attempts < 3: DistinguishedByAnalysis
-            Candidate => Deleted -> Candidate => Candidate: DistinguishedByRowFailure
             """,
             string.Join("\n", arrowEdits
                 .Where(v => v.Variant.Op == MutationOp.ArrowTargetSwap)
