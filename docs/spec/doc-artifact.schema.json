@@ -465,6 +465,63 @@
           "type": "boolean",
           "description": "True for a shape's or an entity's block with no field (#744), whose one state is the whole record. Omitted otherwise."
         },
+        "commands": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "params", "arrows"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string", "description": "The command's name." },
+              "docs": { "type": "string" },
+              "params": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["name", "type"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "name": { "type": "string" },
+                    "type": { "type": "string" }
+                  }
+                },
+                "description": "The command's parameters, in order."
+              },
+              "arrows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["from"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "from": { "type": "array", "items": { "type": "string" }, "description": "`_`, the record's one state." },
+                    "any": { "type": "boolean", "description": "Present and true when the arrow is written from `_`." },
+                    "unchanged": { "type": "boolean", "description": "Present and true when the arrow updates nothing: the command keeps the record." },
+                    "with": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "value"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": { "type": "string", "description": "The field the update sets, dotted for a nested path." },
+                          "value": { "type": "string", "description": "The new value, rendered as source." }
+                        }
+                      },
+                      "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
+                    },
+                    "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a command's arrows are read top down. Omitted for an unguarded arrow." },
+                    "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a command that fails one is refused with its `rejects` value. Omitted when it has none." },
+                    "fulfills": { "type": "array", "items": { "type": "string" }, "description": "The requirements the arrow fulfills. Omitted when it names none." }
+                  }
+                },
+                "description": "The command's arrows as written, leaving out any an earlier unguarded arrow takes first (TRULIC2049)."
+              },
+              "otherwise": { "type": "string", "description": "The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none." }
+            }
+          },
+          "description": "A whole record's commands (#744), as the Markdown page lists them: the graph has no state for them to leave or enter, so no `transitions` edge names them. Omitted on any other block, and when the block declares no command."
+        },
         "capabilities": {
           "type": "array",
           "items": { "type": "string" },

@@ -1091,6 +1091,8 @@ public static class DocumentationMarkdownEmitter
         WriteDecorates(sb, transitions, statusUnion);
         WriteBuiltFrom(sb, transitions);
         WriteInitRecord(sb, transitions);
+        if (transitions.WholeRecord)
+            WriteRecordCommands(sb, transitions);
         WriteFacts(sb, transitions, transitions.WholeRecord ? null : [.. statusUnion.Variants.Select(variant => variant.Name)]);
         // A decorating block shows its union's arrows with its own clauses
         // after the union's (#744, Q5). A whole record is one state, so it
@@ -1165,6 +1167,42 @@ public static class DocumentationMarkdownEmitter
                 sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(FactArrow(arrow, arrow.FromAny ? null : taken))).Append('`')
                   .Append(checks).Append(" |\n");
             }
+        }
+        sb.Append('\n');
+    }
+
+    /// <summary>
+    /// A whole record's commands (#744), one row per arrow as written: the
+    /// command with its parameters, the arrow from <c>_</c> with its
+    /// <c>with</c> updates or <c>unchanged</c> and its guard, then each
+    /// <c>check</c>; a command's <c>otherwise</c> is a row of its own. The
+    /// record is one state, so the page has no coverage matrix or diagram
+    /// to show them; this is where they are listed. An arrow an earlier
+    /// unguarded arrow takes first (TRULIC2049) is left out, as the emitted
+    /// switch leaves it out.
+    /// </summary>
+    private static void WriteRecordCommands(StringBuilder sb, TransitionsBlock transitions)
+    {
+        if (transitions.Entries.Count == 0)
+            return;
+        sb.Append("| Command | Arrow |\n|---------|-------|\n");
+        foreach (var entry in transitions.Entries)
+        {
+            var name = entry.Params.Count == 0
+                ? entry.Name
+                : $"{entry.Name}({string.Join(", ", entry.Params.Select(p => $"{p.Name}: {p.Type.Format()}"))})";
+            foreach (var arrow in entry.Arrows)
+            {
+                if (TransitionChains.Shadowed(entry, arrow))
+                    continue;
+                var checks = string.Concat(arrow.Checks.Select(check =>
+                    $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
+                sb.Append("| `").Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(FactArrow(arrow, null))).Append('`')
+                  .Append(checks).Append(" |\n");
+            }
+            if (entry.OtherwiseRejects is { } otherwise)
+                sb.Append("| `").Append(EscapePipe(name)).Append("` | `otherwise rejects ")
+                  .Append(EscapePipe(TrulicExpressionFormatter.Format(otherwise))).Append("` |\n");
         }
         sb.Append('\n');
     }

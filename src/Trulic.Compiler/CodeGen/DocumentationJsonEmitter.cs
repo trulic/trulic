@@ -940,6 +940,84 @@ public static class DocumentationJsonEmitter
         w.WriteEndArray();
     }
 
+    /// <summary>
+    /// <c>commands</c> (#744): a whole record's commands, which the graph
+    /// cannot show, each with its <c>params</c> and its <c>arrows</c> as the
+    /// Markdown page lists them: <c>from</c> (<c>_</c>, the record's one
+    /// state), <c>any</c>, <c>unchanged</c> or its <c>with</c> updates,
+    /// <c>when</c>, <c>checks</c> and <c>fulfills</c>, then the
+    /// <c>otherwise</c> its chain falls through to. An arrow an earlier
+    /// unguarded arrow takes first (TRULIC2049) is left out, as the emitted
+    /// switch leaves it out.
+    /// </summary>
+    private static void WriteRecordCommands(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase)
+    {
+        w.WriteStartArray("commands");
+        foreach (var entry in transitions.Entries)
+        {
+            w.WriteStartObject();
+            w.WriteString("name", entry.Name);
+            WriteDoc(w, entry.Doc);
+            w.WriteStartArray("params");
+            foreach (var p in entry.Params)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", p.Name);
+                w.WriteString("type", p.Type.Format());
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteStartArray("arrows");
+            var anchor = $"{anchorOwnerBase}/commands/{TransitionChains.OverloadName(transitions, entry)}";
+            for (var index = 0; index < entry.Arrows.Count; index++)
+            {
+                var arrow = entry.Arrows[index];
+                if (TransitionChains.Shadowed(entry, arrow))
+                    continue;
+                w.WriteStartObject();
+                w.WriteStartArray("from");
+                foreach (var source in TransitionChains.SourcesOf(arrow))
+                    w.WriteStringValue(source == TransitionChains.Init ? TransitionGraph.Entry : source);
+                w.WriteEndArray();
+                if (arrow.FromAny)
+                    w.WriteBoolean("any", true);
+                if (arrow.WithUpdates.Count == 0)
+                {
+                    w.WriteBoolean("unchanged", true);
+                }
+                else
+                {
+                    w.WriteStartArray("with");
+                    foreach (var update in arrow.WithUpdates)
+                    {
+                        w.WriteStartObject();
+                        w.WriteString("path", string.Join(".", update.Path));
+                        w.WriteString("value", TrulicExpressionFormatter.Format(update.Value));
+                        w.WriteEndObject();
+                    }
+                    w.WriteEndArray();
+                }
+                if (arrow.Guard is { } guard)
+                    w.WriteString("when", TrulicExpressionFormatter.Format(guard));
+                if (arrow.Checks.Count > 0)
+                    WriteChecksArray(w, arrow.Checks, $"{anchor}/{index}");
+                if (arrow.Fulfills.Count > 0)
+                {
+                    w.WriteStartArray("fulfills");
+                    foreach (var f in arrow.Fulfills)
+                        w.WriteStringValue(f);
+                    w.WriteEndArray();
+                }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            if (entry.OtherwiseRejects is { } otherwise)
+                w.WriteString("otherwise", TrulicExpressionFormatter.Format(otherwise));
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
+    }
+
     private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, UnionDecl statusUnion, string anchorOwnerBase, string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus, Func<AstNode, string?> typeOf)
     {
         w.WriteStartObject("transitionGraph");
@@ -1003,7 +1081,14 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
         if (transitions.WholeRecord)
+        {
             w.WriteBoolean("wholeRecord", true);
+            // A whole record's commands (#744) start from `_` and enter no
+            // state, so no edge of `transitions` names them: they are listed
+            // here as written.
+            if (transitions.Entries.Count > 0)
+                WriteRecordCommands(w, transitions, anchorOwnerBase);
+        }
 
         // Capabilities required by the transitions block (#504): a
         // `transitions on Status using [Moment] { … }` clause is otherwise

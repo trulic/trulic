@@ -250,8 +250,15 @@ internal static class GovernanceViews
 
     internal static string FormatArrow(TransitionArrow arrow)
     {
-        var sources = string.Join("|", arrow.SourceVariants);
-        var target = CommonEmitter.ResolveVariantName(arrow.TargetVariant);
+        // A whole record's arrow (#744) starts from `_` and enters no state;
+        // an arrow that names no state keeps its own.
+        var sources = arrow.FromAny ? "_"
+            : string.Join("|", arrow.FromInit ? arrow.SourceVariants.Prepend("init") : arrow.SourceVariants);
+        var target = arrow.TargetVariant is { } written ? CommonEmitter.ResolveVariantName(written)
+            : arrow.WithUpdates.Count > 0
+                ? "with { " + string.Join(", ", arrow.WithUpdates.Select(update =>
+                    $"{string.Join(".", update.Path)}: {TrulicExpressionFormatter.Format(update.Value)}")) + " }"
+                : "unchanged";
         // A guarded arrow (#744) is told apart from its siblings by its guard.
         return arrow.Guard is { } guard
             ? $"{sources} -> {target} when {TrulicExpressionFormatter.Format(guard)}"

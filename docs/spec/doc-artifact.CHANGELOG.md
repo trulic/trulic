@@ -30,6 +30,11 @@ is taken from, or `_` on a whole record), `any` for an arrow written from
 `_`, `to` or `unchanged`, its `with` updates, `when` and `checks`. Until
 then a whole-record read model's artifact named its facts and nothing they
 do.
+A whole record's `transitionGraph` gains `commands`: each command with its
+`params` and its `arrows` (`from`, `any`, `unchanged` or `with`, `when`,
+`checks`, `fulfills`) and its `otherwise`. Its arrows start from `_` and
+enter no state, so no `transitions` edge names them, and until then the
+artifact left a whole record's commands out.
 
 ## 0.26 — 2026-10
 
