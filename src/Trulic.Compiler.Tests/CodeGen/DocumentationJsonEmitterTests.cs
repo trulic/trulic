@@ -2256,6 +2256,55 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
+    public void ReferenceIndex_FollowsEveryRejectsChannel_AndAnAliasCheckThatNamesADeclaredMember()
+    {
+        // A second channel of a `rejects` clause and a check that rejects with
+        // another module's error member are references to that error (#751).
+        var json = EmitJson(
+            """
+            module Demo.Errors
+            error MathError {
+              Negative
+            }
+            error LookupError {
+              Missing
+            }
+            """,
+            """
+            module Demo.Money
+            import Demo.Errors
+
+            type Money: Decimal
+              check value >= 0.0 rejects MathError.Negative
+            """,
+            """
+            module Demo.Find
+            import Demo.Errors
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Find(i: Integer): Integer
+              rejects WireId.OutOfRange | LookupError
+              verify "finds" {
+                (1) == 1
+              }
+            {
+              let w: WireId = i;
+              return w.Value;
+            }
+            """);
+        var doc = ParseJson(json);
+        var edges = doc.RootElement.GetProperty("referenceIndex").EnumerateArray()
+            .Select(e => $"{e.GetProperty("module").GetString()}.{e.GetProperty("name").GetString()} <- "
+                + string.Join(",", e.GetProperty("referencedBy").EnumerateArray().Select(r => r.GetString())))
+            .ToList();
+        Assert.Equal(
+            ["Demo.Errors.LookupError <- Demo.Find", "Demo.Errors.MathError <- Demo.Money"],
+            edges);
+    }
+
+    [Fact]
     public void ReferenceIndex_IntraModuleReferences_NotSurfaced()
     {
         // A field referencing a type defined in the same module is not a
