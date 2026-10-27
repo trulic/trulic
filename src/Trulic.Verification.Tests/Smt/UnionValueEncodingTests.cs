@@ -236,6 +236,55 @@ public class UnionValueEncodingTests
     }
 
     /// <summary>
+    /// A record input reads as the fields the claim reads off it, nested
+    /// records the same way, and two inputs of one type each by their own
+    /// values. The solver's projection functions (<c>Field_A</c>) name no
+    /// input, and a function of two inputs gives one value for neither, so
+    /// they are no bindings of the counter-example (#1241).
+    /// </summary>
+    [Theory]
+    [InlineData("w: Window", "w", "Window { A: 1, B: 1 }", "w.A == w.B", @"w = Window \{ A: -?\d+, B: -?\d+ \}$", "w", "A")]
+    [InlineData("o: Outer", "o", "Outer { In: Window { A: 1, B: 2 }, C: 2 }", "o.In.B == o.C", @"o = Outer \{ In: Window \{ B: -?\d+ \}, C: -?\d+ \}$", "o", "C")]
+    [InlineData("a: Window, b: Window", "a, b", "Window { A: 1, B: 1 }, Window { A: 1, B: 2 }", "a.A == b.A", @"a = Window \{ A: -?\d+ \}, b = Window \{ A: -?\d+ \}$", "b", "A")]
+    public void ACounterExample_ShowsARecordInputByTheFieldsItReads(
+        string parameters, string arguments, string example, string body, string shown, string input, string field)
+    {
+        var output = Run($$"""
+            module Test.Records
+
+            shape Window {
+              A: Integer
+              B: Integer
+            }
+
+            shape Outer {
+              In: Window
+              C: Integer
+            }
+
+            pure Holds({{parameters}}): Boolean
+              verify "e" {
+                ({{example}}) == true
+              }
+              verify "h" forall ({{parameters}}) {
+                ({{arguments}}) == true
+              }
+            {
+              return {{body}};
+            }
+            """);
+
+        var result = Claim(output, "forall_Holds_h");
+        Assert.True(result.State == VerificationState.Failed, $"{result.State}: {result.Message}");
+        Assert.Matches(shown, result.Message);
+        Assert.DoesNotContain("Field_", result.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("!val!", result.Message, StringComparison.Ordinal);
+        var witness = Assert.IsType<WitnessModel>(result.Witness).Fields![input];
+        Assert.Equal(WitnessKind.Shape, witness.Kind);
+        Assert.Matches(@"^-?\d+$", witness.Fields![field].PrimitiveValue);
+    }
+
+    /// <summary>
     /// A union a function builds from its input is no input of the claim, so
     /// its case constructor is no binding of the counter-example.
     /// </summary>

@@ -402,6 +402,7 @@ internal sealed class SmtEncoder : IDisposable
         // not part of this goal, so leaving them would refuse this claim for a
         // hazard it does not have.
         _exprEncoder.DropObligationsSince(0);
+        var fieldReadMark = _exprEncoder.InputFieldReadCount;
 
         var env = new Environment();
 
@@ -512,6 +513,7 @@ internal sealed class SmtEncoder : IDisposable
         }
         var goals = rows.Select(r => r.Goal).ToList();
         var recordFields = EncodeRecordFields(env);
+        var recordInputs = RecordInputs(proof, env, unionInputs, fieldReadMark);
 
         BoolExpr conjunction = goals.Count switch
         {
@@ -552,6 +554,7 @@ internal sealed class SmtEncoder : IDisposable
             .Concat(recordFields.Select(f => f.Value))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.Select(reading => reading.Value))))
+            .Concat(recordInputs.SelectMany(r => Leaves(r.Fields)))
             .ToArray());
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
@@ -566,7 +569,7 @@ internal sealed class SmtEncoder : IDisposable
                 assumptions, trackedAssumptions, rows, globalObEnd, collectProofEvidence,
                 primaryQuery, captureVerifiedQuery),
             Status.SATISFIABLE => BuildFailure(
-                solver.Model, goals, proof, recordFields, unionInputs, _exprEncoder.IsMintedSymbol),
+                solver.Model, goals, proof, recordFields, unionInputs, recordInputs, _exprEncoder.IsMintedSymbol),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
             // carry Z3's own reason string so the two are visible downstream.
@@ -841,7 +844,7 @@ internal sealed class SmtEncoder : IDisposable
     private static DischargeResult BuildFailure(
         RemoteModel model, IReadOnlyList<BoolExpr> goals, ForallBlock proof,
         IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
-        IReadOnlyList<UnionInput> unionInputs, Func<string, bool> minted)
+        IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs, Func<string, bool> minted)
     {
         var bindings = ExtractBindings(model, minted);
         // A union input reads as the variant whose recogniser the model sets,
@@ -858,6 +861,15 @@ internal sealed class SmtEncoder : IDisposable
             var (text, witness) = ShowCase(model, chosen.Variant, chosen.Readings);
             bindings[index] = (input.Name, text);
             if (witness is not null) cases[input.Name] = witness;
+        }
+        // A record input reads as the fields the claim reads off it, not as
+        // the solver's projection functions, which name no input (#1241).
+        foreach (var input in recordInputs)
+        {
+            var index = bindings.FindIndex(b => string.Equals(b.Name, input.Name, StringComparison.Ordinal));
+            if (index < 0 || ShowRecord(model, input.Type, input.Fields) is not { } record) continue;
+            bindings[index] = (input.Name, record.Text);
+            cases[input.Name] = record.Witness;
         }
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
         var rowLabel = rowIndex >= 0
@@ -901,7 +913,7 @@ internal sealed class SmtEncoder : IDisposable
     /// cannot show, such as a union with a payload) is left out, so a case
     /// with none left is shown by its name, and its witness is the name.
     /// </summary>
-    private static (string Text, WitnessModel? Witness) ShowCase(
+    internal static (string Text, WitnessModel? Witness) ShowCase(
         RemoteModel model, string variant, IReadOnlyList<(string? Field, Expr Value)> readings)
     {
         var shown = new List<(string? Field, string Value)>();
@@ -933,23 +945,60 @@ internal sealed class SmtEncoder : IDisposable
                     s => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: s.Value),
                     StringComparer.Ordinal)));
 
-        // Z3 writes a negative number as `(- 3)`, and an element of an
-        // uninterpreted sort as `Sort!val!0`, which names no value.
-        static string? Readable(string? value)
-        {
-            if (string.IsNullOrEmpty(value) || value.Contains('!', StringComparison.Ordinal)
-                || value.StartsWith("__", StringComparison.Ordinal))
-            {
-                return null;
-            }
-            return value.StartsWith("(- ", StringComparison.Ordinal) && value.EndsWith(')')
-                ? "-" + value[3..^1]
-                : value;
-        }
     }
 
+    /// <summary>
+    /// A record input as a counter-example shows it: its type and the fields
+    /// the claim reads off it (<c>Window { A: 1, B: 2 }</c>), a nested record
+    /// the same way. Null when the model gives none of them a readable value.
+    /// </summary>
+    private static (string Text, WitnessModel Witness)? ShowRecord(
+        RemoteModel model, string type, IReadOnlyList<SmtExprEncoder.FieldRead> reads)
+    {
+        var parts = new List<string>();
+        var fields = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
+        foreach (var read in reads)
+        {
+            if (read is { Type: { } nestedType, Fields.Count: > 0 })
+            {
+                if (ShowRecord(model, nestedType, read.Fields) is { } nested)
+                {
+                    parts.Add($"{read.Name}: {nested.Text}");
+                    fields[read.Name] = nested.Witness;
+                }
+                continue;
+            }
+            if (Readable(model.Eval(read.Value)) is { } value)
+            {
+                parts.Add($"{read.Name}: {value}");
+                fields[read.Name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
+            }
+        }
+        return parts.Count == 0
+            ? null
+            : ($"{type} {{ {string.Join(", ", parts)} }}", new WitnessModel(WitnessKind.Shape, Fields: fields));
+    }
+
+    /// <summary>A model value as a counter-example shows it, or null when it
+    /// names no value. Z3 writes a negative number as <c>(- 3)</c>, and an
+    /// element of an uninterpreted sort as <c>Sort!val!0</c>.</summary>
+    internal static string? Readable(string? value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Contains('!', StringComparison.Ordinal)
+            || value.StartsWith("__", StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return value.StartsWith("(- ", StringComparison.Ordinal) && value.EndsWith(')')
+            ? "-" + value[3..^1]
+            : value;
+    }
+
+    private static IEnumerable<Expr> Leaves(IReadOnlyList<SmtExprEncoder.FieldRead> reads) =>
+        reads.SelectMany(r => r.Fields.Count > 0 ? Leaves(r.Fields) : [r.Value]);
+
     /// <summary>The witness with each union input that shows a case's values
-    /// given as that case.</summary>
+    /// given as that case, and each record input given as its fields.</summary>
     private static WitnessModel? WithCases(WitnessModel? witness, Dictionary<string, WitnessModel> cases)
     {
         if (cases.Count == 0 || witness?.Fields is not { } shown) return witness;
@@ -966,6 +1015,28 @@ internal sealed class SmtEncoder : IDisposable
     /// names the variant (#744).</summary>
     private sealed record UnionInput(
         string Name, IReadOnlyList<(string Variant, Expr Test, IReadOnlyList<(string? Field, Expr Value)> Readings)> Recognisers);
+
+    /// <summary>A quantified input that is not a union, with the fields the
+    /// claim reads off it; a counter-example shows it by them (#1241).</summary>
+    private sealed record RecordInput(string Name, string Type, IReadOnlyList<SmtExprEncoder.FieldRead> Fields);
+
+    /// <summary>Each binding and parameter, other than a union input, that
+    /// the encoding read a field off.</summary>
+    private List<RecordInput> RecordInputs(ForallBlock proof, Environment env, IReadOnlyList<UnionInput> unionInputs, int since)
+    {
+        var inputs = new List<RecordInput>();
+        var names = proof.Bindings.Select(b => b.Name)
+            .Concat(Function.Params.Select(p => p.Name))
+            .Distinct(StringComparer.Ordinal)
+            .Where(n => !unionInputs.Any(u => string.Equals(u.Name, n, StringComparison.Ordinal)));
+        foreach (var name in names)
+        {
+            if (!env.TryGet(name, out var term)) continue;
+            if (_exprEncoder.FieldsReadOff(term, since) is { Type: { } type, Fields.Count: > 0 } reads)
+                inputs.Add(new RecordInput(name, type, reads.Fields));
+        }
+        return inputs;
+    }
 
     /// <summary>
     /// Each binding and parameter whose type is a union this tier has the

@@ -95,6 +95,58 @@ public class TransitionChainGeneratorTests
         Assert.Empty(output.Diagnostics);
     }
 
+    /// <summary>
+    /// A union input in a fallthrough witness shows what its case carries,
+    /// as a forall counter-example does (#1241): the payload fields of an
+    /// inline case, not the case alone.
+    /// </summary>
+    [Fact]
+    public void AFallthroughWitness_ShowsWhatAUnionInputsCaseCarries()
+    {
+        var output = Run(Header + """
+            union Delay {
+              Never
+              After(Seconds: Integer)
+            }
+
+            union Job {
+              Candidate
+              Failed
+              Manual
+              Done
+
+              transitions {
+                Wait(delay: Delay) {
+                  Candidate => Manual when match delay {
+                    Never => true
+                    After(s) => s >= 3
+                  }
+                  Candidate => Failed when match delay {
+                    Never => false
+                    After(s) => s == 1
+                  }
+                  otherwise rejects JobError.GaveUp
+                }
+
+                verify "wait" {
+                  Wait(Candidate, Delay.Never) == Manual
+                  Wait(Candidate, Delay.After(1)) == Failed
+                  Wait(Candidate, Delay.After(0)) rejects JobError.GaveUp
+                }
+              }
+            }
+            """);
+
+        var fallthrough = output.Results.Single(r => r.Claim == ModuleVcClaim.TransitionFallthrough);
+        Assert.True(fallthrough.State == VerificationState.Verified, $"{fallthrough.State}: {fallthrough.Message}");
+        Assert.Matches(@"e\.g\. delay = After \{ Seconds: -?[0-9]+ \}$", fallthrough.Message);
+        var delay = Assert.IsType<WitnessModel>(fallthrough.Witness).Fields!["delay"];
+        Assert.Equal(WitnessKind.Variant, delay.Kind);
+        Assert.Equal("After", delay.VariantName);
+        var seconds = long.Parse(delay.Fields!["Seconds"].PrimitiveValue!, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.True(seconds is < 3 and not 1, $"Seconds = {seconds} does not fall through");
+    }
+
     [Fact]
     public void AnArrowTheEarlierGuardsCover_IsAVerifiedDefect()
     {
