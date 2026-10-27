@@ -389,7 +389,7 @@ public sealed class ConjectureSampler
         // and the seed-reproducibility contract would be observable
         // only up to half its bits.
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, handlingForms);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, handlingForms, analysis);
         // A refined alias narrows the type, so the base type's extremes are all
         // excluded and the alias's OWN bounds become the boundary. They are
         // read off the `check` clauses the binding already carries.
@@ -612,8 +612,16 @@ public sealed class ConjectureSampler
         Dictionary<string, object> binding,
         Interpreter interp)
     {
-        // The slots the typing pass bound the row's inputs to.
-        var slots = typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null).ToList();
+        // The slots the typing pass bound the row's inputs to. A transition's
+        // claim (#744) runs on its hidden function, whose rows are built from
+        // the transition's: the pass bound those with the state as the
+        // receiver, and the hidden function takes the state as its first
+        // parameter, so its rows bind position by position to its parameters.
+        var slots = TransitionClaimFunctions.IsHidden(fn) && assertion.Inputs.Count == fn.Params.Count
+            ? assertion.Inputs
+                .Select((input, i) => new RowSlot(input, fn.Params[i].Type, null, fn.Params[i].Name, RowSlotKind.Parameter))
+                .ToList()
+            : typed.RowSlotsOf(assertion).Where(slot => slot.Declared is not null).ToList();
         if (slots.Count != assertion.Inputs.Count
             || slots.Count(slot => slot.Kind == RowSlotKind.Parameter) != fn.Params.Count)
         {
@@ -695,6 +703,7 @@ public sealed class ConjectureSampler
     private static bool ValueEquals(object a, object b)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
+        if (a is VariantValue av && b is VariantValue bv) return av == bv;
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
@@ -1101,6 +1110,12 @@ public sealed class ConjectureSampler
     private static string FormatAssignment(Dictionary<string, object> a) =>
         string.Join(", ", a.Select(kv => FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
 
+    /// <summary>A payload-free variant of a union, as a value (#744).</summary>
+    internal sealed record VariantValue(string Union, string Variant)
+    {
+        public override string ToString() => Variant;
+    }
+
     /// <summary>A shape or entity value: its type and its fields by name.</summary>
     internal sealed record RecordValue(string TypeName, IReadOnlyDictionary<string, object> Fields);
 
@@ -1191,15 +1206,19 @@ public sealed class ConjectureSampler
         // The handling forms of a tree read as written, by match location;
         // null when the tree is the rewritten one, whose matches carry them.
         private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
+        // The unions whose payload-free variants a value may name.
+        private readonly ModuleAnalysis? _analysis;
 
         public Interpreter(
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms)
+            IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms,
+            ModuleAnalysis? analysis = null)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;
             _handlingForms = handlingForms;
+            _analysis = analysis;
         }
 
         public object Eval(AstNode node, Dictionary<string, object> env)
@@ -1234,9 +1253,29 @@ public sealed class ConjectureSampler
                     return Eval(ret.Value, env);
                 case MemberAccessExpr member when ReadField(member, env) is { } field:
                     return field;
+                case QualifiedIdentifierExpr q when VariantValueOf(q, env) is { } variant:
+                    return variant;
                 default:
                     throw new InterpreterUnknownException($"expression form `{node.GetType().Name}`");
             }
+        }
+
+        /// <summary>
+        /// A payload-free variant named as a value (<c>Status.Paid</c>, or the
+        /// <c>Status.Variants.Paid</c> spelling a transition's claim writes,
+        /// #744): every value of that variant is that value (§3.7.5), so it
+        /// is the variant's name. Null for any other name, which stays outside
+        /// this interpreter's surface.
+        /// </summary>
+        private VariantValue? VariantValueOf(QualifiedIdentifierExpr q, Dictionary<string, object> env)
+        {
+            if (q.Parts.Count < 2 || env.ContainsKey(q.Parts[0])) return null;
+            var variant = q.Parts[^1];
+            var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
+            return _analysis?.EffectiveVariantsOf(union) is { } variants
+                && variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0)
+                ? new VariantValue(union, variant)
+                : null;
         }
 
         /// <summary>A field of a record value, which only a mutation witness
