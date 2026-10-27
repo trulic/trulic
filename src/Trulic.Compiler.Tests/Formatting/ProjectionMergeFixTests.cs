@@ -195,4 +195,115 @@ public class ProjectionMergeFixTests
         Assert.Equal(0, result.Applied);
         Assert.Equal([reason], result.Refused);
     }
+    private static string Tally(string count, string row) => $$"""
+        module M
+
+        shape Line {
+          Count: Integer
+        }
+
+        union Ev {
+          Added(Lines: List<Line>, Prior: Option<Line>, Extra: Option<Integer>, Bonus: Integer)
+        }
+
+        shape Tally {
+          Count: Integer
+        }
+
+        projection Tally handles Ev {
+          init {
+            Count: 0,
+          }
+
+          when Added(evt) {
+            return state with { Count: {{count}} };
+          }
+
+          verify "added" {
+            {{row}}
+          }
+        }
+        """;
+
+    /// <summary>
+    /// <c>state.Field</c> becomes <c>Field</c> only where <c>state</c> is the
+    /// accumulator. A lambda parameter, a match binding or a <c>let</c> named
+    /// <c>state</c> shadows it, and a read of that binding is left as written:
+    /// rewritten, it would read the record's field and still compile,
+    /// computing something else (Codex P2 on #1269 at c9e44713). The shared
+    /// binder (<c>BoundSites</c>) tells the two apart.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "state.Count + evt.Lines.sum(state => state.Count)",
+        "[Ev.Added { Lines: [Line { Count: 2 }], Prior: None, Extra: None, Bonus: 0 }] is { Count: 2 }",
+        "Added(evt): _ => with { Count: Count + evt.Lines.sum(state => state.Count) }")]
+    [InlineData(
+        "match evt.Prior { Some(state) => state.Count, None => state.Count }",
+        "[Ev.Added { Lines: [], Prior: Some(Line { Count: 3 }), Extra: None, Bonus: 0 }] is { Count: 3 }",
+        "Added(evt): _ => with { Count: match evt.Prior { Some(state) => state.Count, None => Count } }")]
+    public void AStateReadUnderABindingNamedState_IsLeftAsWritten(string count, string row, string fact)
+    {
+        var source = Tally(count, row);
+        var result = Rewrite(source);
+        Assert.Equal([], result.Refused);
+        Assert.Equal(1, result.Applied);
+        Assert.Contains(fact, result.Output, StringComparison.Ordinal);
+
+        var fixedOnce = Fix(source);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([TrulicParser.Parse(fixedOnce)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(fixedOnce, Fix(fixedOnce));
+    }
+
+    /// <summary>
+    /// A <c>let</c> named <c>state</c> shadows the accumulator for the rest of
+    /// the handler. A <c>let</c> is a statement, and an arrow is one
+    /// expression: a lambda's body is an expression and a block-bodied arm is
+    /// refused in an expression <c>match</c> (TRULIC2050), so a <c>let</c> is
+    /// never inside the <c>with</c> the merge rewrites. A handler that binds
+    /// one is two statements, and is left as written with the reason, its
+    /// <c>state.Count</c> reads untouched.
+    /// </summary>
+    [Fact]
+    public void AHandlerWithALetNamedState_IsLeftAsWritten_WithTheReason()
+    {
+        var source = Tally("state.Count", "[Ev.Added { Lines: [], Prior: None, Extra: None, Bonus: 4 }] is { Count: 4 }")
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace(
+                "return state with { Count: state.Count };",
+                "let state = Line { Count: state.Count + evt.Bonus };\n    return Tally { Count: state.Count };",
+                StringComparison.Ordinal);
+
+        var result = Rewrite(source);
+
+        Assert.Equal(source, result.Output);
+        Assert.Equal(0, result.Applied);
+        Assert.Equal(
+            ["projection 'Tally': the handler for 'Added' is not `return state;` or `return state with { ... };`, " +
+                "so it has no arrow to become; write it as a fact by hand"],
+            result.Refused);
+    }
+
+    /// <summary>
+    /// The same class the other way: a read of the accumulator whose field
+    /// name a binding at the read takes would, written bare, read the
+    /// binding. The projection is left as written, with the reason.
+    /// </summary>
+    [Fact]
+    public void AnAccumulatorReadWhoseFieldNameABindingTakes_IsLeftAsWritten_WithTheReason()
+    {
+        var source = Tally(
+            "match evt.Extra { Some(Count) => state.Count + Count, None => state.Count }",
+            "[Ev.Added { Lines: [], Prior: None, Extra: Some(2), Bonus: 0 }] is { Count: 2 }").Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        var result = Rewrite(source);
+
+        Assert.Equal(source, result.Output);
+        Assert.Equal(0, result.Applied);
+        Assert.Equal(
+            ["projection 'Tally': in the handler for 'Added', `state.Count` would become `Count`, which a binding at that read names; "
+                + "rename the binding, then run `compile fix` again"],
+            result.Refused);
+    }
 }

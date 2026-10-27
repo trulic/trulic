@@ -127,6 +127,11 @@ public static class TraitEqualityAnalyzer
         if (transitions is null)
             return;
 
+        // The record seed (#744) is built before any state exists, so it
+        // reads no field and no parameter.
+        foreach (var assignment in transitions.InitRecord ?? [])
+            Walk(assignment.Value, new Dictionary<string, string>(System.StringComparer.Ordinal), table, diagnostics, analysis);
+
         foreach (var entry in transitions.Entries)
         {
             var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
