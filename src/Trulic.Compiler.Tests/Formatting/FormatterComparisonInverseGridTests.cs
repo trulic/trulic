@@ -211,6 +211,8 @@ public partial class FormatterComparisonInverseGridTests
         {
             ["ParsePattern"] = "it is the public single-pattern entry point for tests and tooling; "
                 + "no production in the parser calls it, and the formatter never prints through it",
+            ["InArmPattern"] = "it is the arm-pattern wrapper over InPatternContext (#1241, D16); "
+                + "the positions are its callers, the match arm and the table row",
         }.AsReadOnly();
 
     // -------------------------------------------------------------------------

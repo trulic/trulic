@@ -78,12 +78,36 @@ internal sealed record VariantDomain(
         for (var i = 0; i < EffectiveVariants.Count; i++)
             if (string.Equals(EffectiveVariants[i].Name, variantName, StringComparison.Ordinal))
                 return EffectiveVariants[i];
+        // A generic union's type case spelled at an instantiation (#1241,
+        // D8): `List<Integer>` is the case `List<T>` of `Loaded<T>`. One case
+        // at most fits a spelling, because two that one instantiation could
+        // make one type are refused (TRULIC2166). Which instantiation is the
+        // subject's own is the typing pass's to check.
+        if (TypeParameters.Count > 0 && variantName.IndexOf('<') >= 0)
+            for (var i = 0; i < EffectiveVariants.Count; i++)
+                if (UnionCases.TypeOf(EffectiveVariants[i]) is { } declared
+                    && UnionCases.Spells(declared, variantName, TypeParameters))
+                    return EffectiveVariants[i];
         return null;
     }
+
+    /// <summary>The name of the variant <paramref name="variantName"/> names
+    /// as the domain declares it (a generic type case spelled at an
+    /// instantiation names its declared case), or the name itself where the
+    /// domain carries none.</summary>
+    public string CaseName(string variantName) => Variant(variantName)?.Name ?? variantName;
 
     /// <summary>Whether the domain carries a variant named
     /// <paramref name="variantName"/>.</summary>
     public bool Declares(string variantName) => Variant(variantName) is not null;
+
+    /// <summary>The type a type case named <paramref name="caseName"/>
+    /// holds (#1241, D8), or null where the case is inline or absent.</summary>
+    public TypeRef? TypeCaseOf(string caseName) => Variant(caseName) is { } variant ? UnionCases.TypeOf(variant) : null;
+
+    /// <summary>Whether the domain lists a type among its cases (#1241, D8),
+    /// so its values are a wrapper over the case's value.</summary>
+    public bool HasTypeCases => EffectiveVariants.Any(variant => UnionCases.TypeOf(variant) is not null);
 
     /// <summary>The payload fields of <paramref name="variantName"/>, or null
     /// when the domain does not carry it.</summary>
@@ -562,7 +586,7 @@ internal static class VariantDomains
 
         return entry?.Declaration switch
         {
-            UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, unionDecl.Variants)
+            UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, UnionCases.Of(unionDecl))
             {
                 DeclaringModule = entry.ModuleName,
                 TypeParameters = unionDecl.TypeParams,
@@ -626,7 +650,7 @@ internal static class VariantDomains
     {
         return declaration switch
         {
-            UnionDecl u => new VariantDomain(u.Name, IsError: false, u.Variants)
+            UnionDecl u => new VariantDomain(u.Name, IsError: false, UnionCases.Of(u))
             {
                 DeclaringModule = declaringModule,
                 TypeParameters = u.TypeParams,

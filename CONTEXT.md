@@ -77,7 +77,7 @@ The single, unified term for any domain-level "no" — type construction refusin
 _Avoid_: failure, throw, exception, error (when describing the act).
 
 **Landing**:
-A position where a base value becomes an alias value and the alias's checks run: an annotated `let`, a `return`, an argument, a record field, or `Alias(value)` (ADR-0040). A landing is a call that can reject. In a function whose `rejects` clause carries the rejection a failed check names, it rejects the function; elsewhere, and always inside a lambda, it throws `AliasValidationException`.
+A position where a base value becomes an alias value and the alias's checks run: an annotated `let`, a `return`, an argument, a record field, or `Alias(value)` (ADR-0041). A landing is a call that can reject. In a function whose `rejects` clause carries the rejection a failed check names, it rejects the function; elsewhere, and always inside a lambda, it throws `AliasValidationException`.
 _Avoid_: coercion, cast, implicit conversion (for the act of entering an alias).
 
 **`check`**:
@@ -97,7 +97,7 @@ A free-text block at the module level that captures high-level business context.
 _Avoid_: docstring, header comment.
 
 **Closed rejection set**:
-The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0040).
+The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041).
 _Avoid_: checked exceptions, error contract.
 
 **Defect**:

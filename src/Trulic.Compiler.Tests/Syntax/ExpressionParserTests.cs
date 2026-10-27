@@ -474,10 +474,11 @@ public class ExpressionParserTests
     /// <summary>In a pattern no slot states a type, so a bare brace there is
     /// the parse error it was.</summary>
     [Fact]
-    public void BareConstructExpr_IsNoPattern()
+    public void BareConstructExpr_IsADestructurePattern()
     {
-        var ex = Assert.Throws<ParseException>(() => TrulicParser.ParsePattern("{ Amount: a }"));
-        Assert.Contains("expected an expression", ex.Message, StringComparison.Ordinal);
+        // #1241, D16: `{ Field: pattern }` destructures the subject's own shape.
+        var ctor = Assert.IsType<ConstructExpr>(TrulicParser.ParsePattern("{ Amount: a }"));
+        Assert.True(ctor.Bare);
     }
 
     [Fact]
@@ -619,8 +620,9 @@ public class ExpressionParserTests
         var match = Assert.IsType<MatchExpr>(ParseExpr("match y { x => 1 }"));
         Assert.Single(match.Arms);
         var arm = match.Arms[0];
-        var pattern = Assert.IsType<IdentifierExpr>(arm.Pattern);
-        Assert.Equal("x", pattern.Name);
+        // A lowercase name at the top binds the whole value (#1241, D16).
+        var pattern = Assert.IsType<BindingPattern>(arm.Pattern);
+        Assert.Equal("x", pattern.Name.Name);
     }
 
     [Fact]

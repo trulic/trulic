@@ -671,6 +671,12 @@ internal static class MutationVariantGenerator
     /// carries compiler-injected variants no source rejection may name.
     /// Null (decline) when the declaring module cannot be identified.
     /// </summary>
+    /// <remarks>
+    /// A union's names are its inline cases only (<c>u.Variants</c>). A type
+    /// case (#1241) is a value only with the value it holds, so it is no state
+    /// a step or a swap can write bare, and leaving it out keeps every such
+    /// mutant compilable (MutationMatchArmTests.AUnionThatListsTypes_…).
+    /// </remarks>
     private static HashSet<string>? DeclaredVariantNames(Context ctx, VariantDomain domain)
     {
         if (domain.DeclaringModule is null) return null;

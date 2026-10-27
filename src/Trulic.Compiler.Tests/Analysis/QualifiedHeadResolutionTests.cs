@@ -408,19 +408,19 @@ public class QualifiedHeadResolutionTests
             }
 
             pure CityOfLambda(ps: List<Person>): List<String> {
-              return ps.map(P => P.Home.City);
+              return ps.map(p => p.Home.City);
             }
 
             pure CityOfArm(b: Boxed): String {
               return match b {
-                Full(Held) => Held.Home.City
+                Full(held) => held.Home.City
                 Empty => ""
               };
             }
 
             pure CityOfRow(b: Boxed, flag: Boolean): String {
               return table (b, flag) {
-                (Full(Held), true) => Held.Home.City
+                (Full(held), true) => held.Home.City
                 (_, _) => ""
               };
             }
@@ -459,14 +459,14 @@ public class QualifiedHeadResolutionTests
 
             shape Holder {
               @Owner(Team: match Boxed.Full(Address { City: "Oslo" }) {
-                Full(TagBinder) => TagBinder.City
+                Full(tagBinder) => tagBinder.City
                 Empty => ""
               })
               Home: Address
 
               example Low {
                 Home: match Boxed.Full(Address { City: "Oslo" }) {
-                  Full(ExampleBinder) => ExampleBinder
+                  Full(exampleBinder) => exampleBinder
                   Empty => Address { City: "" }
                 }
               }
@@ -475,13 +475,13 @@ public class QualifiedHeadResolutionTests
             pure CityOf(b: Boxed): String
               verify "reads through a row binder" {
                 (match Boxed.Full(Address { City: "Oslo" }) {
-                  Full(RowBinder) => Boxed.Full(RowBinder)
+                  Full(rowBinder) => Boxed.Full(rowBinder)
                   Empty => Boxed.Empty
                 }) == "Oslo"
               }
             {
               return match b {
-                Full(Held) => Held.City
+                Full(held) => held.City
                 Empty => ""
               };
             }

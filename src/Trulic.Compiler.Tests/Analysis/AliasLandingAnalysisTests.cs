@@ -7,7 +7,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// A landing is a call that can reject (#751, ADR-0040). These tests pin the
+/// A landing is a call that can reject (#751, ADR-0041). These tests pin the
 /// analysis side: an alias's inline rejection is a scoped error member that a
 /// <c>rejects</c> clause, a row and a match arm name; a clause joins channels
 /// with <c>|</c>; and the contract obligations count the rejection a landing

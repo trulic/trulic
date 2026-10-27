@@ -160,6 +160,12 @@ public class ImportQualifierStrippingTests : IDisposable
     /// must leave alone, so the assertion is a pair rather than a one-sided
     /// "not registered" that an empty map would satisfy.
     /// </para>
+    /// <para>
+    /// A value name starts lowercase (#1241, D16), so a value collides with a
+    /// lowercase module path (<c>probe.lower</c>), never with an <c>as</c>
+    /// alias; only a field, which is PascalCase, can shadow <c>Lib</c>. A
+    /// PascalCase name in a pattern is a case and binds nothing.
+    /// </para>
     /// </summary>
     public static TheoryData<string, string, string, string> ShadowingBinders() => new()
     {
@@ -168,8 +174,8 @@ public class ImportQualifierStrippingTests : IDisposable
         { "entity field", "entity Holder {\n  Lib: Doc\n}\n", "Lib", "Probe.Lib" },
         {
             "function parameter",
-            "pure Reach(Lib: Doc): Integer {\n  return Lib.Level;\n}\n",
-            "Lib", "Probe.Lib"
+            "pure Reach(lower: Doc): Integer {\n  return lower.Level;\n}\n",
+            "lower", "probe.lower"
         },
         {
             "let local (collides with a lowercase module path)",
@@ -178,25 +184,25 @@ public class ImportQualifierStrippingTests : IDisposable
         },
         {
             "lambda parameter",
-            "pure Reach(ds: List<Integer>): List<Integer> {\n  return ds.map(Lib => Lib);\n}\n",
-            "Lib", "Probe.Lib"
+            "pure Reach(ds: List<Integer>): List<Integer> {\n  return ds.map(lower => lower);\n}\n",
+            "lower", "probe.lower"
         },
         {
             "match arm binder",
-            "pure Reach(e: Ev): Integer {\n  return match e {\n    Ev.Tick(Lib) => Lib\n    Ev.Tock => 0\n  };\n}\n",
-            "Lib", "Probe.Lib"
+            "pure Reach(e: Ev): Integer {\n  return match e {\n    Ev.Tick(lower) => lower\n    Ev.Tock => 0\n  };\n}\n",
+            "lower", "probe.lower"
         },
         {
             "decision-table row binder",
             "pure Reach(e: Ev): Integer {\n  return table (e) {\n"
-            + "    (Ev.Tick(Lib)) => Lib\n    (_) => 0\n  };\n}\n",
-            "Lib", "Probe.Lib"
+            + "    (Ev.Tick(lower)) => lower\n    (_) => 0\n  };\n}\n",
+            "lower", "probe.lower"
         },
         {
             "transition entry parameter",
             "shape Holder {\n  State: Ev\n\n  transitions on State {\n"
-            + "    Go(Lib: Integer) {\n      Tock => Tick(Lib)\n      Tick => Tock\n    }\n  }\n}\n",
-            "Lib", "Probe.Lib"
+            + "    Go(lower: Integer) {\n      Tock => Tick(lower)\n      Tick => Tock\n    }\n  }\n}\n",
+            "lower", "probe.lower"
         },
 
         // -- the same binders, in SPECIFICATION positions ---------------------
@@ -206,39 +212,39 @@ public class ImportQualifierStrippingTests : IDisposable
             "match arm binder in a verify input",
             "pure Reach(n: Integer): Integer\n"
             + "  verify \"arm binder\" {\n    (match Ev.Tick(1) {\n"
-            + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }) == 1\n  }\n"
+            + "      Ev.Tick(lower) => lower\n      Ev.Tock => 0\n    }) == 1\n  }\n"
             + "{\n  return n;\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
         {
             "match arm binder in a verify expectation",
             "pure Reach(n: Integer): Integer\n"
             + "  verify \"arm binder\" {\n    (1) == match Ev.Tick(1) {\n"
-            + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }\n  }\n"
+            + "      Ev.Tick(lower) => lower\n      Ev.Tock => 0\n    }\n  }\n"
             + "{\n  return n;\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
         {
             "forall binding in a proof block",
             "pure Reach(n: Integer): Integer\n"
-            + "  verify \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
+            + "  verify \"identity\" forall (lower: Integer) {\n    (lower) == lower\n  }\n"
             + "{\n  return n;\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
         {
             "match arm binder in a proof where-filter",
             "pure Reach(n: Integer): Integer\n"
             + "  verify \"identity\" forall (n) where (match Ev.Tick(1) {\n"
-            + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }) == 1 {\n    (n) == n\n  }\n"
+            + "      Ev.Tick(lower) => lower\n      Ev.Tock => 0\n    }) == 1 {\n    (n) == n\n  }\n"
             + "{\n  return n;\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
         {
             "forall binding in a conjecture block",
             "pure Reach(n: Integer): Integer\n"
-            + "  verify \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
+            + "  verify \"identity\" forall (lower: Integer) {\n    (lower) == lower\n  }\n"
             + "{\n  return n;\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
         {
             "match arm binder in a transitions verify block",
@@ -246,9 +252,9 @@ public class ImportQualifierStrippingTests : IDisposable
             + "    Go {\n      Tock => Tick(1)\n      Tick => Tock\n    }\n\n"
             + "    verify \"arm binder\" {\n"
             + "      Go(Holder.Sample) is { State: match Ev.Tick(1) {\n"
-            + "        Ev.Tick(Lib) => Ev.Tick(Lib)\n        Ev.Tock => Ev.Tock\n      } }\n    }\n  }\n\n"
+            + "        Ev.Tick(lower) => Ev.Tick(lower)\n        Ev.Tock => Ev.Tock\n      } }\n    }\n  }\n\n"
             + "  example Sample {\n    State: Ev.Tock\n  }\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
 
         // -- the same binders, in the other EMITTED positions -----------------
@@ -258,21 +264,21 @@ public class ImportQualifierStrippingTests : IDisposable
         {
             "match arm binder in a shape example",
             "shape Holder {\n  N: Integer\n\n  example Sample {\n"
-            + "    N: match Ev.Tick(1) {\n      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }\n  }\n}\n",
-            "Lib", "Probe.Lib"
+            + "    N: match Ev.Tick(1) {\n      Ev.Tick(lower) => lower\n      Ev.Tock => 0\n    }\n  }\n}\n",
+            "lower", "probe.lower"
         },
         {
             "match arm binder in an entity example",
             "entity Thing {\n  Id: Integer\n  N: Integer\n\n  example Sample {\n    Id: 1,\n"
-            + "    N: match Ev.Tick(1) {\n      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }\n  }\n}\n",
-            "Lib", "Probe.Lib"
+            + "    N: match Ev.Tick(1) {\n      Ev.Tick(lower) => lower\n      Ev.Tock => 0\n    }\n  }\n}\n",
+            "lower", "probe.lower"
         },
         {
             "match arm binder in a tag argument",
             "tag Owner {\n  Team: Integer\n}\n\nshape Holder {\n"
-            + "  @Owner(Team: match Ev.Tick(1) {\n    Ev.Tick(Lib) => Lib\n    Ev.Tock => 0\n  })\n"
+            + "  @Owner(Team: match Ev.Tick(1) {\n    Ev.Tick(lower) => lower\n    Ev.Tock => 0\n  })\n"
             + "  N: Integer\n}\n",
-            "Lib", "Probe.Lib"
+            "lower", "probe.lower"
         },
     };
 

@@ -27,6 +27,21 @@ internal static partial class ConversionLattice
     /// </summary>
     public static Conversion? Between(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
+        // A value at a union that lists types as its cases fills the case
+        // D8b picks: its own type, else the one it converts to (#1241).
+        if (!ModuleAnalysis.SameType(value, slot) && TypeCaseFit(value, slot, analysis) is { } fit)
+        {
+            switch (fit.Fit)
+            {
+                case Policy.CaseFit.Variants.OwnType:
+                    return new Conversion.ToCase(slot, fit.Cases.First(c => c.Step is Conversion.None).Case);
+                case Policy.CaseFit.Variants.Converted:
+                    var (name, _, converts) = fit.Cases.Single(c => c.Step is not Conversion.None);
+                    return new Conversion.Path(converts, new Conversion.ToCase(slot, name));
+                case Policy.CaseFit.Variants.Ambiguous:
+                    return null;
+            }
+        }
         var (relation, hops) = Relate(value, slot, analysis);
         if (relation is null)
             return ThroughBases(value, slot, analysis);
@@ -40,6 +55,7 @@ internal static partial class ConversionLattice
             Policy.Step.Variants.ToBase => new Conversion.ToBase(hops),
             Policy.Step.Variants.ToAlias => new Conversion.ToAlias(hops),
             Policy.Step.Variants.ToTrait => new Conversion.ToTrait(slot),
+            Policy.Step.Variants.ToCase => new Conversion.ToCase(slot, CaseNameOf(value)),
             _ => null,
         };
     }
@@ -102,6 +118,9 @@ internal static partial class ConversionLattice
     {
         if (ModuleAnalysis.SameType(value, slot))
             return (Policy.Relation.SameType, 0);
+        // A case a pattern narrowed fills its own union (#1241, D16).
+        if (analysis.UnionOfCase(value) is { } union && ModuleAnalysis.SameType(union, slot))
+            return (Policy.Relation.CaseOfUnion, 0);
         if (TraitConformance.TraitOf(slot, analysis) is { } trait
             && analysis.ResolvedDeclarationOf(value)?.Declaration is ShapeDecl or EntityDecl
             && TraitConformance.UndeclaredBy(value, trait, analysis) is null)
@@ -147,6 +166,61 @@ internal static partial class ConversionLattice
             ? new Conversion.Path(new Conversion.ToBase(valueResolution.AliasHops), widen)
             : new Conversion.Path(widen, new Conversion.ToAlias(slotResolution.AliasHops));
     }
+
+    /// <summary>
+    /// Which type case of <paramref name="slot"/>'s union a value of
+    /// <paramref name="value"/> fills (#1241, D8b), with every case it fills:
+    /// a case whose type is the value's own type takes no step, and any other
+    /// takes the one step it converts by. One step means one lattice step
+    /// (review N1): a widening, an alias chain walked down to a base or up to
+    /// an alias (<c>ToBase</c> and <c>ToAlias</c> count their hops as one
+    /// step), or a trait. A path of two steps is no case, so an alias over
+    /// <c>Integer</c> does not fill a <c>Decimal</c> case. A step that enters
+    /// a union is no step here either: a <c>Card</c> fills a
+    /// <c>Payment</c>, never a union that lists <c>Payment</c>. Null where the
+    /// slot is no union with type cases.
+    /// </summary>
+    internal static (Policy.CaseFit Fit, IReadOnlyList<(string Case, BoundType Type, Conversion Step)> Cases)? TypeCaseFit(
+        BoundType value, BoundType slot, ModuleAnalysis analysis)
+    {
+        if (_inCaseFit
+            || analysis.ResolveBaseType(slot) is not { AliasHops: 0, Base: var union }
+            || analysis.VariantDomainOf(union, analysis.VariantInjectionScope()) is not { HasTypeCases: true } domain)
+        {
+            return null;
+        }
+        var cases = new List<(string Case, BoundType Type, Conversion Step)>();
+        _inCaseFit = true;
+        try
+        {
+            foreach (var typeCase in domain.EffectiveVariants.Where(variant => UnionCases.TypeOf(variant) is not null))
+            {
+                if (analysis.CaseTypeOf(union, typeCase.Name, analysis.VariantInjectionScope()) is not { } caseType)
+                    continue;
+                if (ModuleAnalysis.SameType(value, caseType))
+                    cases.Add((typeCase.Name, caseType, Conversion.None.Instance));
+                else if (Between(value, caseType, analysis) is { } step && IsOneStep(step))
+                    cases.Add((typeCase.Name, caseType, step));
+            }
+        }
+        finally
+        {
+            _inCaseFit = false;
+        }
+        var own = cases.Count(c => c.Step is Conversion.None);
+        var fit = Policy.ConversionLatticePolicyFunctions.CaseFitOf(own, cases.Count - own);
+        return (fit, cases);
+    }
+
+    [ThreadStatic]
+    private static bool _inCaseFit;
+
+    private static bool IsOneStep(Conversion step) => step is not (Conversion.Path or Conversion.ToCase);
+
+    /// <summary>The case a value fills its union as: the case a pattern
+    /// narrowed it to.</summary>
+    private static string CaseNameOf(BoundType value) =>
+        value.Identity is BoundTypeIdentity.Case @case ? @case.CaseName : value.Type.Name;
 
     private static string BaseName(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Type.Name ?? type.Type.Name;

@@ -377,11 +377,11 @@ public class LoweredRootReferenceSilenceTests
             shape Box<T> {
               Value: T
             }
-            pure Make(V: String): Holder
+            pure Make(v: String): Holder
               verify "the predicate reads the subject field" {
                 ("a") is { V.contains("a") }
               }
-            { return Holder { V: Marked(V) }; }
+            { return Holder { V: Marked(v) }; }
             pure MakeDay(): Calendar
               verify "the field path reads through the alias" {
                 () is { Value.Year: 2026 }

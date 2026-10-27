@@ -137,6 +137,12 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, VerifyLabelAnalyzer.Analyze(module));
 
+        // Phase 0.27: a value name starts lowercase (#1241, D16,
+        // TRULIC2165). Surface syntax, so it runs on the original AST, and the
+        // reads keep resolving, so a PascalCase parameter is one error.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, ValueNameCaseAnalyzer.Analyze(module));
+
         // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
         // the identity every later pass keys on — the symbol-table map, import
         // resolution, and the emit namespace — so two modules sharing a name
@@ -479,6 +485,17 @@ public sealed class SemanticAnalyzer
         {
             AddModuleDiagnostics(module.Name, EntityIdentityAnalyzer.Analyze(module, out _));
         }
+
+        // Phase 11b: a union of types lists cases one value cannot fill alike
+        // (#1241, D8b, TRULIC2166, TRULIC2167). It reads the conversion
+        // lattice, so it runs once the typing pass has its analysis.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, TypeUnionAnalyzer.Analyze(module, analyses.For(module)));
+
+        // Phase 11c: a declaration named after a member of the C# type it
+        // emits as, or a field named after its own type (#1241, TRULIC2169).
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, HostMemberNameAnalyzer.Analyze(module, governedUnions));
 
         // Phase 12: property-based verification — validate forall
         // bindings resolve to a parameter or carry an explicit type annotation

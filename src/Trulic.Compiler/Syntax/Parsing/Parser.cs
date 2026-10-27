@@ -44,6 +44,15 @@ public sealed partial class Parser
     /// </summary>
     private int _patternContextDepth;
 
+    /// <summary>
+    /// Depth of nested arm patterns: a <c>match</c> arm's pattern or a
+    /// <c>table</c> row's cells, not an <c>is { … }</c> item. The D16 pattern
+    /// grammar (#1241) reads only here: a case that binds (<c>Gone a</c>),
+    /// <c>Some</c> without a payload, a type case with type arguments, and a
+    /// destructure with no head (<c>{ X: 5 }</c>).
+    /// </summary>
+    private int _armPatternDepth;
+
     /// <summary>Token index of the most recent reported error, for cascade suppression.</summary>
     private int _lastErrorPos = -1;
 
@@ -99,7 +108,7 @@ public sealed partial class Parser
     /// (test/tooling entry point).
     /// </summary>
     public static AstNode ParsePattern(IReadOnlyList<Token> tokens) =>
-        RunIsolated(tokens, p => p.InPatternContext(p.ParseExpr));
+        RunIsolated(tokens, p => p.InArmPattern(p.ParseExpr));
 
     /// <summary>Parses a braced statement block (test/tooling entry point).</summary>
     public static Block ParseBlock(IReadOnlyList<Token> tokens) =>
@@ -380,6 +389,21 @@ public sealed partial class Parser
         finally
         {
             _speculationDepth--;
+        }
+    }
+
+    /// <summary>Runs <paramref name="production"/> as an arm pattern
+    /// (<see cref="_armPatternDepth"/>), which is also a pattern position.</summary>
+    private T InArmPattern<T>(Func<T> production)
+    {
+        _armPatternDepth++;
+        try
+        {
+            return InPatternContext(production);
+        }
+        finally
+        {
+            _armPatternDepth--;
         }
     }
 

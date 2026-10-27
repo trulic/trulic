@@ -33,7 +33,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// is expected, or a conversion to it fails), and not on the Trulic rule.
 /// </para>
 /// </summary>
-public sealed class PatternPositionGridTests : IDisposable
+public sealed partial class PatternPositionGridTests : IDisposable
 {
     private const string Code = "TRULIC2131";
 
@@ -164,9 +164,9 @@ public sealed class PatternPositionGridTests : IDisposable
             "Status.Draft", "Status.Draft", "Status.Live");
         yield return new("imported union", "Phase", "Phase", Takes.OwnVariant,
             "Phase.Open", "Phase.Open", "Phase.Closed", Foreign: "Status.Draft");
-        yield return new("Color Color union", "Phase", "Phase", Takes.OwnVariant,
+        yield return new("value spelled like its union", "Phase", "Phase", Takes.OwnVariant,
             "Phase.Open", "Phase.Open", "Phase.Closed", ColorColor: true, Foreign: "Status.Draft");
-        yield return new("Color Color local union", "Status", "Status", Takes.OwnVariant,
+        yield return new("value spelled like its local union", "Status", "Status", Takes.OwnVariant,
             "Status.Draft", "Status.Draft", "Status.Live", ColorColor: true);
         yield return new("alias over a union", "Mode", "Status", Takes.OwnVariant,
             "Status.Draft", "Mode(Status.Draft)", "Mode(Status.Live)");
@@ -272,8 +272,6 @@ public sealed class PatternPositionGridTests : IDisposable
             return "no intrinsic member without arguments gives a union";
         if (kind.Intrinsic && position.Name != "arm" && !OverAnOption(position))
             return "the subject is a union value, and no intrinsic member gives one";
-        if (kind.ColorColor && position.Name == "table row")
-            return "a table column is a lower-case name";
         if (kind.ColorColor && position.ParameterType is "Slot" or "Hold")
             return "the subject's type is Slot or Hold, so its name cannot name the union";
         return null;
@@ -327,8 +325,7 @@ public sealed class PatternPositionGridTests : IDisposable
         return data;
     }
 
-    /// <summary>A bare name a payload position does not declare: a plain
-    /// name, and a variant of another union. Each binds (#1134).</summary>
+    /// <summary>A lowercase name binds at a payload position (#1241, D16).</summary>
     private const string Binding = "x";
 
     /// <summary>The variant of another union a kind's position does not
@@ -337,16 +334,24 @@ public sealed class PatternPositionGridTests : IDisposable
         kind.Takes == Takes.Literal ? "Red" : kind.Foreign[(kind.Foreign.LastIndexOf('.') + 1)..];
 
     /// <summary>A payload position of a kind that has input values, crossed
-    /// with a bare name the position's type does not declare. The kinds that
-    /// refuse a qualified name carry no input values, so they are not crossed.</summary>
+    /// with a lowercase name. The kinds that refuse a qualified name carry no
+    /// input values, so they are not crossed.</summary>
     public static TheoryData<string, string, string> BindingCells()
     {
         var data = new TheoryData<string, string, string>();
         foreach (var (position, kind) in Cells().Where(c => c.Position.AtPayload && c.Kind.Takes != Takes.Refusal))
-        {
             data.Add(position.Name, kind.Name, Binding);
+        return data;
+    }
+
+    /// <summary>The same payload positions, crossed with a bare variant of
+    /// another union. A PascalCase name is a case (#1241, D16), so it no
+    /// longer binds there (#1134 bound it): it is refused.</summary>
+    public static TheoryData<string, string, string> ForeignBareCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (position, kind) in Cells().Where(c => c.Position.AtPayload && c.Kind.Takes != Takes.Refusal))
             data.Add(position.Name, kind.Name, ForeignBare(kind));
-        }
         return data;
     }
 
@@ -361,13 +366,14 @@ public sealed class PatternPositionGridTests : IDisposable
                        where OmissionOf(position, kind) is not null
                        select (position.Name, kind.Name)).ToList();
         Assert.Equal(10 * 18, Positions.Length * kinds.Count);
-        Assert.Equal(25, omitted.Count);
+        Assert.Equal(23, omitted.Count);
         Assert.Equal(Positions.Length * kinds.Count - omitted.Count, Cells().Count());
         Assert.Equal(54 * RefusedSpellings.Length, RefusedCells().Count);
-        Assert.Equal(91 * (1 + ValuePaths.Length + NonUnionQualifiers.Length), RefusedVariantDomainCells().Count);
-        Assert.Equal(8, Cells().Count(cell => cell.Position.Name == "table row" && cell.Kind.Takes == Takes.OwnVariant));
-        Assert.Equal(91 * 2 + 10 * LiteralSpellings.Length, CleanCells().Count);
-        Assert.Equal((73 + 8) * 2, BindingCells().Count);
+        Assert.Equal(93 * (1 + ValuePaths.Length + NonUnionQualifiers.Length), RefusedVariantDomainCells().Count);
+        Assert.Equal(10, Cells().Count(cell => cell.Position.Name == "table row" && cell.Kind.Takes == Takes.OwnVariant));
+        Assert.Equal(93 * 2 + 10 * LiteralSpellings.Length, CleanCells().Count);
+        Assert.Equal(73 + 8, BindingCells().Count);
+        Assert.Equal(73 + 8, ForeignBareCells().Count);
     }
 
     [Theory]
@@ -465,9 +471,8 @@ public sealed class PatternPositionGridTests : IDisposable
     }
 
     /// <summary>
-    /// A bare name that the type of a payload position does not declare binds,
-    /// so the arm matches both values: a plain name, and a variant of another
-    /// union. Only a name the position's type declares is that variant.
+    /// A lowercase name at a payload position binds (#1241, D16), so the arm
+    /// matches both values.
     /// </summary>
     [Theory]
     [MemberData(nameof(BindingCells))]
@@ -492,6 +497,8 @@ public sealed class PatternPositionGridTests : IDisposable
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
     }
 
+    private static string ValueSpelling(string type) => char.ToLowerInvariant(type[0]) + type[1..];
+
     private static (Position, SubjectKind) Cell(string position, string kind) =>
         (Positions.Single(p => p.Name == position), Kinds().Single(k => k.Name == kind));
 
@@ -506,6 +513,24 @@ public sealed class PatternPositionGridTests : IDisposable
             : input;
     }
 
+    /// <summary>
+    /// A bare variant of another union at a payload position is a case the
+    /// position's type does not declare (#1241, D16): one refusal at the
+    /// pattern, which names the union that declares it, or the position's
+    /// want of variants.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ForeignBareCells))]
+    public void ABareVariantOfAnotherUnion_AtAPayload_IsRefused(string positionName, string kindName, string spelling)
+    {
+        var (position, kind) = Cell(positionName, kindName);
+        var (source, _) = Program(position, kind, spelling, verify: null);
+
+        var error = Assert.Single(Errors(Parse(source)));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, error.Code);
+        Assert.StartsWith($"Pattern '{spelling}' is a variant of ", error.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>The application module for one cell, and the subject text a
     /// refusal names.</summary>
     private static (string Source, string Subject) Program(
@@ -516,7 +541,9 @@ public sealed class PatternPositionGridTests : IDisposable
             kind.Intrinsic && position.Name == "arm" ? ("s: String", "s.length")
             : kind.Intrinsic ? ($"xs: List<{type.Substring("Option<".Length, type.Length - "Option<".Length - 1)}>",
                 "xs.head")
-            : kind.ColorColor ? ($"{kind.Type}: {type}", kind.Type)
+            // The Color Color spelling less its case: a value name starts
+            // lowercase (#1241, D16), and `Phase` is the type.
+            : kind.ColorColor ? ($"{ValueSpelling(kind.Type)}: {type}", ValueSpelling(kind.Type))
             : ($"n: {type}", "n");
         if (spelling == ParameterPath)
             parameter += ", h: Hold";

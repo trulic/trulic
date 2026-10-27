@@ -198,13 +198,17 @@ public class GuardCapabilityAnalyzerTests
             GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
     }
 
-    // An arm binder spelled like the capability shadows it: the guard reads
-    // the payload, bare or as the head of a dotted name. A dotted name outside
-    // the guard is a body read, not a guard read.
+    // A PascalCase name in a pattern is a case (#1241, D16), so an arm can
+    // no longer bind a name spelled like the capability: `Wrap(CauseId)`
+    // binds nothing, and the guard reads the capability, bare or as the head
+    // of a dotted name. A lowercase binder is the value the guard reads.
     [Theory]
-    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(CauseId) when CauseId.Text == \"x\" => 1")]
-    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(CauseId) when CauseId == \"x\" => 1")]
-    public void ArmBinderSpelledLikeTheCapability_InGuard_IsSilent(string union, string arm)
+    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(CauseId) when CauseId.text == \"x\" => 1", true)]
+    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(CauseId) when CauseId.text == \"x\" => 1", true)]
+    [InlineData("union Slot { Empty, Wrap(Value: W) }", "Wrap(causeId) when causeId.Text == \"x\" => 1", false)]
+    [InlineData("union Slot { Empty, Wrap(Value: String) }", "Wrap(causeId) when causeId == \"x\" => 1", false)]
+    public void ANameSpelledLikeTheCapability_InAPayload_IsACase_SoTheGuardReadsTheCapability(
+        string union, string arm, bool reads)
     {
         var module = TrulicParser.Parse($$"""
             module Test.Guard
@@ -218,8 +222,9 @@ public class GuardCapabilityAnalyzerTests
               };
             }
             """);
-        Assert.DoesNotContain(
-            GuardCapabilityAnalyzer.Analyze(module), d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+        var fired = GuardCapabilityAnalyzer.Analyze(module)
+            .Any(d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+        Assert.Equal(reads, fired);
     }
 
     [Fact]

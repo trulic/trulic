@@ -614,14 +614,11 @@ public class PartialPatternCoverageTests
     /// named, or a closed Boolean payload reads as an <c>Integer</c> and the
     /// match is refused under TRULIC2097.
     /// <para>
-    /// The whole diagnostic set is asserted, not three absences: this program is
-    /// REFUSED, because literal typing reads <c>On.V</c> in the consuming scope
-    /// and finds the consumer's <c>Integer</c>. That refusal is not this rule's
-    /// and is not corrected here. The emitter now qualifies the binder-resolved
-    /// union, while literal typing still lacks the payload declaration's bound
-    /// identity (#691, #1037).
-    /// <c>probes/990-same-named-union-literal-refusal</c> records it, and
-    /// §4.7.6 states the remaining mechanism.
+    /// The whole diagnostic set is asserted, not three absences. Literal typing
+    /// reads each payload position's type from the typing pass's table, where
+    /// <c>On.V</c> is the library's <c>Boolean</c>, so the consumer's
+    /// same-named <c>Integer</c> field no longer refuses the arms (#1241; this
+    /// was <c>probes/990-same-named-union-literal-refusal</c>'s wrong refusal).
     /// </para>
     /// </summary>
     [Fact]
@@ -655,8 +652,6 @@ public class PartialPatternCoverageTests
         Assert.Equal(
             new[]
             {
-                DiagnosticCodes.LiteralPatternTypeMismatch,
-                DiagnosticCodes.LiteralPatternTypeMismatch,
                 DiagnosticCodes.MissingHappyPathVerification,
                 DiagnosticCodes.MissingHappyPathVerification,
             },

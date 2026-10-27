@@ -121,6 +121,7 @@ ModuleDecl @1:1-197:3
           Doc: <null>
       Doc: DocComment @49:1-49:44
         Text: "Possible lifecycle states of an order."
+      TypeCases: []
       Transitions: <null>
     [7] EnumDecl @60:1-65:2
       Name: "PaymentChannel"
@@ -497,6 +498,7 @@ ModuleDecl @1:1-197:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      TypeCases: []
       Transitions: <null>
     [13] FunctionDecl @145:1-156:2
       Kind: Contextual
@@ -609,6 +611,7 @@ ModuleDecl @1:1-197:3
           Doc: DocComment @164:3-164:78
             Text: "Records contact with a customer; the address legitimately carries PII."
       Doc: <null>
+      TypeCases: []
       Transitions: <null>
     [15] FunctionDecl @169:1-175:2
       Kind: Pure

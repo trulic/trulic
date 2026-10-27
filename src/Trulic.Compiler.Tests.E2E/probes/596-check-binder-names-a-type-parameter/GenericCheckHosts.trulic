@@ -5,6 +5,10 @@ union Tier {
   Basic
 }
 
+/// A value name starts lowercase (#1241, D16), so a binder spelled `T` is a
+/// case and is refused; the binders below are `t` and `v`, which C# tells
+/// apart from the type parameters `T` and `V`. What follows was written of
+/// the binder `T`.
 /// A check binder named after the enclosing TYPE's parameter is legal C#.
 /// `Validate()` and `ParseAt(…)` are members of the generic type, and declare
 /// no type parameters of their own. C# refuses only a local that shares a name
@@ -15,7 +19,7 @@ shape Card<T> {
   Item: T
   Level: Tier
   check match Level {
-    Gold(T) => T >= 0
+    Gold(t) => t >= 0
     _ => true
   } rejects "bad tier"
 }
@@ -28,7 +32,7 @@ entity Crate<K, V> {
   Val: V
   Level: Tier
   check match Level {
-    Gold(V) => V >= 0
+    Gold(v) => v >= 0
     _ => true
   } rejects "bad tier"
 }

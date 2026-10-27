@@ -65,6 +65,10 @@ internal static class MatchCoverageGrid
 
         /// <summary>Named-record destructuring: <c>Rect { Width: w }</c>.</summary>
         Braced,
+
+        /// <summary>The variant name and a name that binds the value it
+        /// matches: <c>Rect matched</c> (#1241, D16).</summary>
+        Named,
     }
 
     /// <summary>What each destructured field carries.</summary>
@@ -240,6 +244,7 @@ internal static class MatchCoverageGrid
     {
         HeadForm.Bare => cell.Variant.Name,
         HeadForm.Qualified => $"Shape.{cell.Variant.Name}",
+        HeadForm.Named => $"{cell.Variant.Name} matched",
         HeadForm.Positional =>
             $"{cell.Variant.Name}({SubPattern(cell, cell.Variant.Fields[0])})",
         _ => $"{cell.Variant.Name} {{ "

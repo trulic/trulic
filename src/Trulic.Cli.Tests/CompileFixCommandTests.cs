@@ -479,51 +479,12 @@ public sealed class CompileFixCommandTests : IDisposable
 
     // A name the system owns is not the built-in's old spelling: the rename
     // edits only the type references and literal heads analysis reports as
-    // TRULIC2159, and declines where a declaration or a binding owns the name.
-    // Each source below compiles as written, and the fix leaves it alone.
+    // TRULIC2159, and declines where a declaration owns the name. Each source
+    // below compiles as written, and the fix leaves it alone. A binding owns
+    // no PascalCase spelling any more (#1241, D16); see ValuesSpelledDateTime.
 
     public static TheoryData<string, string> OwnedSpellings() => new()
     {
-        {
-            "a match-arm binding",
-            """
-            module M
-
-            pure Or(o: Option<String>): String
-              verify "some" { (Some("x")) == "x" }
-              verify "none" { (None) == "" }
-            {
-              return match o {
-                Some(DateTime) => DateTime
-                None => ""
-              };
-            }
-            """
-        },
-        {
-            "a parameter",
-            """
-            module M
-
-            pure Echo(DateTime: String): String
-              verify "echo" { ("x") == "x" }
-            {
-              return DateTime;
-            }
-            """
-        },
-        {
-            "a lambda parameter",
-            """
-            module M
-
-            pure Echo(xs: List<String>): List<String>
-              verify "echo" { (["x"]) == ["x"] }
-            {
-              return xs.map(DateTime => DateTime);
-            }
-            """
-        },
         {
             "a union variant, bare and qualified",
             """
@@ -585,6 +546,251 @@ public sealed class CompileFixCommandTests : IDisposable
 
     /// <summary>A binding that shares the old spelling does not stop the type
     /// references beside it, which still name the built-in.</summary>
+    // A value name starts lowercase (#1241, D16, TRULIC2165), and the fix
+    // renames a PascalCase one and every read of it to its value spelling.
+    // A binding spelled `DateTime` is a value like any other: it becomes
+    // `dateTime`, never `LocalDateTime`.
+
+    public static TheoryData<string, string> ValuesSpelledDateTime() => new()
+    {
+        {
+            "a parameter",
+            """
+            module M
+
+            pure Echo(DateTime: String): String
+              verify "echo" { ("x") == "x" }
+            {
+              return DateTime;
+            }
+            """
+        },
+        {
+            "a lambda parameter",
+            """
+            module M
+
+            pure Echo(xs: List<String>): List<String>
+              verify "echo" { (["x"]) == ["x"] }
+            {
+              return xs.map(DateTime => DateTime);
+            }
+            """
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ValuesSpelledDateTime))]
+    public void Fix_GivesAValueSpelledDateTime_ItsValueSpelling(string owner, string source)
+    {
+        var path = Write("a.trulic", source);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.True(!written.Contains("LocalDateTime", StringComparison.Ordinal),
+            $"{owner}: the fix took a value for the built-in's old spelling:\n{written}");
+        Assert.Equal(0, Occurrences(written, "DateTime"));
+        Assert.Equal(Occurrences(source, "DateTime"), Occurrences(written, "dateTime"));
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    [Fact]
+    public void Fix_RenamesAPascalCaseValueName_AndEveryReadOfIt()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            union Status {
+              Draft
+              Ready(N: Integer)
+            }
+
+            pure Make(Status: Status, Count: Integer): Status
+              verify "ready" { (Status.Draft, 2) == Status.Ready(2) }
+            {
+              return match Status {
+                Draft => Status.Ready(Count)
+                _ => Status
+              };
+            }
+            """);
+
+        var (check, checkOutput) = RunFix("--check");
+        Assert.Equal(1, check);
+        Assert.Contains("would fix", checkOutput, StringComparison.Ordinal);
+
+        var (exit, output) = RunFix();
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output, StringComparison.Ordinal);
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Make(status: Status, count: Integer): Status", written, StringComparison.Ordinal);
+        // The type and its cases keep their spelling; the fix also formats.
+        Assert.Contains("(Status.Draft, 2) == Status.Ready(2)", written, StringComparison.Ordinal);
+        Assert.Contains("return match status {", written, StringComparison.Ordinal);
+        Assert.Contains("Draft => Status.Ready(count)", written, StringComparison.Ordinal);
+        Assert.Contains("_ => status", written, StringComparison.Ordinal);
+
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>The error path: a rename that would capture a name already in
+    /// the declaration is declined, so the source keeps its spelling and the
+    /// author keeps the diagnostic.</summary>
+    [Fact]
+    public void Fix_DeclinesAValueNameRename_ThatWouldCaptureAName()
+    {
+        const string source = """
+            module M
+
+            pure Add(Amount: Integer, amount: Integer): Integer {
+              return Amount + amount;
+            }
+            """;
+        var path = Write("a.trulic", source);
+        RunFix();
+
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Add(Amount: Integer, amount: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("return Amount + amount;", written, StringComparison.Ordinal);
+    }
+
+    /// <summary>A union's own transitions block (#744) declares value names
+    /// too: the rename reaches its parameter and every read of it in the
+    /// block.</summary>
+    [Fact]
+    public void Fix_RenamesAUnionTransitionsParameter_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            error DoorError {
+              Weak
+            }
+
+            union Door {
+              Open
+              Shut
+
+              transitions {
+                Close(Force: Integer): Open => Shut
+                  check Force > 0 rejects DoorError.Weak
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Close(force: Integer): Open => Shut", written, StringComparison.Ordinal);
+        Assert.Contains("check force > 0 rejects DoorError.Weak", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>A claim about a transition binds a value name (#744's
+    /// claims, merged into D16): the fix renames the binding and its reads in
+    /// the <c>where</c> clause and the rows. (A binding spelled like a
+    /// parameter of the block once lowercased is declined, as every rename
+    /// that could capture a value name of its declaration is.)</summary>
+    [Fact]
+    public void Fix_RenamesATransitionClaimsBinding_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            union Job {
+              Candidate
+              Failed
+
+              transitions {
+                Fail(n: Integer): Candidate => Failed
+
+                verify "fails" forall (state, Tries: Integer) where Tries > 0 {
+                  Fail(state, Tries) == Failed
+                }
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("forall (state, tries: Integer) where tries > 0 {", written, StringComparison.Ordinal);
+        Assert.Contains("Fail(state, tries) == Failed", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>A clauses-only transition of a shape's block over a union
+    /// that declares its own graph (#744's decorated unions): its parameter
+    /// and the reads in its clauses are renamed, once, though the clauses
+    /// are copied into the union's transition.</summary>
+    [Fact]
+    public void Fix_RenamesADecoratingTransitionParameter_AndItsReads()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+
+              transitions {
+                Pay: Draft => Paid
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(Amount: Integer)
+                  check Amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: Amount }
+              }
+            }
+            """);
+        var (exit, _) = RunFix();
+
+        Assert.Equal(0, exit);
+        var written = File.ReadAllText(path);
+        Assert.Contains("Pay(amount: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("check amount == Total rejects OrderError.WrongAmount", written, StringComparison.Ordinal);
+        Assert.Contains("with { PaidAmount: amount }", written, StringComparison.Ordinal);
+        var (again, _) = RunFix("--check");
+        Assert.Equal(0, again);
+    }
+
+    /// <summary>The error path of two names with one value spelling (#1241,
+    /// review S2): <c>ID</c> and <c>Id</c> both suggest <c>id</c>, so the
+    /// first takes it and the second keeps its spelling and its diagnostic,
+    /// rather than both landing on one name.</summary>
+    [Fact]
+    public void Fix_GivesAValueSpelling_ToOnlyOneOfTwoNamesThatShareIt()
+    {
+        var path = Write("a.trulic", """
+            module M
+
+            pure Add(ID: Integer, Id: Integer): Integer {
+              return ID + Id;
+            }
+            """);
+        RunFix();
+
+        var written = File.ReadAllText(path);
+        Assert.Contains("pure Add(id: Integer, Id: Integer)", written, StringComparison.Ordinal);
+        Assert.Contains("return id + Id;", written, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Fix_RenamesTheTypeReferences_BesideABindingOfTheSameName()
     {
@@ -601,9 +807,9 @@ public sealed class CompileFixCommandTests : IDisposable
 
         Assert.Equal(0, exit);
         var written = File.ReadAllText(path);
-        Assert.Contains("Echo(DateTime: String, at: LocalDateTime)", written, StringComparison.Ordinal);
+        Assert.Contains("Echo(dateTime: String, at: LocalDateTime)", written, StringComparison.Ordinal);
         Assert.Contains("(\"x\", LocalDateTime(\"2026-01-01T09:30\"))", written, StringComparison.Ordinal);
-        Assert.Contains("return DateTime;", written, StringComparison.Ordinal);
+        Assert.Contains("return dateTime;", written, StringComparison.Ordinal);
     }
 
     private static int Occurrences(string text, string word) =>

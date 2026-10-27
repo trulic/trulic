@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2171", "TRULIC2172", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2140", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC2171", "TRULIC2172", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -448,17 +448,28 @@ public class ProseSeverityClaimTests
         // errors in one item (2026 was a warning), and the benefits list whose
         // guardrail item restated TRULIC2092 left with the retired keyword;
         // item 12 still states it.
-        // 136 -> 140 with #744's guarded arrows: §3.6.1 states TRULIC2097's
+        // +3 come with the pattern grammar read by case (#1241, D16): §4.2's
+        // rule for a PascalCase name over a rejecting call's success type
+        // states TRULIC2100's and TRULIC2098's error severity, and §4.7.6's
+        // rule for a name its position does not declare states them in one
+        // sentence where two stated one. +2 are §3.5.3's TRULIC2166 and
+        // TRULIC2167 error severities for a union's type cases (#1241, D8).
+        // +1 is §3.5.3's TRULIC2169 error severity for an inline case named
+        // after a member of the struct a union with type cases emits as
+        // (#1241, review N4). +1 is §2.3's TRULIC2169 error severity for a
+        // declaration named after a member of the type it emits as (#1241).
+        // +4 with #744's guarded arrows: §3.6.1 states TRULIC2097's
         // error for an open chain and TRULIC2049's warning for a dead arrow,
         // and its rows bullet puts TRULIC3001 and TRULIC3002 beside `rejects`.
-        // 140 -> 142 with #744's claims about a transition: §6.9.6 states
+        // +2 with #744's claims about a transition: §6.9.6 states
         // TRULIC2002's and TRULIC2128's error for a claim row.
-        // 142 -> 147 with alias landings (#751): the reference, ADR-0040 and
+        // 142 -> 147 with alias landings (#751): the reference, ADR-0041 and
         // the changelog state TRULIC2171's and TRULIC2172's error, and §6.6.3
         // TRULIC3003's warning for a declared rejection no landing or callee
         // raises. 147 -> 148: §4.2 states TRULIC2100's error for a
         // handling-form arm that names a member the call never rejects with.
-        Assert.Equal(148, harvest.Claims.Count());
+        // + 7 from #1241 (union and naming rules) on main.
+        Assert.Equal(155, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with alias landings (#751): §6.6.3 states TRULIC3003's warning.
@@ -686,9 +697,13 @@ public class ProseSeverityClaimTests
     [Fact]
     public void WhatThisGateDoesNotRead_IsRecordedAsANumber()
     {
+        // TRULIC2168 joined with the type cases (#1241, D8): the typing pass
+        // raises it as a hole, and the one site that turns holes into
+        // diagnostics reads the code from the hole, so no raise site names it
+        // beside a severity. A hole is always an error.
         Assert.Equal(
-            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC3006", "TRULIC3007", "TRULIC3008",
-             "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
+            ["TRULIC2054", "TRULIC2091", "TRULIC2107", "TRULIC2117", "TRULIC2126", "TRULIC2168", "TRULIC3006", "TRULIC3007",
+             "TRULIC3008", "TRULIC3016", "TRULIC5006", "TRULIC5007", "TRULIC6003", "TRULIC6004"],
             HarvestProse(Breakers, DeclaredSeverities()).CodesWithNoDeclaredSeverity);
 
         var sites = RaiseSites().ToList();

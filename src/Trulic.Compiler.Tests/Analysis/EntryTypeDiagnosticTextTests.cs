@@ -43,9 +43,10 @@ public sealed class EntryTypeDiagnosticTextTests
             + "with `String`, and state the format where the text is built." },
         // TRULIC2100: a variant arm over an entry and over an Option of one.
         { "return m.count(kv => match kv {\n    Foo => true\n    _ => false\n  });",
-            "TRULIC2100 Pattern 'Foo' names no variant: match subject 'kv' is an entry of a "
-            + "'Map<String, Integer>', which declares no variants, and Trulic has no binding pattern. The "
-            + "arm can never match; write `_`, a literal or a comparison, and read the subject in a guard." },
+            "TRULIC2100 Pattern 'Foo' names nothing: no union declares 'Foo', and match subject 'kv' is an "
+            + "entry of a 'Map<String, Integer>', which declares no variants. A PascalCase name in a pattern "
+            + "is a case, so the arm can never match; check the spelling, or write a lowercase name such as "
+            + "`foo` to bind the value." },
         // TRULIC2125: an entry as a sort key and as a max key.
         { "return m.sort(kv => kv).length;",
             $"TRULIC2125 The sort key is an entry of a {Map}, and an entry is not orderable." },

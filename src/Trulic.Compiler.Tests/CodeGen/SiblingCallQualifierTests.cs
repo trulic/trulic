@@ -98,29 +98,35 @@ public class SiblingCallQualifierTests
         Assert.Same(node, rewritten);
     }
 
-    [Fact]
-    public void MatchArmBinding_ShadowingTheSibling_DeclinesInGuardAndBody()
+    /// <summary>
+    /// A PascalCase name in a pattern is a case, at the top and nested
+    /// (#1241, D16), so an arm can no longer bind a name spelled like a
+    /// sibling function: <c>Holds(Bump)</c> binds nothing, and the guard's
+    /// and the body's <c>Bump(…)</c> are the sibling, qualified as anywhere.
+    /// </summary>
+    [Theory]
+    [InlineData("match c {\n  Holds(Bump) when Bump(1) > 0 => Bump(2)\n  _ => 0\n}")]
+    [InlineData("match c {\n  Holds(Box(Bump)) => Bump(2)\n  _ => 0\n}")]
+    public void ACaseSpelledLikeTheSibling_BindsNothing_SoItsCallsAreQualified(string source)
     {
-        var node = Parse("""
-            match c {
-              Holds(Bump) when Bump(1) > 0 => Bump(2)
-              _ => 0
-            }
-            """);
+        var node = Parse(source);
         var rewritten = SiblingCallQualifier.Rewrite(
             node, Ctx(["Bump"]), new HashSet<string>(StringComparer.Ordinal));
-        Assert.Same(node, rewritten);
+        Assert.NotSame(node, rewritten);
+        var match = Assert.IsType<MatchExpr>(rewritten);
+        var body = Assert.IsType<CallExpr>(Assert.IsType<ExprStatement>(match.Arms[0].Body).Expression);
+        var target = Assert.IsType<QualifiedIdentifierExpr>(body.Target);
+        Assert.Equal(["ProbeFunctions", "Bump"], target.Parts);
     }
 
+    /// <summary>A lowercase binder is a value and never a sibling's
+    /// spelling, so the arm's own reads stay as written.</summary>
     [Fact]
-    public void NestedArmBinding_ShadowingTheSibling_DeclinesToo()
+    public void ALowercaseArmBinding_IsReadAsTheValue()
     {
-        // The binder position is NESTED (`Holds(Box(Bump))`) — the binder's
-        // reader (ExpressionTypes.ArmBoundNames) reports it, so the shadow
-        // reaches it; a top-level-only reading would mis-qualify here.
         var node = Parse("""
             match c {
-              Holds(Box(Bump)) => Bump(2)
+              Holds(bump) when bump > 0 => bump
               _ => 0
             }
             """);

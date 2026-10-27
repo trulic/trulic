@@ -7,7 +7,7 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// The Z3 tier reads a rejection a function raises (#751, ADR-0040): a
+/// The Z3 tier reads a rejection a function raises (#751, ADR-0041): a
 /// <c>reject</c> statement and a landing whose rejection the clause carries
 /// leave the function as that rejection. An input the function rejects leaves
 /// a value claim's domain, as an input a <c>check</c> rejects does (§6.9.2),

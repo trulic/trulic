@@ -426,10 +426,10 @@ public static class NumericNarrowingAnalyzer
         public VisibleAliases VisibleAliases { get; init; }
 
         /// <summary>The two-scope question every door that reads a slot type
-        /// off a DECLARATION has to ask, held once: <c>PatternScope</c>
+        /// off a DECLARATION has to ask, held once: <c>MemberTypeScope</c>
         /// memoises the consumer's import bindings, and one per node throws
         /// that away.</summary>
-        public PatternScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
+        public MemberTypeScope TypeScope { get; } = new(ModuleLookup, ConsumingModule);
 
         /// <summary>The value scope visible at the root being walked. A
         /// pattern's SUBJECT is usually a bound name — a parameter, a
@@ -1313,7 +1313,7 @@ public static class NumericNarrowingAnalyzer
     /// program that analyses clean and emit-compiles without it. A pattern
     /// binds a name, and its head resolved by NAME lands on whatever function
     /// shares it. Its positions ARE typed slots, so they are read from
-    /// <see cref="PatternSlots{TSubject}"/> — which types them from the
+    /// <see cref="PatternPositions"/> — the typing pass types them from the
     /// SUBJECT — rather than found by this walk.
     /// </para>
     /// </summary>
@@ -1758,6 +1758,11 @@ public static class NumericNarrowingAnalyzer
             null => disagreement.BuiltInReason ?? "neither converts to the other",
             { Kind: ConversionLattice.Misfit.TypeArguments } =>
                 "their type arguments differ, and a generic type converts to no other instantiation of itself",
+            _ when disagreement.Unions.Count > 0 =>
+                "they fit "
+                + string.Join(" and ", disagreement.Traits.Select(trait => $"the trait `{trait.Type.Format()}`")
+                    .Concat(disagreement.Unions.Select(union => $"the union `{union.Type.Format()}`")))
+                + ", and nothing here picks one",
             _ when disagreement.Traits.Count > 1 =>
                 $"they share the traits {string.Join(" and ", disagreement.Traits.Select(trait => $"`{trait.Type.Format()}`"))}, "
                 + "and nothing here picks one",
@@ -1907,45 +1912,20 @@ public static class NumericNarrowingAnalyzer
                         {
                             if (ctx.ModuleLookup is { } lookup
                                 && RejectionSites.ErrorDomainOf(handling, lookup) is { } errors)
-                                CheckPatternSlots(
-                                    arm.Pattern, DeclaredTypeSubjects.OfUnion(errors),
-                                    ContextOfDeclaringModule(errors, ctx));
+                                CheckPatternSlots(arm.Pattern, ctx, ContextOfDeclaringModule(errors, ctx));
                             continue;
                         }
-                        CheckPatternSlots(arm.Pattern, match.Subject, site.Scope, ctx);
+                        CheckPatternSlots(arm.Pattern, ctx, ctx);
                     }
                     break;
 
                 case TableExpr table:
                     foreach (var row in table.Rows)
                         for (var i = 0; i < row.Patterns.Count && i < table.InputVars.Count; i++)
-                            CheckPatternSlots(row.Patterns[i], table.InputVars[i], site.Scope, ctx);
+                            CheckPatternSlots(row.Patterns[i], ctx, ctx);
                     break;
             }
         }
-    }
-
-    /// <summary>
-    /// Checks the narrowing at every position a destructuring pattern binds
-    /// into. The walk and the four conditions that type each position are
-    /// <see cref="PatternSlots{TSubject}"/>'s (#680); this rule supplies only
-    /// its own stopping rule — a value it can classify — and reads the declared
-    /// slot back off the result.
-    /// </summary>
-    private static void CheckPatternSlots(
-        AstNode pattern, AstNode subject, IReadOnlyDictionary<string, string> scope, Context ctx)
-    {
-        if (ctx.Analysis is null)
-            return;
-
-        var subjectType = ExpressionTypes.TypeNameOf(subject, scope, ctx.Analysis);
-        if (subjectType is null)
-            return;
-
-        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
-        if (resolver.Resolve(subjectType) is not { } subjectSubject)
-            return;
-        CheckPatternSlots(pattern, subjectSubject, ctx);
     }
 
     /// <summary>
@@ -1976,26 +1956,35 @@ public static class NumericNarrowingAnalyzer
         };
     }
 
-    private static void CheckPatternSlots(AstNode pattern, DeclaredTypeSubject subjectSubject, Context ctx)
+    /// <summary>
+    /// Checks the narrowing at every position a destructuring pattern binds
+    /// into. The positions and the type of each are the typing pass's
+    /// (<see cref="PatternPositions"/>, #1241), read in the module
+    /// <paramref name="typing"/> analyses; this rule supplies only its own
+    /// stopping rule — a value it can classify — and reports in
+    /// <paramref name="ctx"/>, the context the slot's type names were written
+    /// in.
+    /// </summary>
+    private static void CheckPatternSlots(AstNode pattern, Context typing, Context ctx)
     {
-        if (ctx.Analysis is null)
+        if (typing.Analysis is not { } analysis)
             return;
-        var resolver = new DeclaredTypeSubjects(ctx.Symbols, ctx.ModuleLookup, ctx.ConsumingModule);
-        var slots = new List<PatternSlots<DeclaredTypeSubject>.Slot>();
-        PatternSlots<DeclaredTypeSubject>.Collect(
+        var positions = new List<PatternPosition>();
+        PatternPositions.Collect(
             pattern,
-            subjectSubject,
+            analysis.Typed.PatternSlotOf(pattern),
             describes: null,
-            ctx.Analysis,
-            resolver,
-            ctx.TypeScope,
+            analysis,
             static node => ClassifyExpr(node) is not NumericClass.Unknown
                            || ContainsPlainDivision(node),
-            slots);
+            positions);
 
-        foreach (var slot in slots)
+        var injectionScope = analysis.VariantInjectionScope();
+        foreach (var position in positions)
         {
-            if (slot.Subject?.Identity.TerminalTypeName is not { } declared || slot.Describes is null)
+            if (position.Slot is not { } held || position.Describes is null
+                || DeclaredTypeSubjects.ResolveBound(held, analysis, injectionScope)?.Identity.TerminalTypeName
+                    is not { } declared)
                 continue;
             // `Describes` is a position DESIGNATOR - `Ready(1)`, `Ready.Amount`
             // - shared byte-for-byte with TRULIC2101, which quotes it as a
@@ -2003,8 +1992,8 @@ public static class NumericNarrowingAnalyzer
             // the phrase is built HERE rather than by changing the shared
             // string out from under the other consumer.
             ReportIfNarrowing(
-                slot.Node, TypeRef.Simple(declared), ctx,
-                $"the pattern position '{slot.Describes}'");
+                position.Node, TypeRef.Simple(declared), ctx,
+                $"the pattern position '{position.Describes}'");
         }
     }
 
@@ -2034,6 +2023,11 @@ public static class NumericNarrowingAnalyzer
         var scope = ctx.TypeScope;
 
         var variant = qualified.Parts[^1];
+        // A type case holds one value of its type: `Payment.Card(card)`
+        // (#1241, D8), the case the typing pass resolved the spelling to.
+        if (analysis.Typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var union, Name: var caseName }
+            && analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is { } caseType)
+            return call.Arguments.Count == 1 && scope.MemberTypeMeansTheSame(owner, caseType.Name) ? [caseType] : null;
         // The whole declared type, so a payload's element (`List<Integer>`)
         // reaches the value as a return's does.
         var payloads = new List<TypeRef?>(call.Arguments.Count);
@@ -2428,6 +2422,20 @@ public static class NumericNarrowingAnalyzer
         var analysis = ctx.Analysis!;
         if (analysis.BindType(requiredType) is not { } slotType)
             return false;
+        // A `Some` built at an option of a union with type cases holds its
+        // payload as the case it fills (#1241, D8): `Some(card)` at an
+        // `Option<Payment>` wraps the card, where an `Option<Card>` value
+        // converts to no `Option<Payment>`.
+        if (Unwrap(value) is SomeExpr { Value: var payload }
+            && analysis.ResolveBaseType(slotType)?.Base is
+                { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payloadSlot] }
+            && Binding.ExpressionTypes.Read(
+                payload, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
+                analysis, ctx.BindersAt(value)) is { } payloadType
+            && !ModuleAnalysis.SameType(payloadType, payloadSlot)
+            && ConversionLattice.TypeCaseFit(payloadType, payloadSlot, analysis) is
+                { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase })
+            return false;
         if (Binding.ExpressionTypes.Read(
                 Unwrap(value), ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value),
                 analysis, ctx.BindersAt(value)) is not { } valueType
@@ -2439,12 +2447,11 @@ public static class NumericNarrowingAnalyzer
             if (Unwrap(value) is SomeExpr)
             {
                 var refused = false;
-                foreach (var result in ResultSites.At(
-                             Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
+                foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
                 {
                     if (result.Type is { } resultType
                         && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } resultMismatch
-                        && !IsAForeignVariant(result.Node, resultType, resultMismatch, result.Scope, ctx))
+                        && !IsAForeignVariant(result.Node, resultType, resultMismatch, ctx.ScopeAt(result.Node), ctx))
                     {
                         ReportDeclarationsDiffer(
                             result.Node, resultType.Type.Format(), result.Slot.Type.Format(), resultMismatch, source, ctx);
@@ -2492,8 +2499,7 @@ public static class NumericNarrowingAnalyzer
             return true;
         }
         var refused = false;
-        foreach (var result in ResultSites.At(
-                     Unwrap(value), slotType, ctx.ScopeAt(value), ctx.TypesAt(value), ctx.BoundTypesAt(value), analysis))
+        foreach (var result in analysis.Typed.ResultsAt(Unwrap(value), slotType, analysis))
         {
             if (ReferenceEquals(result.Node, Unwrap(value))
                 || result.Type is not { } resultType
@@ -2560,7 +2566,7 @@ public static class NumericNarrowingAnalyzer
         // Each result of the step is judged on its own, in its own scope: a
         // mixed `if` types as nothing as a whole, and a match-arm binder
         // types as the arm binds it, not as an outer name it shadows.
-        foreach (var result in ResultSites.At(step.Body, accumulator, step.Scope, step.Types, step.BoundTypes, analysis))
+        foreach (var result in analysis.Typed.ResultsAt(step.Body, accumulator, analysis))
         {
             if (result.Type is { } resultType
                 && ConversionLattice.Judge(resultType, result.Slot, analysis) is { } mismatch)

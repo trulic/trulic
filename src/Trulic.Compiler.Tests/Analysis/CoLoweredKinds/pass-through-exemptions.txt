@@ -20,11 +20,8 @@ ComplexityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | a
 EntityIdentityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | reached only inside ModuleAnalysis.Build, which the binder needs; the rule reads binder names, never an operator
 ExpressionPositionMatchAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | an if branch parses as an expression, never a block, so only a match arm can hold a non-expression body
 ExpressionPositionMatchAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row result parses as an expression, never a block, so only a match arm can hold a non-expression body
-ForeignVariantPatternAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges arm and row patterns; an arm-body wrapper holds none
-ForeignVariantPatternAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges arm and row patterns; an if holds none
 GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the rule judges a match arm's when guard; an arm-body wrapper has none
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
-TransitionAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExpr | the match rules judge arms and patterns; an arm-body wrapper holds neither
-TransitionAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the match rules judge arms and patterns; an if holds neither
+ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | LetStatement RejectStatement | the rule judges the spelling of a name a let declares; a reject statement declares none

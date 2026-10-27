@@ -1863,19 +1863,20 @@ public class CodeGenCompilationTests
     // =========================================================================
 
     [Fact]
-    public void KeywordAndPascalCaseBindings_Compile()
+    public void KeywordBindings_Compile()
     {
-        // #465: keyword-named param + let, and a PascalCase param referenced
-        // by its source spelling in the body.
+        // #465: keyword-named param + let, and a second param referenced by
+        // its source spelling in the body. The PascalCase spelling #465 also
+        // carried is no value name any more (#1241, D16, TRULIC2165).
         AssertEmittedCodeCompiles("""
             module Test.Bindings
 
-            pure Handle(event: String, Amount: Integer): Integer
+            pure Handle(event: String, amount: Integer): Integer
               verify "adds one" {
                 ("x", 1) == 2
               }
             {
-              let lock = Amount + 1;
+              let lock = amount + 1;
               return lock;
             }
             """);

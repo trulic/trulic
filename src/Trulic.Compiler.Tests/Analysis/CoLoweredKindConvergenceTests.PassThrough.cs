@@ -100,10 +100,6 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.NonExpressionMatchArm,
                 "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "match c { Color.Red => { return 1; }, _ => 2 }", "match c { Color.Red => 1, _ => 2 }"),
-            ["ForeignVariantPatternAnalyzer"] = new(
-                DiagnosticCodes.ForeignUnionVariantPattern,
-                "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
-                "match c { Other.Blue => 1, _ => 2 }", "match c { Color.Green => 1, _ => 2 }"),
             ["GuardCapabilityAnalyzer"] = new(
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(flag: Boolean, c: Color): Integer\n  using [Moment]\n{\n  let probe = {V};\n  return 1;\n}",
@@ -121,10 +117,6 @@ public partial class CoLoweredKindConvergenceTests
                 DiagnosticCodes.TraitOperandEquality,
                 "pure F(flag: Boolean, c: Color, a: Auditable): Integer {\n  let probe = {V};\n  return 1;\n}",
                 "a == a", "a.Recorded == a.Recorded"),
-            ["TransitionAnalyzer"] = new(
-                DiagnosticCodes.NonExhaustiveVariantMatch,
-                "pure F(flag: Boolean, c: Color): Integer {\n  let probe = {V};\n  return 1;\n}",
-                "match c { Color.Red => 1 }", "match c { Color.Red => 1, Color.Green => 2 }"),
         };
 
     /// <summary>
@@ -155,11 +147,16 @@ public partial class CoLoweredKindConvergenceTests
             [("GuardCapabilityAnalyzer", "BinaryExpr")] = (
                 DiagnosticCodes.GuardCapabilityAccess,
                 "contextual F(c: Color, z: Zone): Integer\n  using [Moment]\n{\n  return match c {\n    Color.Red when Moment.in(z) == Moment.in(z) => 1\n    _ => 2\n  };\n}"),
+            // A reject statement declares no name; the lambda in its payload
+            // does, and the walk reaches it there (#751, #1241 D16).
+            [("ValueNameCaseAnalyzer", "RejectStatement")] = (
+                DiagnosticCodes.PascalCaseValueName,
+                "pure F(n: Integer): Integer\n  rejects E\n  verify \"rows\" {\n    (1) rejects E.Bad(2)\n  }\n{\n  reject E.Bad([n].map(Item => Item + 1).length);\n}"),
             // Not a diagnostic: the binder names LSP rename refuses over. A
             // pattern binder under a comparison is still one of them.
             [("EntityIdentityAnalyzer", "BinaryExpr")] = (
                 "binder",
-                "entity Product {\n  ProductId: Uuid\n  Content: Box\n  check (match Content { Box.Holds(ProductId) => true, _ => false }) == true\n    rejects E.Bad(1)\n}"),
+                "entity Product {\n  ProductId: Uuid\n  Content: Box\n  check (match Content { Box.Holds(productId) => true, _ => false }) == true\n    rejects E.Bad(1)\n}"),
         };
 
     private static Dictionary<string, string> ReadExemptions()

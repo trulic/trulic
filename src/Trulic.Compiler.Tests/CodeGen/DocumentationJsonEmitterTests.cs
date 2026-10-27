@@ -475,6 +475,32 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(3, orderStatus.GetProperty("variants").GetArrayLength());
     }
 
+    [Fact]
+    public void Union_WithTypeCases_ListsEveryCaseByKind_InDeclarationOrder()
+    {
+        var json = EmitJson("""
+            module Test.Unions
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Tender(Card, List<Integer>) {
+              Cash(Amount: Integer)
+            }
+            """);
+        DocArtifactSchemaTests.AssertConformsToSchema(json);
+        var doc = ParseJson(json);
+        var tender = doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0];
+        var cases = tender.GetProperty("cases").EnumerateArray()
+            .Select(c => $"{c.GetProperty("name").GetString()}:{c.GetProperty("kind").GetString()}:"
+                + (c.TryGetProperty("type", out var type) ? type.GetString() : "")
+                + (c.TryGetProperty("fields", out var fields) ? fields.GetArrayLength().ToString(System.Globalization.CultureInfo.InvariantCulture) : ""))
+            .ToList();
+        Assert.Equal(["Card:type:Card", "List<Integer>:type:List<Integer>", "Cash:inline:1"], cases);
+        Assert.Equal(1, tender.GetProperty("variants").GetArrayLength());
+    }
+
     // =========================================================================
     // Transitions
     // =========================================================================

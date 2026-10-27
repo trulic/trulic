@@ -67,6 +67,11 @@ public abstract record Relation : global::System.IComparable<Relation>
         /// </summary>
         public sealed record DeclaredTrait() : Relation;
         /// <summary>
+        /// The slot is a union that lists the value&apos;s type as a case, or whose
+        /// case a pattern narrowed the value to: one step (#1241, D8).
+        /// </summary>
+        public sealed record CaseOfUnion() : Relation;
+        /// <summary>
         /// Nothing above.
         /// </summary>
         public sealed record Unrelated() : Relation;
@@ -83,7 +88,8 @@ public abstract record Relation : global::System.IComparable<Relation>
             Variants.AlongAliasChain _ => 2,
             Variants.IntoAliasChain _ => 3,
             Variants.DeclaredTrait _ => 4,
-            Variants.Unrelated _ => 5,
+            Variants.CaseOfUnion _ => 5,
+            Variants.Unrelated _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
         int rightRank = other switch
@@ -93,7 +99,8 @@ public abstract record Relation : global::System.IComparable<Relation>
             Variants.AlongAliasChain _ => 2,
             Variants.IntoAliasChain _ => 3,
             Variants.DeclaredTrait _ => 4,
-            Variants.Unrelated _ => 5,
+            Variants.CaseOfUnion _ => 5,
+            Variants.Unrelated _ => 6,
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
@@ -104,7 +111,8 @@ public abstract record Relation : global::System.IComparable<Relation>
             (Variants.AlongAliasChain left, Variants.AlongAliasChain right) => CompareVariant2(left, right),
             (Variants.IntoAliasChain left, Variants.IntoAliasChain right) => CompareVariant3(left, right),
             (Variants.DeclaredTrait left, Variants.DeclaredTrait right) => CompareVariant4(left, right),
-            (Variants.Unrelated left, Variants.Unrelated right) => CompareVariant5(left, right),
+            (Variants.CaseOfUnion left, Variants.CaseOfUnion right) => CompareVariant5(left, right),
+            (Variants.Unrelated left, Variants.Unrelated right) => CompareVariant6(left, right),
             _ => 0
         };
 
@@ -137,7 +145,12 @@ public abstract record Relation : global::System.IComparable<Relation>
             return 0;
         }
 
-        static int CompareVariant5(Variants.Unrelated left, Variants.Unrelated right)
+        static int CompareVariant5(Variants.CaseOfUnion left, Variants.CaseOfUnion right)
+        {
+            return 0;
+        }
+
+        static int CompareVariant6(Variants.Unrelated left, Variants.Unrelated right)
         {
             return 0;
         }
@@ -148,6 +161,7 @@ public abstract record Relation : global::System.IComparable<Relation>
     public static readonly Relation AlongAliasChain = new Variants.AlongAliasChain();
     public static readonly Relation IntoAliasChain = new Variants.IntoAliasChain();
     public static readonly Relation DeclaredTrait = new Variants.DeclaredTrait();
+    public static readonly Relation CaseOfUnion = new Variants.CaseOfUnion();
     public static readonly Relation Unrelated = new Variants.Unrelated();
 
     public static global::Trulic.Runtime.ParseResult<Relation> Parse(global::System.Collections.Generic.IReadOnlyDictionary<string, object?> input) => ParseAt(input, "", false);
@@ -158,7 +172,7 @@ public abstract record Relation : global::System.IComparable<Relation>
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
         if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
-        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, Unrelated" })); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, CaseOfUnion, Unrelated" })); return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors); }
         switch (__tag)
         {
             case "SameType":
@@ -198,12 +212,16 @@ public abstract record Relation : global::System.IComparable<Relation>
             {
                 return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.DeclaredTrait);
             }
+            case "CaseOfUnion":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.CaseOfUnion);
+            }
             case "Unrelated":
             {
                 return global::Trulic.Runtime.ParseResult.Success<Relation>(Relation.Unrelated);
             }
             default:
-                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, Unrelated" }));
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "SameType, Scalars, AlongAliasChain, IntoAliasChain, DeclaredTrait, CaseOfUnion, Unrelated" }));
                 return global::Trulic.Runtime.ParseResult.Failure<Relation>(errors);
         }
     }

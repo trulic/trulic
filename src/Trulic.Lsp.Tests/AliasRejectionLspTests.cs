@@ -5,7 +5,7 @@ using CompKind = Trulic.Lsp.Handlers.CompletionItemKind;
 namespace Trulic.Lsp.Tests;
 
 /// <summary>
-/// An alias's own rejection in the editor (#751, ADR-0040). The inline name a
+/// An alias's own rejection in the editor (#751, ADR-0041). The inline name a
 /// check writes is a real, scoped member, so the editor treats it as one: the
 /// check is its definition, and the <c>rejects</c> clause, a row, a
 /// <c>reject</c> statement and a handling-form arm refer to it, bare or

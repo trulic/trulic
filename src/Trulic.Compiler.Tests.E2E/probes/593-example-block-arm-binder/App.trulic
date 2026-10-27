@@ -2,6 +2,10 @@ module Probe.App
 
 import Probe.Lib as L
 
+// A value name starts lowercase (#1241, D16), so an arm binder spelled `L`
+// is a case, and is refused; the binder below is `l`, which no import alias
+// can share. The probe keeps the alias strip honest beside the binder.
+
 /// A slot holding an event kind.
 shape Slot {
   Tock: Ev
@@ -19,7 +23,7 @@ union Box {
 }
 
 /// A shape whose example reads through a match arm binder that spells the
-/// import alias. `L.Ev.Tock` is the binder's path, not the alias's — and both
+/// import alias (now `l`, see above). `L.Ev.Tock` was the binder's path, not the alias's — and both
 /// readings compile, so a mis-strip flips the shipped example from `false` to
 /// the tautology `Ev.Tock == Ev.Tock` with nothing to report it.
 shape Holder {
@@ -27,7 +31,7 @@ shape Holder {
 
   example Sample {
     Flag: match Box.Held(Wrapper { Ev: Slot { Tock: Ev.Tick } }) {
-      Box.Held(L) => L.Ev.Tock == Ev.Tock
+      Box.Held(l) => l.Ev.Tock == Ev.Tock
       _ => false
     }
   }

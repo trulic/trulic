@@ -38,6 +38,7 @@ public class TransitionHostApiNameTests
     [InlineData("IsTerminal", "`IsTerminal(state)`")]
     [InlineData("Command", "the nested `Command` union")]
     [InlineData("CanGo", "`CanGo`, the question of `Go`")]
+    [InlineData("LightTransitions", "the generated class `LightTransitions` its entries sit in")]
     public void ATransitionNamedAfterAGeneratedMember_IsTRULIC2104(string name, string member)
     {
         var error = Assert.Single(Errors(Machine(name)));

@@ -11,7 +11,7 @@ amended: 2026-10-27
 > landing that rejects as a rejection of the function. An input the function
 > rejects leaves a value claim's domain, as an input an inlined callee's `check`
 > rejects does (language reference §6.9.2): the claim is answered on the inputs
-> the function returns on, and fails only on one of those. See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
+> the function returns on, and fails only on one of those. See [ADR-0041](0041-a-landing-is-a-call-that-can-reject.md).
 
 # Defects throw; `Verified` means defect-free
 

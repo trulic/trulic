@@ -106,6 +106,32 @@
                 }
               ]
             }
+          ],
+          "cases": [
+            {
+              "name": "Draft",
+              "kind": "inline",
+              "docs": "Customer is still editing."
+            },
+            {
+              "name": "Confirmed",
+              "kind": "inline",
+              "docs": "Order has been confirmed but not yet paid."
+            },
+            {
+              "name": "Paid",
+              "kind": "inline"
+            },
+            {
+              "name": "Cancelled",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Reason",
+                  "type": "String"
+                }
+              ]
+            }
           ]
         },
         {
@@ -120,6 +146,18 @@
                 }
               ]
             }
+          ],
+          "cases": [
+            {
+              "name": "OrderPlaced",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                }
+              ]
+            }
           ]
         },
         {
@@ -127,6 +165,26 @@
           "variants": [
             {
               "name": "CustomerContacted",
+              "docs": "Records contact with a customer; the address legitimately carries PII.",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "Email",
+                  "type": "String",
+                  "tags": [
+                    "PII"
+                  ]
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "CustomerContacted",
+              "kind": "inline",
               "docs": "Records contact with a customer; the address legitimately carries PII.",
               "fields": [
                 {

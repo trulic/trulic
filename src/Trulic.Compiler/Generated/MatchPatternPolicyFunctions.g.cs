@@ -49,19 +49,19 @@ public static class MatchPatternPolicyFunctions
         #line 102 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
-            "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 0) ? ScalarClass.Bool : default!),
-            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 1) ? ScalarClass.Integral : default!),
-            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 2) ? ScalarClass.Fractional : default!),
-            "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 3) ? ScalarClass.Text : default!),
-            "Date" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 4) ? ScalarClass.Opaque : default!),
-            "Time" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 5) ? ScalarClass.Opaque : default!),
-            "Instant" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 6) ? ScalarClass.Opaque : default!),
-            "LocalDateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 7) ? ScalarClass.Opaque : default!),
-            "Uuid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 8) ? ScalarClass.Opaque : default!),
-            "Bytes" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 9) ? ScalarClass.Opaque : default!),
-            "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 10) ? ScalarClass.Opaque : default!),
-            "CalendarDuration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 11) ? ScalarClass.Opaque : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(18, 12) ? ScalarClass.Unclassified : default!),
+            "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 0) ? ScalarClass.Bool : default!),
+            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 1) ? ScalarClass.Integral : default!),
+            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 2) ? ScalarClass.Fractional : default!),
+            "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 3) ? ScalarClass.Text : default!),
+            "Date" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 4) ? ScalarClass.Opaque : default!),
+            "Time" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 5) ? ScalarClass.Opaque : default!),
+            "Instant" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 6) ? ScalarClass.Opaque : default!),
+            "LocalDateTime" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 7) ? ScalarClass.Opaque : default!),
+            "Uuid" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 8) ? ScalarClass.Opaque : default!),
+            "Bytes" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 9) ? ScalarClass.Opaque : default!),
+            "Duration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 10) ? ScalarClass.Opaque : default!),
+            "CalendarDuration" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 11) ? ScalarClass.Opaque : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 12) ? ScalarClass.Unclassified : default!),
         };
         #line default
     }
@@ -80,12 +80,12 @@ public static class MatchPatternPolicyFunctions
         #line 133 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
-            "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 0) ? ScalarClass.Bool : default!),
-            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 1) ? ScalarClass.Integral : default!),
-            "HexByte" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 2) ? ScalarClass.Integral : default!),
-            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 3) ? ScalarClass.Fractional : default!),
-            "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 4) ? ScalarClass.Text : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(19, 5) ? ScalarClass.Unclassified : default!),
+            "Boolean" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 0) ? ScalarClass.Bool : default!),
+            "Integer" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 1) ? ScalarClass.Integral : default!),
+            "HexByte" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 2) ? ScalarClass.Integral : default!),
+            "Decimal" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 3) ? ScalarClass.Fractional : default!),
+            "String" => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 4) ? ScalarClass.Text : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 5) ? ScalarClass.Unclassified : default!),
         };
         #line default
     }
@@ -118,14 +118,14 @@ public static class MatchPatternPolicyFunctions
         #line 201 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
-            (ScalarClass.Variants.Unclassified, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 0) ? LiteralPatternFit.Undetermined : default!),
-            (_, ScalarClass.Variants.Unclassified) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 1) ? LiteralPatternFit.Undetermined : default!),
-            (ScalarClass.Variants.Bool, ScalarClass.Variants.Bool) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 2) ? LiteralPatternFit.Compatible : default!),
-            (ScalarClass.Variants.Integral, ScalarClass.Variants.Integral) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 3) ? LiteralPatternFit.Compatible : default!),
-            (ScalarClass.Variants.Integral, ScalarClass.Variants.Fractional) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 4) ? LiteralPatternFit.Compatible : default!),
-            (ScalarClass.Variants.Fractional, ScalarClass.Variants.Fractional) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 5) ? LiteralPatternFit.Compatible : default!),
-            (ScalarClass.Variants.Text, ScalarClass.Variants.Text) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 6) ? LiteralPatternFit.Compatible : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(20, 7) ? LiteralPatternFit.Incompatible : default!),
+            (ScalarClass.Variants.Unclassified, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 0) ? LiteralPatternFit.Undetermined : default!),
+            (_, ScalarClass.Variants.Unclassified) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 1) ? LiteralPatternFit.Undetermined : default!),
+            (ScalarClass.Variants.Bool, ScalarClass.Variants.Bool) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 2) ? LiteralPatternFit.Compatible : default!),
+            (ScalarClass.Variants.Integral, ScalarClass.Variants.Integral) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 3) ? LiteralPatternFit.Compatible : default!),
+            (ScalarClass.Variants.Integral, ScalarClass.Variants.Fractional) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 4) ? LiteralPatternFit.Compatible : default!),
+            (ScalarClass.Variants.Fractional, ScalarClass.Variants.Fractional) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 5) ? LiteralPatternFit.Compatible : default!),
+            (ScalarClass.Variants.Text, ScalarClass.Variants.Text) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 6) ? LiteralPatternFit.Compatible : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(23, 7) ? LiteralPatternFit.Incompatible : default!),
         };
         #line default
     }
@@ -153,8 +153,8 @@ public static class MatchPatternPolicyFunctions
         #line 237 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
-            ScalarClass.Variants.Unclassified => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 0) ? false : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(21, 1) ? true : default!),
+            ScalarClass.Variants.Unclassified => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(24, 0) ? false : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(24, 1) ? true : default!),
         };
         #line default
     }
@@ -187,11 +187,11 @@ public static class MatchPatternPolicyFunctions
         #line 275 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
-            ScalarClass.Variants.Integral => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 0) ? LiteralRemedy.LiteralOrComparison : default!),
-            ScalarClass.Variants.Fractional => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 1) ? LiteralRemedy.LiteralOrComparison : default!),
-            ScalarClass.Variants.Bool => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 2) ? LiteralRemedy.LiteralOnly : default!),
-            ScalarClass.Variants.Text => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 3) ? LiteralRemedy.LiteralOnly : default!),
-            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(22, 4) ? LiteralRemedy.NoLiteral : default!),
+            ScalarClass.Variants.Integral => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 0) ? LiteralRemedy.LiteralOrComparison : default!),
+            ScalarClass.Variants.Fractional => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 1) ? LiteralRemedy.LiteralOrComparison : default!),
+            ScalarClass.Variants.Bool => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 2) ? LiteralRemedy.LiteralOnly : default!),
+            ScalarClass.Variants.Text => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 3) ? LiteralRemedy.LiteralOnly : default!),
+            _ => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(25, 4) ? LiteralRemedy.NoLiteral : default!),
         };
         #line default
     }

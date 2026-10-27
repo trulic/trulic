@@ -8,7 +8,7 @@ namespace Trulic.Compiler.Tests.Analysis.Mutation;
 
 /// <summary>
 /// An alias's own rejections are a rejection kind set like an error's
-/// (#751, ADR-0040). A <c>reject</c> statement that names one of them, bare
+/// (#751, ADR-0041). A <c>reject</c> statement that names one of them, bare
 /// or qualified, gets a kind-swap mutant to each other inline rejection of
 /// the same alias, and never to a kind of another owner.
 /// </summary>

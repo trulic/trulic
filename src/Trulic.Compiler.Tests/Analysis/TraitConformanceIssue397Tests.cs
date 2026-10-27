@@ -258,6 +258,90 @@ public class TraitConformanceIssue397Tests
         Assert.Equal(6, diag.Location.Line);
     }
 
+    /// <summary>
+    /// A payload binder takes its field's trait type in every arm spelling,
+    /// a case followed by a name (#1241, D16) among them, so equality on it is
+    /// refused there too.
+    /// </summary>
+    [Theory]
+    [InlineData("Holds(a)")]
+    [InlineData("Holds h(a)")]
+    [InlineData("Holds h { Item: a }")]
+    public void EqualityOnATraitTypedPayloadBinder_ProducesTRULIC2079(string pattern)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Holds(Item: Auditable)
+              Empty
+            }
+            pure SameAudit(x: Box, b: Auditable): Boolean {
+              return match x {
+                {{pattern}} => a == b
+                Empty => false
+              };
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    /// <summary>The error path: the name after a case is the whole value, a
+    /// union, which equality takes, so it is not refused.</summary>
+    [Fact]
+    public void EqualityOnTheValueACaseBinds_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Holds(Item: Auditable)
+              Empty
+            }
+            pure Same(x: Box, y: Box): Boolean {
+              return match x {
+                Holds h => h == y
+                Empty => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    /// <summary>The error path: a payload binder after a case and a name
+    /// (#1241, D16) shadows an outer value of a trait type, so equality on
+    /// it compares the payload's Integer and is not refused.</summary>
+    [Theory]
+    [InlineData("Holds h(a)")]
+    [InlineData("Holds h { Count: a }")]
+    public void APayloadBinderAfterACaseName_ShadowsAnOuterTraitValue_NotFlagged(string pattern)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Tally {
+              Holds(Count: Integer)
+              Empty
+            }
+            pure Counts(x: Tally, a: Auditable): Boolean {
+              return match x {
+                {{pattern}} => a == 1
+                Empty => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
     [Fact]
     public void InequalityOnTraitTypedParams_ProducesTRULIC2079()
     {

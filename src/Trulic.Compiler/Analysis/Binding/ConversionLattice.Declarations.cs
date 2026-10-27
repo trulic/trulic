@@ -56,7 +56,20 @@ internal static partial class ConversionLattice
     /// it converts to no type that declares it.
     /// </summary>
     public static Mismatch? Judge(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
-        Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
+        FillsATypeCase(value, slot, analysis)
+            ? null
+            : Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal));
+
+    /// <summary>
+    /// Whether <paramref name="value"/> stands at a union slot that lists
+    /// types as its cases as one of them, or as two the typing pass refuses
+    /// at the use (TRULIC2168), so no rule refuses it as another
+    /// declaration (#1241, D8b). Read at the slot only: a container of a
+    /// case converts to no container of the union.
+    /// </summary>
+    private static bool FillsATypeCase(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        !ModuleAnalysis.SameType(value, slot)
+        && TypeCaseFit(value, slot, analysis) is { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase };
 
     // A recursive alias such as `type A: List<A>` reaches the same pair again
     // one layer down; a pair seen before has nothing new to disagree about.
@@ -107,7 +120,8 @@ internal static partial class ConversionLattice
     /// </summary>
     public static Clash? KindClash(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
-        if (analysis.ResolveBaseType(value)?.Base is not { } valueBase
+        if (FillsATypeCase(value, slot, analysis)
+            || analysis.ResolveBaseType(value)?.Base is not { } valueBase
             || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
         {
             return null;

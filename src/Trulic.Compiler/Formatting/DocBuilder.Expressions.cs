@@ -75,7 +75,10 @@ internal sealed partial class DocBuilder
         IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, NeedsParenthesesAsPostfixTarget(ix.Collection)), T("["), Expr(ix.Index), T("]")),
         WithExpr w => Doc.Concat(ParenIf(w.Base, Prec(w.Base) < LogicalOrLevel), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
         ConstructExpr ce => Doc.Concat(T(ce.Type.Name.Length == 0 ? "" : ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
+        SomeExpr { NoPayload: true } => T("Some"),
         SomeExpr s => Doc.Concat(T("Some("), Expr(s.Value), T(")")),
+        BindingPattern binding => BindingPatternDoc(binding),
+        TypeCasePattern typeCase => T(typeCase.Type.Format()),
         NoneExpr => T("None"),
         IfExpr ife => Doc.Concat(T("if ("), Expr(ife.Condition), T(") { "), Expr(ife.ThenBranch), T(" } else { "), Expr(ife.ElseBranch), T(" }")),
         ListExpr list => BuildList(list),
@@ -85,6 +88,18 @@ internal sealed partial class DocBuilder
         FieldAssignment fa => BuildFieldAssignment(fa),
         IndexedFieldAssignment ifa => BuildIndexedFieldAssignment(ifa),
         _ => T($"/* unsupported expr: {node.GetType().Name} */"),
+    };
+
+    /// <summary>A case that binds, in the grammar's order
+    /// <c>Case name payload</c> (#1241, D16).</summary>
+    private Doc BindingPatternDoc(BindingPattern binding) => binding.Case switch
+    {
+        IdentifierExpr { Name: "_" } => T(binding.Name.Name),
+        CallExpr call => Doc.Concat(Expr(call.Target), T(" " + binding.Name.Name), ArgList(call.Arguments)),
+        ConstructExpr { Bare: false } ce => Doc.Concat(
+            T(ce.Type.Format() + " " + binding.Name.Name + " "),
+            BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
+        _ => Doc.Concat(Expr(binding.Case), T(" " + binding.Name.Name)),
     };
 
     private static string Literal(LiteralExpr l) => l.Kind switch
