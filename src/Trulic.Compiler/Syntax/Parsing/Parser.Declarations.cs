@@ -2701,7 +2701,7 @@ public sealed partial class Parser
             EmptyParens = emptyParens,
             OtherwiseRejects = otherwise,
             OtherwiseLocation = otherwiseLocation,
-            Rationale = rationale,
+            StatedRationale = rationale,
         });
     }
 
@@ -2873,7 +2873,7 @@ public sealed partial class Parser
 
         return Spanned(new TransitionArrow(sources, target, checks, withUpdates, fulfills, loc)
         {
-            Rationale = rationale,
+            StatedRationale = rationale,
             WithTrailingComma = withTrailingComma,
             FromInit = fromInit,
             FromAny = fromAny,

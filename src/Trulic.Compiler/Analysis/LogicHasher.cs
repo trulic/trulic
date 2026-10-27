@@ -213,7 +213,7 @@ public static class LogicHasher
         "Fulfills",
         // A transition's or an arrow's `because` (#744) is documentation, as
         // `Fulfills` is; a check's `Because` stays in the hash as it was.
-        "Rationale",
+        "StatedRationale",
     };
 
     /// <summary>

@@ -931,7 +931,7 @@ public static class DocumentationJsonEmitter
                 }
                 if (arrow.Guard is { } guard)
                     w.WriteString("when", TrulicExpressionFormatter.Format(guard));
-                if (arrow.Rationale is { } why)
+                if (arrow.StatedRationale is { } why)
                     w.WriteString("because", why);
                 if (arrow.Checks.Count > 0)
                     WriteChecksArray(w, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}");
@@ -971,7 +971,7 @@ public static class DocumentationJsonEmitter
             w.WriteStartObject();
             w.WriteString("name", entry.Name);
             WriteDoc(w, entry.Doc);
-            if (entry.Rationale is { } stated)
+            if (entry.StatedRationale is { } stated)
                 w.WriteString("because", stated);
             w.WriteStartArray("params");
             foreach (var p in entry.Params)
@@ -1014,7 +1014,7 @@ public static class DocumentationJsonEmitter
                 }
                 if (arrow.Guard is { } guard)
                     w.WriteString("when", TrulicExpressionFormatter.Format(guard));
-                if (arrow.Rationale is { } why)
+                if (arrow.StatedRationale is { } why)
                     w.WriteString("because", why);
                 if (arrow.Checks.Count > 0)
                     WriteChecksArray(w, arrow.Checks, $"{anchor}/{index}");
@@ -1149,9 +1149,9 @@ public static class DocumentationJsonEmitter
                     WriteDoc(w, entry.Doc);
                     // Why the arrow is there, and why its transition is
                     // (#744, §3.6.3): an arrow's `because` and its header's.
-                    if (arrow.Rationale is { } why)
+                    if (arrow.StatedRationale is { } why)
                         w.WriteString("because", why);
-                    if (entry.Rationale is { } stated)
+                    if (entry.StatedRationale is { } stated)
                         w.WriteString("transitionBecause", stated);
                     // Arrow-level guards carry any `because` rationale
                     // attached to a transition check. Emit them alongside
@@ -1191,7 +1191,7 @@ public static class DocumentationJsonEmitter
                     w.WriteString("name", fact.Name);
                     if (arrow.Guard is { } guard)
                         w.WriteString("when", TrulicExpressionFormatter.Format(guard));
-                    if (arrow.Rationale is { } why)
+                    if (arrow.StatedRationale is { } why)
                         w.WriteString("because", why);
                     w.WriteEndObject();
                 }

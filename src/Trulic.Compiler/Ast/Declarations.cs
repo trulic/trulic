@@ -486,7 +486,7 @@ public record TransitionEntry(
     /// (§3.6.3, #744): why the transition exists. Documentation only, so it
     /// is no part of the Logic Hash. Null when the header states none.
     /// </summary>
-    public string? Rationale { get; init; }
+    public string? StatedRationale { get; init; }
 
     /// <summary>
     /// True when the source wrote an empty parameter list (<c>Ship()</c>), a
@@ -562,7 +562,7 @@ public record TransitionArrow(
     /// <c>check</c> is that check's. Documentation only, so it is no part of
     /// the Logic Hash. Null when the arrow states none.
     /// </summary>
-    public string? Rationale { get; init; }
+    public string? StatedRationale { get; init; }
 
     /// <summary>
     /// True when the source is <c>init</c>: a creation arrow, which enters its

@@ -56,7 +56,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: true
                 FromAny: false
                 TargetOmitted: false
@@ -67,7 +67,7 @@ ModuleDecl @1:1-46:3
                 ClauseCopy: false
             Doc: DocComment @17:5-17:25
               Text: "Creates a post."
-            Rationale: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: true
             OtherwiseRejects: <null>
@@ -109,7 +109,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: ["SPEC-7"]
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -119,7 +119,7 @@ ModuleDecl @1:1-46:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
-            Rationale: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
@@ -145,7 +145,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -162,7 +162,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -172,7 +172,7 @@ ModuleDecl @1:1-46:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
-            Rationale: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
@@ -191,7 +191,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -201,7 +201,7 @@ ModuleDecl @1:1-46:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
-            Rationale: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
@@ -227,7 +227,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -250,7 +250,7 @@ ModuleDecl @1:1-46:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
-                Rationale: <null>
+                StatedRationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -266,7 +266,7 @@ ModuleDecl @1:1-46:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
-            Rationale: <null>
+            StatedRationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: CallExpr @31:25-31:50

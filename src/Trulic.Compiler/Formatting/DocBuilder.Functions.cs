@@ -425,7 +425,7 @@ internal sealed partial class DocBuilder
             : Doc.Concat(T(e.Name), ParamList(e.Params));
         // The header's `because` (#744) opens a block, so such a transition
         // keeps its block even with one arrow.
-        if (e.Rationale is { } rationale)
+        if (e.StatedRationale is { } rationale)
             header = Doc.Concat(header, T(" because " + Quote(rationale)));
         var endLine = e.End?.Line ?? e.Location.Line;
         Doc body;
@@ -438,7 +438,7 @@ internal sealed partial class DocBuilder
                 ? header
                 : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
         }
-        else if (e.Arrows.Count == 1 && e.OtherwiseRejects is null && e.Rationale is null
+        else if (e.Arrows.Count == 1 && e.OtherwiseRejects is null && e.StatedRationale is null
             && (endLine == e.Location.Line || !_trivia.HasCommentBetween(e.Location.Line, endLine)))
         {
             body = Doc.Concat(header, T(": "), BuildTransitionArrow(e.Arrows[0]));
@@ -484,7 +484,7 @@ internal sealed partial class DocBuilder
         var extras = ClauseDocs(arrow.Checks, arrow.TargetOmitted ? [] : arrow.WithUpdates, arrow.WithTrailingComma, arrow.Fulfills);
         // The arrow's own `because` (#744) is its first clause: one after a
         // `check` would be that check's.
-        if (arrow.Rationale is { } rationale)
+        if (arrow.StatedRationale is { } rationale)
             extras.Insert(0, T("because " + Quote(rationale)));
         if (extras.Count == 0)
             return head;

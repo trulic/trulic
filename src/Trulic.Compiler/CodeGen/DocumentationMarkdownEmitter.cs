@@ -1430,16 +1430,16 @@ public static class DocumentationMarkdownEmitter
         var lines = new List<(string Head, string Rationale)>();
         foreach (var entry in shown.Entries)
         {
-            if (entry.Rationale is { } stated)
+            if (entry.StatedRationale is { } stated)
                 lines.Add((entry.Name, stated));
             foreach (var arrow in entry.Arrows)
-                if (arrow.Rationale is { } why)
+                if (arrow.StatedRationale is { } why)
                     lines.Add(($"{entry.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
         }
         foreach (var group in shown.Handles)
             foreach (var fact in group.Facts)
                 foreach (var arrow in fact.Arrows)
-                    if (arrow.Rationale is { } why)
+                    if (arrow.StatedRationale is { } why)
                         lines.Add(($"{group.Union.Name}.{fact.Name}: {GovernanceViews.FormatArrow(arrow)}", why));
         if (lines.Count == 0) return;
 

@@ -78,15 +78,15 @@ public class TransitionBecauseTests
         var block = Block(Order(Members));
 
         var submit = block.Entries.Single(e => e.Name == "Submit");
-        Assert.Equal("an order is checked before it is paid", submit.Rationale);
-        Assert.Null(Assert.Single(submit.Arrows).Rationale);
+        Assert.Equal("an order is checked before it is paid", submit.StatedRationale);
+        Assert.Null(Assert.Single(submit.Arrows).StatedRationale);
 
         var remind = block.Entries.Single(e => e.Name == "Remind");
-        Assert.Null(remind.Rationale);
-        Assert.Equal("a reminder never changes the order", Assert.Single(remind.Arrows).Rationale);
+        Assert.Null(remind.StatedRationale);
+        Assert.Equal("a reminder never changes the order", Assert.Single(remind.Arrows).StatedRationale);
 
         var pay = Assert.Single(block.Entries.Single(e => e.Name == "Pay").Arrows);
-        Assert.Equal("any positive amount settles the order", pay.Rationale);
+        Assert.Equal("any positive amount settles the order", pay.StatedRationale);
         Assert.Equal("a large payment is reviewed by hand", Assert.Single(pay.Checks).Because);
 
         Assert.Empty(Errors(Order(Members)));
@@ -103,7 +103,7 @@ public class TransitionBecauseTests
             """));
 
         var arrow = Assert.Single(block.Entries.Single(e => e.Name == "Submit").Arrows);
-        Assert.Null(arrow.Rationale);
+        Assert.Null(arrow.StatedRationale);
         Assert.Equal("the check's reason", Assert.Single(arrow.Checks).Because);
     }
 
