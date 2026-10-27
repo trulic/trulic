@@ -44,7 +44,7 @@ public class RewriteInputAgreementTests
             transitions {
                 init { Passed: 0 }
 
-                handles Ev {
+                Ev {
                     Scored(evt): _ => with {
                         Passed: match evt.G {
                             Pass => evt.Amount.Twice()
@@ -289,7 +289,7 @@ public class RewriteInputAgreementTests
             transitions {
                 init { Passed: 0 }
 
-                handles Ev {
+                Ev {
                     Scored(evt): _ => with { Passed: evt.G.Risky() }
                 }
             }

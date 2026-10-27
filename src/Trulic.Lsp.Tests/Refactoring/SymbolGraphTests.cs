@@ -1422,7 +1422,7 @@ public class SymbolGraphTests
               Count: Integer
               transitions {
                 init { Count: 0 }
-                handles Evt {
+                Evt {
                   Bumped(evt): _ => with { Count: Count + evt.By }
                 }
               }
@@ -1433,7 +1433,7 @@ public class SymbolGraphTests
         Assert.Contains(variant, r => r.Usage == UsageKind.InPattern && r.Span.Line == 12 && r.Span.Column == 7);
 
         var union = graph.GetReferences(new SymbolKey(SymbolKind.Type, "Refs.Facts", "", "Evt"));
-        Assert.Contains(union, r => r.Span.Line == 11 && r.Span.Column == 13);
+        Assert.Contains(union, r => r.Span.Line == 11 && r.Span.Column == 5);
 
         var binding = new SymbolKey(SymbolKind.Local, "Refs.Facts", "Counter", "evt");
         Assert.NotNull(graph.GetDefinition(binding));

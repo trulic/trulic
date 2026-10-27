@@ -546,7 +546,7 @@ public class TransitionChainGeneratorTests
 
               transitions {
                 init Off
-                handles Ev {
+                Ev {
                   Reading(evt) {
                     Off => On when evt.N > 10
                     Off => On when evt.N > 20
@@ -573,7 +573,7 @@ public class TransitionChainGeneratorTests
         Assert.Equal("Test.FactChains.Lamp.Ev.Reading", shadowed.TargetFunction);
         Assert.Equal(16, shadowed.Line);
         Assert.Equal(
-            "an arrow of fact 'Reading' of `handles Ev` in union 'Lamp' is never taken from 'Off': " +
+            "an arrow of fact 'Reading' of `Ev` in union 'Lamp' is never taken from 'Off': " +
                 "the earlier arrows' guards already hold for every input its guard admits",
             shadowed.Message);
     }
@@ -606,7 +606,7 @@ public class TransitionChainGeneratorTests
 
               transitions on State {
                 init { State: Idle, Limit: 5 }
-                handles Ev {
+                Ev {
                   Reading(evt) {
                     Idle => Busy when State == Mode.Busy
                     Idle => Busy when Limit < 0
@@ -651,7 +651,7 @@ public class TransitionChainGeneratorTests
 
               transitions {
                 init { Count: 0 }
-                handles Ev {
+                Ev {
                   Reading(evt) {
                     _ => with { Count: 1 } when evt.N > 0
                     _ => with { Count: 2 } when evt.N > 5
@@ -695,7 +695,7 @@ public class TransitionChainGeneratorTests
 
               transitions {
                 init Off
-                handles Ev {
+                Ev {
                   Tagged(evt) {
                     Off => On when evt.Label < "m"
                     _ => unchanged
@@ -715,7 +715,7 @@ public class TransitionChainGeneratorTests
         var warning = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
         Assert.StartsWith(
-            "The guards of fact 'Tagged' of `handles Ev` in union 'Lamp' are uncertified: the solver refuses them (",
+            "The guards of fact 'Tagged' of `Ev` in union 'Lamp' are uncertified: the solver refuses them (",
             warning.Message);
         Assert.Equal(14, warning.Location.Line);
     }

@@ -51,12 +51,12 @@ public static class CompletionProvider
 
     // Inside a `transitions` block (#744): the members and clauses a block
     // holds. `ever` follows `never`, `unchanged` follows `=>`,
-    // `NotAllowed` is the block's own refusal a verify row names, and
-    // `handles` opens a group of facts.
+    // and `NotAllowed` is the block's own refusal a verify row names. A
+    // group of facts is headed by its union's name, so no keyword opens one.
     private static readonly string[] TransitionsKeywords =
     [
         "init", "never", "ever", "unchanged", "verify", "using", "check",
-        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise", "handles"
+        "rejects", "with", "because", "fulfills", "NotAllowed", "when", "otherwise"
     ];
 
     public static IReadOnlyList<CompletionItem> GetCompletions(
@@ -187,18 +187,27 @@ public static class CompletionProvider
             return (block, states);
         }
         return null;
-
-        static bool Contains(SourceLocation start, SourceLocation end, int line, int column) =>
-            (line > start.Line || (line == start.Line && column > start.Column))
-            && (line < end.Line || (line == end.Line && column < end.Column));
     }
+
+    private static bool Contains(SourceLocation start, SourceLocation end, int line, int column) =>
+        (line > start.Line || (line == start.Line && column > start.Column))
+        && (line < end.Line || (line == end.Line && column < end.Column));
 
     private static void AddTransitionsCompletions(
         List<CompletionItem> completions, ModuleDecl? module, SymbolTable? symbols, int line, int column)
     {
         foreach (var kw in TransitionsKeywords)
             completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
-        if (module is null || TransitionsAt(module, symbols, line, column) is not { States: { } states })
+        if (module is null || TransitionsAt(module, symbols, line, column) is not { } at)
+            return;
+        // Inside a fact group (#744) a member names a variant of the union
+        // that heads it; its arrows then name the block's states.
+        var group = at.Block.Handles.FirstOrDefault(g =>
+            g.End is { } groupEnd && Contains(g.Location, groupEnd, line, column));
+        if (group is not null && symbols?.ResolveType(group.Union.Name)?.Declaration is UnionDecl facts)
+            foreach (var variant in facts.Variants)
+                completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, facts.Name));
+        if (at.States is not { } states)
             return;
         foreach (var variant in states.Variants)
             completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, states.Name));

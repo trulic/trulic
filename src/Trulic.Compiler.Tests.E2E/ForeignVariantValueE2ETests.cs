@@ -321,7 +321,7 @@ public class ForeignVariantValueE2ETests
                   Latest: Other.Nix,
                 }
 
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                   Reset: _ => unchanged
                 }
@@ -486,7 +486,7 @@ public class ForeignVariantValueE2ETests
                   Latest: Ev.Reset,
                 }
 
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                   Reset: _ => unchanged
                 }

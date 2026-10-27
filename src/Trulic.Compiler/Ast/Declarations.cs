@@ -363,9 +363,9 @@ public record TransitionsBlock(
     public bool WholeRecord { get; init; }
 
     /// <summary>
-    /// The block's facts (#744): one <c>handles Union { … }</c> group per
-    /// union whose variants are inputs. A fact is never refused, so every
-    /// (state, variant) pair is covered.
+    /// The block's facts (#744): one group per union whose variants are
+    /// inputs, headed by the union's name, <c>Union { … }</c>. A fact has
+    /// already happened, so every (state, variant) pair is covered.
     /// </summary>
     public IReadOnlyList<HandlesGroup> Handles { get; init; } = [];
 
@@ -458,10 +458,11 @@ public record TransitionsBlock(
 }
 
 /// <summary>
-/// A <c>handles Union { … }</c> group (#744): each member is a fact, a
-/// variant of <see cref="Union"/> with its arrows. A fact rejects only
-/// through the group's <see cref="Rejects"/> union
-/// (<c>handles OrderEvent rejects LedgerError { … }</c>).
+/// A group of facts, <c>Union { … }</c> (#744): each member is a fact, a
+/// variant of <see cref="Union"/> with its arrows. A fact is refused only
+/// through its own <c>check … rejects E.Member</c>; <see cref="Rejects"/> is
+/// that <c>E</c>, the owner the group's first such check names, at that
+/// check's rejection, and null when no check names one.
 /// </summary>
 public record HandlesGroup(
     TypeRef Union,

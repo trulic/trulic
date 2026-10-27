@@ -37,7 +37,7 @@ shape Tally {
     transitions {
         init { Passed: 0, Failed: 0, Stage: Phase.Open }
 
-        handles ReviewEvent {
+        ReviewEvent {
             // Unguarded bare patterns over the payload, in match expressions.
             Scored(evt): _ => with {
                 Passed: match evt.G {

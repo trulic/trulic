@@ -370,7 +370,7 @@ public class UfcsRewriterTests
               transitions {
                 init { Count: 0 }
 
-                handles Ev {
+                Ev {
                   Inc(evt): _ => with { Count: Count + evt.By }
                 }
 

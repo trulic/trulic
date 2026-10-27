@@ -88,6 +88,41 @@ public class RetiredTransitionVocabularyTests
                 new Regex(Regex.Escape(RetiredTransitionSpellings.Projection), RegexOptions.CultureInvariant | RegexOptions.IgnoreCase),
                 path => !path.StartsWith("vscode-extension/syntaxes/", StringComparison.Ordinal)));
 
+    /// <summary>
+    /// A group of facts is headed by its union's name alone (#744): the
+    /// <c>handles</c> head was never released, so it has no migration, and
+    /// only the test that pins its parse error spells it at the start of a
+    /// line. The retired <c>projection Name handles Union</c> declaration
+    /// spells the word mid-line and is held above.
+    /// </summary>
+    [Fact]
+    public void TheRetiredFactGroupHead_AppearsOnlyInHistoryAndItsParseErrorTest() =>
+        Assert.Equal(
+            [],
+            Offenders(
+                new Regex(@"^\s*" + Regex.Escape(RetiredTransitionSpellings.Handles) + @"\s+[A-Za-z_]", RegexOptions.CultureInvariant),
+                path => path.StartsWith("docs/adr/", StringComparison.Ordinal) || path == RetiredHandlesPath));
+
+    /// <summary>The editor grammar gives the retired head no scope: no rule,
+    /// scope or keyword alternation names it.</summary>
+    [Fact]
+    public void TheRetiredFactGroupHead_IsNotInTheEditorGrammar() =>
+        Assert.Equal(
+            [],
+            Offenders(
+                new Regex("(?<![A-Za-z0-9_])" + Regex.Escape(RetiredTransitionSpellings.Handles), RegexOptions.CultureInvariant | RegexOptions.IgnoreCase),
+                path => !path.StartsWith("vscode-extension/syntaxes/", StringComparison.Ordinal)));
+
+    /// <summary>The test that pins the retired head's parse error.</summary>
+    private const string RetiredHandlesPath = "src/Trulic.Compiler.Tests/Syntax/FactGroupTests.cs";
+
+    /// <summary>The listed test still spells the retired head.</summary>
+    [Fact]
+    public void TheRetiredFactGroupHeadPath_StillSpellsTheHead() =>
+        Assert.Matches(
+            new Regex(@"^\s*" + Regex.Escape(RetiredTransitionSpellings.Handles) + @"\s+[A-Za-z_]", RegexOptions.CultureInvariant | RegexOptions.Multiline),
+            File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), RetiredHandlesPath)));
+
     /// <summary>Each listed file still spells the declaration, so the list
     /// cannot keep a file that no longer needs its place.</summary>
     [Fact]

@@ -171,7 +171,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void ACrlfSource_Merges_CompilesClean_AndKeepsItsLineEndings()
     {
         var path = Write("a.trulic", Tally.Replace("\n", "\r\n", StringComparison.Ordinal));
-        AssertMergedAndCompilesClean(path, "handles Ev {");
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
         var written = File.ReadAllText(path);
         Assert.Equal(written.Count(c => c == '\n'), written.Split("\r\n").Length - 1);
     }
@@ -203,7 +203,7 @@ public sealed class CompileFixCommandTests : IDisposable
         var written = File.ReadAllText(path);
         Assert.DoesNotContain("projection", written, StringComparison.Ordinal);
         Assert.Contains(expectedHandles, written, StringComparison.Ordinal);
-        Assert.DoesNotContain("handles Feed", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("        Feed {", written, StringComparison.Ordinal);
 
         var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.DoesNotContain("TRULIC2004", compileOutput, StringComparison.Ordinal);
@@ -219,7 +219,7 @@ public sealed class CompileFixCommandTests : IDisposable
     public void AProjectionOverAnAliasOfAUnion_MergesToTheUnion_AndCompilesClean()
     {
         var path = Write("a.trulic", Tally);
-        AssertMergedAndCompilesClean(path, "handles Ev {");
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
     }
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class CompileFixCommandTests : IDisposable
     {
         Write("lib.trulic", Lib);
         var path = Write("app.trulic", AppOver("import Lib { Feed }"));
-        AssertMergedAndCompilesClean(path, "handles Ev {");
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
         Assert.Contains("import Lib { Ev, Feed }", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
@@ -237,7 +237,7 @@ public sealed class CompileFixCommandTests : IDisposable
         Write("base.trulic", "module Base\n\nunion Ev {\n  Bump\n  Reset\n}\n");
         Write("lib.trulic", "module Lib\n\nimport Base { Ev }\n\ntype Feed: Ev\n");
         var path = Write("app.trulic", AppOver("import Lib { Feed }").Replace("Lib.Ev.", "Base.Ev.", StringComparison.Ordinal));
-        AssertMergedAndCompilesClean(path, "handles Ev {");
+        AssertMergedAndCompilesClean(path, "\n        Ev {");
         Assert.Contains("import Base { Ev }", File.ReadAllText(path), StringComparison.Ordinal);
     }
 

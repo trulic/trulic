@@ -2190,7 +2190,15 @@ A block sits on one of two owners:
 - a **shape or entity with `on Field`**: the field is the state, and the record's other fields are in scope (`transitions on Status { … }`);
 - a **shape or entity with no field**: the whole record is the state (`transitions { … }` inside the shape), the form a read model takes.
 
-A block takes two kinds of input. A **command** is a named transition, and a state it lists no arrow from refuses it. A **fact** is a variant of a union the block `handles`: something that already happened, so no state refuses it.
+A block takes two kinds of input. A **command** is a named transition, and a state it lists no arrow from refuses it. A **fact** is a variant of a union whose name heads a group of the block: something that already happened, so no state refuses it. The rule: **what you declare, you may refuse; what happened, you must take.**
+
+| | Command | Fact |
+|---|---|---|
+| Written as | a transition the block names, with its own parameters: `Pay(amount: Money): Draft => Paid` | a variant of another union, in the group its union's name heads: `PaymentEvent { Captured(c): Draft => Paid }` |
+| Coverage | partial: a state it lists no arrow from refuses it (`NotAllowed`) | total: every state takes every variant, and a state that does not is `TRULIC2029` |
+| Refusal | a `check … rejects E.Member`, or a state with no arrow | only its own `check … rejects E.Member` |
+| Host API | `Pay(state, amount)`, `CanPay`, the `Command` union and `Apply(state, command)` | `Apply(state, event)` and `Replay(events)` over the fact's union |
+| Rows | `Pay(Draft, 10) is Paid` | `[PaymentEvent.Captured(10)] is Paid`, folded from the seed |
 
 **A union machine**
 
@@ -2313,14 +2321,14 @@ shape Order {
 - **The shape's machine.** The shape gets every transition of the union except the creation ones, since a record is built by construction. Each takes the union's parameters first and then the shape's, so `Pay` above is `Pay(order, reference, amount)`. Its graph is the union's. The shape's entry calls the union's entry, which reads the union's guards, checks and `otherwise` and passes on the union's rejection or its `NotAllowed`; when the union's entry succeeds, the shape's `check` clauses run, and its `with` updates set fields beside the new state. A transition the shape does not name runs the union's entry alone. When the governed field holds an instance of a generic union (`Content: Box<Integer>` over `union Box<T>`), the union's parameters are taken at that instance, so `Fill(v: T)` takes an `Integer`. When the union overloads a name, the shape's clauses for that name decorate every overload, and each of the shape's transitions calls the overload it was taken from. A block that names none (`transitions on Status { }`) still gives the shape every transition. The graph keeps the union's entry, its `init` or its creation transitions, even when every transition of the union creates and the shape takes none, so the shape's `IsTerminal` and "Final states" are the union's, and the shape's page opens with the union it decorates. Its matrix and diagram show the union's arrows, with the shape's clauses after the union's, and the diagram starts where the union's entry enters. The shape has no `Replay`.
 - **One error union.** The shape's clauses reject the error union the union's transitions reject, as `OrderError` does above, or any one error union when the union's transitions reject none: a union block of plain arrows may be decorated by `check amount == Total rejects OrderError.WrongAmount`. Clauses that name a different one are `TRULIC2056` at the clause, naming both.
 - **Another module.** The shape may live in another module than the union. The union's guards, checks and `otherwise` are read in the union's module only, so they may call a function or name a variant that only the union's module sees. The shape's entries take the union's parameters and pass on its rejections, so the types its parameters and rejection payloads name must be imported there too: a type that is not is `TRULIC2001` at the shape's block, naming the module to import it from. The shape's entry calls the union's entry, which is internal, so a decorating shape must compile in the same assembly as its union.
-- **What the block may hold.** Clauses only: `check`, `with` and `fulfills` under a name, plus `verify` blocks. An arrow, `init` or `never` there declares the graph a second time and is `TRULIC2003`, and so is a fact's arrow that enters a state (`handles PayEvent { Captured: _ => Paid }`), since it is an arrow of the union's graph that the union's `never`, reachability and diagram would not see; a fact that keeps the state (`=> unchanged`, `=> with { … }`) adds to the shape's record and stays, and so is a second shape's or entity's block over the same union, or a shape parameter named as one of the union's. A name that is no transition of the union is `TRULIC2002`, and so is a clauses-only transition over a field whose union has no graph of its own. Clauses on a creation transition are `TRULIC2163`. A block with any of these errors is left out of the program, so its rows report nothing further.
+- **What the block may hold.** Clauses only: `check`, `with` and `fulfills` under a name, plus `verify` blocks. An arrow, `init` or `never` there declares the graph a second time and is `TRULIC2003`, and so is a fact's arrow that enters a state (`PayEvent { Captured: _ => Paid }`), since it is an arrow of the union's graph that the union's `never`, reachability and diagram would not see; a fact that keeps the state (`=> unchanged`, `=> with { … }`) adds to the shape's record and stays, and so is a second shape's or entity's block over the same union, or a shape parameter named as one of the union's. A name that is no transition of the union is `TRULIC2002`, and so is a clauses-only transition over a field whose union has no graph of its own. Clauses on a creation transition are `TRULIC2163`. A block with any of these errors is left out of the program, so its rows report nothing further.
 - **Rows.** The shape's rows are owed for the shape's own clauses (a `check` owes a `rejects` row, a `with` a happy-path row). The union's clauses and chains are owed, and proven, in the union's block once, and the mutation step edits them there. A shape's clause stands on every arrow of its transition and on every overload of it, and it is still one clause: its label is declared once, a fault in it is reported once, a table or `match` in it owes one obligation (and one more for each overload that types a name the clause reads otherwise, named by that overload, as `vc.table.coverage.Door.Bump_1.…`), and the mutation step edits every copy at once, so a row through any one arrow tells the edit apart.
 - **The union keeps the questions.** The union's `CanPay`, `IsTerminal`, diagram and matrix stay, and its own verify rows still run. Its entries become internal and it has no `Command`, `Apply` or `Replay`: the shape, which holds the data the clauses read, produces the states. The shape gets the entries, the `Can` questions, `Order.Command` and `Apply`.
 
 
 **Facts**
 
-A `handles Union { … }` group lists the facts of one union. It names the union itself: an alias of one is `TRULIC2004`, naming the union to write (and, when an import lists only the alias, the import that brings the union's name in), as `transitions on` names a field declared with the union (`TRULIC2065`). Each member names a variant and holds arrows, and only arrows: a fact takes no parameters, no `otherwise` and no capabilities (`Variant: arrow`, or `Variant { arrows }` for several). The arrows of one variant are read top down, across every member that names it, and the first whose source matches and whose `when` holds is taken. The source `_` matches every state, so `Restored: _ => unchanged` is the one-line no-op.
+A group headed by a union's name, `Union { … }`, lists the facts of that union. A member `Name { … }` is a group when the members inside are facts (`Variant:`, `Variant(binding):` or `Variant {`); a transition's block holds bare arrows (`Ship { Paid => Shipped }`), so the two never read alike. A transition named after a union in scope is `TRULIC2003`, since that name heads the union's facts. A group names the union itself: an alias of one is `TRULIC2004`, naming the union to write (and, when an import lists only the alias, the import that brings the union's name in), as `transitions on` names a field declared with the union (`TRULIC2065`). Each member names a variant and holds arrows, and only arrows: a fact takes no parameters, no `otherwise` and no capabilities (`Variant: arrow`, or `Variant { arrows }` for several). The arrows of one variant are read top down, across every member that names it, and the first whose source matches and whose `when` holds is taken. The source `_` matches every state, so `Restored: _ => unchanged` is the one-line no-op.
 
 ```trulic emit
 module Docs.Facts
@@ -2339,7 +2347,7 @@ union Booking {
     init AwaitingFlightLock
     Cancel: [AwaitingFlightLock, AwaitingHotel] => Failed
 
-    handles LockResult {
+    LockResult {
       Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
       Locked: _ => unchanged
       LockFailed {
@@ -2363,8 +2371,8 @@ union Booking {
 The rules of a fact:
 
 1. **Binding**: `Variant(name)` binds the whole variant, as a projection handler bound its event: `lock.Id` reads its payload. The name is the member's own; another member, and every command, does not see it. Two members of one variant may bind different names.
-2. **Coverage**: a fact is never refused, so every state takes every variant of the union through an arrow with no `when` guard. A state some variant has no such arrow from is `TRULIC2029`, naming the states; `Variant: _ => unchanged` covers what the fact does not change.
-3. **Rejection**: a fact rejects only when its group says so, `handles E rejects Err { … }`, with `check … rejects Err.Member` on its arrows. A `check` in a group without `rejects` is `TRULIC2095`. `Replay` stops at the first rejection and returns it.
+2. **Coverage**: a fact has already happened, so every state takes every variant of the union through an arrow with no `when` guard. Naming one variant owes them all: a state some variant has no such arrow from is `TRULIC2029`, naming the variant and the states and saying a fact cannot be refused. `Variant: _ => unchanged` covers what the fact does not change, and the editor's quick fix on `TRULIC2029` adds it as the group's last member. The fix is not a `compile fix` rewrite, since whether a fact changes nothing in a state is the author's decision; it is not offered where the line would be refused, as when the variant is named like a command of the block.
+3. **Rejection**: a fact is refused only through its own `check … rejects Err.Member`, which opts its group into `Err`: `Apply` and `Replay` then return a `Result` whose error is `Err`, and a fact with no check is never refused. The check names its error union; a bare member names none and is `TRULIC2095`. The checks of one group reject into one union (`TRULIC3004` names a member of another). `Replay` stops at the first rejection and returns it.
 4. **Names**: a variant the union does not declare is `TRULIC2006`, and a fact named like a command of the block is `TRULIC2003`: one is refused where it is not allowed and the other never is. A fact never leaves `init`.
 5. **Graph**: fact arrows are arrows of the graph. `never` and `never ever` see them, and reachability walks them. The arrows of a variant are read top down across every member that names it, so an arrow an earlier unguarded arrow takes first from a state is never taken from there: it is a `TRULIC2049` warning, as a command's is, `Apply` has no arm for it, and the diagram, the fact table and `docs.json` leave it out. A `_` arrow is never taken only when the arrows above it take every state. A fact's guarded chain gets the proof a command's does (see "The proof answers the guards" under Guarded arrows): from each state it leaves, each arrow is taken for some input the arrows above it do not take, where the input is the host's fields and the fact's binding, which holds the fact's variant; a shadowed arrow is a Failed claim, the field-machine assumptions hold, and a guard the solver does not encode leaves the chain uncertified, named once under `TRULIC3006` at the fact and marked "(uncertified)" in the fact table. A fact is never refused, so there is no `otherwise` to reach.
 6. **Rows**: a row of facts folds a sequence from the block's seed, `[LockResult.Locked(7)] == AwaitingHotel(7)`, and a row whose fact rejects reads `rejects Err.Member`. The seed is a union block's `init State`, or a shape's `init { … }` record; a row in a block with no seed is `TRULIC2006`.
@@ -2391,7 +2399,7 @@ shape CustomerDashboard {
     init { OrdersSubmitted: 0, TotalPaid: 0 }
     Reset: _ => with { OrdersSubmitted: 0, TotalPaid: 0 }
 
-    handles OrderEvent {
+    OrderEvent {
       OrderSubmitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
       PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
       InventoryReserved: _ => unchanged
@@ -2409,7 +2417,7 @@ shape CustomerDashboard {
 
 **The record seed**
 
-`init { Field: value, … }` seeds a shape's or entity's block with a record. It sets every field (`TRULIC2153` names one it leaves unset), and its values are built from nothing, so no field is in scope. On a field machine its governed field is the start node and must be a state of the field's union (`TRULIC2006`); `init State` there names the start node only, and seeds nothing. Facts fold from a record, so a field machine that `handles` facts is seeded by `init { … }`: `init State` there, or no `init` at all, is `TRULIC2006`, which names the record to write (`init { Status: Draft, ... }`). A union's block starts in a state, so its `init` names one.
+`init { Field: value, … }` seeds a shape's or entity's block with a record. It sets every field (`TRULIC2153` names one it leaves unset), and its values are built from nothing, so no field is in scope. On a field machine its governed field is the start node and must be a state of the field's union (`TRULIC2006`); `init State` there names the start node only, and seeds nothing. Facts fold from a record, so a field machine that takes facts is seeded by `init { … }`: `init State` there, or no `init` at all, is `TRULIC2006`, which names the record to write (`init { Status: Draft, ... }`). A union's block starts in a state, so its `init` names one.
 
 **Guarded arrows**
 
@@ -2509,13 +2517,13 @@ and, for the block as a whole:
 - `Apply(state, command)`, which runs the transition the command names and returns what that entry returns, and a rejection that is `NotAllowed` for a creation command, which takes no state;
 - `Replay(commands)`, on a union block, and on a shape's or entity's block seeded by `init { … }`. With a declared `init State` (a union's) or a record seed, it applies the commands in order from the seed. Without one, the first command must be a creation one, which makes the first state, and the rest apply from there; a list that starts with any other command, or an empty list, is `NotAllowed` with no state. Either way it stops at the first rejection. A union block with neither has no `Replay` and no start node, and a field machine with only `init State` has none;
 - `Initial`, the record a shape's or entity's `init { … }` seeds;
-- for each `handles E` group, `Apply(state, E)`, which takes one fact and returns the new state (or, when the group `rejects Err`, a `Result` whose error is `Err`), and `Replay(state, facts)` and, with a seed, `Replay(facts)`, which fold a sequence and stop at the first rejection.
+- for each group of facts over `E`, `Apply(state, E)`, which takes one fact and returns the new state (or, when a fact's `check` rejects into `Err`, a `Result` whose error is `Err`), and `Replay(state, facts)` and, with a seed, `Replay(facts)`, which fold a sequence and stop at the first rejection.
 
 A whole-record block has no `IsTerminal`: its one state is never final.
 
 The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
 
-A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a `handles` group on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, or `Can` followed by another transition's name) is `TRULIC2104`.
+A generic block keeps its entries, the `Can` questions and `IsTerminal`; its type arguments are the host's to name per call, so it has no `Command`, `Apply` or `Replay`. For the same reason a group of facts on a generic owner is `TRULIC2006` at the group: a row of facts names no type argument, so there would be no fold to run. An `init { … }` there without facts stays legal. Neither does a block that declares two transitions under one name, which compile as host overloads. A rejection emits nothing. A transition named after a generated member (`IsTerminal`, `Apply`, `Replay`, `Command`, or `Can` followed by another transition's name) is `TRULIC2104`.
 
 A payload-free union whose states a graph governs, its own or a shape's, is a status column: it also generates `Name`, the state's name as a column stores it, and `Parse(string)`, which reads a stored name back and fails on a name that is not a state. A variant named `Name` or `Parse` in such a union is `TRULIC2058`.
 
@@ -3813,7 +3821,7 @@ While Trulic enforces correctness on the write side through transitions and vali
 
 ### Solution: a Shape That Handles Its Events
 
-A read model is a shape's `transitions` block that `handles` the event union (§3.6.1, Facts and A read model). The block governs the whole record, so every arrow starts from `_` and names no target:
+A read model is a shape's `transitions` block that takes the event union's facts in a group headed by its name (§3.6.1, Facts and A read model). The block governs the whole record, so every arrow starts from `_` and names no target:
 
 1. `init { … }` seeds the record
 2. each event variant is a fact, `Variant(evt): _ => with { … }`, or `_ => unchanged`
@@ -3828,7 +3836,7 @@ shape UserDashboard {
   transitions {
     init { UserId: Uuid.Empty, TotalSpend: 0.USD, LastActive: None }
 
-    handles OrderEvent {
+    OrderEvent {
       OrderPlaced(evt): _ => with {
         TotalSpend: TotalSpend + evt.Total,
         LastActive: Some(evt.Timestamp),
@@ -3847,11 +3855,11 @@ shape UserDashboard {
 
 **Host Mapping**: the generated `<Name>Transitions` class exposes `Initial`, `Apply(state, event)` and `Replay(events)`.
 
-**`projection` is retired.** The `projection Name handles Union { … }` declaration this section described is `TRULIC2160`. `trulic compile fix` merges a projection into the shape of its name in the same module, its `init` becoming the record seed and each handler a fact, when each handler is `return state;` or `return state with { … };`; it leaves any other projection as written and names why. It also analyses the merged module and keeps the merge only when it adds no error, so it never writes a read model the next compile refuses: a projection whose rows replay no fact a moving handler becomes (a fact that moves the state owes a row, `TRULIC3001`), or whose handler calls a function that rejects (a fact's `with` is a value, `TRULIC2141`), is left as written with that first new error as the reason. The merged group names a union, as a `handles` group must: a projection over an alias names the union it renames, and when that union lives in another module and its name is not in scope, the fix adds it to the module's import of that module, or adds `import M { Union }`. `state.Field` in a handler becomes `Field`. A handler that runs statements is left to its author: write it as a fact whose `with` calls a `pure` function.
+**`projection` is retired.** The `projection Name handles Union { … }` declaration this section described is `TRULIC2160`. `trulic compile fix` merges a projection into the shape of its name in the same module, its `init` becoming the record seed and each handler a fact, when each handler is `return state;` or `return state with { … };`; it leaves any other projection as written and names why. It also analyses the merged module and keeps the merge only when it adds no error, so it never writes a read model the next compile refuses: a projection whose rows replay no fact a moving handler becomes (a fact that moves the state owes a row, `TRULIC3001`), or whose handler calls a function that rejects (a fact's `with` is a value, `TRULIC2141`), is left as written with that first new error as the reason. The merged group is headed by a union's name, as a group of facts must be: a projection over an alias names the union it renames, and when that union lives in another module and its name is not in scope, the fix adds it to the module's import of that module, or adds `import M { Union }`. A projection's `rejects` has no head to move to, and a merged handler has no `check` to refuse with, so the merge drops it. `state.Field` in a handler becomes `Field`. A handler that runs statements is left to its author: write it as a fact whose `with` calls a `pure` function.
 
 ### The Error Channel
 
-A fact is total by default. A group that derives a failure from the stream opts in with `rejects` on its head, and each fact that can fail carries a `check`; a `check` in a group without `rejects` is `TRULIC2095`. Totality is what makes "what is the state now" answerable: by the time an event exists it is a fact, and validation belongs in the domain functions that ran before it was committed.
+A fact is total by default. A fact that derives a failure from the stream opts in with its own `check … rejects E.Member`, and the error union its check names becomes the group's; a `check` that names no error union (`rejects Member`) is `TRULIC2095`. Totality is what makes "what is the state now" answerable: by the time an event exists it is a fact, and validation belongs in the domain functions that ran before it was committed.
 
 ```trulic ignore
 error LedgerError {
@@ -3865,7 +3873,7 @@ shape PaymentLedger {
   transitions {
     init { Submitted: false, Received: 0.00 }
 
-    handles OrderEvent rejects LedgerError {
+    OrderEvent {
       OrderSubmitted: _ => with { Submitted: true }
       PaymentCaptured(evt): _ => with { Received: Received + evt.Amount }
         check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }
@@ -3875,11 +3883,11 @@ shape PaymentLedger {
 }
 ```
 
-**Fold type**: with `rejects`, `Apply` and `Replay` return `Result<State, E>`.
+**Fold type**: when a fact's `check` rejects into `E`, `Apply` and `Replay` return `Result<State, E>`.
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set**: a fact's `check` rejects only a variant of its group's `rejects` union (`TRULIC3004`, an error), and a variant of that union no fact rejects is a dead member (`TRULIC3003`, a warning), as for a function's contract.
+**Closed set**: the checks of a group reject into one union, the one its first check names: a `check` that rejects a variant of another is `TRULIC3004`, an error, and a variant of that union no fact rejects is a dead member (`TRULIC3003`, a warning), as for a function's contract.
 
 **Verification obligations**: a fact that changes the record owes a row of facts that takes it, and each rejection a `check` names owes a `rejects` row (§3.6.1, Facts, rule 7):
 
@@ -6297,7 +6305,7 @@ A bare member is a member of the error channel its subject RETURNS, and of
 nothing else. That makes the bare spelling total: a second visible error type
 that declares the same member name changes no answer, so a bare member is never
 ambiguous. Each subject has exactly one channel — a function's `rejects` clause,
-a `handles` group's `rejects` contract for a row of its facts, and for a `transitions` block its own channel: the
+a group of facts' error union, the one its checks name, for a row of its facts, and for a `transitions` block its own channel: the
 block's `NotAllowed` and the members of the union its arrows reject (§3.6.1
 item 8). A positional
 payload names one field, because a variant of two or more fields takes the

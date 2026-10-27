@@ -763,7 +763,7 @@ ModuleDecl @1:1-195:3
         WholeRecord: true
         Handles: [1]
           [0] HandlesGroup @187:5-189:6
-            Union: TypeRef @187:13-187:23
+            Union: TypeRef @187:5-187:15
               Name: "OrderEvent"
               TypeArgs: []
             Rejects: <null>

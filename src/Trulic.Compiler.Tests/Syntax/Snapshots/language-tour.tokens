@@ -505,10 +505,9 @@ Colon            ":" @ 185:17-185:18
 IntegerLiteral   "0" @ 185:19-185:20
 RBrace           "}" @ 185:21-185:22
 Newline          "\n" @ 185:22-185:23
-Handles          "handles" @ 187:5-187:12
-TypeIdentifier   "OrderEvent" @ 187:13-187:23
-LBrace           "{" @ 187:24-187:25
-Newline          "\n" @ 187:25-187:26
+TypeIdentifier   "OrderEvent" @ 187:5-187:15
+LBrace           "{" @ 187:16-187:17
+Newline          "\n" @ 187:17-187:18
 TypeIdentifier   "OrderPlaced" @ 188:7-188:18
 Colon            ":" @ 188:18-188:19
 Underscore       "_" @ 188:20-188:21

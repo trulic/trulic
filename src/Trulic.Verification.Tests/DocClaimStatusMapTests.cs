@@ -385,7 +385,7 @@ public class DocClaimStatusMapTests
               transitions {
                 init { Total: 0 }
 
-                handles Ev {
+                Ev {
                   Added(evt): _ => with { Total: Total + evt.Amount }
                 }
 

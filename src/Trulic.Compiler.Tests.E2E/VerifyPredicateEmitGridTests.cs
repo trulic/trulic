@@ -841,7 +841,7 @@ public class VerifyPredicateEmitGridTests
           transitions {
             init { Total: 0, Lines: [] }
 
-            handles Ev {
+            Ev {
               Bumped(evt): _ => with { Total: Total + evt.By, Lines: [1, 2] }
             }
 

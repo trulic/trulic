@@ -1098,7 +1098,7 @@ public class DocumentationJsonEmitterTests
                   Total: 0.00
                 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Submitted(evt): _ => with { Count: Count + 1 }
                   Paid(evt): _ => with { Total: Total + evt.Amount }
                 }
@@ -1138,8 +1138,9 @@ public class DocumentationJsonEmitterTests
               transitions {
                 init { Balance: 0 }
 
-                handles LedgerEvent rejects LedgerError {
+                LedgerEvent {
                   Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
                 }
               }
             }
@@ -1179,7 +1180,7 @@ public class DocumentationJsonEmitterTests
               transitions {
                 init { Balance: 0, Audits: 0 }
 
-                handles LedgerEvent rejects LedgerError {
+                LedgerEvent {
                   Deposited(evt): _ => with { Balance: Balance + evt.Amount }
                   Withdrawn(evt): _ => with { Balance: Balance - evt.Amount } when evt.Amount > 0
                     check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
@@ -1202,7 +1203,7 @@ public class DocumentationJsonEmitterTests
               transitions {
                 init AwaitingLock
                 Cancel: [AwaitingLock, Locked] => Failed
-                handles LockResult {
+                LockResult {
                   Locked: AwaitingLock => Locked
                   Locked: _ => unchanged
                   LockFailed: AwaitingLock => Failed
@@ -1273,7 +1274,7 @@ public class DocumentationJsonEmitterTests
               transitions {
                 init { Count: 0 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Submitted(evt): _ => with { Count: Count + 1 }
                 }
 
@@ -1309,7 +1310,7 @@ public class DocumentationJsonEmitterTests
               transitions {
                 init { Count: 0 }
 
-                handles Evt {
+                Evt {
                   A: _ => unchanged
                 }
               }
@@ -1343,7 +1344,7 @@ public class DocumentationJsonEmitterTests
                   Total: 0.00
                 }
 
-                handles Evt {
+                Evt {
                   A(evt): _ => with { Count: Count + 1 }
                 }
               }
@@ -2256,7 +2257,7 @@ public class DocumentationJsonEmitterTests
               Total: Integer
               transitions {
                 init { Total: 0 }
-                handles OrderEvent {
+                OrderEvent {
                   Placed(evt): _ => with { Total: Total + evt.Amount }
                 }
               }
@@ -2530,7 +2531,7 @@ public class DocumentationJsonEmitterTests
                   Total: 0
                 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Placed(evt): _ => with { Total: Total + 1 }
                 }
 
@@ -2624,7 +2625,7 @@ public class DocumentationJsonEmitterTests
                   Total: 0
                 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Placed(evt): _ => with { Total: Total + 1 }
                 }
 

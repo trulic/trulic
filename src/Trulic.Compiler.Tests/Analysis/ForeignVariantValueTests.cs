@@ -1745,7 +1745,7 @@ public class ForeignVariantValueTests
                 init {
                   Latest: Other.Nix
                 }
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                   Reset: _ => unchanged
                 }
@@ -1778,7 +1778,7 @@ public class ForeignVariantValueTests
               transitions {
                 init { Latest: Ev.Reset }
 
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                   Reset: _ => unchanged
                 }
@@ -2043,7 +2043,7 @@ public class ForeignVariantValueTests
             init {
               Latest: Ev.Reset
             }
-            handles Ev {
+            Ev {
               Bump: _ => unchanged
               Reset: _ => unchanged
             }
@@ -2389,7 +2389,7 @@ public class ForeignVariantValueTests
                 init {
                   Latest: Ev.Reset
                 }
-                handles Ev {
+                Ev {
                   Bump(e): _ => with { Latest: Other.Nix }
                   Reset: _ => unchanged
                 }

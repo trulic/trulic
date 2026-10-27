@@ -736,7 +736,7 @@ public class ContractValidatorTests
               transitions {
                 init { Count: 0 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Submitted(evt): _ => {{submitted}}
                   PaymentCaptured(evt): _ => {{captured}}
                   InventoryReserved: _ => unchanged

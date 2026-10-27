@@ -38,7 +38,7 @@ public class PlainArrowTests
           transitions {
             init Off
             Switch: Off => On
-            handles Ev {
+            Ev {
               Tick {
                 Off => On
                 On => Off
@@ -93,7 +93,7 @@ public class PlainArrowTests
 
               transitions {
                 init Shut
-                handles Ev {
+                Ev {
                   Lock(evt) {
                     Shut => Locked(evt.Code)
                     _ => unchanged

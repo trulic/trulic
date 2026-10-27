@@ -146,7 +146,7 @@ public class SymbolGraphWalkerCoverageTests
         var graph = workspace.GetSymbolGraph();
 
         // EventsAndProjections: shape CustomerDashboard's transitions block
-        // handles OrderEvent with `OrderSubmitted(evt): …` / `PaymentCaptured(evt): …`
+        // the OrderEvent fact group with `OrderSubmitted(evt): …` / `PaymentCaptured(evt): …`
         // facts (#744: re-expressed from the retired projection's handlers, D5)
         var submittedRefs = graph.GetReferences(
             new SymbolKey(SymbolKind.Variant, "Examples.EventsAndProjections", "OrderEvent", "OrderSubmitted"));

@@ -180,7 +180,7 @@ public class VerifyLabelAnalyzerTests
               transitions {
                 init { Total: 0 }
 
-                handles Ev {
+                Ev {
                   Added(evt): _ => with { Total: Total + evt.Amount }
                 }
 
@@ -376,7 +376,7 @@ public class VerifyLabelAnalyzerTests
               transitions {
                 init { Total: 0 }
 
-                handles Ev {
+                Ev {
                   Added(evt): _ => with { Total: Total + evt.Amount }
                 }
 

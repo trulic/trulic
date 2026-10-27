@@ -358,8 +358,10 @@ describe("P4 — operators inside every body that holds an expression", () => {
   });
 
   // #744 PR 4: a whole-record block with a record seed and a group of
-  // facts; a fact head names a variant and, in parentheses, its binding.
-  it("scopes a handles group and its facts", () => {
+  // facts headed by its union's name; a fact head names a variant and, in
+  // parentheses, its binding. One line cannot tell a group's head from a
+  // transition's block head, so the head takes the transition scope.
+  it("scopes a fact group and its facts", () => {
     const all = tokens(
       [
         "shape Dashboard {",
@@ -367,8 +369,9 @@ describe("P4 — operators inside every body that holds an expression", () => {
         "",
         "  transitions {",
         "    init { Visits: 0 }",
-        "    handles VisitEvent rejects VisitError {",
+        "    VisitEvent {",
         "      Visited(evt): _ => with { Visits: Visits + evt.Count }",
+        "        check evt.Count > 0 rejects VisitError.Empty",
         "      Ignored: _ => unchanged",
         "      Paused {",
         "        _ => unchanged",
@@ -378,8 +381,7 @@ describe("P4 — operators inside every body that holds an expression", () => {
         "}",
       ].join("\n"),
     );
-    expect(scopeOf(all, "handles")).toBe("keyword.declaration.trulic");
-    expect(scopeOf(all, "VisitEvent")).toBe("entity.name.type.custom.trulic");
+    expect(scopeOf(all, "VisitEvent")).toBe("entity.name.function.transition.trulic");
     expect(scopeOf(all, "VisitError")).toBe("entity.name.type.custom.trulic");
     expect(scopeOf(all, "Visited")).toBe("entity.name.function.fact.trulic");
     expect(scopesOf(all, "evt")[0]).toBe("variable.parameter.trulic");
@@ -1420,8 +1422,8 @@ describe("P15 — the recovery exit every declaration body takes", () => {
       "errors",
       "examples",
       "externFns",
-      "handlesGroup",
       "implementBlock",
+      "memberBlock",
       "pureFns",
       "shapeDefs",
       "traitDefs",

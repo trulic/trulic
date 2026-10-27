@@ -1725,7 +1725,7 @@ public class DivisionGuardAnalyzerTests
               Count: Decimal
               transitions {
                 init { Count: 1.0 / {{divisor}} }
-                handles Ev { Bumped: _ => unchanged }
+                Ev { Bumped: _ => unchanged }
               }
             }
             """,
@@ -1736,7 +1736,7 @@ public class DivisionGuardAnalyzerTests
               Count: Decimal
               transitions {
                 init { Count: 0.0 }
-                handles Ev { Bumped(evt): _ => with { Count: 1.0 / {{divisor}} } }
+                Ev { Bumped(evt): _ => with { Count: 1.0 / {{divisor}} } }
               }
             }
             """,
@@ -1992,7 +1992,7 @@ public class DivisionGuardAnalyzerTests
           Count: Decimal
           transitions {
             init { Count: 0.0 }
-            handles Ev rejects E { Bumped: _ => unchanged }
+            Ev { Bumped: _ => unchanged }
             verify "row" { {{assertion}} }
           }
         }

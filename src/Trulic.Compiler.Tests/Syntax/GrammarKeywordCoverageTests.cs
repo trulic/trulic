@@ -49,6 +49,7 @@ public class GrammarKeywordCoverageTests
     private static readonly HashSet<string> RetiredKeywords = new(StringComparer.Ordinal)
     {
         RetiredTransitionSpellings.Projection,
+        RetiredTransitionSpellings.Handles,
     };
 
     [Fact]

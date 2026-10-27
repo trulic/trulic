@@ -194,7 +194,7 @@ internal static class TransitionChainGenerator
                     ? targetField
                     : null;
                 var target = TransitionChains.FactChainOwner($"{module.Name}.{host}", group, variant);
-                var context = $"fact '{variant}' of `handles {group.Union.Name}` in {kind} '{host}'";
+                var context = $"fact '{variant}' of `{group.Union.Name}` in {kind} '{host}'";
                 var uncertified = new UncertifiedOnce(member, context);
                 foreach (var state in states)
                 {

@@ -147,13 +147,14 @@ public class CompletionContractTests
     {
         // #744: inside a transitions block the members, the clauses and the
         // union's states are offered; a type is never what a block holds.
-        // `handles` opens a group of facts (PR 4).
+        // A group of facts is headed by its union's name (PR 4), so no
+        // keyword opens one.
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
 
         Assert.Equal(
             ["init", "never", "ever", "unchanged", "verify", "using", "check", "rejects", "with",
-             "because", "fulfills", "NotAllowed", "when", "otherwise", "handles"],
+             "because", "fulfills", "NotAllowed", "when", "otherwise"],
             completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label));
         Assert.Equal(
             ["Open", "Closed"],
@@ -172,6 +173,23 @@ public class CompletionContractTests
 
         Assert.Contains(completions, c => c.Label == "Closed" && c.Kind == CompKind.EnumMember);
         Assert.DoesNotContain(completions, c => c.Kind == CompKind.Type);
+    }
+
+    [Fact]
+    public void InsideAFactGroup_SuggestsTheVariantsOfItsUnion()
+    {
+        // A fact group (#744) holds one member per variant of the union that
+        // heads it, so its variants are offered there, before the states its
+        // arrows name.
+        var source = TransitionsSource
+            .Replace("union Door {", "union Bell {\n  Rang\n  Hushed\n}\n\nunion Door {", StringComparison.Ordinal)
+            .Replace("Close: Open => Closed\n\n", "Close: Open => Closed\n    Bell {\n      Rang: _ => unchanged\n\n    }\n", StringComparison.Ordinal);
+        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 16, 7);
+
+        Assert.Equal(
+            [("Rang", "Bell"), ("Hushed", "Bell"), ("Open", "Door"), ("Closed", "Door")],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => (c.Label, c.Detail)));
     }
 
     [Fact]

@@ -349,7 +349,7 @@ public class CallSiteEffectLoweringE2ETests
               transitions {
                 init { N: 0 }
 
-                handles Ev {
+                Ev {
                   Tick(evt): _ => with { N: CALL(evt.G) }
                 }
 
@@ -372,7 +372,7 @@ public class CallSiteEffectLoweringE2ETests
               transitions {
                 init { N: 0 }
 
-                handles Ev {
+                Ev {
                   Tick(evt) {
                     _ => with { N: 4 } when CALL(evt.G) > 2
                     _ => unchanged
@@ -399,7 +399,7 @@ public class CallSiteEffectLoweringE2ETests
               transitions {
                 init { N: 0 }
 
-                handles Ev rejects E {
+                Ev {
                   Tick(evt): _ => with { N: evt.G }
                     check CALL(evt.G) > 2 rejects E.Bad("small")
                 }
@@ -425,7 +425,7 @@ public class CallSiteEffectLoweringE2ETests
               transitions {
                 init Open
 
-                handles Ev {
+                Ev {
                   Tick(evt): Open => Closed(CALL(evt.G))
                   Tick: _ => unchanged
                 }
@@ -525,7 +525,7 @@ public class CallSiteEffectLoweringE2ETests
                   transitions {
                     init { W: Instant("2000-01-01T00:00:00Z") }
 
-                    handles Ev {
+                    Ev {
                       A(evt): _ => with { W: evt.{{conversion}} }
                     }
 
@@ -816,7 +816,7 @@ public class CallSiteEffectLoweringE2ETests
               transitions {
                 init { Total: 0 }
 
-                handles Ev {
+                Ev {
                   Tick(evt): _ => with {
                     Total: {{value}},
                   }

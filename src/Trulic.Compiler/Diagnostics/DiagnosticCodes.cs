@@ -956,14 +956,14 @@ public static class DiagnosticCodes
     public const string AliasBaseComparison = "TRULIC2094";
 
     /// <summary>
-    /// A fact's <c>check</c> names a rejection while its <c>handles</c> group
-    /// declares no <c>rejects</c> union (#744; #370 for the retired
-    /// <c>projection</c>). A fold with no error channel has no defined result
-    /// for a refused fact. The fix is to declare the union on the group
-    /// (<c>handles E rejects U { … }</c>), which makes <c>Replay</c>'s result
-    /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal,
-    /// or to drop the check. Hard error, band-2 non-overridable: totality is
-    /// what makes a replay answerable.
+    /// A fact's <c>check</c> rejects a bare member, naming no error union
+    /// (#744; #370 for the retired <c>projection</c>). A fact is refused only
+    /// through its own <c>check … rejects U.Member</c>, which names the union
+    /// its group rejects into: <c>Replay</c>'s result is then
+    /// <c>Result&lt;State, U&gt;</c> and short-circuits on the first refusal.
+    /// With no union named, the fold has no defined result for a refused
+    /// fact. The fix is to name the union, or to drop the check. Hard error,
+    /// band-2 non-overridable: totality is what makes a replay answerable.
     /// </summary>
     public const string ProjectionRejectionWithoutContract = "TRULIC2095";
 

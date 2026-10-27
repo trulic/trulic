@@ -281,7 +281,7 @@ public class EmitterCorrectnessTests
               transitions {
                 init { LastAt: "2024-01-01T00:00:00Z" }
 
-                handles AccountEvent {
+                AccountEvent {
                   Opened(evt): _ => with { LastAt: evt.At }
                 }
               }

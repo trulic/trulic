@@ -114,7 +114,7 @@ shape CustomerDashboard {
   transitions {
     init { CustomerId: Uuid.Empty, OrdersSubmitted: 0, TotalPaid: 0.00, LastActivityAt: None }
 
-    handles OrderEvent {
+    OrderEvent {
       OrderSubmitted(evt): _ => with {
         CustomerId: evt.CustomerId,
         OrdersSubmitted: OrdersSubmitted + 1,
@@ -170,7 +170,7 @@ shape PaymentLedger {
   transitions {
     init { Submitted: false, Received: 0.00 }
 
-    handles OrderEvent rejects LedgerError {
+    OrderEvent {
       OrderSubmitted: _ => with { Submitted: true }
       PaymentCaptured(evt): _ => with { Received: Received + evt.Amount }
         check Submitted rejects LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId }

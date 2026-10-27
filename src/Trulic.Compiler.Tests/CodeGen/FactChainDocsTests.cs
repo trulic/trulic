@@ -27,7 +27,7 @@ public class FactChainDocsTests
 
           transitions {
             init Off
-            handles Ev {
+            Ev {
               Tagged(evt) {
                 Off => On when evt.Label < "m"
                 _ => unchanged

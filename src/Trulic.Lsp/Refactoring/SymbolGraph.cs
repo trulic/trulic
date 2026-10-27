@@ -517,15 +517,13 @@ internal sealed class DocumentSymbolWalker
             });
         }
 
-        // A `handles` group (#744): the union it folds and its rejection
-        // union are type references, each fact names one of the folded
-        // union's variants, and a fact's binding is a renameable local over
-        // the record's fields.
+        // A fact group (#744): the union that heads it is a type reference,
+        // each fact names one of its variants, and a fact's binding is a
+        // renameable local over the record's fields. The group's error union
+        // is the one its facts' checks name, so it is walked there, once.
         foreach (var group in transitions.Handles)
         {
             WalkTypeRef(group.Union);
-            if (group.Rejects is { } rejects)
-                WalkTypeRef(rejects);
             foreach (var fact in group.Facts)
             {
                 var variantKey = VariantKeyOf(group.Union.Name, fact.Name);

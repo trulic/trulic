@@ -1184,7 +1184,7 @@ public class CodeGenExecutionTests
           transitions {
             init { Total: 0 }
 
-            handles CountEvent {
+            CountEvent {
               Incremented(evt): _ => with { Total: Total + evt.By }
               Reset: _ => with { Total: 0 }
             }
@@ -1235,7 +1235,7 @@ public class CodeGenExecutionTests
               transitions {
                 init { Final: None }
 
-                handles Event {
+                Event {
                   Added(evt): _ => with { Final: evt.Items.last }
                 }
               }
@@ -1942,7 +1942,7 @@ public class CodeGenExecutionTests
           transitions {
             init { Total: 0 }
 
-            handles Tick rejects FoldError {
+            Tick {
               Add(evt): _ => with { Total: Total + evt.N }
               Bad: _ => unchanged
                 check false rejects FoldError.SecondFailed
@@ -2033,7 +2033,7 @@ public class CodeGenExecutionTests
               transitions {
                 init { Total: 0 }
 
-                handles Tick {
+                Tick {
                   Add(evt): _ => with { Total: Total + evt.N }
                 }
               }

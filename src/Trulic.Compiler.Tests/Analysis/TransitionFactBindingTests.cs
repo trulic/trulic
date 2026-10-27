@@ -32,7 +32,7 @@ public class TransitionFactBindingTests
 
           transitions {
             init { OrdersSubmitted: 0, TotalPaid: 0 }
-            handles OrderEvent {
+            OrderEvent {
         {{facts}}
             }
 

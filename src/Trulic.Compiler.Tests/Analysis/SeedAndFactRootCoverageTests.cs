@@ -42,7 +42,7 @@ public class SeedAndFactRootCoverageTests
 
           transitions {
             init { {{seed}}, Count: 0 }
-            handles Ev {
+            Ev {
               Seen(evt): _ => with { {{fact}}, Count: Count + evt.By }
             }
 
@@ -97,7 +97,7 @@ public class SeedAndFactRootCoverageTests
 
               transitions {
                 init Empty
-                handles Ev rejects Refused {
+                Ev {
                   Seen(evt) {
                     Empty => Held { Left: evt.By, Right: 0, Extra: 1 } when Box.Held { Left: 1, Right: 2, Odd: 3 } != Box.Empty
                       check evt.By > 0 rejects Refused.Nope { Left: evt.By, Right: 0, Stray: 2 }
@@ -162,7 +162,7 @@ public class SeedAndFactRootCoverageTests
                   _ => with { Balance: Balance + amount }
                     check "positive" amount > 0 rejects LedgerError.Overdrawn
                 }
-                handles Ev rejects LedgerError {
+                Ev {
                   Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
                     check "{{factLabel}}" evt.Amount <= Balance rejects LedgerError.Overdrawn
                 }
@@ -230,7 +230,7 @@ public class SeedAndFactRootCoverageTests
 
               transitions {
                 init { Same: Anyone() == Anyone() }
-                handles Ev {
+                Ev {
                   Seen: _ => unchanged
                 }
               }
@@ -260,7 +260,7 @@ public class SeedAndFactRootCoverageTests
 
               transitions {
                 init { CustomerId: Uuid.Empty, Name: "" }
-                handles Ev {
+                Ev {
                   Renamed(evt): _ => with { Name: match evt.Name { Some(other) => other, None => Name } }
                 }
               }

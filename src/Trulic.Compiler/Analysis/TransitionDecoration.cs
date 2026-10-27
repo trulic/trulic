@@ -136,7 +136,7 @@ public static class TransitionDecoration
             foreach (var fact in group.Facts)
                 foreach (var arrow in fact.Arrows.Where(arrow => arrow.TargetVariant is not null))
                     yield return Error(DiagnosticCodes.DuplicateDeclaration,
-                        $"fact '{fact.Name}' of `handles {group.Union.Format()}` in the `transitions on {block.TargetField}` block of {owner} enters a state, "
+                        $"fact '{fact.Name}' of `{group.Union.Format()}` in the `transitions on {block.TargetField}` block of {owner} enters a state, "
                             + $"but union '{union.Name}' declares its graph in its own `transitions` block; this block adds clauses only, "
                             + "and a fact that enters a state is an arrow of that graph",
                         arrow.Location,

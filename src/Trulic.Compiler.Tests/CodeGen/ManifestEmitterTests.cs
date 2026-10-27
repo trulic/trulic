@@ -653,7 +653,7 @@ public class ManifestEmitterTests
               transitions {
                 init { Submissions: 0 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Submitted: _ => with { Submissions: Submissions + 1 }
                 }
 
@@ -693,7 +693,7 @@ public class ManifestEmitterTests
               transitions {
                 init { N: 0 }
 
-                handles Tick {
+                Tick {
                   Inc: _ => with { N: N + 1 }
                 }
 
@@ -904,7 +904,7 @@ public class ManifestEmitterTests
               transitions {
                 init { Submissions: 0 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Submitted: _ => with { Submissions: Submissions + 1 }
                 }
 

@@ -32,7 +32,7 @@ public class TransitionHandlesSyntaxTests
           transitions {
             init { Name: "", Visits: 0 }
             Rename(name: String): _ => with { Name: name }
-            handles ProfileEvent rejects ProfileError {
+            ProfileEvent {
               Visited: _ => with { Visits: Visits + 1 }
                 check Name != "" rejects ProfileError.Closed
               Ignored: _ => unchanged
@@ -119,7 +119,7 @@ public class TransitionHandlesSyntaxTests
               transitions on Status {
                 init { Status: Draft, Total: 0 }
                 Pay: Draft => Paid
-                handles OrderEvent {
+                OrderEvent {
                   Paid {
                     Draft => Paid
                     Paid => unchanged
@@ -145,7 +145,7 @@ public class TransitionHandlesSyntaxTests
                 transitions {
                     init { Name: "", Visits: 0 }
                     Rename(name: String): _ => with { Name: name }
-                    handles ProfileEvent rejects ProfileError {
+                    ProfileEvent {
                         Visited: _ => with { Visits: Visits + 1 }
                             check Name != "" rejects ProfileError.Closed
                         Ignored: _ => unchanged
@@ -171,7 +171,7 @@ public class TransitionHandlesSyntaxTests
 
                 transitions {
                     init AwaitingFlightLock
-                    handles LockResult {
+                    LockResult {
                         Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
                         Locked(relock) {
                             AwaitingHotel => AwaitingHotel(relock.Id) when relock.Id > 0

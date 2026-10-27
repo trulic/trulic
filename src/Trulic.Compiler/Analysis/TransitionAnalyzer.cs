@@ -969,7 +969,7 @@ public static class TransitionAnalyzer
         return new Diagnostic(
             DiagnosticCodes.RetiredTransitionSpelling,
             $"`{Syntax.RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block " +
-                $"that `handles {projection.EventUnion.Format()}`",
+                $"that takes the facts of `{projection.EventUnion.Format()}`",
             DiagnosticSeverity.Error,
             projection.Location)
         {
@@ -977,7 +977,7 @@ public static class TransitionAnalyzer
                 ? $"declare `shape {projection.Name}` with its fields in this module, then run `trulic compile fix` to merge it"
                 : shape.Transitions is null
                     ? $"run `trulic compile fix` to merge it into `shape {projection.Name}`"
-                    : $"`shape {projection.Name}` already has a `transitions` block: move its facts into that block's `handles {projection.EventUnion.Format()}` by hand",
+                    : $"`shape {projection.Name}` already has a `transitions` block: move its facts into that block's `{projection.EventUnion.Format()}` group by hand",
         };
     }
 

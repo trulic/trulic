@@ -623,7 +623,7 @@ public class DocumentationMarkdownEmitterTests
                   Count: 0
                 }
 
-                handles Evt {
+                Evt {
                   A(evt): _ => with { Count: Count + 1 }
                   B(evt): _ => with { Count: Count - 1 }
                 }
@@ -927,7 +927,7 @@ public class DocumentationMarkdownEmitterTests
                   Total: 0
                 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Placed(evt): _ => with { Total: Total + 1 }
                 }
 
@@ -1000,7 +1000,7 @@ public class DocumentationMarkdownEmitterTests
                   Total: 0
                 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Placed(evt): _ => with { Total: Total + 1 }
                 }
 
@@ -1056,7 +1056,7 @@ public class DocumentationMarkdownEmitterTests
               Total: 0
             }
 
-            handles OrderEvent {
+            OrderEvent {
               Placed(evt): _ => with { Total: Total + 1 }
             }
 

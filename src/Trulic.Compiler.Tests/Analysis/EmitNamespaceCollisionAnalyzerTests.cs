@@ -276,7 +276,7 @@ public class EmitNamespaceCollisionAnalyzerTests
               transitions {
                 init { Orders: 0 }
 
-                handles OrderEvent {
+                OrderEvent {
                   Created: _ => unchanged
                 }
               }

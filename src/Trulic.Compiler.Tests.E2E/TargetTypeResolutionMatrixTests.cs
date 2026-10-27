@@ -431,7 +431,7 @@ public class TargetTypeResolutionMatrixTests
                 $"shape Inner {{\n  V: {shape.Type}\n}}\n\nshape Outer {{\n  In: Inner\n}}",
             "payload-field" => $"union Wrap {{\n  Boxed(Inner: {shape.Type})\n}}",
             "example-field" => $"shape Holder {{\n  V: {shape.Type}\n\n  example Start {{\n    V: {{VALUE}}\n  }}\n}}",
-            "init-record" => $"shape Counter {{\n  Latest: {shape.Type}\n\n  transitions {{\n    init {{ Latest: {{VALUE}} }}\n\n    handles Status {{\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }}\n  }}\n}}",
+            "init-record" => $"shape Counter {{\n  Latest: {shape.Type}\n\n  transitions {{\n    init {{ Latest: {{VALUE}} }}\n\n    Status {{\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }}\n  }}\n}}",
             _ => throw new InvalidOperationException($"no dependency decl for {position}"),
         };
 
@@ -569,7 +569,7 @@ public class TargetTypeResolutionMatrixTests
                 $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n"
                 + "shape Counter {\n  Latest: Status\n\n  transitions {\n"
                 + "    init { Latest: Status.Draft }\n\n"
-                + $"    handles {shape.Type} {{\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }}\n\n"
+                + $"    {shape.Type} {{\n      Draft: _ => unchanged\n      Active: _ => unchanged\n    }}\n\n"
                 + $"    verify \"folds\" {{\n      [ {ElementOf(value)} ] is {{ Latest: Status.Draft }}\n    }}\n  }}\n}}",
 
             _ => throw new InvalidOperationException($"no declaration-internal body for {position}"),

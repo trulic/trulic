@@ -1209,7 +1209,7 @@ public class CallCapabilityAnalyzerTests
             {{capabilities}}
             init { Total: {{init}} }
 
-            handles Ev {
+            Ev {
               {{fact}}
             }
           }

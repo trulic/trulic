@@ -33,7 +33,7 @@ public class FactEventTallyTests
           transitions {
             init { Total: 0 }
 
-            handles Ev {
+            Ev {
               A(evt): _ => with { Total: Total + evt.N }
               B(evt): _ => with { Total: Total - evt.N }
             }

@@ -507,7 +507,7 @@ public sealed class ContractValidator
     private void ValidateFactContract(string declName, HandlesGroup group, TypeRef contract)
     {
         var declaredVariants = GetErrorVariants(contract.Name);
-        var subject = $"the facts of `handles {group.Union.Name}` in '{declName}'";
+        var subject = $"the facts of `{group.Union.Name}` in '{declName}'";
         var uses = new List<RejectionUse>();
         foreach (var check in group.Facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
             if (DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location) is { } use)
