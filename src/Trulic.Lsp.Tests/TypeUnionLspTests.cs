@@ -179,4 +179,57 @@ public class TypeUnionLspTests
         Assert.Null(outcome.Refusal);
         Assert.Equal(["5:3", $"{line}:{column}"], outcome.Edits!.Select(e => $"{e.Line}:{e.Column}").OrderBy(e => e.Length).ThenBy(e => e, StringComparer.Ordinal));
     }
+
+    /// <summary>
+    /// After a <c>.</c> the receiver's members are offered wherever the
+    /// typing pass knows the receiver's type (#1241): a name a type case binds
+    /// (<c>Card c => c.</c>), one an inline case binds (<c>Cash c => c.</c>),
+    /// a destructured name (<c>Card { Owner: o } => o.</c>), a name that binds
+    /// a plain match's subject whole, a field read off a parameter
+    /// (<c>card.Owner.</c>), and an entity's fields.
+    /// </summary>
+    [Theory]
+    [InlineData("return match t {\n    Card c => c.‸Number\n    _ => 0\n  };", new[] { "Number", "Owner" })]
+    [InlineData("return match t {\n    Cash c => c.‸Amount\n    _ => 0\n  };", new[] { "Amount" })]
+    [InlineData("return match t {\n    Card { Owner: o } => o.‸Name.length\n    _ => 0\n  };", new[] { "Email", "Name" })]
+    [InlineData("return match card {\n    x => x.‸Number\n  };", new[] { "Number", "Owner" })]
+    [InlineData("return card.Owner.‸Name.length;", new[] { "Email", "Name" })]
+    [InlineData("return account.‸Handle.length;", new[] { "Id", "Handle" })]
+    public void AfterADot_TheReceiversMembersAreOffered(string body, string[] expected)
+    {
+        var lines = ("""
+            module Test.Members
+
+            shape Person {
+              Email: String
+              Name: String
+            }
+
+            shape Card {
+              Number: Integer
+              Owner: Person
+            }
+
+            entity Account {
+              Id: Uuid
+              Handle: String
+            }
+
+            union Tender(Card) {
+              Cash(Amount: Integer)
+            }
+
+            pure Pick(t: Tender, card: Card, account: Account): Integer
+            {
+            """ + "\n  " + body + "\n}").Split('\n');
+        var line = Array.FindIndex(lines, l => l.Contains(Marker));
+        var column = lines[line].IndexOf(Marker) + 1;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, string.Join('\n', lines).Replace(Marker.ToString(), "", StringComparison.Ordinal));
+
+        var completions = CompletionProvider.GetCompletions(workspace, Uri, line + 1, column);
+
+        foreach (var member in expected)
+            Assert.Contains(completions, c => c.Label == member && c.Kind == CompKind.Field);
+    }
 }

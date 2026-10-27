@@ -1322,6 +1322,10 @@ internal sealed class DocumentSymbolWalker
                 WalkQualified(qualified2, isCallTarget: false);
                 break;
 
+            case ConstructExpr { Type.Name.Length: > 0 } record:
+                WalkRecordPattern(record, variantOf);
+                break;
+
             default:
                 // Literals, comparison patterns, underscores
                 if (pattern is BinaryExpr binary)
@@ -1332,6 +1336,59 @@ internal sealed class DocumentSymbolWalker
         }
 
         _inPattern = wasInPattern;
+    }
+
+    /// <summary>
+    /// A named-record pattern (<c>Cash { Amount: a }</c>, <c>Card { Number: n }</c>,
+    /// #1241): the head references the inline case it names, and each field it
+    /// writes references that field, of the case's payload or of the shape or
+    /// entity the typing pass reads the head as (a type case's held type, a
+    /// record nested in a field). A sub-pattern is walked over the field's own
+    /// type, so a case it names is that type's, never the outer subject's.
+    /// </summary>
+    private void WalkRecordPattern(ConstructExpr record, Func<string, SymbolKey?> variantOf)
+    {
+        var headName = record.Type!.Name;
+        var variantName = headName.Split('.')[^1];
+        var read = _analysis.Typed.TypeOf(record.Type);
+        // A bare head is a case of the subject; a qualified one
+        // (`Tender.Cash { … }`) of the union the typing pass reads it as.
+        var variantKey = headName.Contains('.')
+            ? read is null ? null : VariantKeyOf(read, variantName)
+            : variantOf(variantName);
+        if (variantKey is not null && FindNameSpan(record.Type.Location, variantName) is { } headSpan)
+            _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
+
+        var searchFrom = record.Type.Location;
+        foreach (var assignment in record.Assignments)
+        {
+            if (assignment.Path.Count != 1)
+                continue;
+            var field = assignment.Path[0];
+            var key = variantKey is not null
+                ? new SymbolKey(SymbolKind.Field, variantKey.Module, variantName, field)
+                : read is not null ? FieldKeyOf(read, field) : null;
+            if (FindNameSpan(searchFrom, field) is { } span)
+            {
+                searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
+                if (key is not null)
+                    _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+            }
+            var fieldType = read is null ? null
+                : variantKey is not null ? CaseFieldType(read, variantName, field)
+                : FieldTypeOf(read, field);
+            WalkPattern(assignment.Value, name => fieldType is null ? null : VariantKeyOf(fieldType, name));
+        }
+    }
+
+    /// <summary>The type of a payload field of an inline case of
+    /// <paramref name="union"/>, read in the module that declares it.</summary>
+    private BoundType? CaseFieldType(BoundType union, string variantName, string field)
+    {
+        var (fields, module) = VariantFieldsOf(union, variantName);
+        return fields?.FirstOrDefault(f => string.Equals(f.Name, field, StringComparison.Ordinal)) is { } declared
+            ? _analysis.BindTypeIn(declared.Type, module)
+            : null;
     }
 
     /// <summary>
