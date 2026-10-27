@@ -366,12 +366,12 @@ pure F(n: Integer): Integer
         var r = Discharge(@"
 module T
 
-pure Square(a: Decimal): Decimal
-  verify ""a square is never negative"" forall (a) where a >= 0.0 {
+pure Double(a: Decimal): Decimal
+  verify ""a double is never negative"" forall (a) where a >= 0.0 {
     (a) >= 0.0
   }
 {
-  return a * a;
+  return a * 2;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -390,12 +390,12 @@ pure Square(a: Decimal): Decimal
         var r = Discharge(@"
 module T
 
-pure Square(a: Decimal): Decimal
-  verify ""a square is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
+pure Double(a: Decimal): Decimal
+  verify ""a double is never negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
 {
-  return a * a;
+  return a * 2;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -423,21 +423,23 @@ pure Add(a: Decimal, b: Decimal): Decimal
     }
 
     [Fact]
-    public void DecimalInput_IsAssumedRepresentable_SoHalvingIsNotRefused()
+    public void DecimalInput_IsAssumedRepresentable_SoAStepDownIsNotRefused()
     {
         // No `Decimal` a host can build lies outside the range, so a parameter
         // carries the bound the way a timeline input does (ADR-0029). Without
-        // that assumption `a * 0.5` reads as an unbounded real and this refuses,
-        // although halving cannot leave a range the input is already inside.
+        // that assumption `a - 1.0` reads as an unbounded real and this refuses,
+        // although a step down from a non-negative cannot leave a range the
+        // input is already inside. (Halving was the fixture once: `a * 0.5`
+        // can need a 29th place, and that product is now refused for scale.)
         var r = Discharge(@"
 module T
 
-pure Half(a: Decimal): Decimal
-  verify ""half of a non-negative is non-negative"" forall (a) where a >= 0.0 {
-    (a) >= 0.0
+pure StepDown(a: Decimal): Decimal
+  verify ""a step down from a non-negative stays above minus one"" forall (a) where a >= 0.0 {
+    (a) >= -1.0
   }
 {
-  return a * 0.5;
+  return a - 1.0;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
@@ -458,7 +460,7 @@ pure Total(m: Money): Money
     (m) >= 0.0
   }
 {
-  return m * m;
+  return m * 2;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
@@ -495,11 +497,11 @@ pure Scale(n: Integer): Decimal
 module T
 
 pure Small(a: Decimal): Boolean
-  verify ""a bounded square stays under the cap"" forall (a) where a >= 0.0 {
-    (a) == a < 1000.0 && a * a < 1000000.0
+  verify ""a bounded double stays under the cap"" forall (a) where a >= 0.0 {
+    (a) == a < 1000.0 && a * 2 < 2000.0
   }
 {
-  return a < 1000.0 && a * a < 1000000.0;
+  return a < 1000.0 && a * 2 < 2000.0;
 }
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);

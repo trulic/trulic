@@ -112,7 +112,6 @@
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "baseType": { "type": "string", "description": "Rendered base type including generic arguments (e.g. `Option<Instant>`)." },
-        "rejects": { "type": "string", "description": "Top-level rejection target when `type X: Y rejects Z` is declared." },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
         "verifications": {
           "type": "array",

@@ -162,11 +162,11 @@ pure Id(n: {typeName}): {typeName}
     /// <c>Verified</c> beside a <c>Refused</c> proof.</para>
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "a * a", "a >= 0.0", ">= 0.0")]
+    [InlineData("Decimal", "a * 2", "a >= 0.0", ">= 0.0")]
     [InlineData("Decimal", "a + a", "a >= 0.0", ">= 0.0")]
     [InlineData("Decimal", "a * 3.0", "a >= 0.0", ">= 0.0")]
     [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", ">= 0.0")]
-    [InlineData("Money", "a * a", "a >= 0.0", ">= 0.0")]
+    [InlineData("Money", "a * 2", "a >= 0.0", ">= 0.0")]
     public void BothTiersDeclineAnOverflowingDecimalBody(
         string typeName, string body, string filter, string claim)
     {
@@ -205,13 +205,13 @@ pure Compute(a: {typeName}): {typeName}
         const string source = @"
 module T
 
-pure Square(a: Decimal): Decimal
+pure Double(a: Decimal): Decimal
   verify ""concrete"" { (2.0) == 4.0 }
   verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
 {
-  return a * a;
+  return a * 2;
 }
 ";
         Assert.Equal(ConjectureSampler.Outcome.Verified, Sample(source).Outcome);
@@ -236,7 +236,7 @@ pure Square(a: Decimal): Decimal
     /// </summary>
     [Theory]
     [InlineData("Decimal", "a + b", "b >= 0.0", "(a, b) >= a")]
-    [InlineData("Decimal", "a * b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0")]
+    [InlineData("Decimal", "a * 2 + b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0")]
     [InlineData("Integer", "a + b", "b >= 0", "(a, b) >= a")]
     [InlineData("Integer", "a * b", "a >= 0 && b >= 0", "(a, b) >= 0")]
     public void BothTiersDeclineAnOverflowingTwoBindingBody(

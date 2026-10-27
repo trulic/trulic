@@ -289,8 +289,6 @@ internal sealed class DocumentSymbolWalker
     {
         AddDefinition(SymbolKind.Type, "", alias.Name, alias, alias.Location);
         WalkTypeRef(alias.BaseType);
-        if (alias.RejectsType is not null)
-            WalkTypeRef(alias.RejectsType);
 
         // `value` is the implicit subject of type alias checks
         WithLocals(alias.Name, new Dictionary<string, BoundType?> { ["value"] = _analysis.BindType(alias.BaseType) }, () =>

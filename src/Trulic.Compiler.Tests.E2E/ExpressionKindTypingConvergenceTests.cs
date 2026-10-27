@@ -621,8 +621,6 @@ public class ExpressionKindTypingConvergenceTests
             ["TypeAliasDecl.BaseType"] = "declined: covered by a DIFFERENT mechanism — `ResolveChain` "
                 + "walks an alias's chain in its declaring module's scope, which is what the "
                 + "occurrence index exists to reproduce for types that have no chain of their own",
-            ["TypeAliasDecl.RejectsType"] = "declined: an alias check's rejection type names an error "
-                + "domain, never a value whose declared type a match subject could carry",
             ["FunctionDecl.Rejects"] = "declined: the rejection type is the E of Result<T, E>; a "
                 + "subject typed by it reaches the variant-domain index, not the alias index",
             ["ProjectionDecl.Rejects"] = "declined: as FunctionDecl.Rejects — an error domain reached through the variant-domain index, never through the alias occurrence map",

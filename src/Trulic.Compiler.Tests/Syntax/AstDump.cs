@@ -43,6 +43,11 @@ internal static class AstDump
             if (node is QualifiedIdentifierExpr && prop.Name == nameof(QualifiedIdentifierExpr.HeadTypeArguments)
                 && value is ICollection { Count: 0 })
                 continue;
+            // A `rejects` clause of one channel dumps as it did before `|`
+            // existed (#751).
+            if (node is FunctionDecl && prop.Name == nameof(FunctionDecl.MoreRejects)
+                && value is ICollection { Count: 0 })
+                continue;
             RenderProperty(prop.Name, value, sb, indent + 1, includeSpans);
         }
     }

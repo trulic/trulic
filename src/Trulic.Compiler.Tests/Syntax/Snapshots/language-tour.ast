@@ -48,7 +48,6 @@ ModuleDecl @1:1-197:3
                 Kind: String
                 RawValue: "must be non-negative"
           Because: "orders can't be negative"
-      RejectsType: <null>
       Doc: DocComment @29:1-29:35
         Text: "Non-negative monetary amount."
       VerifyBlocks: []
@@ -75,7 +74,6 @@ ModuleDecl @1:1-197:3
                 Kind: String
                 RawValue: "must be positive"
           Because: <null>
-      RejectsType: <null>
       Doc: <null>
       VerifyBlocks: []
     [5] TraitDecl @41:1-43:2

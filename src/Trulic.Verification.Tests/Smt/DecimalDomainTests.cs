@@ -113,12 +113,12 @@ public class DecimalDomainTests
         var module = TrulicParser.Parse($@"
 module T
 
-pure Square(a: Decimal): Decimal
-  verify ""a square is never negative"" forall (a) {whereClause} {{
+pure Double(a: Decimal): Decimal
+  verify ""a double is never negative"" forall (a) {whereClause} {{
     (a) >= 0.0
   }}
 {{
-  return a * a;
+  return a * 2;
 }}
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);

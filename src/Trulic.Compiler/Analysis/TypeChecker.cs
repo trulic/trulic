@@ -113,8 +113,6 @@ public sealed partial class TypeChecker
                                 + "and a trait has no values of its own. Use the trait directly",
                             DiagnosticSeverity.Error,
                             aliasBase.Location));
-                    if (a.RejectsType is not null)
-                        CheckTypeRef(a.RejectsType, includeErrorTypes: true);
                     break;
                 case FunctionDecl f:
                     CheckFunction(f);

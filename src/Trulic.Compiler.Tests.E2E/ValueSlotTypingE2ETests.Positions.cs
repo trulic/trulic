@@ -123,7 +123,6 @@ public partial class ValueSlotTypingE2ETests
         ["TypeAliasDecl.BaseType"] = TypeSpelling,
         ["TypeAliasDecl.Checks"] = Checks,
         ["TypeAliasDecl.Doc"] = Doc,
-        ["TypeAliasDecl.RejectsType"] = TypeSpelling,
         ["TypeAliasDecl.VerifyBlocks"] = Rows,
         ["TypeRef.TypeArgs"] = TypeSpelling,
         ["UnaryExpr.Operand"] = Operand,

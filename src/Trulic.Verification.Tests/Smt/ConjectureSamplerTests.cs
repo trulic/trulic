@@ -1523,10 +1523,10 @@ pure Ratio(a: Decimal, b: Decimal): Decimal
     // admits is one its own arithmetic cannot be evaluated on, so the rule that
     // excludes those inputs empties the domain. The discriminator this change
     // turned on, crossed here rather than left to a reader.
-    [InlineData("Decimal", "n * n > 79228162514264337593543950335.0", "0.0", true)]
+    [InlineData("Decimal", "n + n > 79228162514264337593543950335.0", "0.0", true)]
     [InlineData("Integer", "n * n >= 0", "10000000000", false)]
     [InlineData("Integer", "n + n >= 0 && n >= 0", "5000000000000000000", false)]
-    [InlineData("Decimal", "n * n >= 0.0", "100000000000000000000.0", false)]
+    [InlineData("Decimal", "n * 3 >= 0.0", "30000000000000000000000000000.0", false)]
     [InlineData("Decimal", "n + n >= 0.0", "50000000000000000000000000000.0", false)]
     public void AFilterThatCannotBeEvaluated_ExcludesTheSample_FromBothTiersDomains(
         string typeName, string filter, string bound, bool vacuous)

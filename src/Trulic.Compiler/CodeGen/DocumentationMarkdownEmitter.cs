@@ -475,8 +475,6 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(t.Name).Append("`\n\n");
             WriteDoc(sb, t.Doc);
             sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
-            if (t.RejectsType is not null)
-                sb.Append("**Rejects:** `").Append(t.RejectsType.Format()).Append("`\n\n");
             if (t.Checks.Count > 0)
             {
                 sb.Append("**Constraints:**\n\n");

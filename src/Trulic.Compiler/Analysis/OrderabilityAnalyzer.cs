@@ -336,7 +336,6 @@ internal static class OrderabilityAnalyzer
             {
                 case TypeAliasDecl alias:
                     yield return alias.BaseType;
-                    if (alias.RejectsType is not null) yield return alias.RejectsType;
                     break;
                 case ShapeDecl shape:
                     foreach (var type in ShapeTypes(shape.Fields, shape.TraitImpls, shape.Transitions)) yield return type;

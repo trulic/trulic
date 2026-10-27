@@ -96,14 +96,6 @@ public sealed class ContractValidator
 
     private void ValidateAliasVerify(TypeAliasDecl alias, ModuleAnalysis analysis)
     {
-        if (alias.RejectsType is not null && alias.VerifyBlocks.Count > 0)
-        {
-            AddAliasVerifyError(
-                $"Result-bearing type alias '{alias.Name}' cannot declare construction verify blocks.",
-                alias.VerifyBlocks[0].Location);
-            return;
-        }
-
         foreach (var block in alias.VerifyBlocks)
         {
             if (block.Assertions.Count == 0)

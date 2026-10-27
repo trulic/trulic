@@ -131,8 +131,6 @@ internal static class CrossModuleGraph
             {
                 case TypeAliasDecl t:
                     foreach (var n in FlattenTypeRef(t.BaseType)) yield return n;
-                    if (t.RejectsType is not null)
-                        foreach (var n in FlattenTypeRef(t.RejectsType)) yield return n;
                     break;
                 case TraitDecl tr:
                     foreach (var f in tr.Fields)

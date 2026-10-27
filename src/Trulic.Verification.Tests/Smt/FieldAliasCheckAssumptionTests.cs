@@ -11,6 +11,9 @@ namespace Trulic.Verification.Tests.Smt;
 /// inherited <c>check</c> clauses into a proof, as a <c>forall</c> binding of
 /// that type does (#458). Without them the field ranged over the whole base
 /// sort and Z3 returned a counter-example the type excludes.
+/// <para>The fixtures use sums and whole-number factors: a product of two
+/// <c>Decimal</c> values can need more places than the host holds, and that
+/// claim is refused before any obligation here is stated.</para>
 /// </summary>
 public class FieldAliasCheckAssumptionTests
 {
@@ -39,12 +42,12 @@ entity Order {{
   Total: {totalType}
 }}
 
-pure AmountDue(order: Order, discount: Decimal): Decimal
-  verify ""a discount never raises the amount due"" forall (order, discount) where discount >= 0.0 && discount <= 1.0 {{
-    (order, discount) <= order.Total
+pure AmountDue(order: Order, waived: Integer): Decimal
+  verify ""a waiver never raises the amount due"" forall (order, waived) where waived >= 0 && waived <= 1 {{
+    (order, waived) <= order.Total
   }}
 {{
-  return order.Total * (1.0 - discount);
+  return order.Total * (1 - waived);
 }}
 ";
 
@@ -85,7 +88,7 @@ pure AmountDue(order: Order, discount: Decimal): Decimal
     /// on, so proving it refuses a claim over values that do not exist.
     ///
     /// <para>The claim here is a tautology, so only the check's arithmetic can
-    /// produce a verdict. The CONTROL beside it is a body that names a product
+    /// produce a verdict. The CONTROL beside it is a body that names a sum
     /// the check does not: that obligation stands, and the claim is refused.
     /// </para>
     ///
@@ -107,7 +110,7 @@ error BigError {
 }
 
 type Big: Decimal
-  check value * value >= 0.0 rejects BigError.OutOfRange
+  check value + value >= value rejects BigError.OutOfRange
 
 entity Box {
   Id: Uuid
@@ -132,7 +135,7 @@ error BigError {
 }
 
 type Big: Decimal
-  check value * value >= 0.0 rejects BigError.OutOfRange
+  check value + value >= value rejects BigError.OutOfRange
 
 entity Box {
   Id: Uuid
@@ -140,11 +143,11 @@ entity Box {
 }
 
 pure Fourth(box: Box): Decimal
-  verify ""a fourth power is never negative"" forall (box) {
+  verify ""four of a value are never negative"" forall (box) {
     (box) >= 0.0
   }
 {
-  return box.Value * box.Value * box.Value * box.Value;
+  return box.Value + box.Value + box.Value + box.Value;
 }
 ";
         var declined = Discharge(control);
@@ -163,7 +166,7 @@ error BigError {
 }
 
 type Big: Decimal
-  check value * value >= 0.0 rejects BigError.OutOfRange
+  check value + value >= value rejects BigError.OutOfRange
 
 entity Box {
   Id: Uuid
@@ -196,7 +199,7 @@ pure Unwrap(box: Box): Decimal
     /// A stored field's alias invariant holds on EVERY path, not only the one
     /// that read the field first. The axiom is recorded once — the encoder
     /// dedupes per term — so a guard captured from the first read would leave
-    /// the same product unproved in every other branch and refuse a claim over
+    /// the same sum unproved in every other branch and refuse a claim over
     /// values no <c>Box</c> can hold.
     ///
     /// <para>Both branch orders are asserted, because the defect is
@@ -209,8 +212,8 @@ pure Unwrap(box: Box): Decimal
     /// guard there would assume a fact the check does not establish.</para>
     /// </summary>
     [Theory]
-    [InlineData("if (flag) { box.Value * box.Value } else { box.Value * box.Value }")]
-    [InlineData("if (!flag) { box.Value * box.Value } else { box.Value * box.Value }")]
+    [InlineData("if (flag) { box.Value + box.Value } else { box.Value + box.Value }")]
+    [InlineData("if (!flag) { box.Value + box.Value } else { box.Value + box.Value }")]
     public void AFieldsAliasInvariant_HoldsOnEveryPath(string body)
     {
         var source = $@"
@@ -221,7 +224,7 @@ error BigError {{
 }}
 
 type Big: Decimal
-  check value * value >= 0.0 rejects BigError.OutOfRange
+  check value + value >= value rejects BigError.OutOfRange
 
 entity Box {{
   Id: Uuid
@@ -229,7 +232,7 @@ entity Box {{
 }}
 
 pure Square(box: Box, flag: Boolean): Decimal
-  verify ""a square is never negative"" forall (box, flag) {{
+  verify ""a double is never negative"" forall (box, flag) {{
     (box, flag) >= 0.0
   }}
 {{
@@ -245,17 +248,17 @@ pure Square(box: Box, flag: Boolean): Decimal
     /// carries the guard that says which — exactly as a <c>where</c> clause's
     /// and a binding's do.
     ///
-    /// <para>`check value &gt; 100.0 || value * value &gt;= 0.0` admits the
+    /// <para>`check value &gt; 100.0 || value + value &gt;= 0.0` admits the
     /// maximum through its LEFT operand, so a `Box` holding it is
-    /// constructible and the row that names it runs. Its square is not
-    /// representable, so a body that squares the field reaches a defect the
+    /// constructible and the row that names it runs. Its double is not
+    /// representable, so a body that doubles the field reaches a defect the
     /// run really has: the proof must refuse and the row must report the
-    /// host's throw. Assuming `value * value` in range unconditionally would
+    /// host's throw. Assuming `value + value` in range unconditionally would
     /// answer <c>Verified</c> over a value the alias admits — the wrong
     /// direction, over a program a user can write.</para>
     ///
     /// <para>The `&amp;&amp;` twin is the control. There the check evaluates
-    /// the square for every value it admits, so the guarded assumption covers
+    /// the double for every value it admits, so the guarded assumption covers
     /// the whole domain and the same body is <c>Verified</c>. Without it this
     /// fixture would pass on a change that simply stopped assuming the
     /// invariant at all.</para>
@@ -269,10 +272,10 @@ pure Square(box: Box, flag: Boolean): Decimal
     /// </summary>
     [Theory]
     // The maximum reaches the body through the check's LEFT operand.
-    [InlineData("value > 100.0 || value * value >= 0.0", "value > 100.0 && value * value >= 0.0")]
-    // A large NEGATIVE value reaches it the same way, and squares past the
+    [InlineData("value > 100.0 || value + value >= 0.0", "value > 100.0 && value + value >= 0.0")]
+    // A large NEGATIVE value reaches it the same way, and doubles past the
     // range just as far — the guard is what excludes it, not the sign.
-    [InlineData("value < 0.0 || value * value < 100.0", "value < 0.0 && value * value < 100.0")]
+    [InlineData("value < 0.0 || value + value < 100.0", "value < 0.0 && value + value < 100.0")]
     public void ACheckThatShortCircuitsPastItsArithmetic_AssumesItOnlyWhereItEvaluatesIt(
         string shortCircuiting, string guarded)
     {
@@ -291,19 +294,19 @@ entity Box {{
   Value: Big
 }}
 
-pure Square(box: Box): Decimal
-  verify ""a square is never negative"" forall (box) {{
-    (box) >= 0.0
+pure Cancel(box: Box): Decimal
+  verify ""a value doubled and taken away twice is zero"" forall (box) {{
+    (box) == 0.0
   }}
 {{
-  return box.Value * box.Value;
+  return box.Value + box.Value - box.Value - box.Value;
 }}
 ";
         var refused = Discharge(shortCircuit);
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, refused.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, refused.Reason);
 
-        // The control: the same body under a check that evaluates the square
+        // The control: the same body under a check that evaluates the double
         // for every value it admits.
         var whole = Discharge(shortCircuit.Replace(
             shortCircuiting, guarded, StringComparison.Ordinal));

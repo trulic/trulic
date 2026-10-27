@@ -112,7 +112,24 @@ internal sealed class SmtExprEncoder
     /// runtime (null = unconditional). SmtEncoder discharges the bound only where
     /// the guard holds, so an overflow in an unreachable <c>if</c> branch can't
     /// refuse a real proof.</summary>
-    public readonly record struct OverflowObligation(ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard);
+    /// <para>A <see cref="Scale"/> obligation is the other half of the
+    /// <c>Decimal</c> contract (#910): the term's exact value has at most 28
+    /// decimal places, so the host holds it without rounding. It rides the same
+    /// list, slices and path guards, and it is never assumed: a position that
+    /// would assume it refuses instead.</para>
+    public readonly record struct OverflowObligation(
+        ArithExpr Term, RuntimeRange Range, BoolExpr? PathGuard, bool Scale = false);
+
+    /// <summary>The refusal a <c>Decimal</c> product the solver cannot prove
+    /// exact reports. The census reads its opening words.</summary>
+    public const string InexactProductRefusal =
+        "`*` over Decimal is refused when its exact product can need more than 28 decimal places, "
+        + "which the host rounds";
+
+    /// <summary>Which <c>*</c> nodes need a <see cref="OverflowObligation.Scale"/>
+    /// obligation: the products whose operands do not bound their places.
+    /// Null records none.</summary>
+    public Func<BinaryExpr, bool>? ProductNeedsScaleProof { get; init; }
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
     /// Empty until a <c>+ - *</c> (or unary <c>-</c>) is encoded: an integer
@@ -312,6 +329,47 @@ internal sealed class SmtExprEncoder
         return result;
     }
 
+    // A `Decimal` product whose operands do not bound its places carries a
+    // scale obligation beside its range obligation (#910).
+    private Expr TrackProductScale(BinaryExpr product, Expr result)
+    {
+        if (result is ArithExpr { IsReal: true } real && ProductNeedsScaleProof?.Invoke(product) == true)
+            _overflowObligations.Add(new OverflowObligation(real, DecimalRange, CurrentPathGuard(), Scale: true));
+        return result;
+    }
+
+    /// <summary>The fact that <paramref name="term"/>'s exact value has at most
+    /// 28 decimal places: <c>term × 10²⁸</c> is a whole number.</summary>
+    public BoolExpr HeldExactly(ArithExpr term) =>
+        _ctx.MkIsInteger((RealExpr)_ctx.MkMul(term, _ctx.MkReal("10000000000000000000000000000")));
+
+    /// <summary>
+    /// The places every <c>Decimal</c> value under <paramref name="term"/>
+    /// holds: each real leaf — an input, a field, a call result — is a host
+    /// <c>Decimal</c>, so it has at most 28 places. The leaves are read off the
+    /// term rather than tracked at each binding, so no position that mints a
+    /// value can be missed.
+    /// </summary>
+    public IReadOnlyList<BoolExpr> LeafScaleFacts(Expr term)
+    {
+        var facts = new List<BoolExpr>();
+        var seen = new HashSet<uint>();
+        void Walk(Expr e)
+        {
+            if (!seen.Add(e.Id) || e.IsNumeral) return;
+            if (e.IsAdd || e.IsSub || e.IsMul || e.IsUMinus || e.IsITE)
+            {
+                foreach (var arg in e.Args)
+                    if (arg is ArithExpr { IsReal: true }) Walk(arg);
+                return;
+            }
+            if (e is ArithExpr { IsReal: true } leaf && !e.IsIntToReal)
+                facts.Add(HeldExactly(leaf));
+        }
+        Walk(term);
+        return facts;
+    }
+
     /// <summary>The range a <c>Real</c> arithmetic result is checked against
     /// (#910). One range serves <c>Decimal</c> and every alias collapsed to it,
     /// whose magnitude
@@ -349,6 +407,14 @@ internal sealed class SmtExprEncoder
     /// for the reason <see cref="Numeral"/> gives.</para></summary>
     public BoolExpr InRange(OverflowObligation obligation)
     {
+        // An exact product is never ASSUMED. Where a position would assume it —
+        // a claim's antecedent, a field's alias check — the host may have
+        // evaluated the rounded product, so the fact would exclude inputs the
+        // claim covers.
+        if (obligation.Scale)
+            throw new EncoderRefusalException(
+                InexactProductRefusal + "; a `where` clause or a `check` the proof assumes cannot state it",
+                VerificationFailureReason.RefusedOperator);
         var (min, max) = obligation.Term.IsReal
             ? ((ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Min)),
                (ArithExpr)_ctx.MkReal(Numeral(obligation.Range.Max)))
@@ -406,6 +472,13 @@ internal sealed class SmtExprEncoder
     /// encoder states that conversion on the term, so an integer value at a
     /// decimal slot is a real there, as the host's cast makes it.</summary>
     public Func<AstNode, bool>? TableWidens { get; init; }
+
+    /// <summary>Whether the typed table reads <c>Value</c> off an alias at a
+    /// member read: the <see cref="MemberAccessExpr"/> itself, or a dotted
+    /// path with the count of parts its receiver spans. The encoder states an
+    /// alias as its base value, so the read is that value, and the facts the
+    /// alias's checks state about it hold for the read too.</summary>
+    public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
 
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
@@ -547,6 +620,8 @@ internal sealed class SmtExprEncoder
                 return EncodeUnary(u, env);
             case IfExpr ife:
                 return EncodeIfExpr(ife, env);
+            case MemberAccessExpr m when ReadsAliasValue?.Invoke(m, 0) == true:
+                return Encode(m.Object, env);
             case MemberAccessExpr m:
                 return EncodeProjection(Encode(m.Object, env), m.MemberName);
             case QualifiedIdentifierExpr q:
@@ -765,7 +840,7 @@ internal sealed class SmtExprEncoder
         {
             "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width, temporal),
             "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width, temporal),
-            "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal),
+            "*" => TrackProductScale(b, TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal)),
             // The #268 decline, not a missing case. The message says so, and it
             // says it in the words `ProofRefusalPredicate` uses for the same
             // operator, so the two tiers report one boundary rather than two:
@@ -1293,6 +1368,8 @@ internal sealed class SmtExprEncoder
         }
         for (int i = 1; i < qualified.Parts.Count; i++)
         {
+            if (ReadsAliasValue?.Invoke(qualified, i) == true)
+                continue;
             current = EncodeProjection(current, qualified.Parts[i]);
         }
         return current;

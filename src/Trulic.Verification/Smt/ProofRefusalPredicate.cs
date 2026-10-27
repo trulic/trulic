@@ -239,6 +239,77 @@ public static class ProofRefusalPredicate
             return found;
         });
 
+    /// <summary>The most decimal places a <c>Decimal</c> holds. A result
+    /// whose exact value needs more is rounded by the host (§3.1.4).</summary>
+    internal const int MaxDecimalScale = 28;
+
+    /// <summary>
+    /// Which <c>Decimal</c> products in <paramref name="module"/> can need more
+    /// than <see cref="MaxDecimalScale"/> places by their operands' spelling
+    /// alone. The solver states a <c>Decimal</c> as an exact real and the host
+    /// rounds such a product, so the encoder must PROVE each of these exact
+    /// before a claim over it is <c>Verified</c> (#910). A product whose
+    /// operands bound its places, such as <c>x * 2</c> or <c>x * 2.0</c>, needs
+    /// no proof.
+    /// </summary>
+    internal static Func<BinaryExpr, bool> ProductsPastScale(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var scales = ProductScales(module, analysis);
+        return product => scales.Value.TryGetValue(new DivisionSite(product.Location, product.End), out var places)
+                          && places > MaxDecimalScale;
+    }
+
+    /// <summary>
+    /// The most decimal places the exact product of every <c>Decimal</c>
+    /// <c>*</c> in the module can need, keyed by site. The bound of an operand
+    /// is the places a literal's value needs, none for a whole number, and
+    /// <see cref="MaxDecimalScale"/> for any other <c>Decimal</c> value, whose
+    /// places nothing bounds. A <c>+</c> or <c>-</c> needs the places of its
+    /// wider operand, so only a product can need more than a <c>Decimal</c>
+    /// holds. Built lazily over the roots <see cref="DivisionOperands"/>
+    /// covers.
+    /// </summary>
+    private static Lazy<IReadOnlyDictionary<DivisionSite, int>>
+        ProductScales(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
+        {
+            var found = new Dictionary<DivisionSite, int>();
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            {
+                foreach (var site in BoundSites.Collect(root, analysis, n => n is BinaryExpr { Operator: "*" }))
+                {
+                    var product = (BinaryExpr)site.Node;
+                    if (ExpressionTypes.BaseTypeOf(product, site.Scope, analysis) != "Decimal")
+                        continue;
+                    found[new DivisionSite(product.Location, product.End)] =
+                        ScaleBound(product.Left, site, analysis) + ScaleBound(product.Right, site, analysis);
+                }
+            }
+            return found;
+        });
+
+    private static int ScaleBound(AstNode node, BoundSite site, ModuleAnalysis analysis) => node switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => 0,
+        LiteralExpr { Kind: LiteralKind.Decimal } literal => DecimalPlaces(literal.RawValue),
+        UnaryExpr { Operator: "-" } negation => ScaleBound(negation.Operand, site, analysis),
+        BinaryExpr { Operator: "*" } product =>
+            ScaleBound(product.Left, site, analysis) + ScaleBound(product.Right, site, analysis),
+        BinaryExpr { Operator: "+" or "-" } sum =>
+            Math.Max(ScaleBound(sum.Left, site, analysis), ScaleBound(sum.Right, site, analysis)),
+        _ when ExpressionTypes.BaseTypeOf(node, site.Scope, analysis) == "Integer" => 0,
+        _ => MaxDecimalScale,
+    };
+
+    /// <summary>The places a literal's value needs: its digits after the
+    /// point, less the trailing zeros.</summary>
+    private static int DecimalPlaces(string raw)
+    {
+        var point = raw.IndexOf('.');
+        return point < 0 ? 0 : raw.Substring(point + 1).Where(char.IsDigit).ToArray() is var digits
+            ? new string(digits).TrimEnd('0').Length
+            : 0;
+    }
+
     private sealed class Walker
     {
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;

@@ -392,8 +392,6 @@ public static class DocumentationJsonEmitter
         w.WriteString("name", t.Name);
         WriteDoc(w, t.Doc);
         w.WriteString("baseType", t.BaseType.Format());
-        if (t.RejectsType is not null)
-            w.WriteString("rejects", t.RejectsType.Format());
         if (t.Checks.Count > 0)
             WriteChecksArray(w, t.Checks, "/types/" + t.Name);
         w.WriteStartArray("verifications");

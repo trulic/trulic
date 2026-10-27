@@ -158,6 +158,8 @@ internal sealed class SmtEncoder : IDisposable
         {
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
+            ReadsAliasValue = AliasValueReadsOf(analysis),
+            ProductNeedsScaleProof = ProofRefusalPredicate.ProductsPastScale(module, analysis),
         };
     }
 
@@ -249,8 +251,28 @@ internal sealed class SmtEncoder : IDisposable
         {
             TableBase = TableBaseOf(analysis),
             TableWidens = TableWidensOf(analysis),
+            ReadsAliasValue = AliasValueReadsOf(analysis),
         };
     }
+
+    /// <summary>Whether a member read takes <c>Value</c> off an alias, by the
+    /// typed table: a <see cref="MemberAccessExpr"/> by the type of its
+    /// object, and a dotted path by the type of the receiver its first
+    /// <c>parts</c> span. A receiver the table does not type reads as a
+    /// field.</summary>
+    private static Func<AstNode, int, bool> AliasValueReadsOf(ModuleAnalysis analysis) => (node, parts) =>
+    {
+        var receiver = node switch
+        {
+            MemberAccessExpr { MemberName: "Value" } member => analysis.Typed.TypeOf(member.Object),
+            QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts == path.Parts.Count - 1 =>
+                analysis.Typed.SymbolOf(path) is Trulic.Compiler.Analysis.Binding.Symbol.Member { Owner: var owner } ? owner : null,
+            QualifiedIdentifierExpr path when path.Parts[parts] == "Value" && parts >= 2 =>
+                analysis.Typed.PathPrefixTypeOf(path.Location, parts),
+            _ => null,
+        };
+        return receiver is not null && analysis.ResolveBaseType(receiver) is { AliasHops: >= 1 };
+    };
 
     /// <summary>The typed table's built-in base for a node of the module the
     /// analysis typed. A node is matched by reference only, so an inlined
@@ -728,12 +750,17 @@ internal sealed class SmtEncoder : IDisposable
         // The path guard is part of the key: the same term reached under two
         // different `if`-branch paths is a distinct obligation (one branch may
         // overflow where the other cannot), so it must not be deduped away.
-        var seen = new HashSet<(SmtExprEncoder.RuntimeRange Range, uint TermId, uint GuardId)>();
+        var seen = new HashSet<(SmtExprEncoder.RuntimeRange Range, uint TermId, uint GuardId, bool Scale)>();
         for (int i = start; i < end; i++)
         {
             var ob = obligations[i];
             var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
-            if (!seen.Add((ob.Range, ob.Term.Id, guardId))) continue;
+            if (!seen.Add((ob.Range, ob.Term.Id, guardId, ob.Scale))) continue;
+            if (ob.Scale)
+            {
+                if (CheckExactProduct(solver, ob, i, gated) is { } inexact) return inexact;
+                continue;
+            }
 
             var (min, max, rangeName) = BoundsFor(ob.Range, ob.Term.IsReal);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
@@ -768,6 +795,29 @@ internal sealed class SmtEncoder : IDisposable
             }
         }
         return null;
+    }
+
+    // A `Decimal` product the operands do not bound is proved exact under the
+    // same antecedent, gated checks and path a range obligation sees, with the
+    // fact that every Decimal it is computed from is one the host holds. A model
+    // that rounds, or a solver that cannot decide, refuses for the operator:
+    // the solver would otherwise answer over a value the host never computes.
+    private DischargeResult? CheckExactProduct(
+        BoundedSolver solver, SmtExprEncoder.OverflowObligation ob, int index, IReadOnlyList<GatedCheck> gated)
+    {
+        solver.Push();
+        foreach (var g in gated)
+            if (index >= g.Floor) solver.Assert(g.Condition);
+        if (ob.PathGuard is not null) solver.Assert(ob.PathGuard);
+        foreach (var fact in _exprEncoder.LeafScaleFacts(ob.Term)) solver.Assert(fact);
+        solver.Assert(_ctx.MkNot(_exprEncoder.HeldExactly(ob.Term)));
+        var status = solver.Check();
+        solver.Pop();
+        return status == Status.UNSATISFIABLE
+            ? null
+            : new DischargeResult(DischargeStatus.Refused,
+                SmtExprEncoder.InexactProductRefusal,
+                VerificationFailureReason.RefusedOperator);
     }
 
     /// <summary>

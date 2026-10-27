@@ -230,14 +230,17 @@ public class AuditVerdictPinTests : IDisposable
             run.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
-    /// <summary>The body both Decimal tiers answer for. An eleventh power of a
-    /// sampled magnitude above ~372 leaves the <c>Decimal</c> range, so the
-    /// runtime throws on it.</summary>
+    /// <summary>The body both Decimal tiers answer for. Scaling a sampled
+    /// magnitude of one or more by 10³⁶ leaves the <c>Decimal</c> range, so the
+    /// runtime throws on it. The factors are whole numbers, so the product adds
+    /// no decimal places and the proof answers for the range alone (an
+    /// eleventh power of <c>a</c> was the fixture once; it is now refused for
+    /// the places it can need).</summary>
     private const string DecimalOverflowBody =
-        "  return a * a * a * a * a * a * a * a * a * a * a;";
+        "  return a * 1000000000000 * 1000000000000 * 1000000000000;";
 
     /// <summary>
-    /// RETIRED, and kept as the fixed claim. The eleventh power leaves the
+    /// RETIRED, and kept as the fixed claim. The scaled value leaves the
     /// <c>Decimal</c> range and the host throws; the sampler's exception list
     /// did not hold that type, so the claim had no row at all (#979).
     ///

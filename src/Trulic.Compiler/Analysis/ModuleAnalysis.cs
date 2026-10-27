@@ -1062,11 +1062,6 @@ internal sealed class ModuleAnalysis
         var parameter = BindType(found.Alias.BaseType, found.Owner);
         if (aliasType is null || parameter is null) return null;
         BoundType result = aliasType;
-        if (found.Alias.RejectsType is { } rejects
-            && BindType(rejects, found.Owner) is { } error)
-        {
-            result = BuiltInType("Result", [aliasType, error], target.Location);
-        }
         return new BoundAliasCall(
             Relocate(aliasType, target.Location),
             Relocate(parameter, target.Location),

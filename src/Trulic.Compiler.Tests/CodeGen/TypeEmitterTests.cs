@@ -42,47 +42,6 @@ public class TypeEmitterTests
     }
 
     [Fact]
-    public void AliasWithRejectsType_GeneratesResultWrappedCreate()
-    {
-        // RejectsType is set at the type level (not parsed from source currently,
-        // but tested via direct AST construction)
-        var decl = new TypeAliasDecl(
-            "Quantity",
-            TypeRef.Simple("Integer"),
-            new List<CheckClause>
-            {
-                new(
-                    null,
-                    new BinaryExpr(
-                        new IdentifierExpr("value", new SourceLocation(0, 0)),
-                        ">=",
-                        new LiteralExpr(LiteralKind.Integer, "0", new SourceLocation(0, 0)),
-                        new SourceLocation(0, 0)),
-                    new CallExpr(
-                        new IdentifierExpr("InvalidQuantity", new SourceLocation(0, 0)),
-                        new List<AstNode> { new LiteralExpr(LiteralKind.String, "Negative", new SourceLocation(0, 0)) },
-                        new SourceLocation(0, 0)),
-                    null,
-                    new SourceLocation(0, 0))
-            },
-            TypeRef.Simple("QuantityError"),
-            null,
-            new SourceLocation(0, 0));
-
-        var code = TypeEmitter.Emit(decl);
-
-        Assert.Contains("Result<Quantity, QuantityError>", code);
-        Assert.Contains("Result.Error<Quantity, QuantityError>", code);
-        Assert.Contains("Result.Ok<Quantity, QuantityError>", code);
-        Assert.DoesNotContain("operator Quantity(long value) => Create(value)", code);
-        Assert.Contains(
-            "    public long Value { get => __value; init => __value = Validate(value) ? value : "
-            + "throw new global::System.ArgumentException($\"Value '{value}' is not a valid Quantity\", nameof(value)); }\n",
-            code.ReplaceLineEndings("\n"));
-        Assert.Contains("public static implicit operator Quantity(long value) => new Quantity(value);", code);
-    }
-
-    [Fact]
     public void StringBaseType_UsesLowercaseCSharpType()
     {
         var code = EmitType("""

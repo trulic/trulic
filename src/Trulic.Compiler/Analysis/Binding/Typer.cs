@@ -214,7 +214,7 @@ internal sealed partial class Typer
                 case TypeAliasDecl alias:
                 {
                     var baseType = _analysis.BindType(alias.BaseType);
-                    var rejects = alias.RejectsType is null ? null : _analysis.BindType(alias.RejectsType);
+                    BoundType? rejects = null;
                     Checks(alias.Checks, rejects);
                     foreach (var block in alias.VerifyBlocks)
                         foreach (var assertion in block.Assertions)

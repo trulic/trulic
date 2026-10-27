@@ -54,14 +54,7 @@ public static class TypeEmitter
         // path, or "valid by construction" is defeated at the host seam where
         // untrusted input enters (#371).
         sb.AppendLine($"    public static implicit operator {baseType}({name} self) => self.Value;");
-        if (decl.RejectsType is null)
-        {
-            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => Create(value);");
-        }
-        else
-        {
-            sb.AppendLine($"    public static implicit operator {name}({baseType} value) => new {name}(value);");
-        }
+        sb.AppendLine($"    public static implicit operator {name}({baseType} value) => Create(value);");
 
         // One conversion pair per DEEPER chain type (#641, #750): C# applies
         // at most one user-defined conversion, so an alias-of-alias is neither
@@ -136,47 +129,28 @@ public static class TypeEmitter
         // The checks see the value the struct stores, as in Validate.
         var normalization = CommonEmitter.EmitInstantParameterNormalization(
             [new ParamDecl("value", decl.BaseType, [], decl.Location)], "        ");
-        if (decl.RejectsType is not null)
+        sb.AppendLine($"    public static {name} Create({baseType} value)");
+        sb.AppendLine("    {");
+        sb.Append(normalization);
+        foreach (var check in decl.Checks)
         {
-            var rejectsType = CommonEmitter.ResolveType(decl.RejectsType);
-            sb.AppendLine($"    public static {EmittedTypeNames.Result}<{name}, {rejectsType}> Create({baseType} value)");
-            sb.AppendLine("    {");
-            sb.Append(normalization);
-            foreach (var check in decl.Checks)
-            {
-                var condition = ExpressionEmitter.Emit(check.Condition);
-                var rejection = ExpressionEmitter.Emit(check.RejectsExpr);
-                sb.AppendLine($"        if (!({condition}))");
-                sb.AppendLine($"            return {EmittedTypeNames.Result}.Error<{name}, {rejectsType}>({rejection});");
-            }
-            sb.AppendLine($"        return {EmittedTypeNames.Result}.Ok<{name}, {rejectsType}>(new {name}(value, __checked: true));");
-            sb.AppendLine("    }");
+            var condition = ExpressionEmitter.Emit(check.Condition);
+            var failure = CheckFailureDescriptor.Of(
+                check, name, decl.BaseType, allowInference: true, rejectionIdentity);
+            var message = failure.Message is null
+                ? "null"
+                : $"\"{CommonEmitter.EscapeStringLiteral(failure.Message)}\"";
+            var label = failure.Label is null
+                ? "null"
+                : $"\"{CommonEmitter.EscapeStringLiteral(failure.Label)}\"";
+            sb.AppendLine($"        if (!({condition}))");
+            sb.AppendLine($"            throw new {EmittedTypeNames.AliasValidationException}(");
+            sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"value\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
+            sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
+            sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\");");
         }
-        else
-        {
-            sb.AppendLine($"    public static {name} Create({baseType} value)");
-            sb.AppendLine("    {");
-            sb.Append(normalization);
-            foreach (var check in decl.Checks)
-            {
-                var condition = ExpressionEmitter.Emit(check.Condition);
-                var failure = CheckFailureDescriptor.Of(
-                    check, name, decl.BaseType, allowInference: true, rejectionIdentity);
-                var message = failure.Message is null
-                    ? "null"
-                    : $"\"{CommonEmitter.EscapeStringLiteral(failure.Message)}\"";
-                var label = failure.Label is null
-                    ? "null"
-                    : $"\"{CommonEmitter.EscapeStringLiteral(failure.Label)}\"";
-                sb.AppendLine($"        if (!({condition}))");
-                sb.AppendLine($"            throw new {EmittedTypeNames.AliasValidationException}(");
-                sb.AppendLine($"                new {EmittedTypeNames.ValidationError}(\"value\", \"{CommonEmitter.EscapeStringLiteral(failure.Code)}\", {message}),");
-                sb.AppendLine($"                \"{CommonEmitter.EscapeStringLiteral(failure.RejectionKind)}\", {label}, nameof(value),");
-                sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\");");
-            }
-            sb.AppendLine($"        return new {name}(value, __checked: true);");
-            sb.AppendLine("    }");
-        }
+        sb.AppendLine($"        return new {name}(value, __checked: true);");
+        sb.AppendLine("    }");
         sb.AppendLine();
     }
 
@@ -191,10 +165,7 @@ public static class TypeEmitter
         var normalized = CommonEmitter.NormalizeInstantExpr(decl.BaseType, "value") ?? "value";
         var checkedValue = decl.Checks.Count == 0
             ? normalized
-            : decl.RejectsType is null
-                ? "Create(value).__value"
-                : $"Validate(value) ? {normalized} : throw new {EmittedFrameworkTypeNames.ArgumentException}("
-                  + $"$\"Value '{{value}}' is not a valid {name}\", nameof(value))";
+            : "Create(value).__value";
 
         sb.AppendLine($"    private readonly {baseType} __value;");
         sb.AppendLine();

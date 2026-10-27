@@ -193,7 +193,6 @@ internal static class SweepAxes
             ["MatchExpr.Handling.Success"] = "the rewriter records a callee's success type there",
             ["MatchExpr.Handling.Errors"] = "the rewriter records a callee's error union there",
             ["EnumDecl.Variants.Fields.Type"] = "an enum's members project to variants with no fields (TRULIC1011)",
-            ["TypeAliasDecl.RejectsType"] = "the parser never writes it; an alias's checks name their rejections",
         };
 
     /// <summary>

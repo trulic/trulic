@@ -132,17 +132,14 @@ public class StdlibPublicApiTests
     private static (string, string) Block(string kind, string name, string text) =>
         ($"{kind}:{name}", text);
 
-    // A type alias's rejection kinds are part of its surface: the declared
-    // RejectsType (function-style error union) plus any kinds named inline in
-    // `check ... rejects X(...)` clauses. Rendered as a sorted set — the kinds
+    // A type alias's rejection kinds are part of its surface: the kinds its
+    // `check ... rejects X(...)` clauses name. Rendered as a sorted set — the kinds
     // are a set, their order is not contract.
     private static string RenderTypeAlias(TypeAliasDecl t)
     {
         var sig = $"type {t.Name}: {t.BaseType.Format()}";
 
         var rejections = new SortedSet<string>(StringComparer.Ordinal);
-        if (t.RejectsType is { } rt)
-            rejections.Add(rt.Format());
         foreach (var c in t.Checks)
         {
             if (ExtractRejectionKind(c.RejectsExpr) is { } kind)
