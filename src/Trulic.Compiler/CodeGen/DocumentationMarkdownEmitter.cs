@@ -469,8 +469,6 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(t.Name).Append("`\n\n");
             WriteDoc(sb, t.Doc);
             sb.Append("**Base type:** `").Append(t.BaseType.Format()).Append("`\n\n");
-            if (t.RejectsType is not null)
-                sb.Append("**Rejects:** `").Append(t.RejectsType.Format()).Append("`\n\n");
             if (t.Checks.Count > 0)
             {
                 sb.Append("**Constraints:**\n\n");
@@ -799,7 +797,11 @@ public static class DocumentationMarkdownEmitter
 
             var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
             if (effectiveRejects is not null)
-                sb.Append("**Rejects:** `").Append(effectiveRejects.Format()).Append("`\n\n");
+                sb.Append("**Rejects:** `")
+                  .Append(f.Kind == FunctionKind.Extern
+                      ? effectiveRejects.Format()
+                      : string.Join(" | ", f.RejectsChannels.Select(c => c.Format())))
+                  .Append("`\n\n");
 
             if (f.Capabilities.Count > 0)
                 sb.Append("**Uses capabilities:** ")

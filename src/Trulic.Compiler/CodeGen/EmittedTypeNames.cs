@@ -25,6 +25,9 @@ public static class EmittedTypeNames
     public const string ExternFault = RuntimeNamespace + "ExternFault";
     public const string IDomainEvent = RuntimeNamespace + "IDomainEvent";
     public const string IDomainIntent = RuntimeNamespace + "IDomainIntent";
+    public const string IRejectionUnion = RuntimeNamespace + "IRejectionUnion";
+    public const string Landing = RuntimeNamespace + "Landing";
+    public const string LandingRejectionException = RuntimeNamespace + "LandingRejectionException";
     public const string Locale = RuntimeNamespace + "Locale";
     public const string NoRejection = RuntimeNamespace + "NoRejection";
     public const string Option = RuntimeNamespace + "Option";

@@ -24,3 +24,4 @@ GuardCapabilityAnalyzer | ExpressionEmitter.AlwaysExits | ExprStatement MatchExp
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | BinaryExpr MemberAccessExpr QualifiedIdentifierExpr | the read is the head of a reference; a comparison holds the head as a child
 GuardCapabilityAnalyzer | ExpressionEmitter.Emit | IfExpr MatchExpr | the rule judges a match arm's when guard; an if has none
 GuardCapabilityAnalyzer | SiblingCallQualifier.Rewrite | MatchExpr TableExpr | a table row has no when guard; #880 owns a non-constant cell operand
+ValueNameCaseAnalyzer | ExpressionEmitter.EmitStatementCore | LetStatement RejectStatement | the rule judges the spelling of a name a let declares; a reject statement declares none

@@ -25,7 +25,6 @@ ModuleDecl @1:1-38:3
                 Kind: String
                 RawValue: "price cannot be negative"
           Because: <null>
-      RejectsType: <null>
       Doc: DocComment @8:1-8:72
         Text: "A price in a currency whose name is spelled two ways in this file."
       VerifyBlocks: []

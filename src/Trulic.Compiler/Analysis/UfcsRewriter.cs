@@ -2485,12 +2485,18 @@ internal static class UfcsRewriter
                 || _calleeEmits is null || !_calleeEmits.TryGetValue((owner, callee.Name), out var emits)
                 || _handlingScope is null || !_handlingScope.TryGetValue(owner, out var ownerModule))
                 return null;
-            var declared = VariantDomains.BuildIndex(ownerModule, null, _handlingScope).DomainOf(rejects.Name);
+            var declared = RejectionSites.HandledErrors(
+                callee, VariantDomains.BuildIndex(ownerModule, null, _handlingScope));
             errors = SubjectDomainOf(declared) is { } calleeErrors ? calleeErrors with { Handling = true } : null;
             return RejectionSites.HandlingFormOf(callee, emits, declared);
         }
         if (_moduleAnalysis is null || subject is not CallExpr call)
             return null;
+        if (AliasCallHandling(call, out var aliasErrors) is { } aliasForm)
+        {
+            errors = aliasErrors;
+            return aliasForm;
+        }
         var namedScope = scope.ToDictionary(
             pair => pair.Key, pair => ExpressionTypes.ScopeName(pair.Value, _moduleAnalysis), StringComparer.Ordinal);
         if (TemporalRejectionSites.RejectingMember(call, namedScope, _moduleAnalysis) is not { } member
@@ -2521,6 +2527,78 @@ internal static class UfcsRewriter
             || _moduleLookup is null || !_moduleLookup.TryGetValue(owner, out var ownerModule))
             return null;
         return LookupDomain(ownerModule, returned.Name);
+    }
+
+    /// <summary>
+    /// The handling form of an explicit alias call, <c>match WireId(i)</c>
+    /// (#751): the arms name the rejections the alias's checks name, and a
+    /// binding arm takes the checked value. An alias whose checks name
+    /// rejections of several owners (its inline names and members of declared
+    /// errors) is the form too: the call is <c>Create</c>, whose error wraps
+    /// each owner's value in its <c>Kind</c>, and each arm is qualified
+    /// against the owner that declares the kind it names
+    /// (<see cref="RejectionHandling.Owners"/>).
+    /// </summary>
+    private static RejectionHandling? AliasCallHandling(CallExpr call, out VariantSubjectDomain? errors)
+    {
+        errors = null;
+        if (_moduleAnalysis is null
+            || !LandingSites.IsHandledAliasCall(call, _moduleAnalysis)
+            || _moduleAnalysis.AliasCall(call.Target) is not { } plan
+            || _moduleAnalysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias } declaration
+            || AliasRejectionKinds.HandledOwners(alias) is not { } owners)
+            return null;
+
+        var forms = alias.Checks.Select(check => RejectionForms.Resolve(check.RejectsExpr)!.Value).ToList();
+        var domains = new List<VariantDomain>();
+        foreach (var owner in owners)
+        {
+            if (OwnerDomain(owner) is not { } domain)
+                return null;
+            domains.Add(domain);
+        }
+        var parts = domains.Select(domain => new RejectionHandling(
+            plan.AliasType.Type,
+            TypeRef.Simple(domain.Name, call.Location),
+            domain.DeclaringModule,
+            domain.EffectiveVariants.Select(v => v.Name).ToList())).ToList();
+        var subjects = domains.Select(domain => SubjectDomainOf(domain)! with { Handling = true }).ToList();
+        if (parts.Count == 1)
+        {
+            errors = subjects[0];
+            return parts[0];
+        }
+
+        var merged = new VariantDomain(
+            alias.Name, IsError: true, RejectionSites.DistinctByName(domains.SelectMany(d => d.EffectiveVariants)))
+        {
+            DeclaringModule = declaration.Module.Name,
+        };
+        errors = SubjectDomainOf(merged)! with { Handling = true, Parts = subjects };
+        return new RejectionHandling(
+            plan.AliasType.Type,
+            TypeRef.Simple(alias.Name + ".CreateRejection", call.Location),
+            declaration.Module.Name,
+            merged.EffectiveVariants.Select(v => v.Name).ToList())
+        {
+            Owners = parts,
+        };
+
+        // One owner's kinds: the alias's own inline names, or the members of a
+        // declared error the checks name, read in the alias's module.
+        VariantDomain? OwnerDomain(string owner)
+        {
+            if (owner.Length == 0)
+                return AliasRejectionKinds.DomainOf(declaration.Module.Name, alias);
+            if (_handlingScope is null
+                || !_handlingScope.TryGetValue(declaration.Module.Name, out var aliasModule)
+                || VariantDomains.BuildIndex(aliasModule, null, _handlingScope).DomainOf(owner) is not { IsError: true } whole)
+                return null;
+            var named = new HashSet<string>(
+                forms.Where(form => string.Equals(form.OwnerType, owner, StringComparison.Ordinal)).Select(form => form.Variant),
+                StringComparer.Ordinal);
+            return whole with { EffectiveVariants = whole.EffectiveVariants.Where(v => named.Contains(v.Name)).ToList() };
+        }
     }
 
     private static VariantSubjectDomain? SubjectDomainOf(VariantDomain? domain) =>
@@ -2895,6 +2973,24 @@ internal static class UfcsRewriter
     {
         if (domain is null)
             return pattern;
+        // A subject of several owners: the owner that declares the kind the
+        // arm names qualifies it. A qualified arm matches its own owner alone;
+        // a bare name two owners declare matches both, names two rejections,
+        // and stays as written for TRULIC2170.
+        if (domain.Parts is { } owners)
+        {
+            AstNode? only = null;
+            foreach (var part in owners)
+            {
+                var qualified = QualifyVariantPattern(pattern, part);
+                if (ReferenceEquals(qualified, pattern))
+                    continue;
+                if (only is not null)
+                    return pattern;
+                only = qualified;
+            }
+            return only ?? pattern;
+        }
         // A case that binds qualifies its case; the name stays (#1241, D16).
         if (pattern is BindingPattern binding)
         {
@@ -3309,9 +3405,12 @@ internal static class UfcsRewriter
     /// <param name="Handling">The error union of a handling-form subject, whose
     /// kind patterns are lowered through the module that declares it
     /// (<see cref="ModuleAnalysis.HandlingQualifierNames"/>).</param>
+    /// <param name="Parts">For a handling-form subject of several owners
+    /// (<see cref="RejectionHandling.Owners"/>): each owner's domain, which an
+    /// arm naming one of its kinds is qualified against.</param>
     private sealed record VariantSubjectDomain(
         string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule,
-        VariantDomain? Owner = null, bool Handling = false);
+        VariantDomain? Owner = null, bool Handling = false, IReadOnlyList<VariantSubjectDomain>? Parts = null);
 
     /// <summary>
     /// The scope a match arm's guard/body (or a table row's result) see: the

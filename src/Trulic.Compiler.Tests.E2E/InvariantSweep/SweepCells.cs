@@ -129,6 +129,27 @@ internal static class SweepCells
             type RuntimeChecked: Integer
               check value > 0 rejects RuntimeAliasError.Invalid("positive")
             """,
+        "Landing" or "LandingRejectionException" or "IRejectionUnion" => """
+            error RuntimeLandingError { Empty }
+
+            type RuntimeWire: Integer
+              check value >= 0 rejects OutOfRange("a wire is not negative")
+
+            pure LandWire(i: Integer): Integer
+              rejects RuntimeWire.OutOfRange | RuntimeLandingError.Empty
+              verify "lands or rejects" {
+                (1) == 1
+                (-1) rejects RuntimeWire.OutOfRange
+                (0) rejects RuntimeLandingError.Empty
+              }
+            {
+              if (i == 0) {
+                reject RuntimeLandingError.Empty;
+              }
+              let wire: RuntimeWire = i;
+              return wire.Value;
+            }
+            """,
         "ClaimKind" => """
             pure Identity(n: Integer): Integer
               verify "identity" { (1) == 1 }

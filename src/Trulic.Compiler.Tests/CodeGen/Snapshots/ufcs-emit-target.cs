@@ -25,17 +25,26 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
 
     private PositivePoint(Point value, bool __checked) => __value = value;
 
-    public Point Value { get => __value; init => __value = Create(value).__value; }
+    public Point Value { get => __value; init => __value = Checked(value).__value; }
 
     public void Deconstruct(out Point Value) => Value = __value;
 
-    public static PositivePoint Create(Point value)
+    /// <summary>The value as a PositivePoint, or the rejection of the first check it fails.</summary>
+    public static global::Trulic.Runtime.Result<PositivePoint, global::Test.UfcsEmitTarget.CrateError> Create(Point value)
+    {
+        if (!(UfcsEmitTargetFunctions.Validate(value)))
+            return global::Trulic.Runtime.Result.Error<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(CrateError.Invalid("not in the positive quadrant"));
+        return global::Trulic.Runtime.Result.Ok<PositivePoint, global::Test.UfcsEmitTarget.CrateError>(new PositivePoint(value, __checked: true));
+    }
+
+    private static PositivePoint Checked(Point value)
     {
         if (!(UfcsEmitTargetFunctions.Validate(value)))
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Invalid", "not in the positive quadrant"),
                 "Test.UfcsEmitTarget.CrateError.Invalid", null, nameof(value),
-                $"Value '{value}' is not a valid PositivePoint");
+                $"Value '{value}' is not a valid PositivePoint: not in the positive quadrant",
+                rejection: CrateError.Invalid("not in the positive quadrant"));
         return new PositivePoint(value, __checked: true);
     }
 
@@ -46,7 +55,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
     }
 
     public static implicit operator Point(PositivePoint self) => self.Value;
-    public static implicit operator PositivePoint(Point value) => Create(value);
+    public static implicit operator PositivePoint(Point value) => Checked(value);
 
     public bool Equals(PositivePoint other) => global::Trulic.Runtime.TrulicEquality.AreEqual<Point>(this.Value, other.Value);
 

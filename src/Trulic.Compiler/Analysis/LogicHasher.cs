@@ -339,6 +339,11 @@ public static class LogicHasher
                     // hashes as the construction that names it (#1241, D14).
                     if (node is ConstructExpr && prop.Name == nameof(ConstructExpr.Bare))
                         continue;
+                    // A `rejects` clause of one channel hashes as it did
+                    // before `|` existed (#751).
+                    if (node is FunctionDecl { MoreRejects.Count: 0 }
+                        && prop.Name == nameof(FunctionDecl.MoreRejects))
+                        continue;
                     sb.Append(prop.Name).Append('=');
                     Normalize(prop.GetValue(node), sb, propertiesOf);
                 }

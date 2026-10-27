@@ -15,9 +15,9 @@ One module, three kinds of logic: a state machine on an entity, a pure function,
 module Commerce.Orders
 
 type Money: Decimal
-  check value >= 0.0 rejects InvalidMoney
+  check value >= 0.0 rejects OrderError.InvalidMoney
   verify "zero is money" {
-    (-0.01) rejects InvalidMoney
+    (-0.01) rejects OrderError.InvalidMoney
     (0.00) == 0.00
   }
 

@@ -285,16 +285,21 @@ public class CodeGenExecutionTests
 
         var alias = asm.GetType("Test.AliasBoundary.Bounded");
         Assert.NotNull(alias);
+        // `Create` answers with the declared error (#751); the constructor
+        // throws, and the exception carries the same first failed check.
         var create = alias.GetMethod("Create", BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(create);
-        var invocation = Assert.Throws<TargetInvocationException>(() => { create.Invoke(null, [0L]); });
+        var result = create.Invoke(null, [0L])!;
+        Assert.False((bool)result.GetType().GetProperty("IsOk")!.GetValue(result)!);
+        Assert.Equal("TooSmall", result.GetType().GetProperty("Error")!.GetValue(result)!.GetType().Name);
+        var invocation = Assert.Throws<TargetInvocationException>(() => Activator.CreateInstance(alias, 0L));
         var failure = Assert.IsType<AliasValidationException>(invocation.InnerException);
 
         Assert.Equal("Test.AliasBoundary.BoundaryError.TooSmall", failure.RejectionKind);
         Assert.Equal("minimum", failure.CheckLabel);
         Assert.Equal("value", failure.ParamName);
         Assert.Equal(new ValidationError("value", "OutOfRange", "must be positive"), failure.Error);
-        Assert.Equal("Value '0' is not a valid Bounded (Parameter 'value')", failure.Message);
+        Assert.Equal("Value '0' is not a valid Bounded: must be positive (Parameter 'value')", failure.Message);
     }
 
     [Fact]

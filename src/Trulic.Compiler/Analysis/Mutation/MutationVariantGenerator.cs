@@ -63,7 +63,11 @@ internal static class MutationVariantGenerator
                 // A rejection payload's TOP node is the rejection-kind position;
                 // its interior (payload arguments) is ordinary executable code and
                 // falls through to the site walk below.
-                if (root.Kind == CodeRootKind.RejectionPayload)
+                // An alias check's bare name DEFINES an inline rejection
+                // (#751): renaming it there is not an edit of the kind a
+                // value rejects with, so only its uses are swapped.
+                if (root.Kind == CodeRootKind.RejectionPayload
+                    && !DefinesAliasRejection(declaration, root.Node))
                     AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
 
                 var sites = BoundSites.CollectMemberOperations(root, ctx.Analysis, IsCandidate);
@@ -629,6 +633,9 @@ internal static class MutationVariantGenerator
         return new VariantReference(domain, variantName, payload, shape, declared);
     }
 
+    private static bool DefinesAliasRejection(AstNode declaration, AstNode rejectsExpr) =>
+        declaration is TypeAliasDecl && RejectionForms.Resolve(rejectsExpr) is { Owner: null };
+
     private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
     {
         VariantDomain? found = null;
@@ -638,13 +645,16 @@ internal static class MutationVariantGenerator
             if (found is not null) return null; // ambiguous — decline
             found = domain;
         }
-        return found;
+        // `reject WireId.OutOfRange;` names an alias's own rejections (#751).
+        return found ?? ctx.Domains.AliasRejectionsOf(ownerName);
     }
 
     private static VariantDomain? SingleDomainDeclaring(Context ctx, string variantName)
     {
         VariantDomain? found = null;
-        foreach (var domain in ctx.Domains.Domains)
+        // An alias's own rejections are a domain too (#751): `reject
+        // OutOfRange;` swaps within the alias's rejection set.
+        foreach (var domain in ctx.Domains.Domains.Concat(ctx.Domains.AliasRejections))
         {
             if (!domain.Declares(variantName)) continue;
             if (found is not null) return null; // ambiguous — decline
@@ -685,6 +695,12 @@ internal static class MutationVariantGenerator
                         => e.Variants,
                     _ => null,
                 };
+                if (decl is TypeAliasDecl alias && domain.IsAliasRejection
+                    && string.Equals(alias.Name, domain.Name, StringComparison.Ordinal))
+                    return [.. alias.Checks
+                        .Select(c => RejectionForms.Resolve(c.RejectsExpr))
+                        .Where(f => f is { Owner: null })
+                        .Select(f => f!.Value.Variant)];
                 if (variants is null) continue;
                 var names = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var v in variants) names.Add(v.Name);

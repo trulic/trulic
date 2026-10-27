@@ -1,5 +1,6 @@
 using System.Text;
 using Trulic.Compiler.CodeGen;
+using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using Trulic.Runtime.Verification;
 using Trulic.Verification;
@@ -29,7 +30,8 @@ public static class HoverProvider
         // the type the typing pass gives it (#1241, D5).
         var result = SymbolFinder.FindSymbolAtPosition(workspace, uri, line, column);
         if (result is null)
-            return InferredTypeProvider.HoverAt(workspace, uri, line, column);
+            return AliasRejectionHover(workspace, uri, line, column)
+                ?? InferredTypeProvider.HoverAt(workspace, uri, line, column);
 
         var markdown = FormatSymbol(result.Symbol);
         if (markdown is null)
@@ -73,6 +75,38 @@ public static class HoverProvider
             .Any(group => group.Union.Location.Line == line
                 && column >= group.Union.Location.Column
                 && column <= group.Union.Location.Column + group.Union.Name.Length);
+
+    /// <summary>
+    /// The hover of an alias's own rejection (#751): its scoped name and the
+    /// message its check states, wherever the name is written (the check, a
+    /// <c>rejects</c> clause, a row, an arm, a <c>reject</c> statement).
+    /// </summary>
+    private static HoverResult? AliasRejectionHover(TrulicWorkspace workspace, string uri, int line, int column)
+    {
+        if (workspace.GetSymbolGraph().FindSymbolAt(uri, line, column) is not { Kind: SymbolKind.Variant } key)
+            return null;
+        var alias = workspace.GetAllModules()
+            .Where(m => string.Equals(m.Name, key.Module, StringComparison.Ordinal))
+            .SelectMany(m => m.Declarations.OfType<TypeAliasDecl>())
+            .FirstOrDefault(a => string.Equals(a.Name, key.Container, StringComparison.Ordinal));
+        var check = alias?.Checks.FirstOrDefault(c =>
+            RejectionForms.Resolve(c.RejectsExpr) is { Owner: null } form
+            && string.Equals(form.Variant, key.Name, StringComparison.Ordinal));
+        if (alias is null || check is null)
+            return null;
+        var sb = new StringBuilder();
+        sb.Append("```trulic\n(rejection) ").Append(alias.Name).Append('.').AppendLine(key.Name);
+        sb.AppendLine("```");
+        sb.Append("Raised when `").Append(TrulicExpressionFormatter.Format(check.Condition))
+          .Append("` does not hold for a `").Append(alias.Name).Append("`.");
+        if (AliasRejectionKinds.MessageOf(check) is { } message)
+        {
+            sb.AppendLine();
+            sb.AppendLine("---");
+            sb.Append(message);
+        }
+        return new HoverResult(sb.ToString().ReplaceLineEndings("\n"));
+    }
 
     private static bool IsOnModuleName(TrulicWorkspace workspace, string uri, ModuleDecl module, int line, int column)
     {

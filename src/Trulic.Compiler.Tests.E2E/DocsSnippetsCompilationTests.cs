@@ -113,6 +113,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Billing.Windows",
         "docs/language-reference.md#Docs.Booking",
         "docs/language-reference.md#Docs.BookingNow",
+        "docs/language-reference.md#Docs.AliasLanding",
         "docs/language-reference.md#Docs.AliasVerification",
         "docs/language-reference.md#Docs.BareConstruction",
         "docs/language-reference.md#Docs.BareVariant",
@@ -344,6 +345,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Billing.Windows", 3),
         ("docs/language-reference.md#Docs.Booking", 3),
         ("docs/language-reference.md#Docs.BookingNow", 3),
+        ("docs/language-reference.md#Docs.AliasLanding", 4),
         ("docs/language-reference.md#Docs.AliasVerification", 2),
         ("docs/language-reference.md#Docs.BareConstruction", 2),
         ("docs/language-reference.md#Docs.BareVariant", 4),
@@ -549,9 +551,10 @@ public class DocsSnippetsCompilationTests
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
         // 6 -> 10 with §3.6.1's guarded arrows (#744): three arrow claims and
-        // one fallthrough claim.
-        Assert.Equal(10, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(11, claims.Count);
+        // one fallthrough claim. 10 -> 11 with §3.3's landing example (#751):
+        // its alias adds one check-satisfiability claim.
+        Assert.Equal(11, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(12, claims.Count);
     }
 
     [Fact]

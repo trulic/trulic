@@ -216,11 +216,14 @@ public class ProjectionHandlerPatternE2ETests
         var grade = aliasAssembly.GetType("Test.AliasUnionCheck.Grade")!;
         var create = accepted.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
 
+        // `Create` answers with a Result (#751); the constructor throws.
+        static bool IsOk(object result) => (bool)result.GetType().GetProperty("IsOk")!.GetValue(result)!;
         var pass = grade.GetField("Pass", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
-        Assert.NotNull(create.Invoke(null, [pass]));
+        Assert.True(IsOk(create.Invoke(null, [pass])!));
 
         var fail = grade.GetField("Fail", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
-        var thrown = Assert.Throws<TargetInvocationException>(() => create.Invoke(null, [fail]));
+        Assert.False(IsOk(create.Invoke(null, [fail])!));
+        var thrown = Assert.Throws<TargetInvocationException>(() => Activator.CreateInstance(accepted, fail));
         Assert.IsType<AliasValidationException>(thrown.InnerException);
     }
 

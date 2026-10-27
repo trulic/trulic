@@ -43,6 +43,10 @@ public sealed class ContractValidator
     private IReadOnlyDictionary<CallExpr, TemporalMembers.Member> _conversions =
         new Dictionary<CallExpr, TemporalMembers.Member>();
 
+    /// <summary>The module's analysis, which resolves a <c>rejects</c>
+    /// clause's channels and the landings a body makes (#751).</summary>
+    private ModuleAnalysis? _analysis;
+
     public ContractValidator(SymbolTable symbols)
     {
         _symbols = symbols;
@@ -67,6 +71,7 @@ public sealed class ContractValidator
             module, analysis).ByNode;
         _entered = TransitionTargets.EnteredBy(analysis);
         _unionNamed = TransitionFacts.UnionsIn(analysis);
+        _analysis = analysis;
 
         foreach (var decl in module.Declarations)
         {
@@ -96,14 +101,6 @@ public sealed class ContractValidator
 
     private void ValidateAliasVerify(TypeAliasDecl alias, ModuleAnalysis analysis)
     {
-        if (alias.RejectsType is not null && alias.VerifyBlocks.Count > 0)
-        {
-            AddAliasVerifyError(
-                $"Result-bearing type alias '{alias.Name}' cannot declare construction verify blocks.",
-                alias.VerifyBlocks[0].Location);
-            return;
-        }
-
         foreach (var block in alias.VerifyBlocks)
         {
             if (block.Assertions.Count == 0)
@@ -745,11 +742,23 @@ public sealed class ContractValidator
         if (module is null) throw new ArgumentNullException(nameof(module));
         var functions = module.Declarations.OfType<FunctionDecl>().Where(f => f.Body is not null).ToList();
         if (functions.Count == 0) return [];
-        var conversions = TemporalRejectionSites.Collect(
-            module, ModuleAnalysis.Build(module, allModules ?? [module])).ByNode;
+        var analysis = ModuleAnalysis.Build(module, allModules ?? [module]);
+        var conversions = TemporalRejectionSites.Collect(module, analysis).ByNode;
         return functions.Select(func =>
         {
             var (happyPathCount, verifiedRejections) = TallyRows(func);
+            var required = ComplexityAnalyzer.RequiredTracesAreDetermined(func) ? ComplexityAnalyzer.RequiredDistinctTraces(func) : 1;
+            // A clause that lists channels counts kinds, a landing's included (#751).
+            if (ChannelObligationsOf(func, analysis, conversions) is { } judged)
+            {
+                var raised = judged.Raised.OrderBy(k => k.Spelling, StringComparer.Ordinal).ToList();
+                return new FunctionObligations(
+                    func.Name,
+                    happyPathCount,
+                    required,
+                    raised.Select(k => k.Spelling).ToList(),
+                    raised.Where(k => !judged.Demonstrated.Any(d => d.SameAs(k))).Select(k => k.Spelling).ToList());
+            }
             var used = func.Rejects is null
                 ? []
                 : RejectionUsesOf(func, conversions).Select(u => u.Variant)
@@ -880,6 +889,12 @@ public sealed class ContractValidator
         if (func.Rejects is null)
             return;
 
+        if (_analysis is not null && ChannelObligationsOf(func, _analysis, _conversions) is { } judged)
+        {
+            ValidateChannels(func, judged);
+            return;
+        }
+
         var rejectsTypeName = func.Rejects.Name;
 
         // Collect declared rejection variants from the error type
@@ -920,6 +935,169 @@ public sealed class ContractValidator
                         func.Location));
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The rejection contract of a function whose clause lists channels
+    /// (#751), judged per kind: what the body raises (reject statements,
+    /// checks, civil conversions and landings), what its callees hand on,
+    /// what a row demonstrates, and each raise the clause does not carry.
+    /// </summary>
+    private sealed record ChannelObligations(
+        ChannelSet Channels,
+        IReadOnlyList<RejectionKind> Raised,
+        IReadOnlyList<RejectionKind> HandedOn,
+        IReadOnlyList<RejectionKind> Demonstrated,
+        IReadOnlyList<(string Spelled, SourceLocation At)> Outside,
+        IReadOnlyList<(string Spelled, IReadOnlyList<RejectionKind> Candidates, SourceLocation At)> Ambiguous);
+
+    /// <summary>
+    /// The channel judgement of <paramref name="func"/>, or null where its
+    /// clause takes the single-error path: a clause that does not resolve, or
+    /// that names one whole error no landing in the body rejects on.
+    /// </summary>
+    private static ChannelObligations? ChannelObligationsOf(
+        FunctionDecl func, ModuleAnalysis analysis,
+        IReadOnlyDictionary<CallExpr, TemporalMembers.Member> conversions)
+    {
+        if (func.Rejects is null)
+            return null;
+        var index = analysis.RejectionDomains;
+        var channels = RejectionChannels.Of(func, index);
+        if (channels.HasProblem || channels.Groups.Count == 0)
+            return null;
+        var landed = LandingSites.InFunction(func, analysis)
+            .SelectMany(landing => RejectionChannels.AcceptedAt(channels, landing.Alias, landing.Declaring, analysis))
+            .ToList();
+        var listsChannels = channels.Groups.Count > 1
+            || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
+        // A single whole-error clause keeps the single-error path because its
+        // diagnostics name the bare member, the wording that clause has always
+        // had and its pinned tests and generated docs carry; the channel path
+        // names the owner.
+        if (!listsChannels && landed.Count == 0)
+            return null;
+
+        var raised = new List<RejectionKind>();
+        var outside = new List<(string, SourceLocation)>();
+        var ambiguous = new List<(string, IReadOnlyList<RejectionKind>, SourceLocation)>();
+        foreach (var use in RejectionUsesOf(func, conversions))
+        {
+            if (KindIn(channels, use.Variant, use.Union, index) is { } kind)
+                AddKind(raised, kind);
+            else if (use.Union is null && channels.KindsNamed(use.Variant) is { Count: > 1 } candidates)
+                ambiguous.Add((use.Variant, candidates, use.Location));
+            else
+                outside.Add((use.Union is null ? use.Variant : $"{use.Union}.{use.Variant}", use.Location));
+        }
+        foreach (var kind in landed)
+            AddKind(raised, kind);
+
+        var handedOn = new List<RejectionKind>();
+        foreach (var site in RejectionSites.Unhandled(func.Body, conversions).Calls)
+        {
+            if (analysis.Typed.SymbolOf(site.Call.Target) is not Binding.Symbol.Declaration declaration
+                || analysis.ModuleNamed(declaration.Module) is not { } calleeModule
+                || calleeModule.Declarations.OfType<FunctionDecl>()
+                    .FirstOrDefault(f => string.Equals(f.Name, declaration.Name, StringComparison.Ordinal)) is not { } callee
+                || ExternContracts.GetEffectiveRejects(callee) is null)
+                continue;
+            var calleeIndex = ReferenceEquals(calleeModule, analysis.Module)
+                ? index
+                : VariantDomains.BuildIndex(calleeModule, analysis.VisibleModules.ToList());
+            foreach (var kind in RejectionChannels.Of(callee, calleeIndex).Kinds)
+                if (channels.Kinds.FirstOrDefault(k => k.SameAs(kind)) is { } carried)
+                    AddKind(handedOn, carried);
+        }
+
+        var demonstrated = new List<RejectionKind>();
+        foreach (var verify in func.VerifyBlocks)
+            foreach (var assertion in verify.Assertions)
+            {
+                if (assertion.Expected.RejectsValue is not { } value
+                    || RejectionForms.Resolve(value) is not { } form)
+                    continue;
+                if (KindIn(channels, form.Variant, form.Owner, index) is { } shown)
+                    AddKind(demonstrated, shown);
+                else if (form.Owner is null && channels.KindsNamed(form.Variant) is { Count: > 1 } candidates)
+                    ambiguous.Add((form.Variant, candidates, value.Location));
+            }
+
+        return new ChannelObligations(channels, raised, handedOn, demonstrated, outside, ambiguous);
+
+        static void AddKind(List<RejectionKind> into, RejectionKind kind)
+        {
+            if (!into.Any(k => k.SameAs(kind)))
+                into.Add(kind);
+        }
+    }
+
+    /// <summary>The kind of <paramref name="channels"/> a written rejection
+    /// names: a bare name when exactly one carried kind has it, a qualified one
+    /// when its owner is a carried owner. Null for any other.</summary>
+    private static RejectionKind? KindIn(
+        ChannelSet channels, string variant, string? owner, VariantDomainIndex index)
+    {
+        if (owner is null)
+        {
+            var named = channels.KindsNamed(variant);
+            return named.Count == 1 ? named[0] : null;
+        }
+        if (RejectionForms.ErrorDomainFor(RejectionForms.LastSegment(owner), index) is not { } written)
+            return null;
+        return channels.Kinds.FirstOrDefault(k => k.Group.SameAs(written)
+            && string.Equals(k.Variant.Name, variant, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The rejection obligations over channels (#751): a raised kind owes a
+    /// row (TRULIC3002), a raise the clause does not carry breaks the closed
+    /// set (TRULIC3004), and a carried kind nothing raises or hands on is
+    /// dead (TRULIC3003), an alias's own rejection included.
+    /// </summary>
+    private void ValidateChannels(FunctionDecl func, ChannelObligations judged)
+    {
+        var clause = judged.Channels.Spelling;
+        foreach (var kind in judged.Raised)
+        {
+            if (!judged.Demonstrated.Any(k => k.SameAs(kind)))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.MissingRejectionVerification,
+                    $"Rejection '{kind.Spelling}' is used in function '{func.Name}' but has no verification",
+                    DiagnosticSeverity.Error,
+                    func.Location));
+        }
+        // A bare name two carried owners declare names neither (TRULIC2170).
+        foreach (var (spelled, candidates, at) in judged.Ambiguous)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.AmbiguousRejection,
+                $"Rejection '{spelled}' in function '{func.Name}' is a rejection of "
+                + string.Join(" and ", candidates.Select(c => $"'{c.Group.Name}'"))
+                + $", which `rejects {clause}` each carries. Name the owner the rejection belongs to.",
+                DiagnosticSeverity.Error,
+                at)
+            {
+                Help = "Write " + string.Join(" or ", candidates.Select(c => $"{c.Group.Name}.{spelled}")) + ".",
+            });
+        }
+        foreach (var (spelled, at) in judged.Outside)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ClosedRejectionSetViolation,
+                $"Rejection '{spelled}' is not one of `rejects {clause}` in function '{func.Name}'",
+                DiagnosticSeverity.Error,
+                at));
+        }
+        foreach (var kind in judged.Channels.Kinds)
+        {
+            if (!judged.Raised.Any(k => k.SameAs(kind)) && !judged.HandedOn.Any(k => k.SameAs(kind)))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeadContractMember,
+                    $"Rejection '{kind.Spelling}' is declared in `rejects {clause}` but never used in function '{func.Name}'",
+                    DiagnosticSeverity.Warning,
+                    func.Location));
         }
     }
 

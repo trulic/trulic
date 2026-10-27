@@ -654,11 +654,14 @@ public static class ManifestEmitter
     {
         var input = ExpressionEmitter.EmitCoerced(assertion.Inputs[0], alias.BaseType);
         var aliasType = CommonEmitter.ResolveDeclaredTypeName(_aliases!.Module.Name, alias.Name);
-        var call = $"{aliasType}.Create({input})";
+        // The throwing conversion: Create returns the rejection as a value
+        // (#751), and the row compares the identity the exception carries.
+        var call = $"(({aliasType})({input}))";
         if (assertion.Expected.RejectsValue is { } rejection)
         {
             var kind = CommonEmitter.ResolveVariantName(rejection);
-            var identity = RejectionForms.IdentityOf(rejection, Names()) ?? kind;
+            var identity = AliasRejectionKinds.RowIdentity(
+                rejection, AliasRejectionKinds.ChainOf(alias, _aliases!.Module, _aliases), Names()) ?? kind;
             sb.AppendLine("                    try");
             sb.AppendLine("                    {");
             sb.AppendLine($"                        _ = {call};");
@@ -780,11 +783,17 @@ public static class ManifestEmitter
     {
         var call = new RowCall(
             BuildFunctionCall(sb, assertion, func, functionsClass),
-            FunctionEmitter.ReturnTypeOf(func, emits, context: null));
+            FunctionEmitter.ReturnTypeOf(func, emits, context: null, Domains(), module.Name));
         var (returnsResult, successType) = ResolveResultShape(func);
         var expected = assertion.Expected;
 
-        if (expected.RejectsValue is not null)
+        if (expected.RejectsValue is not null
+            && FunctionEmitter.ChannelsOf(func, Domains()) is { } channels
+            && NeedsChannelRow(channels))
+        {
+            EmitChannelRejectsCheck(sb, call, expected.RejectsValue, channels, module, importedModules);
+        }
+        else if (expected.RejectsValue is not null)
         {
             // The DomainOutcome wrapping lives inside the Result's success arm
             // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
@@ -1626,6 +1635,86 @@ public static class ManifestEmitter
             }
         }
 
+        sb.AppendLine("                    ctx.Pass();");
+    }
+
+    /// <summary>
+    /// Whether a row against <paramref name="channels"/> resolves through the
+    /// channel set (#751): a clause that names a single member, an alias's own
+    /// rejection, or more than one owner. A clause of one whole declared error
+    /// keeps the path above.
+    /// </summary>
+    private static bool NeedsChannelRow(ChannelSet channels) =>
+        channels.Groups.Count > 1
+        || channels.Entries.Any(entry => entry.Member is not null || entry.Group is { IsAliasRejection: true });
+
+    /// <summary>
+    /// A <c>rejects</c> row against a function whose clause lists channels
+    /// (#751). The row's member resolves among the kinds the clause carries: a
+    /// bare name to the one kind of that name, a qualified one to its owner's
+    /// kind. Through a union the test reads the kind the union wraps.
+    /// </summary>
+    private static void EmitChannelRejectsCheck(
+        StringBuilder sb, RowCall callExpr, AstNode rejectsValue, ChannelSet channels,
+        ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
+    {
+        sb.AppendLine($"                    {callExpr.Type} __result = {callExpr.Expression};");
+        sb.AppendLine("                    if (!__result.IsError)");
+        sb.AppendLine("                    {");
+        sb.AppendLine("                        ctx.Fail(\"<ok>\", \"<rejection>\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+
+        if (RejectionForms.Resolve(rejectsValue) is not { } form)
+        {
+            sb.AppendLine($"                    ctx.Unverified(\"{Escape("the `rejects` expectation names no error member")}\");");
+            return;
+        }
+        var errorAccess = channels.Groups.Count > 1 ? "__result.Error.Kind" : "__result.Error";
+        var spelled = form.Owner is null ? form.Variant : $"{form.Owner}.{form.Variant}";
+        RejectionKind? kind;
+        if (form.Owner is null)
+        {
+            var named = channels.KindsNamed(form.Variant);
+            kind = named.Count == 1 ? named[0] : null;
+        }
+        else
+        {
+            var written = RejectionForms.WrittenOwner(form, Names());
+            kind = written is null
+                ? null
+                : channels.Kinds.FirstOrDefault(k => k.Group.SameAs(written)
+                    && string.Equals(k.Variant.Name, form.Variant, StringComparison.Ordinal));
+        }
+        if (kind is null)
+        {
+            var message = $"{spelled} is not a rejection of {channels.Spelling}, the channels this call rejects with";
+            sb.AppendLine(
+                $"                    ctx.Fail(({ActualRejection("__result.Error")}), \"{Escape(spelled)}\", \"{Escape(message)}\");");
+            return;
+        }
+
+        var payload = PayloadItems(form, kind.Group);
+        var binding = payload is { Count: > 0 } ? " __rejected" : string.Empty;
+        sb.AppendLine($"                    if ({errorAccess} is not {ExpressionEmitter.KindPatternType(kind)}{binding})");
+        sb.AppendLine("                    {");
+        sb.AppendLine($"                        ctx.Fail(({errorAccess})?.GetType().Name ?? \"<null>\", \"{Escape(form.Variant)}\");");
+        sb.AppendLine("                        return;");
+        sb.AppendLine("                    }");
+        if (payload is not null)
+        {
+            for (var i = 0; i < payload.Count; i++)
+            {
+                var (field, value) = payload[i];
+                EmitPayloadFieldCheck(
+                    sb,
+                    $"__rejected.{field.Name}",
+                    BindPayloadValue(value, field.Type, module),
+                    field.Type,
+                    $"__rejExp{i}",
+                    $"{form.Variant}.{field.Name}");
+            }
+        }
         sb.AppendLine("                    ctx.Pass();");
     }
 

@@ -48,7 +48,6 @@ public record TypeAliasDecl(
     string Name,
     TypeRef BaseType,
     IReadOnlyList<CheckClause> Checks,
-    TypeRef? RejectsType,
     DocComment? Doc,
     SourceLocation Location
 ) : AstNode(Location)
@@ -261,6 +260,17 @@ public record FunctionDecl(
 {
     /// <summary>The <c>verify … forall</c> blocks, which <see cref="VerifyBlocks"/> does not hold.</summary>
     public IReadOnlyList<ForallBlock> ForallBlocks { get; init; } = Array.Empty<ForallBlock>();
+
+    /// <summary>
+    /// The channels after the first in a <c>rejects A | B</c> clause (#751),
+    /// in the order written. <see cref="Rejects"/> holds the first. Empty for a
+    /// clause of one channel, and for no clause.
+    /// </summary>
+    public IReadOnlyList<TypeRef> MoreRejects { get; init; } = Array.Empty<TypeRef>();
+
+    /// <summary>Every channel the <c>rejects</c> clause names, in order.</summary>
+    internal IEnumerable<TypeRef> RejectsChannels =>
+        Rejects is null ? Array.Empty<TypeRef>() : MoreRejects.Prepend(Rejects);
 
     internal SourceLocation? RejectsClauseLocation { get; init; }
     internal SourceLocation? CapabilitiesClauseLocation { get; init; }

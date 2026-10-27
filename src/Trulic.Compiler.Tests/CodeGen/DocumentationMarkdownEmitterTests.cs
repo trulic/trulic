@@ -621,6 +621,58 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void FunctionSection_RendersEveryRejectsChannel()
+    {
+        // #751: the clause is a set of channels, and the page names each one.
+        var md = EmitMarkdown("""
+            module Test.Channels
+
+            error MathError {
+              DivideByZero
+            }
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Both(i: Integer, d: Integer): WireId
+              rejects MathError.DivideByZero | WireId.OutOfRange
+              verify "both" {
+                (4, 2) == 2
+                (4, 0) rejects MathError.DivideByZero
+                (-4, 2) rejects WireId.OutOfRange
+              }
+            {
+              if (d == 0) {
+                reject MathError.DivideByZero;
+              }
+              let w: WireId = i - d;
+              return w;
+            }
+            """);
+        // The whole section, not a line of it: a channel list that drops or
+        // reorders a channel, or a row that loses its owner, reddens here.
+        var start = md.IndexOf("### `pure Both(", StringComparison.Ordinal);
+        Assert.True(start >= 0, md);
+        var end = md.IndexOf("\n## ", start, StringComparison.Ordinal);
+        var section = (end < 0 ? md.Substring(start) : md.Substring(start, end - start)).TrimEnd();
+        Assert.Equal(
+            string.Join("\n",
+                "### `pure Both(i: Integer, d: Integer): WireId`",
+                "",
+                "**Obligations:** Happy paths 1/1 · Rejections 2/2",
+                "",
+                "**Rejects:** `MathError.DivideByZero | WireId.OutOfRange`",
+                "",
+                "**Verified behaviors:**",
+                "",
+                "- **both**",
+                "  - `(4, 2)` == 2",
+                "  - `(4, 0)` rejects MathError.DivideByZero",
+                "  - `(-4, 2)` rejects WireId.OutOfRange"),
+            section.Replace("\r\n", "\n", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ReadModel_RendersOnItsShapesPage_BuiltFromItsUnion()
     {
         // Re-expressed from a projection's section (#744, D5): a read model

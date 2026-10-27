@@ -239,6 +239,152 @@ public static class ProofRefusalPredicate
             return found;
         });
 
+    /// <summary>The most decimal places a <c>Decimal</c> holds. A result
+    /// whose exact value needs more is rounded by the host (§3.1.4).</summary>
+    internal const int MaxDecimalScale = 28;
+
+    /// <summary>
+    /// The most digits a <c>Decimal</c> whose places nothing bounds can need:
+    /// any value the host holds, 29 whole digits or 28 places. A bound past
+    /// <see cref="HeldDigits"/> is a value the host may round.
+    /// </summary>
+    private static readonly Digits AnyDecimal = new(29, MaxDecimalScale);
+
+    /// <summary>The digits every <c>Decimal</c> holds: a mantissa below
+    /// <c>10²⁸</c> fits the host's 96 bits (<c>2⁹⁶ − 1 ≈ 7.9 × 10²⁸</c>) at
+    /// any scale up to <see cref="MaxDecimalScale"/>.</summary>
+    internal const int HeldDigits = 28;
+
+    /// <summary>The digits a value can need: whole digits before the point
+    /// and places after it. Its mantissa at that scale is below
+    /// <c>10^(Whole + Places)</c>.</summary>
+    private readonly record struct Digits(int Whole, int Places)
+    {
+        public int Total => Whole + Places;
+    }
+
+    /// <summary>
+    /// Which <c>Decimal</c> sums, differences and products in
+    /// <paramref name="module"/> can need more than the host holds by their
+    /// operands' spelling alone: more than <see cref="MaxDecimalScale"/>
+    /// places, or more significant digits than the 96-bit mantissa holds. The
+    /// solver states a <c>Decimal</c> as an exact real and the host rounds such
+    /// a result, so the encoder must PROVE each of these exact before a claim
+    /// over it is <c>Verified</c> (#910, #751). A result whose operands bound
+    /// its digits to <see cref="HeldDigits"/>, such as <c>n * 2.5</c> over an
+    /// <c>Integer</c> <c>n</c>, needs no proof.
+    /// </summary>
+    internal static Func<BinaryExpr, bool> ArithmeticPastPrecision(ModuleDecl module, ModuleAnalysis analysis)
+    {
+        var bounds = ArithmeticDigits(module, analysis);
+        return node => !ExactByConstruction(node)
+                       && bounds.Value.TryGetValue(new DivisionSite(node.Location, node.End), out var digits)
+                       && (digits.Places > MaxDecimalScale || digits.Total > HeldDigits);
+    }
+
+    /// <summary>
+    /// The digits the exact result of every <c>Decimal</c> <c>+</c>, <c>-</c>
+    /// and <c>*</c> in the module can need, keyed by site. A literal needs the
+    /// digits its value has, an <c>Integer</c> its 19 whole digits, and any
+    /// other <c>Decimal</c> value <see cref="AnyDecimal"/>. A sum needs one
+    /// whole digit more than its wider operand and the places of the finer
+    /// one; a product needs the digits of both. Built lazily over the roots
+    /// <see cref="DivisionOperands"/> covers.
+    /// </summary>
+    private static Lazy<IReadOnlyDictionary<DivisionSite, Digits>>
+        ArithmeticDigits(ModuleDecl module, ModuleAnalysis analysis) => new(() =>
+        {
+            var found = new Dictionary<DivisionSite, Digits>();
+            foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            {
+                foreach (var site in BoundSites.Collect(root, analysis, n => n is BinaryExpr { Operator: "*" or "+" or "-" }))
+                {
+                    var node = (BinaryExpr)site.Node;
+                    if (ExpressionTypes.BaseTypeOf(node, site.Scope, analysis) != "Decimal")
+                        continue;
+                    found[new DivisionSite(node.Location, node.End)] = DigitBound(node, site, analysis);
+                }
+            }
+            return found;
+        });
+
+    /// <summary>
+    /// A sum with zero, a difference from or by zero, and a product by one or
+    /// zero: the result is the other operand, its negation, or zero, which the
+    /// host holds whenever it holds the operand.
+    /// </summary>
+    private static bool ExactByConstruction(BinaryExpr node) => node.Operator switch
+    {
+        "+" => IsLiteral(node.Left, 0) || IsLiteral(node.Right, 0),
+        "-" => IsLiteral(node.Left, 0) || IsLiteral(node.Right, 0),
+        "*" => IsLiteral(node.Left, 1) || IsLiteral(node.Right, 1) || IsLiteral(node.Left, 0) || IsLiteral(node.Right, 0),
+        _ => false,
+    };
+
+    private static bool IsLiteral(AstNode node, decimal value) =>
+        node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal
+        && decimal.TryParse(literal.RawValue.Replace("_", ""), System.Globalization.NumberStyles.Number,
+            System.Globalization.CultureInfo.InvariantCulture, out var parsed)
+        && parsed == value;
+
+    private static Digits DigitBound(AstNode node, BoundSite site, ModuleAnalysis analysis)
+    {
+        if (node is BinaryExpr { Operator: "+" or "-" or "*" } exact && ExactByConstruction(exact))
+        {
+            var (left, right) = (DigitBound(exact.Left, site, analysis), DigitBound(exact.Right, site, analysis));
+            return left.Total >= right.Total ? left : right;
+        }
+        switch (node)
+        {
+            case LiteralExpr { Kind: LiteralKind.Integer } literal:
+                return new Digits(WholeDigits(literal.RawValue), 0);
+            case LiteralExpr { Kind: LiteralKind.Decimal } literal:
+                return new Digits(WholeDigits(literal.RawValue), DecimalPlaces(literal.RawValue));
+            case UnaryExpr { Operator: "-" } negation:
+                return DigitBound(negation.Operand, site, analysis);
+            // A quotient by one is its dividend.
+            case BinaryExpr { Operator: "/" } quotient when IsLiteral(quotient.Right, 1):
+                return DigitBound(quotient.Left, site, analysis);
+            case BinaryExpr { Operator: "*" } product:
+            {
+                var (left, right) = (DigitBound(product.Left, site, analysis), DigitBound(product.Right, site, analysis));
+                return Capped(new Digits(left.Whole + right.Whole, left.Places + right.Places));
+            }
+            case BinaryExpr { Operator: "+" or "-" } sum:
+            {
+                var (left, right) = (DigitBound(sum.Left, site, analysis), DigitBound(sum.Right, site, analysis));
+                return Capped(new Digits(Math.Max(left.Whole, right.Whole) + 1, Math.Max(left.Places, right.Places)));
+            }
+            default:
+                return ExpressionTypes.BaseTypeOf(node, site.Scope, analysis) == "Integer"
+                    ? new Digits(19, 0)
+                    : AnyDecimal;
+        }
+
+        // A nested result the host holds is again at most AnyDecimal: it is
+        // checked at its own site, so its operands' digits stop there.
+        static Digits Capped(Digits digits) => new(
+            Math.Min(digits.Whole, AnyDecimal.Whole), Math.Min(digits.Places, AnyDecimal.Places));
+    }
+
+    /// <summary>The whole digits a literal's value has: none below one.</summary>
+    private static int WholeDigits(string raw)
+    {
+        var point = raw.IndexOf('.');
+        var whole = (point < 0 ? raw : raw.Substring(0, point)).Where(char.IsDigit).SkipWhile(c => c == '0').Count();
+        return whole;
+    }
+
+    /// <summary>The places a literal's value needs: its digits after the
+    /// point, less the trailing zeros.</summary>
+    private static int DecimalPlaces(string raw)
+    {
+        var point = raw.IndexOf('.');
+        return point < 0 ? 0 : raw.Substring(point + 1).Where(char.IsDigit).ToArray() is var digits
+            ? new string(digits).TrimEnd('0').Length
+            : 0;
+    }
+
     private sealed class Walker
     {
         private readonly IReadOnlyDictionary<string, FunctionDecl> _byName;

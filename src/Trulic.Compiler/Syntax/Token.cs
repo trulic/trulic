@@ -119,6 +119,8 @@ public enum TokenKind
     AndAnd,
     OrOr,
     Bang,
+    /// <summary>`|` between the channels of a function's `rejects` clause.</summary>
+    Pipe,
     Equals,
 
     // Comments

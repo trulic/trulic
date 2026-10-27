@@ -204,12 +204,17 @@ public sealed class BytesValueSemanticsE2ETests
         var digest = assembly.GetType("Test.BytesAlias.Digest")!;
         var create = digest.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
 
-        var ok = create.Invoke(null, [TrulicBytes.FromHex("deadbeef")]);
+        // `Create` answers with a Result (#751); the constructor throws.
+        var result = create.Invoke(null, [TrulicBytes.FromHex("deadbeef")])!;
+        Assert.True((bool)result.GetType().GetProperty("IsOk")!.GetValue(result)!);
+        var ok = result.GetType().GetProperty("Value")!.GetValue(result);
         Assert.Equal(TrulicBytes.FromHex("deadbeef"), digest.GetProperty("Value")!.GetValue(ok));
         Assert.Equal("deadbeef", ok!.ToString());
 
+        var refused = create.Invoke(null, [TrulicBytes.FromHex("dead")])!;
+        Assert.False((bool)refused.GetType().GetProperty("IsOk")!.GetValue(refused)!);
         Assert.Throws<TargetInvocationException>(
-            () => create.Invoke(null, [TrulicBytes.FromHex("dead")]));
+            () => Activator.CreateInstance(digest, TrulicBytes.FromHex("dead")));
     }
 
     /// <summary>

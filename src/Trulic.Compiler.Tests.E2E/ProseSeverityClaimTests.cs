@@ -394,7 +394,7 @@ public class ProseSeverityClaimTests
             "TRULIC2085", "TRULIC2086", "TRULIC2087", "TRULIC2089", "TRULIC2090", "TRULIC2092",
             "TRULIC2093", "TRULIC2094", "TRULIC2095", "TRULIC2097", "TRULIC2098", "TRULIC2099", "TRULIC2100",
             "TRULIC2101", "TRULIC2102", "TRULIC2103", "TRULIC2105", "TRULIC2106", "TRULIC2118",
-            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
+            "TRULIC2119", "TRULIC2120", "TRULIC2122", "TRULIC2123", "TRULIC2124", "TRULIC2127", "TRULIC2128", "TRULIC2130", "TRULIC2131", "TRULIC2132", "TRULIC2133", "TRULIC2139", "TRULIC2141", "TRULIC2142", "TRULIC2143", "TRULIC2146", "TRULIC2147", "TRULIC2155", "TRULIC2156", "TRULIC2157", "TRULIC2166", "TRULIC2167", "TRULIC2169", "TRULIC2171", "TRULIC2172", "TRULIC3001", "TRULIC3002", "TRULIC3003", "TRULIC3004", "TRULIC3014",
             "TRULIC3017", "TRULIC3019", "TRULIC4001", "TRULIC4003", "TRULIC4007", "TRULIC4010", "TRULIC4011", "TRULIC4012", "TRULIC4013",
             "TRULIC4014",
         ];
@@ -484,12 +484,18 @@ public class ProseSeverityClaimTests
         // and its rejection rule states TRULIC3004 beside "reject" where it
         // stated TRULIC2095 beside "rejects"; the error channel's sentence
         // still states TRULIC2095.
-        Assert.Equal(153, harvest.Claims.Count());
+        // +6 with alias landings (#751, merged from main): the reference,
+        // ADR-0041 and the changelog state TRULIC2171's and TRULIC2172's
+        // error, §6.6.3 TRULIC3003's warning for a declared rejection no
+        // landing or callee raises, and §4.2 TRULIC2100's error for a
+        // handling-form arm that names a member the call never rejects with.
+        Assert.Equal(159, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with the read model's closed set: TRULIC3003's warning.
         // 20 -> 21 with TRULIC2049's warning for a fact arrow never taken.
-        Assert.Equal(21, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
+        // 21 -> 22 with alias landings (#751): §6.6.3 states TRULIC3003's warning.
+        Assert.Equal(22, harvest.Claims.Count(c => c.Claimed == DiagnosticSeverity.Warning));
     }
 
     /// <summary>

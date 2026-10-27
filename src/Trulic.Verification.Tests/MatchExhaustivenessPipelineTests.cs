@@ -669,7 +669,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
             {
                 Assert.Equal("Check_invalid_alias_element", alias.EntryName);
                 Assert.Equal(VerificationState.Unverified, alias.State);
-                Assert.Equal("Value '0' is not a valid Positive (Parameter 'value')", alias.Message);
+                Assert.Equal("Value '0' is not a valid Positive: must be positive (Parameter 'value')", alias.Message);
                 Assert.Equal((7, 36), (alias.Line, alias.Column));
                 Assert.Equal(ModuleVcClaim.None, alias.Claim);
             },

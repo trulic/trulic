@@ -55,7 +55,7 @@ A read-only data contract — a named subset of fields a shape/entity must posse
 _Avoid_: interface, mixin, protocol.
 
 **Constrained alias** (also: **type alias**, **alias**):
-A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. The expression `Name(value)` invokes its validating construction boundary. That boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
+A primitive given semantic meaning and validated by a `check` predicate. Always valid by construction within Trulic. Declared with `type Name: Base check ... rejects ...`. Each check names the rejection it raises: an inline name (`rejects OutOfRange("message")`) declares a member of the alias's own closed rejection set, scoped as `Name.OutOfRange`, and the text is its message, not a payload; a declared error member is raised as it is. The expression `Name(value)` is a **landing**; as a `match` subject it is the handling form. That boundary can carry verification rows; see [§6.1.4](docs/language-reference.md#614-alias-construction-verification).
 _Avoid_: newtype, branded type, refinement type.
 
 **Union**:
@@ -76,6 +76,10 @@ _Avoid_: exception, fault.
 The single, unified term for any domain-level "no" — type construction refusing an invalid value, a function returning an error, or a verify assertion expecting one. The verbs are `rejects` (declaring) and `reject` (statement).
 _Avoid_: failure, throw, exception, error (when describing the act).
 
+**Landing**:
+A position where a base value becomes an alias value and the alias's checks run: an annotated `let`, a `return`, an argument, a record field, or `Alias(value)` (ADR-0041). A landing is a call that can reject. In a function whose `rejects` clause carries the rejection a failed check names, it rejects the function; elsewhere, and always inside a lambda, it throws `AliasValidationException`.
+_Avoid_: coercion, cast, implicit conversion (for the act of entering an alias).
+
 **`check`**:
 A predicate that declares an invariant on a type, shape field set, or transition. Failure produces a rejection. Validation is **fail-fast** in the domain core — only the first failing check is reported.
 _Avoid_: validate, assert, guard, predicate.
@@ -93,7 +97,7 @@ A free-text block at the module level that captures high-level business context.
 _Avoid_: docstring, header comment.
 
 **Closed rejection set**:
-The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error.
+The rule that a function may only reject with kinds declared in its contract (`rejects`). Undeclared rejection is a compile error. The contract is a set: `rejects MathError | WireId.OutOfRange` names whole errors, single members and alias rejections, joined by `|`. A caller propagates a callee's rejections only when the callee's set is inside its own. A landing's rejection counts like a `reject` statement (ADR-0041).
 _Avoid_: checked exceptions, error contract.
 
 **Defect**:

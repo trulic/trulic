@@ -372,7 +372,7 @@ internal static class RejectionForms
     /// selective-import face.
     /// </para>
     /// </summary>
-    private static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)
+    internal static VariantDomain? WrittenOwner(RejectionForm form, RejectionScope scope)
     {
         if (form.OwnerPrefix is not { } prefix)
             return ErrorDomainFor(form.OwnerType!, scope.Domains);
@@ -380,7 +380,7 @@ internal static class RejectionForms
         if (scope.Bindings.Bind(prefix, form.OwnerType!) is not { } declaringModule)
             return null;
 
-        foreach (var domain in scope.Domains.Domains)
+        foreach (var domain in scope.Domains.Domains.Concat(scope.Domains.AliasRejections))
         {
             if (string.Equals(domain.Name, form.OwnerType, StringComparison.Ordinal)
                 && string.Equals(domain.DeclaringModule, declaringModule, StringComparison.Ordinal))
@@ -393,12 +393,20 @@ internal static class RejectionForms
     }
 
     /// <summary>
-    /// The domain a rejection channel's NAME denotes: a declared error the
-    /// module can see, or a built-in error union. The last carries no AST
+    /// The domain a rejection owner's NAME denotes: a declared error the
+    /// module can see, a built-in error union, or the inline rejections of a
+    /// visible constrained alias (#751). A built-in carries no AST
     /// declaration, so the name-keyed index cannot hold it and asking it alone
     /// would call every built-in channel unknown.
     /// </summary>
-    private static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index)
+    internal static VariantDomain? ErrorDomainFor(string name, VariantDomainIndex index) =>
+        DeclaredErrorDomainFor(name, index) ?? index.AliasRejectionsOf(name);
+
+    /// <summary>The domain <paramref name="name"/> denotes as a whole ERROR
+    /// TYPE: a declared error or a built-in error union, never an alias. A
+    /// <c>rejects</c> clause may name a whole error type, and an alias only
+    /// one rejection at a time (#751).</summary>
+    internal static VariantDomain? DeclaredErrorDomainFor(string name, VariantDomainIndex index)
     {
         if (index.DomainOf(name) is { } declared)
             return declared;

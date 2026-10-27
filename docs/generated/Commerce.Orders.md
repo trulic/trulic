@@ -8,12 +8,12 @@
 
 **Constraints:**
 
-- `value >= 0.0` rejects `InvalidMoney`
+- `value >= 0.0` rejects `OrderError.InvalidMoney`
 
 **Verified construction:**
 
 - **zero is money** _[verified]_
-  - `-0.01` rejects InvalidMoney — inferred: `InvalidMoney: ValidationError`
+  - `-0.01` rejects OrderError.InvalidMoney
   - `0.00` == 0.00
 
 ## Unions

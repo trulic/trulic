@@ -424,7 +424,7 @@ public class RefusalReasonTests : IDisposable
             new (string Reason, int Sites)[]
             {
                 ("EqualityInexpressible", 9),
-                ("RefusedOperator", 12),
+                ("RefusedOperator", 13), // 12 -> 13: an assumed inexact Decimal product (#910)
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => (kv.Key, kv.Value))

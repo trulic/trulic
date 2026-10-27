@@ -490,6 +490,41 @@ public sealed partial class Parser
         return parts;
     }
 
+    /// <summary>
+    /// The channels of a function's <c>rejects</c> clause, separated by
+    /// <c>|</c> (#751): <c>rejects MathError | Money.Negative</c>. A channel
+    /// is an error type, or one rejection an alias's check names, written
+    /// <c>Alias.Name</c> or bare when exactly one visible alias names it. The
+    /// first channel is returned on its own, the rest in order.
+    /// </summary>
+    private (TypeRef First, IReadOnlyList<TypeRef> More) ParseRejectsChannels()
+    {
+        var first = ParseRejectsChannel();
+        var more = new List<TypeRef>();
+        while (Kind == TokenKind.Pipe)
+        {
+            Advance();
+            SkipNewlines();
+            more.Add(ParseRejectsChannel());
+        }
+        return (first, more);
+    }
+
+    private TypeRef ParseRejectsChannel()
+    {
+        var type = ParseTypeRefInternal();
+        if (Kind != TokenKind.Dot || type.TypeArgs.Count > 0)
+            return type;
+        var name = type.Name;
+        while (Kind == TokenKind.Dot)
+        {
+            Advance();
+            name += "." + Expect(TokenKind.TypeIdentifier, "after `.` in a `rejects` channel",
+                help: "a channel names an error type or one alias rejection: `rejects MathError | Money.Negative`").Value;
+        }
+        return Spanned(new TypeRef(name, type.TypeArgs, type.Location));
+    }
+
     internal TypeRef ParseTypeRefInternal()
     {
         var loc = Loc;
@@ -667,7 +702,7 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
-        return Spanned(new TypeAliasDecl(name.Value, baseType, checks, null, doc, loc)
+        return Spanned(new TypeAliasDecl(name.Value, baseType, checks, doc, loc)
         {
             VerifyBlocks = verifies,
         });
@@ -1446,6 +1481,7 @@ public sealed partial class Parser
         // Signature clauses, in any order: rejects / using / fulfills / check /
         // verify (with or without forall).
         TypeRef? rejects = null;
+        IReadOnlyList<TypeRef> moreRejects = Array.Empty<TypeRef>();
         IReadOnlyList<string>? capabilities = null;
         IReadOnlyList<string>? fulfills = null;
         SourceLocation? rejectsClauseLocation = null;
@@ -1464,7 +1500,7 @@ public sealed partial class Parser
 
                 rejectsClauseLocation = Loc;
                 Advance();
-                rejects = ParseTypeRefInternal();
+                (rejects, moreRejects) = ParseRejectsChannels();
             }
             else if (Kind == TokenKind.Using)
             {
@@ -1524,6 +1560,7 @@ public sealed partial class Parser
         {
             ForallBlocks = foralls,
             ReturnTags = returnTags,
+            MoreRejects = moreRejects,
             RejectsClauseLocation = rejectsClauseLocation,
             CapabilitiesClauseLocation = capabilitiesClauseLocation,
             FulfillsClauseLocation = fulfillsClauseLocation,

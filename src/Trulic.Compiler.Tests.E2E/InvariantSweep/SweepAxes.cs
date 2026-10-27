@@ -148,6 +148,11 @@ internal static class SweepAxes
         new("return", "FunctionDecl.ReturnType", r => ReturnUse(r)),
         new("function-rejects", "FunctionDecl.Rejects",
             r => $"pure Use(n: Integer): Integer rejects {r.TypeName}\n{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
+        // A channel after the first, `rejects A | B` (#751): the clause holds
+        // each further channel in its own list.
+        new("function-more-rejects", "FunctionDecl.MoreRejects",
+            r => $"error SweepFirst {{\n  A\n}}\n\npure Use(n: Integer): Integer rejects SweepFirst | {r.TypeName}\n"
+                + $"{SmokeRow("(1) == 1")}\n{{\n  return n;\n}}"),
         new("proof-binding", "FunctionDecl.ForallBlocks.Bindings.Type", r => ClaimUse("proof", r.TypeName)),
         new("conjecture-binding", "FunctionDecl.ForallBlocks.Bindings.Type", r => ClaimUse("conjecture", r.TypeName)),
         new("alias-base", "TypeAliasDecl.BaseType", r => $"type Holder: {r.TypeName}"),
@@ -217,8 +222,9 @@ internal static class SweepAxes
         {
             ["MatchExpr.Handling.Success"] = "the rewriter records a callee's success type there",
             ["MatchExpr.Handling.Errors"] = "the rewriter records a callee's error union there",
+            ["RejectionHandling.Owners.Success"] = "the rewriter records each owner's part of a mixed alias call there (#751)",
+            ["RejectionHandling.Owners.Errors"] = "the rewriter records each owner's error type of a mixed alias call there (#751)",
             ["EnumDecl.Variants.Fields.Type"] = "an enum's members project to variants with no fields (TRULIC1011)",
-            ["TypeAliasDecl.RejectsType"] = "the parser never writes it; an alias's checks name their rejections",
             ["ShapeDecl.Transitions.Handles.Facts.Params.Type"] = "a fact takes no parameters (#744, PR 4): the parser never writes one",
             ["EntityDecl.Transitions.Handles.Facts.Params.Type"] = "a fact takes no parameters (#744, PR 4): the parser never writes one",
             ["UnionDecl.Transitions.Handles.Facts.Params.Type"] = "a fact takes no parameters (#744, PR 4): the parser never writes one",

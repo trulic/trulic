@@ -162,11 +162,11 @@ pure Id(n: {typeName}): {typeName}
     /// <c>Verified</c> beside a <c>Refused</c> proof.</para>
     /// </summary>
     [Theory]
-    [InlineData("Decimal", "a * a", "a >= 0.0", ">= 0.0")]
+    [InlineData("Decimal", "a * 2", "a >= 0.0", ">= 0.0")]
     [InlineData("Decimal", "a + a", "a >= 0.0", ">= 0.0")]
     [InlineData("Decimal", "a * 3.0", "a >= 0.0", ">= 0.0")]
     [InlineData("Decimal", "0.0 - a - a", "a <= 0.0", ">= 0.0")]
-    [InlineData("Money", "a * a", "a >= 0.0", ">= 0.0")]
+    [InlineData("Money", "a * 2", "a >= 0.0", ">= 0.0")]
     public void BothTiersDeclineAnOverflowingDecimalBody(
         string typeName, string body, string filter, string claim)
     {
@@ -196,26 +196,30 @@ pure Compute(a: {typeName}): {typeName}
 
     /// <summary>
     /// The other direction, so the widened draw is not a generator that fails
-    /// everything: a bounded claim over the same body stays `Verified` in both
-    /// tiers, and the boundary values the filter excludes cost it nothing.
+    /// everything: a bounded claim over the same body stays `Verified` in the
+    /// sampler, and the proof reaches no defect. The proof still refuses it,
+    /// for the product's precision rather than a defect: a 28-digit input
+    /// doubles past what a Decimal holds (#751).
     /// </summary>
     [Fact]
-    public void BothTiersVerifyTheSameBodyOnceItIsBounded()
+    public void BothTiersReachNoDefectOnceTheBodyIsBounded()
     {
         const string source = @"
 module T
 
-pure Square(a: Decimal): Decimal
+pure Double(a: Decimal): Decimal
   verify ""concrete"" { (2.0) == 4.0 }
   verify ""non-negative"" forall (a) where a >= 0.0 && a <= 1000.0 {
     (a) >= 0.0
   }
 {
-  return a * a;
+  return a * 2;
 }
 ";
         Assert.Equal(ConjectureSampler.Outcome.Verified, Sample(source).Outcome);
-        Assert.Equal(ProofDischargeEngine.Outcome.Verified, Discharge(source).Outcome);
+        var proved = Discharge(source);
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, proved.Outcome);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, proved.Reason);
     }
 
     /// <summary>
@@ -236,7 +240,7 @@ pure Square(a: Decimal): Decimal
     /// </summary>
     [Theory]
     [InlineData("Decimal", "a + b", "b >= 0.0", "(a, b) >= a")]
-    [InlineData("Decimal", "a * b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0")]
+    [InlineData("Decimal", "a * 2 + b", "a >= 0.0 && b >= 0.0", "(a, b) >= 0.0")]
     [InlineData("Integer", "a + b", "b >= 0", "(a, b) >= a")]
     [InlineData("Integer", "a * b", "a >= 0 && b >= 0", "(a, b) >= 0")]
     public void BothTiersDeclineAnOverflowingTwoBindingBody(

@@ -129,8 +129,8 @@ internal static class CrossModuleGraph
             {
                 case TypeAliasDecl t:
                     foreach (var n in FlattenTypeRef(t.BaseType)) yield return n;
-                    if (t.RejectsType is not null)
-                        foreach (var n in FlattenTypeRef(t.RejectsType)) yield return n;
+                    foreach (var check in t.Checks)
+                        if (RejectedErrorOwner(check.RejectsExpr) is { } owner) yield return owner;
                     break;
                 case TraitDecl tr:
                     foreach (var f in tr.Fields)
@@ -155,8 +155,8 @@ internal static class CrossModuleGraph
                     foreach (var p in f.Params)
                         foreach (var n in FlattenTypeRef(p.Type)) yield return n;
                     foreach (var n in FlattenTypeRef(f.ReturnType)) yield return n;
-                    if (f.Rejects is not null)
-                        foreach (var n in FlattenTypeRef(f.Rejects)) yield return n;
+                    foreach (var channel in f.RejectsChannels)
+                        foreach (var n in FlattenTypeRef(channel)) yield return n;
                     break;
             }
         }
@@ -192,6 +192,17 @@ internal static class CrossModuleGraph
         foreach (var group in handles)
             foreach (var n in FlattenTypeRef(group.Union)) yield return n;
     }
+
+    /// <summary>The error a check rejects with when it names a declared
+    /// member (<c>MathError.Negative</c>, also with a payload); null for an
+    /// inline name, which the alias itself declares.</summary>
+    private static string? RejectedErrorOwner(AstNode rejects) => rejects switch
+    {
+        CallExpr call => RejectedErrorOwner(call.Target),
+        ConstructExpr ctor => RejectedErrorOwner(new QualifiedIdentifierExpr(ctor.Type.Name.Split('.'), ctor.Location)),
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^2],
+        _ => null,
+    };
 
     private static IEnumerable<string> FlattenTypeRef(TypeRef type)
     {
