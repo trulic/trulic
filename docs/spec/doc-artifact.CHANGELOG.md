@@ -35,6 +35,9 @@ A whole record's `transitionGraph` gains `commands`: each command with its
 `checks`, `fulfills`) and its `otherwise`. Its arrows start from `_` and
 enter no state, so no `transitions` edge names them, and until then the
 artifact left a whole record's commands out.
+A fact member's arrow gains `uncertified` when the solver could not state
+the guards of its chain, as a coverage cell's `uncertified` says of a
+command's.
 
 ## 0.26 — 2026-10
 

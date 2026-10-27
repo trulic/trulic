@@ -885,7 +885,8 @@ public static class DocumentationJsonEmitter
     /// block's states, null on a whole record.
     /// </summary>
     private static void WriteFactMembers(
-        Utf8JsonWriter w, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase)
+        Utf8JsonWriter w, HandlesGroup group, IReadOnlyList<string>? states, string anchorBase,
+        string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         // A check's anchor names its variant and the arrow's place among the
         // variant's arrows in the group, which two members may share.
@@ -932,6 +933,16 @@ public static class DocumentationJsonEmitter
                     w.WriteString("when", TrulicExpressionFormatter.Format(guard));
                 if (arrow.Checks.Count > 0)
                     WriteChecksArray(w, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}");
+                // The solver could not state the arrow's chain (#744), as a
+                // coverage cell's `uncertified` says of a command's.
+                if (verificationStatus is not null
+                    && verificationStatus.TryGetValue(
+                        DocVerificationStatus.KeyFor(
+                            TransitionChains.FactChainOwner(targetDeclaration, group, fact.Name),
+                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
+                        out var status)
+                    && status == DocVerificationStatus.Uncertified)
+                    w.WriteBoolean("uncertified", true);
                 w.WriteEndObject();
             }
             w.WriteEndArray();
@@ -1061,7 +1072,8 @@ public static class DocumentationJsonEmitter
                 foreach (var name in TransitionFacts.VariantsNamed(group))
                     w.WriteStringValue(name);
                 w.WriteEndArray();
-                WriteFactMembers(w, group, states, $"{anchorOwnerBase}/handles/{group.Union.Name}");
+                WriteFactMembers(w, group, states, $"{anchorOwnerBase}/handles/{group.Union.Name}",
+                    targetDeclaration, verificationStatus);
                 w.WriteEndObject();
             }
             w.WriteEndArray();

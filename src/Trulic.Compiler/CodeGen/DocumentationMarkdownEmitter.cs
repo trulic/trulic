@@ -1093,7 +1093,8 @@ public static class DocumentationMarkdownEmitter
         WriteInitRecord(sb, transitions);
         if (transitions.WholeRecord)
             WriteRecordCommands(sb, transitions);
-        WriteFacts(sb, transitions, transitions.WholeRecord ? null : [.. statusUnion.Variants.Select(variant => variant.Name)]);
+        WriteFacts(sb, transitions, transitions.WholeRecord ? null : [.. statusUnion.Variants.Select(variant => variant.Name)],
+            targetDeclaration, verificationStatus);
         // A decorating block shows its union's arrows with its own clauses
         // after the union's (#744, Q5). A whole record is one state, so it
         // has neither the table nor the diagram (#744, D6).
@@ -1147,8 +1148,12 @@ public static class DocumentationMarkdownEmitter
     /// is no arm of <c>Apply</c> (TRULIC2049): a listed arrow shows the
     /// sources it is taken from, and one taken from none is left out.
     /// <paramref name="states"/> are the block's states, null on a whole record.
+    /// "(uncertified)" marks an arrow whose chain the solver could not state,
+    /// as the coverage matrix marks a command's cell.
     /// </summary>
-    private static void WriteFacts(StringBuilder sb, TransitionsBlock transitions, IReadOnlyList<string>? states)
+    private static void WriteFacts(
+        StringBuilder sb, TransitionsBlock transitions, IReadOnlyList<string>? states,
+        string targetDeclaration, IReadOnlyDictionary<string, string>? verificationStatus)
     {
         var facts = transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))).ToList();
         if (facts.Count == 0)
@@ -1164,8 +1169,15 @@ public static class DocumentationMarkdownEmitter
                     continue;
                 var checks = string.Concat(arrow.Checks.Select(check =>
                     $" `check {EscapePipe(TrulicExpressionFormatter.Format(check.Condition))} rejects {EscapePipe(TrulicExpressionFormatter.Format(check.RejectsExpr))}`"));
+                var uncertified = verificationStatus is not null
+                    && verificationStatus.TryGetValue(
+                        DocVerificationStatus.KeyFor(
+                            TransitionChains.FactChainOwner(targetDeclaration, group, fact.Name),
+                            DocVerificationStatus.Arrow, arrow.Location.Line, arrow.Location.Column),
+                        out var status)
+                    && status == DocVerificationStatus.Uncertified;
                 sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(FactArrow(arrow, arrow.FromAny ? null : taken))).Append('`')
-                  .Append(checks).Append(" |\n");
+                  .Append(uncertified ? " (uncertified)" : "").Append(checks).Append(" |\n");
             }
         }
         sb.Append('\n');

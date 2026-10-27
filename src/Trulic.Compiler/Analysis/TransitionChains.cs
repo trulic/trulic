@@ -67,6 +67,17 @@ internal static class TransitionChains
     internal static string ChainOwner(string owner, TransitionsBlock block, TransitionEntry entry) =>
         owner + "." + OverloadName(block, entry);
 
+    /// <summary>
+    /// The name a fact's chain rows are filed under (#744): the declaration
+    /// that holds the block, then the group's union and the variant, since
+    /// two groups may name a variant alike. A fact is never named like a
+    /// command (TRULIC2003), and has no overloads. The chain generator files
+    /// each row under it and the docs read it back, as for
+    /// <see cref="ChainOwner"/>.
+    /// </summary>
+    internal static string FactChainOwner(string owner, HandlesGroup group, string variant) =>
+        $"{owner}.{group.Union.Name}.{variant}";
+
     /// <summary>Whether any arrow of the transition carries a guard.</summary>
     internal static bool IsGuarded(TransitionEntry entry) =>
         entry.Arrows.Any(arrow => arrow.Guard is not null);

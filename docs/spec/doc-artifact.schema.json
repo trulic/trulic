@@ -435,7 +435,8 @@
                             "description": "The arrow's `with { … }` updates, in source order. Omitted when it has none."
                           },
                           "when": { "type": "string", "description": "Rendered `when` guard: the arrow is taken only when it holds, and a fact's arrows are read top down. Omitted for an unguarded arrow." },
-                          "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a fact that fails one is refused with its `rejects` value. Omitted when it has none." }
+                          "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" }, "description": "The arrow's checks: a fact that fails one is refused with its `rejects` value. Omitted when it has none." },
+                          "uncertified": { "type": "boolean", "description": "Present and true when the solver could not state the guards of the arrow's chain, so whether an input takes it is not certified, as a coverage cell's `uncertified` says of a command's." }
                         }
                       },
                       "description": "The member's arrows as written, leaving out any taken from no state (TRULIC2049)."
