@@ -64,6 +64,9 @@ public class LandingRunFailureTests : IDisposable
         var error = Assert.Single(run.Diagnostics, d => d.Code == SureFailure);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.StartsWith("`CodeLength_rows` lands a constant that is not a valid Code: ", error.Message, StringComparison.Ordinal);
+        // The error points at the landing (`"ab"`), not at the row that ran it.
+        Assert.Equal(11, error.Location.Line);
+        Assert.Equal(20, error.Location.Column);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == SoundnessAlarm);
     }
 

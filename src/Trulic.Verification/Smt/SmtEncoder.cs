@@ -1670,6 +1670,9 @@ internal sealed class SmtEncoder : IDisposable
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
         var (la, ra) = _exprEncoder.OrderableOperands(op, lhs, rhs);
+        // A claim's comparison gives the same monotone facts an in-body one
+        // does (R2.11): `t ≤ s ⇒ rnd(t) ≤ s` for a value `s` the host keeps.
+        _exprEncoder.RecordMonotoneFacts(la, ra);
 
         return op switch
         {

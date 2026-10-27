@@ -162,6 +162,41 @@ public class LandingGateTests
         {
           return total / parts;
         }
+
+        pure Tiered(n: Integer): WireId
+          verify "rows" {
+            (5) == 5
+            (-3) == 0
+          }
+        {
+          return table (n) {
+            (< 0) => 0
+            (_) => n
+          };
+        }
+
+        pure Magnitude(n: Integer): Integer
+          verify "rows" { (-2) == 2 }
+        {
+          if (n < 0) {
+            return 0 - n;
+          }
+          return n;
+        }
+
+        pure AlwaysOut(i: Integer, strict: Boolean): Integer
+          rejects WireId.OutOfRange
+          verify "rows" {
+            (1, false) == 1
+            (1, true) rejects WireId.OutOfRange
+          }
+        {
+          if (strict) {
+            let w: WireId = -Magnitude(i) - 1;
+            return w.Value;
+          }
+          return i;
+        }
         """;
 
     private Diagnostic UnprovenAt(int line, int column) =>
@@ -180,7 +215,7 @@ public class LandingGateTests
 
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Matches(
-            @"^`i` may not be a valid WireId: Z3 found it can be -\d+, which fails `value >= 0` \(WireId\.OutOfRange\)\.$",
+            @"^`i` may not be a valid WireId: Z3 found it can be -1, which fails `value >= 0` \(WireId\.OutOfRange\)\.$",
             error.Message);
         Assert.Equal(
             "Remedies, in order: 1) take `i` as a `WireId` parameter, so the caller lands it; "
@@ -189,6 +224,9 @@ public class LandingGateTests
             + "4) declare the rejection: `rejects WireId.OutOfRange`.",
             error.Help);
         Assert.Equal(VerificationState.Failed, LandingAt("Bare", 35, 19).State);
+        // The row carries the remedies after the message's first line, so the
+        // editor, which reads the row, shows them too.
+        Assert.Equal(error.Message + "\n" + error.Help, LandingAt("Bare", 35, 19).Message);
     }
 
     [Theory]
@@ -219,7 +257,8 @@ public class LandingGateTests
     {
         var error = UnprovenAt(80, 29);
 
-        Assert.StartsWith("`x` may not be a valid WireId: Z3 found it can be -", error.Message, StringComparison.Ordinal);
+        // Each input is shrunk toward zero, so the value is the nearest failing one.
+        Assert.StartsWith("`x` may not be a valid WireId: Z3 found it can be -1,", error.Message, StringComparison.Ordinal);
         // A lambda cannot raise through the function's clause.
         Assert.DoesNotContain("declare the rejection", error.Help, StringComparison.Ordinal);
     }
@@ -244,13 +283,98 @@ public class LandingGateTests
     }
 
     [Fact]
-    public void EachLeafOfATable_IsOwed()
+    public void EachLeafOfATable_IsOwed_UnderItsRowAndNoRowAboveIt()
     {
-        // The first leaf is a `Money` already; the second needs the row's
-        // condition, which the gate does not read.
+        // The first leaf is a `Money` already. The second is read where its
+        // row matches and the row above it does not, so Z3 names a real
+        // counterexample, shrunk toward zero.
         Assert.Equal(
-            "cannot prove that `base.Value - 1.00` is a valid Money: Z3 does not read the condition that leads here.",
+            "`base.Value - 1.00` may not be a valid Money: Z3 found that for base = 0 it is -1, "
+            + "which fails `value >= 0.0` (MoneyError.Negative).",
             UnprovenAt(109, 12).Message);
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 108);
+    }
+
+    [Fact]
+    public void ACarriedLandingThatFailsOnEveryPath_IsASureFailure()
+    {
+        // `-Magnitude(i) - 1` is below zero for every `i`, so the clause's
+        // rejection always fires: the landing is a defect, not a rejection.
+        var error = Assert.Single(_run.Diagnostics, d => d.Code == "TRULIC2173" && d.Location.Line == 148);
+        Assert.Equal(21, error.Location.Column);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(
+            "`-Magnitude(i) - 1` is never a valid WireId: it fails `value >= 0` (WireId.OutOfRange) "
+            + "wherever the code reaches it. The value fails on every path, so a declared rejection does not make it valid.",
+            error.Message);
+        Assert.Equal(
+            "write `reject WireId.OutOfRange` where the code means to reject, or land a value the checks accept.",
+            error.Help);
+        Assert.Equal(VerificationState.Failed, LandingAt("AlwaysOut", 148, 21).State);
+        Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 148);
+    }
+
+    [Fact]
+    public void ASureFailure_ReplaysFromTheProofCache_AsASureFailure()
+    {
+        // The second run reads the landing's answer from the per-function
+        // cache; the error it rebuilds is the same TRULIC2173, help and all.
+        var root = Path.Combine(Path.GetTempPath(), "trulic-landing-cache-" + Guid.NewGuid().ToString("N"));
+        var sources = Path.Combine(root, "src");
+        Directory.CreateDirectory(sources);
+        try
+        {
+            File.WriteAllText(Path.Combine(sources, "Cached.trulic"), """
+                module Gate.Cached
+
+                type WireId: Integer
+                  check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+                pure Magnitude(n: Integer): Integer
+                  verify "rows" { (-2) == 2 }
+                {
+                  if (n < 0) {
+                    return 0 - n;
+                  }
+                  return n;
+                }
+
+                pure AlwaysOut(i: Integer, strict: Boolean): Integer
+                  rejects WireId.OutOfRange
+                  verify "rows" {
+                    (1, false) == 1
+                    (1, true) rejects WireId.OutOfRange
+                  }
+                {
+                  if (strict) {
+                    let w: WireId = -Magnitude(i) - 1;
+                    return w.Value;
+                  }
+                  return i;
+                }
+                """);
+            var cache = Path.Combine(root, "cache");
+
+            var first = Assert.Single(VerifyRunner.Run(sources, cache).Diagnostics, d => d.Code == "TRULIC2173");
+            var replayed = Assert.Single(VerifyRunner.Run(sources, cache).Diagnostics, d => d.Code == "TRULIC2173");
+
+            Assert.Equal(first.Message, replayed.Message);
+            Assert.Equal(first.Help, replayed.Help);
+            Assert.Equal((first.Location.Line, first.Location.Column), (replayed.Location.Line, replayed.Location.Column));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    [Fact]
+    public void ATableLeafTheRowsAboveItGuard_Proves()
+    {
+        // `n` is reached only where `n < 0` fails, so it is a valid WireId.
+        Assert.Equal(VerificationState.Verified, LandingAt("Tiered", 127, 12).State);
+        Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 127);
     }
 }

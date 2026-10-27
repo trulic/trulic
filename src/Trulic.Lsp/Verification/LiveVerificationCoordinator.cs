@@ -171,9 +171,20 @@ public sealed class LiveVerificationCoordinator : IDisposable
             }
         }
 
-        return TraceCoverageChecker.Check(closure, results)
+        var diagnostics = TraceCoverageChecker.Check(closure, results)
             .Select(t => t.Diagnostic)
             .ToList();
+
+        // A row that threw at a landing (#751, R2.4): a constant that fails
+        // its alias is a sure failure (TRULIC2173), and a throw at a landing
+        // the gate proved is the soundness alarm (TRULIC3021), as in
+        // `trulic compile`. Only this file's rows are stored, so only the
+        // target's path is named.
+        var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
+        diagnostics.AddRange(VerifyRunner.LandingRunFailures(
+                results, results, closure, paths, alarmNeedsAProvenLanding: true)
+            .Select(found => found.Diagnostic));
+        return diagnostics;
     }
 
     /// <summary>

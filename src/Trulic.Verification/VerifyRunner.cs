@@ -343,8 +343,8 @@ public static class VerifyRunner
     }
 
     /// <summary>
-    /// Attribute each unproven-landing error (#751) to the module its row
-    /// names, so it prints with its file as any analysis error does. Every
+    /// Attribute each unproven-landing error and each sure failure of a
+    /// carried landing (#751) to the module its row names, so it prints with its file as any analysis error does. Every
     /// other module-VC diagnostic stays unattributed, as before.
     /// </summary>
     internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
@@ -358,7 +358,7 @@ public static class VerifyRunner
         foreach (var diagnostic in output.Diagnostics)
         {
             string? module = null;
-            if (diagnostic.Code == DiagnosticCodes.UnprovenLanding)
+            if (diagnostic.Code is DiagnosticCodes.UnprovenLanding or DiagnosticCodes.SureLandingFailure)
             {
                 var at = rows.FindIndex(r =>
                     r.Line == diagnostic.Location.Line && r.Column == diagnostic.Location.Column);
@@ -391,9 +391,24 @@ public static class VerifyRunner
         IReadOnlyList<VerificationResult> results,
         ModuleVcGenerator.Output output,
         IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<string> modulePaths)
+        IReadOnlyList<string> modulePaths) =>
+        LandingRunFailures(results, output.Results, modules, modulePaths, alarmNeedsAProvenLanding: false);
+
+    /// <summary>
+    /// The same reading over the gate's rows <paramref name="landings"/>. The
+    /// editor holds the rows of whichever tiers have answered, so it passes
+    /// <paramref name="alarmNeedsAProvenLanding"/>: the alarm then needs a
+    /// proven row for the alias in the function that threw, and a throw
+    /// before the gate answered raises nothing.
+    /// </summary>
+    internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<VerificationResult> landings,
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        bool alarmNeedsAProvenLanding)
     {
-        if (output.Results.Any(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified))
+        if (landings.Any(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified))
             yield break;
         var paths = modulePaths.ToList();
         // Built once, on the first throw, for every result that reads them.
@@ -415,9 +430,17 @@ public static class VerifyRunner
                 .Any(a => string.Equals($"{modules[file].Name}.{a.Name}", target, StringComparison.Ordinal));
             moduleLookup ??= UfcsRewriter.BuildModuleLookup(modules);
             calleeEmits ??= UfcsRewriter.BuildCalleeEmits(modules);
-            var sure = onAlias
-                || LandingProofGenerator.LandsAConstantAt(modules, file, target, alias, moduleLookup, calleeEmits);
-            var location = new SourceLocation(result.Line, result.Column);
+            var row = new SourceLocation(result.Line, result.Column);
+            var constant = onAlias
+                ? row
+                : LandingProofGenerator.ConstantLandingAt(modules, file, target, alias, moduleLookup, calleeEmits);
+            var sure = constant is not null;
+            var location = constant ?? row;
+            if (!sure && alarmNeedsAProvenLanding && !landings.Any(r => r.Claim == ModuleVcClaim.AliasLanding
+                    && r.State == VerificationState.Verified
+                    && string.Equals(r.TargetFunction, target, StringComparison.Ordinal)
+                    && r.EntryName.Contains($".{alias}.", StringComparison.Ordinal)))
+                continue;
             yield return new ModuleDiagnostic(modules[file].Name, sure
                 ? new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,

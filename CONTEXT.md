@@ -81,7 +81,7 @@ A position where a base value becomes an alias value and the alias's checks run:
 _Avoid_: coercion, cast, implicit conversion (for the act of entering an alias).
 
 **Landing gate**:
-The proof that a landing the clause does not carry cannot fail (ADR-0041). `trulic compile` and the editor ask Z3 to prove the alias's checks from the facts in scope; an unproven landing is `TRULIC3020`, a locked error with a counterexample or the fact Z3 does not read. A numeric constant that fails its alias is a **sure failure**, `TRULIC2173`, even under a clause that carries it. A proven landing keeps its run-time check, and a throw there is the **soundness alarm**, `TRULIC3021`.
+The proof that a landing the clause does not carry cannot fail (ADR-0041). `trulic compile` and the editor ask Z3 to prove the alias's checks from the facts in scope; an unproven landing is `TRULIC3020`, a locked error with a counterexample or the fact Z3 does not read. A numeric constant that fails its alias is a **sure failure**, `TRULIC2173`, even under a clause that carries it, and so is a carried landing that no value it can take passes. A proven landing keeps its run-time check, and a throw there is the **soundness alarm**, `TRULIC3021`.
 _Avoid_: landing check, landing validation (the run-time check is the alias's `check`).
 
 **`check`**:

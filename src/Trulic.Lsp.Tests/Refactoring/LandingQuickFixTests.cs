@@ -17,8 +17,14 @@ public class LandingQuickFixTests
 {
     private const string Uri = "file:///landing.trulic";
 
+    // As the editor shows it: the gate's row carries the remedies after the
+    // first line, and the reading stops at that line.
     private const string Counterexample =
-        "`i` may not be a valid WireId: Z3 found it can be -10, which fails `value >= 0` (WireId.OutOfRange).";
+        "`i` may not be a valid WireId: Z3 found it can be -1, which fails `value >= 0` (WireId.OutOfRange).\n"
+        + "Remedies, in order: 1) take `i` as a `WireId` parameter, so the caller lands it; "
+        + "2) guard the landing with `if (i >= 0) { … }`; "
+        + "3) handle it with `match WireId(i) { WireId.OutOfRange => …  w => … }`; "
+        + "4) declare the rejection: `rejects WireId.OutOfRange`.";
 
     // The landing `i` is on (1-based) line 11, column 19: LSP (10, 18).
     private const string Source = """
@@ -46,7 +52,7 @@ public class LandingQuickFixTests
         Assert.Equal("i", reading.Expression);
         Assert.Equal("WireId", reading.Alias);
         Assert.Equal("WireId.OutOfRange", reading.Rejection);
-        Assert.Equal("-10", Assert.Single(reading.Inputs, kv => kv.Key == "i").Value);
+        Assert.Equal("-1", Assert.Single(reading.Inputs, kv => kv.Key == "i").Value);
     }
 
     [Fact]
@@ -121,7 +127,7 @@ public class LandingQuickFixTests
     {
         var action = Assert.Single(await LandingActionsAsync(Counterexample), a => a.Title.StartsWith("Declare", StringComparison.Ordinal));
 
-        Assert.Equal("Declare `rejects WireId.OutOfRange` on Bare and add the row `(-10) rejects WireId.OutOfRange`", action.Title);
+        Assert.Equal("Declare `rejects WireId.OutOfRange` on Bare and add the row `(-1) rejects WireId.OutOfRange`", action.Title);
         Assert.Equal(
             """
             module Test.Landing
@@ -133,7 +139,7 @@ public class LandingQuickFixTests
               rejects WireId.OutOfRange
               verify "rows" {
                 (1) == 1
-                (-10) rejects WireId.OutOfRange
+                (-1) rejects WireId.OutOfRange
               }
             {
               let w: WireId = i;

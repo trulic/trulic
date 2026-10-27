@@ -545,8 +545,11 @@ public class DocsSnippetsCompilationTests
         // its alias adds one check-satisfiability claim. 11 -> 13 with the
         // landing gate (#751): the README's `Rate` adds `vc.check.Rate`, and
         // `AmountDue`'s return is the proven landing `vc.landing.AmountDue`.
-        Assert.Equal(13, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(14, claims.Count);
+        // 13 -> 14 with the sure-failure check of a carried landing (#751):
+        // §3.3's example carries its landing's rejection, and the gate now
+        // asks whether that landing fails on every path. It does not.
+        Assert.Equal(14, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(15, claims.Count);
     }
 
     [Fact]

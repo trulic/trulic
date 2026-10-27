@@ -45,7 +45,11 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal static class LandingProofGenerator
 {
-    /// <summary>One landing that owes a proof, found without Z3.</summary>
+    /// <summary>One landing that owes a proof, found without Z3. A
+    /// <paramref name="Carried"/> landing owes none, because the clause
+    /// carries each rejection it can raise; Z3 only asks whether it fails on
+    /// every path (TRULIC2173), and <paramref name="Checks"/> holds every
+    /// check of the alias.</summary>
     internal sealed record Owed(
         AstNode Node,
         AstNode Value,
@@ -54,7 +58,8 @@ internal static class LandingProofGenerator
         IReadOnlyList<CheckClause> Checks,
         bool InLambda,
         FunctionDecl? Function,
-        int Ordinal);
+        int Ordinal,
+        bool Carried = false);
 
     /// <summary>A landing's answer: the result row and, unless it proved,
     /// the error it reports.</summary>
@@ -161,18 +166,26 @@ internal static class LandingProofGenerator
                     || !accepted.Any(k => k.SameAs(kind)))
                 .ToList();
             if (checks.Count == 0)
+            {
+                // Carried: a failure rejects through the clause, unless it
+                // fails on every path.
+                if (alias.Checks.Count > 0)
+                    owed.Add(new Owed(node, value, alias, declaring, alias.Checks.ToList(), inLambda, function, owed.Count, Carried: true));
                 return;
+            }
             owed.Add(new Owed(node, value, alias, declaring, checks, inLambda, function, owed.Count));
         }
     }
 
     /// <summary>
-    /// Whether <paramref name="targetFqn"/> lands a constant at the alias
-    /// <paramref name="aliasName"/> (R2.4): a value no path changes, which the
-    /// gate leaves to the run, so its failure at run time is a sure failure
-    /// rather than a proof the run contradicts.
+    /// Where <paramref name="targetFqn"/> lands a constant at the alias
+    /// <paramref name="aliasName"/> (R2.4), or null where it lands none: a
+    /// value no path changes, which the gate leaves to the run, so its failure
+    /// at run time is a sure failure rather than a proof the run contradicts.
+    /// The location is the constant's own, so the error points at the
+    /// landing rather than at the row that ran it.
     /// </summary>
-    internal static bool LandsAConstantAt(
+    internal static SourceLocation? ConstantLandingAt(
         IReadOnlyList<ModuleDecl> modules, int moduleIndex, string targetFqn, string aliasName,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits)
@@ -191,11 +204,11 @@ internal static class LandingProofGenerator
                 var value = LandingSites.AliasCalled(landing.Node, analysis) is not null
                     ? ((CallExpr)landing.Node).Arguments[0]
                     : landing.Node;
-                if (LandingSites.ResultLeaves(value).Any(leaf => IsConstant(leaf, analysis)))
-                    return true;
+                if (LandingSites.ResultLeaves(value).FirstOrDefault(leaf => IsConstant(leaf, analysis)) is { } constant)
+                    return constant.Location;
             }
         }
-        return false;
+        return null;
     }
 
     /// <summary>Whether a constant judges this landing without Z3: a numeric
@@ -525,15 +538,54 @@ internal static class LandingProofGenerator
         /// own (R2.9): an argument, a record field, a <c>with</c> update. Only
         /// the landing's value must be read, so a sibling Z3 does not read
         /// (<c>Items: order.Items.add(item)</c>) costs the landing nothing. A
-        /// landing under a branch of the unread expression (an arm, a row, an
+        /// landing under a branch of the unread expression (an arm, an
         /// <c>if</c> side, the right of <c>&amp;&amp;</c>) loses the condition
-        /// that leads to it, which is noted as unread.
+        /// that leads to it, which is noted as unread. A row of a table is
+        /// the exception: its result is read where its row matches and no row
+        /// above it does, when Z3 reads those rows (<see cref="RowMatches"/>).
         /// </summary>
         private void EncodeNestedLandings(AstNode failed, Dictionary<string, Expr> env)
         {
+            if (failed is TableExpr failedTable)
+            {
+                VisitTable(failedTable, conditional: false);
+                return;
+            }
             var branches = Branches(failed);
             foreach (var child in AstWalk.Children(failed))
                 Visit(child, branches);
+
+            // Row k is read under ¬(row 1 ∨ … ∨ row k−1) ∧ row k. From the
+            // first row Z3 does not read, each row loses its condition.
+            void VisitTable(TableExpr table, bool conditional)
+            {
+                var subjects = table.InputVars.Select(subject => Read(subject, env)).ToList();
+                var above = new List<BoolExpr>();
+                var readable = !conditional;
+                foreach (var row in table.Rows)
+                {
+                    var matches = readable ? RowMatches(table, row, subjects, env) : null;
+                    if (matches is null)
+                    {
+                        readable = false;
+                        Visit(row.Result, conditional: true);
+                        continue;
+                    }
+                    var guard = above.Count == 0
+                        ? matches
+                        : _ctx.MkAnd(_ctx.MkNot(above.Count == 1 ? above[0] : _ctx.MkOr(above.ToArray())), matches);
+                    _encoder.PushPathGuard(guard);
+                    try
+                    {
+                        Visit(row.Result, conditional: false);
+                    }
+                    finally
+                    {
+                        _encoder.PopPathGuard();
+                    }
+                    above.Add(matches);
+                }
+            }
 
             void Visit(AstNode node, bool conditional)
             {
@@ -566,6 +618,11 @@ internal static class LandingProofGenerator
                     }
                     return;
                 }
+                if (node is TableExpr table)
+                {
+                    VisitTable(table, conditional);
+                    return;
+                }
                 var nested = conditional || Branches(node);
                 foreach (var child in AstWalk.Children(node))
                     Visit(child, nested);
@@ -573,6 +630,107 @@ internal static class LandingProofGenerator
 
             static bool Branches(AstNode node) =>
                 node is MatchExpr or TableExpr or IfExpr or BinaryExpr { Operator: "&&" or "||" };
+        }
+
+        /// <summary>A term for <paramref name="node"/>, or null where Z3 does
+        /// not read it; nothing is noted as unread.</summary>
+        private Expr? Read(AstNode node, Dictionary<string, Expr> env, string? expected = null)
+        {
+            var depth = _encoder.PathDepth;
+            try
+            {
+                return _encoder.Encode(node, env, expected);
+            }
+            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+            {
+                _encoder.TrimPath(depth);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// When <paramref name="row"/> of <paramref name="table"/> matches, or
+        /// null where Z3 does not read one of its patterns. A wildcard matches
+        /// anything; a comparison pattern (<c>&gt;= 100.00</c>) compares; any
+        /// other pattern is an equality. A <c>String</c> has no literal term in
+        /// Z3 (ADR-0028), so a string pattern on a <c>String</c> subject is a
+        /// constant of the subject's sort, one per spelling, each distinct
+        /// from the others: two spellings name two strings, and a string
+        /// equal to none of them exists.
+        /// </summary>
+        private BoolExpr? RowMatches(TableExpr table, TableRow row, List<Expr?> subjects, Dictionary<string, Expr> env)
+        {
+            if (row.Patterns.Count != subjects.Count)
+                return null;
+            var all = new List<BoolExpr>();
+            for (var column = 0; column < subjects.Count; column++)
+            {
+                var pattern = row.Patterns[column];
+                if (ExpressionTypes.IsWildcard(pattern))
+                    continue;
+                if (subjects[column] is not { } subject
+                    || PatternMatches(subject, table.InputVars[column], pattern, env) is not { } matches)
+                    return null;
+                all.Add(matches);
+            }
+            return all.Count switch
+            {
+                0 => _ctx.MkTrue(),
+                1 => all[0],
+                _ => _ctx.MkAnd(all.ToArray()),
+            };
+        }
+
+        private BoolExpr? PatternMatches(Expr subject, AstNode subjectNode, AstNode pattern, Dictionary<string, Expr> env)
+        {
+            var expected = _analysis.Typed.TypeOf(subjectNode)?.Type is { } type ? _analysis.BaseTypeName(type) : null;
+            if (ComparisonPatterns.IsLeadingOperatorPattern(pattern))
+            {
+                var comparison = (BinaryExpr)pattern;
+                if (subject is not ArithExpr left || Read(comparison.Right, env, expected) is not ArithExpr right)
+                    return null;
+                (left, right) = SameSort(left, right);
+                return comparison.Operator switch
+                {
+                    "<" => _ctx.MkLt(left, right),
+                    "<=" => _ctx.MkLe(left, right),
+                    ">" => _ctx.MkGt(left, right),
+                    ">=" => _ctx.MkGe(left, right),
+                    _ => null,
+                };
+            }
+            if (pattern is LiteralExpr { Kind: LiteralKind.String } text && subject.Sort is UninterpretedSort)
+                return _ctx.MkEq(subject, StringTerm(subject.Sort, text.RawValue));
+            var value = Read(pattern, env, expected);
+            if (subject is ArithExpr arithmetic && value is ArithExpr other)
+            {
+                var (left, right) = SameSort(arithmetic, other);
+                return _ctx.MkEq(left, right);
+            }
+            return value is not null && subject.Sort.Equals(value.Sort) ? _ctx.MkEq(subject, value) : null;
+        }
+
+        private (ArithExpr, ArithExpr) SameSort(ArithExpr left, ArithExpr right) =>
+            (left, right) switch
+            {
+                (IntExpr whole, _) when right is not IntExpr => (_ctx.MkInt2Real(whole), right),
+                (_, IntExpr whole) when left is not IntExpr => (left, _ctx.MkInt2Real(whole)),
+                _ => (left, right),
+            };
+
+        // One constant per string spelling a row names, distinct from each other.
+        private readonly Dictionary<(Sort Sort, string Text), Expr> _strings = new();
+
+        private Expr StringTerm(Sort sort, string text)
+        {
+            if (_strings.TryGetValue((sort, text), out var known))
+                return known;
+            var term = _ctx.MkConst($"str!{_strings.Count}", sort);
+            foreach (var ((otherSort, _), other) in _strings)
+                if (otherSort.Equals(sort))
+                    _baseFacts.Add(_ctx.MkNot(_ctx.MkEq(term, other)));
+            _strings[(sort, text)] = term;
+            return term;
         }
 
         /// <summary>
@@ -685,6 +843,8 @@ internal static class LandingProofGenerator
 
         private Outcome Unreached(Owed landing, AstNode shown, string sourceFile)
         {
+            if (landing.Carried)
+                return new Outcome(Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
             var reason = _failures.FirstOrDefault(f => Contains(f.Node, shown)).Reason
                 ?? "the expression that holds it";
             return CannotProve(landing, shown, sourceFile, _root.TargetFqn, reason,
@@ -715,10 +875,14 @@ internal static class LandingProofGenerator
                     var passes = AllChecks(earlier.Alias, earlier.Term);
                     facts.Add(earlier.Guard is null ? passes : _ctx.MkImplies(earlier.Guard, passes));
                 }
+                if (landing.Carried)
+                    return FailsOnEveryPath(landing, shown, reached, facts, axiomsBefore, sourceFile);
                 (owedHolds, owedChecks) = OwedCondition(landing, reached.Term);
             }
             catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
             {
+                if (landing.Carried)
+                    return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
                 return CannotProve(landing, shown, sourceFile, target, Unreadable(landing.Alias.Name, ex),
                     VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
@@ -751,7 +915,7 @@ internal static class LandingProofGenerator
                     // The model found is read before the small-model search,
                     // whose checks replace the solver's last answer.
                     var found = solver.Model;
-                    var model = SmallModel(solver, evaluations) ?? found;
+                    var model = SmallModel(solver, evaluations, found);
                     var failing = owedChecks.FirstOrDefault(c => model.Eval(c.Holds) == "false");
                     var check = failing.Check ?? landing.Checks[0];
                     var bindings = AllInputs
@@ -772,35 +936,114 @@ internal static class LandingProofGenerator
             }
         }
 
-        /// <summary>A model whose numeric inputs are as small as Z3 finds
-        /// within a few bounds, so the counterexample reads as an author would
-        /// write one; null when no bounded model exists (the unbounded one
-        /// stands).</summary>
-        private RemoteModel? SmallModel(BoundedSolver solver, List<Expr> evaluations)
+        /// <summary>
+        /// Whether a carried landing fails on every path (R2.4): no value it
+        /// takes where the code reaches it passes the alias's checks, read in
+        /// order as the emitted validator reads them. The first check whose
+        /// conjunction with the facts and the checks before it is
+        /// unsatisfiable fails wherever the landing runs, so the clause's
+        /// rejection is no excuse: TRULIC2173. A fact Z3 does not read only
+        /// widens what the landing may take, so an unsatisfiable answer stays
+        /// sure. Any other answer owes nothing.
+        /// </summary>
+        private Outcome FailsOnEveryPath(
+            Owed landing, AstNode shown, Reached reached, List<BoolExpr> facts, int axiomsBefore, string sourceFile)
+        {
+            var target = _root.TargetFqn;
+            var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = reached.Term };
+            var checks = landing.Alias.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
+            for (var i = axiomsBefore; i < _encoder.DomainAxioms.Count; i++)
+                facts.Add(_encoder.DomainAxioms[i]);
+            using var solver = SolverBounds.NewSolver(_ctx);
+            foreach (var fact in facts)
+                solver.Assert(fact);
+            if (reached.Guard is not null)
+                solver.Assert(reached.Guard);
+            foreach (var (check, holds) in checks)
+            {
+                solver.Assert(holds);
+                if (solver.Check() == Status.UNSATISFIABLE)
+                    return SureFailure(landing, shown, sourceFile, target, check);
+            }
+            return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
+        }
+
+        /// <summary>
+        /// A model whose numeric inputs are as near zero as Z3 finds, so the
+        /// counterexample reads as an author would write one: <c>-1</c>, not
+        /// <c>-10</c>. Z3 first finds a model within a few bounds; then each
+        /// input in turn is shrunk toward zero by a binary search on a whole
+        /// bound of its size, with the inputs before it kept at theirs. The
+        /// unbounded model <paramref name="found"/> stands when no bounded
+        /// model exists.
+        /// </summary>
+        private RemoteModel SmallModel(BoundedSolver solver, List<Expr> evaluations, RemoteModel found)
         {
             var numeric = AllInputs.Select(i => i.Term).OfType<ArithExpr>().ToList();
             if (numeric.Count == 0)
-                return null;
+                return found;
+            RemoteModel? model = null;
             foreach (var bound in new long[] { 10, 1000, 2147483647 })
             {
-                solver.Push();
-                try
+                if (Holds(solver, evaluations, numeric.Select(input => (input, (BigInteger)bound))) is { } bounded)
                 {
-                    foreach (var input in numeric)
-                    {
-                        var high = input.Sort is IntSort ? (ArithExpr)_ctx.MkInt(bound) : _ctx.MkReal(bound);
-                        var low = input.Sort is IntSort ? (ArithExpr)_ctx.MkInt(-bound) : _ctx.MkReal(-bound);
-                        solver.Assert(_ctx.MkLe(low, input), _ctx.MkLe(input, high));
-                    }
-                    if (RoundingRefinement.Check(_ctx, solver, _encoder, evaluations) is { Status: Status.SATISFIABLE, Leans: false })
-                        return solver.Model;
-                }
-                finally
-                {
-                    solver.Pop();
+                    model = bounded;
+                    break;
                 }
             }
-            return null;
+            if (model is null)
+                return found;
+            var kept = new List<(ArithExpr Input, BigInteger Bound)>();
+            foreach (var input in numeric)
+            {
+                if (Z3Values.Rational(model.Eval(input)) is not { } value)
+                    continue;
+                // The whole bound the value is within now: a model under it
+                // is known to exist.
+                var high = BigInteger.Abs(value.Num) % value.Den == 0
+                    ? BigInteger.Abs(value.Num) / value.Den
+                    : BigInteger.Abs(value.Num) / value.Den + 1;
+                var low = BigInteger.MinusOne;
+                while (high - low > 1)
+                {
+                    var middle = low + (high - low) / 2;
+                    if (Holds(solver, evaluations, kept.Append((input, middle))) is { } smaller)
+                    {
+                        model = smaller;
+                        high = middle;
+                    }
+                    else
+                    {
+                        low = middle;
+                    }
+                }
+                kept.Add((input, high));
+            }
+            return model;
+        }
+
+        /// <summary>A model with each input within its bound, or null.</summary>
+        private RemoteModel? Holds(
+            BoundedSolver solver, List<Expr> evaluations, IEnumerable<(ArithExpr Input, BigInteger Bound)> bounds)
+        {
+            solver.Push();
+            try
+            {
+                foreach (var (input, bound) in bounds)
+                {
+                    var spelled = bound.ToString(CultureInfo.InvariantCulture);
+                    var high = input.Sort is IntSort ? (ArithExpr)_ctx.MkInt(spelled) : _ctx.MkReal(spelled);
+                    var low = input.Sort is IntSort ? (ArithExpr)_ctx.MkInt("-" + spelled) : _ctx.MkReal("-" + spelled);
+                    solver.Assert(_ctx.MkLe(low, input), _ctx.MkLe(input, high));
+                }
+                return RoundingRefinement.Check(_ctx, solver, _encoder, evaluations) is { Status: Status.SATISFIABLE, Leans: false }
+                    ? solver.Model
+                    : null;
+            }
+            finally
+            {
+                solver.Pop();
+            }
         }
 
         private BoolExpr AllChecks(TypeAliasDecl alias, Expr term)
@@ -874,9 +1117,7 @@ internal static class LandingProofGenerator
             $"`{spelled}` may not be a valid {landing.Alias.Name}: "
             + $"{found}, which fails `{TrulicExpressionFormatter.Format(check.Condition)}`"
             + (rejection is null ? "." : $" ({rejection}).");
-        return new Outcome(
-            Result(landing, sourceFile, target, VerificationState.Failed, message, VerificationFailureReason.ProofDisproven),
-            Diagnostic(landing, message));
+        return Report(landing, sourceFile, target, VerificationState.Failed, VerificationFailureReason.ProofDisproven, message);
     }
 
     private static Outcome CannotProve(
@@ -886,12 +1127,56 @@ internal static class LandingProofGenerator
         var message =
             $"cannot prove that `{TrulicExpressionFormatter.Format(shown)}` is a valid {landing.Alias.Name}: "
             + $"Z3 does not read {unread}.";
-        return new Outcome(Result(landing, sourceFile, target, state, message, reason), Diagnostic(landing, message));
+        return Report(landing, sourceFile, target, state, reason, message);
     }
 
-    private static Outcome FromCache(ModuleVcSubject subject, VerificationResult cached, Owed landing) =>
-        new(cached with { SourceFile = subject.SourceFile, Line = subject.Line, Column = subject.Column },
-            cached.State == VerificationState.Verified || cached.Message is null ? null : Diagnostic(landing, cached.Message));
+    /// <summary>A carried landing that fails <paramref name="check"/> on
+    /// every path (TRULIC2173).</summary>
+    private static Outcome SureFailure(Owed landing, AstNode shown, string sourceFile, string target, CheckClause check)
+    {
+        var rejection = LandingConstantJudge.RejectionSpelling(check, landing.Alias);
+        var message =
+            $"`{TrulicExpressionFormatter.Format(shown)}` is never a valid {landing.Alias.Name}: it fails "
+            + $"`{TrulicExpressionFormatter.Format(check.Condition)}`"
+            + (rejection is null ? "" : $" ({rejection})")
+            + " wherever the code reaches it. "
+            + "The value fails on every path, so a declared rejection does not make it valid.";
+        var help = rejection is null
+            ? "land a value the checks accept."
+            : $"write `reject {rejection}` where the code means to reject, or land a value the checks accept.";
+        return Report(landing, sourceFile, target, VerificationState.Failed, SureFailureReason, message, help);
+    }
+
+    /// <summary>The reason a sure failure carries: on this path, no value the
+    /// landing takes inhabits the alias.</summary>
+    internal const VerificationFailureReason SureFailureReason = VerificationFailureReason.TypeUninhabited;
+
+    /// <summary>
+    /// The row and the error for one answer. The row's message carries the
+    /// help after its first line, so the editor, which reads only the row,
+    /// shows it too (and a cached row keeps it); the error splits them again.
+    /// </summary>
+    private static Outcome Report(
+        Owed landing, string sourceFile, string target, VerificationState state,
+        VerificationFailureReason reason, string message, string? help = null)
+    {
+        help ??= Help(landing, reason);
+        return new Outcome(
+            Result(landing, sourceFile, target, state, message + "\n" + help, reason),
+            Error(landing, reason, message, help));
+    }
+
+    private static Outcome FromCache(ModuleVcSubject subject, VerificationResult cached, Owed landing)
+    {
+        var row = cached with { SourceFile = subject.SourceFile, Line = subject.Line, Column = subject.Column };
+        if (cached.State == VerificationState.Verified || cached.Message is null)
+            return new Outcome(row, null);
+        var reason = cached.Reason ?? VerificationFailureReason.RefusedOperator;
+        var split = cached.Message.IndexOf('\n', StringComparison.Ordinal);
+        return split < 0
+            ? new Outcome(row, Error(landing, reason, cached.Message, Help(landing, reason)))
+            : new Outcome(row, Error(landing, reason, cached.Message[..split], cached.Message[(split + 1)..]));
+    }
 
     private static VerificationResult Result(
         Owed landing, string sourceFile, string target, VerificationState state, string? message,
@@ -908,13 +1193,25 @@ internal static class LandingProofGenerator
             Reason: reason,
             Tier: VcTier.Fast);
 
-    /// <summary>The error at the landing, with the remedies in the order the
+    /// <summary>The error at the landing: a sure failure (TRULIC2173), or an
+    /// unproven landing (TRULIC3020) with the remedies in the order the
     /// language prefers them (§3.3.1).</summary>
-    internal static Diagnostic Diagnostic(Owed landing, string message) =>
-        new(DiagnosticCodes.UnprovenLanding, message, DiagnosticSeverity.Error, landing.Value.Location)
+    private static Diagnostic Error(Owed landing, VerificationFailureReason reason, string message, string help) =>
+        new(reason == SureFailureReason ? DiagnosticCodes.SureLandingFailure : DiagnosticCodes.UnprovenLanding,
+            message, DiagnosticSeverity.Error, landing.Value.Location)
         {
-            Help = Remedies(landing),
+            Help = help,
         };
+
+    private static string Help(Owed landing, VerificationFailureReason reason)
+    {
+        if (reason != SureFailureReason)
+            return Remedies(landing);
+        var rejection = LandingConstantJudge.RejectionSpelling(landing.Checks[0], landing.Alias);
+        return rejection is null
+            ? "land a value the checks accept."
+            : $"write `reject {rejection}` where the code means to reject, or land a value the checks accept.";
+    }
 
     internal static string Remedies(Owed landing)
     {

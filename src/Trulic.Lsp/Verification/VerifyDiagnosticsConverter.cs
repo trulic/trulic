@@ -32,14 +32,18 @@ public static class VerifyDiagnosticsConverter
         if (result.Line <= 0) return null;
 
         // An alias landing the gate did not prove (#751) is the locked
-        // TRULIC3020 error. The policy leaves module-VC rows to their
-        // generator, whose diagnostics the editor drops, so the row carries it.
+        // TRULIC3020 error, and a carried landing that fails on every path is
+        // the sure failure TRULIC2173. The policy leaves module-VC rows to
+        // their generator, whose diagnostics the editor drops, so the row
+        // carries it, with the remedies after its first line.
         if (result.Claim == ModuleVcClaim.AliasLanding)
         {
             return result.State == VerificationState.Verified
                 ? null
                 : new CompilerDiagnostic(
-                    Code: DiagnosticCodes.UnprovenLanding,
+                    Code: result.Reason == VerificationFailureReason.TypeUninhabited
+                        ? DiagnosticCodes.SureLandingFailure
+                        : DiagnosticCodes.UnprovenLanding,
                     Message: result.Message ?? "cannot prove this alias landing",
                     Severity: Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error,
                     Location: new SourceLocation(result.Line, result.Column));

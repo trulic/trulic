@@ -265,4 +265,25 @@ public class VerifyDiagnosticsConverterTests
         Assert.Equal(message, diag.Message);
         Assert.Equal((9, 12), (diag.Location.Line, diag.Location.Column));
     }
+
+    [Fact]
+    public void Convert_ACarriedLandingThatFailsOnEveryPath_IsTheSureFailureTrulic2173()
+    {
+        // The gate's row names the reason; the remedies after the first line
+        // reach the editor with the message.
+        const string message =
+            "`-Magnitude(i) - 1` is never a valid WireId: it fails `value >= 0` (WireId.OutOfRange) wherever the code reaches it. "
+            + "The value fails on every path, so a declared rejection does not make it valid.\n"
+            + "write `reject WireId.OutOfRange` where the code means to reject, or land a value the checks accept.";
+        var result = new VerificationResult(
+            "vc.landing.F.WireId.9.12", "src.trulic", 9, 12, VerificationState.Failed,
+            Message: message, Claim: ModuleVcClaim.AliasLanding, Reason: VerificationFailureReason.TypeUninhabited);
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC2173", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(message, diag.Message);
+    }
 }

@@ -151,6 +151,25 @@ internal sealed class SmtExprEncoder
         var step = places is null ? _ctx.MkReal(1) : _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, places.Value).ToString(System.Globalization.CultureInfo.InvariantCulture));
         _domainAxioms.Add(_ctx.MkLe(_ctx.MkSub(app, real), step));
         _domainAxioms.Add(_ctx.MkLe(_ctx.MkSub(real, app), step));
+        if (places is null)
+        {
+            // The host's own rounding is also relative: |rnd(t) − t| ≤
+            // max(|t|·10^-28, 10^-28). A result rounded at scale 28 moves by
+            // at most half of 10^-28; one rounded to fit the 96-bit mantissa
+            // keeps a mantissa of at least about 7.9·10^27, so it moves by at
+            // most about 6.3·10^-29·|t|. HostRoundingBoundTests checks the
+            // bound against the host.
+            var ulp = _ctx.MkReal("1/" + System.Numerics.BigInteger.Pow(10, 28).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            // Three cases, so each is linear: t ≥ 1, t ≤ −1, and between.
+            BoolExpr Within(ArithExpr near) =>
+                _ctx.MkAnd(_ctx.MkLe(_ctx.MkSub(app, real), near), _ctx.MkLe(_ctx.MkSub(real, app), near));
+            var one = _ctx.MkReal(1);
+            var minusOne = _ctx.MkReal(-1);
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkGe(real, one), Within((ArithExpr)_ctx.MkMul(real, ulp))));
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkLe(real, minusOne), Within((ArithExpr)_ctx.MkMul(_ctx.MkUnaryMinus(real), ulp))));
+            _domainAxioms.Add(_ctx.MkImplies(
+                _ctx.MkAnd(_ctx.MkGt(real, minusOne), _ctx.MkLt(real, one)), Within(ulp)));
+        }
         foreach (var operand in OperandsUnder(real))
             if (Kept(operand, places))
                 RecordMonotone(rounding, operand);
@@ -207,7 +226,7 @@ internal sealed class SmtExprEncoder
     /// keeps gives: the rounding is monotone, and keeps such a value, so
     /// <c>t ≥ s ⇒ rnd(t) ≥ s</c> and <c>t ≤ s ⇒ rnd(t) ≤ s</c>.
     /// </summary>
-    private void RecordMonotoneFacts(Expr left, Expr right)
+    internal void RecordMonotoneFacts(Expr left, Expr right)
     {
         Record(left, right);
         Record(right, left);

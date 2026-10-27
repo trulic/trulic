@@ -39,10 +39,15 @@ internal static class LandingQuickFixes
         @"(?<name>[A-Za-z_][A-Za-z0-9_]*) = (?<value>[^,]+)",
         RegexOptions.CultureInvariant);
 
-    /// <summary>The reading of a TRULIC3020 message, or null for any other text.</summary>
+    /// <summary>The reading of a TRULIC3020 message, or null for any other
+    /// text. Only the first line is read: the editor's message carries the
+    /// remedies after it.</summary>
     public static Reading? Read(string message)
     {
         ArgumentNullException.ThrowIfNull(message);
+        var newline = message.IndexOf('\n', StringComparison.Ordinal);
+        if (newline >= 0)
+            message = message[..newline].TrimEnd('\r');
         if (Counterexample.Match(message) is { Success: true } found)
         {
             var expression = found.Groups["expr"].Value;
