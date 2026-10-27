@@ -213,6 +213,56 @@ public class CSharpHostAxisTests
         Assert.True(errors.Count == 0, $"{name}:\n" + string.Join("\n", errors.Take(10)));
     }
 
+    /// <summary>
+    /// A C# 15 project on <c>net10.0</c> that already declares one of the
+    /// types a union declaration or a closed record needs (its own polyfill)
+    /// gets only the ones it lacks: each type is looked up on its own, so the
+    /// generated copy never sits beside the project's (CS0101), and a union
+    /// declaration still finds the other.
+    /// </summary>
+    [Theory]
+    [InlineData("UnionAttribute")]
+    [InlineData("IUnion")]
+    [InlineData("IsClosedTypeAttribute")]
+    public void AHostThatDeclaresOneSupportType_GetsOnlyTheOthers(string declared)
+    {
+        var host = CSharpHostAxis.Net10CSharp15;
+        var own = declared switch
+        {
+            "UnionAttribute" =>
+                "[global::System.AttributeUsage(global::System.AttributeTargets.Class | global::System.AttributeTargets.Struct, AllowMultiple = false)]\n"
+                + "internal sealed class UnionAttribute : global::System.Attribute { }",
+            "IUnion" => "internal interface IUnion { object? Value { get; } }",
+            _ => "[global::System.AttributeUsage(global::System.AttributeTargets.Class, Inherited = false)]\n"
+                + "internal sealed class IsClosedTypeAttribute : global::System.Attribute { }",
+        };
+        var project = CSharpCompilation.Create(
+            "AxisOwnSupport_" + Guid.NewGuid().ToString("N"),
+            ConsumersOf(host)
+                .Append(("ConsumerSupport.cs", "#nullable enable\nnamespace System.Runtime.CompilerServices\n{\n" + own + "\n}\n"))
+                .Select(consumer => CSharpSyntaxTree.ParseText(consumer.Item2, host.ParseOptions, path: consumer.Item1)),
+            host.References,
+            RoslynReferences.NrtStrictOptions);
+        var driver = CSharpGeneratorDriver.Create(
+            generators: [new Trulic.SourceGenerator.TrulicGenerator().AsSourceGenerator()],
+            additionalTexts: [new TrulicFile("Axis.trulic", Module)],
+            parseOptions: host.ParseOptions);
+
+        driver.RunGeneratorsAndUpdateCompilation(project, out var built, out _);
+
+        var generated = built.SyntaxTrees.Where(tree => !tree.FilePath.StartsWith("Consumer", StringComparison.Ordinal))
+            .Select(tree => tree.ToString()).ToList();
+        Assert.Contains(generated, text => text.Contains(TenderDeclaration, StringComparison.Ordinal));
+        Assert.Equal(declared != "UnionAttribute",
+            generated.Any(text => text.Contains("internal sealed class UnionAttribute", StringComparison.Ordinal)));
+        Assert.Equal(declared != "IUnion",
+            generated.Any(text => text.Contains("internal interface IUnion", StringComparison.Ordinal)));
+        Assert.Equal(declared != "IsClosedTypeAttribute",
+            generated.Any(text => text.Contains("internal sealed class IsClosedTypeAttribute", StringComparison.Ordinal)));
+        var errors = built.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+        Assert.True(errors.Count == 0, $"{declared}:\n" + string.Join("\n", errors.Take(10)));
+    }
+
     private sealed class TrulicFile(string path, string content) : AdditionalText
     {
         private readonly Microsoft.CodeAnalysis.Text.SourceText _text =

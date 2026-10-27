@@ -108,7 +108,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
     /// emitted attribute where the runtime library does not declare one the
     /// project can reach; and a union declaration for a union with type cases
     /// where the compiler also knows <c>union</c>, with the emitted attribute
-    /// and interface where the runtime library does not declare both.
+    /// and interface each where the project cannot reach one.
     /// </summary>
     internal static CSharpHost HostOf(ParseOptions parseOptions, Compilation compilation)
     {
@@ -130,9 +130,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             ClosedTypes: closedTypes,
             HasClosedTypeAttribute: closedTypes && Declares("System.Runtime.CompilerServices.IsClosedTypeAttribute"),
             UnionTypes: unionTypes,
-            HasUnionSupport: unionTypes
-                && Declares("System.Runtime.CompilerServices.UnionAttribute")
-                && Declares("System.Runtime.CompilerServices.IUnion"));
+            // Each looked up on its own (review P2 on #1268): a project that
+            // declares one of them itself gets only the other.
+            HasUnionAttribute: unionTypes && Declares("System.Runtime.CompilerServices.UnionAttribute"),
+            HasUnionInterface: unionTypes && Declares("System.Runtime.CompilerServices.IUnion"));
     }
 
     private const string ClosedProbe = "public closed record R;";

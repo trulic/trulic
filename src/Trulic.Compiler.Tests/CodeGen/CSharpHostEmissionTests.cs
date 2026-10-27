@@ -150,6 +150,25 @@ public class CSharpHostEmissionTests
         }
     }
 
+    /// <summary>A project that reaches one of the two types gets only the
+    /// other (review P2 on #1268): two copies of one type are CS0101.</summary>
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, true, false)]
+    [InlineData(true, true, false, false)]
+    public void EachUnionSupportType_IsEmittedOnItsOwn(bool hasAttribute, bool hasInterface, bool carriesAttribute, bool carriesInterface)
+    {
+        var host = CSharpHost.CSharp15WithoutTheAttribute with { HasUnionAttribute = hasAttribute, HasUnionInterface = hasInterface };
+        var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(Tender)]).Modules;
+
+        var files = CodeGenPipeline.EmitProject(modules, ["Hosts.trulic"], config: null, host: host).ToList();
+
+        var support = files.Where(f => f.HintName == CSharpHost.UnionSupportHintName).Select(f => f.SourceText).ToList();
+        Assert.Equal(carriesAttribute || carriesInterface ? 1 : 0, support.Count);
+        Assert.Equal(carriesAttribute, support.Any(text => text.Contains("internal sealed class UnionAttribute", StringComparison.Ordinal)));
+        Assert.Equal(carriesInterface, support.Any(text => text.Contains("internal interface IUnion", StringComparison.Ordinal)));
+    }
+
     private static CSharpHost HostNamed(string host) => host switch
     {
         "C# 14" => CSharpHost.CSharp14,

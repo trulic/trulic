@@ -244,14 +244,15 @@ public static class CodeGenPipeline
         }
 
         // A union declaration needs two types its runtime may not declare
-        // (#1241, D7): one internal copy for the assembly, where a union with
+        // (#1241, D7): one internal copy of each the project cannot reach,
+        // for the assembly, where a union with
         // type cases is emitted. Every such union is a union declaration on
         // this host, so the copy is emitted exactly where it is used.
         if (host.NeedsUnionSupport
             && orderedModules.Any(module => module.Declarations.Any(declaration =>
                 declaration is UnionDecl { TypeCases.Count: > 0 })))
         {
-            result.Add((CSharpHost.UnionSupportHintName, CSharpHost.UnionSupportSource));
+            result.Add((CSharpHost.UnionSupportHintName, host.UnionSupportSource));
         }
 
         return result;

@@ -2430,9 +2430,11 @@ JSON form are the same members as the struct's. A union declaration holds
 nothing but its value, so it reads the case off the value's type, as a
 match over the struct does; no case's type is a subtype of another's
 (`TRULIC2166`, above), so that type names one case, a trait case's
-included. A runtime that does not declare `UnionAttribute` and `IUnion`
-(`net10.0`) gets `internal` copies of both in the generated code, where a
-union with type cases is emitted; the same holds for them as for
+included. A project that cannot reach `UnionAttribute` or `IUnion` (on
+`net10.0`) gets an `internal` copy of each it lacks in the generated code,
+where a union with type cases is emitted. Each is looked up on its own, so
+a project that declares one of the two itself gets only the other; the
+same holds for them as for
 `IsClosedTypeAttribute` (§3.5) when another generator adds them. A
 `default` value of the union, which no Trulic code makes, is the one place
 the two forms differ: the struct's reads as its first case holding
