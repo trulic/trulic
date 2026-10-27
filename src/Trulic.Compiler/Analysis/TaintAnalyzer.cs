@@ -1176,6 +1176,21 @@ public static class TaintAnalyzer
             : subjectType;
         var domain = errors ?? (owner is not null ? ctx.VariantDomainOf(owner) : null);
         var fields = variant is not null ? domain?.PayloadOf(variant) : null;
+        var declaringModule = domain?.DeclaringModule;
+        // A named destructure of a type case reads the fields of the shape or
+        // entity the case holds, and one of a shape-typed position the
+        // fields of that shape (#1241, D8): the typing pass records the type
+        // the head reads (`Card` in `Card { Number: n }` over a `Pay`), and
+        // its declaration holds the fields, their tags and their module. The
+        // case's stand-in in the union's domain declares no fields.
+        if (errors is null
+            && pattern is ConstructExpr { Type: var head }
+            && ctx.Analysis?.Typed.TypeOf(head) is { } read
+            && ctx.Analysis.ResolvedDeclarationOf(read) is { Declaration: ShapeDecl or EntityDecl } record)
+        {
+            fields = record.Declaration is ShapeDecl shape ? shape.Fields : ((EntityDecl)record.Declaration).Fields;
+            declaringModule = record.Module.Name;
+        }
 
         IEnumerable<(FieldDecl? Field, AstNode Pattern)> positions = pattern switch
         {
@@ -1193,14 +1208,14 @@ public static class TaintAnalyzer
 
         // A field's tag propagates as its declaring module says, as a shape
         // field's does (GetFieldTags), and its type is bound there too.
-        var tagContext = domain?.DeclaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
+        var tagContext = declaringModule is { } declaring ? ctx.ContextForModule(declaring) : ctx;
         foreach (var (field, subPattern) in positions)
         {
             var tags = subjectTags;
             BoundType? fieldType = null;
             if (field is not null)
             {
-                fieldType = ctx.Bind(field.Type);
+                fieldType = tagContext.Bind(field.Type);
                 foreach (var tag in field.Tags)
                 {
                     if (!tagContext.IsPropagating(tag.Name))

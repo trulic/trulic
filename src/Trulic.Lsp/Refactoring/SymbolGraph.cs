@@ -1417,9 +1417,11 @@ internal sealed class DocumentSymbolWalker
         }
 
         // A name that binds the matched value whole (`n =>`, `Ready r =>`,
-        // #1241 D16) takes the subject's type.
+        // #1241 D16) takes the type its case narrows to, as the typing pass
+        // records it: a type case's value (`Card c` over a `Pay` is a
+        // `Card`), an inline case's payload; else the subject's type.
         if (pattern is BindingPattern { Name: var whole })
-            locals[whole.Name] = subjectType;
+            locals[whole.Name] = _analysis.Typed.TypeOf(whole) ?? subjectType;
 
         if (ExpressionTypes.CaseOf(pattern) is CallExpr or ConstructExpr
             && MatchArmSubsumption.VariantName(pattern) is { } variantName)
@@ -1428,7 +1430,7 @@ internal sealed class DocumentSymbolWalker
             // `Status.Closed(reason)`, `Closed { Reason: reason }`), binds the
             // payload field's type in the subject's union. A qualifier that
             // names another union is refused by analysis (TRULIC2098).
-            var variantFields = VariantFieldsOf(subjectType, variantName);
+            var (variantFields, fieldModule) = VariantFieldsOf(subjectType, variantName);
             foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
             {
                 if (position.Name == "_")
@@ -1442,7 +1444,7 @@ internal sealed class DocumentSymbolWalker
                 if (position.Positional < 0 && position.Field is null && pattern is BindingPattern { Name: var bound }
                     && bound.Name == position.Name)
                     continue;
-                locals[position.Name] = field is null ? null : _analysis.BindType(field.Type);
+                locals[position.Name] = field is null ? null : _analysis.BindTypeIn(field.Type, fieldModule);
             }
         }
 
@@ -1747,12 +1749,28 @@ internal sealed class DocumentSymbolWalker
     }
 
     /// <summary>A variant's payload fields in the union a bound type
-    /// reaches, read in the module that declares it.</summary>
-    private IReadOnlyList<FieldDecl>? VariantFieldsOf(BoundType? union, string variantName) =>
-        union is null
-            ? null
-            : _analysis.VariantDomainOf(union, _injectionScope ??= _analysis.VariantInjectionScope())
-                ?.PayloadOf(variantName);
+    /// reaches, and the module that declares them. A type case destructures
+    /// through the fields of the shape or entity it holds (#1241, D8), which
+    /// its stand-in in the union's domain does not declare.</summary>
+    private (IReadOnlyList<FieldDecl>? Fields, string? Module) VariantFieldsOf(BoundType? union, string variantName)
+    {
+        if (union is null
+            || _analysis.VariantDomainOf(union, _injectionScope ??= _analysis.VariantInjectionScope()) is not { } domain)
+            return (null, null);
+        if (domain.TypeCaseOf(variantName) is not null)
+        {
+            return _analysis.CaseTypeOf(union, variantName, _injectionScope) is { } held
+                   && _analysis.ResolvedDeclarationOf(held) is { } record
+                ? (record.Declaration switch
+                {
+                    ShapeDecl shape => shape.Fields,
+                    EntityDecl entity => entity.Fields,
+                    _ => null,
+                }, record.Module.Name)
+                : (null, null);
+        }
+        return (domain.PayloadOf(variantName), _analysis.DeclaringModuleOf(union)?.Name);
+    }
 
     // -------------------------------------------------------------------------
     // Key construction and resolution
