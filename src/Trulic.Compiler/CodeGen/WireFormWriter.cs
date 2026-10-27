@@ -50,10 +50,12 @@ internal static class WireFormWriter
     /// through that parser.
     /// </summary>
     /// <remarks>
-    /// A generic declaration's converter is generic over its type parameters
-    /// (<c>__T0</c>, …), and the attribute names a factory that closes it
-    /// over the arguments the field's type is instantiated with, since an
-    /// attribute cannot name a type parameter. A value of a type parameter is
+    /// A generic declaration's converter is generic over the type parameters
+    /// its field's type uses, in declaration order (<c>__T0</c>, …), and the
+    /// attribute names a factory that closes it over the arguments the
+    /// field's type is instantiated with, since an attribute cannot name a
+    /// type parameter. A field whose type uses none has a converter that is
+    /// not generic, named by the attribute itself. A value of a type parameter is
     /// written and read as the host's <c>JsonSerializer</c> writes and reads
     /// the type argument, as it does a field of that type; a type parameter is
     /// never a map key (it orders nothing, TRULIC2125).
@@ -65,16 +67,21 @@ internal static class WireFormWriter
         var classes = new StringBuilder();
         if (registry is null)
             return (attributes, "");
-        var arguments = typeParams
-            .Select((source, index) => (source, emitted: "__T" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            .ToDictionary(pair => pair.source, pair => pair.emitted, StringComparer.Ordinal);
-        string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
-        var generic = typeParams.Count > 0 ? $"<{string.Join(", ", arguments.Values)}>" : "";
-        var open = typeParams.Count > 0 ? $"<{new string(',', typeParams.Count - 1)}>" : "";
         foreach (var field in fields)
         {
             if (!HoldsMap(field.Type) || registry.Bind(field.Type) is not { } type)
                 continue;
+            // The converter is generic over the parameters its field's type
+            // uses, in declaration order, and over none when it uses none:
+            // the factory closes it by matching the field's type, so a
+            // parameter the type does not use has nothing to match.
+            var used = typeParams.Where(p => Uses(field.Type, p)).ToList();
+            var arguments = used
+                .Select((source, index) => (source, emitted: "__T" + index.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                .ToDictionary(pair => pair.source, pair => pair.emitted, StringComparer.Ordinal);
+            string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
+            var generic = used.Count > 0 ? $"<{string.Join(", ", arguments.Values)}>" : "";
+            var open = used.Count > 0 ? $"<{new string(',', used.Count - 1)}>" : "";
             var name = $"__Trulic{declaration}_{field.Name}Form";
             var self = registry.Render(type, Substitute);
             var writers = new Writers(registry, Substitute);
@@ -98,12 +105,12 @@ internal static class WireFormWriter
             classes.AppendLine($"        {writers.Write(type, "value")}");
             classes.AppendLine("    }");
             classes.AppendLine();
-            classes.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, typeParams, Substitute));
-            if (typeParams.Count > 0)
+            classes.Append(ParserEmitter.EmitValueParser(field.Type, registry, redact, used, Substitute));
+            if (used.Count > 0)
                 EmitReadArgument(classes);
             writers.EmitMethods(classes);
             classes.AppendLine("}");
-            if (typeParams.Count > 0)
+            if (used.Count > 0)
             {
                 EmitFactory(classes, name, open);
                 name += "Factory";
@@ -191,6 +198,11 @@ internal static class WireFormWriter
         sb.AppendLine("    }");
         sb.AppendLine("}");
     }
+
+    /// <summary>Whether <paramref name="type"/> names the type parameter
+    /// <paramref name="parameter"/>, itself or in a type argument.</summary>
+    private static bool Uses(TypeRef type, string parameter) =>
+        string.Equals(type.Name, parameter, StringComparison.Ordinal) || type.TypeArgs.Any(t => Uses(t, parameter));
 
     /// <summary>Whether <paramref name="type"/> is a map or holds one in a
     /// type argument.</summary>
