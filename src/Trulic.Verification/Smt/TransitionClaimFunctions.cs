@@ -150,6 +150,10 @@ internal static class TransitionClaimFunctions
             {
                 foreach (var name in arrow.SourceVariants)
                 {
+                    // A type case (#1241, D8) is a state holding a value of
+                    // its type, which this tier does not build.
+                    if (variants.FirstOrDefault(v => v.Name == name) is { Holds: not null })
+                        return Refuse($"an arrow of `{entry.Name}` starts from the type case `{name}`, a state holding a value of its type, which this tier does not build");
                     var test = name == "_" ? True() : new BinaryExpr(state, "==", Variant(name), at);
                     source = source is null ? test : Or(source, test);
                 }
@@ -237,6 +241,11 @@ internal static class TransitionClaimFunctions
                 return Refuse("a row of the claim passes a named argument");
             if (call.Arguments.Count != parameters.Count)
                 return Refuse($"a row of the claim passes {call.Arguments.Count} argument(s) where `{entry.Name}` takes {parameters.Count}");
+            // The state a row starts from, written as a value of a type case
+            // (#1241, D8): the tier builds no state holding a value.
+            if (!entry.IsCreation && variants.Any(v => v.Holds is not null)
+                && call.Arguments[0] is not (IdentifierExpr or QualifiedIdentifierExpr))
+                return Refuse($"a row of the claim starts `{entry.Name}` from a value of a type case of `{union}`, a state holding a value, which this tier does not build");
             var inputs = call.Arguments
                 .Select((argument, i) => Qualify(argument, parameters[i].Type, bound, analysis))
                 .ToList();

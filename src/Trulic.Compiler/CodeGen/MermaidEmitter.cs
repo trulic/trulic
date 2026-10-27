@@ -79,9 +79,10 @@ public static class MermaidEmitter
             || (transitions.Entries.Count == 0 && transitions.Never.Count == 0 && transitions.Handles.Count == 0))
             return new MermaidResult(string.Empty, []);
 
-        var validVariants = new HashSet<string>();
-        foreach (var variant in statusUnion.Variants)
-            validVariants.Add(variant.Name);
+        // The states are the union's cases, a type case named by its type
+        // (#744 with #1241, D8).
+        var states = Analysis.TransitionFacts.StatesOf(statusUnion);
+        var validVariants = new HashSet<string>(states, StringComparer.Ordinal);
 
         // When the union is a placeholder (no variants), skip validation to
         // avoid spurious warnings. This happens when callers synthesize a
@@ -94,8 +95,8 @@ public static class MermaidEmitter
         sb.AppendLine("flowchart LR");
 
         // A bare id declares a node, so a state no edge names still appears.
-        foreach (var variant in statusUnion.Variants)
-            sb.AppendLine($"    {variant.Name}");
+        foreach (var state in states)
+            sb.AppendLine($"    {state}");
 
         // Edges are numbered in the order they are written; `linkStyle`
         // addresses the never edges by that number.
@@ -124,7 +125,7 @@ public static class MermaidEmitter
                 // `=> unchanged` keeps the state: no edge to draw.
                 if (arrow.TargetVariant is not { } target)
                     continue;
-                var targetName = CommonEmitter.ResolveVariantName(target);
+                var targetName = arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
 
                 if (validate)
                     ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
@@ -149,14 +150,13 @@ public static class MermaidEmitter
         // A fact's arrow (#744) is an edge labelled with its variant; `_`
         // leaves every state. An arm an earlier unguarded arrow takes first
         // is no arm of `Apply` (TRULIC2049), so it is not drawn.
-        var states = statusUnion.Variants.Select(variant => variant.Name).ToList();
         foreach (var (group, fact) in transitions.Handles.SelectMany(group => group.Facts.Select(fact => (group, fact))))
         {
             foreach (var arrow in fact.Arrows)
             {
                 if (arrow.TargetVariant is not { } target)
                     continue;
-                var targetName = CommonEmitter.ResolveVariantName(target);
+                var targetName = arrow.EnteredCase ?? CommonEmitter.ResolveVariantName(target);
                 if (validate)
                     ValidateState(targetName, "target", statusUnion.Name, arrow.Location, diagnostics);
                 var sources = Analysis.TransitionChains.FactArmSources(group, fact.Name, arrow, states);

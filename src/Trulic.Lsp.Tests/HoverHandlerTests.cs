@@ -743,4 +743,49 @@ public class HoverHandlerTests
         Assert.Contains("Facts: every state takes every variant of `PaymentEvent`.", head.Markdown, StringComparison.Ordinal);
         Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
     }
+
+    private static readonly string TypeCaseSource = """
+        module Test.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev(Card) {
+          Stop
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+            Ev {
+              Card(held): _ => unchanged
+              Stop: _ => unchanged
+            }
+          }
+        }
+        """.ReplaceLineEndings("\n");
+
+    /// <summary>
+    /// A type case (#744 with #1241, D8) is named by its type, so its name
+    /// as a fact member and as a state shows that type.
+    /// </summary>
+    [Theory]
+    [InlineData(18, 14)]
+    [InlineData(20, 8)]
+    public void Handle_OnATypeCaseMemberOrState_ShowsTheTypeItHolds(int line, int column)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///tc.trulic", TypeCaseSource);
+
+        var hover = HoverProvider.GetHover(workspace, "file:///tc.trulic", line, column);
+
+        Assert.NotNull(hover);
+        Assert.StartsWith("```trulic\nshape Card\n", hover.Markdown, StringComparison.Ordinal);
+    }
 }

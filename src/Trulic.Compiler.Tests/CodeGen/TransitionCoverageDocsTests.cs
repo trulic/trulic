@@ -384,4 +384,105 @@ public class TransitionCoverageDocsTests
         using var doc = JsonDocument.Parse(json);
         Assert.False(doc.RootElement.GetProperty("modules")[0].GetProperty("unions")[0].TryGetProperty("transitionCoverage", out _));
     }
+
+    // =========================================================================
+    // Type cases (#744 with #1241, D8)
+    // =========================================================================
+
+    /// <summary>
+    /// A union whose type case is a state: the type case is a row, named by
+    /// its type, and a cell whose arrow enters it with a value reads the
+    /// state it enters, not the value's spelling.
+    /// </summary>
+    private const string TypeCaseStates = """
+        module Test.Cov
+
+        shape Card {
+          Number: Integer
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Start: Idle => Running
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+          }
+        }
+        """;
+
+    [Fact]
+    public void ATypeCaseState_IsARow_AndAnArrowIntoItReadsTheStateItEnters()
+    {
+        var analyzed = SemanticAnalyzer.Analyze([TrulicParser.Parse(TypeCaseStates)]);
+        var markdown = DocumentationMarkdownEmitter.Emit(analyzed.Modules[0], config: null, externTaint: null, out _);
+
+        Assert.Equal(
+            "**Commands by state:**\n"
+            + "\n"
+            + "| State | `Start` | `Park` | `Resume` |\n"
+            + "| --- | --- | --- | --- |\n"
+            + "| `Card` | not allowed | not allowed | → `Idle` |\n"
+            + "| `Idle` | → `Running` | not allowed | not allowed |\n"
+            + "| `Running` | not allowed | → `Card` | not allowed |\n"
+            + "\n",
+            Matrix(markdown));
+
+        using var doc = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analyzed.Modules, analyzed));
+        var park = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
+            .Single(u => u.GetProperty("name").GetString() == "St")
+            .GetProperty("transitionCoverage").EnumerateArray()
+            .Single(c => c.GetProperty("state").GetString() == "Running" && c.GetProperty("command").GetString() == "Park");
+        Assert.Equal("""[{"to":"Card"}]""", JsonSerializer.Serialize(park.GetProperty("arrows")));
+    }
+
+    /// <summary>
+    /// A fact's <c>_</c> arm is taken from every state no earlier arm of the
+    /// fact takes, a type-case state included: the page lists the arm where
+    /// it is taken only from the type case, and the JSON artifact gives it
+    /// that source. It was left out as taken from no state.
+    /// </summary>
+    [Fact]
+    public void AFactArmTakenOnlyFromATypeCaseState_IsListed()
+    {
+        var analyzed = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Cov
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Signal {
+              Go
+            }
+
+            union St(Card) {
+              Idle
+              Running
+
+              transitions {
+                init Idle
+                Park(c: Card): Running => c
+                Signal {
+                  Go: Idle => Running
+                  Go: Running => unchanged
+                  Go: _ => unchanged
+                }
+              }
+            }
+            """)]);
+        Assert.DoesNotContain(analyzed.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var markdown = DocumentationMarkdownEmitter.Emit(analyzed.Modules[0], config: null, externTaint: null, out _);
+        Assert.Contains("| `Go` | `_ => unchanged` |", markdown, StringComparison.Ordinal);
+
+        using var doc = JsonDocument.Parse(DocumentationJsonEmitter.Emit(analyzed.Modules, analyzed));
+        var json = doc.RootElement.GetProperty("modules")[0].GetProperty("unions").EnumerateArray()
+            .Single(u => u.GetProperty("name").GetString() == "St")
+            .GetProperty("transitionGraph").GetProperty("handles").GetRawText();
+        Assert.Contains("\"Card\"", json, StringComparison.Ordinal);
+    }
 }

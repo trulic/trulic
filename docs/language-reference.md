@@ -2393,9 +2393,12 @@ type emits no such struct, and its inline cases keep those names; the
 union's own name follows the table for a union of inline cases (§2.3).
 
 A union with type cases declares a `transitions` block as any union does
-(§3.6.1), and a shape's block may govern a field of its type. The states
-are its inline cases: a value held by a type case is in no state an arrow
-lists, so every transition refuses it with `NotAllowed`.
+(§3.6.1), and a shape's block may govern a field of its type. Each case is
+a state, a type case named by its type: an arrow enters it with a value of
+that type, and a transition that lists no arrow from it refuses it with
+`NotAllowed`. As a block's fact union, each type case is a member of its
+group, named by its type and bound to the value it holds (§3.6.1, "Type
+cases").
 
 **Branches of two cases join at the union** (§3.15.6): with no slot,
 `if (p) { card } else { invoice }` is a `Payment` when `Payment` is the one
@@ -2648,10 +2651,65 @@ The rules of a fact:
 1. **Binding**: `Variant(name)` binds the whole variant, as a projection handler bound its event: `lock.Id` reads its payload. The name is the member's own; another member, and every command, does not see it. Two members of one variant may bind different names.
 2. **Coverage**: a fact has already happened, so every state takes every variant of the union through an arrow with no `when` guard. Naming one variant owes them all: a state some variant has no such arrow from is `TRULIC2029`, naming the variant and the states and saying a fact cannot be refused. `Variant: _ => unchanged` covers what the fact does not change, and the editor's quick fix on `TRULIC2029` adds it as the group's last member. The fix is not a `compile fix` rewrite, since whether a fact changes nothing in a state is the author's decision; it is not offered where the line would be refused, as when the variant is named like a command of the block.
 3. **Rejection**: a fact is refused only through its own `check … rejects Err.Member`, which opts its group into `Err`: `Apply` and `Replay` then return a `Result` whose error is `Err`, and a fact with no check is never refused. The check names its error union; a bare member names none and is `TRULIC2095`. The checks of one group reject into one union (`TRULIC3004` names a member of another). `Replay` stops at the first rejection and returns it.
-4. **Names**: a variant the union does not declare is `TRULIC2006`, and a fact named like a command of the block is `TRULIC2003`: one is refused where it is not allowed and the other never is. A fact never leaves `init`.
+4. **Names**: a variant the union does not declare is `TRULIC2006` (a type case is named by its type; see "Type cases" below), and a fact named like a command of the block is `TRULIC2003`: one is refused where it is not allowed and the other never is. A fact never leaves `init`.
 5. **Graph**: fact arrows are arrows of the graph. `never` and `never ever` see them, and reachability walks them. The arrows of a variant are read top down across every member that names it, so an arrow an earlier unguarded arrow takes first from a state is never taken from there: it is a `TRULIC2049` warning, as a command's is, `Apply` has no arm for it, and the diagram, the fact table and `docs.json` leave it out. A `_` arrow is never taken only when the arrows above it take every state. A fact's guarded chain gets the proof a command's does (see "The proof answers the guards" under Guarded arrows): from each state it leaves, each arrow is taken for some input the arrows above it do not take, where the input is the host's fields and the fact's binding, which holds the fact's variant; a shadowed arrow is a Failed claim, the field-machine assumptions hold, and a guard the solver does not encode leaves the chain uncertified, named once under `TRULIC3006` at the fact and marked "(uncertified)" in the fact table. A fact is never refused, so there is no `otherwise` to reach.
 6. **Rows**: a row of facts folds a sequence from the block's seed, `[LockResult.Locked(7)] == AwaitingHotel(7)`, and a row whose fact rejects reads `rejects Err.Member`. The seed is a union block's `init State`, or a shape's `init { … }` record; a row in a block with no seed is `TRULIC2006`. A row may name the state it folds from instead, `[Ev.Refund] from Paid is Refunded`, with any of `is`, `==` and `rejects`: a union block's row starts in that state, seed or not, and a field machine's starts from its `init { … }` record with the governed field set to it. The state is one of the block's union (`TRULIC2002` names one it does not declare). A whole record is its one state, so `from` there is `TRULIC2006`.
 7. **Obligations**: a plain fact arrow, one with no `when`, no `with`, no payload on its target and no `check` (`Surge: On => Broken`), owes no row, as a plain command arrow owes none, unless a guard on another arrow of its variant makes it an arm of a guarded chain. Every other arrow of a fact owes a row of facts for each distinct target, as a guarded command's do: a row whose last fact is that fact and whose result is the target (on a field machine, the governed field its `is { … }` pattern, record or `with` sets), so a second arrow of a fact that enters another state owes its own row; an arrow that keeps the state and sets fields (`=> with { … }`) owes a row that takes its fact (`TRULIC3001`); on a whole record, which has no target to tell a fact's arms apart, each such arm owes a row that takes the fact. A row from the seed takes an arrow only from a state the group's arrows, guarded or not, reach from the seed, so an arrow taken only from states a command enters (`Pay: Draft => Paid` beside `Refund: Paid => Refunded`) owes a row that starts `from` one of those states, for each distinct target, `[Ev.Refund] from Paid is Refunded`, and the help writes one. An arrow that is never taken owes nothing. Each rejection a fact's `check` names owes a `rejects` row (`TRULIC3002`). A `rejects` row takes its facts up to the first one that can reject.
+
+**Type cases**
+
+A union with type cases (§3.5.3) takes part in a block on both sides, and on both a type case is named by its type.
+
+As the union of a fact group, each type case is a member: `PaymentCaptured(c): Submitted => Paid when c.Amount > 0` takes a `PaymentCaptured` that a `PaymentEvent` holds, and `c` is the value it holds, typed as `PaymentCaptured`, so `c.Amount` reads its field. A group owes its type cases as it owes its inline cases (`TRULIC2029` names the type case, and the quick fix writes `PaymentCaptured: _ => unchanged`), and `Apply` takes the event through the value the union holds. A row writes a type-case fact as the value itself, `[PaymentCaptured { Amount: 10 }]`: the row's sequence is a list of the group's union, so the value converts to the union at that slot as any value of a type case does (§3.5.3). In a block with several groups, a row folds through the group its first fact names, and a type-case value names the one group whose union holds its type; where two groups' unions hold it, write an inline fact of the intended group first.
+
+As the union of a block's states, each type case is a state, named by its type in a source, a source list, `never` and `never ever` (`Resume: Hold => Submitted`, `never Paid => Hold`). It holds a value, so an arrow enters it with one: a target of the type case's type, whether a parameter (`Park(h: Hold): Submitted => h`), a fact's binding or a construction (`=> Hold { Until: 3 }`), converts to the union at the target and enters that type case. The graph, the diagram, the "Commands by state" table, `docs.json` and `IsTerminal` read the state it enters. `init` cannot name a type case, since nothing names the value it would hold (`TRULIC2006`). A command with no arrow from a type-case state refuses it with `NotAllowed`, and `Can` answers false there. A fact owes an arrow from every state, type-case states included, so `Apply` takes every state the union can hold. A row writes a type-case state as a value, `Resume(Hold { Until: 3 }) == Submitted`. The proof tier builds no state that holds a value, so a `forall` claim whose transition enters or leaves a type case, or whose row starts from one, is refused with that reason; the sampler still answers it (`TRULIC3006`).
+
+```trulic emit
+module Docs.TypeCases
+
+shape PaymentCaptured {
+  Amount: Integer
+}
+
+shape Hold {
+  Until: Integer
+}
+
+union PaymentEvent(PaymentCaptured) {
+  Voided
+}
+
+union Order(Hold) {
+  Submitted
+  Paid
+  Cancelled
+
+  transitions {
+    init Submitted
+    Park(h: Hold): Submitted => h
+    Resume: Hold => Submitted
+    never Paid => Hold
+
+    PaymentEvent {
+      PaymentCaptured(c): Submitted => Paid when c.Amount > 0
+      PaymentCaptured: _ => unchanged
+      Voided: [Submitted, Hold] => Cancelled
+      Voided: _ => unchanged
+    }
+
+    verify "holds" {
+      Park(Submitted, Hold { Until: 3 }) == Hold { Until: 3 }
+      Resume(Hold { Until: 3 }) == Submitted
+      Resume(Submitted) rejects NotAllowed
+    }
+    verify "payments" {
+      [PaymentCaptured { Amount: 10 }] == Paid
+      [PaymentCaptured { Amount: 0 }] == Submitted
+      [PaymentCaptured { Amount: 10 }, PaymentEvent.Voided] == Paid
+    }
+  }
+}
+```
 
 **A read model**
 

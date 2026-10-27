@@ -55,6 +55,12 @@ A transition's rationale (§3.6.3) reaches the artifact:
 - A whole record's command gains `because` from its header, and each of
   its arrows gains `because` from the arrow.
 - A fact member's arrow gains `because`.
+A union's type cases (#744, #1241 D8) appear in a `transitionGraph` by
+the name of their type, with no new field: as states in
+`transitionCoverage`, `startStates`, `finalStates`, an edge's `from` and
+`to` and a fact arrow's `from`, and as members of a `handles` group in its
+`facts` and `members`. An edge into a type case names the type case, not
+the value the arrow writes.
 
 ## 0.26 — 2026-10
 

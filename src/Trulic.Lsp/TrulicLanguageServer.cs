@@ -1712,9 +1712,15 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 ? new string(' ', group.Facts[^1].Location.Column - 1)
                 : lines[closingLine][..(lines[closingLine].Length - lines[closingLine].TrimStart().Length)] + "  ";
             var text = $"{variant}: _ => unchanged";
+            // A type case (#1241, D8) is a member named by its type, no
+            // variant the union's name qualifies.
+            var typeCase = _workspace.GetSymbolTable(uri)?.ResolveType(group.Union.Name)?.Declaration is UnionDecl union
+                && !union.Variants.Any(v => v.Name == variant)
+                && TransitionFacts.MembersOf(union).Contains(variant);
+            var member = typeCase ? $"`{variant}` of `{group.Union.Name}`" : $"`{group.Union.Name}.{variant}`";
             yield return new CommandOrCodeAction(new CodeAction
             {
-                Title = $"Take `{group.Union.Name}.{variant}` in every state it is not taken: `{text}`",
+                Title = $"Take {member} in every state it is not taken: `{text}`",
                 Kind = CodeActionKind.QuickFix,
                 Diagnostics = new Container<LspDiagnostic>(diagnostic),
                 Edit = new WorkspaceEdit

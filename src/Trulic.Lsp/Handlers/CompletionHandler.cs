@@ -264,17 +264,18 @@ public static class CompletionProvider
             completions.Add(new CompletionItem(kw, CompletionItemKind.Keyword));
         if (module is null || TransitionsAt(module, symbols, line, column) is not { } at)
             return;
-        // Inside a fact group (#744) a member names a variant of the union
-        // that heads it; its arrows then name the block's states.
+        // Inside a fact group (#744) a member names a case of the union that
+        // heads it; its arrows then name the block's states. A type case is
+        // both, named by its type (#1241, D8).
         var group = at.Block.Handles.FirstOrDefault(g =>
             g.End is { } groupEnd && Contains(g.Location, groupEnd, line, column));
         if (group is not null && symbols?.ResolveType(group.Union.Name)?.Declaration is UnionDecl facts)
-            foreach (var variant in facts.Variants)
-                completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, facts.Name));
+            foreach (var member in TransitionFacts.MembersOf(facts))
+                completions.Add(new CompletionItem(member, CompletionItemKind.EnumMember, facts.Name));
         if (at.States is not { } states)
             return;
-        foreach (var variant in states.Variants)
-            completions.Add(new CompletionItem(variant.Name, CompletionItemKind.EnumMember, states.Name));
+        foreach (var state in TransitionFacts.StatesOf(states))
+            completions.Add(new CompletionItem(state, CompletionItemKind.EnumMember, states.Name));
     }
 
     private static void AddTopLevelKeywords(List<CompletionItem> completions)

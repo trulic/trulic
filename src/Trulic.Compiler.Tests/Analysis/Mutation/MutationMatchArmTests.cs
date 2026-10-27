@@ -286,7 +286,7 @@ public class MutationMatchArmTests
         """;
 
     /// <summary>
-    /// A type case is no state an arrow or an arm result can step to (#1241):
+    /// A type case is no state a mutant can step an arrow or an arm result to (#1241):
     /// its name is a value only with the value it holds, so a mutant that
     /// wrote <c>Card</c> in place of <c>Done</c> would not compile. The
     /// enumerable order is the union's payload-free inline cases, and every

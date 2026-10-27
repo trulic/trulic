@@ -218,8 +218,15 @@ public static class TransitionEmitter
             // Each member binds the variant under its own name (D2 A), so
             // every name a member of this variant writes is declared here.
             var bindings = arrows.Select(a => a.Fact.Binding).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
-            var backing = CommonEmitter.VariantBackingType($"{eventType}.{variant}");
-            sb.AppendLine($"            case {backing} {(bindings.Count == 0 ? "_" : "__fact")}:");
+            // A type case's member binds the value the union holds, a value
+            // of its type (#1241, D8); a union with type cases is read
+            // through its `Value`, as a match arm reads it.
+            var backing = ExpressionEmitter.TypeCaseValueType(group.Union, variant)
+                ?? CommonEmitter.VariantBackingType($"{eventType}.{variant}");
+            var casePattern = $"{backing} {(bindings.Count == 0 ? "_" : "__fact")}";
+            if (ExpressionEmitter.UnionDeclarationOf(group.Union) is { } eventUnion)
+                casePattern = ExpressionEmitter.TypeUnionValuePattern(eventUnion, casePattern);
+            sb.AppendLine($"            case {casePattern}:");
             sb.AppendLine("            {");
             // Typed, as every local the emitter writes is: the host infers no type.
             foreach (var binding in bindings)
@@ -544,7 +551,12 @@ public static class TransitionEmitter
     /// with type cases reads it from its <c>Value</c> (#1241, D8; review S1).</summary>
     private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
     {
-        var record = CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
+        // A type case is a state named by its type (#744 with #1241, D8):
+        // the union holds a value of that type.
+        var record = stateUnion is { TypeCases.Count: > 0 }
+            && ExpressionEmitter.TypeCaseValueType(TypeRef.Simple(stateUnion.Name), variant) is { } held
+                ? held
+                : CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
         return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
     }
 
@@ -900,7 +912,11 @@ public static class TransitionEmitter
         {
             // Qualify the target variant with the union type so the generated
             // C# can resolve it (e.g. OrderStatus.Confirmed, not just Confirmed).
-            var target = QualifyTargetVariant(targetVariant, state.Type);
+            // A value that enters a type case (#744 with #1241, D8) is
+            // itself, which the union converts.
+            var target = arrow.EnteredCase is not null
+                ? ExpressionEmitter.Emit(targetVariant)
+                : QualifyTargetVariant(targetVariant, state.Type);
             if (state.Field is null)
                 return target;
             updates.Add($"{state.Field} = {target}");

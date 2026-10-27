@@ -635,6 +635,105 @@ public class TransitionHandlesExecutionTests
             RunRows(TypeCaseStates));
     }
 
+    /// <summary>
+    /// A union's type cases in a block (#744 with #1241, D8): a type case is
+    /// a fact member named by its type, bound to the value it holds, and a
+    /// row writes that value as itself; and a type case is a state, named by
+    /// its type in a source and entered by a value of its type. A command
+    /// with no arrow from it is <c>NotAllowed</c>, and a fact takes it.
+    /// </summary>
+    private const string TypeCases = """
+        module Probe.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev(Card) {
+          Stop
+        }
+
+        shape Tally {
+          Total: Integer
+
+          transitions {
+            init { Total: 0 }
+            Ev {
+              Card(c): _ => with { Total: Total + c.Number }
+              Stop: _ => unchanged
+            }
+
+            verify "tally" {
+              [Card { Number: 2 }, Ev.Stop, Card { Number: 3 }] is { Total: 5 }
+            }
+          }
+        }
+
+        union Signal {
+          Go
+          Halt
+        }
+
+        union Net(Card) {
+          Settled
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Start: Idle => Running
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+            Signal {
+              Go: Idle => Running
+              Go: _ => unchanged
+              Halt: Card => Idle
+              Halt: _ => unchanged
+            }
+            Net {
+              Card(c): Running => Idle when c.Number > 0
+              Card: _ => unchanged
+              Settled: _ => unchanged
+            }
+
+            verify "moves" {
+              Start(Idle) == Running
+              Park(Running, Card { Number: 1 }) == Card { Number: 1 }
+              Resume(Card { Number: 1 }) == Idle
+              Resume(Idle) rejects NotAllowed
+              Start(Card { Number: 1 }) rejects NotAllowed
+              [Signal.Go] == Running
+              [Signal.Halt] from Running is Running
+            }
+
+            // Two groups: a type case's value names the group whose union holds it.
+            verify "network" {
+              [Card { Number: 2 }] from Running == Idle
+              [Card { Number: 0 }] from Running == Running
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ATypeCase_IsAFactMember_AndAState()
+    {
+        Assert.Equal(
+            [("tally", true), ("moves", true), ("moves", true), ("moves", true), ("moves", true), ("moves", true),
+             ("moves", true), ("moves", true), ("network", true), ("network", true)],
+            RunRows(TypeCases));
+
+        // The held value takes the fact: Apply reads it through the union's value.
+        var host = new Host(Compile(TypeCases), "Probe.TypeCases", "Tally");
+        var card = Activator.CreateInstance(host.Assembly.GetType("Probe.TypeCases.Card")!, 4L)!;
+        var ev = Activator.CreateInstance(host.Assembly.GetType("Probe.TypeCases.Ev")!, card)!;
+        var tally = host.Call("Apply", host.Initial, ev);
+        Assert.Equal(4L, Property(tally, "Total"));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>

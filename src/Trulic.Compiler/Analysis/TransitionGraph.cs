@@ -147,18 +147,39 @@ public sealed class TransitionGraph
     /// <paramref name="stateUnion"/>. A decorating block's graph is its
     /// union's (#744, Q5), so the union's creation transitions, which the
     /// shape does not take over, still make its entry.</summary>
-    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) =>
-        Of(block, stateUnion.Variants.Select(v => v.Name).ToList(),
+    public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) => Of(block, stateUnion, null);
+
+    /// <remarks>A union's states are its cases, type cases first
+    /// (<see cref="TransitionFacts.StatesOf"/>). A target that enters a type
+    /// case is a value of its type, which <paramref name="entered"/> reads
+    /// off the typed table (<see cref="TransitionTargets.EnteredBy"/>);
+    /// without it such an arrow is unplaced.</remarks>
+    internal static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion, Func<AstNode, string?>? entered) =>
+        Of(block, TransitionFacts.StatesOf(stateUnion),
             TransitionDecoration.Decorates(block) && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
                 ? own.Entries.Where(entry => entry.IsCreation)
-                : []);
+                : [],
+            entered);
 
     /// <summary>Builds the graph of <paramref name="block"/> over <paramref name="states"/>.</summary>
-    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, []);
+    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, [], null);
 
     private static TransitionGraph Of(
-        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation)
+        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation,
+        Func<AstNode, string?>? entered)
     {
+        // A target names its state (`Paid`, `Cancelled(reason)`), or is a
+        // value of a type case's type, whose case the typed table reads.
+        string? Entered(TransitionArrow arrow, AstNode target)
+        {
+            if (arrow.EnteredCase is { } annotated)
+                return annotated;
+            var named = TargetName(target);
+            if (named is not null && states.Contains(named, StringComparer.Ordinal))
+                return named;
+            return entered?.Invoke(target) ?? named;
+        }
+
         var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         void Add(string from, string to)
         {
@@ -184,7 +205,7 @@ public sealed class TransitionGraph
                         kept.Add(only);
                     continue;
                 }
-                if (TargetName(target) is not { } targetName)
+                if (Entered(arrow, target) is not { } targetName)
                 {
                     unplaced.Add(arrow);
                     continue;
@@ -213,7 +234,7 @@ public sealed class TransitionGraph
                     kept.Add(only);
                 continue;
             }
-            if (TargetName(target) is not { } targetName)
+            if (Entered(arrow, target) is not { } targetName)
             {
                 unplaced.Add(arrow);
                 continue;

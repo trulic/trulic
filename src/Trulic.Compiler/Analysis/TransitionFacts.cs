@@ -28,11 +28,17 @@ internal static class TransitionFacts
             .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
             .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
 
-    /// <summary>The states of a union a block governs: the variants its
-    /// author declared, the names a row's <c>from</c> may give (#744). A
-    /// state union is no error union, so no injected variant joins it.</summary>
+    /// <summary>The states of a union a block governs: the cases its
+    /// author declared, type cases first (<see cref="UnionCases.Of"/>), the
+    /// names a row's <c>from</c> may give (#744). A type case is named by its
+    /// type (#1241, D8). A state union is no error union, so no injected
+    /// variant joins it.</summary>
     internal static IReadOnlyList<string> StatesOf(UnionDecl union) =>
-        [.. union.Variants.Select(variant => variant.Name)];
+        [.. UnionCases.Of(union).Select(variant => variant.Name)];
+
+    /// <summary>The members a group over <paramref name="union"/> owes: its
+    /// cases, type cases first, each named by its type (#1241, D8).</summary>
+    internal static IReadOnlyList<string> MembersOf(UnionDecl union) => StatesOf(union);
 
     /// <summary>The variants a group names, in order of first appearance.</summary>
     internal static IReadOnlyList<string> VariantsNamed(HandlesGroup group) =>
@@ -59,17 +65,52 @@ internal static class TransitionFacts
 
     /// <summary>
     /// The group a fact sequence folds through: the block's one group, or the
-    /// group whose union qualifies the sequence's first fact. Null when no
-    /// group answers.
+    /// group whose union qualifies the sequence's first fact. A type-case fact
+    /// is written as its value (#1241, D8), so a first fact that constructs a
+    /// type names the one group whose union holds that type as a case, read
+    /// through <paramref name="unionNamed"/>. Null when no group answers.
     /// </summary>
-    internal static HandlesGroup? GroupOf(TransitionsBlock transitions, ListExpr sequence)
+    internal static HandlesGroup? GroupOf(
+        TransitionsBlock transitions, ListExpr sequence, Func<string, UnionDecl?>? unionNamed = null)
     {
         if (transitions.Handles.Count == 1)
             return transitions.Handles[0];
         var owner = sequence.Elements.Count > 0 ? Binding.ExpressionTypes.PatternUnionOwner(sequence.Elements[0]) : null;
-        return owner is null
+        var named = owner is null
             ? null
             : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
+        if (named is not null || unionNamed is null
+            || sequence.Elements is not [ConstructExpr { Type: { TypeArgs.Count: 0 } held }, ..])
+            return named;
+        var holding = transitions.Handles
+            .Where(group => unionNamed(group.Union.Name) is { } union
+                && union.TypeCases.Any(t => t.TypeArgs.Count == 0
+                    && string.Equals(UnionCases.NameOf(t), held.Name, StringComparison.Ordinal)))
+            .ToList();
+        return holding.Count == 1 ? holding[0] : null;
+    }
+
+    /// <summary>The unions a module's analysis reads by name, for
+    /// <see cref="GroupOf"/>.</summary>
+    internal static Func<string, UnionDecl?> UnionsIn(ModuleAnalysis analysis) =>
+        name => analysis.BindType(TypeRef.Simple(name)) is { } bound
+            && analysis.ResolvedDeclarationOf(bound)?.Declaration is UnionDecl union
+                ? union
+                : null;
+
+    /// <summary>The unions a symbol table reads by name, for
+    /// <see cref="GroupOf"/>.</summary>
+    internal static Func<string, UnionDecl?> UnionsIn(SymbolTable symbols) =>
+        name => symbols.ResolveType(name)?.Declaration as UnionDecl;
+
+    /// <summary>The unions visible from <paramref name="module"/> by name,
+    /// for <see cref="GroupOf"/>.</summary>
+    internal static Func<string, UnionDecl?> UnionsIn(ModuleDecl module, IEnumerable<ModuleDecl> modules)
+    {
+        var lookup = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in modules.Prepend(module))
+            if (!lookup.ContainsKey(m.Name)) lookup[m.Name] = m;
+        return name => TransitionOwnership.UnionNamed(module, name, lookup)?.Union;
     }
 
     /// <summary>
@@ -118,13 +159,14 @@ internal static class TransitionFacts
     /// <c>rejects</c> expectation, against the group's channel.
     /// </summary>
     private static IEnumerable<Diagnostic> SequenceRows(
-        string declKind, string declName, TransitionsBlock transitions, bool seedRefused)
+        string declKind, string declName, TransitionsBlock transitions, bool seedRefused,
+        Func<string, UnionDecl?> unionNamed)
     {
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
             if (SequenceOf(assertion) is not { } sequence)
                 continue;
-            var group = GroupOf(transitions, sequence);
+            var group = GroupOf(transitions, sequence, unionNamed);
             var from = FromStateOf(assertion);
             if (from is not null && transitions.WholeRecord)
             {
@@ -191,7 +233,7 @@ internal static class TransitionFacts
         var unseeded = Unseeded(declKind, declName, transitions);
         if (unseeded is not null)
             yield return unseeded;
-        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null))
+        foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null, UnionsIn(symbols)))
             yield return diagnostic;
         var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
         foreach (var entry in transitions.Entries)
@@ -208,7 +250,7 @@ internal static class TransitionFacts
         foreach (var group in transitions.Handles)
         {
             var union = symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl;
-            var declared = union is null ? null : new HashSet<string>(union.Variants.Select(v => v.Name), StringComparer.Ordinal);
+            var declared = union is null ? null : new HashSet<string>(MembersOf(union), StringComparer.Ordinal);
             foreach (var fact in group.Facts)
             {
                 if (declared is not null && !declared.Contains(fact.Name))
@@ -284,9 +326,9 @@ internal static class TransitionFacts
 
             if (union is null)
                 continue;
-            foreach (var variant in union.Variants)
+            foreach (var variant in MembersOf(union))
             {
-                var arrows = ArrowsOf(group, variant.Name);
+                var arrows = ArrowsOf(group, variant);
                 var open = (states ?? [null!])
                     .Where(state => !arrows.Any(a => a.Arrow.Guard is null && Leaves(a.Arrow, state)))
                     .ToList();
@@ -297,14 +339,14 @@ internal static class TransitionFacts
                     : $" in state{(open.Count == 1 ? "" : "s")} {string.Join(", ", open.Select(s => $"'{s}'"))}";
                 yield return new Diagnostic(
                     DiagnosticCodes.NonExhaustiveProjection,
-                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant.Name}' of '{group.Union.Name}'{where}: " +
+                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant}' of '{group.Union.Name}'{where}: " +
                         "a fact has already happened, so it cannot be refused, and every state must take it",
                     DiagnosticSeverity.Error,
                     group.Union.Location)
                 {
                     Help = (arrows.Count == 0
-                        ? $"add `{variant.Name}: _ => unchanged` to the `{group.Union.Name}` group to take it and change nothing"
-                        : $"close the chain with an unguarded arrow, or add `{variant.Name}: _ => unchanged` after it in the `{group.Union.Name}` group")
+                        ? $"add `{variant}: _ => unchanged` to the `{group.Union.Name}` group to take it and change nothing"
+                        : $"close the chain with an unguarded arrow, or add `{variant}: _ => unchanged` after it in the `{group.Union.Name}` group")
                         + "; to reject it instead, give it an arrow with `check … rejects SomeError.Member`",
                 };
             }

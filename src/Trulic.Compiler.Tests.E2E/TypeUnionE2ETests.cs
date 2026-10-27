@@ -504,7 +504,7 @@ public class TypeUnionE2ETests
     /// union (#744, #1241 D8; review S1): its entries and its rows run on the
     /// host, on the union's own block and on a shape field it types, through
     /// a guarded arrow (#1253) and a fallthrough, and a value held by a type
-    /// case is no listed state, so it is <c>NotAllowed</c>.
+    /// case is a state no arrow leaves, so it is <c>NotAllowed</c>.
     /// </summary>
     [Fact]
     public void AUnionWithTypeCases_RunsItsTransitions()

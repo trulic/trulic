@@ -1078,7 +1078,7 @@ public static class DocumentationJsonEmitter
         // The entry and the final states (#744, #936), read from the graph
         // the analyzer and `IsTerminal` read. Omitted when the governed union
         // is not in this module, where the states are unknown here.
-        if (statusUnion.Variants.Count > 0)
+        if (TransitionFacts.StatesOf(statusUnion).Count > 0)
         {
             var graph = TransitionGraph.Of(transitions, statusUnion);
             if (graph.StartStates.Count > 0)
@@ -1094,9 +1094,9 @@ public static class DocumentationJsonEmitter
             w.WriteEndArray();
         }
 
-        // The block's states, which a fact's `_` stands for; a whole record
-        // has none.
-        var factStates = statusUnion.Variants.Select(variant => variant.Name).ToList();
+        // The block's states, which a fact's `_` stands for, type cases
+        // included (#1241, D8); a whole record has none.
+        var factStates = TransitionFacts.StatesOf(statusUnion);
         // The unions a block handles as facts (#744): each with its
         // `rejects` union when it has one, and its members as the Markdown
         // page lists them.

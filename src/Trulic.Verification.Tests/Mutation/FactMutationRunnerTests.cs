@@ -152,4 +152,75 @@ public sealed class FactMutationRunnerTests : IDisposable
         Assert.NotEmpty(report.Variants);
         Assert.Equal(0, report.IndistinguishableCount);
     }
+
+    /// <summary>
+    /// A type case (#744 with #1241, D8) as a fact member and as a state:
+    /// its arrows' guards and chains are edited like any other, and the
+    /// rows tell every edit apart. An arrow entering a type case enters it
+    /// with a value, which names no other state to step to, so its target
+    /// is not stepped.
+    /// </summary>
+    private const string Parking = """
+        module Probe.FactMutation
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev(Card) {
+          Stop
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Start: Idle => Running
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+            Ev {
+              Card(held) {
+                Running => held when held.Number > 0
+                _ => unchanged
+              }
+              Stop {
+                Card => Idle
+                _ => unchanged
+              }
+            }
+
+            verify "moves" {
+              Start(Idle) == Running
+              Park(Running, Card { Number: 1 }) == Card { Number: 1 }
+              Resume(Card { Number: 1 }) == Idle
+              [Card { Number: 2 }] from Running == Card { Number: 2 }
+              [Card { Number: 0 }] from Running == Running
+              [Card { Number: 2 }] == Idle
+              [Card { Number: 2 }, Ev.Stop] from Running == Idle
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ATypeCasesArrows_AreEditedLikeAnyOther_AndTheirValueTargetsAreNotStepped()
+    {
+        var report = Run(Parking);
+
+        var arrowEdits = report.Variants
+            .Where(v => v.Variant.Op is MutationOp.ArrowTargetSwap or MutationOp.ArrowGuardEdit
+                or MutationOp.ArrowReorder)
+            .ToList();
+        Assert.Equal(
+            """
+            ArrowReorder Running => held when held.Number > 0; _ => unchanged -> _ => unchanged; Running => held when held.Number > 0: DistinguishedByRowFailure
+            ArrowGuardEdit Running => held when held.Number > 0 -> Running => held: DistinguishedByRowFailure
+            ArrowGuardEdit when held.Number > 0 -> when !(held.Number > 0): DistinguishedByRowFailure
+            """,
+            string.Join("\n", arrowEdits.Select(v => $"{v.Variant.Op} {v.Variant.Original} -> {v.Variant.Replacement}: {v.Outcome}")),
+            ignoreLineEndingDifferences: true);
+        Assert.Equal(0, report.IndistinguishableCount);
+    }
 }

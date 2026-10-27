@@ -131,4 +131,25 @@ public class FactArmQuickFixTests
 
         Assert.Empty(await FixesAsync(workspace));
     }
+
+    /// <summary>
+    /// A type case (#744 with #1241, D8) is a member of a group over its
+    /// union, named by its type, so the fix takes it by that name. The title
+    /// names it as the member it is, not as a variant of the union.
+    /// </summary>
+    [Fact]
+    public async Task ATypeCaseNoFactNames_GetsACatchAllNamedByItsType()
+    {
+        var source = Lamp("      Surge: _ => Broken\n      Restored: _ => unchanged")
+            .Replace("union PowerEvent {", "shape Reading {\n  Volts: Integer\n}\n\nunion PowerEvent(Reading) {", StringComparison.Ordinal);
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+
+        var fix = Assert.Single(await FixesAsync(workspace));
+
+        Assert.Equal("Take `Reading` of `PowerEvent` in every state it is not taken: `Reading: _ => unchanged`", fix.Title);
+        var fixedSource = Apply(source, fix);
+        Assert.Contains("      Restored: _ => unchanged\n      Reading: _ => unchanged\n    }\n", fixedSource, StringComparison.Ordinal);
+        Assert.Equal([], Errors(fixedSource));
+    }
 }

@@ -447,9 +447,9 @@ public static class TransitionAnalyzer
             return diagnostics;
         }
 
-        // Collect all declared variants
-        var allVariants = new HashSet<string>(
-            unionDecl.Variants.Select(v => v.Name));
+        // Collect all declared states: the union's cases, a type case named
+        // by its type (#1241, D8).
+        var allVariants = new HashSet<string>(TransitionFacts.StatesOf(unionDecl));
 
         // Every variant an arrow names — source and target — must be
         // declared on the union. A typo would otherwise fail only as a
@@ -547,10 +547,23 @@ public static class TransitionAnalyzer
             CheckVariantDeclared(claim.TargetVariant, claim.Location);
         }
         if (transitions.InitState is { } init)
+        {
             CheckVariantDeclared(init, transitions.InitLocation ?? transitions.Location);
+            // A type case holds a value, which `init State` cannot name.
+            if (unionDecl.TypeCases.Count > 0 && !unionDecl.Variants.Any(v => v.Name == init) && allVariants.Contains(init))
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`init {init}` in {declKind} '{declName}' names the type case '{init}' of union '{unionDecl.Name}', " +
+                        "which holds a value of its type that `init` cannot name",
+                    DiagnosticSeverity.Error,
+                    transitions.InitLocation ?? transitions.Location)
+                {
+                    Help = $"start in an inline case, or enter '{init}' with a creation arrow that gives its value: `Start(v: {init}): init => v`",
+                });
+        }
         diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, unionDecl));
         diagnostics.AddRange(TransitionFacts.Diagnose(
-            declKind, declName, typeParams, transitions, [.. unionDecl.Variants.Select(v => v.Name)], symbols));
+            declKind, declName, typeParams, transitions, TransitionFacts.StatesOf(unionDecl), symbols));
 
         return diagnostics;
     }

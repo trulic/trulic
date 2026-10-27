@@ -1098,7 +1098,7 @@ public static class DocumentationMarkdownEmitter
         WriteInitRecord(sb, transitions);
         if (transitions.WholeRecord)
             WriteRecordCommands(sb, transitions);
-        WriteFacts(sb, transitions, transitions.WholeRecord ? null : [.. statusUnion.Variants.Select(variant => variant.Name)],
+        WriteFacts(sb, transitions, transitions.WholeRecord ? null : TransitionFacts.StatesOf(statusUnion),
             targetDeclaration, verificationStatus);
         // A decorating block shows its union's arrows with its own clauses
         // after the union's (#744, Q5). A whole record is one state, so it
@@ -1359,7 +1359,7 @@ public static class DocumentationMarkdownEmitter
     /// </summary>
     private static void WriteStartAndFinalStates(StringBuilder sb, TransitionsBlock transitions, UnionDecl statusUnion)
     {
-        if (statusUnion.Variants.Count == 0)
+        if (TransitionFacts.StatesOf(statusUnion).Count == 0)
             return;
         var graph = TransitionGraph.Of(transitions, statusUnion);
         if (graph.StartStates.Count > 0)

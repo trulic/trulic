@@ -412,14 +412,22 @@ internal sealed partial class Typer
             var channel = group.Rejects is null ? null : _analysis.BindType(group.Rejects);
             foreach (var fact in group.Facts)
             {
+                // A type case's member (#1241, D8) binds the value the case
+                // holds, a value of its type.
+                var held = events is null ? null : _analysis.CaseTypeOf(events, fact.Name, InjectionScope) is { } caseType
+                    && caseType.Identity is not BoundTypeIdentity.Case
+                        ? caseType
+                        : null;
                 void Root(AstNode root)
                 {
                     Self(root, owner);
-                    if (fact.Binding is { } binding && events is not null)
+                    if (fact.Binding is { } binding && held is not null)
+                        _rootNames[root][binding] = held;
+                    else if (fact.Binding is { } wholeBinding && events is not null)
                     {
                         // The binding is the whole variant (D2 A).
-                        _rootNames[root][binding] = events;
-                        _eventBindings[root] = (binding, events, fact.Name);
+                        _rootNames[root][wholeBinding] = events;
+                        _eventBindings[root] = (wholeBinding, events, fact.Name);
                     }
                 }
                 foreach (var arrow in fact.Arrows)
@@ -491,8 +499,12 @@ internal sealed partial class Typer
             {
                 // A sequence of facts (#744) folds from the seed into the
                 // state, or into its group's rejection.
-                var group = TransitionFacts.GroupOf(transitions, sequence);
+                var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(_analysis));
                 var events = group is null ? null : _analysis.BindType(group.Union);
+                // The sequence is a list of the group's union, so a type
+                // case's value stands in it as itself (#1241, D8).
+                if (group is not null)
+                    Slot(sequence, _analysis.BindType(new TypeRef("List", [group.Union], sequence.Location)));
                 foreach (var element in sequence.Elements)
                     Slot(element, events);
                 // A row that names the state it folds from (#744) names one

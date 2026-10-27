@@ -193,6 +193,23 @@ public class CompletionContractTests
     }
 
     [Fact]
+    public void InsideAFactGroup_SuggestsTypeCases_AsMembersAndAsStates()
+    {
+        // A type case (#744 with #1241, D8) is a member of a group over its
+        // union and a state of a block over its union, named by its type in
+        // both, so it is offered with the inline cases, type cases first.
+        var source = TransitionsSource
+            .Replace("union Door {", "shape Card {\n  Number: Integer\n}\n\nshape Chime {\n  Tone: Integer\n}\n\nunion Bell(Chime) {\n  Rang\n}\n\nunion Door(Card) {", StringComparison.Ordinal)
+            .Replace("Close: Open => Closed\n\n", "Close: Open => Closed\n    Bell {\n      Rang: _ => unchanged\n\n    }\n", StringComparison.Ordinal);
+        var workspace = WorkspaceWith("file:///t.trulic", source);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 23, 7);
+
+        Assert.Equal(
+            [("Chime", "Bell"), ("Rang", "Bell"), ("Card", "Door"), ("Open", "Door"), ("Closed", "Door")],
+            completions.Where(c => c.Kind == CompKind.EnumMember).Select(c => (c.Label, c.Detail)));
+    }
+
+    [Fact]
     public void FieldMachine_OverAnImportedUnion_SuggestsTheImportedStates()
     {
         // The governed union resolves as the compiler resolves it: through the

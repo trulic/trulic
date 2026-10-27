@@ -218,6 +218,9 @@ public static class LogicHasher
         // A transition's or an arrow's `because` (#744) is documentation, as
         // `Fulfills` is; a check's `Because` stays in the hash as it was.
         "StatedRationale",
+        // The type case an arrow's target enters (#744 with #1241, D8) is
+        // read off the target, which the hash already reads.
+        "EnteredCase",
     };
 
     /// <summary>

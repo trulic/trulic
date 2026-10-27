@@ -573,7 +573,7 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var sequence = TransitionFacts.SequenceOf(assertion)!;
-        var group = TransitionFacts.GroupOf(transitions, sequence)!;
+        var group = TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(module, importedModules))!;
         var transitionsType = CommonEmitter.ResolveDeclaredTypeName(module.Name, EmittedTypeNames.ForTransitions(declName));
         var eventType = ResolveDomainType(group.Union);
         var stateCs = CommonEmitter.ResolveTypeName(declName);
@@ -614,7 +614,10 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {EmitValue(expected.EqualityValue)};");
+            var expectedType = OwnsTypeCases(module, declName, transitions)
+                ? stateCs
+                : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            sb.AppendLine($"                    {expectedType} __expected = {EmitValue(expected.EqualityValue)};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__state", "__expected");
         }
         else
@@ -1154,6 +1157,15 @@ public static class ManifestEmitter
         return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
+    /// <summary>Whether <paramref name="declName"/> is a union with type
+    /// cases whose own block <paramref name="transitions"/> is: its state is
+    /// the union value, and an expected value of a case's type (a row's
+    /// <c>== Card { … }</c>) is that value at the union (#744 with #1241,
+    /// D8), which the union converts.</summary>
+    private static bool OwnsTypeCases(ModuleDecl module, string declName, TransitionsBlock transitions) =>
+        transitions.TargetField is null
+        && module.Declarations.OfType<UnionDecl>().Any(u => u.Name == declName && u.TypeCases.Count > 0);
+
     private static void EmitTransitionRunBody(
         StringBuilder sb, string declName, TransitionsBlock transitions, IReadOnlyList<string> unionParameters,
         VerifyAssertion assertion, ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
@@ -1279,7 +1291,10 @@ public static class ManifestEmitter
             sb.AppendLine("                    }");
             sb.AppendLine($"                    {ownerCs} __actual = __result.Value;");
             var expectedCode = EmitValue(expected.EqualityValue);
-            sb.AppendLine($"                    {ExpressionEmitter.EmittedTypeOf(expected.EqualityValue)} __expected = {expectedCode};");
+            var expectedType = OwnsTypeCases(module, declName, transitions)
+                ? ownerCs
+                : ExpressionEmitter.EmittedTypeOf(expected.EqualityValue);
+            sb.AppendLine($"                    {expectedType} __expected = {expectedCode};");
             EmitComparisonOrEqualityCheck(sb, expected.ComparisonOp, castType: null, "__actual", "__expected");
         }
         else

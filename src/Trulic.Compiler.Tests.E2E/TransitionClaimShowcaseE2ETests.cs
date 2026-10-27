@@ -10,7 +10,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// The transitions showcase (#744 PR 4) end to end through the proof tier:
 /// a union whose states include one with a payload (<c>Cancelled(Reason)</c>),
 /// commands with a guarded chain and <c>otherwise rejects</c>, fact groups
-/// headed by their union's name, a shape that decorates the union's graph
+/// headed by their union's name, one over a union with a type case
+/// (#1241, D8) whose fact is written as its value, a shape that decorates the union's graph
 /// with <c>check … because</c>, an arrow that states its own <c>because</c>,
 /// and a whole-record read model. Its claims
 /// about <c>Pay</c>, <c>== Paid</c> and <c>is Paid</c>, are proven: the
@@ -34,6 +35,16 @@ public class TransitionClaimShowcaseE2ETests
         union FulfilmentEvent {
           Dispatched(TrackingRef: String)
           Failed(Reason: String)
+        }
+
+        /// A chargeback the card network files. It is a record of its own, so the union holds it as it is.
+        shape Chargeback {
+          Amount: Integer
+        }
+
+        /// What the card network tells us. A type case is named by its type.
+        union NetworkEvent(Chargeback) {
+          Settled
         }
 
         /// What an order tells the rest of the system.
@@ -106,6 +117,13 @@ public class TransitionClaimShowcaseE2ETests
               Failed: _ => unchanged
             }
 
+            // A type case is a fact named by its type, bound to the value it holds.
+            NetworkEvent {
+              Chargeback(cb): [Paid, Shipped] => Refunded when cb.Amount > 0
+              Chargeback: _ => unchanged
+              Settled: _ => unchanged
+            }
+
             // ── Claims about the graph ───────────────────────────────────────────
 
             never Shipped => Draft because "a shipped order keeps its history"
@@ -132,6 +150,13 @@ public class TransitionClaimShowcaseE2ETests
             // Paid is reached only by commands, so a row of facts needs a start state.
             verify "news from fulfilment" {
               [FulfilmentEvent.Failed("no stock")] from Paid == Cancelled("no stock")
+            }
+
+            // A type-case fact is written as the value it is.
+            verify "news from the card network" {
+              [Chargeback { Amount: 5 }] from Paid == Refunded
+              [Chargeback { Amount: 0 }] from Paid == Paid
+              [Chargeback { Amount: 5 }, NetworkEvent.Settled] == Draft
             }
 
             // Paid is reached only by commands, so a row of facts needs a start state.

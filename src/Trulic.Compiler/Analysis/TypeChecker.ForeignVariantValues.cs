@@ -591,7 +591,7 @@ public sealed partial class TypeChecker
         Dictionary<string, FunctionDecl> moduleFunctions)
     {
         if (TransitionFacts.SequenceOf(assertion) is not { } sequence
-            || TransitionFacts.GroupOf(transitions, sequence) is not { } group)
+            || TransitionFacts.GroupOf(transitions, sequence, TransitionFacts.UnionsIn(analysis)) is not { } group)
             return;
         var closed = new Dictionary<string, string>(StringComparer.Ordinal);
         CheckExpectationBareVariants(

@@ -403,18 +403,21 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
+            // A target that enters a type case is a value of its type, and
+            // the typed table reads which case (#744 with #1241, D8).
+            var entered = TransitionTargets.EnteredBy(analyses.For(module));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
             {
                 if (shape.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(shape, table));
+                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(shape, table, entered));
             }
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
             {
                 if (entity.Transitions is not null)
-                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table));
+                    AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(entity, table, entered));
             }
             foreach (var union in module.Declarations.OfType<UnionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(union));
+                AddModuleDiagnostics(module.Name, TransitionGraphAnalyzer.Analyze(union, entered));
         }
 
         // Phase 8: taint analysis (v0.4)
@@ -783,7 +786,12 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules) { Analyses = analyses };
+        // An arrow whose target is a value of a type case's type carries the
+        // case it enters, read off the typed table, for every reader after
+        // analysis: the emitter, the docs, the diagram and the editor
+        // (#744 with #1241, D8).
+        var annotated = TransitionTargets.Annotate(modules, rewrittenModules, analyses);
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, annotated) { Analyses = analyses };
     }
 
     /// <summary>

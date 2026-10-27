@@ -1319,4 +1319,71 @@ public class RenameEngineTests
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
                  && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
     }
+
+    private const string TypeCaseModule = """
+        module Rn.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Ev(Card) {
+          Stop
+        }
+
+        union St(Card) {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Park(c: Card): Running => c
+            Resume: Card => Idle
+            never Idle => Card
+            Ev {
+              Card(held): Running => held when held.Number > 0
+              Card(held): _ => unchanged
+              Stop: _ => unchanged
+            }
+
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A type case (#744 with #1241, D8) is named by its type: in the
+    /// union's head, as a fact member, and as a state in a source and in
+    /// <c>never</c>. Renaming the type rewrites every one of those names,
+    /// from its declaration or from any of them.
+    /// </summary>
+    [Theory]
+    [InlineData(3, 8)]
+    [InlineData(21, 8)]
+    [InlineData(18, 13)]
+    public void Rename_TypeHeldByATypeCase_RewritesTheCaseWhereverItIsNamed(int line, int column)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///tc.trulic", TypeCaseModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///tc.trulic", line, column, "Ticket");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal(
+            [(3, 7), (7, 10), (11, 10), (17, 13), (18, 13), (19, 19), (21, 7), (22, 7)],
+            outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A type case's binding is the value it holds, so a field
+    /// read on it is that type's field.</summary>
+    [Fact]
+    public void Rename_FieldOfATypeCase_RewritesItsReadOnTheFactsBinding()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///tc.trulic", TypeCaseModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///tc.trulic", 4, 4, "Digits");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal([(4, 3), (21, 45)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 }

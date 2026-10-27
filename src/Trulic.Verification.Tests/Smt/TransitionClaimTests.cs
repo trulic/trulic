@@ -419,4 +419,61 @@ public class TransitionClaimTests
         var failed = ConjectureSampler.Sample(submits.Block!, submits.Function!, module, analysis, 0xC0FFEE, caseCount: 50);
         Assert.True(failed.Outcome == ConjectureSampler.Outcome.Failed, failed.Detail);
     }
+
+    /// <summary>
+    /// A union whose states include a type case (#744 with #1241, D8): the
+    /// type case is a state holding a value of its type. A claim whose
+    /// transitions stay among the payload-free states is proven as over any
+    /// other union with a payload state; a claim that enters the type case,
+    /// or starts from a value of it, is refused with the reason. It was
+    /// left Unverified with an encoder error, which fails the build.
+    /// </summary>
+    [Fact]
+    public void AClaimOverAUnionWithATypeCaseState_IsProvenAmongTheOtherStates_AndRefusedThroughTheTypeCase()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            shape Card {
+              Number: Integer
+            }
+
+            union St(Card) {
+              Idle
+              Running
+
+              transitions {
+                init Idle
+                Start: Idle => Running
+                Park(c: Card): Running => c
+                Resume: Card => Idle
+
+                verify "moves" {
+                  Start(Idle) == Running
+                  Park(Running, Card { Number: 1 }) == Card { Number: 1 }
+                  Resume(Card { Number: 1 }) == Idle
+                }
+                verify "starting runs" forall (state) {
+                  Start(state) == Running
+                }
+                verify "a parked card resumes" forall (n: Integer) {
+                  Resume(Card { Number: n }) == Idle
+                }
+                verify "parking holds the card" forall (n: Integer) {
+                  Park(Running, Card { Number: n }) == Card { Number: n }
+                }
+              }
+            }
+            """);
+
+        var starts = Claim(output, "forall_St_starting_runs");
+        Assert.True(starts.State == VerificationState.Verified, starts.Message);
+
+        var resumes = Claim(output, "forall_St_a_parked_card_resumes");
+        Assert.True(resumes.State == VerificationState.Refused, $"{resumes.State}: {resumes.Message}");
+        Assert.Contains("the type case `Card`", resumes.Message, StringComparison.Ordinal);
+
+        var parks = Claim(output, "forall_St_parking_holds_the_card");
+        Assert.True(parks.State == VerificationState.Refused, $"{parks.State}: {parks.Message}");
+    }
 }

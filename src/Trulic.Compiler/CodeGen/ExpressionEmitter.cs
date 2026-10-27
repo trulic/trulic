@@ -5945,6 +5945,30 @@ public static partial class ExpressionEmitter
     internal static string TypeUnionValuePattern(UnionDecl union, string casePattern) =>
         union.TypeCases.Count > 0 ? $"{{ Value: {casePattern} }}" : casePattern;
 
+    /// <summary>
+    /// The C# type of the value the type case <paramref name="caseName"/> of
+    /// <paramref name="union"/> holds (#1241, D8), spelled as a match arm
+    /// spells it; null where the name is an inline case, or no case. A
+    /// transition's state and a fact member read a type case through it
+    /// (#744).
+    /// </summary>
+    internal static string? TypeCaseValueType(TypeRef union, string caseName)
+    {
+        if (_typeAnalysis is not { } analysis
+            || analysis.BindType(union) is not { } bound
+            || analysis.CaseTypeOf(bound, caseName, analysis.VariantInjectionScope()) is not { } caseType
+            || caseType.Identity is Analysis.BoundTypeIdentity.Case)
+            return null;
+        return CommonEmitter.SpellBoundType(caseType, BoundTypeNamespace);
+    }
+
+    /// <summary>The union <paramref name="union"/> names, as this module's
+    /// analysis resolves it; null for any other type.</summary>
+    internal static UnionDecl? UnionDeclarationOf(TypeRef union) =>
+        _typeAnalysis is { } analysis && analysis.BindType(union) is { } bound
+            ? analysis.ResolvedDeclarationOf(bound)?.Declaration as UnionDecl
+            : null;
+
     private static string? TypeUnionCaseInner(AstNode pattern, Analysis.BoundType union, Analysis.VariantDomain domain)
     {
         var name = pattern is TypeCasePattern typeCasePattern

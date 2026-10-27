@@ -574,6 +574,15 @@ public record TransitionArrow(
     public string? StatedRationale { get; init; }
 
     /// <summary>
+    /// The type case a target enters when the target is a value of its type
+    /// (<c>=&gt; c</c>, <c>=&gt; Card { Number: 1 }</c>; #744 with #1241, D8),
+    /// as the typed table reads it at the union slot. Analysis writes it on
+    /// the modules it returns; null for a target that names its state, and
+    /// before analysis. Derived from the target, so no part of the Logic Hash.
+    /// </summary>
+    public string? EnteredCase { get; init; }
+
+    /// <summary>
     /// True when the source is <c>init</c>: a creation arrow, which enters its
     /// target from no state. <see cref="SourceVariants"/> is then empty.
     /// </summary>

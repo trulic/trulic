@@ -22,6 +22,15 @@ public sealed class ContractValidator
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
 
+    /// <summary>The type case a value enters at a union slot, read off the
+    /// typed table (#744 with #1241, D8).</summary>
+    private Func<AstNode, string?> _entered = _ => null;
+    private Func<string, UnionDecl?>? _unionNamed;
+
+    /// <summary>The state a target or a row's value names: the type case a
+    /// value of its type enters, or the state the value names.</summary>
+    private string? StateNamed(AstNode value) => _entered(value) ?? ExtractVariantName(value);
+
     /// <summary>
     /// The civil conversions the module carries, from the owner of that
     /// question (#797). A rejection an INTRINSIC produces owes a verify row
@@ -56,6 +65,8 @@ public sealed class ContractValidator
 
         _conversions = TemporalRejectionSites.Collect(
             module, analysis).ByNode;
+        _entered = TransitionTargets.EnteredBy(analysis);
+        _unionNamed = TransitionFacts.UnionsIn(analysis);
 
         foreach (var decl in module.Declarations)
         {
@@ -230,7 +241,7 @@ public sealed class ContractValidator
                     if (TransitionChains.Shadowed(entry, arrow))
                         continue;
                     var ends = arrow.TargetVariant is { } target
-                        ? ExtractVariantName(target) is { } name ? [name] : []
+                        ? StateNamed(target) is { } name ? [name] : []
                         : arrow.SourceVariants.Where(source => !TransitionChains.ArmShadowed(entry, arrow, source)).ToList();
                     foreach (var end in ends)
                     {
@@ -316,7 +327,7 @@ public sealed class ContractValidator
         foreach (var assertion in transitions.VerifyBlocks.SelectMany(block => block.Assertions))
         {
             if (TransitionFacts.SequenceOf(assertion) is not { } sequence
-                || TransitionFacts.GroupOf(transitions, sequence) is not { } group)
+                || TransitionFacts.GroupOf(transitions, sequence, _unionNamed) is not { } group)
                 continue;
             var rejects = assertion.Expected.RejectsValue;
             if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
@@ -376,7 +387,7 @@ public sealed class ContractValidator
                         : start;
                     if (arrow.TargetVariant is { } target)
                     {
-                        if (ExtractVariantName(target) is not { } end
+                        if (StateNamed(target) is not { } end
                             || ended.Contains((group, fact.Name, end)) || !owedTargets.Add((fact.Name, end)))
                             continue;
                         _diagnostics.Add(new Diagnostic(
@@ -470,7 +481,7 @@ public sealed class ContractValidator
     /// so a state only a command enters is not in it. A whole record is its
     /// one state, <c>null</c>. Null when the block has no seed to fold from.
     /// </summary>
-    private static HashSet<string?>? ReachedByFacts(TransitionsBlock transitions, HandlesGroup group)
+    private HashSet<string?>? ReachedByFacts(TransitionsBlock transitions, HandlesGroup group)
     {
         if (!TransitionFacts.HasSeed(transitions))
             return null;
@@ -490,7 +501,7 @@ public sealed class ContractValidator
                     if (!TransitionFacts.Leaves(arrow, state))
                         continue;
                     var next = !transitions.WholeRecord && arrow.TargetVariant is { } target
-                        ? ExtractVariantName(target) ?? state
+                        ? StateNamed(target) ?? state
                         : state;
                     if (reached.Add(next))
                         pending.Enqueue(next);
@@ -579,7 +590,7 @@ public sealed class ContractValidator
     /// for the call target so qualified call expressions (e.g.
     /// <c>QualifiedIdentifierExpr</c>) are handled the same as plain identifiers.
     /// </summary>
-    private static Dictionary<string, VerifyTally> BuildTransitionVerifyIndex(TransitionsBlock transitions)
+    private Dictionary<string, VerifyTally> BuildTransitionVerifyIndex(TransitionsBlock transitions)
     {
         var index = new Dictionary<string, VerifyTally>();
         foreach (var verify in transitions.VerifyBlocks)
@@ -643,20 +654,20 @@ public sealed class ContractValidator
     /// <c>== d with { Status: Shut }</c>); a <c>with</c> that leaves the field
     /// alone ends where its base does. Null when the row names no state.
     /// </summary>
-    private static string? RowTarget(VerifyExpectation expected, string? targetField)
+    private string? RowTarget(VerifyExpectation expected, string? targetField)
     {
         if (expected.EqualityValue is { } value)
-            return targetField is null ? ExtractVariantName(value) : GovernedState(value, targetField);
+            return targetField is null ? StateNamed(value) : GovernedState(value, targetField);
         if (targetField is null || expected.PatternItems is null)
             return null;
         foreach (var item in expected.PatternItems)
             if (item.Field is { Path: [var field], Value: var fieldValue } && field == targetField)
-                return ExtractVariantName(fieldValue);
+                return StateNamed(fieldValue);
         return null;
     }
 
     /// <summary>The state a record literal or <c>with</c> sets the governed field to.</summary>
-    private static string? GovernedState(AstNode value, string targetField)
+    private string? GovernedState(AstNode value, string targetField)
     {
         var assignments = value switch
         {
@@ -665,7 +676,7 @@ public sealed class ContractValidator
             _ => [],
         };
         if (assignments.FirstOrDefault(a => a.Path is [var set] && set == targetField) is { } assignment)
-            return ExtractVariantName(assignment.Value);
+            return StateNamed(assignment.Value);
         return value is WithExpr { Base: var inner } ? GovernedState(inner, targetField) : null;
     }
 

@@ -142,6 +142,12 @@ public static class NumericNarrowingAnalyzer
             {
                 foreach (var assertion in block.Assertions)
                 {
+                    // A row of facts (#744) is a list of its group's union: a
+                    // type case's value stands in it as itself (#1241, D8).
+                    if (TransitionFacts.SequenceOf(assertion) is { } sequence
+                        && TransitionFacts.GroupOf(transitions, sequence,
+                            ctx.Analysis is { } groups ? TransitionFacts.UnionsIn(groups) : null) is { } group)
+                        TargetExpectedLists(sequence, new TypeRef("List", [group.Union], sequence.Location), ctx);
                     if (assertion.TransitionHead() is not { } head)
                         continue;
                     // Declined by POSITION, not by poisoning the entry's name.

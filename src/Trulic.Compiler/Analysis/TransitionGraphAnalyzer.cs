@@ -14,22 +14,24 @@ public static class TransitionGraphAnalyzer
     /// Analyze the transition graph of a shape for structural issues.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        ShapeDecl shape, SymbolTable symbols) =>
-        AnalyzeHosted(shape.Name, "shape", shape.Fields, shape.Transitions, symbols);
+        ShapeDecl shape, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        AnalyzeHosted(shape.Name, "shape", shape.Fields, shape.Transitions, symbols, entered);
 
     /// <summary>
     /// Analyze the transition graph of an entity for structural issues.
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
-        EntityDecl entity, SymbolTable symbols) =>
-        AnalyzeHosted(entity.Name, "entity", entity.Fields, entity.Transitions, symbols);
+        EntityDecl entity, SymbolTable symbols, Func<AstNode, string?>? entered = null) =>
+        AnalyzeHosted(entity.Name, "entity", entity.Fields, entity.Transitions, symbols, entered);
 
     /// <summary>
     /// Analyze the transition graph a union declares over its own value.
+    /// <paramref name="entered"/> reads the state a target enters where the
+    /// target is a value of a type case's type (<see cref="TransitionTargets"/>).
     /// </summary>
-    public static IReadOnlyList<Diagnostic> Analyze(UnionDecl union) =>
+    public static IReadOnlyList<Diagnostic> Analyze(UnionDecl union, Func<AstNode, string?>? entered = null) =>
         union.Transitions is { } block
-            ? AnalyzeCore(union.Name, "union", block, union, unionHost: true)
+            ? AnalyzeCore(union.Name, "union", block, union, unionHost: true, entered)
             : [];
 
     private static List<Diagnostic> AnalyzeHosted(
@@ -37,7 +39,8 @@ public static class TransitionGraphAnalyzer
         string declarationKind,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        Func<AstNode, string?>? entered)
     {
         if (transitions is null)
             return [];
@@ -49,7 +52,7 @@ public static class TransitionGraphAnalyzer
         if (symbols.ResolveType(targetField.Type.Name)?.Declaration is not UnionDecl unionDecl)
             return [];
 
-        return AnalyzeCore(declarationName, declarationKind, transitions, unionDecl, unionHost: false);
+        return AnalyzeCore(declarationName, declarationKind, transitions, unionDecl, unionHost: false, entered);
     }
 
     private static List<Diagnostic> AnalyzeCore(
@@ -57,10 +60,11 @@ public static class TransitionGraphAnalyzer
         string declarationKind,
         TransitionsBlock transitions,
         UnionDecl stateUnion,
-        bool unionHost)
+        bool unionHost,
+        Func<AstNode, string?>? entered)
     {
         var diagnostics = new List<Diagnostic>();
-        var graph = TransitionGraph.Of(transitions, stateUnion);
+        var graph = TransitionGraph.Of(transitions, stateUnion, entered);
 
         // A target the graph cannot place (e.g. an arithmetic or otherwise
         // non-variant expression) would silently drop its edge, voiding the

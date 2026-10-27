@@ -403,17 +403,17 @@ public static class RejectionRowAnalyzer
                 }
 
                 case ShapeDecl { Transitions: { } shapeTransitions } shape:
-                    foreach (var row in TransitionRows(shapeTransitions, shape.Name))
+                    foreach (var row in TransitionRows(shapeTransitions, shape.Name, TransitionFacts.UnionsIn(module, scopeModules)))
                         yield return row;
                     break;
 
                 case EntityDecl { Transitions: { } entityTransitions } entity:
-                    foreach (var row in TransitionRows(entityTransitions, entity.Name))
+                    foreach (var row in TransitionRows(entityTransitions, entity.Name, TransitionFacts.UnionsIn(module, scopeModules)))
                         yield return row;
                     break;
 
                 case UnionDecl { Transitions: { } unionTransitions } union:
-                    foreach (var row in TransitionRows(unionTransitions, union.Name))
+                    foreach (var row in TransitionRows(unionTransitions, union.Name, TransitionFacts.UnionsIn(module, scopeModules)))
                         yield return row;
                     break;
 
@@ -451,7 +451,8 @@ public static class RejectionRowAnalyzer
     /// <c>NotAllowed</c> names the block's own refusal and needs no check, so
     /// it is not a row of the author's error union.
     /// </summary>
-    private static IEnumerable<Row> TransitionRows(TransitionsBlock block, string ownerName)
+    private static IEnumerable<Row> TransitionRows(
+        TransitionsBlock block, string ownerName, Func<string, UnionDecl?> unionNamed)
     {
         foreach (var assertion in block.VerifyBlocks.SelectMany(b => b.Assertions))
         {
@@ -460,7 +461,7 @@ public static class RejectionRowAnalyzer
             // A row of facts (#744) rejects into its group's channel.
             if (TransitionFacts.SequenceOf(assertion) is { } sequence)
             {
-                if (TransitionFacts.GroupOf(block, sequence) is { } group)
+                if (TransitionFacts.GroupOf(block, sequence, unionNamed) is { } group)
                     yield return new Row(value, group.Rejects?.Name, $"the `{group.Union.Name}` facts in '{ownerName}'");
                 continue;
             }

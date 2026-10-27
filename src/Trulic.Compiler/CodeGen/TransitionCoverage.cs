@@ -87,7 +87,9 @@ internal static class TransitionCoverage
             foreach (var arrow in chain)
             {
                 steps.Add(new Step(
-                    arrow.TargetVariant is { } to ? CommonEmitter.ResolveVariantName(to) : state,
+                    // An arrow entering a type case (#1241, D8) names the
+                    // value it holds; the cell reads the state it enters.
+                    arrow.EnteredCase ?? (arrow.TargetVariant is { } to ? CommonEmitter.ResolveVariantName(to) : state),
                     arrow.IsUnchanged,
                     arrow.Guard is { } guard ? TrulicExpressionFormatter.Format(guard) : null));
                 uncertified |= verificationStatus is not null

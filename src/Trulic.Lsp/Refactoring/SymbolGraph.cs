@@ -273,6 +273,9 @@ internal sealed class DocumentSymbolWalker
                 break;
             case UnionDecl union:
                 WalkUnion(union, union.Name, union.Variants);
+                // A type case (#1241, D8) names the type it holds in the head.
+                foreach (var typeCase in union.TypeCases)
+                    WalkTypeRef(typeCase);
                 if (union.Transitions is not null)
                     WalkTransitions(union.Transitions, union.Name, []);
                 break;
@@ -526,16 +529,21 @@ internal sealed class DocumentSymbolWalker
             WalkTypeRef(group.Union);
             foreach (var fact in group.Facts)
             {
-                var variantKey = VariantKeyOf(group.Union.Name, fact.Name);
+                // A type case (#1241, D8) is named by its type, and its
+                // binding is the value it holds.
+                var typeCase = TypeCaseOf(group.Union.Name, fact.Name);
+                var variantKey = VariantKeyOf(group.Union.Name, fact.Name)
+                    ?? (typeCase is null ? null : ResolveTypeKey(typeCase.Name));
                 var variantSpan = FindNameSpan(fact.Location, fact.Name);
                 if (variantKey is not null && variantSpan is not null)
-                    _references.Add(new SymbolReference(variantKey, variantSpan, UsageKind.InPattern));
+                    _references.Add(new SymbolReference(variantKey, variantSpan,
+                        typeCase is null ? UsageKind.InPattern : UsageKind.TypePosition));
 
                 var locals = new Dictionary<string, BoundType?>(entityLocals);
                 if (fact.Binding is { } binding)
                 {
                     AddDefinition(SymbolKind.Local, entityName, binding, fact, fact.Location);
-                    locals[binding] = null;
+                    locals[binding] = typeCase is null ? null : _analysis.BindType(typeCase);
                 }
 
                 WithLocals(entityName, locals, () =>
@@ -611,6 +619,9 @@ internal sealed class DocumentSymbolWalker
             searchFrom = new SourceLocation(span.Line, span.Column + span.Length);
             if (key is not null)
                 _references.Add(new SymbolReference(key, span, UsageKind.InPattern));
+            // A type-case state (#1241, D8) is named by its type.
+            else if (TypeCaseOf(unionTypeName, name) is { } typeCase && ResolveTypeKey(typeCase.Name) is { } typeKey)
+                _references.Add(new SymbolReference(typeKey, span, UsageKind.TypePosition));
         }
     }
 
@@ -1865,6 +1876,14 @@ internal sealed class DocumentSymbolWalker
         && string.Equals(bare.Variant, name, StringComparison.Ordinal)
         && bare.Union.DeclaringModule is { } module
             ? new SymbolKey(SymbolKind.Variant, module, bare.Union.Name, name)
+            : null;
+
+    /// <summary>The type case of union <paramref name="unionName"/> named
+    /// <paramref name="name"/> (#1241, D8), or null. A type case is named by
+    /// its type; a generic one is not taken here.</summary>
+    private TypeRef? TypeCaseOf(string unionName, string name) =>
+        _table.ResolveType(unionName)?.Declaration is UnionDecl union
+            ? union.TypeCases.FirstOrDefault(t => t.TypeArgs.Count == 0 && UnionCases.NameOf(t) == name)
             : null;
 
     private SymbolKey? VariantKeyOf(string typeName, string variantName)
