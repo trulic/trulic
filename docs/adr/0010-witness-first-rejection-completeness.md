@@ -1,7 +1,15 @@
 ---
 status: accepted
 date: 2026-07-15
+amended: 2026-10-27
 ---
+
+> **Amendment 2026-10-27 (#751).** A `rejects` clause can name several channels
+> (`rejects MathError | WireId.OutOfRange`). Rejection completeness runs for
+> each channel that names a whole declared error, and a passing row that names
+> a member of any channel is a witness for it. A member one channel names alone,
+> such as an alias rejection, owes its row through TRULIC3002 and TRULIC3003.
+> See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
 
 # Rejection-completeness discharges witness-first, then symbolically, never syntactically
 

@@ -598,6 +598,25 @@ describe("P11 — built-in error names", () => {
   });
 });
 
+describe("P11b — the channels of a rejects clause (#751)", () => {
+  const SOURCE = [
+    "pure Both(i: Integer, d: Integer): WireId",
+    "  rejects MathError.DivideByZero | WireId.OutOfRange",
+    '  verify "both" {',
+    "    (4, 0) rejects MathError.DivideByZero",
+    "  }",
+    "{",
+    "  return i || d;",
+    "}",
+  ].join("\n");
+
+  it("scopes a lone bar as the channel separator and keeps `||` logical", () => {
+    const all = tokens(SOURCE);
+    expect(scopeOf(all, "|")).toBe("punctuation.separator.channel.trulic");
+    expect(scopeOf(all, "||")).toBe("keyword.operator.logical.trulic");
+  });
+});
+
 describe("P12 — a declaration keyword outside its structural rule", () => {
   it.each([
     ["shape", "shape Foo<T>"],

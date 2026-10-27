@@ -1,8 +1,15 @@
 ---
 status: accepted
 date: 2026-07-15
-amended: 2026-10-21
+amended: 2026-10-27
 ---
+
+> **Amendment 2026-10-27 (#751).** A failed alias check is not a defect. At a
+> landing it is the alias's rejection: the function rejects with it when its
+> `rejects` clause carries it, and the landing throws elsewhere. The closed
+> defect list does not change. The Z3 tier encodes a `reject` statement and a
+> landing that rejects as a rejection of the function, so a value claim holds
+> only where the function does not reject. See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
 
 # Defects throw; `Verified` means defect-free
 

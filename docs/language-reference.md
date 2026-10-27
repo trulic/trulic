@@ -1847,16 +1847,26 @@ type ZipCode: String
 ```
 
 An alias can specify its construction boundary with attached `verify` blocks
-([§6.1.4](#614-alias-construction-verification)). Generated C# exposes
-`Create(baseValue)`, a validating implicit conversion from the base type, and
-the constructor `new Alias(baseValue)`. All three run the same checks, and so
-does a host `alias with { Value = … }`.
+([§6.1.4](#614-alias-construction-verification)). Generated C# gives the host
+three ways to build an alias from a base value. All three run the same checks,
+and so does a host `alias with { Value = … }`:
+
+- `Alias.Create(baseValue)` returns `Result<Alias, E>` and does not throw for a
+  failed check. `E` is `Alias.Rejection` when each check names an inline
+  rejection, the error type when each check names a member of one declared
+  `error`, and the generated union `Alias.CreateRejection` when the checks
+  name rejections of more than one owner. When each check rejects with text
+  only, `E` is `String`.
+- The constructor `new Alias(baseValue)` and the implicit conversion from the
+  base type throw `AliasValidationException` for a failed check (below).
+
 `default(Alias)` and `new Alias()` run no code, so they hold the base type's
 default value without a check. This is the one unchecked construction, because
 every C# struct has it; host code must not treat it as a valid value.
 
 Trulic exposes that boundary as `Alias(value)`. The call accepts exactly one
-value of the alias's direct base type and lowers to `Alias.Create(value)`.
+value of the alias's direct base type and is a landing (below). As the subject
+of a `match`, it is the handling form (§4.2).
 Local, imported, import-qualified, and full module spellings use the same
 binder resolution. An alias chain constructs and validates each direct base
 before it constructs the outer alias. A function that owns the spelling keeps
@@ -1876,15 +1886,73 @@ in the braces is `TRULIC2153`. A pattern names only the fields it tests, so neit
 An alias over a `trait` is `TRULIC2154`: a trait has no values of its own to
 wrap.
 
-The first failed check throws `Trulic.Runtime.AliasValidationException`, an
-`ArgumentException` subtype. Its `Error` holds the `ValidationError` path, code,
-and message; `RejectionKind` holds the rejection identity, and `CheckLabel`
-holds the optional check label. An opaque shorthand keeps its authored name.
-A declared error member includes its declaring module and error type. The
-rejection identity and validation code are distinct: several rejection
+**Alias rejections** (ADR-0040). Each check names the rejection it raises. An
+inline name, such as `OutOfRange("a wire id is not negative")`, declares a
+member of the alias's own closed rejection set, and its scoped name is
+`WireId.OutOfRange`. The text in parentheses is the rejection's message. It is
+not a payload, so a row, an arm or a `rejects` clause that writes it is an error
+(§6.1.4). A check that names a declared error member, such as
+`rejects OrderError.InvalidMoney`, raises that member.
+
+A function names an alias rejection in its `rejects` clause as it names a member
+of a declared error: `rejects WireId.OutOfRange`. The bare name `OutOfRange` is
+legal when exactly one visible alias declares it; when two do, the bare name is
+**`TRULIC2170`**. The clause names each rejection of an alias, so the alias name
+alone (`rejects WireId`) is **`TRULIC2171`**. An inline name is a real error
+member, so a name that is also an error type, a member of a visible `error`, or
+a member the alias's generated type has (`Value`, `Create`, `Rejection` and the
+others) is **`TRULIC2003`** at the check.
+
+**Landings.** A landing is a position where a base value becomes an alias value
+and the alias's checks run (§3.3.1): an annotated `let`, a `return`, an
+argument, a record field, and `Alias(value)`. A landing is a call that can
+reject. In a function whose `rejects` clause carries the rejection that a
+failed check names, the landing rejects the function with it, as a `reject`
+statement does. A body can also write `reject OutOfRange;` itself. Elsewhere, a
+failed check throws `Trulic.Runtime.AliasValidationException`. A landing inside
+a lambda always throws, because the lambda can run after the function returns.
+
+```trulic emit
+module Docs.AliasLanding
+
+type WireId: Integer
+  check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+/// Lands an Integer at a WireId. A negative one rejects the call.
+pure Wire(i: Integer): WireId
+  rejects WireId.OutOfRange
+  verify "lands or rejects" {
+    (7) == 7
+    (-1) rejects WireId.OutOfRange
+  }
+{
+  let wire: WireId = i;
+  return wire;
+}
+
+/// Handles the rejection in place.
+pure WireOrZero(i: Integer): Integer
+  verify "each outcome reaches its own arm" {
+    (7) == 7
+    (-1) == 0
+  }
+{
+  return match WireId(i) {
+    WireId.OutOfRange => 0
+    w => w.Value
+  };
+}
+```
+
+`AliasValidationException` is an `ArgumentException` subtype. Its `Error` holds
+the `ValidationError` path, code, and message. `RejectionKind` holds the
+rejection identity, `Rejection` holds the typed rejection (a member of
+`Alias.Rejection`, or the declared error member), and `CheckLabel` holds the
+optional check label. The exception message ends with the check's message. A
+declared error member's identity includes its declaring module and error type.
+The rejection identity and validation code are distinct: several rejection
 identities can map to the same boundary code.
 `Parse` and `ParseDraft` retain their accumulating boundary-parser behavior.
-This construction rejection does not declare a function-style error channel.
 
 An alias chain must end at a type that is not an alias. A chain that returns
 to an alias it has passed, such as `type A: B` with `type B: A`, renames no
@@ -1912,8 +1980,11 @@ the type system keeps aliases apart even when they share a base.
 - **Base → alias only through a validating landing position.** Within
   Trulic, a raw base value becomes an alias value only where the alias's
   validation runs: a constructor field (`User { Email: … }`), an alias-typed
-  argument or field position, or a boundary parser. There is no unvalidated
-  path into an alias.
+  argument or field position, an annotated `let`, a `return`, an explicit
+  `Alias(value)`, or a boundary parser. There is no unvalidated path into an
+  alias. A landing is a call that can reject: it rejects the function where
+  the function's `rejects` clause carries the rejection, and throws elsewhere
+  (§3.3).
 - **Sibling aliases never mix.** Two distinct aliases — even over the same
   base — are not comparable with `==`/`!=` (TRULIC2093), and a function-call
   argument whose alias differs from the parameter's declared alias is
@@ -3397,6 +3468,11 @@ Trulic separates two disjoint failure categories:
   unreachable, you do not model it as a `rejects` kind. The list does not grow
   without a superseding ADR.
 
+A failed alias check is not a defect. At a landing (§3.3) it is the alias's
+rejection: the function rejects with it when its `rejects` clause carries it,
+and otherwise the landing throws `AliasValidationException`, as a host
+construction does.
+
 Defects are prevented by construction rather than caught:
 
 - The guarded arithmetic operators (`+`, `-`, `*`) are `checked`, so overflow
@@ -4529,10 +4605,19 @@ public extern Sha256(data: Bytes): Sha256Digest
 
 Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability. A body is inferred against the signature ([§3.15](#315-type-inference)): each `return` is checked against the return type, and each argument against its parameter.
 
+**Several channels.** A `rejects` clause names one channel or several,
+separated by `|`: `rejects MathError.DivideByZero | WireId.OutOfRange`. A
+channel is a whole declared error (`MathError`), one member of a declared error
+(`MathError.DivideByZero`), or one rejection of an alias (`WireId.OutOfRange`,
+§3.3). The clause is a closed set of rejections. When the channels name more
+than one owner, the generated C# error type is one union for each function,
+`<Function>Rejection`, with one variant for each owner.
+
 **The rejection channel is a declaration, not a name.** A caller may propagate a
-callee's rejection only when both `rejects` clauses name the **same error
-declaration**. Two modules that each declare `error E` declare two different
-unions. Neither can carry the other's values, so a call between them is
+callee's rejection only when each rejection the callee's clause carries is also
+in the caller's clause (set inclusion), and two rejections are the same only
+when they belong to the **same declaration**. Two modules that each declare
+`error E` declare two different unions. Neither can carry the other's values, so a call between them is
 `TRULIC2028`. Each side's clause resolves in its own module's scope, because
 imports are not transitive. A library may reject with a type it imported, and
 the caller cannot name that type at all.
@@ -4549,7 +4634,9 @@ conversion that rejects, such as
 `local.at(zone)` or `day.plus(span)`. Each arm is one of four kinds:
 
 - A **kind** of the callee's error union, bare (`DivideByZero`), qualified
-  (`MathError.DivideByZero`) or with a payload (`Bad(why)`, `Bad { Why: why }`).
+  (`MathError.DivideByZero`, `WireId.OutOfRange`) or with a payload (`Bad(why)`,
+  `Bad { Why: why }`). An alias rejection has no payload, so its arm names it
+  without parentheses (**`TRULIC2172`**).
   The arm runs when the call rejects with that kind. A qualified kind can name
   the union through any import of the module that declares it, also an import
   that does not name the union: `L.MathError.Bad(why)` under
@@ -4628,6 +4715,12 @@ does not test the success value: over an `Option` success type it is
 the value and match it in the arm body, as `v => match v { Some(x) => … None => … }`.
 `RejectingCallHandlingFormE2ETests` crosses the subject, the arm shape and the
 host, and runs the emitted program.
+
+An explicit alias call, `match WireId(i) { … }`, is the handling form too when
+the alias's checks name rejections of one owner (§3.3). Its arms name those
+rejections, and a binding takes the alias value. The call does not land, so the
+function needs no `rejects` clause for it, and the form is legal in a lambda,
+where a landing throws.
 
 Two subjects are not the handling form. A callee that both rejects and emits
 has an outcome no arm can name, so a `match` over its call handles no
@@ -6352,9 +6445,13 @@ can therefore reject before a derived check runs.
 Alias rows accept only `==` and `rejects`. They do not support rejection payload
 assertions, patterns, ordering comparisons, `emits`, tags, or explicit `it`
 applications. Alias blocks do not carry `fulfills` or `forall`.
-An alias rejection name does not become a declared `error` type or a function's
-`rejects` channel. In particular, a function with no rejection channel still
-cannot carry a rejection row merely because a parameter has an alias type.
+An alias rejection is a function's `rejects` channel only where the function's
+clause names it (§3.3). A function with no rejection channel still cannot carry
+a rejection row merely because a parameter has an alias type. A row or a match
+arm names an alias rejection without its message: `(-1) rejects
+WireId.OutOfRange`. Writing the message, `WireId.OutOfRange("…")`, is
+**`TRULIC2172`** in a row or an arm, and a parse error (**`TRULIC1001`**) in a
+`rejects` clause.
 
 Correct equality and rejection rows are `Verified`. An unexpected construction
 success, a wrong value, or a different rejection identity is `Failed`. An
@@ -6644,6 +6741,15 @@ The build fails if any of the following conditions are not met:
 6. **Non-Exhaustive Table** (TRULIC2006):
    - A `table` expression does not cover all possible input combinations.
    - Example: `TRULIC2006: Table in CalculateShipping is non-exhaustive. Missing coverage for: (zip: "99999", weight: 5.0).`
+
+**Landings and alias rejections** (ADR-0040). The obligations count a
+rejection that a landing raises (§3.3) as they count a `reject` statement and a
+`check`. Each rejection the function raises needs a `rejects` row
+(**`TRULIC3002`**). A raised rejection that the clause does not carry is
+**`TRULIC3004`**. A rejection that the clause names, that the function never
+raises and that no callee hands on is **`TRULIC3003`** (warning). Rejection
+completeness (`vc.reject.*`, ADR-0010) runs for each channel that names a whole
+declared error.
 
 **Rationale**: This contract-based approach is:
 
