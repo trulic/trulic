@@ -992,13 +992,6 @@ public static class TransitionEmitter
         sb.Append($"{EmittedTypeNames.Result}.Ok<{selfType}, {errorType}>({success})");
     }
 
-    /// <summary>
-    /// Qualifies a transition target variant with its union type only when needed.
-    /// Plain identifiers (<c>Confirmed</c>) become <c>OrderStatus.Confirmed</c>. Call expressions
-    /// with a plain identifier target (<c>Cancelled(reason)</c>) become
-    /// <c>OrderStatus.Cancelled(reason)</c>. Already-qualified expressions
-    /// (<c>OrderStatus.Confirmed</c>, <c>OrderStatus.Cancelled(reason)</c>) are emitted as-is.
-    /// </summary>
     /// <summary>The type of the slot an arrow's target fills: the governed
     /// field's, or the union of a union's own block; null where neither is
     /// known.</summary>
@@ -1025,6 +1018,13 @@ public static class TransitionEmitter
         && (entry.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal))
             || TransitionPatterns.BindersAt(entry, arrow).Any(b => string.Equals(b.Name, name, StringComparison.Ordinal)));
 
+    /// <summary>
+    /// Qualifies a transition target variant with its union type only when needed.
+    /// Plain identifiers (<c>Confirmed</c>) become <c>OrderStatus.Confirmed</c>. Call expressions
+    /// with a plain identifier target (<c>Cancelled(reason)</c>) become
+    /// <c>OrderStatus.Cancelled(reason)</c>. Already-qualified expressions
+    /// (<c>OrderStatus.Confirmed</c>, <c>OrderStatus.Cancelled(reason)</c>) are emitted as-is.
+    /// </summary>
     private static string QualifyTargetVariant(AstNode targetVariant, string statusUnionType)
     {
         return targetVariant switch

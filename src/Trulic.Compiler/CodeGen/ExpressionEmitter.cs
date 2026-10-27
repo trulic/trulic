@@ -1702,6 +1702,21 @@ public static partial class ExpressionEmitter
     }
 
     /// <summary>
+    /// <paramref name="value"/> at the slot the typing pass checked it at,
+    /// where that slot is a union with type cases (#744 with #1241, D8): an
+    /// arrow's target and a row's expected state are such slots, which no
+    /// written type spells. Elsewhere, <see cref="EmitCoerced"/> at
+    /// <paramref name="targetType"/>.
+    /// </summary>
+    internal static string EmitAtCheckedSlot(AstNode value, TypeRef? targetType)
+    {
+        if (_typeAnalysis?.Typed.SlotAt(value) is { } slot
+            && EmitAtTypeUnion(value, slot, typeUntypedNone: false) is { } atUnion)
+            return atUnion;
+        return EmitCoerced(value, targetType);
+    }
+
+    /// <summary>
     /// Emits an expression, coercing a literal whose target type is a
     /// built-in that has no implicit conversion from the literal's C# type:
     /// a string literal into a <c>Uuid</c>/<c>Instant</c>/<c>LocalDateTime</c>/
@@ -1718,21 +1733,6 @@ public static partial class ExpressionEmitter
     /// CS1503 (#645). The hops are spelled out as explicit casts around the
     /// value coerced to the chain's terminal type.</para>
     /// </summary>
-    /// <summary>
-    /// <paramref name="value"/> at the slot the typing pass checked it at,
-    /// where that slot is a union with type cases (#744 with #1241, D8): an
-    /// arrow's target and a row's expected state are such slots, which no
-    /// written type spells. Elsewhere, <see cref="EmitCoerced"/> at
-    /// <paramref name="targetType"/>.
-    /// </summary>
-    internal static string EmitAtCheckedSlot(AstNode value, TypeRef? targetType)
-    {
-        if (_typeAnalysis?.Typed.SlotAt(value) is { } slot
-            && EmitAtTypeUnion(value, slot, typeUntypedNone: false) is { } atUnion)
-            return atUnion;
-        return EmitCoerced(value, targetType);
-    }
-
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         if (targetType is not null
