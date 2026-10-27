@@ -2449,22 +2449,18 @@ internal sealed class SmtExprEncoder
         {
             return null;
         }
+        // Over a union with a payload state, only a side that names a
+        // payload-free variant gives a reading: that variant's recogniser.
+        (Expr Other, string Variant)? named = null;
         if (variants.Any(v => v.PayloadFields.Count > 0))
         {
-            foreach (var (named, other) in new[] { (left, right), (right, left) })
+            named = PayloadFreeVariantValue(right, union, variants) is { } onRight ? (left, onRight)
+                : PayloadFreeVariantValue(left, union, variants) is { } onLeft ? (right, onLeft)
+                : null;
+            if (named is null)
             {
-                if (PayloadFreeVariantValue(named, union, variants) is not { } variant) continue;
-                if (--budget < 0)
-                {
-                    throw new EncoderRefusalException(
-                        $"equality at `{path}` is refused: expanding it to the declared equality (§3.7.5) exceeds "
-                        + $"the {MaxEqualityConjuncts}-comparison budget",
-                        VerificationFailureReason.EqualityInexpressible);
-                }
-                RecordVariantAxioms(other, union, variants);
-                return (BoolExpr)_ctx.MkApp(RecogniserFor(other, union, variant), other);
+                return null;
             }
-            return null;
         }
         if (--budget < 0)
         {
@@ -2472,6 +2468,11 @@ internal sealed class SmtExprEncoder
                 $"equality at `{path}` is refused: expanding it to the declared equality (§3.7.5) exceeds "
                 + $"the {MaxEqualityConjuncts}-comparison budget",
                 VerificationFailureReason.EqualityInexpressible);
+        }
+        if (named is { } hit)
+        {
+            RecordVariantAxioms(hit.Other, union, variants);
+            return (BoolExpr)_ctx.MkApp(RecogniserFor(hit.Other, union, hit.Variant), hit.Other);
         }
         RecordVariantAxioms(left, union, variants);
         RecordVariantAxioms(right, union, variants);

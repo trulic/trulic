@@ -777,6 +777,10 @@ internal static class GateProvenanceAudit
                 "a read model, a union machine and two field machines with facts, driven through "
                 + "the generated Initial, Apply and Replay and their verify rows, with a rejecting "
                 + "fact and a state-seeded machine that has no Replay as the controls"),
+            ["TransitionClaimShowcaseE2ETests"] = new(
+                NoClaim, "",
+                "one showcase module, its transition claims run through the proof dispatcher, "
+                + "with every other claim of the module as the control that nothing is refused"),
             ["TransitionHostApiExecutionTests"] = new(
                 NoClaim, "",
                 "one union machine and one field machine, driven through the generated Can, "

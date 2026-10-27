@@ -21,7 +21,7 @@ public class TransitionClaimTests
 {
     private static ProofConjectureDispatcher.Output Run(string source)
     {
-        var module = TrulicParser.Parse(source);
+        var module = SourceModule(source);
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .Select(d => $"{d.Code}: {d.Message}")
@@ -29,6 +29,8 @@ public class TransitionClaimTests
         Assert.True(errors.Count == 0, "the fixture must analyse clean:\n" + string.Join("\n", errors));
         return ProofConjectureDispatcher.Run([module], ["test.trulic"]);
     }
+
+    private static Trulic.Compiler.Ast.ModuleDecl SourceModule(string source) => TrulicParser.Parse(source);
 
     private static VerificationResult Claim(ProofConjectureDispatcher.Output output, string entry) =>
         Assert.Single(output.Results, r => r.EntryName == entry);
@@ -403,7 +405,7 @@ public class TransitionClaimTests
     [Fact]
     public void TheSampler_AnswersATransitionsClaim_ReadingTheStateAsTheFirstParameter()
     {
-        var parsed = TrulicParser.Parse(PayloadUnion);
+        var parsed = SourceModule(PayloadUnion);
         var modules = new[] { parsed };
         var module = ProofClaimKeys.Normalize(modules, 0, UfcsRewriter.BuildCalleeEmits(modules));
         var analysis = ModuleAnalysis.Build(module, modules);
