@@ -5,15 +5,15 @@ date: 2026-10-27
 
 # An unproven landing does not build
 
-This ADR completes the follow-through of #751. It amends ADR-0040 and
+This ADR completes the follow-through of #751. It amends ADR-0041 and
 ADR-0009.
 
 ## Context
 
-ADR-0040 made a landing a call that can reject. In a function whose
+ADR-0041 made a landing a call that can reject. In a function whose
 `rejects` clause carries the rejection, a failed check rejects the function.
 Elsewhere, the landing still throws `AliasValidationException` at run time.
-ADR-0040 left three items for later work: a sure failure at a landing, the Z3
+ADR-0041 left three items for later work: a sure failure at a landing, the Z3
 proof that a landing outside the clause cannot fail, and mutation per landing.
 
 So a function could compile, pass its rows and then throw on an input that no
@@ -88,7 +88,7 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
 
 ## Amendments
 
-- **ADR-0040.** The "later work" consequence is done: a sure failure, the Z3
+- **ADR-0041.** The "later work" consequence is done: a sure failure, the Z3
   proof of a landing, and mutation per landing are decided here. A landing
   outside the clause no longer throws as before. It builds only when it is
   proved.

@@ -1,0 +1,152 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>One place a module declares a value name: what declares it, the
+/// name, and where it is written.</summary>
+public readonly record struct ValueNameSite(string Kind, string Name, SourceLocation Location);
+
+/// <summary>
+/// The casing rule for value names (#1241, D16). A value name — a
+/// parameter (of a function or of a transition), a lambda parameter, an arm
+/// binding, a <c>forall</c> binding — starts lowercase or with <c>_</c>,
+/// because a PascalCase name is a type or a case. A <c>let</c> and a
+/// projection's event binding are value names too, which the parser already
+/// reads only as a lowercase identifier, so the rule never reports one; they
+/// are listed as sites all the same, because a rename must not capture them
+/// (<c>Amount</c> beside <c>let amount</c> keeps its spelling). A pattern reads a name by its case
+/// alone: <c>previous</c> binds, <c>Previous</c> is a case. The rule is what
+/// makes that reading total, so a parameter named like its type
+/// (<c>Status: Status</c>) is no longer a second meaning the reader has to
+/// resolve.
+/// <para>
+/// The sites are syntactic: <see cref="Sites"/> lists every declaration of a
+/// value name in a module, PascalCase or not, and
+/// <see cref="ValueNameCaseAnalyzer"/> reports the PascalCase ones.
+/// <see cref="Suggest"/> is the one spelling the diagnostic, the
+/// <c>compile fix</c> rename (<see cref="ValueNameCaseRewriter"/>) and the
+/// editor's quick fix all write.
+/// </para>
+/// </summary>
+public static class ValueNameCase
+{
+    /// <summary>Whether <paramref name="name"/> is spelled as a value: it
+    /// starts with a character that is not an uppercase letter. The parser
+    /// reads a pattern's top name by the same test.</summary>
+    public static bool IsValueName(string name) =>
+        !string.IsNullOrEmpty(name) && !char.IsUpper(name[0]);
+
+    /// <summary>
+    /// The value spelling of a PascalCase name: its leading run of capitals
+    /// lowercased, except the last one when a lowercase letter follows it, so
+    /// <c>ProductId</c> is <c>productId</c>, <c>ID</c> is <c>id</c> and
+    /// <c>URLPath</c> is <c>urlPath</c>. Null when the spelling is a keyword
+    /// or not an identifier, because no rename can write it.
+    /// </summary>
+    public static string? Suggest(string name)
+    {
+        if (string.IsNullOrEmpty(name) || IsValueName(name))
+            return null;
+        var run = 0;
+        while (run < name.Length && char.IsUpper(name[run]))
+            run++;
+        var lowered = run > 1 && run < name.Length && char.IsLower(name[run]) ? run - 1 : run;
+        var builder = new StringBuilder(name.Length);
+        for (var i = 0; i < name.Length; i++)
+            builder.Append(i < lowered ? char.ToLowerInvariant(name[i]) : name[i]);
+        var suggestion = builder.ToString();
+        return Token.Keywords.ContainsKey(suggestion) || !TrulicIdentifier.IsValid(suggestion)
+            ? null
+            : suggestion;
+    }
+
+    /// <summary>Every declaration of a value name in <paramref name="module"/>,
+    /// in source order, each once.</summary>
+    public static IReadOnlyList<ValueNameSite> Sites(ModuleDecl module)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        var sites = new List<ValueNameSite>();
+        var seen = new HashSet<(string, int, int)>();
+
+        void Add(string kind, string name, SourceLocation location)
+        {
+            if (name.Length > 0 && name != "_" && seen.Add((name, location.Line, location.Column)))
+                sites.Add(new ValueNameSite(kind, name, location));
+        }
+
+        foreach (var declaration in module.Declarations)
+        {
+            switch (declaration)
+            {
+                case FunctionDecl function:
+                    foreach (var parameter in function.Params)
+                        Add("parameter", parameter.Name, parameter.Location);
+                    foreach (var block in function.ForallBlocks)
+                        foreach (var binding in block.Bindings)
+                            Add("forall binding", binding.Name, binding.Location);
+                    break;
+                case ShapeDecl { Transitions: { } transitions }:
+                    AddTransitionParameters(transitions, Add);
+                    break;
+                case EntityDecl { Transitions: { } transitions }:
+                    AddTransitionParameters(transitions, Add);
+                    break;
+                // A union's own block, where the union value is the state (#744).
+                case UnionDecl { Transitions: { } transitions }:
+                    AddTransitionParameters(transitions, Add);
+                    break;
+                // Always lowercase (the parser reads an identifier), listed
+                // for the rename's capture check.
+                case ProjectionDecl projection:
+                    foreach (var handler in projection.Handlers)
+                        Add("event binding", handler.BindingName, handler.Location);
+                    break;
+            }
+        }
+
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+            Walk(root.Node, Add);
+
+        return sites
+            .OrderBy(s => s.Location.Line).ThenBy(s => s.Location.Column)
+            .ToList();
+    }
+
+    private static void AddTransitionParameters(TransitionsBlock transitions, Action<string, string, SourceLocation> add)
+    {
+        foreach (var entry in transitions.Entries)
+            foreach (var parameter in entry.Params)
+                add("parameter", parameter.Name, parameter.Location);
+        // A claim about a transition binds its values as a function's
+        // `forall` does (#744's claims, merged into D16).
+        foreach (var block in transitions.ForallBlocks)
+            foreach (var binding in block.Bindings)
+                add("forall binding", binding.Name, binding.Location);
+    }
+
+    private static void Walk(AstNode node, Action<string, string, SourceLocation> add)
+    {
+        switch (node)
+        {
+            // Always lowercase (the parser reads an identifier), listed for
+            // the rename's capture check.
+            case LetStatement let:
+                add("let binding", let.Name, let.Location);
+                break;
+            case LambdaExpr lambda:
+                add("lambda parameter", lambda.Parameter, lambda.Location);
+                break;
+            case BindingPattern binding:
+                add("arm binding", binding.Name.Name, binding.Name.Location);
+                break;
+        }
+        foreach (var child in AstWalk.Children(node))
+            Walk(child, add);
+    }
+}

@@ -97,9 +97,10 @@ public class VariantValueLetTypingE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Silence corpus: a head that is a VALUE named like the union must keep
-    // its member-path meaning — the widening declines, and the emitted code
-    // reads the binding's field, never the union's factory.
+    // Silence corpus: a head that is a VALUE spelled like the union, less
+    // its case (a value name starts lowercase, #1241 D16), must keep its
+    // member-path meaning: the widening declines, and the emitted code reads
+    // the binding's field, never the union's factory.
     // -----------------------------------------------------------------------
 
     private const string SilenceSource = """
@@ -126,7 +127,7 @@ public class VariantValueLetTypingE2ETests
           }
         {
           return match h {
-            Holds(Channel) => Channel.RowFailure
+            Holds(channel) => channel.RowFailure
             Missed => 0
           };
         }
@@ -137,7 +138,7 @@ public class VariantValueLetTypingE2ETests
             ([Probe { RowFailure: 4 }]) == false
           }
         {
-          return xs.map(Channel => Channel.RowFailure).contains(9);
+          return xs.map(channel => channel.RowFailure).contains(9);
         }
         """;
 
@@ -179,7 +180,7 @@ public class VariantValueLetTypingE2ETests
         }
 
         var overLambda = functions.GetMethod("OverLambdaParameter", BindingFlags.Public | BindingFlags.Static)!;
-        // The lambda parameter `Channel` shadows the union: the body reads the
+        // The lambda parameter `channel` is no union: the body reads the
         // Probe's RowFailure FIELD (4, 5, 9), never the union's factory value.
         Assert.Equal(false, overLambda.Invoke(null, [ListOf(4, 5)]));
         Assert.Equal(true, overLambda.Invoke(null, [ListOf(4, 9)]));

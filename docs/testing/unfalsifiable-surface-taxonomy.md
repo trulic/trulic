@@ -340,7 +340,7 @@ failure message both say so where a reader meets them, and the gate's acceptance
 measurement — five Phase 2 defects, none of them red before its fix — is in the
 pull request that added it rather than restated here.
 
-A proof of a landing (#751, ADR-0041) is read from the same encoding that
+A proof of a landing (#751, ADR-0042) is read from the same encoding that
 states the alias's checks, so a defect in that encoding proves its own
 blind spot, and the `Verified` row cannot say so. The decision is a
 **mechanism**: a proven landing keeps its run-time check, and a row or a

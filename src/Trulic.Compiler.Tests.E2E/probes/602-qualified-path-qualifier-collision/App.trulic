@@ -6,6 +6,10 @@ module App
 // programs, and the emitter's import-qualifier strip leaves the path as a
 // member access in both, so the emitted scrutinee is the Boolean field.
 //
+// A value name now starts lowercase (#1241, D16), and `trulic compile fix`
+// renamed `Cfg` and `Cfg2` to `cfg` and `cfg2`, so a qualifier and a value
+// are told apart by their spelling. The programs stay legal.
+//
 // The dotted-path resolver must not DECLINE on this collision. The reading
 // that a qualified name must decline when its head is ambiguous belongs to a
 // consumer that REWRITES the path, where a guess changes what the code means.
@@ -28,25 +32,25 @@ shape Settings {
   }
 }
 
-pure PickModuleName(Cfg: Settings): Integer
+pure PickModuleName(cfg: Settings): Integer
   verify "the head is also an imported module's name" {
     (Settings.On) == 1
     (Settings.Off) == 2
   }
 {
-  return match Cfg.Enabled {
+  return match cfg.Enabled {
     true => 1
     false => 2
   };
 }
 
-pure PickImportAlias(Cfg2: Settings): Integer
+pure PickImportAlias(cfg2: Settings): Integer
   verify "the head is also an import alias" {
     (Settings.On) == 1
     (Settings.Off) == 2
   }
 {
-  return match Cfg2.Enabled {
+  return match cfg2.Enabled {
     true => 1
     false => 2
   };

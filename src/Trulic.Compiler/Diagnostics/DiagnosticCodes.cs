@@ -2127,6 +2127,78 @@ public static class DiagnosticCodes
     public const string UngovernedGraphField = "TRULIC2164";
 
     /// <summary>
+    /// A value name spelled PascalCase: a parameter of a function or of a
+    /// transition entry, a lambda parameter, an arm binding or a
+    /// <c>forall</c> binding (#1241, D16). A value name starts lowercase or
+    /// with <c>_</c>, because a PascalCase name is a type or a case, and a
+    /// pattern tells a binding from a case by that alone. The message names
+    /// the rename; <c>trulic compile fix</c> applies it to the declaration
+    /// and every read of it, and the editor offers it as a quick fix.
+    /// </summary>
+    public const string PascalCaseValueName = "TRULIC2165";
+
+    /// <summary>
+    /// Two cases of one union that a value could fill alike (#1241, D8b): a
+    /// type listed twice, a type case beside an inline case of its name, two
+    /// cases one instantiation of the union's parameters could make one type
+    /// (<c>union Pair&lt;T&gt;(List&lt;T&gt;, List&lt;Cents&gt;)</c>), or two
+    /// cases one of which is a subtype of the other: a shape or entity beside
+    /// a trait it declares (<c>union Pay(Card, Totalled)</c> with
+    /// <c>shape Card : Totalled</c>), and two traits one shape or entity of
+    /// the compilation declares both of. A match reads the case by the type
+    /// of the value held, so such a value could not tell its case. The
+    /// declaration is refused where it lists the second; a shape that
+    /// declares two trait cases of a union whose module cannot see it is
+    /// refused at the shape, at the second trait. An alias beside its base is
+    /// no overlap: each value fills the case of its own type
+    /// (<c>union Exact(Cents, Integer)</c> is legal), and neither is a trait
+    /// beside a type that does not declare it.
+    /// </summary>
+    public const string UnionCaseOverlap = "TRULIC2166";
+
+    /// <summary>
+    /// A bare type parameter listed as a case of a union
+    /// (<c>union Loaded&lt;T&gt;(T, Failure)</c>, #1241, D8b): an
+    /// instantiation could make it any other case, so the cases would no
+    /// longer be told apart. A container over the parameter
+    /// (<c>List&lt;T&gt;</c>) is a case like any other.
+    /// </summary>
+    public const string TypeParameterUnionCase = "TRULIC2167";
+
+    /// <summary>
+    /// A value at a union slot that converts in one step to two of its type
+    /// cases, none of which is its own type (#1241, D8b). Nothing picks one,
+    /// so the use is refused and the message names each case; write the
+    /// case: <c>Id.Decimal(n)</c>.
+    /// </summary>
+    public const string AmbiguousUnionCase = "TRULIC2168";
+
+    /// <summary>
+    /// A declaration named after a member of the C# type it emits as, or a
+    /// member named after its own declaration (#1241). On the host a member
+    /// may not share its enclosing type's name (CS0542), and a member the
+    /// type inherits from <c>object</c> hides the type where the generated
+    /// code names it (CS0119). Each emitted kind keeps its table beside its
+    /// emitter: <see cref="CodeGen.ShapeEmitter.ReservedNames"/>,
+    /// <see cref="CodeGen.EntityEmitter.ReservedNames"/>,
+    /// <see cref="CodeGen.UnionEmitter.ReservedUnionNames"/>,
+    /// <see cref="CodeGen.UnionEmitter.ReservedTypeUnionNames"/>,
+    /// <see cref="CodeGen.UnionEmitter.ReservedErrorNames"/>,
+    /// <see cref="CodeGen.EnumEmitter.ReservedNames"/> and
+    /// <see cref="CodeGen.TypeEmitter.ReservedNames"/>: <c>shape Equals</c>,
+    /// <c>union Variants { … }</c> and <c>type Value: Integer</c> are refused at
+    /// the declaration. A field of a shape or an entity named after the
+    /// declaration (<c>shape Code { Code: String }</c>) is refused at the
+    /// field. An inline case of a union with type cases named after a member
+    /// of the struct the union emits as (<c>Value</c>, <c>Case</c>,
+    /// <c>TryGet</c>, <c>Equals</c>, <c>Parse</c> and the rest of
+    /// <see cref="CodeGen.UnionEmitter.WrapperMemberNames"/>) is refused at
+    /// the case: its factory would sit beside that member. Rename the
+    /// declaration, the field or the case.
+    /// </summary>
+    public const string HostMemberName = "TRULIC2169";
+
+    /// <summary>
     /// A bare rejection name that more than one visible constrained alias
     /// declares inline (#751), in a <c>rejects</c> clause, a verify row, a
     /// <c>reject</c> statement or a match arm. Each alias's name is its own

@@ -2565,6 +2565,7 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>ToBase</code></strong></li>
 <li><strong><code>ToAlias</code></strong></li>
 <li><strong><code>ToTrait</code></strong></li>
+<li><strong><code>ToCase</code></strong></li>
 <li><strong><code>Refused</code></strong></li>
 </ul>
 </div>
@@ -2577,6 +2578,7 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>AlongAliasChain</code></strong> — The slot is a type along the value's alias chain.</li>
 <li><strong><code>IntoAliasChain</code></strong> — The value is a type along the slot's alias chain: the alias checks it.</li>
 <li><strong><code>DeclaredTrait</code></strong> — The slot is a trait the value's shape or entity declares.</li>
+<li><strong><code>CaseOfUnion</code></strong> — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).</li>
 <li><strong><code>Unrelated</code></strong> — Nothing above.</li>
 </ul>
 </div>
@@ -2587,6 +2589,16 @@ positive statement that no step exists, not "unknown".</p>
 <li><strong><code>Joined</code></strong> — One candidate: the hole takes it.</li>
 <li><strong><code>NoCandidate</code></strong> — No candidate holds every value.</li>
 <li><strong><code>Ambiguous</code></strong> — Two candidates that neither holds the other.</li>
+</ul>
+</div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFit" data-name="casefit">
+<h3><code>CaseFit</code></h3>
+<p>Which case of a union a value fills (#1241, D8b).</p>
+<ul>
+<li><strong><code>OwnType</code></strong> — The case whose type is the value's own type.</li>
+<li><strong><code>Converted</code></strong> — The one case the value converts to in one step.</li>
+<li><strong><code>Ambiguous</code></strong> — Two or more cases the value converts to, and none is its own type: an error at the use that names each.</li>
+<li><strong><code>NoCase</code></strong> — No case holds the value.</li>
 </ul>
 </div>
 <h2>Functions</h2>
@@ -2641,6 +2653,7 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <li><code>Relation.AlongAliasChain</code> == Step.ToBase</li>
 <li><code>Relation.IntoAliasChain</code> == Step.ToAlias</li>
 <li><code>Relation.DeclaredTrait</code> == Step.ToTrait</li>
+<li><code>Relation.CaseOfUnion</code> == Step.ToCase</li>
 <li><code>Relation.Unrelated</code> == Step.Refused</li>
 </ul>
 </li>
@@ -2659,6 +2672,7 @@ widens to a Decimal; every other pair of distinct names is refused.</p>
 <li><code>Step.ToBase</code> == true</li>
 <li><code>Step.ToAlias</code> == true</li>
 <li><code>Step.ToTrait</code> == true</li>
+<li><code>Step.ToCase</code> == true</li>
 <li><code>Step.Refused</code> == false</li>
 </ul>
 </li>
@@ -2701,6 +2715,28 @@ that names each candidate.</p>
 </li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf" data-name="casefitof">
+<h3><code>pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit</code></h3>
+<p>The case a value fills, from how many of the union's cases are its own
+type and how many it converts to in one step (D8b). A case whose type is
+the value's own type wins, so <code>"a@b"</code> at <code>union Mail(Email, String)</code> is the
+<code>String</code> case; otherwise the one case it converts to; two converting cases
+are refused at the use. A declaration lists no type twice, so at most one
+case is the value's own type.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>case fits</strong> <em>[verified]</em>
+<ul>
+<li><code>(1, 0)</code> == CaseFit.OwnType</li>
+<li><code>(1, 2)</code> == CaseFit.OwnType</li>
+<li><code>(0, 1)</code> == CaseFit.Converted</li>
+<li><code>(0, 2)</code> == CaseFit.Ambiguous</li>
+<li><code>(0, 0)</code> == CaseFit.NoCase</li>
+</ul>
+</li>
+</ul>
+</div>
 <h2>Trust</h2>
 <table>
 <thead>
@@ -2708,7 +2744,7 @@ that names each candidate.</p>
 </thead>
 <tbody>
 <tr><td>accepted survivor</td><td><code>NumericJoin</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so <code>&lt;=</code> differs from <code>&lt;</code> only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
+<tr><td>accepted survivor</td><td><code>ScalarStep</code></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so <code>&gt;=</code> differs from <code>&gt;</code> only at an unreachable equal rank.</td></tr>
 </tbody>
 </table>
 </section>
@@ -5752,7 +5788,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 </tbody>
 </table>
@@ -5767,7 +5803,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tbody>
 <tr><td>Examples.PropertyVerification</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
-<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep"><code>ScalarStep</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `&gt;=` differs from `&gt;` only at an unreachable equal rank.</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ObligationPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"><code>RequiredTraces</code></a></td><td><code>RelationalSwap &gt; -&gt; &gt;= #1</code></td><td>Equivalent: the edit differs only when scaled == tableComplexity, where both branches return the same value (the max() tie). The equivalence check refuses (TRULIC3016) because TccScaledTraces can overflow over the unbounded domain.</td></tr>
 </tbody>
 </table>
@@ -5872,6 +5908,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills"><code>Fills</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf"><code>JoinOf</code></a></td><td>Happy paths 1/1</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf"><code>CaseFitOf</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntegerRangePolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntegerRangePolicy.Judge"><code>Judge</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup"><code>Lookup</code></a></td><td>Happy paths 3/3</td></tr>
 <tr><td>Trulic.Compiler.Analysis.IntrinsicCallPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf"><code>CollectionOperationOf</code></a></td><td>Happy paths 7/7</td></tr>

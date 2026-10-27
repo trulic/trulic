@@ -113,6 +113,61 @@ public class ConjectureSamplerMatchTests : IDisposable
         return module;
     }
 
+    /// <summary>
+    /// A lowercase name at the top of an arm binds the whole subject (#1241,
+    /// D16), and the interpreter reads the arm's body with it bound. The
+    /// claim is load-bearing: the arm adds one to what it binds, so a binder
+    /// read as anything but the subject fails it.
+    /// </summary>
+    [Fact]
+    public void ATopBinderArm_BindsTheSubject_AndSamples()
+    {
+        var r = Sample("""
+            module Test.TopBinderConjecture
+
+            pure Bump(n: Integer): Integer
+              verify "the zero bucket" { (0) == 10 }
+              verify "the binder reads the subject" forall (n) where n > -100 && n < 100 {
+                (n) == if (n == 0) { 10 } else { n + 1 }
+              }
+            {
+              return match n {
+                0 => 10
+                m => m + 1
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        // The `where` filter admits 9 of the 50 drawn cases, as in the
+        // guarded-arm cells below; each admitted case reads the binder.
+        Assert.Equal(9, r.CasesRun);
+    }
+
+    /// <summary>The error path: a claim the binder's arm breaks is a
+    /// counter-example, so the bound value is the subject and not a guess.</summary>
+    [Fact]
+    public void ATopBinderArm_FailsAClaimItBreaks()
+    {
+        var r = Sample("""
+            module Test.TopBinderCounterExample
+
+            pure Bump(n: Integer): Integer
+              verify "the zero bucket" { (0) == 10 }
+              verify "a false claim" forall (n) where n > 0 && n < 100 {
+                (n) == n + 2
+              }
+            {
+              return match n {
+                0 => 10
+                m => m + 1
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+    }
+
     [Fact]
     public void LiteralAndWildcardArms_Sample()
     {
@@ -287,6 +342,44 @@ public class ConjectureSamplerMatchTests : IDisposable
         Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
         Assert.Equal(ConjectureSampler.Decline.BindingDomain, r.Declined);
         Assert.Contains("`Colour`", r.Detail, StringComparison.Ordinal);
+        Assert.Equal(0, r.CasesRun);
+    }
+
+    [Fact]
+    public void ATypeUnionBinding_IsRefusedAtTheBinding_AsAnInlineUnionIs()
+    {
+        // #1241, D8: a union that lists types as its cases is a union to this
+        // tier as well. No generator draws a value of it, so the row is refused
+        // at the binding with the union named, and nothing is guessed.
+        var r = Sample("""
+            module Test.TypeUnionConjecture
+
+            shape Card {
+              Number: Integer
+            }
+
+            shape Invoice {
+              Total: Integer
+            }
+
+            union Pay(Card, Invoice)
+
+            pure Amount(p: Pay): Integer
+              verify "a card" { (Card { Number: 1 }) == 1 }
+              verify "a union subject" forall (p) {
+                (p) >= 0
+              }
+            {
+              return match p {
+                Card c => c.Number
+                Invoice i => i.Total
+              };
+            }
+            """);
+
+        Assert.Equal(ConjectureSampler.Outcome.Refused, r.Outcome);
+        Assert.Equal(ConjectureSampler.Decline.BindingDomain, r.Declined);
+        Assert.Contains("`Pay`", r.Detail, StringComparison.Ordinal);
         Assert.Equal(0, r.CasesRun);
     }
 

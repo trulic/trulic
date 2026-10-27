@@ -14,9 +14,9 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.27 — 2026-10 (current)
+## 0.28 — 2026-10 (current)
 
-Alias rejections and the landing gate (#751, ADR-0040, ADR-0041).
+Alias rejections and the landing gate (#751, ADR-0041, ADR-0042).
 
 - A type alias's `rejects` is removed: no source could write a Result-bearing
   alias, and the syntax tree no longer has one.
@@ -30,6 +30,14 @@ Alias rejections and the landing gate (#751, ADR-0040, ADR-0041).
   family: one row per value that lands at a constrained alias and owes a
   proof that it passes the checks its function does not declare as
   rejections.
+
+## 0.27 — 2026-10
+
+A union gains a required `cases` array (#1241, D8): every case in the order
+the declaration lists them, each a `unionCase` with its `name` and a `kind`,
+`type` for a case named by an existing type (with the `type` it holds) or
+`inline` for a variant the union declares (with its `fields`). `variants`
+keeps the inline cases alone, so a consumer of 0.25 reads what it read.
 
 ## 0.26 — 2026-10
 

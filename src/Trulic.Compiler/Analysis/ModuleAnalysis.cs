@@ -85,8 +85,16 @@ internal readonly record struct BoundAliasCall(
 /// for it, so one owner answers that question. The order is what lets a
 /// positional pattern (<c>Circle(r)</c>) and a named one
 /// (<c>Circle { Radius: r }</c>) name the same field.
+/// <para>A type case (#1241, D8) has no payload fields of its own but holds
+/// a value of <see cref="Holds"/>, so it is never payload-free: two values of
+/// it are equal only when the values they hold are.</para>
 /// </remarks>
-internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields);
+internal sealed record EffectiveVariant(string Name, IReadOnlyList<string> PayloadFields, TypeRef? Holds = null)
+{
+    /// <summary>Whether every value of this variant is the same value: no
+    /// payload field and no held value tells two apart (§3.7.5).</summary>
+    public bool IsPayloadFree => PayloadFields.Count == 0 && Holds is null;
+}
 
 /// <summary>One reading of the root of a path as an example: the example's
 /// type, the segments the root spans, and the import spelling and declaring
@@ -123,7 +131,10 @@ internal sealed class ModuleAnalysis
 
     /// <summary>The typed table for this module (<see cref="Binding.Typer"/>),
     /// built on first use and then shared by every reader. A second thread
-    /// that reads it while the pass builds it waits for that table.</summary>
+    /// that reads it while the pass builds it waits for that table. An
+    /// analysis built from the same inputs as one already typed reads that
+    /// table (<see cref="Binding.TypedTables"/>), so a compile types a
+    /// module once for each set of inputs.</summary>
     internal Binding.TypedModule Typed
     {
         get
@@ -134,10 +145,27 @@ internal sealed class ModuleAnalysis
             lock (_typingGate)
             {
                 if (_typed is not null) return _typed;
+                // A table read while another answers (inside a typing pass,
+                // or a reader's question the pass's rules answer) is typed in
+                // that scope, so it neither takes nor gives a shared one.
+                var shares = !Binding.ExpressionTypes.KnownTypesOpen;
+                if (shares && Binding.TypedTables.Find(this) is { } shared)
+                {
+                    AdoptBoundTypes(shared.BoundTypes);
+                    System.Threading.Volatile.Write(ref _typed, shared.Table);
+                    return shared.Table;
+                }
                 _typingThread = Environment.CurrentManagedThreadId;
                 try
                 {
                     var typed = Binding.Typer.Type(_module, this);
+                    if (shares)
+                    {
+                        var kept = Binding.TypedTables.Keep(this, new(typed, BoundTypesSnapshot()));
+                        if (!ReferenceEquals(kept.Table, typed))
+                            AdoptBoundTypes(kept.BoundTypes);
+                        typed = kept.Table;
+                    }
                     System.Threading.Volatile.Write(ref _typed, typed);
                     return typed;
                 }
@@ -168,6 +196,24 @@ internal sealed class ModuleAnalysis
             }
         }
     }
+
+    /// <summary>The types this analysis has bound so far, by the reference
+    /// of the type as written or built (<see cref="Binding.TypedTables.Shared"/>).</summary>
+    internal IReadOnlyCollection<BoundType> BoundTypesSnapshot() => [.. _boundTypes.Values];
+
+    private void AdoptBoundTypes(IReadOnlyCollection<BoundType> boundTypes)
+    {
+        foreach (var bound in boundTypes)
+            if (!_boundTypes.ContainsKey(bound.Type))
+                _boundTypes[bound.Type] = bound;
+    }
+
+    /// <summary>The modules this analysis was built over, in order.</summary>
+    internal IReadOnlyList<ModuleDecl> BuiltOver { get; private init; } = [];
+
+    /// <summary>Whether this analysis indexes what calls return
+    /// (<see cref="BuildWithoutCallReturnTypes"/> does not).</summary>
+    internal bool WithCallReturnTypes { get; private init; }
 
     /// <summary>Whether this thread is building this module's table: a
     /// rule the pass calls answers from its own walk, not from
@@ -847,7 +893,7 @@ internal sealed class ModuleAnalysis
         {
             var effective = domain.EffectiveVariants
                 .Select(v => new EffectiveVariant(
-                    v.Name, v.Fields.Select(f => f.Name).ToList()))
+                    v.Name, v.Fields.Select(f => f.Name).ToList(), UnionCases.TypeOf(v)))
                 .ToList();
             if (ownerVariants.TryGetValue(domain.Name, out var seenVariants))
             {
@@ -1013,6 +1059,8 @@ internal sealed class ModuleAnalysis
             _callSpellings = callSignatures.Spellings,
             _declaredCallParameters = callSignatures.DeclaredSlots,
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
+            BuiltOver = allModules.ToArray(),
+            WithCallReturnTypes = withCallReturnTypes,
             _receiverCallees = UfcsRewriter.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = withCallReturnTypes
                 ? BuildEmittingCallSpellings(module, byName, allModules)
@@ -1057,7 +1105,8 @@ internal sealed class ModuleAnalysis
     /// <para>
     /// This is the call half of what <b>#763</b> prescribes — one owner
     /// answering "what type does this position declare?" that every position
-    /// consults. The pattern half is <c>Binding.PatternSlots</c>, and
+    /// consults. The pattern half is the typing pass's pattern slots
+    /// (<c>TypedModule.PatternSlotOf</c>, walked by <c>Binding.PatternPositions</c>), and
     /// <c>NumericNarrowingAnalyzerTests.EverySyntaxDoor…</c> is the derived
     /// gate over the positions for this subset. Anyone continuing #763 extends
     /// those rather than building a third owner.
@@ -1777,24 +1826,6 @@ internal sealed class ModuleAnalysis
     public string? CallReturnTypeName(AstNode target) =>
         CallReturnTypeRef(target) is { TypeArgs.Count: 0 } type ? type.Name : null;
 
-    public bool ValueFitsSlot(TypeRef value, TypeRef slot)
-    {
-        var valueScope = ScopeOf(value);
-        var slotScope = ScopeOf(slot);
-        if (SameDeclaredIdentity(value, valueScope, slot, slotScope)) return true;
-        if (value.TypeArgs.Count > 0 || slot.TypeArgs.Count > 0) return false;
-        if (AliasChainContains(value, valueScope, slot, slotScope)
-            || AliasChainContains(slot, slotScope, value, valueScope))
-            return true;
-        if (AliasInScope(value, valueScope) is not null || AliasInScope(slot, slotScope) is not null)
-            return false;
-        var valueBase = ResolveBaseTypeRefFrom(value, valueScope)?.Base.Name ?? value.Name;
-        var slotBase = ResolveBaseTypeRefFrom(slot, slotScope)?.Base.Name ?? slot.Name;
-        return ConversionLattice.Governs(valueBase, slotBase)
-            ? ConversionLattice.Accepts(valueBase, slotBase)
-            : string.Equals(valueBase, slotBase, StringComparison.Ordinal);
-    }
-
     public BoundType? BindType(TypeRef type) =>
         _boundTypes.TryGetValue(type, out var bound)
             ? bound
@@ -2041,10 +2072,61 @@ internal sealed class ModuleAnalysis
         RejectionSites.ErrorDomainOf(handling, _moduleLookup);
 
     internal VariantDomains.InjectionScope VariantInjectionScope() =>
-        VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+        _variantInjectionScope ??= VariantDomains.InjectionScope.Build([.. _moduleLookup.Values]);
+
+    private VariantDomains.InjectionScope? _variantInjectionScope;
+
+    /// <summary>
+    /// The type of a value a pattern narrows to the case
+    /// <paramref name="caseName"/> of <paramref name="union"/> (#1241, D16):
+    /// <c>Gone a</c> binds an <c>a</c> of this type, whose members are the
+    /// case's payload. Null where the union is no declared union or error, or
+    /// declares no such case; the binder then holds the union itself.
+    /// </summary>
+    internal BoundType? CaseTypeOf(BoundType union, string caseName, VariantDomains.InjectionScope scope)
+    {
+        if (ResolveBaseType(union)?.Base is not { Identity: BoundTypeIdentity.Declared declared } resolved
+            || DeclarationOf(resolved)?.Declaration is not (UnionDecl or ErrorDecl)
+            || VariantDomainOf(resolved, scope) is not { } domain
+            || !domain.Declares(caseName))
+            return null;
+        // A type case holds a value of its type (#1241, D8): `Card c` over a
+        // `Payment` binds a `Card`, read in the module that declares the
+        // union, at the union's type arguments.
+        if (domain.TypeCaseOf(caseName) is { } caseType)
+            return DeclaringModuleOf(resolved) is { } owner && BindType(caseType, owner) is { } bound
+                ? Instantiated(bound, resolved)
+                : null;
+        return Remember(new BoundType(
+            new TypeRef($"{resolved.Type.Name}.{caseName}", resolved.Type.TypeArgs, resolved.Type.Location),
+            new BoundTypeIdentity.Case(declared.ModuleName, declared.Name, caseName),
+            resolved.TypeArguments));
+    }
+
+    /// <summary>The union a case type (<see cref="CaseTypeOf"/>) is a case
+    /// of, at the same type arguments; null for any other type.</summary>
+    internal BoundType? UnionOfCase(BoundType type) =>
+        type.Identity is BoundTypeIdentity.Case @case
+            ? Remember(new BoundType(
+                new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
+                new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
+                type.TypeArguments))
+            : null;
 
     public BoundType? MemberTypeOf(BoundType type, string memberName)
     {
+        // A case narrowed by a pattern reads its payload (#1241, D16).
+        if (UnionOfCase(type) is { } union)
+        {
+            var payload = VariantDomainOf(union, VariantInjectionScope())
+                ?.PayloadOf(((BoundTypeIdentity.Case)type.Identity).CaseName)
+                ?.FirstOrDefault(field => string.Equals(field.Name, memberName, StringComparison.Ordinal));
+            return payload is not null
+                   && DeclaringModuleOf(union) is { } owner
+                   && BindType(payload.Type, owner) is { } payloadType
+                ? Instantiated(payloadType, union)
+                : null;
+        }
         var resolved = ResolveBaseType(type);
         if (resolved is null) return null;
         if (MapEntry.FieldOf(resolved.Base, memberName) is { } entryField) return entryField;
@@ -2253,7 +2335,7 @@ internal sealed class ModuleAnalysis
         var current = type;
         while (true)
         {
-            if (current.Identity is BoundTypeIdentity.BuiltIn)
+            if (current.Identity is BoundTypeIdentity.BuiltIn or BoundTypeIdentity.Case)
                 return (path, current, false);
             if (current.Identity is not BoundTypeIdentity.Declared declared
                 || !_moduleLookup.TryGetValue(declared.ModuleName, out var owner))
@@ -2305,27 +2387,6 @@ internal sealed class ModuleAnalysis
             }
             return declaration is not TraitDecl;
         }
-    }
-
-    public bool HasDeclaredEquality(TypeRef type)
-    {
-        var scope = ScopeOf(type);
-        var seen = new HashSet<(string Module, string Type)>();
-        while (seen.Add((scope.Name, type.Name)))
-        {
-            var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
-            if (declaring is null) return true;
-            var declaration = declaring.Declarations.FirstOrDefault(candidate =>
-                string.Equals(DeclaredTypeName(candidate), type.Name, StringComparison.Ordinal));
-            if (declaration is TypeAliasDecl alias)
-            {
-                type = alias.BaseType;
-                scope = declaring;
-                continue;
-            }
-            return declaration is not TraitDecl;
-        }
-        return false;
     }
 
     /// <summary>
@@ -2722,7 +2783,8 @@ internal sealed class ModuleAnalysis
     // One line per variant, so two domains claiming a name are compared by what
     // they DECLARE rather than by list identity.
     private static IEnumerable<string> RenderVariants(IEnumerable<EffectiveVariant> variants) =>
-        variants.Select(v => v.Name + "(" + string.Join(",", v.PayloadFields) + ")");
+        variants.Select(v => v.Name + "(" + string.Join(",", v.PayloadFields) + ")"
+                             + (v.Holds is null ? "" : ":" + v.Holds.Format()));
 
     /// <summary>
     /// Whether a VISIBLE union or error named <paramref name="unionName"/>
@@ -2769,26 +2831,6 @@ internal sealed class ModuleAnalysis
     /// (<see cref="BaseTypeName(TypeRef, int)"/>).</summary>
     public string BaseTypeName(string typeName, int maxDepth = 32) =>
         BaseTypeName(TypeRef.Simple(typeName), maxDepth);
-
-    public TypeRef? ResolveBaseTypeRef(TypeRef type, int maxDepth = 32)
-        => ResolveBaseTypeRefWithDepth(type, maxDepth)?.Base;
-
-    public ResolvedTypeRef? ResolveBaseTypeRefWithDepth(TypeRef type, int maxDepth = 32)
-    {
-        var current = type;
-        var scope = ScopeOf(type);
-        for (var i = 0; i < maxDepth; i++)
-        {
-            if (_ambiguousFieldAliases.Contains(current.Name)) return null;
-            var declaring = VariantDomains.TypeDeclaringModule(scope, current.Name, _moduleLookup);
-            var alias = declaring?.Declarations.OfType<TypeAliasDecl>()
-                .FirstOrDefault(candidate => string.Equals(candidate.Name, current.Name, StringComparison.Ordinal));
-            if (alias is null) return new ResolvedTypeRef(current, i);
-            current = alias.BaseType;
-            scope = declaring!;
-        }
-        return null;
-    }
 
     private ModuleDecl ScopeOf(TypeRef type) =>
         _typeScopes.TryGetValue(type, out var scope) ? scope : _module;
@@ -2870,66 +2912,6 @@ internal sealed class ModuleAnalysis
             if (!SameIdentity(left.TypeArguments[i], right.TypeArguments[i]))
                 return false;
         return true;
-    }
-
-    private bool SameDeclaredIdentity(
-        TypeRef left, ModuleDecl leftScope, TypeRef right, ModuleDecl rightScope)
-    {
-        if (!string.Equals(left.Name, right.Name, StringComparison.Ordinal)
-            || left.TypeArgs.Count != right.TypeArgs.Count)
-        {
-            return false;
-        }
-        var leftOwner = VariantDomains.TypeDeclaringModule(leftScope, left.Name, _moduleLookup);
-        var rightOwner = VariantDomains.TypeDeclaringModule(rightScope, right.Name, _moduleLookup);
-        if (leftOwner is null != (rightOwner is null)
-            || leftOwner is not null && !string.Equals(leftOwner.Name, rightOwner!.Name, StringComparison.Ordinal))
-        {
-            return false;
-        }
-        for (var i = 0; i < left.TypeArgs.Count; i++)
-            if (!SameDeclaredIdentity(
-                left.TypeArgs[i], ScopeOf(left.TypeArgs[i]),
-                right.TypeArgs[i], ScopeOf(right.TypeArgs[i])))
-                return false;
-        return true;
-    }
-
-    private bool AliasChainContains(
-        TypeRef type, ModuleDecl scope, TypeRef candidate, ModuleDecl candidateScope, int maxDepth = 32)
-    {
-        var current = type;
-        var currentScope = scope;
-        for (var i = 0; i < maxDepth; i++)
-        {
-            var alias = AliasInScope(current, currentScope);
-            if (alias is null) return false;
-            currentScope = VariantDomains.TypeDeclaringModule(currentScope, current.Name, _moduleLookup)!;
-            current = alias.BaseType;
-            if (SameDeclaredIdentity(current, currentScope, candidate, candidateScope)) return true;
-        }
-        return false;
-    }
-
-    private TypeAliasDecl? AliasInScope(TypeRef type, ModuleDecl scope)
-    {
-        var declaring = VariantDomains.TypeDeclaringModule(scope, type.Name, _moduleLookup);
-        return declaring?.Declarations.OfType<TypeAliasDecl>()
-            .FirstOrDefault(candidate => string.Equals(candidate.Name, type.Name, StringComparison.Ordinal));
-    }
-
-    private ResolvedTypeRef? ResolveBaseTypeRefFrom(
-        TypeRef type, ModuleDecl scope, int maxDepth = 32)
-    {
-        var current = type;
-        for (var i = 0; i < maxDepth; i++)
-        {
-            var alias = AliasInScope(current, scope);
-            if (alias is null) return new ResolvedTypeRef(current, i);
-            scope = VariantDomains.TypeDeclaringModule(scope, current.Name, _moduleLookup)!;
-            current = alias.BaseType;
-        }
-        return null;
     }
 
     private static Dictionary<TypeRef, ModuleDecl> BuildTypeScopes(
@@ -3015,6 +2997,11 @@ internal sealed class ModuleAnalysis
                         break;
                     case UnionDecl union:
                         AddEntryParameters(union.Transitions, scope, union.Name, union.TypeParams);
+                        // A type case names the union's type parameters
+                        // (#1241, D8): `List<T>` in `union Loaded<T>(List<T>,
+                        // Card)` is a list of the instantiation's `T`.
+                        foreach (var typeCase in union.TypeCases)
+                            Add(typeCase, scope, union.Name, union.TypeParams);
                         break;
                     case TraitDecl trait:
                         AddFields(trait.Fields, scope, trait.Name);

@@ -1,5 +1,9 @@
 module Probe
 
+// A value name starts lowercase (#1241, D16), and `trulic compile fix` renamed
+// the parameter `Count` below to `count`, so no parameter can shadow the field
+// `Count` any more and the program is legal. What follows is the history.
+//
 // `self.Count` names the host's FIELD and lowers to it, so the walk should admit
 // it. It is withheld, and the reason is a second owner rather than this rule.
 //
@@ -34,7 +38,7 @@ shape Order {
   }
 
   transitions on Status {
-    Cancel(Count: String) {
+    Cancel(count: String) {
       Draft => Cancelled("x")
         check self.Count == 1 rejects Bad.Nope
     }

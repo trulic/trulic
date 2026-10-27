@@ -161,3 +161,25 @@ contextual Statements(width: Integer): Integer
     let doubled: Integer = width * 2;
     return doubled;
 }
+
+pure Cases(color: Color, box: Box, held: Option<Color>, many: Option<List<Integer>>): Integer
+{
+    let bound = match color {
+        Red c => 1
+        Blue b(shade) => shade
+    };
+    let wrapped = match held {
+        Some s => 1
+        None n => 0
+    };
+    let shaped = match box {
+        { Width: 0, Height: h } => h
+        whole when whole.Width > 1 => 2
+        Box b { Width: w } => w
+    };
+    let typed = match many {
+        Some(List<Integer> xs) => xs.length
+        _ => 0
+    };
+    return bound + wrapped + shaped + typed;
+}

@@ -233,6 +233,25 @@ public class DocumentationMarkdownEmitterTests
     }
 
     [Fact]
+    public void UnionTypeCases_RenderBeforeTheInlineCases_NamingTheirType()
+    {
+        var md = EmitMarkdown("""
+            module Test.Union
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Tender(Card, List<Integer>) {
+              Cash(Amount: Integer)
+            }
+            """);
+        Assert.Contains(
+            "- **`Card`** _(type case: `Card`)_\n- **`List<Integer>`** _(type case: `List<Integer>`)_\n- **`Cash`(Amount: Integer)**",
+            md, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Trait_WithDocs_RendersTraitsSection()
     {
         var md = EmitMarkdown("""

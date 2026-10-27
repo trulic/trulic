@@ -124,8 +124,9 @@ public class CheckHostScopeTests
     public void ShapeCheck_BinderNamedLikeAField_Compiles()
     {
         // The parser's ParseAt declares one local PER FIELD NAME, so a binder
-        // sharing a field's name collides there even though fields are
-        // properties in Validate().
+        // spelled as a field's local collides there even though fields are
+        // properties in Validate(). A binder is lowercase (#1241, D16), and
+        // so is the local a field declares there.
         AssertClean("""
             module Test.HostShapeField
             union Tier {
@@ -136,7 +137,7 @@ public class CheckHostScopeTests
               Level: Tier
               Owner: String
               check match Level {
-                Gold(Owner) => Owner >= 0
+                Gold(owner) => owner >= 0
                 _ => true
               } rejects "bad tier"
             }
@@ -223,10 +224,12 @@ public class CheckHostScopeTests
     {
         var data = new TheoryData<string, string>();
         // (declaration type params, the binder name — each type param in turn,
-        // so a two-parameter declaration covers both positions.)
-        data.Add("<T>", "T");
-        data.Add("<K, V>", "K");
-        data.Add("<K, V>", "V");
+        // so a two-parameter declaration covers both positions. A binder is
+        // lowercase (#1241, D16), so it is the type param's lowercase
+        // spelling, which C# keeps apart from the parameter itself.)
+        data.Add("<T>", "t");
+        data.Add("<K, V>", "k");
+        data.Add("<K, V>", "v");
         return data;
     }
 
@@ -371,26 +374,26 @@ public class CheckHostScopeTests
     public void GenericTransition_EntryParamTouchesATypeParam_Compiles(
         string typeParams, string param, string host, string touch)
     {
-        // The entry's own PARAMETERS are locals of the same generic method,
-        // and the shadow renamer never renames them — it renames binders
-        // AGAINST them. So the emitted type parameter moves off a claimed
-        // name, and every parameter TYPE that spells the same type parameter
-        // moves with it. A parameter type left on the source name names
-        // nothing (CS0246), which is what the `named+…` cells pin.
+        // The entry's own PARAMETERS are locals of the same generic method.
+        // A parameter is lowercase (#1241, D16), so the one that NAMES a type
+        // parameter spells it lowercase, which C# keeps apart; the one TYPED
+        // by it must spell the emitted type parameter, and the two meet in
+        // the `named+…` cells.
         AssertClean(EntryParamSource(typeParams, param, host, touch));
     }
 
     private static string EntryParamSource(
         string typeParams, string param, string host, string touch)
     {
-        var guard = $"check {param} >= 0 rejects DoorError.Blocked";
+        var name = param.ToLowerInvariant();
+        var guard = $"check {name} >= 0 rejects DoorError.Blocked";
         var (declared, args, arrow) = touch switch
         {
-            "named" => ($"{param}: Integer", "1", guard),
+            "named" => ($"{name}: Integer", "1", guard),
             "typed" => ($"item: {param}", "2", "with { Payload: item }"),
-            "named+typed" => ($"{param}: Integer, item: {param}", "1, 2",
+            "named+typed" => ($"{name}: Integer, item: {param}", "1, 2",
                 guard + "\n                    with { Payload: item }"),
-            _ => ($"{param}: Integer, bag: List<{param}>", "1, []",
+            _ => ($"{name}: Integer, bag: List<{param}>", "1, []",
                 guard + "\n                    with { Bag: bag }"),
         };
         var idField = host == "entity" ? "\n              Id: String" : "";
@@ -634,19 +637,13 @@ public class CheckHostScopeTests
     /// it is measured NOT to capture.
     /// </para>
     /// <para>
-    /// Neither claimant can be moved. An entry parameter's name is the host
-    /// API and the guard bodies reference it by source spelling; a type
-    /// parameter that takes a type's name has already SHADOWED that type in
-    /// Trulic, so re-spelling it would silently choose the other meaning.
-    /// TRULIC2104 refuses instead.
-    /// </para>
-    /// <para>
-    /// A capture is NOT automatic for an entry parameter. C# §12.8.7.1 (the
-    /// "Color Color" rule) keeps <c>Name.StaticMember</c> resolving against
-    /// the TYPE when a parameter's name equals its own type's name, so
-    /// <c>Close(DoorState: DoorState)</c> compiles. That exemption is crossed
-    /// by <see cref="EntryParamTypeRelationCells"/>, which is the axis this
-    /// rule really keys on.
+    /// Neither claimant can be moved. A type parameter that takes a type's
+    /// name has already SHADOWED that type in Trulic, so re-spelling it would
+    /// silently choose the other meaning: TRULIC2104 refuses instead. An entry
+    /// parameter can take a type's name only by a PascalCase spelling, which
+    /// a value name no longer has (#1241, D16): TRULIC2165 refuses it, once,
+    /// whatever it would capture, and the exemption the C# specification's
+    /// Color Color rule allowed it is gone (<see cref="EntryParamTypeRelationCells"/>).
     /// </para>
     /// </summary>
     public static TheoryData<string, string, string> CapturedTypeNameCells()
@@ -655,19 +652,22 @@ public class CheckHostScopeTests
         // The state union the body spells. The block below declares no
         // rejection, so the author's error union is not spelled here;
         // EntryParamNamedLikeTheDomainErrorChannel_IsRefused carries it.
-        data.Add("entry parameter", "DoorState", "TRULIC2104");
+        // An entry parameter can take a type's name only by a PascalCase
+        // name, which a value name is not (#1241, D16): each is TRULIC2165,
+        // once, whatever it would capture.
+        data.Add("entry parameter", "DoorState", "TRULIC2165");
         data.Add("type parameter", "DoorState", "TRULIC2104");
-        // The block's own channel is spelled `global::`-qualified, so a name
-        // that equals it captures nothing (#744).
-        data.Add("entry parameter", "TransitionRejection", "clean");
+        // The block's own channel is spelled `global::`-qualified, so a type
+        // parameter that equals it captures nothing (#744).
+        data.Add("entry parameter", "TransitionRejection", "TRULIC2165");
         data.Add("type parameter", "TransitionRejection", "clean");
         // Controls: a name that captures neither, on each claimant.
-        data.Add("entry parameter", "Untaken", "clean");
+        data.Add("entry parameter", "Untaken", "TRULIC2165");
         data.Add("type parameter", "Untaken", "clean");
         // The BOUNDARY control. The body also spells the DECLARING type, but
         // only as a type argument and a parameter type, and a local does not
         // capture a name there. This cell fails if the rule widens to it.
-        data.Add("entry parameter", "Door", "clean");
+        data.Add("entry parameter", "Door", "TRULIC2165");
         return data;
     }
 
@@ -716,8 +716,9 @@ public class CheckHostScopeTests
     {
         // The grid above carries the state union on a generic host. This
         // cell carries the DOMAIN channel on a non-generic host: the
-        // parameter shadows `OrderError`, so `OrderError.BadPay` resolves
-        // against `long` (CS1061).
+        // parameter would shadow `OrderError`, so `OrderError.BadPay` would
+        // resolve against `long` (CS1061). It is a PascalCase value name, so
+        // it is TRULIC2165, once (#1241, D16).
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.ParamShadowsDomainChannel
@@ -752,30 +753,28 @@ public class CheckHostScopeTests
                 """)]);
 
         Assert.Equal("rejected", outcome.Status);
-        Assert.Equal(["TRULIC2104"], outcome.DiagnosticCodes);
+        Assert.Equal(["TRULIC2165"], outcome.DiagnosticCodes);
     }
 
     /// <summary>
     /// How an entry parameter's declared TYPE relates to the name it takes.
-    /// This is the axis TRULIC2104 keys on, because C#'s Color Color rule
-    /// makes the capture legal in exactly one of these.
+    /// C#'s Color Color rule made the capture legal in exactly one of these,
+    /// and Trulic carried that exemption. A value name is lowercase now
+    /// (#1241, D16), so the relation no longer decides anything: each is
+    /// TRULIC2165, once.
     /// </summary>
     public static TheoryData<string, string, string> EntryParamTypeRelationCells()
     {
         var data = new TheoryData<string, string, string>();
-        // Color Color: the parameter's type IS the captured type, so
-        // `DoorState.Variants.Open` still resolves against the type.
-        data.Add("the captured type", "DoorState", "clean");
-        // An alias RESOLVES to it but emits as its own C# type, which has no
-        // `Variants` member.
-        data.Add("an alias of it", "Handle", "TRULIC2104");
-        data.Add("an unrelated type", "Integer", "TRULIC2104");
+        data.Add("the captured type", "DoorState", "TRULIC2165");
+        data.Add("an alias of it", "Handle", "TRULIC2165");
+        data.Add("an unrelated type", "Integer", "TRULIC2165");
         return data;
     }
 
     [Theory]
     [MemberData(nameof(EntryParamTypeRelationCells))]
-    public void EntryParamNamingItsOwnType_IsLegalColorColor(
+    public void EntryParamNamingItsOwnType_IsAValueNameRefusal(
         string relation, string paramType, string expected)
     {
         Assert.NotEmpty(relation);
@@ -811,9 +810,10 @@ public class CheckHostScopeTests
     }
 
     /// <summary>
-    /// The Color Color exemption must not depend on the host kind, on whether
-    /// the entry carries a guard, or on which of the two spelled names is
-    /// taken. Every cell is legal C# and must reach a clean emit.
+    /// The refusal of a parameter named like its own type does not depend on
+    /// the host kind, on whether the entry carries a guard, or on which of
+    /// the two spelled names is taken: it is TRULIC2165, once, on every host
+    /// (#1241, D16), where the Color Color exemption once kept each clean.
     /// </summary>
     public static TheoryData<string, string> ColorColorHostCells()
     {
@@ -826,7 +826,7 @@ public class CheckHostScopeTests
 
     [Theory]
     [MemberData(nameof(ColorColorHostCells))]
-    public void EntryParamNamingItsOwnType_StaysCleanOnEveryHost(string host, string captured)
+    public void EntryParamNamingItsOwnType_IsOneRefusalOnEveryHost(string host, string captured)
     {
         var idField = host == "entity" ? "\n                  Id: String" : "";
         var idValue = host == "entity" ? "\n                    Id: \"d1\"" : "";
@@ -874,17 +874,17 @@ public class CheckHostScopeTests
                 }
                 """)]);
 
-        Assert.True(outcome.Status == "clean", outcome.Render() + "\n" + outcome.Detail);
-        Assert.Empty(outcome.DiagnosticCodes);
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(["TRULIC2165"], outcome.DiagnosticCodes);
     }
 
     [Fact]
     public void MatchBinderNamedLikeTheErrorChannel_StaysClean()
     {
-        // The control for the third claimant. An arm binder is renamed before
-        // it reaches the emitted scope, so it never captures the channel. The
-        // cell exists so a change to that renaming shows up here rather than
-        // as a new capture.
+        // The control for the third claimant. An arm binder is lowercase
+        // (#1241, D16), and is renamed before it reaches the emitted scope,
+        // so it never captures the channel. The cell exists so a change to
+        // that renaming shows up here rather than as a new capture.
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.BinderNamedLikeChannel
@@ -922,7 +922,7 @@ public class CheckHostScopeTests
                     Close {
                       Open => Shut
                         check match Level {
-                          Gold(Bad) => Bad >= 0
+                          Gold(bad) => bad >= 0
                           _ => true
                         } rejects Bad.Blocked
                     }

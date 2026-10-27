@@ -323,7 +323,7 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Sub-patterns NEST — `Wrap(Box(V))` — so the binder that must shadow the
+    // Sub-patterns NEST — `Wrap(Box(v))` — so the binder that must shadow the
     // field is not always the outermost one. Same fixture design, one level
     // deeper: the field and the payload answer the predicate oppositely, so a
     // missed nested binding inverts every row while still compiling.
@@ -358,10 +358,10 @@ public class ProjectionHandlerPatternE2ETests
         // outcome: `self.V` here would silently read the shape's field.
         var emitted = string.Concat(EmitFixture("transition-nested-pattern-shadow").Select(e => e.SourceText));
         Assert.Contains(
-            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: long V } } => (V > 100)",
+            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: long v } } => (v > 100)",
             emitted, StringComparison.Ordinal);
         Assert.Contains(
-            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: long V } } when (V > 100) => true",
+            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: long v } } when (v > 100) => true",
             emitted, StringComparison.Ordinal);
         Assert.DoesNotContain("self.V > 100", emitted, StringComparison.Ordinal);
     }

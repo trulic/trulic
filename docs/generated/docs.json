@@ -1,5 +1,5 @@
 {
-  "version": "0.27",
+  "version": "0.28",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -976,6 +976,34 @@
                 }
               ]
             }
+          ],
+          "cases": [
+            {
+              "name": "Draft",
+              "kind": "inline"
+            },
+            {
+              "name": "Confirmed",
+              "kind": "inline"
+            },
+            {
+              "name": "Paid",
+              "kind": "inline"
+            },
+            {
+              "name": "Shipped",
+              "kind": "inline"
+            },
+            {
+              "name": "Cancelled",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Reason",
+                  "type": "String"
+                }
+              ]
+            }
           ]
         },
         {
@@ -987,6 +1015,16 @@
             },
             {
               "name": "Permanent"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Transient",
+              "kind": "inline"
+            },
+            {
+              "name": "Permanent",
+              "kind": "inline"
             }
           ]
         },
@@ -1008,6 +1046,28 @@
             },
             {
               "name": "NeedsManualDeletion"
+            }
+          ],
+          "cases": [
+            {
+              "name": "NotAttempted",
+              "kind": "inline"
+            },
+            {
+              "name": "DeletionCandidate",
+              "kind": "inline"
+            },
+            {
+              "name": "Deleted",
+              "kind": "inline"
+            },
+            {
+              "name": "Failed",
+              "kind": "inline"
+            },
+            {
+              "name": "NeedsManualDeletion",
+              "kind": "inline"
             }
           ],
           "transitionGraph": {
@@ -2730,6 +2790,20 @@
             {
               "name": "Paid"
             }
+          ],
+          "cases": [
+            {
+              "name": "Draft",
+              "kind": "inline"
+            },
+            {
+              "name": "Submitted",
+              "kind": "inline"
+            },
+            {
+              "name": "Paid",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -2771,6 +2845,58 @@
             },
             {
               "name": "InventoryReserved",
+              "fields": [
+                {
+                  "name": "Sku",
+                  "type": "String"
+                },
+                {
+                  "name": "Quantity",
+                  "type": "Quantity"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "OrderSubmitted",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "CustomerId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "At",
+                  "type": "Instant"
+                }
+              ]
+            },
+            {
+              "name": "PaymentCaptured",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                },
+                {
+                  "name": "Amount",
+                  "type": "Money"
+                },
+                {
+                  "name": "At",
+                  "type": "Instant"
+                }
+              ]
+            },
+            {
+              "name": "InventoryReserved",
+              "kind": "inline",
               "fields": [
                 {
                   "name": "Sku",
@@ -4567,6 +4693,30 @@
             },
             {
               "name": "Cancelled",
+              "fields": [
+                {
+                  "name": "Reason",
+                  "type": "String"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "Draft",
+              "kind": "inline"
+            },
+            {
+              "name": "Paid",
+              "kind": "inline"
+            },
+            {
+              "name": "Shipped",
+              "kind": "inline"
+            },
+            {
+              "name": "Cancelled",
+              "kind": "inline",
               "fields": [
                 {
                   "name": "Reason",
@@ -6939,6 +7089,33 @@
               "name": "Unknown",
               "docs": "A kind the command does not write. The command line is rejected,\nbecause a CI job that asked for an artifact must not get none."
             }
+          ],
+          "cases": [
+            {
+              "name": "Junit",
+              "kind": "inline",
+              "docs": "JUnit XML of every verification result."
+            },
+            {
+              "name": "Trx",
+              "kind": "inline",
+              "docs": "Visual Studio TRX of every verification result."
+            },
+            {
+              "name": "Cobertura",
+              "kind": "inline",
+              "docs": "Cobertura XML of the .trulic lines and decisions the rows exercised."
+            },
+            {
+              "name": "Proofs",
+              "kind": "inline",
+              "docs": "A directory of checked Z3 proof artifacts for the verified proofs."
+            },
+            {
+              "name": "Unknown",
+              "kind": "inline",
+              "docs": "A kind the command does not write. The command line is rejected,\nbecause a CI job that asked for an artifact must not get none."
+            }
           ]
         },
         {
@@ -6962,6 +7139,32 @@
             },
             {
               "name": "TimedOut"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Generated",
+              "kind": "inline"
+            },
+            {
+              "name": "GeneratedAndChecked",
+              "kind": "inline"
+            },
+            {
+              "name": "ArtifactPathCollision",
+              "kind": "inline"
+            },
+            {
+              "name": "GenerationRejected",
+              "kind": "inline"
+            },
+            {
+              "name": "ProofRejected",
+              "kind": "inline"
+            },
+            {
+              "name": "TimedOut",
+              "kind": "inline"
             }
           ]
         }
@@ -7578,7 +7781,40 @@
               "name": "ToTrait"
             },
             {
+              "name": "ToCase"
+            },
+            {
               "name": "Refused"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Identity",
+              "kind": "inline"
+            },
+            {
+              "name": "Widen",
+              "kind": "inline"
+            },
+            {
+              "name": "ToBase",
+              "kind": "inline"
+            },
+            {
+              "name": "ToAlias",
+              "kind": "inline"
+            },
+            {
+              "name": "ToTrait",
+              "kind": "inline"
+            },
+            {
+              "name": "ToCase",
+              "kind": "inline"
+            },
+            {
+              "name": "Refused",
+              "kind": "inline"
             }
           ]
         },
@@ -7617,7 +7853,58 @@
               "docs": "The slot is a trait the value's shape or entity declares."
             },
             {
+              "name": "CaseOfUnion",
+              "docs": "The slot is a union that lists the value's type as a case, or whose\ncase a pattern narrowed the value to: one step (#1241, D8)."
+            },
+            {
               "name": "Unrelated",
+              "docs": "Nothing above."
+            }
+          ],
+          "cases": [
+            {
+              "name": "SameType",
+              "kind": "inline",
+              "docs": "The two are one type."
+            },
+            {
+              "name": "Scalars",
+              "kind": "inline",
+              "docs": "Two built-in scalars, by name.",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "String"
+                },
+                {
+                  "name": "Slot",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "AlongAliasChain",
+              "kind": "inline",
+              "docs": "The slot is a type along the value's alias chain."
+            },
+            {
+              "name": "IntoAliasChain",
+              "kind": "inline",
+              "docs": "The value is a type along the slot's alias chain: the alias checks it."
+            },
+            {
+              "name": "DeclaredTrait",
+              "kind": "inline",
+              "docs": "The slot is a trait the value's shape or entity declares."
+            },
+            {
+              "name": "CaseOfUnion",
+              "kind": "inline",
+              "docs": "The slot is a union that lists the value's type as a case, or whose\ncase a pattern narrowed the value to: one step (#1241, D8)."
+            },
+            {
+              "name": "Unrelated",
+              "kind": "inline",
               "docs": "Nothing above."
             }
           ]
@@ -7637,6 +7924,67 @@
             {
               "name": "Ambiguous",
               "docs": "Two candidates that neither holds the other."
+            }
+          ],
+          "cases": [
+            {
+              "name": "Joined",
+              "kind": "inline",
+              "docs": "One candidate: the hole takes it."
+            },
+            {
+              "name": "NoCandidate",
+              "kind": "inline",
+              "docs": "No candidate holds every value."
+            },
+            {
+              "name": "Ambiguous",
+              "kind": "inline",
+              "docs": "Two candidates that neither holds the other."
+            }
+          ]
+        },
+        {
+          "name": "CaseFit",
+          "docs": "Which case of a union a value fills (#1241, D8b).",
+          "variants": [
+            {
+              "name": "OwnType",
+              "docs": "The case whose type is the value's own type."
+            },
+            {
+              "name": "Converted",
+              "docs": "The one case the value converts to in one step."
+            },
+            {
+              "name": "Ambiguous",
+              "docs": "Two or more cases the value converts to, and none is its own type: an\nerror at the use that names each."
+            },
+            {
+              "name": "NoCase",
+              "docs": "No case holds the value."
+            }
+          ],
+          "cases": [
+            {
+              "name": "OwnType",
+              "kind": "inline",
+              "docs": "The case whose type is the value's own type."
+            },
+            {
+              "name": "Converted",
+              "kind": "inline",
+              "docs": "The one case the value converts to in one step."
+            },
+            {
+              "name": "Ambiguous",
+              "kind": "inline",
+              "docs": "Two or more cases the value converts to, and none is its own type: an\nerror at the use that names each."
+            },
+            {
+              "name": "NoCase",
+              "kind": "inline",
+              "docs": "No case holds the value."
             }
           ]
         }
@@ -7966,6 +8314,19 @@
                 },
                 {
                   "inputs": [
+                    "Relation.CaseOfUnion"
+                  ],
+                  "inputTypes": [
+                    "Relation"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Step.ToCase",
+                    "valueType": "Step"
+                  }
+                },
+                {
+                  "inputs": [
                     "Relation.Unrelated"
                   ],
                   "inputTypes": [
@@ -8059,6 +8420,19 @@
                 {
                   "inputs": [
                     "Step.ToTrait"
+                  ],
+                  "inputTypes": [
+                    "Step"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "Step.ToCase"
                   ],
                   "inputTypes": [
                     "Step"
@@ -8285,6 +8659,112 @@
               ]
             }
           ]
+        },
+        {
+          "name": "CaseFitOf",
+          "docs": "The case a value fills, from how many of the union's cases are its own\ntype and how many it converts to in one step (D8b). A case whose type is\nthe value's own type wins, so `\"a@b\"` at `union Mail(Email, String)` is the\n`String` case; otherwise the one case it converts to; two converting cases\nare refused at the use. A declaration lists no type twice, so at most one\ncase is the value's own type.",
+          "kind": "pure",
+          "returns": "CaseFit",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "ownType",
+              "type": "Integer"
+            },
+            {
+              "name": "converting",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "case fits",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CaseFit.OwnType",
+                    "valueType": "CaseFit"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "2"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CaseFit.OwnType",
+                    "valueType": "CaseFit"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "1"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CaseFit.Converted",
+                    "valueType": "CaseFit"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "2"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CaseFit.Ambiguous",
+                    "valueType": "CaseFit"
+                  }
+                },
+                {
+                  "inputs": [
+                    "0",
+                    "0"
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "CaseFit.NoCase",
+                    "valueType": "CaseFit"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "projections": [],
@@ -8299,7 +8779,7 @@
           "kind": "acceptedSurvivor",
           "declaration": "ScalarStep",
           "subject": "RelationalSwap > -> >= #1",
-          "reason": "Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
+          "reason": "The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank."
         }
       ]
     },
@@ -8323,6 +8803,20 @@
             },
             {
               "name": "DeadBoundary"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Accepted",
+              "kind": "inline"
+            },
+            {
+              "name": "Unrepresentable",
+              "kind": "inline"
+            },
+            {
+              "name": "DeadBoundary",
+              "kind": "inline"
             }
           ]
         }
@@ -8457,6 +8951,30 @@
             {
               "name": "MapReceiver"
             }
+          ],
+          "cases": [
+            {
+              "name": "Exact",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ListReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "NestedListReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "MapReceiver",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -8479,6 +8997,30 @@
             },
             {
               "name": "Element"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Exact",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "MapKey",
+              "kind": "inline"
+            },
+            {
+              "name": "MapValue",
+              "kind": "inline"
+            },
+            {
+              "name": "Element",
+              "kind": "inline"
             }
           ]
         },
@@ -8506,6 +9048,34 @@
             {
               "name": "ListOfNestedElement"
             }
+          ],
+          "cases": [
+            {
+              "name": "Exact",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ReceiverResult",
+              "kind": "inline"
+            },
+            {
+              "name": "OptionOfElement",
+              "kind": "inline"
+            },
+            {
+              "name": "OptionOfMapValue",
+              "kind": "inline"
+            },
+            {
+              "name": "ListOfNestedElement",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -8529,6 +9099,30 @@
             {
               "name": "ReverseResult"
             }
+          ],
+          "cases": [
+            {
+              "name": "ReplaceMember",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Name",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "ReplaceWithReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "ReplaceWithHead",
+              "kind": "inline"
+            },
+            {
+              "name": "ReverseResult",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -8545,6 +9139,22 @@
             },
             {
               "name": "Unknown"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Found",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "IntrinsicSignature"
+                }
+              ]
+            },
+            {
+              "name": "Unknown",
+              "kind": "inline"
             }
           ]
         },
@@ -8569,6 +9179,32 @@
             },
             {
               "name": "SequenceReceiver"
+            }
+          ],
+          "cases": [
+            {
+              "name": "ListReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "MapReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "StringReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "ListOrMapReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "ListOrStringReceiver",
+              "kind": "inline"
+            },
+            {
+              "name": "SequenceReceiver",
+              "kind": "inline"
             }
           ]
         },
@@ -8602,6 +9238,46 @@
             },
             {
               "name": "Reduce",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "NoCallback",
+              "kind": "inline"
+            },
+            {
+              "name": "Element",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "Fold",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "SeedIndex",
+                  "type": "Integer"
+                },
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "Reduce",
+              "kind": "inline",
               "fields": [
                 {
                   "name": "ArgumentIndex",
@@ -8669,6 +9345,74 @@
             {
               "name": "ElementOption"
             }
+          ],
+          "cases": [
+            {
+              "name": "ReceiverResult",
+              "kind": "inline"
+            },
+            {
+              "name": "WalkResult",
+              "kind": "inline"
+            },
+            {
+              "name": "LambdaList",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "StringList",
+              "kind": "inline"
+            },
+            {
+              "name": "MapKeys",
+              "kind": "inline"
+            },
+            {
+              "name": "MapValues",
+              "kind": "inline"
+            },
+            {
+              "name": "FoldSeed",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "ReduceElement",
+              "kind": "inline"
+            },
+            {
+              "name": "BooleanResult",
+              "kind": "inline"
+            },
+            {
+              "name": "IntegerResult",
+              "kind": "inline"
+            },
+            {
+              "name": "NumericSelector",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "ArgumentIndex",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "ElementOption",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -8685,6 +9429,22 @@
             },
             {
               "name": "Unknown"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Found",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "CollectionOperationContract"
+                }
+              ]
+            },
+            {
+              "name": "Unknown",
+              "kind": "inline"
             }
           ]
         },
@@ -8703,6 +9463,22 @@
             {
               "name": "Unknown"
             }
+          ],
+          "cases": [
+            {
+              "name": "Found",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "List<ArgumentContract>"
+                }
+              ]
+            },
+            {
+              "name": "Unknown",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -8719,6 +9495,22 @@
             },
             {
               "name": "Unknown"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Found",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "ResultContract"
+                }
+              ]
+            },
+            {
+              "name": "Unknown",
+              "kind": "inline"
             }
           ]
         }
@@ -10082,6 +10874,32 @@
             {
               "name": "Unclassified"
             }
+          ],
+          "cases": [
+            {
+              "name": "Bool",
+              "kind": "inline"
+            },
+            {
+              "name": "Integral",
+              "kind": "inline"
+            },
+            {
+              "name": "Fractional",
+              "kind": "inline"
+            },
+            {
+              "name": "Text",
+              "kind": "inline"
+            },
+            {
+              "name": "Opaque",
+              "kind": "inline"
+            },
+            {
+              "name": "Unclassified",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -10097,6 +10915,20 @@
             {
               "name": "Undetermined"
             }
+          ],
+          "cases": [
+            {
+              "name": "Compatible",
+              "kind": "inline"
+            },
+            {
+              "name": "Incompatible",
+              "kind": "inline"
+            },
+            {
+              "name": "Undetermined",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -10111,6 +10943,20 @@
             },
             {
               "name": "NoLiteral"
+            }
+          ],
+          "cases": [
+            {
+              "name": "LiteralOrComparison",
+              "kind": "inline"
+            },
+            {
+              "name": "LiteralOnly",
+              "kind": "inline"
+            },
+            {
+              "name": "NoLiteral",
+              "kind": "inline"
             }
           ]
         }
@@ -11331,6 +12177,26 @@
                 }
               ]
             }
+          ],
+          "cases": [
+            {
+              "name": "Satisfied",
+              "kind": "inline"
+            },
+            {
+              "name": "MissingHappyPath",
+              "kind": "inline"
+            },
+            {
+              "name": "InsufficientTraces",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Required",
+                  "type": "Integer"
+                }
+              ]
+            }
           ]
         }
       ],
@@ -11692,6 +12558,20 @@
             {
               "name": "NotNumeric"
             }
+          ],
+          "cases": [
+            {
+              "name": "Whole",
+              "kind": "inline"
+            },
+            {
+              "name": "Real",
+              "kind": "inline"
+            },
+            {
+              "name": "NotNumeric",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -11709,6 +12589,22 @@
             },
             {
               "name": "Refused"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Denotes",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "TypeName",
+                  "type": "String"
+                }
+              ]
+            },
+            {
+              "name": "Refused",
+              "kind": "inline"
             }
           ]
         }
@@ -13875,6 +14771,24 @@
             {
               "name": "Suppressed"
             }
+          ],
+          "cases": [
+            {
+              "name": "Error",
+              "kind": "inline"
+            },
+            {
+              "name": "Warning",
+              "kind": "inline"
+            },
+            {
+              "name": "Info",
+              "kind": "inline"
+            },
+            {
+              "name": "Suppressed",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -13893,6 +14807,22 @@
             {
               "name": "Unrecognized"
             }
+          ],
+          "cases": [
+            {
+              "name": "Recognized",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "ConfigSeverity"
+                }
+              ]
+            },
+            {
+              "name": "Unrecognized",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -13908,6 +14838,20 @@
             {
               "name": "Info"
             }
+          ],
+          "cases": [
+            {
+              "name": "Error",
+              "kind": "inline"
+            },
+            {
+              "name": "Warning",
+              "kind": "inline"
+            },
+            {
+              "name": "Info",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -13919,6 +14863,22 @@
             },
             {
               "name": "Adjusted",
+              "fields": [
+                {
+                  "name": "Severity",
+                  "type": "RenderedSeverity"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "Dropped",
+              "kind": "inline"
+            },
+            {
+              "name": "Adjusted",
+              "kind": "inline",
               "fields": [
                 {
                   "name": "Severity",
@@ -14655,6 +15615,32 @@
             {
               "name": "EnumMember"
             }
+          ],
+          "cases": [
+            {
+              "name": "Keyword",
+              "kind": "inline"
+            },
+            {
+              "name": "Type",
+              "kind": "inline"
+            },
+            {
+              "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "Field",
+              "kind": "inline"
+            },
+            {
+              "name": "Variable",
+              "kind": "inline"
+            },
+            {
+              "name": "EnumMember",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -14678,6 +15664,32 @@
             },
             {
               "name": "EnumMember"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Keyword",
+              "kind": "inline"
+            },
+            {
+              "name": "Class",
+              "kind": "inline"
+            },
+            {
+              "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "Field",
+              "kind": "inline"
+            },
+            {
+              "name": "Variable",
+              "kind": "inline"
+            },
+            {
+              "name": "EnumMember",
+              "kind": "inline"
             }
           ]
         },
@@ -14724,6 +15736,60 @@
             {
               "name": "Member"
             }
+          ],
+          "cases": [
+            {
+              "name": "Module",
+              "kind": "inline"
+            },
+            {
+              "name": "Shape",
+              "kind": "inline"
+            },
+            {
+              "name": "Union",
+              "kind": "inline"
+            },
+            {
+              "name": "Enum",
+              "kind": "inline"
+            },
+            {
+              "name": "Error",
+              "kind": "inline"
+            },
+            {
+              "name": "Trait",
+              "kind": "inline"
+            },
+            {
+              "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "TypeAlias",
+              "kind": "inline"
+            },
+            {
+              "name": "Tag",
+              "kind": "inline"
+            },
+            {
+              "name": "Projection",
+              "kind": "inline"
+            },
+            {
+              "name": "Field",
+              "kind": "inline"
+            },
+            {
+              "name": "Variant",
+              "kind": "inline"
+            },
+            {
+              "name": "Member",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -14759,6 +15825,48 @@
             },
             {
               "name": "EnumMember"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Module",
+              "kind": "inline"
+            },
+            {
+              "name": "Class",
+              "kind": "inline"
+            },
+            {
+              "name": "Enum",
+              "kind": "inline"
+            },
+            {
+              "name": "Interface",
+              "kind": "inline"
+            },
+            {
+              "name": "Function",
+              "kind": "inline"
+            },
+            {
+              "name": "TypeParameter",
+              "kind": "inline"
+            },
+            {
+              "name": "Key",
+              "kind": "inline"
+            },
+            {
+              "name": "Event",
+              "kind": "inline"
+            },
+            {
+              "name": "Field",
+              "kind": "inline"
+            },
+            {
+              "name": "EnumMember",
+              "kind": "inline"
             }
           ]
         }
@@ -15098,6 +16206,24 @@
             {
               "name": "Refused"
             }
+          ],
+          "cases": [
+            {
+              "name": "Verified",
+              "kind": "inline"
+            },
+            {
+              "name": "Failed",
+              "kind": "inline"
+            },
+            {
+              "name": "Unverified",
+              "kind": "inline"
+            },
+            {
+              "name": "Refused",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -15112,6 +16238,20 @@
             },
             {
               "name": "OutOfBoundsIndex"
+            }
+          ],
+          "cases": [
+            {
+              "name": "ArithmeticOverflow",
+              "kind": "inline"
+            },
+            {
+              "name": "DivisionByZero",
+              "kind": "inline"
+            },
+            {
+              "name": "OutOfBoundsIndex",
+              "kind": "inline"
             }
           ]
         },
@@ -15128,6 +16268,20 @@
             {
               "name": "ModuleVc"
             }
+          ],
+          "cases": [
+            {
+              "name": "Verify",
+              "kind": "inline"
+            },
+            {
+              "name": "Forall",
+              "kind": "inline"
+            },
+            {
+              "name": "ModuleVc",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -15143,6 +16297,20 @@
             {
               "name": "Error"
             }
+          ],
+          "cases": [
+            {
+              "name": "Info",
+              "kind": "inline"
+            },
+            {
+              "name": "Warning",
+              "kind": "inline"
+            },
+            {
+              "name": "Error",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -15154,6 +16322,26 @@
             },
             {
               "name": "Emit",
+              "fields": [
+                {
+                  "name": "Code",
+                  "type": "String"
+                },
+                {
+                  "name": "Severity",
+                  "type": "DiagnosticSeverity"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "NoDiagnostic",
+              "kind": "inline"
+            },
+            {
+              "name": "Emit",
+              "kind": "inline",
               "fields": [
                 {
                   "name": "Code",
@@ -15186,6 +16374,28 @@
             {
               "name": "ExternTainted"
             }
+          ],
+          "cases": [
+            {
+              "name": "Verified",
+              "kind": "inline"
+            },
+            {
+              "name": "Failed",
+              "kind": "inline"
+            },
+            {
+              "name": "Refused",
+              "kind": "inline"
+            },
+            {
+              "name": "Unverified",
+              "kind": "inline"
+            },
+            {
+              "name": "ExternTainted",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -15201,6 +16411,20 @@
             {
               "name": "ExternTaint"
             }
+          ],
+          "cases": [
+            {
+              "name": "Operator",
+              "kind": "inline"
+            },
+            {
+              "name": "OutOfModule",
+              "kind": "inline"
+            },
+            {
+              "name": "ExternTaint",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -15215,6 +16439,20 @@
             },
             {
               "name": "Unknown"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Producible",
+              "kind": "inline"
+            },
+            {
+              "name": "Dead",
+              "kind": "inline"
+            },
+            {
+              "name": "Unknown",
+              "kind": "inline"
             }
           ]
         },
@@ -15236,6 +16474,28 @@
             },
             {
               "name": "RefusedUnknown"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Witnessed",
+              "kind": "inline"
+            },
+            {
+              "name": "SymbolicLive",
+              "kind": "inline"
+            },
+            {
+              "name": "DeadNoSite",
+              "kind": "inline"
+            },
+            {
+              "name": "DeadUnsat",
+              "kind": "inline"
+            },
+            {
+              "name": "RefusedUnknown",
+              "kind": "inline"
             }
           ]
         }
@@ -17515,6 +18775,24 @@
             {
               "name": "Refused"
             }
+          ],
+          "cases": [
+            {
+              "name": "Verified",
+              "kind": "inline"
+            },
+            {
+              "name": "Failed",
+              "kind": "inline"
+            },
+            {
+              "name": "Unverified",
+              "kind": "inline"
+            },
+            {
+              "name": "Refused",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -17529,6 +18807,20 @@
             },
             {
               "name": "Infrastructure"
+            }
+          ],
+          "cases": [
+            {
+              "name": "NotApplicable",
+              "kind": "inline"
+            },
+            {
+              "name": "Defect",
+              "kind": "inline"
+            },
+            {
+              "name": "Infrastructure",
+              "kind": "inline"
             }
           ]
         },
@@ -17552,6 +18844,28 @@
               "name": "ByProof",
               "docs": "A baseline-Verified `verify … forall` claim on the mutated declaration\nflipped under re-discharge (the opt-in forall tier). A proven claim is\njudged by Z3 and a sampled one by the sampler (#922)."
             }
+          ],
+          "cases": [
+            {
+              "name": "ByRowFailure",
+              "kind": "inline",
+              "docs": "A valid oracle row failed on the variant."
+            },
+            {
+              "name": "ByDefect",
+              "kind": "inline",
+              "docs": "The variant introduced a runtime defect an oracle row surfaced."
+            },
+            {
+              "name": "ByAnalysis",
+              "kind": "inline",
+              "docs": "Semantic analysis rejected the mutated module — evidence about the\ntype system, excluded from the distinguishing-power denominator."
+            },
+            {
+              "name": "ByProof",
+              "kind": "inline",
+              "docs": "A baseline-Verified `verify … forall` claim on the mutated declaration\nflipped under re-discharge (the opt-in forall tier). A proven claim is\njudged by Z3 and a sampled one by the sampler (#922)."
+            }
           ]
         },
         {
@@ -17560,6 +18874,13 @@
           "variants": [
             {
               "name": "Proved",
+              "docs": "The SMT tier proved variant and original compute the same function\nover the declared input domain, defect-freedom side-conditions\nincluded (ADR-0019)."
+            }
+          ],
+          "cases": [
+            {
+              "name": "Proved",
+              "kind": "inline",
               "docs": "The SMT tier proved variant and original compute the same function\nover the declared input domain, defect-freedom side-conditions\nincluded (ADR-0019)."
             }
           ]
@@ -17595,6 +18916,40 @@
                 }
               ]
             }
+          ],
+          "cases": [
+            {
+              "name": "Distinguished",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "By",
+                  "type": "DistinguishedBy"
+                }
+              ]
+            },
+            {
+              "name": "Indistinguishable",
+              "kind": "inline"
+            },
+            {
+              "name": "NoIndependentOracle",
+              "kind": "inline"
+            },
+            {
+              "name": "Unassessed",
+              "kind": "inline"
+            },
+            {
+              "name": "Equivalent",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "Evidence",
+                  "type": "EquivalenceEvidence"
+                }
+              ]
+            }
           ]
         },
         {
@@ -17619,6 +18974,29 @@
               "name": "Agrees",
               "docs": "The row held on the variant exactly as on the baseline."
             }
+          ],
+          "cases": [
+            {
+              "name": "Distinguishes",
+              "kind": "inline",
+              "docs": "The row separated the variant from the original.",
+              "fields": [
+                {
+                  "name": "By",
+                  "type": "DistinguishedBy"
+                }
+              ]
+            },
+            {
+              "name": "NoEvidence",
+              "kind": "inline",
+              "docs": "The row was lost to the harness; its verdict is unknown."
+            },
+            {
+              "name": "Agrees",
+              "kind": "inline",
+              "docs": "The row held on the variant exactly as on the baseline."
+            }
           ]
         },
         {
@@ -17635,6 +19013,23 @@
             },
             {
               "name": "RefusedCheck",
+              "docs": "The encoder declined (unencodable types, defect-freedom unprovable,\nout-of-fragment construct). The variant stays indistinguishable and\nthe runner records the diagnostic code and cause — never silently\nequivalent."
+            }
+          ],
+          "cases": [
+            {
+              "name": "Proved",
+              "kind": "inline",
+              "docs": "Variant ≡ original over the declared domain, defect-freedom deltas\nincluded."
+            },
+            {
+              "name": "Disproved",
+              "kind": "inline",
+              "docs": "The prover found a separating input — the variant is distinguishable\nin principle, just not by the current rows."
+            },
+            {
+              "name": "RefusedCheck",
+              "kind": "inline",
               "docs": "The encoder declined (unencodable types, defect-freedom unprovable,\nout-of-fragment construct). The variant stays indistinguishable and\nthe runner records the diagnostic code and cause — never silently\nequivalent."
             }
           ]
@@ -17657,6 +19052,28 @@
             },
             {
               "name": "NothingDerived",
+              "docs": "The catalog derived no variant at all, so the run measured its own\nreach rather than the verify surface (#755)."
+            }
+          ],
+          "cases": [
+            {
+              "name": "NoLoss",
+              "kind": "inline",
+              "docs": "Every variant the run derived reached a verdict."
+            },
+            {
+              "name": "VariantsLost",
+              "kind": "inline",
+              "docs": "The harness dropped at least one variant before it reached a verdict."
+            },
+            {
+              "name": "NothingAssessed",
+              "kind": "inline",
+              "docs": "No variant entered the distinguishing-power denominator, and\nentanglement is part of why: the run assessed nothing."
+            },
+            {
+              "name": "NothingDerived",
+              "kind": "inline",
               "docs": "The catalog derived no variant at all, so the run measured its own\nreach rather than the verify surface (#755)."
             }
           ]
@@ -19040,6 +20457,29 @@
             {
               "name": "Uninterpreted"
             }
+          ],
+          "cases": [
+            {
+              "name": "IntSort",
+              "kind": "inline"
+            },
+            {
+              "name": "RealSort",
+              "kind": "inline"
+            },
+            {
+              "name": "BoolSort",
+              "kind": "inline"
+            },
+            {
+              "name": "SeqSort",
+              "kind": "inline",
+              "docs": "A Z3 sequence, which carries length and slicing. `List` moves here so\n`take` and `drop` discharge rather than reporting undischarged (#729,\nADR-0028). The ELEMENT stays opaque: no claim this encoder discharges\nreads an element, and equality at `List` is still Inexpressible below,\nso two lists are never related whatever they hold."
+            },
+            {
+              "name": "Uninterpreted",
+              "kind": "inline"
+            }
           ]
         },
         {
@@ -19068,6 +20508,36 @@
               "name": "Ambiguous",
               "docs": "Two visible declarations claim the name with differing structure, so\nthe name cannot pin one declared equality."
             }
+          ],
+          "cases": [
+            {
+              "name": "Undeclared",
+              "kind": "inline",
+              "docs": "Nothing in the parsed module set declares the name, so it can only be a\nbuilt-in."
+            },
+            {
+              "name": "ShapeType",
+              "kind": "inline"
+            },
+            {
+              "name": "EntityType",
+              "kind": "inline"
+            },
+            {
+              "name": "NonAggregate",
+              "kind": "inline",
+              "docs": "A union, error, trait, or type alias declares the name: there is a\ndeclared equality, but not one made of fields to expand."
+            },
+            {
+              "name": "Hidden",
+              "kind": "inline",
+              "docs": "A shape or entity declares the name, but not one this module can see (a\nnon-imported module, or a selective import that did not select it), so\nits declared equality cannot be read here."
+            },
+            {
+              "name": "Ambiguous",
+              "kind": "inline",
+              "docs": "Two visible declarations claim the name with differing structure, so\nthe name cannot pin one declared equality."
+            }
           ]
         },
         {
@@ -19090,6 +20560,28 @@
               "name": "Inexpressible",
               "docs": "The encoder cannot express this position: refuse the obligation."
             }
+          ],
+          "cases": [
+            {
+              "name": "ByValue",
+              "kind": "inline",
+              "docs": "The SMT sort element is the value, so Z3 `=` is exact."
+            },
+            {
+              "name": "ByFields",
+              "kind": "inline",
+              "docs": "Expand to the conjunction of every declared field's equality."
+            },
+            {
+              "name": "ByIdentity",
+              "kind": "inline",
+              "docs": "Expand to the conjunction of the declared identity fields' equality."
+            },
+            {
+              "name": "Inexpressible",
+              "kind": "inline",
+              "docs": "The encoder cannot express this position: refuse the obligation."
+            }
           ]
         },
         {
@@ -19101,6 +20593,16 @@
             },
             {
               "name": "LanguageIntended"
+            }
+          ],
+          "cases": [
+            {
+              "name": "EncoderOwned",
+              "kind": "inline"
+            },
+            {
+              "name": "LanguageIntended",
+              "kind": "inline"
             }
           ]
         },
@@ -19162,6 +20664,73 @@
             },
             {
               "name": "DefectFreedomUnproven",
+              "docs": "An arithmetic intermediate can leave its runtime width over the\nquantified domain, so `Verified` cannot promise defect-freedom (ADR-0009).\nThe author bounds the domain with a `where` clause or a `check`."
+            }
+          ],
+          "cases": [
+            {
+              "name": "UnencodedMatchExpression",
+              "kind": "inline",
+              "docs": "A `match` FORM the expression encoder still declines. The encoder lowers\nthe arms to a chain of conditional terms, so a wildcard, a literal, a\nvariant and a variant with payload bindings all encode. What remains is a\nnested pattern, a payload slot that is itself a pattern, a block-bodied\narm, arms naming two unions, arms that do not close the subject's domain,\na match over a rejecting call, and a union whose effective variant list\nthe binder cannot pin. Closing one means a recogniser over the payload's\nown sort, or a lowering of a statement body to a value."
+            },
+            {
+              "name": "UnencodedExpressionForm",
+              "kind": "inline",
+              "docs": "Another expression form the encoder has no case for. Closing it means a\ncase for that form."
+            },
+            {
+              "name": "OpaqueEquality",
+              "kind": "inline",
+              "docs": "Equality over a type whose declared structure the encoder cannot expand.\nCollections, envelopes, unions, traits and bare type parameters remain\nopaque until the encoder gives them a declared equality model."
+            },
+            {
+              "name": "UnencodedCall",
+              "kind": "inline",
+              "docs": "A call the encoder cannot inline. A call to a visible same-module\nfunction IS inlined, on every tier, so what remains is a callee whose\nbody this module cannot see — imported, or reached through an extern —\na callee with no body at all, and a recursive one, which is a finite\nunfolding with no fixed point this tier builds. Closing the first means\nreading a body across the module boundary.\n\nA name no function of the module answers lands on the COLLECTION and\nstring causes below rather than here, and the split is exact rather than\na guess. After the UFCS rewrite an imported function and a collection\nintrinsic both arrive as a bare call, but the two name spaces cannot\nmeet: a function name is a capitalised identifier — anything else is\nTRULIC1001 at the declaration, \"expected a name after `pure` to name the\nfunction\" — while every intrinsic member name is lower case\n(`IntrinsicMemberCalls.CollectionAndStringNames`). So a bare name the\nmember table answers IS the member, and no imported function can be\nspelled to look like one."
+            },
+            {
+              "name": "UnencodedStringMember",
+              "kind": "inline",
+              "docs": "A member only a `String` carries. Closing it means the string theory, so\nthe encoder can state length, prefix and slice rather than an opaque sort."
+            },
+            {
+              "name": "UnencodedListMember",
+              "kind": "inline",
+              "docs": "A member only a `List` carries. Closing it means a sequence carrying its\nreal element type, so the member has terms to work over."
+            },
+            {
+              "name": "UnencodedMapMember",
+              "kind": "inline",
+              "docs": "A member only a `Map` carries. Closing it means a finite-set or map sort\nwith membership, so a key question has an answer."
+            },
+            {
+              "name": "UnencodedCollectionMember",
+              "kind": "inline",
+              "docs": "A member more than one collection kind carries, so the receiver is not\nnamed. Closing it means whichever sort the receiver turns out to be; the\ncensus reports the ambiguity rather than guessing."
+            },
+            {
+              "name": "UnencodableTableColumn",
+              "kind": "inline",
+              "docs": "A decision-table column whose declared type reaches no encodable sort — a\nunion, an enum, a date. A datatype sort for the column closes it."
+            },
+            {
+              "name": "StringRefinementBeyondEquality",
+              "kind": "inline",
+              "docs": "A `String` column carries a refinement the string-hybrid solver cannot\nstate. It states equality and membership over string literals, and\n`.length` against an integer literal; what remains is format (`matches`),\nprefix and suffix tests, ordering between strings, a comparison against a\nnon-literal, and any relation between two string columns. The string\ntheory closes those."
+            },
+            {
+              "name": "NonExactDecimalDivision",
+              "kind": "inline",
+              "docs": "`/` whose operands are not statically exact. Under the Decimal-as-Real\nencoding the solver would accept a model the runtime rounds or rejects,\nso the tier declines (#268)."
+            },
+            {
+              "name": "CivilConversion",
+              "kind": "inline",
+              "docs": "Reading a civil component off a temporal value. Civil conversion reads a\ntable of calendar and zone rules, which is not linear integer arithmetic,\nso no term over the count the value encodes as gives the component\n(ADR-0029)."
+            },
+            {
+              "name": "DefectFreedomUnproven",
+              "kind": "inline",
               "docs": "An arithmetic intermediate can leave its runtime width over the\nquantified domain, so `Verified` cannot promise defect-freedom (ADR-0009).\nThe author bounds the domain with a `where` clause or a `check`."
             }
           ]
@@ -20992,6 +22561,16 @@
             },
             {
               "name": "SHA512"
+            }
+          ],
+          "cases": [
+            {
+              "name": "SHA256",
+              "kind": "inline"
+            },
+            {
+              "name": "SHA512",
+              "kind": "inline"
             }
           ]
         }

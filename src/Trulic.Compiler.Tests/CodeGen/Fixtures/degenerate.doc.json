@@ -1,5 +1,5 @@
 {
-  "version": "0.27",
+  "version": "0.28",
   "modules": [
     {
       "name": "Test.Degenerate",
@@ -28,6 +28,12 @@
           "variants": [
             {
               "name": "Sole"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Sole",
+              "kind": "inline"
             }
           ]
         }

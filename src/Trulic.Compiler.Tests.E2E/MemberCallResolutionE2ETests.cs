@@ -66,12 +66,12 @@ public sealed class MemberCallResolutionE2ETests
               return v.Twice(1, 2);
             }
 
-            pure OnAValue(Blobby: Blob): Integer
+            pure OnAValue(blobby: Blob): Integer
               verify "on a capitalized value" {
                 (Blob { A: 1 }) == 3
               }
             {
-              return Blobby.Twice(1, 2);
+              return blobby.Twice(1, 2);
             }
 
             pure OwnPath(v: Blob): Integer
@@ -117,7 +117,7 @@ public sealed class MemberCallResolutionE2ETests
               Busy(N: Integer)
             }
 
-            pure MakeLocal(Local: Local): Local
+            pure MakeLocal(local: Local): Local
               verify "local" {
                 (Local.Idle) == Local.Busy(1)
               }
@@ -125,7 +125,7 @@ public sealed class MemberCallResolutionE2ETests
               return Local.Busy(1);
             }
 
-            pure MakeImported(Status: Status): Status
+            pure MakeImported(status: Status): Status
               verify "imported" {
                 (Status.Draft) == Status.Ready(1)
               }
@@ -133,7 +133,7 @@ public sealed class MemberCallResolutionE2ETests
               return Status.Ready(1);
             }
 
-            pure Utc(Zone: Zone): String
+            pure Utc(zone: Zone): String
               verify "built-in" {
                 (Zone.Utc) == "UTC"
               }

@@ -320,12 +320,12 @@ public class FormatterPrecedenceGridTests
         Assert.Equal(
             new[]
             {
-                nameof(BinaryExpr), nameof(CallExpr), nameof(ConstructExpr), nameof(FieldAssignment),
-                nameof(IdentifierExpr), nameof(IfExpr), nameof(IndexExpr), nameof(IndexedFieldAssignment),
-                nameof(ItExpr), nameof(LambdaExpr), nameof(ListExpr), nameof(LiteralExpr),
-                nameof(MatchExpr), nameof(MemberAccessExpr), nameof(NoneExpr),
+                nameof(BinaryExpr), nameof(BindingPattern), nameof(CallExpr), nameof(ConstructExpr),
+                nameof(FieldAssignment), nameof(IdentifierExpr), nameof(IfExpr), nameof(IndexExpr),
+                nameof(IndexedFieldAssignment), nameof(ItExpr), nameof(LambdaExpr), nameof(ListExpr),
+                nameof(LiteralExpr), nameof(MatchExpr), nameof(MemberAccessExpr), nameof(NoneExpr),
                 nameof(QualifiedIdentifierExpr), nameof(RoundedExpr), nameof(SomeExpr),
-                nameof(TableExpr), nameof(UnaryExpr), nameof(WithExpr),
+                nameof(TableExpr), nameof(TypeCasePattern), nameof(UnaryExpr), nameof(WithExpr),
             },
             ExpressionKinds().ToArray());
     }
@@ -500,6 +500,14 @@ public class FormatterPrecedenceGridTests
             [nameof(LambdaExpr)] = new(
                 ["x => x"],
                 [new Position("lambda body", $"f(x => {Hole})")]),
+
+            // The D16 arm patterns (#1241): a case that binds, and a type case
+            // with type arguments. Neither is an expression.
+            [nameof(BindingPattern)] = new(
+                ["Red c"],
+                [new Position("binding case", $"match s {{ {Hole} c => 1 }}")]),
+
+            [nameof(TypeCasePattern)] = new(["List<Integer>"], []),
         };
     }
 
@@ -523,6 +531,14 @@ public class FormatterPrecedenceGridTests
                 "an indexed field assignment is a `with` block entry; a constructor block reads a plain "
                 + "field assignment only",
                 ["with assignment"]),
+            [nameof(BindingPattern)] = (
+                "a case that binds is an arm pattern (#1241, D16): the parser reads one at the top of a "
+                + "match arm or a table cell only",
+                ["match arm pattern", "table row pattern"]),
+            [nameof(TypeCasePattern)] = (
+                "a type case with type arguments is an arm pattern (#1241, D8b), alone or before the "
+                + "name it binds",
+                ["match arm pattern", "table row pattern", "binding case"]),
         }.AsReadOnly();
 
     /// <summary>
@@ -540,6 +556,11 @@ public class FormatterPrecedenceGridTests
             ["constructor assignment"] = (
                 "a constructor block entry is a plain field assignment",
                 [nameof(FieldAssignment)]),
+            ["binding case"] = (
+                "a name binds after a case only: a PascalCase or qualified name, `Some`, `None`, a type "
+                + "case, or one with a payload (#1241, D16)",
+                [nameof(QualifiedIdentifierExpr), nameof(ConstructExpr), nameof(SomeExpr), nameof(NoneExpr),
+                    nameof(TypeCasePattern)]),
         }.AsReadOnly();
 
     /// <summary>
@@ -556,6 +577,10 @@ public class FormatterPrecedenceGridTests
                 + "identifiers there and nothing else",
             ["QualifiedIdentifierExpr.HeadTypeArguments"] = "the type arguments of a generic union's "
                 + "variant (`Box<Integer>.Empty`); the parser reads types there and nothing else",
+            ["TypeCasePattern.Type"] = "a type case's type is a type reference; the parser reads types "
+                + "there and nothing else (#1241, D8b)",
+            ["TypeRef.TypeArgs"] = "a type argument is a type reference; the parser reads types there "
+                + "and nothing else",
             ["RoundedExpr.Increment"] = "the parser reads a positive numeric literal after `by`, "
                 + "and rejects every other form at the token",
             ["ConstructExpr.Type"] = "a constructor names a TYPE, which the parser reads with "
@@ -1110,6 +1135,7 @@ public class FormatterPrecedenceGridTests
         ReferenceCache.GetOrAdd(instance, text =>
             ParseOrNull($"f({text})") is CallExpr { Arguments.Count: 1 } call ? call.Arguments[0]
             : ParseOrNull($"a with {{ {text} }}") is WithExpr { Assignments.Count: 1 } with ? with.Assignments[0]
+            : ParseOrNull($"match s {{ {text} => 1 }}") is MatchExpr { Arms.Count: 1 } match ? match.Arms[0].Pattern
             : null);
 
     /// <summary>
@@ -1235,6 +1261,7 @@ public class FormatterPrecedenceGridTests
             ["BuildTable"] = "table row result",
             ["BuildTableRow"] = "table row pattern",
             ["BuildPattern"] = "comparison pattern operand",
+            ["BindingPatternDoc"] = "binding case",
             ["BuildFieldAssignment"] = "field value",
             ["BuildIndexedFieldAssignment"] = "indexed field value",
             ["BuildStatement"] = "match arm return",

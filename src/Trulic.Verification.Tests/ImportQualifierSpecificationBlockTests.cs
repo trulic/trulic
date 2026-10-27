@@ -54,10 +54,13 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    // `Ev` is exported by the imported module, and `L` is the import's alias —
-    // so `L.Ev.Tock` reads exactly like an alias-qualified variant reference,
-    // and the membership check alone would strip it. It is in fact a member
-    // path rooted at the arm binder `L`.
+    // `Ev` is exported by the imported module, and `L` is the import's alias.
+    // Before #1241 (D16) the arm binder was spelled `L` too, so `L.Ev.Tock`
+    // read exactly like an alias-qualified variant reference and the
+    // membership check alone would strip it. A binder now starts lowercase and
+    // an alias is PascalCase, so the two can no longer be spelled alike: the
+    // binder is `held`, and these tests pin that its path still reaches the
+    // manifest whole and data-dependent beside the alias.
     private const string LibSource = """
         module Probe.Lib
 
@@ -93,7 +96,7 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
         pure Ok(b: Boolean): Boolean
           verify "match binder inside a verify input" {
             (match Box.Held(Wrapper { Ev: Slot { Tock: Ev.Tick } }) {
-              Box.Held(L) => L.Ev.Tock == Ev.Tock
+              Box.Held(held) => held.Ev.Tock == Ev.Tock
               _ => false
             }) == {{expected}}
           }
@@ -113,7 +116,7 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
         var manifest = EmitManifest(AppSource("true"));
 
         Assert.Contains(
-            "global::Probe.App.Box.Variants.Held { W: global::Probe.App.Wrapper L } => (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(L.Ev.Tock, global::Probe.Lib.Ev.Tock)),",
+            "global::Probe.App.Box.Variants.Held { W: global::Probe.App.Wrapper held } => (global::Trulic.Runtime.TrulicEquality.AreEqual<global::Probe.Lib.Ev>(held.Ev.Tock, global::Probe.Lib.Ev.Tock)),",
             manifest,
             StringComparison.Ordinal);
         // The constant-folded form must not appear anywhere in the manifest.
@@ -179,7 +182,7 @@ public class ImportQualifierSpecificationBlockTests : IDisposable
             pure Depth(n: Integer): Integer
               verify "match binder inside a verify input" {
                 (match Box.Held(Wrapper { Doc: Doc { Level: 3 } }) {
-                  Box.Held(L) => L.Doc.Level
+                  Box.Held(held) => held.Doc.Level
                   _ => 0
                 }) == 3
               }

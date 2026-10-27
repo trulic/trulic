@@ -317,6 +317,26 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void UnionCase_IsATypeCaseWithItsType_OrAnInlineCaseWithItsFields()
+    {
+        // #1241, D8: a type case carries the type it holds and no fields; an
+        // inline case carries no type.
+        var schema = LoadSchema();
+        SchemaRegistry.Global.Register(schema);
+        var item = JsonSchema.FromText(
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/unionCase\"}");
+
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"name\":\"Card\",\"kind\":\"type\",\"type\":\"Card\"}")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"name\":\"Cash\",\"kind\":\"inline\",\"fields\":[{\"name\":\"Amount\",\"type\":\"Integer\"}]}")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"name\":\"Pending\",\"kind\":\"inline\"}")).IsValid);
+
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"name\":\"Card\",\"kind\":\"type\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"name\":\"Card\",\"kind\":\"type\",\"type\":\"Card\",\"fields\":[]}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"name\":\"Cash\",\"kind\":\"inline\",\"type\":\"Cash\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"name\":\"Cash\",\"kind\":\"other\"}")).IsValid);
+    }
+
+    [Fact]
     public void TransitionVerifies_TagsAndImplementBlocks_Redaction_ConformToSchema()
     {
         // #504 / #408 / #406: transition-level verify blocks and the
@@ -435,6 +455,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.27", version.GetProperty("const").GetString());
+        Assert.Equal("0.28", version.GetProperty("const").GetString());
     }
 }

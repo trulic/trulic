@@ -134,7 +134,7 @@ public class UfcsEmitTargetE2ETests
     [Fact]
     public void RefinedAlias_CreateRejectsTheExcludedValue()
     {
-        // `Create` answers with a Result (#751, ADR-0040); the constructor is
+        // `Create` answers with a Result (#751, ADR-0041); the constructor is
         // the construction that throws.
         var alias = Type("PositivePoint");
         var create = alias.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;

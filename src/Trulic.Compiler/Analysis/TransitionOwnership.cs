@@ -95,10 +95,12 @@ public static class TransitionOwnership
     /// Whether a union's values are a status column (#744): its variants carry
     /// no payload, it takes no type parameters, and a graph governs it, its
     /// own or a shape's. Such a union generates <c>Parse(string)</c> and
-    /// <c>Name</c>.
+    /// <c>Name</c>. A union with type cases is none (#1241): a type case
+    /// holds a value, so its states are not names alone.
     /// </summary>
     public static bool IsStatusColumn(UnionDecl union, bool governedByAShape) =>
         union.TypeParams.Count == 0
+        && union.TypeCases.Count == 0
         && union.Variants.Count > 0
         && union.Variants.All(v => v.Fields.Count == 0)
         && (union.Transitions is not null || governedByAShape);

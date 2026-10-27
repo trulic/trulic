@@ -325,7 +325,7 @@ public sealed class IntrinsicCallAnalyzerTests
               }
             {
               return match value {
-                Holds(Bagged(Subject)) => Subject.Sample.Items.remove("a").containsKey("a")
+                Holds(Bagged(subject)) => subject.Sample.Items.remove("a").containsKey("a")
                 _ => false
               };
             }

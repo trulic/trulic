@@ -984,6 +984,8 @@ public partial class CoLoweredKindConvergenceTests
                 "reads an import's module name off the import list (ADR-0017)",
             ["ExternModuleAnalyzer"] =
                 "judges which DECLARATIONS an extern module may hold (ADR-0001)",
+            ["HostMemberNameAnalyzer"] =
+                "judges a declaration's NAME, and its fields' names, against the members of the type it emits as (#1241)",
             ["ImportGraphAnalyzer"] =
                 "builds a graph over module names and looks for a cycle (#401)",
             ["PropertyVerificationAnalyzer"] =
@@ -992,6 +994,8 @@ public partial class CoLoweredKindConvergenceTests
                 "reserves one variant name against the emitted holder class (#402)",
             ["SubjectKeywordAnalyzer"] =
                 "judges WHERE the subject keyword may appear, by row position (ADR-0012)",
+            ["TypeUnionAnalyzer"] =
+                "judges the TYPES a union lists as its cases, a declaration with no expression (#1241, D8b)",
             ["VerifyLabelAnalyzer"] =
                 "compares a function's verify block labels, never an expression (#922)",
         };

@@ -9,7 +9,7 @@ amended: 2026-10-27
 > each channel that names a whole declared error, and a passing row that names
 > a member of any channel is a witness for it. A member one channel names alone,
 > such as an alias rejection, owes its row through TRULIC3002 and TRULIC3003.
-> See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
+> See [ADR-0041](0041-a-landing-is-a-call-that-can-reject.md).
 
 # Rejection-completeness discharges witness-first, then symbolically, never syntactically
 

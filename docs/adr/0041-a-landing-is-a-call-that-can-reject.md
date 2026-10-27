@@ -6,7 +6,7 @@ amended: 2026-10-27
 
 > **Amendment 2026-10-27 (#751, landing gate).** The later work in the
 > consequences below is decided in
-> [ADR-0041](0041-an-unproven-landing-does-not-build.md). A constant that fails
+> [ADR-0042](0042-an-unproven-landing-does-not-build.md). A constant that fails
 > its alias at a landing is TRULIC2173. A landing outside the clause builds
 > only when Z3 proves it valid (else TRULIC3020), and mutation judges the
 > landings of each variant.

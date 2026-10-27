@@ -497,9 +497,9 @@ public class UnknownVariantPatternTests
               };
             }
             """,
-            "Pattern 'Bogus' names no variant: match subject 'Pick(n)' has type 'Option<Shape>', which " +
-            "declares no variants, and Trulic has no binding pattern. The arm can never match; write `_`, " +
-            "a literal or a comparison, and read the subject in a guard.",
+            "Pattern 'Bogus' names nothing: no union declares 'Bogus', and match subject 'Pick(n)' has type " +
+            "'Option<Shape>', which declares no variants. A PascalCase name in a pattern is a case, so the " +
+            "arm can never match; check the spelling, or write a lowercase name such as `bogus` to bind the value.",
             10, 5);
     }
 
@@ -564,7 +564,8 @@ public class UnknownVariantPatternTests
             """));
         Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
         Assert.StartsWith(
-            "Pattern 'DivideByZero' names no variant: match subject 'Predecessor(n)' has type 'Integer', ",
+            "Pattern 'DivideByZero' names nothing: no union declares 'DivideByZero', and match subject "
+            + "'Predecessor(n)' has type 'Integer', ",
             diag.Message, StringComparison.Ordinal);
     }
 

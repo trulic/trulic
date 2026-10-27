@@ -13,7 +13,7 @@ using Xunit;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// A landing is a call that can reject (#751, ADR-0040), run in the host. One
+/// A landing is a call that can reject (#751, ADR-0041), run in the host. One
 /// module covers each runtime rule: a landing under a clause that carries its
 /// rejection returns it as the error, a landing elsewhere throws, a function
 /// of several owners returns its generated union, a callee's rejection

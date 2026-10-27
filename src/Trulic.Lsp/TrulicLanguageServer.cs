@@ -1643,6 +1643,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 
         actions.AddRange(AddVerifyRowActions(uri, module, request.Context?.Diagnostics));
         actions.AddRange(LandingActions(uri, module, request.Context?.Diagnostics));
+        actions.AddRange(ValueNameActions(uri, request.Context?.Diagnostics));
 
         // Move: the range starts on a top-level declaration
         var onDeclaration = module.Declarations.Any(d => d.Location.Line == startLine);
@@ -1717,6 +1718,46 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                     },
                 });
             }
+        }
+    }
+
+    /// <summary>
+    /// "Rename to the value spelling": the quick fix on TRULIC2165 (#1241,
+    /// D16). The edits are a rename of the local (<see cref="Refactoring.ValueNameFix"/>),
+    /// so a name already in scope declines the fix rather than capturing it.
+    /// </summary>
+    private IEnumerable<CommandOrCodeAction> ValueNameActions(
+        string uri, Container<LspDiagnostic>? diagnostics)
+    {
+        if (diagnostics is null) yield break;
+        foreach (var diagnostic in diagnostics)
+        {
+            if (diagnostic.Code?.String != DiagnosticCodes.PascalCaseValueName) continue;
+            var (line, column) = LspPositionConverter.ToTrulic(
+                (int)diagnostic.Range.Start.Line, (int)diagnostic.Range.Start.Character);
+            if (Refactoring.ValueNameFix.At(_workspace, uri, line, column) is not { } fix) continue;
+            var changes = fix.Outcome.Edits!
+                .GroupBy(e => e.Uri)
+                .ToDictionary(
+                    group => DocumentUri.From(group.Key),
+                    group => (IEnumerable<TextEdit>)group.Select(e =>
+                    {
+                        var (startLine, startChar) = LspPositionConverter.ToLsp(e.Line, e.Column);
+                        return new TextEdit
+                        {
+                            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(
+                                startLine, startChar, startLine, startChar + e.Length),
+                            NewText = e.NewText,
+                        };
+                    }).ToList());
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = fix.Title,
+                Kind = CodeActionKind.QuickFix,
+                IsPreferred = true,
+                Diagnostics = new Container<LspDiagnostic>(diagnostic),
+                Edit = new WorkspaceEdit { Changes = changes },
+            });
         }
     }
 

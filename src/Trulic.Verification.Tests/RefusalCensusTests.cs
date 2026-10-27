@@ -772,7 +772,11 @@ public class RefusalCensusTests
         // 10 -> 9 in #744: probe 989's row asserting the injected transition
         // member failed when it ran; nothing is injected now, so the probe is
         // refused at analysis (TRULIC3004) and its rows no longer run.
-        Assert.Equal(9, census.ReasonlessByClaim["Verify"]);
+        // +2 in #1241 (D16): probe 994 is analysis-clean now that its
+        // parameter is lowercase, so its two verify rows run, and each fails
+        // as written (a pattern that names `St.Cancelled` without its payload,
+        // and a rejection the field guard never makes).
+        Assert.Equal(11, census.ReasonlessByClaim["Verify"]);
     }
 
     [Fact]
@@ -833,17 +837,19 @@ public class RefusalCensusTests
         // -1 verified and 6 -> 5 refused in #1246: IntegerRangePolicy keeps
         // one range, which drops one verified VC, and probe 1150 is refused
         // by analysis now (a width is a foreign spelling, TRULIC2159), so its
-        // refused collection-member VC is never reached. +4 verified with
-        // #744's guarded arrows: DeletionStatus in examples/Core.trulic adds
-        // three arrow claims and one fallthrough. +2 verified in #744 PR3:
-        // the AC1 lifecycle probe's guarded `Fail` adds two
-        // arrow-reachability VCs. +8 verified with the landing gate (#751):
-        // the measured corpus holds eight landings that owe a proof, and each
-        // is a verified `AliasLanding` VC.
+        // refused collection-member VC is never reached.
+        // 187 -> 189 in #1241 (D16): probe 1109 is analysis-clean now that a
+        // lowercase name binds, so its two table-reach VCs run, and verify.
+        // +4 verified with #744's guarded arrows: DeletionStatus in
+        // examples/Core.trulic adds three arrow claims and one fallthrough.
+        // +2 verified in #744 PR3: the AC1 lifecycle probe's guarded `Fail`
+        // adds two arrow-reachability VCs. +8 verified with the landing gate
+        // (#751): the measured corpus holds eight landings that owe a proof,
+        // and each is a verified `AliasLanding` VC.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 200),
+                ("Verified", 202),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

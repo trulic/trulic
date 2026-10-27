@@ -248,7 +248,7 @@ public class AliasWalkConvergenceTests
                     + "own name with no chain: a whole declared error, and the alias whose inline "
                     + "rejections a channel names (#751)"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (1, 9,"routes the union half of ResolveSubjectDomain through the owner. The "
+                (1, 8, "routes the union half of ResolveSubjectDomain through the owner. The "
                     + "governed-write analyzer now reads BoundSites and removed one private traversal "
                     + "and one domain lookup. Its remaining walks — the no-module-set exhaustiveness fallback and the "
                     + "TRULIC2065 message — now share ONE scope-validated hop (ScopedStep), which "
@@ -269,10 +269,9 @@ public class AliasWalkConvergenceTests
                     + "BoundVariantDomain's own last resort, which reads the union out of the "
                     + "module that DECLARED it when a selective import hides it from the "
                     + "consumer — one lookup in a module the caller already holds, not a walk. "
-                    + "The last is ReportBareNameOverHandling, which asks DomainOf once per "
-                    + "symbol-table entry for the unions a bare name over a rejecting call could "
-                    + "name (TRULIC2098), the enumeration the bare-variant rule (TypeChecker.BareVariantOwners) makes; it "
-                    + "reads each declaration and follows no chain"),
+                    + "ReportBareNameOverHandling and its DomainOf lookup went with the handling-form "
+                    + "rules D16 deletes (#1241): a lowercase name binds and a PascalCase one is a "
+                    + "case, so ForeignVariantPatternAnalyzer judges the arm as it judges any other"),
             ["src/Trulic.Compiler/Analysis/TraitEqualityAnalyzer.cs"] =
                 (2, 1, "two unrelated questions in one file: the alias mentions walk a constrained "
                     + "alias declaration's own checks and verify rows with `value` typed as its base "
@@ -281,10 +280,12 @@ public class AliasWalkConvergenceTests
                     + "chain) so a kind's payload binding is typed from the union's EffectiveVariants, "
                     + "an injected kind included, as VariantOwnershipRatchetTests requires"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (13, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
+                (9, 4, "two SEPARATE questions in one file, not one walk: the type-resolution family "
                     + "(base resolution, declared identity, slot compatibility and equality, all retaining each TypeRef's "
                     + "declaring module, including the occurrence-bound conversion path and AliasCall's direct-base binding) and the domain projections, "
-                    + "which read VisibleUnions, an already-resolved BoundType, or the shared VariantDomains index when a construct head may be a local variant"),
+                    + "which read VisibleUnions, an already-resolved BoundType, or the shared VariantDomains index when a construct head may be a local variant. "
+                    + "Four fewer walks since #1241: the TypeRef forms of ValueFitsSlot and HasDeclaredEquality and their "
+                    + "scope-retaining helpers had no caller left"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),

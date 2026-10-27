@@ -643,16 +643,14 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// TRULIC2104: the two type names the emitted entry method spells in
-    /// MEMBER position, and the names in the method's own scope that CAPTURE
-    /// them. Both names are read exactly as <c>TransitionEmitter</c> derives
-    /// them, so the rule and the emitter cannot disagree about a spelling.
+    /// MEMBER position, and the type parameters that CAPTURE them. Both names
+    /// are read exactly as <c>TransitionEmitter</c> derives them, so the rule
+    /// and the emitter cannot disagree about a spelling.
     /// <para>
-    /// A parameter whose declared type IS the name it takes is legal and must
-    /// stay legal: C# §12.8.7.1, the "Color Color" rule, keeps
-    /// <c>Name.StaticMember</c> resolving against the type. So the rule keys
-    /// on the parameter's declared TYPE, not on its name alone. An alias of
-    /// the captured type does not qualify — it emits as its own C# type,
-    /// which carries no <c>Variants</c> member.
+    /// An entry parameter could capture them too, but only by a PascalCase
+    /// name, which a value name no longer is: TRULIC2165 refuses it (#1241,
+    /// D16), and the Color Color exemption this rule once carried for it is
+    /// gone with it.
     /// </para>
     /// <para>
     /// A TYPE PARAMETER never qualifies: C# hides the type outright and offers
@@ -712,31 +710,17 @@ public static class TransitionAnalyzer
                 declLocation);
         }
 
-        foreach (var (entry, p, where) in CapturingParameters(spelled, typeParams, transitions))
-        {
-            // The Color Color escape is only an escape when the name is not
-            // also a type parameter. There it would re-report identically,
-            // and this code is not overridable, so offering it would leave
-            // the author no exit at all.
-            var orDeclare = typeParams.Contains(p.Name, StringComparer.Ordinal)
-                ? ""
-                : $", or declare it '{p.Name}: {p.Name}'";
-            yield return new Diagnostic(
-                DiagnosticCodes.TransitionNameCapturesEmittedType,
-                $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' has a name the " +
-                $"generated entry method reads members off ({where}), and is not declared with " +
-                "that type; the parameter hides the name, so the generated code does not " +
-                $"compile — rename the parameter{orDeclare}",
-                DiagnosticSeverity.Error,
-                p.Location);
-        }
+        // An entry PARAMETER that takes either name is PascalCase, which a
+        // value name never is: TRULIC2165 refuses it, once, and names the
+        // rename (#1241, D16), so this rule says nothing more about it.
     }
 
     /// <summary>
     /// A transition named after a member the block generates beside its
     /// entries (#744): <c>IsTerminal</c>, <c>Apply</c>, <c>Replay</c>, the
-    /// nested <c>Command</c> union, or another transition's <c>Can</c>
-    /// question. The two would share one name in the generated class.
+    /// nested <c>Command</c> union, another transition's <c>Can</c>
+    /// question, or the generated <c>{Name}Transitions</c> class itself. The
+    /// two would share one name in the generated class.
     /// </summary>
     private static IEnumerable<Diagnostic> GeneratedMemberNames(
         string declKind, string declName, TransitionsBlock transitions)
@@ -747,6 +731,9 @@ public static class TransitionAnalyzer
             ["Apply"] = "`Apply(state, command)`",
             ["Replay"] = "`Replay(commands)`",
             [TransitionOwnership.CommandUnion] = "the nested `Command` union",
+            // The class the entries are methods of (#1241): a method named
+            // as its class is CS0542.
+            [declName + "Transitions"] = $"the generated class `{declName}Transitions` its entries sit in",
         };
         foreach (var entry in transitions.Entries)
         {
@@ -791,8 +778,9 @@ public static class TransitionAnalyzer
         }
     }
 
-    /// <summary>The entry parameters TRULIC2104 reports, with where the block
-    /// spells the name each one captures.</summary>
+    /// <summary>The entry parameters that capture a name the block spells,
+    /// with where it spells it. Each is PascalCase, so TRULIC2165 is what
+    /// refuses it.</summary>
     private static IEnumerable<(TransitionEntry Entry, ParamDecl Param, string Where)> CapturingParameters(
         Dictionary<string, string> spelled,
         IReadOnlyList<string> typeParams,
@@ -808,9 +796,10 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Every transition entry parameter in <paramref name="module"/> that
-    /// TRULIC2104 reports: it captures a type name the emitted entry method
-    /// reads members off. A consumer that would report the same spelling a
-    /// second time asks this rather than re-deriving the rule.
+    /// captures a type name the emitted entry method reads members off. Each
+    /// is a PascalCase value name, which TRULIC2165 refuses; a consumer that
+    /// would report its reads a second time asks this rather than re-deriving
+    /// the rule.
     /// </summary>
     internal static IReadOnlyCollection<ParamDecl> CapturingParameters(ModuleDecl module)
     {
@@ -971,7 +960,7 @@ public static class TransitionAnalyzer
         var wildcardRowIndex = -1;
         for (var i = 0; i < table.Rows.Count; i++)
         {
-            var isAllWildcard = table.Rows[i].Patterns.All(IsWildcard);
+            var isAllWildcard = table.Rows[i].Patterns.All(CoversEveryValue);
             if (isAllWildcard)
             {
                 wildcardRowIndex = i;
@@ -1024,7 +1013,7 @@ public static class TransitionAnalyzer
         {
             foreach (var pattern in row.Patterns)
             {
-                if (IsWildcard(pattern))
+                if (CoversEveryValue(pattern))
                     continue;
 
                 if (pattern is LiteralExpr { Kind: LiteralKind.Boolean })
@@ -1052,7 +1041,7 @@ public static class TransitionAnalyzer
 
         foreach (var row in table.Rows)
         {
-            if (row.Patterns.All(IsWildcard))
+            if (row.Patterns.All(CoversEveryValue))
             {
                 // Wildcard covers everything
                 return;
@@ -1060,7 +1049,7 @@ public static class TransitionAnalyzer
 
             var combo = string.Join(",", row.Patterns.Select(p =>
             {
-                if (IsWildcard(p)) return "*";
+                if (CoversEveryValue(p)) return "*";
                 if (p is LiteralExpr { Kind: LiteralKind.Boolean } lit)
                     return lit.RawValue;
                 return "?";
@@ -1451,7 +1440,7 @@ public static class TransitionAnalyzer
         var anyLiteral = false;
         foreach (var row in table.Rows)
             foreach (var pattern in row.Patterns)
-                anyLiteral |= CarriesALiteral(pattern, symbols);
+                anyLiteral |= CarriesALiteral(pattern);
         if (!anyLiteral)
             return;
 
@@ -1733,19 +1722,6 @@ public static class TransitionAnalyzer
             ? DomainOfBoundType(bound, analysis, symbols)
             : null;
         var subjectText = DescribeSubject(match.Subject);
-        List<VariantDomain>? visibleUnions = null;
-        foreach (var arm in match.Arms)
-        {
-            if (arm.Pattern is SomeExpr or NoneExpr)
-            {
-                ReportOptionArmOverHandling(arm, handling, subjectText, analysis, diagnostics);
-                continue;
-            }
-            if (RejectionSites.ValueBinding(handling, arm.Pattern) is not { } binding)
-                continue;
-            ReportBareNameOverHandling(
-                arm, binding, handling, value, subjectText, symbols, analysis, ref visibleUnions, diagnostics);
-        }
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(match))
         {
             if (ExpressionTypes.IsWildcard(arm.Pattern)) continue;
@@ -1812,145 +1788,6 @@ public static class TransitionAnalyzer
                 DiagnosticSeverity.Error,
                 arm.Location));
         }
-    }
-
-    /// <summary>
-    /// The rules that keep a bare name over the handling form from binding
-    /// where the author meant a kind (language reference §4.2, §4.7.6). A bare
-    /// name that names no kind binds the success value, so a misspelled kind
-    /// would bind silently and match every value. A name that any visible
-    /// union declares as a variant is TRULIC2098: the author named a variant,
-    /// and over a rejecting call it would bind. A name that spells a visible
-    /// union or the success type is TRULIC2100: it reads as a type pattern, and
-    /// a member read through it reads as a variant of that union. A name no
-    /// union declares that the arm's guard and body never read is TRULIC2100:
-    /// a binding nobody reads is a misspelled kind or an arm that wants
-    /// <c>_</c>.
-    /// </summary>
-    private static void ReportBareNameOverHandling(
-        MatchArm arm,
-        IdentifierExpr binding,
-        RejectionHandling handling,
-        SubjectDomain? value,
-        string subjectText,
-        SymbolTable symbols,
-        ModuleAnalysis? analysis,
-        ref List<VariantDomain>? visibleUnions,
-        List<Diagnostic> diagnostics)
-    {
-        const string binds = "Over a rejecting call a bare name that names no kind binds the success value, "
-            + "so this arm binds it and matches every value.";
-        if (value?.VariantNames is { } successVariants && successVariants.Contains(binding.Name))
-        {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{binding.Name}' is a variant of '{value.UnionName}', the success type of "
-                + $"'{subjectText}', not a kind of '{handling.Errors.Name}'. {binds} Bind the value and "
-                + $"match it in the arm body, as `v => match v {{ {binding.Name} => … }}`, or rename the binding.",
-                DiagnosticSeverity.Error,
-                arm.Pattern.Location));
-            return;
-        }
-
-        visibleUnions ??= symbols.AllTypes
-            .Select(entry => VariantDomains.DomainOf(entry, symbols))
-            .OfType<VariantDomain>()
-            .ToList();
-        if (visibleUnions.FirstOrDefault(domain => domain.Declares(binding.Name)) is { } owner)
-        {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{binding.Name}' is a variant of '{owner.Name}', not a kind of "
-                + $"'{handling.Errors.Name}', the error union of '{subjectText}'. {binds} Name a kind "
-                + $"of '{handling.Errors.Name}', or rename the binding.",
-                DiagnosticSeverity.Error,
-                arm.Pattern.Location));
-            return;
-        }
-
-        // A binding named like a visible union, the success type among them,
-        // reads as a type pattern, and `Other.Active` in its arm reads as a
-        // variant of that union rather than a member of the value.
-        if (string.Equals(binding.Name, handling.Success.Name, StringComparison.Ordinal)
-            || visibleUnions.Any(domain => string.Equals(domain.Name, binding.Name, StringComparison.Ordinal)))
-        {
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UnknownVariantPattern,
-                $"Pattern '{binding.Name}' names a type, not a kind of '{handling.Errors.Name}', the error union "
-                + $"of '{subjectText}'. {binds} Trulic has no type pattern, so the arm binds the value to a name "
-                + "that reads as a type: rename the binding, or write `_`.",
-                DiagnosticSeverity.Error,
-                arm.Pattern.Location));
-            return;
-        }
-
-        if (ReadsFree(arm.Guard, binding.Name, analysis) || ReadsFree(arm.Body, binding.Name, analysis))
-            return;
-        diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.UnknownVariantPattern,
-            $"Pattern '{binding.Name}' names no kind of '{handling.Errors.Name}', and as a binding the arm "
-            + "never reads it; check the spelling, or write `_`",
-            DiagnosticSeverity.Error,
-            arm.Pattern.Location));
-    }
-
-    /// <summary>
-    /// A <c>Some</c> or <c>None</c> arm over the handling form (language
-    /// reference §4.2). It names no kind, and the handling form reads only a
-    /// binding, a literal or a comparison as a test of the success value, so
-    /// the arm would test the error union. Over an <c>Option</c> success type it
-    /// names a variant of that type (TRULIC2098); over any other it names
-    /// nothing the subject has (TRULIC2100).
-    /// </summary>
-    private static void ReportOptionArmOverHandling(
-        MatchArm arm,
-        RejectionHandling handling,
-        string subjectText,
-        ModuleAnalysis? analysis,
-        List<Diagnostic> diagnostics)
-    {
-        var pattern = DescribeSubject(arm.Pattern);
-        var overOption = analysis?.BindType(handling.Success) is { } bound
-            ? analysis.ResolveBaseType(bound)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" }
-            : string.Equals(handling.Success.Name, "Option", StringComparison.Ordinal);
-        diagnostics.Add(overOption
-            ? new Diagnostic(
-                DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{pattern}' is a variant of 'Option', the success type of '{subjectText}', not a "
-                + $"kind of '{handling.Errors.Name}', so the arm would test the rejection. Write "
-                + "`v => match v { Some(x) => … None => … }`: bind the value and match it in the arm body",
-                DiagnosticSeverity.Error,
-                arm.Pattern.Location)
-            : new Diagnostic(
-                DiagnosticCodes.UnknownVariantPattern,
-                $"Pattern '{pattern}' is not a kind of '{handling.Errors.Name}', and the success type of "
-                + $"'{subjectText}' is not an Option, so the arm can never match. To test the success value, "
-                + "bind the value and match it in the arm body",
-                DiagnosticSeverity.Error,
-                arm.Pattern.Location));
-    }
-
-    /// <summary>
-    /// Whether <paramref name="node"/> reads <paramref name="name"/> as the
-    /// arm's own binding: some mention of it is not under a nested binder of
-    /// the same name. The binder walk (<see cref="BoundSites"/>) owns scope,
-    /// so a nested <c>let</c>, lambda parameter or arm binding that re-binds
-    /// the name hides the mentions under it. Without a module analysis every
-    /// mention counts, which can only keep a binding from being refused.
-    /// </summary>
-    private static bool ReadsFree(AstNode? node, string name, ModuleAnalysis? analysis)
-    {
-        if (node is null || !FreeIdentifiers.ReferencesName(node, name))
-            return false;
-        if (analysis is null)
-            return true;
-        return BoundSites.Collect(
-                node, new Dictionary<string, string>(StringComparer.Ordinal), analysis,
-                Array.Empty<PathGuard>(),
-                candidate => candidate is IdentifierExpr id && string.Equals(id.Name, name, StringComparison.Ordinal)
-                             || candidate is QualifiedIdentifierExpr { Parts.Count: > 0 } path
-                                && string.Equals(path.Parts[0], name, StringComparison.Ordinal))
-            .Any(site => !site.Binders.Contains(name));
     }
 
     /// <summary>
@@ -2076,7 +1913,10 @@ public static class TransitionAnalyzer
         // MatchArmSubsumption.CoveredVariants' question, over the arm SET:
         // arms that between them close one payload field cover the variant none
         // of them covers alone.
-        var coveredVariants = MatchArmSubsumption.CoveredVariants(match, payloadOf);
+        // A generic union's case spelled at its instantiation covers the
+        // case it names (`List<Integer>` covers `List<T>`, #1241, D8).
+        var coveredVariants = new HashSet<string>(
+            MatchArmSubsumption.CoveredVariants(match, payloadOf).Select(union.CaseName), StringComparer.Ordinal);
 
         foreach (var variant in union.EffectiveVariants)
         {
@@ -2421,7 +2261,7 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.VariantNames, domain.IsBoolean, payloadOf))
+                match, domain.VariantNames, domain.IsBoolean, payloadOf, domain.CaseName))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -2462,7 +2302,7 @@ public static class TransitionAnalyzer
         // Boolean answer, which resolving is what produces.
         var anyLiteral = false;
         for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
-            anyLiteral = CarriesALiteral(match.Arms[i].Pattern, symbols);
+            anyLiteral = CarriesALiteral(match.Arms[i].Pattern);
         if (!anyLiteral)
             return;
 
@@ -2618,26 +2458,30 @@ public static class TransitionAnalyzer
     /// <summary>
     /// The pre-scan: whether <see cref="CollectLiteralSites"/> would find any
     /// literal, asked before the subject's domain is resolved. It is the same
-    /// <see cref="PatternSlots{TSubject}"/> descent with no subject, so it
-    /// enters exactly the positions the report enters and cannot silence it
-    /// (#683).
+    /// <see cref="PatternPositions"/> descent with no analysis, which enters
+    /// every position the report can enter, so it cannot silence it (#683).
     /// </summary>
-    private static bool CarriesALiteral(AstNode pattern, SymbolTable symbols)
+    private static bool CarriesALiteral(AstNode pattern)
     {
-        var slots = new List<PatternSlots<SubjectDomain>.Slot>();
-        PatternSlots<SubjectDomain>.Collect(
-            pattern,
-            subject: null,
-            describes: null,
-            analysis: null,
-            new SubjectDomainResolver(symbols),
-            new PatternScope(null, null),
-            IsLiteralLeaf,
-            slots);
-        return slots.Count > 0;
+        var positions = new List<Binding.PatternPosition>();
+        PatternPositions.Collect(pattern, slot: null, describes: null, analysis: null, IsLiteralLeaf, positions);
+        return positions.Count > 0;
     }
 
     private static bool IsLiteralLeaf(AstNode node) => LiteralPatternKind(node) is not null;
+
+    /// <summary>Whether <paramref name="node"/> sits at the top position of
+    /// <paramref name="pattern"/>: the pattern itself, the case of a binding,
+    /// or a signed literal or comparison operand there, with no payload
+    /// between.</summary>
+    private static bool AtTheTop(AstNode node, AstNode pattern) => pattern switch
+    {
+        _ when ReferenceEquals(node, pattern) => true,
+        BindingPattern binding => AtTheTop(node, binding.Case),
+        UnaryExpr { Operator: "-" or "+" } unary => AtTheTop(node, unary.Operand),
+        BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } comparison => AtTheTop(node, comparison.Right),
+        _ => false,
+    };
 
     /// <summary>
     /// Every literal in a pattern, paired with the domain of the POSITION it
@@ -2674,54 +2518,24 @@ public static class TransitionAnalyzer
         SymbolTable symbols,
         List<(AstNode Node, SubjectDomain? Domain, string? Describes)> sites)
     {
-        // The walk, and the four conditions it asks at each destructuring
-        // position, are `Binding/PatternSlots`'. This rule keeps only its own
-        // stopping rule — a literal — and its own domain model.
-        var slots = new List<PatternSlots<SubjectDomain>.Slot>();
-        PatternSlots<SubjectDomain>.Collect(
-            pattern,
-            domain,
-            describes,
-            analysis,
-            new SubjectDomainResolver(symbols),
-            new PatternScope(_moduleLookup, _consumingModule),
-            IsLiteralLeaf,
-            slots);
+        // The walk and the type of each position are the typing pass's
+        // (`Binding/PatternPositions`, #1241). This rule keeps only its own
+        // stopping rule — a literal — and its own domain model, which it reads
+        // off each position's bound type. The top position is the subject's
+        // domain as the caller resolved it.
+        var positions = new List<Binding.PatternPosition>();
+        PatternPositions.Collect(
+            pattern, analysis?.Typed.PatternSlotOf(pattern), describes, analysis, IsLiteralLeaf, positions);
 
-        foreach (var slot in slots)
-            sites.Add((slot.Node, slot.Subject, slot.Describes));
-    }
-
-    /// <summary>
-    /// Adapts this rule's existing <see cref="DomainOfDeclaredType"/> to the
-    /// shared walk's resolver seam. It ADAPTS an owner rather than deriving
-    /// resolution — the domain model, alias walking and effective-variant
-    /// enumeration all stay where they were, which is what makes the extraction
-    /// behaviour-preserving by construction rather than by argument.
-    /// <para>
-    /// <b>It lives here, not in <c>Binding/</c>, on purpose.</b>
-    /// <see cref="DomainOfDeclaredType"/> is private to this analyzer, and
-    /// moving it would drag <see cref="SubjectDomain"/> and its 25 usages, the
-    /// alias walk and the exhaustiveness model along with it — a change about
-    /// slots putting a shipped exhaustiveness diagnostic in motion. Tidying
-    /// this class into <c>Binding/</c> pulls that behind it.
-    /// </para>
-    /// </summary>
-    private sealed class SubjectDomainResolver(SymbolTable symbols)
-        : IPatternSubjectResolver<SubjectDomain>
-    {
-        public SubjectDomain? Resolve(string declaredTypeName) =>
-            DomainOfDeclaredType(declaredTypeName, subject: null, symbols);
-
-        public SubjectDomain? ResolvePosition(TypeRef declaredType) => Resolve(declaredType.Name);
-
-        public PatternSubjectIdentity IdentityOf(SubjectDomain subject) =>
-            new(subject.VariantNames is not null,
-                subject.UnionName,
-                subject.UnionDeclaringModule,
-                subject.TerminalTypeName);
-
-        public SubjectDomain? OptionPayload(SubjectDomain subject) => subject.OptionPayload;
+        foreach (var position in positions)
+            sites.Add((
+                position.Node,
+                AtTheTop(position.Node, pattern)
+                    ? domain
+                    : position.Slot is { } held && analysis is not null
+                        ? DomainOfBoundType(held, analysis, symbols)
+                        : null,
+                position.Describes ?? describes));
     }
 
     /// <summary>
@@ -2942,6 +2756,12 @@ public static class TransitionAnalyzer
         /// other subject, and for an Option whose argument does not type.</summary>
         public SubjectDomain? OptionPayload { get; init; }
 
+        /// <summary>The name a union's arm names its case by, as the union
+        /// declares it: a generic union's type case spelled at an
+        /// instantiation names its declared case (#1241, D8). Null where the
+        /// names are the declared ones.</summary>
+        public Func<string, string>? CaseName { get; init; }
+
         public static SubjectDomain Terminal(string? terminalTypeName, bool terminalIsBuiltIn) =>
             new(VariantNames: null,
                 IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
@@ -2964,9 +2784,10 @@ public static class TransitionAnalyzer
         public static SubjectDomain Union(
             string? unionName,
             IReadOnlyCollection<string> variantNames,
-            string? declaringModule = null) =>
+            string? declaringModule = null,
+            Func<string, string>? caseName = null) =>
             new(variantNames, IsBoolean: false,
-                UnionName: unionName, UnionDeclaringModule: declaringModule);
+                UnionName: unionName, UnionDeclaringModule: declaringModule) { CaseName = caseName };
     }
 
     /// <summary>
@@ -3128,7 +2949,8 @@ public static class TransitionAnalyzer
                     : SubjectDomain.Union(
                         domain.Name,
                         domain.EffectiveVariants.Select(v => v.Name).ToList(),
-                        VariantDomains.BuiltInModule);
+                        VariantDomains.BuiltInModule,
+                        domain.CaseName);
                 return string.Equals(builtIn.Name, "Option", StringComparison.Ordinal)
                        && resolved.Base.TypeArguments.Count == 1
                     ? subject with
@@ -3150,7 +2972,8 @@ public static class TransitionAnalyzer
                         : SubjectDomain.Union(
                             domain.Name,
                             domain.EffectiveVariants.Select(v => v.Name).ToList(),
-                            declared.ModuleName);
+                            declared.ModuleName,
+                            domain.CaseName);
                 }
 
                 return declaration is null
@@ -3180,7 +3003,8 @@ public static class TransitionAnalyzer
                 return SubjectDomain.Union(
                     viaOwner.Name,
                     viaOwner.EffectiveVariants.Select(v => v.Name).ToList(),
-                    viaOwner.DeclaringModule);
+                    viaOwner.DeclaringModule,
+                    viaOwner.CaseName);
             }
 
             return scopedTerminal is not { } scoped
@@ -3198,7 +3022,7 @@ public static class TransitionAnalyzer
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
             return SubjectDomain.Union(
                 subject.Name, subject.EffectiveVariants.Select(v => v.Name).ToList(),
-                subject.DeclaringModule);
+                subject.DeclaringModule, subject.CaseName);
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -3228,7 +3052,8 @@ public static class TransitionAnalyzer
             return SubjectDomain.Union(
                 aliasedDomain.Name,
                 aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(),
-                aliasedDomain.DeclaringModule);
+                aliasedDomain.DeclaringModule,
+                aliasedDomain.CaseName);
         }
 
         // Same provenance, read from the entry already resolved: ResolveType
@@ -3650,6 +3475,11 @@ public static class TransitionAnalyzer
     private static bool IsWildcard(AstNode pattern) =>
         Binding.ExpressionTypes.IsWildcard(pattern);
 
+    /// <summary>A table cell every value matches: the wildcard, or a name at
+    /// the top, which binds the whole value (#1241, D16).</summary>
+    private static bool CoversEveryValue(AstNode pattern) =>
+        IsWildcard(pattern) || Binding.ExpressionTypes.TopBinder(pattern) is not null;
+
     /// <summary>
     /// A comparison-predicate pattern (<c>&gt; 10.kg</c>, <c>&lt;= 100.00</c>):
     /// a binary whose left operand is the synthetic <c>_</c> placeholder the
@@ -3688,6 +3518,9 @@ public static class TransitionAnalyzer
         var reason = match.Arms[closingIndex].Pattern switch
         {
             var pattern when IsWildcard(pattern) => $"arm {closingIndex + 1} is a wildcard (_) that matches all values",
+            // A lowercase name at the top binds the whole value (#1241, D16).
+            var pattern when Binding.ExpressionTypes.TopBinder(pattern) is { } binder =>
+                $"arm {closingIndex + 1} binds '{binder.Name}', which matches all values",
             SomeExpr or NoneExpr => $"arms 1-{closingIndex + 1} already cover every Option value",
             _ => $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)",
         };

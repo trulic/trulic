@@ -27,6 +27,7 @@ ModuleDecl @1:1-75:3
               Default: <null>
           Doc: <null>
       Doc: <null>
+      TypeCases: []
       Transitions: <null>
     [1] ShapeDecl @13:1-16:2
       Name: "Box"
@@ -389,6 +390,7 @@ ModuleDecl @1:1-75:3
             Value: SomeExpr @47:15-47:24
               Value: IdentifierExpr @47:20-47:23
                 Name: "box"
+              NoPayload: false
           [1] LetStatement @48:3-48:21
             Name: "nothing"
             TypeAnnotation: <null>

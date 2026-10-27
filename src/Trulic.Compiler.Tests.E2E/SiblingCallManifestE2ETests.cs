@@ -277,18 +277,20 @@ public class SiblingCallManifestE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Silence corpus: heads that SHADOW a sibling name must decline the
+    // Silence corpus: a binding spelled like a sibling must decline the
     // rewrite — the reference belongs to the binding, and qualifying it would
-    // silently re-bind it (#616's failure mode). Each fixture runs and its
+    // silently re-bind it (#616's failure mode). A value name starts
+    // lowercase (#1241, D16), so the binding is the sibling's spelling less
+    // its case, read beside a call of the sibling. Each fixture runs and its
     // rows report the outcome the BINDING's value demands.
     // -----------------------------------------------------------------------
 
     [Fact]
     public void MatchArmBinding_NamedLikeASibling_IsNotReboundByTheRewrite()
     {
-        // The arm binding `Bump` shadows the sibling inside the arm body; the
-        // row's input evaluates to the PAYLOAD (7), where the function of the
-        // same name applied to anything here would not produce 7.
+        // The arm binding `bump` is the payload (7) and `Bump` is the
+        // sibling, so the arm reads 8: the rewrite qualifies the call and
+        // leaves the binding, where a rebound binding would not produce 8.
         var entries = CompileManifest("""
             module Probe.SiblingArmShadow
 
@@ -308,9 +310,9 @@ public class SiblingCallManifestE2ETests
             pure Same(n: Integer): Integer
               verify "same" {
                 (match Cell.Holds(7) {
-                  Holds(Bump) => Bump
+                  Holds(bump) => Bump(bump)
                   _ => 0
-                }) == 7
+                }) == 8
               }
             {
               return n;

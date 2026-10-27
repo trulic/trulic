@@ -9,6 +9,23 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class TypeEmitter
 {
+    /// <summary>
+    /// The names an alias cannot take (TRULIC2169): the members of the
+    /// <c>readonly record struct</c> it emits as, each of which would sit
+    /// beside the type's own name (CS0542): <c>Value</c>, <c>Create</c>,
+    /// <c>CompareTo</c>, <c>Equals</c>, <c>GetHashCode</c>, <c>ToString</c>,
+    /// <c>PrintMembers</c>, <c>Deconstruct</c>, the boundary parsers
+    /// <c>Parse</c>, <c>ParseDraft</c> and <c>ParseAt</c>, and
+    /// <c>Validate</c> and the private <c>Checked</c> a checked alias routes
+    /// every construction through (#751), both held for an alias without a
+    /// <c>check</c> too. <c>HostMemberNameTests</c> compiles each against the emitted struct.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Value", "Create", "CompareTo", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
+        "Parse", "ParseDraft", "ParseAt", "Validate", "Checked",
+    };
+
     /// <param name="docCrefs">
     /// The names a backticked span in the <c>///</c> comment links to
     /// (<see cref="XmlDocMarkdown.CrefsOf"/>); null links nothing.

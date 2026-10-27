@@ -989,6 +989,7 @@ public static class UndefinedReferenceAnalyzer
                     // nothing (#611).
                     var armScope = Scope(scope);
                     AddPayloadBindings(arm.Pattern, armScope);
+                    AddRefusedCaseSpellings(arm.Pattern, armScope, context);
                     if (RejectionSites.ValueBinding(
                             RejectionSites.HandlingOf(match, context.HandlingForms), arm.Pattern) is { } value)
                         armScope.Add(value.Name);
@@ -1013,7 +1014,10 @@ public static class UndefinedReferenceAnalyzer
                     // row only, never for the next one.
                     var rowScope = Scope(scope);
                     foreach (var pattern in row.Patterns)
+                    {
                         AddPayloadBindings(pattern, rowScope);
+                        AddRefusedCaseSpellings(pattern, rowScope, context);
+                    }
                     Walk(row.Result, rowScope, context);
                 }
                 break;
@@ -1360,5 +1364,40 @@ public static class UndefinedReferenceAnalyzer
     {
         foreach (var bound in Binding.ExpressionTypes.ArmBoundNames(pattern))
             scope.Add(bound);
+    }
+
+    /// <summary>
+    /// A PascalCase name where a pattern could bind is a case (#1241, D16),
+    /// and one that names no case, type or function is refused at the
+    /// pattern (<c>TRULIC2100</c>), whose message names the lowercase binder
+    /// the author meant. Its reads in the arm are that one mistake, so they
+    /// are taken as bound here rather than each reported again.
+    /// </summary>
+    private static void AddRefusedCaseSpellings(AstNode pattern, HashSet<string> scope, Context context)
+    {
+        switch (pattern)
+        {
+            case IdentifierExpr { Name: not "_" } id
+                when !Binding.ExpressionTypes.IsValueName(id.Name)
+                     && !context.VariantNames.Contains(id.Name)
+                     && !context.IsFunction(id.Name)
+                     && !context.IsTypeName(id.Name):
+                scope.Add(id.Name);
+                break;
+            case BindingPattern binding:
+                AddRefusedCaseSpellings(binding.Case, scope, context);
+                break;
+            case SomeExpr some:
+                AddRefusedCaseSpellings(some.Value, scope, context);
+                break;
+            case CallExpr call:
+                foreach (var argument in call.Arguments)
+                    AddRefusedCaseSpellings(argument, scope, context);
+                break;
+            case ConstructExpr construct:
+                foreach (var assignment in construct.Assignments)
+                    AddRefusedCaseSpellings(assignment.Value, scope, context);
+                break;
+        }
     }
 }

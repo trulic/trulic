@@ -107,6 +107,15 @@ public record UnionDecl(
     SourceLocation Location
 ) : AstNode(Location)
 {
+    /// <summary>
+    /// The existing types the union lists as its cases, in the order written:
+    /// <c>union Payment(Card, Invoice)</c> (#1241, D8). A type case is named
+    /// by its type as written. Empty for a union of inline cases only;
+    /// <see cref="Variants"/> holds the inline cases, and a union may have
+    /// both (D8a).
+    /// </summary>
+    public IReadOnlyList<TypeRef> TypeCases { get; init; } = [];
+
     /// <summary>The union's own <c>transitions { … }</c> block, whose state is
     /// the whole union value (<see cref="TransitionsBlock.TargetField"/> is
     /// null). Null when the union declares none.</summary>

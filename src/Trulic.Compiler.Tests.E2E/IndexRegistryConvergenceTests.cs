@@ -156,14 +156,6 @@ public class IndexRegistryConvergenceTests
             + "rewrite only reads it, so the analysis and the code-gen path write the same name "
             + "(#1241, D14)"),
 
-        ["_barePayloadVariants"] = new(
-            "the match and table patterns of this module, keyed by the location of a bare payload name",
-            "names whose payload position's type declares them as a variant",
-            "which union does this bare payload name name", true,
-            "Binding.BarePayloadVariants builds it through PatternSlots over the binder's subject; "
-            + "the rewrite only reads it, so the analysis and the code-gen path name the same "
-            + "variants (#1134)"),
-
         ["_handlingScope"] = new(
             "as _moduleLookup, set on BOTH paths from the same local", "none, deliberately",
             "which ModuleDecl declares a handling-form callee, so its error union resolves there",
@@ -297,9 +289,11 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    // 15: #1134 added the bare payload variant map and, for a caller with no
-    // module set, the module lookup its symbol table imports from.
-    [InlineData("RewriteModuleCore", 15)]
+    // 13: #1134 added the bare payload variant map and, for a caller with no
+    // module set, the module lookup its symbol table imports from (15). D16
+    // (#1241) retired both: a PascalCase name in a payload is a case, read
+    // from the typed slot, so no map of bare payload names is built.
+    [InlineData("RewriteModuleCore", 13)]
     // The empty return and populated result are separate acquisition sites.
     [InlineData("InferEmits", 7)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)

@@ -126,12 +126,14 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.HandlingForm",
         "docs/language-reference.md#Docs.Inference",
         "docs/language-reference.md#Docs.LetUses",
+        "docs/language-reference.md#Docs.Mail",
         "docs/language-reference.md#Docs.MapEntries",
         "docs/language-reference.md#Docs.MapLiteral",
         "docs/language-reference.md#Docs.OptionOrder",
         "docs/language-reference.md#Docs.OptionPayload",
         "docs/language-reference.md#Docs.RejectsRows",
         "docs/language-reference.md#Docs.Rounding",
+        "docs/language-reference.md#Docs.Tender",
         "docs/language-reference.md#Docs.Traceability",
         "docs/language-reference.md#Docs.TraitJoin",
         "docs/language-reference.md#Docs.UnionMachine",
@@ -176,9 +178,11 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.HostMemberPattern",
         "docs/language-reference.md#Docs.LetTwoUses",
+        "docs/language-reference.md#Docs.Loaded",
         "docs/language-reference.md#Docs.MapKeys",
         "docs/language-reference.md#Docs.OtherKind",
         "docs/language-reference.md#Docs.PatternOperand",
+        "docs/language-reference.md#Docs.Tally",
         "docs/language-reference.md#Docs.TwoTraits",
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
         // The audit's three band-2 refusals were demonstrations until #988
@@ -356,12 +360,14 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.HandlingForm", 6),
         ("docs/language-reference.md#Docs.Inference", 3),
         ("docs/language-reference.md#Docs.LetUses", 1),
+        ("docs/language-reference.md#Docs.Mail", 2),
         ("docs/language-reference.md#Docs.MapEntries", 2),
         ("docs/language-reference.md#Docs.MapLiteral", 1),
         ("docs/language-reference.md#Docs.OptionOrder", 3),
         ("docs/language-reference.md#Docs.OptionPayload", 1),
         ("docs/language-reference.md#Docs.RejectsRows", 7),
         ("docs/language-reference.md#Docs.Rounding", 5),
+        ("docs/language-reference.md#Docs.Tender", 3),
         ("docs/language-reference.md#Docs.Traceability", 4),
         ("docs/language-reference.md#Docs.TraitJoin", 2),
         // §3.6.1's union machine (#744): the review path and two refusals.
@@ -574,12 +580,15 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(27, ignored);
-        Assert.Equal(10, demonstratesFailure);
+        // 11 since §3.5.3's `Docs.Tally` demonstrated TRULIC2168 beside a row
+        // (#1241, D8).
+        Assert.Equal(11, demonstratesFailure);
         Assert.Equal(0, optedOut);
         // 18 -> 19 and 50 -> 51 with #744: the usage guide's union machine
-        // (§8) is checked; #1241's new blocks bring the unexecuted count to 56.
+        // (§8) is checked. 55 -> 57 across the two: #744's checked machine and
+        // #1241's demonstrated `Docs.Tally` each add one unexecuted block.
         Assert.Equal(19, checkedOnly);
-        Assert.Equal(56, unexecuted.Count);
+        Assert.Equal(57, unexecuted.Count);
     }
 
     /// <summary>

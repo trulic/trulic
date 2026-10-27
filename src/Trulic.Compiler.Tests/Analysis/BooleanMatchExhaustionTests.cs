@@ -646,6 +646,49 @@ public class BooleanMatchExhaustionTests
             ufcs[0].Message);
     }
 
+    /// <summary>
+    /// A lowercase name at the top of an arm binds the whole value (#1241,
+    /// D16), so it closes the match as `_` does, and the warning says so in
+    /// those words, over any subject: not the Boolean pair's wording.
+    /// </summary>
+    [Theory]
+    [InlineData("Integer", "1", "m")]
+    [InlineData("Boolean", "true", "flag")]
+    [InlineData("String", "\"a\"", "s")]
+    public void ArmAfterATopBinder_IsUnreachable_InTheBindersOwnWords(string type, string literal, string binder)
+    {
+        var diag = Assert.Single(UnreachableArmWarnings($$"""
+            module Test.DeadBinder
+            pure F(n: {{type}}): Integer {
+              return match n {
+                {{literal}} => 1
+                {{binder}} => 2
+                _ => 3
+              };
+            }
+            """));
+
+        Assert.Equal(
+            $"Match arm 3 is unreachable because arm 2 binds '{binder}', which matches all values",
+            diag.Message);
+    }
+
+    /// <summary>The error path: a guarded binder can fail to fire, so it
+    /// closes nothing and the arm after it stays reachable.</summary>
+    [Fact]
+    public void ArmAfterAGuardedTopBinder_StaysReachable()
+    {
+        Assert.Empty(UnreachableArmWarnings("""
+            module Test.LiveBinder
+            pure F(n: Integer): Integer {
+              return match n {
+                m when m > 1 => 2
+                _ => 3
+              };
+            }
+            """));
+    }
+
     [Fact]
     public void ArmAfterAWildcard_KeepsItsOwnWording()
     {

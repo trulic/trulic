@@ -24,6 +24,15 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// a field read in a transition arrow.
 /// <see cref="ThePopulation_OmitsOnlyTheReservedHead"/> holds that list.
 /// </para>
+/// <para>
+/// A value name starts lowercase (#1241, D16), so every Color Color value
+/// here is also refused at its declaration, once, by <c>TRULIC2165</c>, which
+/// names the rename. These cells hold what the CALL gets beside it, so
+/// <see cref="Errors"/> sets that code aside; <see cref="ACallBothReadingsAnswer_IsRefusedOnce"/>
+/// pins that it is there, once. A field keeps its PascalCase spelling, so
+/// <see cref="AFieldInATransition_IsRefusedToo"/> is the reading a valid
+/// program can still write.
+/// </para>
 /// </summary>
 public sealed class ColorColorCallTests
 {
@@ -89,6 +98,8 @@ public sealed class ColorColorCallTests
     {
         var (app, lib) = Program(cell);
         var diagnostics = Errors(app, lib);
+        var valueName = Assert.Single(AllErrors(app, lib), d => d.Code == DiagnosticCodes.PascalCaseValueName);
+        Assert.Equal(CallLine - 1, valueName.Location.Line);
 
         var diagnostic = Assert.Single(diagnostics);
         Assert.Equal("TRULIC2130", diagnostic.Code);
@@ -156,7 +167,8 @@ public sealed class ColorColorCallTests
 
     [Theory]
     [InlineData("return xs.map(Bytes => Bytes.FromHex(\"00\")).length;", "xs: List<Bytes>")]
-    [InlineData("return match o {\n    Some(Bytes) => Bytes.FromHex(\"00\")\n    None => 0\n  };", "o: Option<Bytes>")]
+    // No arm-binder row: an arm binder is lowercase (#1241, D16), so
+    // `Some(Bytes)` names a case and binds nothing.
     public void AnotherBinder_IsRefusedToo(string body, string parameter)
     {
         var diagnostic = Assert.Single(Errors($$"""
@@ -493,7 +505,12 @@ public sealed class ColorColorCallTests
             errors.Select(e => $"{e.Code} {e.Location.Line}:{e.Location.Column} {e.Message}").ToList());
     }
 
+    /// <summary>The errors the program gets, less the PascalCase value
+    /// name's (see the class remarks).</summary>
     private static List<Diagnostic> Errors(string app, string lib) =>
+        AllErrors(app, lib).Where(d => d.Code != DiagnosticCodes.PascalCaseValueName).ToList();
+
+    private static List<Diagnostic> AllErrors(string app, string lib) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(app), TrulicParser.Parse(lib)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")
             .ToList();

@@ -11,17 +11,20 @@ using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// A bare name at the top of a <c>match</c> arm or a <c>table</c> cell is a
-/// variant reference: Trulic has no binding pattern (§4.7.6). Over a subject
-/// whose type declares no variants, TRULIC2100 refuses it (#674).
+/// A name at the top of a <c>match</c> arm or a <c>table</c> cell is read by
+/// its case alone (§4.7.6, #1241 D16): a lowercase name binds the whole
+/// value, and a PascalCase name is a case. Over a subject whose type declares
+/// no variants a case can never match, so it is refused: TRULIC2098 when
+/// another union declares it, TRULIC2100 when nothing does (#674).
 /// <para>
 /// <see cref="SilenceCells"/> are legal programs over the same constructs:
 /// variant heads through every union route, <c>Some</c>/<c>None</c>,
-/// literals, <c>true</c>/<c>false</c>, comparisons, the wildcard, and a bare
-/// name in a payload position, which binds. Each cell must analyse with no
-/// diagnostic, compile, and select the arm by execution.
-/// <see cref="RefusalCells"/> write a bare name over a subject that types to no
-/// union. Each must be refused with exactly one TRULIC2100 at the name.
+/// literals, <c>true</c>/<c>false</c>, comparisons, the wildcard, and a
+/// payload binding. Each cell must analyse with no diagnostic, compile, and
+/// select the arm by execution. <see cref="BindingCells"/> write a lowercase
+/// name over every subject type with no variants, which binds and selects the
+/// arm the same way. <see cref="RefusalCells"/> write a case over those
+/// types. Each must be refused with exactly one diagnostic at the name.
 /// </para>
 /// </summary>
 public class BareIdentifierPatternHeadE2ETests
@@ -73,9 +76,14 @@ public class BareIdentifierPatternHeadE2ETests
     }
 
     [AxisWithNoOwner(
-        "what a bare name can denote in the consuming scope: nothing, another parameter of "
-        + "the function, or a variant of a union the subject is not")]
-    public enum BareName { Fresh, Parameter, OtherUnionVariant }
+        "what a PascalCase name at the top of a pattern can denote in the consuming scope: "
+        + "nothing, or a variant of a union the subject is not")]
+    public enum CaseName { Fresh, OtherUnionVariant }
+
+    [AxisWithNoOwner(
+        "what a lowercase name at the top of a pattern can spell in the consuming scope: a "
+        + "name nothing else uses, or another parameter of the function, which it shadows")]
+    public enum BindingName { Fresh, Parameter }
 
     [AxisWithNoOwner(
         "the two constructs whose top-level patterns TRULIC2100 judges: a match arm and a "
@@ -230,11 +238,21 @@ public class BareIdentifierPatternHeadE2ETests
         return data;
     }
 
-    public static TheoryData<NoVariantType, BareName, PatternSite> RefusalCells()
+    public static TheoryData<NoVariantType, CaseName, PatternSite> RefusalCells()
     {
-        var data = new TheoryData<NoVariantType, BareName, PatternSite>();
+        var data = new TheoryData<NoVariantType, CaseName, PatternSite>();
         foreach (var type in Enum.GetValues<NoVariantType>())
-            foreach (var name in Enum.GetValues<BareName>())
+            foreach (var name in Enum.GetValues<CaseName>())
+                foreach (var site in Enum.GetValues<PatternSite>())
+                    data.Add(type, name, site);
+        return data;
+    }
+
+    public static TheoryData<NoVariantType, BindingName, PatternSite> BindingCells()
+    {
+        var data = new TheoryData<NoVariantType, BindingName, PatternSite>();
+        foreach (var type in Enum.GetValues<NoVariantType>())
+            foreach (var name in Enum.GetValues<BindingName>())
                 foreach (var site in Enum.GetValues<PatternSite>())
                     data.Add(type, name, site);
         return data;
@@ -252,7 +270,8 @@ public class BareIdentifierPatternHeadE2ETests
     public void TheGrids_AreTheFullCrosses()
     {
         Assert.Equal(13 * 2, SilenceCells().Count);
-        Assert.Equal(15 * 3 * 2, RefusalCells().Count);
+        Assert.Equal(15 * 2 * 2, RefusalCells().Count);
+        Assert.Equal(15 * 2 * 2, BindingCells().Count);
         Assert.Equal(12, RouteCells().Count);
     }
 
@@ -279,20 +298,39 @@ public class BareIdentifierPatternHeadE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // Refusal: a bare name over a subject with no variants
+    // A lowercase name binds the whole value, over every type
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [MemberData(nameof(BindingCells))]
+    public void LowercaseName_OverASubjectWithNoVariants_Binds_AndSelectsTheArm(
+        NoVariantType type, BindingName binding, PatternSite site)
+    {
+        var family = NoVariants(type);
+        var name = binding == BindingName.Fresh ? "m" : "k";
+        var app = App(family, [$"{name} => 1"], site,
+            extraParam: "k: Integer", rowsSuffix: ", 1", expectHit: 1, expectMiss: 1);
+        var sources = family.Lib is null ? new[] { app } : [family.Lib, app];
+
+        var diagnostics = Analyze(sources);
+        Assert.True(diagnostics.Count == 0, "A binding arm must be silent:\n" + Render(diagnostics) + "\n" + app);
+
+        var assembly = Compile(sources);
+        var ns = family.Lib is null ? "Probe.App" : "Probe.Lib";
+        Assert.Equal(1L, Classify(assembly, Make(assembly, ns, 4L)));
+        Assert.Equal(1L, Classify(assembly, Make(assembly, ns, 0L)));
+    }
+
+    // -----------------------------------------------------------------------
+    // Refusal: a case over a subject with no variants
     // -----------------------------------------------------------------------
 
     [Theory]
     [MemberData(nameof(RefusalCells))]
-    public void BareName_OverASubjectWithNoVariants_IsRefused(NoVariantType type, BareName bare, PatternSite site)
+    public void ACase_OverASubjectWithNoVariants_IsRefused(NoVariantType type, CaseName bare, PatternSite site)
     {
         var family = NoVariants(type);
-        var name = bare switch
-        {
-            BareName.Fresh => "m",
-            BareName.Parameter => "k",
-            _ => "Ping",
-        };
+        var name = bare == CaseName.Fresh ? "Nope" : "Ping";
         var decls = family.Decls + "\n\nunion Signal {\n  Ping\n  Pong\n}";
         var app = App(family with { Decls = decls }, [$"{name} => 1", "_ => 0"], site,
             extraParam: "k: Integer", rowsSuffix: ", 1", expectHit: 0, expectMiss: 0);
@@ -304,8 +342,9 @@ public class BareIdentifierPatternHeadE2ETests
 
     /// <summary>
     /// The subject's own shape or entity name lowered to a host type pattern,
-    /// which compiled and matched every value. Trulic has no type pattern, so it
-    /// is refused, with a message that does not claim the arm never matches.
+    /// which compiled and matched every value. A bare type is not a case (D16),
+    /// so it is refused, with a message that does not claim the arm never
+    /// matches and names the two spellings that do what it meant.
     /// </summary>
     [Theory]
     [InlineData(NoVariantType.Shape, "Box", PatternSite.Match)]
@@ -325,8 +364,8 @@ public class BareIdentifierPatternHeadE2ETests
         Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
         var noun = site == PatternSite.Match ? "match subject" : "table input";
         Assert.Equal(
-            $"Pattern '{name}' names the type of the {noun}, not a variant: {noun} 's' has type '{name}', "
-            + "and Trulic has no type pattern. Write `_` to match every value.",
+            $"Pattern '{name}' names the type of the {noun}, not a case: {noun} 's' has type '{name}'. "
+            + $"Write `_` to match every value, or a lowercase name such as `{char.ToLowerInvariant(name[0])}{name[1..]}` to bind it.",
             diagnostic.Message);
         var marker = site == PatternSite.Match ? $"{name} =>" : $"({name},";
         var lines = app.Split('\n');
@@ -337,20 +376,44 @@ public class BareIdentifierPatternHeadE2ETests
 
     /// <summary>
     /// The subject routes other than a parameter. The binder types every one,
-    /// so each is refused at the name, with two exceptions. Over a member call
-    /// that rejects, the match is the handling form (#860): a bare name that
-    /// names no kind binds the success value, and an unread binding gets the
-    /// handling form's own TRULIC2100. The
+    /// so a case is refused at the name on each, and a lowercase name binds on
+    /// each. Over a member call that rejects, the match is the handling form
+    /// (#860): a case that names no kind tests the success value, so it is
+    /// refused against the success type like any other subject's (D16). The
     /// call form <c>[s.Width].length()</c> is typed as its parenless form
     /// (#1105, <c>probes/1105-a-bare-name-over-a-zero-argument-call-form</c>).
     /// </summary>
     [Theory]
     [MemberData(nameof(RouteCells))]
-    public void BareName_ReachedThroughEachRoute_IsRefused_UnlessTheCallRejects(SubjectRoute route)
+    public void ACase_ReachedThroughEachRoute_IsRefused_AndALowercaseNameBinds(SubjectRoute route)
     {
-        string Over(string subject) => $"return match {subject} {{\n    m => 1\n    _ => 0\n  }};";
-        var type = "Integer";
-        var (body, subject, subjectNoun, site) = route switch
+        var refused = RouteApp(route, "Nope", out var subject, out var subjectNoun, out var refusedAt, out var type);
+        AssertSoleRefusal(Analyze([refused]), refused, "Nope", subjectNoun, subject, type, refusedAt);
+
+        // The binding covers every value, so the wildcard after it is the
+        // only thing said about the match; over the handling form it is not
+        // even that, because the wildcard takes the kinds.
+        var bound = RouteApp(route, "m", out _, out _, out var site, out _);
+        var diagnostics = Analyze([bound]);
+        Assert.True(
+            diagnostics.Count == (route == SubjectRoute.RejectingTemporalMemberCall ? 0 : 1)
+            && diagnostics.All(d => d.Code == (site == PatternSite.Match
+                ? DiagnosticCodes.UnreachableMatchArm
+                : DiagnosticCodes.UnreachableTableRow)),
+            "A binding arm must leave only the wildcard after it unreachable:\n" + Render(diagnostics) + "\n" + bound);
+    }
+
+    private static string RouteApp(
+        SubjectRoute route, string m, out string subject, out string subjectNoun, out PatternSite site, out string type)
+    {
+        string Over(string over) => $"return match {over} {{\n    m => 1\n    _ => 0\n  }};";
+        type = route switch
+        {
+            SubjectRoute.TotalTemporalMemberCall or SubjectRoute.RejectingTemporalMemberCall => "Date",
+            _ => "Integer",
+        };
+        string body;
+        (body, subject, subjectNoun, site) = route switch
         {
             SubjectRoute.Let => ("let t = s.Width;\n  return match t {\n    m => 1\n    _ => 0\n  };", "t", "match subject", PatternSite.Match),
             SubjectRoute.MemberPath => (Over("s.Width"), "s.Width", "match subject", PatternSite.Match),
@@ -359,7 +422,7 @@ public class BareIdentifierPatternHeadE2ETests
             SubjectRoute.IntrinsicMemberCall => (Over("[s.Width].count(x => x > 0)"), "[s.Width].count(x => x > 0)", "match subject", PatternSite.Match),
             SubjectRoute.ZeroArgumentCallForm => (Over("[s.Width].length()"), "[s.Width].length()", "match subject", PatternSite.Match),
             SubjectRoute.TotalTemporalMemberCall => (Over("day.plusClamping(span)"), "day.plusClamping(span)", "match subject", PatternSite.Match),
-            SubjectRoute.RejectingTemporalMemberCall => (Over("day.plus(span)"), "", "match subject", PatternSite.Match),
+            SubjectRoute.RejectingTemporalMemberCall => (Over("day.plus(span)"), "day.plus(span)", "match subject", PatternSite.Match),
             SubjectRoute.LambdaParameter => (
                 "let hit = [s.Width].any(x => match x {\n    m => true\n    _ => false\n  });\n  if (hit) {\n    return 1;\n  }\n  return 0;",
                 "x", "match subject", PatternSite.Match),
@@ -415,21 +478,9 @@ public class BareIdentifierPatternHeadE2ETests
             }
             """;
 
-        var diagnostics = Analyze([app]);
-        if (route is SubjectRoute.RejectingTemporalMemberCall)
-        {
-            // The handling form reads `m` as a binding of the success value, not
-            // as a variant the subject cannot have. The arm never reads it, so
-            // it is the handling form's own refusal.
-            var refusal = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnknownVariantPattern);
-            Assert.Equal(
-                "Pattern 'm' names no kind of 'CalendarShiftFault', and as a binding the arm never reads it; "
-                + "check the spelling, or write `_`",
-                refusal.Message);
-            return;
-        }
-        if (route == SubjectRoute.TotalTemporalMemberCall) type = "Date";
-        AssertSoleRefusal(diagnostics, app, "m", subjectNoun, subject, type, site);
+        return app.Replace("    m => ", $"    {m} => ", StringComparison.Ordinal)
+            .Replace("      m => ", $"      {m} => ", StringComparison.Ordinal)
+            .Replace("(m, _) => ", $"({m}, _) => ", StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------
@@ -442,14 +493,27 @@ public class BareIdentifierPatternHeadE2ETests
     {
         var diagnostic = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.True(diagnostics.Count == 1, "Only the refusal is expected:\n" + Render(diagnostics) + "\n" + app);
-        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
-        var tail = site == PatternSite.Match
-            ? "The arm can never match; write `_`, a literal or a comparison, and read the subject in a guard."
-            : "The row can never match; write `_`, a literal or a comparison, and read the input in the result.";
-        Assert.Equal(
-            $"Pattern '{name}' names no variant: {subjectNoun} '{subject}' has type '{type}', which declares "
-            + $"no variants, and Trulic has no binding pattern. {tail}",
-            diagnostic.Message);
+        var arm = site == PatternSite.Match ? "arm" : "row";
+        var binding = char.ToLowerInvariant(name[0]) + name[1..];
+        var subjectText = $"{subjectNoun} '{subject}' has type '{type}'";
+        if (name == "Ping")
+        {
+            Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diagnostic.Code);
+            Assert.Equal(
+                $"Pattern 'Ping' is a variant of 'Signal', and {subjectText}, which declares no variants. "
+                + $"The {arm} can never match; write `_`, a literal, a comparison, or a lowercase name such as "
+                + $"`{binding}` to bind the value.",
+                diagnostic.Message);
+        }
+        else
+        {
+            Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diagnostic.Code);
+            Assert.Equal(
+                $"Pattern '{name}' names nothing: no union declares '{name}', and {subjectText}, which declares "
+                + $"no variants. A PascalCase name in a pattern is a case, so the {arm} can never match; check "
+                + $"the spelling, or write a lowercase name such as `{binding}` to bind the value.",
+                diagnostic.Message);
+        }
 
         var marker = site == PatternSite.Match ? $"{name} =>" : $"({name},";
         var lines = app.Split('\n');

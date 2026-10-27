@@ -197,6 +197,15 @@ public static class TransitionEmitter
     private const string CommandUnion = TransitionOwnership.CommandUnion;
 
     /// <summary>
+    /// The names a shape, entity or union cannot take while its
+    /// <c>transitions</c> block generates the nested command union
+    /// (<see cref="TransitionOwnership.GeneratesCommands"/>), TRULIC2169: the
+    /// nested type would share the type's name (CS0542).
+    /// <c>HostMemberNameTests</c> compiles it against the emitted type.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedCommandNames = [TransitionOwnership.CommandUnion];
+
+    /// <summary>
     /// The property a command record carries for a transition parameter: the
     /// parameter's name in Pascal case, or as written when that would take
     /// the record's own name (CS0542).
@@ -252,15 +261,19 @@ public static class TransitionEmitter
         sb.AppendLine("    {");
         foreach (var entry in commands)
         {
+            // Each case is a declaration pattern (`X.Command.Go _`), which C#
+            // binds as a type: a bare type pattern is read as an expression
+            // first, where a type named after a member of `object` (`shape
+            // GetType`) would be that method (CS0119).
             if (entry.IsCreation)
             {
-                sb.AppendLine($"        {commandType}.{entry.Name} => {EmittedTypeNames.Result}.Error<{selfType}, {channel}>(new {channel}.NotAllowed({state.Read}, \"{entry.Name}\")),");
+                sb.AppendLine($"        {commandType}.{entry.Name} _ => {EmittedTypeNames.Result}.Error<{selfType}, {channel}>(new {channel}.NotAllowed({state.Read}, \"{entry.Name}\")),");
                 continue;
             }
             var args = new List<string> { "self" };
             args.AddRange(entry.Params.Select(p => $"__command.{CommandField(entry, p)}"));
             args.AddRange(capabilityArgs);
-            var binder = entry.Params.Count == 0 ? "" : " __command";
+            var binder = entry.Params.Count == 0 ? " _" : " __command";
             sb.AppendLine($"        {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
         }
         sb.AppendLine($"        _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(command)),");
@@ -319,29 +332,33 @@ public static class TransitionEmitter
         sb.AppendLine("    /// <summary>Applies <paramref name=\"commands\"/> in order, the first a creation command; the first rejection is the result.</summary>");
         sb.AppendLine($"    public static {result} Replay({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
-        sb.AppendLine($"        {selfType}? __state = null;");
+        // A flag, not a null state: a union with type cases is a struct
+        // (#1241), whose `T?` is Nullable<T> and passes to no `T` slot.
+        sb.AppendLine($"        {selfType} __state = default!;");
+        sb.AppendLine("        bool __created = false;");
         sb.AppendLine($"        foreach ({commandType} __command in commands)");
         sb.AppendLine("        {");
-        sb.AppendLine($"            {result} __next = __state is not null");
+        sb.AppendLine($"            {result} __next = __created");
         sb.AppendLine($"                ? Apply({string.Join(", ", applyArgs)})");
         sb.AppendLine("                : __command switch");
         sb.AppendLine("                {");
         foreach (var entry in commands.Where(e => e.IsCreation))
         {
             var args = entry.Params.Select(p => $"__create.{CommandField(entry, p)}").Concat(capabilityArgs);
-            var binder = entry.Params.Count == 0 ? "" : " __create";
+            var binder = entry.Params.Count == 0 ? " _" : " __create";
             sb.AppendLine($"                    {commandType}.{entry.Name}{binder} => {entry.Name}({string.Join(", ", args)}),");
         }
         // A command that does not create meets no state yet: not allowed,
         // under its own name, spelled per command as Apply spells it.
         foreach (var entry in commands.Where(e => !e.IsCreation))
-            sb.AppendLine($"                    {commandType}.{entry.Name} => {NotAllowed($"\"{entry.Name}\"")},");
+            sb.AppendLine($"                    {commandType}.{entry.Name} _ => {NotAllowed($"\"{entry.Name}\"")},");
         sb.AppendLine($"                    _ => throw new {EmittedFrameworkTypeNames.ArgumentException}(\"not a command of this block\", nameof(commands)),");
         sb.AppendLine("                };");
         sb.AppendLine("            if (!__next.IsOk) return __next;");
         sb.AppendLine("            __state = __next.Value;");
+        sb.AppendLine("            __created = true;");
         sb.AppendLine("        }");
-        sb.AppendLine($"        return __state is not null ? {EmittedTypeNames.Result}.Ok<{selfType}, {channel}>(__state) : {NotAllowed("\"init\"")};");
+        sb.AppendLine($"        return __created ? {EmittedTypeNames.Result}.Ok<{selfType}, {channel}>(__state) : {NotAllowed("\"init\"")};");
         sb.AppendLine("    }");
         sb.AppendLine();
     }
@@ -366,6 +383,16 @@ public static class TransitionEmitter
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
 
+    /// <summary>The pattern that reads one state: the variant's record, read
+    /// through the union value as a match arm reads a case
+    /// (<see cref="ExpressionEmitter.TypeUnionValuePattern"/>), so a union
+    /// with type cases reads it from its <c>Value</c> (#1241, D8; review S1).</summary>
+    private static string StatePattern(StateAccess state, string variant, UnionDecl? stateUnion)
+    {
+        var record = CommonEmitter.VariantBackingType($"{state.Type}.{variant}");
+        return stateUnion is null ? record : ExpressionEmitter.TypeUnionValuePattern(stateUnion, record);
+    }
+
     /// <summary>
     /// <c>IsTerminal(self)</c>: whether the state is final in the block's
     /// graph (<see cref="TransitionGraph.FinalStates"/>, #936).
@@ -386,7 +413,7 @@ public static class TransitionEmitter
         var body = finals.Count == 0
             ? "false"
             : $"{state.Read} is " + string.Join(" or ",
-                finals.Select(f => CommonEmitter.VariantBackingType($"{state.Type}.{f}")));
+                finals.Select(f => StatePattern(state, f, stateUnion)));
         sb.AppendLine($"    public static bool IsTerminal{typeParamList}({selfType} self) => {body};");
         sb.AppendLine();
     }
@@ -571,7 +598,7 @@ public static class TransitionEmitter
             {
                 if (TransitionChains.ArmShadowed(entry, arrow, sourceVariant))
                     continue;
-                sb.Append($"            {CommonEmitter.VariantBackingType($"{state.Type}.{sourceVariant}")}{guard} =>");
+                sb.Append($"            {StatePattern(state, sourceVariant, stateUnion)}{guard} =>");
                 if (arrow.Checks.Count > 0)
                 {
                     sb.AppendLine();
@@ -590,7 +617,7 @@ public static class TransitionEmitter
         // `NotAllowed` is only for a source the transition does not list.
         if (entry.OtherwiseRejects is { } otherwise)
             foreach (var source in TransitionChains.OpenSources(entry))
-                sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{state.Type}.{source}")} => " +
+                sb.AppendLine($"            {StatePattern(state, source, stateUnion)} => " +
                     $"{Rejected(otherwise, selfType, errorType)},");
 
         sb.AppendLine($"            _ => {EmittedTypeNames.Result}.Error<{selfType}, {errorType}>(new {errorType}.NotAllowed({state.Read}, \"{entry.Name}\")),");

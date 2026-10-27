@@ -29,6 +29,9 @@ internal sealed class SmtExprEncoder
 {
     private readonly Context _ctx;
     private readonly Dictionary<(Sort Sort, string DeclaringType, string Member), FuncDecl> _projections = new();
+    // Each field read off an input, in the order the encoding made it, so a
+    // counter-example can show the input by the fields it reads (#1241).
+    private readonly List<(uint Receiver, string ReceiverType, string Member, Expr Read)> _inputFieldReads = new();
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     // Universally-true facts about projections encoded as uninterpreted
@@ -698,6 +701,12 @@ internal sealed class SmtExprEncoder
     /// alias's checks state about it hold for the read too.</summary>
     public Func<AstNode, int, bool>? ReadsAliasValue { get; init; }
 
+    /// <summary>The case of a union the typed table records a node fills at
+    /// its slot (#1241, D8), by the union's base name and the case's name;
+    /// null where it records none. The encoder states the conversion as the
+    /// case's constructor of the union's sort.</summary>
+    public Func<AstNode, (string Union, string Case)?>? TableCase { get; init; }
+
     // Resolves (declaring-type name, member name) → the `check` clauses the
     // member's declared alias chain carries, each against a `value` binding.
     // Null → the projection ranges over its whole base sort (#946).
@@ -804,9 +813,11 @@ internal sealed class SmtExprEncoder
         var term = EncodeTerm(node, env, expectedBaseType);
         if (term is IntExpr whole && TableWidens?.Invoke(node) == true)
             term = _ctx.MkInt2Real(whole);
+        // A landing reads the value itself, before a conversion to a union
+        // case wraps it (#1241, D8).
         Encoded?.Invoke(node, term);
         Observed?.Invoke(node, term);
-        return term;
+        return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
     }
 
     /// <summary>Called with every node this encoder encodes and its term,
@@ -1289,7 +1300,7 @@ internal sealed class SmtExprEncoder
                 VerificationFailureReason.EqualityInexpressible);
         }
 
-        if (VariantEquality(left, right, typeName, path, ref budget) is { } sameVariant)
+        if (VariantEquality(left, right, typeName, path, visiting, ref budget) is { } sameVariant)
         {
             return sameVariant;
         }
@@ -1850,6 +1861,7 @@ internal sealed class SmtExprEncoder
             return app;
         }
         _inputs.Add(app.Id);
+        _inputFieldReads.Add((obj.Id, receiverBase, memberName, app));
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
         return RecordProjectionDomain(
@@ -2330,6 +2342,52 @@ internal sealed class SmtExprEncoder
         return null;
     }
 
+    /// <summary>
+    /// What a counter-example shows of <paramref name="variant"/> when a
+    /// union input <paramref name="subject"/> is that case (#1241, D8): each
+    /// payload field of an inline case, by name; each declared field of the
+    /// shape or entity a type case holds, by name; or, for a type case over
+    /// any other type, the held value itself, with no name. A reading this
+    /// tier cannot encode is left out, and the case is then shown with what
+    /// remains. The terms are read off the input as a match arm reads them,
+    /// so the facts their declared types carry are the ones a match assumes.
+    /// </summary>
+    internal IReadOnlyList<(string? Field, Expr Value)> CaseReadings(
+        Expr subject, string union, EffectiveVariant variant)
+    {
+        ArgumentNullException.ThrowIfNull(variant);
+        var readings = new List<(string? Field, Expr Value)>();
+        if (variant.Holds is null)
+        {
+            foreach (var field in variant.PayloadFields)
+                AddReading(readings, field, () => BindPayloadField(subject, union, variant.Name, field));
+            return readings;
+        }
+        if (_variants?.TypeCaseBaseType(union, variant.Name) is not { } caseBase)
+            return readings;
+        var held = CaseValue(subject, union, variant.Name, caseBase);
+        if (_equality?.DeclaredFieldsOf(caseBase) is { Count: > 0 } fields)
+        {
+            foreach (var field in fields)
+                AddReading(readings, field, () => EncodeProjection(held, field));
+            return readings;
+        }
+        readings.Add((null, held));
+        return readings;
+
+        static void AddReading(List<(string? Field, Expr Value)> into, string field, Func<Expr> read)
+        {
+            try
+            {
+                into.Add((field, read()));
+            }
+            catch (EncoderUnknownException)
+            {
+                // Left out: the counter-example shows the case without it.
+            }
+        }
+    }
+
     /// <summary>The expression an arm yields. An arm body parses to a statement
     /// wrapper; a block-bodied arm is a statement sequence this tier does not
     /// lower to a value.</summary>
@@ -2391,7 +2449,9 @@ internal sealed class SmtExprEncoder
         string? union = null;
         foreach (var arm in match.Arms)
         {
-            if (!TryReadVariantPattern(arm.Pattern, out var owner, out _, out _)) continue;
+            // A case that binds names its union as the bare case does (#1241, D16).
+            var head = arm.Pattern is BindingPattern binding ? binding.Case : arm.Pattern;
+            if (!TryReadVariantPattern(head, out var owner, out _, out _)) continue;
             if (union is null) { union = owner; continue; }
             if (!string.Equals(union, owner, StringComparison.Ordinal))
             {
@@ -2456,6 +2516,20 @@ internal sealed class SmtExprEncoder
     {
         if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
 
+        // A case that binds, or a name at the top (the wildcard case): the
+        // name is the subject the case matches (#1241, D16).
+        if (pattern is BindingPattern binding)
+        {
+            var matched = PatternPredicate(binding.Case, subject, bindings);
+            // A type case binds the value it holds, not the union (#1241, D8).
+            bindings[binding.Name.Name] =
+                TryReadVariantPattern(binding.Case, out var caseOwner, out var caseName, out _)
+                && _variants?.TypeCaseBaseType(caseOwner, caseName) is { } caseBase
+                    ? CaseValue(subject, caseOwner, caseName, caseBase)
+                    : subject;
+            return matched;
+        }
+
         if (pattern is LiteralExpr literal)
         {
             return Equate(subject, EncodeLiteral(literal, BaseTypeOf(subject)), BaseTypeOf(subject));
@@ -2480,6 +2554,31 @@ internal sealed class SmtExprEncoder
         Dictionary<string, Expr> bindings)
     {
         if (payload.Count == 0) return;
+
+        // A type case destructures through the fields of the type it holds
+        // (#1241, D8): `Card { Number: n }` reads `Number` of the card.
+        if (_variants?.TypeCaseBaseType(union, variant) is { } caseBase)
+        {
+            var held = CaseValue(subject, union, variant, caseBase);
+            foreach (var item in payload)
+            {
+                if (item is not FieldAssignment { Path.Count: 1 } named)
+                {
+                    throw new EncoderUnknownException(
+                        $"match arm destructures the type case `{union}.{variant}` positionally, so the "
+                        + "binding names no field and is not encoded by the SMT expression encoder");
+                }
+                if (ExpressionTypes.IsWildcard(named.Value)) continue;
+                if (named.Value is not IdentifierExpr fieldBinder)
+                {
+                    throw new EncoderUnknownException(
+                        $"match arm payload pattern `{named.Value.GetType().Name}` is not encoded by the "
+                        + "SMT expression encoder");
+                }
+                bindings[fieldBinder.Name] = EncodeProjection(held, named.Path[0]);
+            }
+            return;
+        }
 
         var fields = _variants?.VariantsOf(union)
             ?.FirstOrDefault(v => string.Equals(v.Name, variant, StringComparison.Ordinal))
@@ -2560,6 +2659,93 @@ internal sealed class SmtExprEncoder
             _variants.PayloadAliasChecks(union, variant, field));
     }
 
+    /// <summary>
+    /// The value a type case of <paramref name="union"/> holds (#1241, D8):
+    /// an accessor from the union's sort to the case type's, the inverse of
+    /// the case's constructor (<see cref="ConstructCase"/>).
+    /// </summary>
+    /// <remarks>
+    /// The held value is a payload like any other, so it carries the facts
+    /// its declared type implies the way <see cref="BindPayloadField"/>'s
+    /// read does, through <see cref="RecordProjectionDomain"/>: its width,
+    /// and the <c>check</c> clauses of a refined alias it holds. Held by an
+    /// input it is an input, so the fields read off it, and the case values
+    /// of a union it is, carry theirs in turn. Minting it bare let the case
+    /// <c>Positive</c> of <c>union Only(Positive)</c> range over every
+    /// integer, and a check no positive value meets reported its type
+    /// INHABITED. Held by a value the body computed, it is what the
+    /// computation put there (<see cref="ConstructCase"/>), and assumes
+    /// nothing.
+    /// </remarks>
+    private Expr CaseValue(Expr subject, string union, string caseName, string caseBase)
+    {
+        var app = _ctx.MkApp(CaseValueFor(subject.Sort, union, caseName, SmtTypeMapping.SortFor(_ctx, caseBase)), subject);
+        if (!IsInput(subject))
+        {
+            SeedIntWidth(app, WidthForBaseType(caseBase));
+            SeedBaseType(app, caseBase);
+            return app;
+        }
+        _inputs.Add(app.Id);
+        return RecordProjectionDomain(
+            app,
+            $"{union}.{caseName}",
+            caseBase,
+            WidthForBaseType(caseBase),
+            // A held value is a declared type's value, never a size.
+            nonNegative: false,
+            _variants?.TypeCaseAliasChecks(union, caseName) ?? Array.Empty<CheckClause>());
+    }
+
+    private FuncDecl CaseValueFor(Sort unionSort, string union, string caseName, Sort caseSort)
+    {
+        var key = (unionSort.Id, union, caseName, "\u0000case");
+        if (_payloadAccessors.TryGetValue(key, out var existing)) return existing;
+        var decl = _ctx.MkFuncDecl($"{union}_{caseName}_value", unionSort, caseSort);
+        _payloadAccessors[key] = decl;
+        return decl;
+    }
+
+    /// <summary>
+    /// A value of a case type at a slot of the union that lists it (#1241,
+    /// D8): the case's constructor applied to the value. A type case is a
+    /// constructor of the union's sort, so the term is that case, holds the
+    /// value, and is no other case: its recogniser holds, its accessor gives
+    /// the value back, and the union's exhaustiveness and exclusivity axioms
+    /// cover it as they cover a subject.
+    /// </summary>
+    private Expr ConstructCase(Expr value, string union, string caseName)
+    {
+        if (_variants?.TypeCaseBaseType(union, caseName) is not { } caseBase)
+        {
+            throw new EncoderUnknownException(
+                $"a value fills the case `{caseName}` of `{union}`, which this tier cannot read as a type "
+                + "case, so the conversion is not encoded by the SMT expression encoder");
+        }
+        var caseSort = SmtTypeMapping.SortFor(_ctx, caseBase);
+        if (!value.Sort.Equals(caseSort))
+        {
+            throw new EncoderUnknownException(
+                $"a value of sort `{value.Sort}` fills the case `{caseName}` of `{union}`, whose type has the "
+                + $"sort `{caseSort}`, so the conversion is not encoded by the SMT expression encoder");
+        }
+        var unionSort = SmtTypeMapping.SortFor(_ctx, union);
+        var key = (unionSort.Id, union, caseName);
+        if (!_caseConstructors.TryGetValue(key, out var constructor))
+        {
+            constructor = _ctx.MkFuncDecl($"mk_{union}_{caseName}", caseSort, unionSort);
+            _caseConstructors[key] = constructor;
+        }
+        var term = _ctx.MkApp(constructor, value);
+        _domainAxioms.Add((BoolExpr)_ctx.MkApp(RecogniserFor(term, union, caseName), term));
+        _domainAxioms.Add(_ctx.MkEq(_ctx.MkApp(CaseValueFor(unionSort, union, caseName, caseSort), term), value));
+        if (_variants?.VariantsOf(union) is { Count: > 0 } variants)
+            RecordVariantAxioms(term, union, variants);
+        return term;
+    }
+
+    private readonly Dictionary<(uint, string, string), FuncDecl> _caseConstructors = new();
+
     internal FuncDecl RecogniserFor(Expr subject, string union, string variant)
     {
         var key = (subject.Sort.Id, union, variant);
@@ -2596,7 +2782,7 @@ internal sealed class SmtExprEncoder
             var variant = q.Parts[^1];
             var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
             if (_variants?.VariantsOf(union) is not { } variants
-                || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+                || !variants.Any(v => v.Name == variant && v.IsPayloadFree))
                 continue;
             var term = Encode(value, env);
             if (!string.Equals(BaseTypeOf(term), union, StringComparison.Ordinal))
@@ -2721,21 +2907,70 @@ internal sealed class SmtExprEncoder
     /// <summary>The term a member read off <paramref name="obj"/> encodes as.</summary>
     internal Expr Project(Expr obj, string memberName) => EncodeProjection(obj, memberName);
 
+    /// <summary>How many field reads off an input the encoding has made; a
+    /// mark that <see cref="FieldsReadOff"/> reads from.</summary>
+    internal int InputFieldReadCount => _inputFieldReads.Count;
+
+    /// <summary>A field read off an input: its name, the term, and, when the
+    /// claim reads fields off it in turn, its type and those reads.</summary>
+    internal sealed record FieldRead(string Name, Expr Value, string? Type, IReadOnlyList<FieldRead> Fields);
+
+    /// <summary>
+    /// The fields the encoding read off <paramref name="receiver"/> since
+    /// <paramref name="since"/>, nested reads under the field they are read
+    /// off, in the receiver type's declared order (#1241). A counter-example
+    /// shows an input by these values rather than by the solver's own
+    /// <c>Field_…</c> functions, which name no input.
+    /// </summary>
+    internal (string? Type, IReadOnlyList<FieldRead> Fields) FieldsReadOff(Expr receiver, int since)
+    {
+        ArgumentNullException.ThrowIfNull(receiver);
+        return ReadsOff(receiver.Id, since, depth: 0);
+    }
+
+    private (string? Type, IReadOnlyList<FieldRead> Fields) ReadsOff(uint receiver, int since, int depth)
+    {
+        var reads = new List<(string Type, string Member, Expr Read)>();
+        for (var i = since; i < _inputFieldReads.Count; i++)
+        {
+            var (from, type, member, read) = _inputFieldReads[i];
+            if (from == receiver && !reads.Any(r => string.Equals(r.Member, member, StringComparison.Ordinal)))
+                reads.Add((type, member, read));
+        }
+        if (reads.Count == 0) return (null, []);
+        var receiverType = reads[0].Type;
+        var declared = (_equality?.DeclaredFieldsOf(receiverType) ?? []).ToList();
+        var fields = reads
+            .OrderBy(r => declared.IndexOf(r.Member) is var at && at >= 0 ? at : int.MaxValue)
+            .Select(r =>
+            {
+                // Three levels reach every record the repository nests, as
+                // the record witness reads them.
+                var (type, nested) = depth < 2 ? ReadsOff(r.Read.Id, since, depth + 1) : (null, []);
+                return new FieldRead(r.Member, r.Read, type, nested);
+            })
+            .ToList();
+        return (receiverType, fields);
+    }
+
     /// <summary>The prefix of the constant a payload-free variant value
     /// encodes as; the encoder minted it, so a counter-example leaves it out.</summary>
     internal const string VariantValuePrefix = "__variant_";
 
     /// <summary>
     /// Whether a model symbol is one this encoder minted for its own reading
-    /// of a union (a variant value, a recogniser, a payload accessor, a
-    /// match's fall-through) rather than an input of the claim.
+    /// of a union (a variant value, a recogniser, a payload accessor, a case
+    /// constructor, a match's fall-through) or of a record (a field
+    /// projection) rather than an input of the claim.
     /// </summary>
     internal bool IsMintedSymbol(string name) =>
         name.StartsWith(VariantValuePrefix, StringComparison.Ordinal)
         || name.StartsWith(UnmatchedPrefix, StringComparison.Ordinal)
         || name.StartsWith(WithPrefix, StringComparison.Ordinal)
         || _recognisers.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
-        || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
+        || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
+        || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
+        || _projections.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
 
     /// <summary>
     /// A payload-free variant named as a value (<c>Status.Paid</c>, or the
@@ -2752,7 +2987,7 @@ internal sealed class SmtExprEncoder
         var variant = q.Parts[^1];
         var union = q.Parts.Count >= 3 && q.Parts[^2] == "Variants" ? q.Parts[^3] : q.Parts[^2];
         if (_variants?.VariantsOf(union) is not { } variants
-            || !variants.Any(v => v.Name == variant && v.PayloadFields.Count == 0))
+            || !variants.Any(v => v.Name == variant && v.IsPayloadFree))
         {
             return null;
         }
@@ -2765,12 +3000,19 @@ internal sealed class SmtExprEncoder
     }
 
     /// <summary>
-    /// Equality over a union whose effective variants are all payload-free:
-    /// the two values are the same variant (§3.7.5), one recogniser holding
-    /// over both. A union with a payload-bearing variant answers null, and its
-    /// equality stays refused, since its payloads would need a sort each.
+    /// Equality over a union whose effective variants carry no payload
+    /// fields: the two values are the same variant (§3.7.5), one recogniser
+    /// holding over both, and where that variant is a type case (#1241, D8)
+    /// the values it holds are equal under their own type's declared
+    /// equality. A type case is not payload-free, so reading only the
+    /// recognisers would make any two values of <c>union U(Integer)</c>
+    /// equal. A held type whose equality this tier cannot state refuses
+    /// through <see cref="Equate"/>. A union with a payload-bearing variant
+    /// answers null, and its equality stays refused, since its payloads
+    /// would need a sort each.
     /// </summary>
-    private BoolExpr? VariantEquality(Expr left, Expr right, string union, string? path, ref int budget)
+    private BoolExpr? VariantEquality(
+        Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget)
     {
         if (_variants?.VariantsOf(union) is not { Count: > 0 } variants
             || variants.Any(v => v.PayloadFields.Count > 0))
@@ -2786,12 +3028,49 @@ internal sealed class SmtExprEncoder
         }
         RecordVariantAxioms(left, union, variants);
         RecordVariantAxioms(right, union, variants);
-        var same = variants
-            .Select(v => (BoolExpr)_ctx.MkAnd(
-                (BoolExpr)_ctx.MkApp(RecogniserFor(left, union, v.Name), left),
-                (BoolExpr)_ctx.MkApp(RecogniserFor(right, union, v.Name), right)))
-            .ToArray();
-        return same.Length == 1 ? same[0] : _ctx.MkOr(same);
+        visiting ??= new HashSet<string>(StringComparer.Ordinal);
+        var holds = variants.Any(v => v.Holds is not null);
+        if (holds && !visiting.Add(union))
+        {
+            throw new EncoderRefusalException(
+                $"equality at `{path}` is refused: type `{union}` transitively contains itself, and "
+                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope",
+                VerificationFailureReason.EqualityInexpressible);
+        }
+        try
+        {
+            var same = new BoolExpr[variants.Count];
+            for (var i = 0; i < variants.Count; i++)
+            {
+                var v = variants[i];
+                var both = (BoolExpr)_ctx.MkAnd(
+                    (BoolExpr)_ctx.MkApp(RecogniserFor(left, union, v.Name), left),
+                    (BoolExpr)_ctx.MkApp(RecogniserFor(right, union, v.Name), right));
+                if (v.Holds is not null)
+                {
+                    if (_variants.TypeCaseBaseType(union, v.Name) is not { } caseBase)
+                    {
+                        throw new EncoderRefusalException(
+                            $"equality at `{path}` is refused: the type the case `{union}.{v.Name}` holds "
+                            + "does not resolve to a single visible declaration, so its equality is unpinned",
+                            VerificationFailureReason.EqualityInexpressible);
+                    }
+                    both = _ctx.MkAnd(both, Equate(
+                        CaseValue(left, union, v.Name, caseBase),
+                        CaseValue(right, union, v.Name, caseBase),
+                        $"{path}.{v.Name}",
+                        visiting,
+                        ref budget,
+                        caseBase));
+                }
+                same[i] = both;
+            }
+            return same.Length == 1 ? same[0] : _ctx.MkOr(same);
+        }
+        finally
+        {
+            if (holds) visiting.Remove(union);
+        }
     }
 
     /// <summary>Constrain a union-typed input to be exactly one of its

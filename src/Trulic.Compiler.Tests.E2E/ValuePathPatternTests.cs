@@ -212,7 +212,7 @@ public sealed class ValuePathPatternTests : IDisposable
     /// The pattern positions crossed with the remedy classes, because the
     /// remedy depends on both: a payload position binds a name, and the top
     /// level of an arm does not. The position's type comes from
-    /// <c>Binding/PatternSlots</c>, the owner every slot consumer reads.
+    /// <c>Binding/PatternPositions</c> over the typed table, the owner every slot consumer reads.
     /// </summary>
     [Theory]
     [MemberData(nameof(PositionCells))]
@@ -274,13 +274,15 @@ public sealed class ValuePathPatternTests : IDisposable
 
     /// <summary>
     /// What stays legal, run end to end: a variant over its own union and over
-    /// a Color Color subject, a literal, a comparison and a payload pattern. No
-    /// diagnostic at any severity, and every row verifies.
+    /// a subject spelled like its union less the case (a value name starts
+    /// lowercase, #1241 D16, so the Color Color spelling is no value), a
+    /// literal, a comparison and a payload pattern. No diagnostic at any
+    /// severity, and every row verifies.
     /// </summary>
     [Theory]
     [InlineData("s: Status", "Status.Draft", "Status.Draft")]
     [InlineData("s: Status", "Draft", "Status.Draft")]
-    [InlineData("Status: Status", "Status.Draft", "Status.Draft")]
+    [InlineData("status: Status", "Status.Draft", "Status.Draft")]
     [InlineData("s: Integer", "3", "3")]
     [InlineData("s: Integer", "(> 2)", "3")]
     [InlineData("s: Wrap", "W(3)", "Wrap.W(3)")]

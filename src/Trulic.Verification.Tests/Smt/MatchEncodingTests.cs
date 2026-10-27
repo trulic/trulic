@@ -103,6 +103,252 @@ public class MatchEncodingTests
         Assert.Equal(VerificationState.Failed, result.State);
     }
 
+    private const string Card = "Card { Number: 1 }";
+
+    private const string Pay =
+        "shape Card {\n"
+        + "  Number: Integer\n"
+        + "}\n\n"
+        + "shape Invoice {\n"
+        + "  Total: Integer\n"
+        + "}\n\n"
+        + "union Pay(Card, Invoice)\n\n";
+
+    /// <summary>
+    /// A type case is a constructor of the union's sort (#1241, D8): the value
+    /// a <c>Card c</c> arm binds is the card the union holds, so the arm reads
+    /// its fields, and a check one card satisfies holds.
+    /// </summary>
+    [Fact]
+    public void ATypeCaseArm_BindsTheValueTheUnionHolds()
+    {
+        var run = Verify(
+            "module Match.TypeCase\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card c => c.Number > 5\n"
+            + "    Invoice => false\n"
+            + "  } rejects \"a card above five\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Box");
+        Assert.Equal(VerificationState.Verified, result.State);
+    }
+
+    /// <summary>The differential half: no card satisfies the bound arm, and
+    /// the other case is refused, so the check has no value.</summary>
+    [Fact]
+    public void ATypeCaseArm_WhoseValueCannotHold_Fails()
+    {
+        var run = Verify(
+            "module Match.TypeCaseImpossible\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card c => c.Number > 0 && c.Number < 0\n"
+            + "    Invoice => false\n"
+            + "  } rejects \"impossible\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Box");
+        Assert.Equal(VerificationState.Failed, result.State);
+    }
+
+    /// <summary>A type case destructures through its type's fields.</summary>
+    [Fact]
+    public void ATypeCaseDestructure_ReadsTheFieldsOfTheValueItHolds()
+    {
+        var holds = Verify(
+            "module Match.TypeCaseFields\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card { Number: n } => n > 5\n"
+            + "    Invoice { Total: t } => t < 0\n"
+            + "  } rejects \"either case\"\n"
+            + "}\n");
+        var cannot = Verify(
+            "module Match.TypeCaseFieldsImpossible\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + "    Card { Number: n } => n > 0 && n < 0\n"
+            + "    Invoice { Total: t } => t > 0 && t < 0\n"
+            + "  } rejects \"impossible\"\n"
+            + "}\n");
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(holds.Results, r => r.EntryName == "vc.check.Box").State);
+        Assert.Equal(VerificationState.Failed, Assert.Single(cannot.Results, r => r.EntryName == "vc.check.Box").State);
+    }
+
+    /// <summary>
+    /// A type case's named payload, field by field: a wildcard field binds
+    /// nothing, a case that binds and destructures binds the value it holds
+    /// and reads its field from that value, and a literal field is a form
+    /// this tier does not encode, so it refuses naming the form rather than
+    /// matching too often.
+    /// </summary>
+    [Theory]
+    [InlineData("Card { Number: _ } => true", VerificationState.Verified, null)]
+    [InlineData("Card c { Number: n } => c.Number == n && n > 5", VerificationState.Verified, null)]
+    [InlineData("Card { Number: 5 } => true\n    Card => false", VerificationState.Refused, "match arm payload pattern `LiteralExpr`")]
+    public void ATypeCasesNamedPayload_IsReadFieldByField(string arm, VerificationState state, string? refusal)
+    {
+        var run = Verify(
+            "module Match.TypeCasePayload\n\n" + Pay
+            + "shape Box {\n"
+            + "  Content: Pay\n"
+            + "  check match Content {\n"
+            + $"    {arm}\n"
+            + "    Invoice => false\n"
+            + "  } rejects \"a card\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Box");
+        Assert.True(result.State == state, $"{result.State}: {result.Message}");
+        if (refusal is not null)
+            Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A value of a case type at a slot of the union is the case's
+    /// constructor applied to it (#1241, D8): a call that passes a card where
+    /// the union is expected matches the card's arm and reads that card, so
+    /// a claim over every card is proved, and a wrong one is disproved.
+    /// </summary>
+    [Theory]
+    [InlineData("card.Number", VerificationState.Verified)]
+    [InlineData("card.Number + 1", VerificationState.Failed)]
+    public void AValueAtATypeCaseSlot_IsThatCase_HoldingTheValue(string expected, VerificationState state)
+    {
+        var run = Verify("module Match.CaseSlot\n\n" + Pay
+            + "pure Amount(p: Pay): Integer\n"
+            + "  verify \"a card\" {\n"
+            + "    (Card { Number: 2 }) == 2\n"
+            + "  }\n"
+            + "{\n"
+            + "  return match p {\n"
+            + "    Card c => c.Number\n"
+            + "    Invoice i => i.Total\n"
+            + "  };\n"
+            + "}\n\n"
+            + "pure CardAmount(card: Card): Integer\n"
+            + "  verify \"one card\" {\n"
+            + "    (Card { Number: 3 }) == 3\n"
+            + "  }\n"
+            + "  verify \"every card\" forall (card) {\n"
+            + $"    (card) == {expected}\n"
+            + "  }\n"
+            + "{\n"
+            + "  return Amount(card);\n"
+            + "}\n");
+
+        var claim = run.Results.Where(r => r.EntryName.Contains("CardAmount", StringComparison.Ordinal)
+            && r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase)).ToList();
+        var result = Assert.Single(claim);
+        Assert.True(result.State == state,
+            $"{result.State}: {result.Message}\n" + string.Join("\n", run.Results.Select(r => r.EntryName)));
+    }
+
+    /// <summary>
+    /// Two values of a union with type cases are equal when they are the same
+    /// case holding equal values (#1241, D8, §3.7.5), not merely the same
+    /// case: a type case carries a value, so it is not payload-free. A claim
+    /// that any two values are equal is disproved, even over a union of one
+    /// case (<c>union Only(Integer)</c>, where every value is the same case
+    /// and reading only the case proved it), a reflexive one is proved,
+    /// and equality of the values the union is built from is equality of the
+    /// unions. A held type whose equality the solver cannot state refuses
+    /// rather than proves.
+    /// </summary>
+    [Theory]
+    [InlineData("union Only(Integer)\n\n", "Only", "1", "(a, b) == true", VerificationState.Failed)]
+    [InlineData("union Only(Integer)\n\n", "Only", "1", "(a, a) == true", VerificationState.Verified)]
+    [InlineData(Pay + "union Lone(Card)\n\n", "Lone", Card, "(a, b) == true", VerificationState.Failed)]
+    [InlineData("union Held(Integer, String)\n\n", "Held", "1", "(a, b) == true", VerificationState.Failed)]
+    [InlineData("union Held(Integer, String)\n\n", "Held", "1", "(a, a) == true", VerificationState.Verified)]
+    [InlineData(Pay, "Pay", Card, "(a, b) == true", VerificationState.Failed)]
+    [InlineData(Pay, "Pay", Card, "(a, a) == true", VerificationState.Verified)]
+    [InlineData(Pay + "union Tender(Card) {\n  Cash\n}\n\n", "Tender", Card, "(a, b) == true", VerificationState.Failed)]
+    [InlineData(Pay + "union Tender(Card) {\n  Cash\n}\n\n", "Tender", Card, "(a, a) == true", VerificationState.Verified)]
+    public void EqualityOverTypeCases_ComparesTheValuesHeld(
+        string declarations, string union, string value, string claim, VerificationState state)
+    {
+        var run = Verify("module Match.CaseEquality\n\n" + declarations
+            + $"pure Same(a: {union}, b: {union}): Boolean\n"
+            + $"  verify \"one value\" {{\n    ({value}, {value}) == true\n  }}\n"
+            + "  verify \"every pair\" forall (a, b) {\n"
+            + $"    {claim}\n"
+            + "  }\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
+        Assert.True(result.State == state, $"{result.State}: {result.Message}");
+    }
+
+    /// <summary>
+    /// Equality of two integers is equality of the unions built from them:
+    /// the claim holds only if the comparison reads the values held.
+    /// </summary>
+    [Fact]
+    public void EqualityOfTheValuesHeld_IsEqualityOfTheUnions()
+    {
+        var run = Verify("module Match.CaseEqualityBuilt\n\n"
+            + "union Held(Integer, String)\n\n"
+            + "pure Same(a: Held, b: Held): Boolean\n"
+            + "  verify \"one value\" {\n    (1, 1) == true\n  }\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "}\n\n"
+            + "pure SameNumber(x: Integer, y: Integer): Boolean\n"
+            + "  verify \"one pair\" {\n    (1, 2) == false\n  }\n"
+            + "  verify \"every pair\" forall (x, y) {\n"
+            + "    (x, y) == (x == y)\n"
+            + "  }\n"
+            + "{\n"
+            + "  return Same(x, y);\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName.Contains("SameNumber", StringComparison.Ordinal)
+            && r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
+        Assert.True(result.State == VerificationState.Verified, $"{result.State}: {result.Message}");
+    }
+
+    /// <summary>
+    /// A type case whose held type has no equality the solver can state (a
+    /// union with a payload, or a type that holds the union again) refuses
+    /// rather than proving a claim that reads only which case each value is.
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "union Inner {\n  Num(Value: Integer)\n}\n\nunion Outer(Inner)\n\n",
+        "Inner.Num(1)",
+        "`Inner` has no declared equality")]
+    [InlineData(
+        "shape Node {\n  Next: Outer\n}\n\nunion Outer(Node) {\n  End\n}\n\n",
+        "Outer.End",
+        "`Outer` transitively contains itself")]
+    public void EqualityOverATypeCaseWithoutAnExpressibleEquality_Refuses(
+        string declarations, string value, string refusal)
+    {
+        var run = Verify("module Match.CaseEqualityOpaque\n\n" + declarations
+            + "pure Same(a: Outer, b: Outer): Boolean\n"
+            + $"  verify \"one value\" {{\n    ({value}, {value}) == true\n  }}\n"
+            + "  verify \"every pair\" forall (a, b) {\n"
+            + "    (a, b) == true\n"
+            + "  }\n"
+            + "{\n"
+            + "  return a == b;\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName.Contains("every", StringComparison.OrdinalIgnoreCase));
+        Assert.True(result.State == VerificationState.Refused, $"{result.State}: {result.Message}");
+        Assert.Contains(refusal, result.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>A guarded arm conjoins its guard to the arm's pattern.</summary>
     [Fact]
     public void AGuardedArm_ConjoinsItsGuard()
@@ -256,6 +502,48 @@ public class MatchEncodingTests
 
         var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
         Assert.Equal(VerificationState.Verified, result.State);
+    }
+
+    /// <summary>
+    /// The value a type case holds is a payload like a named field's, so it
+    /// carries what its declared type admits (#1241): the alias checks of a
+    /// refined alias it is, the alias checks of a field read off a shape it
+    /// is, and, for a union it is, those of the value that union holds in
+    /// turn. Each narrowed arm no runtime value meets reports the type
+    /// uninhabited; each control that one meets leaves it inhabited.
+    /// </summary>
+    /// <remarks>
+    /// The held value was minted bare, so <c>Positive n</c> ranged over every
+    /// integer and <c>n &lt;= 0</c> reported a <c>Holder</c> no run can build.
+    /// </remarks>
+    [Theory]
+    [InlineData("union Only(Positive)", "Only", "Positive n => n <= 0", VerificationState.Failed)]
+    [InlineData("union Only(Positive)", "Only", "Positive n => n > 5", VerificationState.Verified)]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card c => c.Number <= 0", VerificationState.Failed)]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card { Number: n } => n <= 0", VerificationState.Failed)]
+    [InlineData("shape Card {\n  Number: Positive\n}\n\nunion Lone(Card)", "Lone", "Card c => c.Number > 5", VerificationState.Verified)]
+    [InlineData("union Inner(Positive)\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Positive n => n <= 0\n    }", VerificationState.Failed)]
+    [InlineData("union Inner(Positive)\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Positive n => n > 5\n    }", VerificationState.Verified)]
+    [InlineData("union Inner {\n  Num(Value: Positive)\n}\n\nunion Outer(Inner)", "Outer", "Inner i => match i {\n      Num(v) => v <= 0\n    }", VerificationState.Failed)]
+    public void ATypeCasesHeldValue_CarriesWhatItsTypeAdmits(
+        string declarations, string union, string arm, VerificationState expected)
+    {
+        var run = Verify(
+            "module Match.HeldRefinement\n\n"
+            + "type Positive: Integer\n"
+            + "  check value > 0 rejects \"not positive\"\n\n"
+            + declarations + "\n\n"
+            + "shape Holder {\n"
+            + "  Held: " + union + "\n"
+            + "  check match Held {\n"
+            + "    " + arm + "\n"
+            + "  } rejects \"narrowed\"\n"
+            + "}\n");
+
+        var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
+        Assert.True(result.State == expected, $"{result.State} ({result.Reason}): {result.Message}");
+        if (expected == VerificationState.Failed)
+            Assert.Equal(VerificationFailureReason.TypeUninhabited, result.Reason);
     }
 
     // ---- the refusals that remain ------------------------------------------

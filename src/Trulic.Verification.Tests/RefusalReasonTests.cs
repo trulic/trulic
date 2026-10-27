@@ -423,7 +423,7 @@ public class RefusalReasonTests : IDisposable
         Assert.Equal(
             new (string Reason, int Sites)[]
             {
-                ("EqualityInexpressible", 7),
+                ("EqualityInexpressible", 9),
                 ("RefusedOperator", 13), // 12 -> 13: an assumed inexact Decimal product (#910)
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)

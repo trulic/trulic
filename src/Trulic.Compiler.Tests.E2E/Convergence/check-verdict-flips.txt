@@ -1,7 +1,5 @@
 // A check-verdict flip from the baseline, one per line: "+" (a new diagnostic) or "-" (a gone one),
 // the program, a tab, the verdict line, then " # " and the reason.
-- probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2157 33:5 # the let over the rejecting call is read from the table (Integer), so the arm rule for a bare name over a subject with no variants answers; the hole stays quiet beside it
-+ probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2100 33:5 # the same: TRULIC2100 names the cause the hole stood for
 - probe:763-a-subject-typed-by-an-imported-field	Error TRULIC2076 29:11 # the let over `h.S` is the library's `Sig`, read in its declaring module (#763, #856), so `Ready`'s `Amount` is a Decimal and `4 / 1` fills it; the emitter reads the same table and the host compiles
 - probe:784-empty-list-fold-seed	Error TRULIC2121 28:14 # D1: the `let seed = []` is typed by its use as the seed of a fold whose result the return types (#1241); the probe flips to clean
 + doc:docs/language-reference.md#Docs.LetTwoUses	Error TRULIC2157 9:14 # a new reference block (§3.15.3) that demonstrates two uses at two types
@@ -51,3 +49,49 @@
 + probe:794-time-literal-in-pattern-position	Error TRULIC2158 27:5 # a call of a built-in constructor is no constant pattern (#794, #1241); the probe flips from invariant-violation CS0246
 + probe:996-comparison-pattern-over-a-string-subject	Error TRULIC2101 13:5 # a comparison pattern orders numbers (#996, #1241); the probe flips from invariant-violation CS8781
 + probe:839-a-transition-row-head-that-names-no-entry	Error TRULIC2157 38:7 # a transition row head names an entry of its block (#743, #1241 D15); the probe flips from invariant-violation CS0117
+- probe:706-value-named-bytes-calls-a-member	Error TRULIC2002 23:10 # D16 (#1241): compile fix renamed the parameter Bytes to bytes, and the rationale grew by five lines; the member call is refused as before
++ probe:706-value-named-bytes-calls-a-member	Error TRULIC2002 28:10 # D16 (#1241): compile fix renamed the parameter Bytes to bytes, and the rationale grew by five lines; the member call is refused as before
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 20:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 21:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 32:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 44:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 45:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 56:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 57:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 68:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 69:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 80:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2100 81:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 20:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 21:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 32:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 44:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 45:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 56:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 57:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 68:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 69:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 80:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
++ probe:1032-variant-pattern-over-a-map-callback	Error TRULIC2098 81:5 # D16 (#1241): a case of another union over an entry is TRULIC2098, which names the union that declares it
+- probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Error TRULIC2157 33:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
+- probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Warning TRULIC3003 24:1 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
++ probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Warning TRULIC2049 36:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
++ probe:1109-a-bare-name-over-a-let-from-a-rejecting-call	Warning TRULIC3003 26:1 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
+- probe:1105-a-bare-name-over-a-zero-argument-call-form	Error TRULIC2100 13:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
++ probe:1105-a-bare-name-over-a-zero-argument-call-form	Warning TRULIC2049 16:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm is legal and the `_` after it is unreachable; the comment grew by two lines
+- probe:990-same-named-union-literal-refusal	Error TRULIC2101 26:13 # each pattern reads its slot type from the typed table, the library union in its own module, so `V` is a Boolean and the literals fit (#644, #1241)
+- probe:990-same-named-union-literal-refusal	Error TRULIC2101 27:13 # each pattern reads its slot type from the typed table, the library union in its own module, so `V` is a Boolean and the literals fit (#644, #1241)
+- probe:994-transition-self-path-shadowed-by-a-parameter	Error TRULIC2002 39:15 # D16 (#1241): compile fix renamed the parameter Count to count, so no parameter shadows the field and the program is legal
+- probe:994-transition-self-path-shadowed-by-a-parameter	Error TRULIC2116 39:15 # D16 (#1241): compile fix renamed the parameter Count to count, so no parameter shadows the field and the program is legal
+- probe:611-bare-identifier-arm-name-read-in-the-arm	Error TRULIC2002 18:12 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm and its reads are legal
+- probe:611-bare-identifier-arm-name-read-in-the-arm	Error TRULIC2002 18:21 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm and its reads are legal
+- probe:611-bare-identifier-arm-name-read-in-the-arm	Error TRULIC2100 18:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm and its reads are legal
+- probe:673-identifier-arm-over-scalar-subject	Error TRULIC2100 21:5 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm covers every value and is legal
+- probe:673-identifier-arm-over-scalar-subject	Warning TRULIC2102 20:10 # D16 (#1241): a lowercase name at the top of an arm binds the subject, so the arm covers every value and is legal
++ probe:979-a-capitalised-receiver-parses-as-a-qualified-name	Error TRULIC2119 30:16 # D16 (#1241): compile fix renamed the parameter Settings to settings, so the receiver is a value and TRULIC2119 sees the contextual call (#694)
+- probe:795-zone-bound-name	Error TRULIC2002 41:16 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
+- probe:795-zone-bound-name	Error TRULIC2110 32:10 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
+- probe:795-zone-bound-name	Error TRULIC2110 41:16 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
++ probe:795-zone-bound-name	Error TRULIC2002 46:16 # D16 (#1241): compile fix renamed the parameter Zone to zone, so no value owns the head Zone; zone.Named is a member Outer does not declare
++ doc:docs/language-reference.md#Docs.Tally	Error TRULIC2168 15:18 # D8b (#1241): §3.5.3 demonstrates a value that converts to two type cases
++ doc:docs/language-reference.md#Docs.Loaded	Error TRULIC2167 8:17 # D8b (#1241): §3.5.3 demonstrates a bare type parameter as a case
