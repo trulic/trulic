@@ -2978,7 +2978,10 @@ public sealed partial class Parser
             SkipNewlines();
         }
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Transition);
-        return Spanned(new VerifyAssertion(from is null ? [sequence] : [sequence, from], expectation, loc));
+        return Spanned(new VerifyAssertion(from is null ? [sequence] : [sequence, from], expectation, loc)
+        {
+            StartsFromState = from is not null,
+        });
     }
 
     private VerifyAssertion ParseTransitionVerifyAssertion(bool forall = false)

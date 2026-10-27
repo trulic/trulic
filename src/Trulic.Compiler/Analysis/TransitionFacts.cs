@@ -36,16 +36,17 @@ internal static class TransitionFacts
 
     /// <summary>The fact sequence a verify row folds (<c>[e1, e2] is …</c>,
     /// or <c>[e1, e2] from State is …</c>), or null for a row that calls a
-    /// transition.</summary>
+    /// transition. A second input makes it a row of facts only when the
+    /// parser read a <c>from</c> (<see cref="VerifyAssertion.StartsFromState"/>).</summary>
     internal static ListExpr? SequenceOf(VerifyAssertion assertion) =>
-        assertion.Inputs.Count is 1 or 2 && assertion.Inputs[0] is ListExpr sequence ? sequence : null;
+        assertion.Inputs.Count == (assertion.StartsFromState ? 2 : 1) && assertion.Inputs[0] is ListExpr sequence ? sequence : null;
 
     /// <summary>The state a row of facts folds from when it says so
     /// (<c>[e1] from Paid is …</c>, #744), its second input; null for a row
     /// that folds from the block's seed, or for a row that is no row of
     /// facts.</summary>
     internal static AstNode? FromStateOf(VerifyAssertion assertion) =>
-        SequenceOf(assertion) is not null && assertion.Inputs.Count == 2 ? assertion.Inputs[1] : null;
+        assertion.StartsFromState && SequenceOf(assertion) is not null ? assertion.Inputs[1] : null;
 
     /// <summary>
     /// The group a fact sequence folds through: the block's one group, or the

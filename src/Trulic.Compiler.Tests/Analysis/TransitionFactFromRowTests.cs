@@ -86,6 +86,43 @@ public class TransitionFactFromRowTests
         Assert.Equal("OrderStatus.Paid", row.GetProperty("from").GetString());
     }
 
+    /// <summary>
+    /// A function row whose first argument is a list and which passes a
+    /// second is no row of facts: only the parser's <c>from</c> marks one,
+    /// not the shape of its inputs.
+    /// </summary>
+    [Fact]
+    public void AFunctionRowWithAListAndASecondArgument_IsNoRowFromAState()
+    {
+        const string source = """
+            module Test.NotFrom
+
+            pure Pick(names: List<String>, locale: String): String
+              verify "pick" {
+                (["a", "b"], "x") == "x"
+              }
+            {
+              return locale;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var row = module.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single().VerifyBlocks[0].Assertions[0];
+        Assert.Null(TransitionFacts.SequenceOf(row));
+        Assert.Null(TransitionFacts.FromStateOf(row));
+
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var markdown = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+        Assert.Contains("([\"a\", \"b\"], \"x\")", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain(" from \"x\"", markdown, StringComparison.Ordinal);
+
+        var json = DocumentationJsonEmitter.Emit(analysis.Modules, analysis);
+        using var doc = JsonDocument.Parse(json);
+        var assertion = doc.RootElement.GetProperty("modules")[0].GetProperty("functions")[0]
+            .GetProperty("verifications")[0].GetProperty("assertions")[0];
+        Assert.Equal(["[\"a\", \"b\"]", "\"x\""], assertion.GetProperty("inputs").EnumerateArray().Select(i => i.GetString()));
+        Assert.False(assertion.TryGetProperty("from", out _));
+    }
+
     [Fact]
     public void ARowFromAStateTheUnionDoesNotDeclare_IsUndefined()
     {

@@ -218,9 +218,9 @@ public class CompletionContractTests
         var workspace = WorkspaceWith("file:///t.trulic", TransitionsSource);
         var completions = CompletionProvider.GetCompletions(workspace, "file:///t.trulic", 9, 5);
 
-        // `ever`, `unchanged`, `NotAllowed` and `otherwise` are read by
-        // position, not reserved.
-        string[] contextual = ["ever", "unchanged", "NotAllowed", "otherwise"];
+        // `ever`, `unchanged`, `NotAllowed`, `otherwise` and `from` (a row
+        // of facts' start state, #744) are read by position, not reserved.
+        string[] contextual = ["ever", "unchanged", "NotAllowed", "otherwise", "from"];
         foreach (var keyword in completions.Where(c => c.Kind == CompKind.Keyword).Select(c => c.Label))
             Assert.True(
                 Token.Keywords.ContainsKey(keyword) || contextual.Contains(keyword),

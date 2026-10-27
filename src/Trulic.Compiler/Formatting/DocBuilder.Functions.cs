@@ -205,7 +205,7 @@ internal sealed partial class DocBuilder
             // as a single self-delimiting expression; a row of facts that
             // names its starting state follows the list with `from State`.
             inputs = a.Inputs.Count > 0 ? Expr(a.Inputs[0]) : T("()");
-            if (a.Inputs is [ListExpr, var from])
+            if (Trulic.Compiler.Analysis.TransitionFacts.FromStateOf(a) is { } from)
                 inputs = Doc.Concat(inputs, T(" from "), Expr(from));
         }
 

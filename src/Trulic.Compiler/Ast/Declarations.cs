@@ -683,6 +683,15 @@ public record VerifyAssertion(
     public bool SubjectExplicit { get; init; }
 
     /// <summary>
+    /// True when the parser read a row of facts that names the state it
+    /// folds from (<c>[e1] from Paid is …</c>, #744); its second input is
+    /// that state. Set only by the parser, never read off the inputs' shape:
+    /// a function row such as <c>(["a"], "x") == …</c> has the same shape
+    /// and is no row of facts.
+    /// </summary>
+    public bool StartsFromState { get; init; }
+
+    /// <summary>
     /// The head <c>ParseTransitionVerifyAssertion</c> synthesizes for a row in a
     /// TRANSITION verify block, or null when the row carries no such head. It
     /// answers about the shape of the row, not where it sits: a function row
