@@ -26,6 +26,11 @@ namespace Trulic.Verification.Smt;
 /// <c>otherwise</c> no input reaches is dead (<c>Failed</c>).</item>
 /// </list>
 /// <para>
+/// A fact's guarded chain (#744) is read the same way, per state it leaves,
+/// with the fact's binding among the inputs (see <c>CollectFactChains</c>);
+/// a fact is never refused, so it has no fallthrough claim.
+/// </para>
+/// <para>
 /// The inputs are the transition's parameters and the host's fields, each a
 /// free value of its declared type, ranging over what its type admits (the
 /// alias checks and the representable width). A union-typed input ranges over
@@ -133,8 +138,103 @@ internal static class TransitionChainGenerator
                                 + "for every input one of its arrows' guards holds")));
                 }
             }
+            CollectFactChains(subjects, module, sourceFile, analysis, declaration, host, kind!, fields!, checks!, block);
         }
         return subjects;
+    }
+
+    /// <summary>
+    /// A fact's guarded chains (#744), read as a command's are: the arrows
+    /// of one variant, across every member of the group that names it, that
+    /// leave one state, top down; an arm an earlier unguarded arrow takes
+    /// first is TRULIC2049's and has no VC. The inputs are the host's fields
+    /// and the member's binding, the whole variant, which ranges over that
+    /// variant of the handled union. A fact is never refused, so there is no
+    /// <c>otherwise</c> to reach. The states are the block's: a union
+    /// block's variants, a field machine's governed union, and a whole
+    /// record's one state, <c>_</c>.
+    /// </summary>
+    private static void CollectFactChains(
+        List<ModuleVcSubject> subjects, ModuleDecl module, string sourceFile, ModuleAnalysis analysis,
+        AstNode declaration, string host, string kind, IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks, TransitionsBlock block)
+    {
+        if (block.Handles.Count == 0) return;
+        IReadOnlyList<string?> states;
+        if (block.WholeRecord)
+            states = [null];
+        else if (declaration is UnionDecl union)
+            states = [.. union.Variants.Select(v => v.Name)];
+        else if (block.TargetField is { } field
+                 && fields.FirstOrDefault(f => f.Name == field) is { } governedField
+                 && analysis.EffectiveVariantsOf(analysis.BaseTypeName(governedField.Type)) is { } variants)
+            states = [.. variants.Select(v => v.Name)];
+        else
+            return;
+
+        foreach (var group in block.Handles)
+        {
+            foreach (var variant in TransitionFacts.VariantsNamed(group))
+            {
+                var arrows = TransitionFacts.ArrowsOf(group, variant);
+                if (arrows.All(pair => pair.Arrow.Guard is null) || arrows.Any(pair => pair.Arrow.Inherited)) continue;
+                var member = arrows[0].Fact;
+                var bindings = arrows.Select(pair => pair.Fact.Binding).OfType<string>()
+                    .Distinct(System.StringComparer.Ordinal).ToList();
+                var inputs = new Dictionary<string, string>(System.StringComparer.Ordinal);
+                foreach (var f in fields) inputs[f.Name] = f.Type.Name;
+                foreach (var binding in bindings) inputs[binding] = group.Union.Name;
+                var inputList = inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
+                var invariants = checks
+                    .Where(check => !Names(check.Condition).Any(bindings.Contains))
+                    .Select(check => check.Condition)
+                    .ToList();
+                var governed = block.TargetField is { } targetField && !bindings.Contains(targetField)
+                    && fields.Any(f => f.Name == targetField)
+                    ? targetField
+                    : null;
+                var target = TransitionChains.FactChainOwner($"{module.Name}.{host}", group, variant);
+                var context = $"fact '{variant}' of `handles {group.Union.Name}` in {kind} '{host}'";
+                var uncertified = new UncertifiedOnce(member, context);
+                foreach (var state in states)
+                {
+                    var chain = arrows
+                        .Select(pair => pair.Arrow)
+                        .Where(arrow => TransitionFacts.Leaves(arrow, state)
+                            && !TransitionChains.FactArmShadowed(group, variant, arrow, state))
+                        .ToList();
+                    if (chain.All(arrow => arrow.Guard is null)) continue;
+                    var source = state ?? TransitionChains.Any;
+                    var from = state is null ? "`_`" : $"'{state}'";
+                    var hostFacts = new HostFacts(invariants, state is null ? null : governed, source)
+                    {
+                        Events = [.. bindings.Select(binding => (binding, variant))],
+                    };
+                    for (var i = 0; i < chain.Count; i++)
+                    {
+                        var index = i;
+                        var arrow = chain[i];
+                        subjects.Add(new ModuleVcSubject(
+                            EntryName: $"vc.arrow.{host}.{group.Union.Name}.{variant}.{source}.{index}",
+                            SourceFile: sourceFile,
+                            Line: arrow.Location.Line,
+                            Column: arrow.Location.Column,
+                            TargetFunction: target,
+                            Claim: ModuleVcClaim.TransitionArrowReachability,
+                            Tier: VcTier.Fast,
+                            Discharge: (s, ctx) => Discharge(
+                                s, analysis, inputList, hostFacts, chain.Take(index).ToList(), arrow.Guard, ctx.Diagnostics,
+                                uncertified,
+                                onSat: (_, _) => null,
+                                onUnsat: () =>
+                                    $"an arrow of {context} is never taken from {from}: " +
+                                    (index == 0
+                                        ? "no input satisfies its `when` guard"
+                                        : "the earlier arrows' guards already hold for every input its guard admits"))));
+                    }
+                }
+            }
+        }
     }
 
     /// <summary>The values a guard reads: the host's fields, then the
@@ -151,7 +251,12 @@ internal static class TransitionChainGenerator
     /// <summary>What a shape's or an entity's record brings to a chain: the
     /// host's <c>check</c> conditions, and the governed field (null on a union
     /// or a creation chain), which holds <paramref name="Source"/>.</summary>
-    private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source);
+    private sealed record HostFacts(IReadOnlyList<AstNode> Invariants, string? GovernedField, string Source)
+    {
+        /// <summary>A fact's bindings (#744), each the whole variant the
+        /// chain is about: the input holds that variant of its union.</summary>
+        public IReadOnlyList<(string Input, string Variant)> Events { get; init; } = [];
+    }
 
     /// <summary>
     /// Asks whether some input takes the position after <paramref name="priors"/>:
@@ -205,6 +310,15 @@ internal static class TransitionChainGenerator
             {
                 solver.Assert((BoolExpr)ctx.MkApp(
                     encoder.RecogniserFor(state.Const, state.TypeName, host.Source), state.Const));
+            }
+            foreach (var (input, variant) in host.Events)
+            {
+                if (consts.FirstOrDefault(c => c.Name == input) is { Variants: not null } bound
+                    && bound.Variants.Any(v => v.Name == variant))
+                {
+                    solver.Assert((BoolExpr)ctx.MkApp(
+                        encoder.RecogniserFor(bound.Const, bound.TypeName, variant), bound.Const));
+                }
             }
             foreach (var invariant in host.Invariants)
             {

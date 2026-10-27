@@ -195,7 +195,30 @@ public sealed class ContractValidator
 
             var tally = verifyIndex.TryGetValue(entry.Name, out var v) ? v : new VerifyTally();
 
-            if (chained)
+            if (chained && transitions.WholeRecord)
+            {
+                // A whole record (#744) is its one state, so its arrows have
+                // no target to tell them apart: each arrow is behavior of its
+                // own, and owes a successful row that checks the record it
+                // ends in. Which arrow a row takes is the guards' business,
+                // so the rows are counted: the arrows past the count owe one.
+                var live = entry.Arrows.Where(arrow => !TransitionChains.Shadowed(entry, arrow)).ToList();
+                for (var i = tally.ResultRows; i < live.Count; i++)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingHappyPathVerification,
+                        $"Transition '{declName}.{entry.Name}' has {live.Count} arrows and {tally.ResultRows} successful " +
+                            $"row{(tally.ResultRows == 1 ? "" : "s")} that check the record it ends in: a guarded transition " +
+                            "on a whole record owes such a row for each arrow",
+                        DiagnosticSeverity.Error,
+                        live[i].Location)
+                    {
+                        Help = "add a row whose inputs take this arrow and whose result is checked, " +
+                            $"`{entry.Name}(…) is {{ Field: value }}` or `== {declName} {{ … }}`",
+                    });
+                }
+            }
+            else if (chained)
             {
                 // One row per arrow with a distinct target: a row whose result
                 // is the arrow's target state. `unchanged` ends where it began,
@@ -225,7 +248,7 @@ public sealed class ContractValidator
                     }
                 }
             }
-            else if (tally.HappyPathCount == 0)
+            else if (transitions.WholeRecord ? tally.ResultRows == 0 : tally.HappyPathCount == 0)
             {
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.MissingHappyPathVerification,
@@ -279,6 +302,9 @@ public sealed class ContractValidator
                 .Where(fact => fact.Arrows.Any(arrow => arrow.Checks.Count > 0))
                 .Select(fact => (group, fact.Name))));
         var taken = new HashSet<(HandlesGroup, string)>();
+        // How many rows take each fact: on a whole record each arm that sets
+        // fields owes a row of its own.
+        var takenRows = new Dictionary<(HandlesGroup, string), int>();
         // The last fact of an `is` row, with the state the row ends in.
         var ended = new HashSet<(HandlesGroup, string, string)>();
         // A `rejects` row's rejection, keyed by the group it folds through:
@@ -292,11 +318,14 @@ public sealed class ContractValidator
             var rejects = assertion.Expected.RejectsValue;
             if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
                 rejections.Add((group, rejection));
+            var inRow = new HashSet<string>(StringComparer.Ordinal);
             foreach (var element in sequence.Elements)
             {
                 if (FactOf(element) is not { } fact)
                     continue;
                 taken.Add((group, fact));
+                if (inRow.Add(fact))
+                    takenRows[(group, fact)] = (takenRows.TryGetValue((group, fact), out var rows) ? rows : 0) + 1;
                 if (rejects is not null && rejectCapable.Contains((group, fact)))
                     break;
             }
@@ -313,6 +342,7 @@ public sealed class ContractValidator
             var owedFacts = new HashSet<string>(StringComparer.Ordinal);
             var owedTargets = new HashSet<(string, string)>();
             var owedRejections = new HashSet<string>(StringComparer.Ordinal);
+            var recordArms = new Dictionary<string, List<TransitionArrow>>(StringComparer.Ordinal);
             foreach (var fact in group.Facts)
             {
                 var named = $"`{group.Union.Name}.{fact.Name}`";
@@ -352,6 +382,16 @@ public sealed class ContractValidator
                                 : FromRowHelp(transitions, named, from, end),
                         });
                     }
+                    else if (arrow.WithUpdates.Count > 0 && transitions.WholeRecord)
+                    {
+                        // A whole record (#744) has no target to tell a
+                        // fact's arms apart, so each arm that sets fields
+                        // owes a row that takes the fact, as each arrow of a
+                        // whole record's guarded command owes a row.
+                        if (!recordArms.TryGetValue(fact.Name, out var arms))
+                            recordArms[fact.Name] = arms = [];
+                        arms.Add(arrow);
+                    }
                     else if (arrow.WithUpdates.Count > 0 && !taken.Contains((group, fact.Name)) && owedFacts.Add(fact.Name))
                     {
                         _diagnostics.Add(new Diagnostic(
@@ -377,6 +417,30 @@ public sealed class ContractValidator
                         $"Rejection '{variant}' is declared on fact '{declName}.{fact.Name}' but has no verification",
                         DiagnosticSeverity.Error,
                         check.RejectsExpr.Location));
+                }
+            }
+            // The arms of a variant are read across every member that names it.
+            foreach (var pair in recordArms)
+            {
+                var (variant, recordArmsOf) = (pair.Key, pair.Value);
+                var named = $"`{group.Union.Name}.{variant}`";
+                var rows = takenRows.TryGetValue((group, variant), out var counted) ? counted : 0;
+                for (var arm = rows; arm < recordArmsOf.Count; arm++)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.MissingHappyPathVerification,
+                        recordArmsOf.Count == 1
+                            ? $"Fact '{declName}.{variant}' moves the state, but no row of facts takes it: " +
+                                "a fact arrow that moves the state owes a sequence"
+                            : $"Fact '{declName}.{variant}' has {recordArmsOf.Count} arms that set fields and {rows} " +
+                                $"row{(rows == 1 ? "" : "s")} of facts that take it: on a whole record each arm owes a row",
+                        DiagnosticSeverity.Error,
+                        recordArmsOf[arm].Location)
+                    {
+                        Help = FactRowHelp(transitions, recordArmsOf.Count == 1
+                            ? $"add a row of facts with {named} in it"
+                            : $"add a row of facts with {named} in it for inputs that take this arm"),
+                    });
                 }
             }
         }
@@ -526,6 +590,8 @@ public sealed class ContractValidator
                 else
                 {
                     tally.HappyPathCount++;
+                    if (assertion.Expected.EqualityValue is not null || assertion.Expected.PatternItems is { Count: > 0 })
+                        tally.ResultRows++;
                     if (RowTarget(assertion.Expected, transitions.TargetField) is { } target)
                         tally.Targets.Add(target);
                 }
@@ -542,6 +608,10 @@ public sealed class ContractValidator
     {
         public int HappyPathCount;
         public readonly HashSet<string> Rejections = new();
+
+        /// <summary>The happy-path rows that check the result: an
+        /// expected value, or a pattern with at least one item.</summary>
+        public int ResultRows;
 
         /// <summary>The states the happy-path rows end in, where a row names one.</summary>
         public readonly HashSet<string> Targets = new(StringComparer.Ordinal);

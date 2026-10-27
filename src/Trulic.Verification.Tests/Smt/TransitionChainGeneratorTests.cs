@@ -468,4 +468,255 @@ public class TransitionChainGeneratorTests
             ],
             chains);
     }
+
+    /// <summary>
+    /// A whole record's guarded command (#744) has one chain, from `_`, and
+    /// its arrows' reachability is read there as any chain's (pinned by the
+    /// Codex round 3 class audit: the chain reads TransitionChains, which
+    /// keys a `_` arrow by `_`, not by the graph's sources). The last arrow
+    /// here is never taken: the guards above it cover every number.
+    /// </summary>
+    [Fact]
+    public void AWholeRecordsGuardedCommand_HasItsChainFromTheRecordsOneState()
+    {
+        var output = Run("""
+            module Test.Chains
+
+            shape Profile {
+              Level: Integer
+
+              transitions {
+                init { Level: 0 }
+                Set(n: Integer) {
+                  _ => with { Level: n } when n > 0
+                  _ => with { Level: 0 } when n <= 0
+                  _ => unchanged
+                }
+
+                verify "set" {
+                  Set(Profile { Level: 1 }, 2) is { Level: 2 }
+                  Set(Profile { Level: 1 }, 0) is { Level: 0 }
+                  Set(Profile { Level: 1 }, 3) is { Level: 3 }
+                }
+              }
+            }
+            """);
+
+        var arrows = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability)
+            .OrderBy(r => r.EntryName, StringComparer.Ordinal)
+            .Select(r => (r.EntryName, r.State))
+            .ToList();
+        Assert.Equal(
+            [
+                ("vc.arrow.Profile.Set._.0", VerificationState.Verified),
+                ("vc.arrow.Profile.Set._.1", VerificationState.Verified),
+                ("vc.arrow.Profile.Set._.2", VerificationState.Failed),
+            ],
+            arrows);
+    }
+
+    private static List<(string EntryName, VerificationState State)> Arrows(ModuleVcGenerator.Output output) =>
+        output.Results
+            .Where(r => r.Claim == ModuleVcClaim.TransitionArrowReachability)
+            .OrderBy(r => r.EntryName, StringComparer.Ordinal)
+            .Select(r => (r.EntryName, r.State))
+            .ToList();
+
+    /// <summary>
+    /// A fact's guarded chain (#744) gets the proof a command's does: each
+    /// arrow is taken for some input the arrows above it, across every
+    /// member that names the variant, do not take. Here the second arrow's
+    /// guard implies the first's, so it is never taken, and the block
+    /// compiled clean without saying so. A chain with no guard has no VC.
+    /// </summary>
+    [Fact]
+    public void AFactsShadowedGuardedArrow_IsAFailedReachabilityClaim()
+    {
+        var output = Run("""
+            module Test.FactChains
+
+            union Ev {
+              Reading(N: Integer)
+            }
+
+            union Lamp {
+              Off
+              On
+
+              transitions {
+                init Off
+                handles Ev {
+                  Reading(evt) {
+                    Off => On when evt.N > 10
+                    Off => On when evt.N > 20
+                    _ => unchanged
+                  }
+                }
+
+                verify "readings" {
+                  [Ev.Reading(11)] == On
+                  [Ev.Reading(5)] == Off
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Lamp.Ev.Reading.Off.0", VerificationState.Verified),
+                ("vc.arrow.Lamp.Ev.Reading.Off.1", VerificationState.Failed),
+                ("vc.arrow.Lamp.Ev.Reading.Off.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+        var shadowed = Assert.Single(output.Results, r => r.EntryName == "vc.arrow.Lamp.Ev.Reading.Off.1");
+        Assert.Equal("Test.FactChains.Lamp.Ev.Reading", shadowed.TargetFunction);
+        Assert.Equal(16, shadowed.Line);
+        Assert.Equal(
+            "an arrow of fact 'Reading' of `handles Ev` in union 'Lamp' is never taken from 'Off': " +
+                "the earlier arrows' guards already hold for every input its guard admits",
+            shadowed.Message);
+    }
+
+    /// <summary>On a field machine a fact's chain assumes what a command's
+    /// does: the governed field holds the chain's state, and the host's
+    /// checks hold. A guard that contradicts either is never taken.</summary>
+    [Fact]
+    public void AFieldMachinesFactChain_AssumesTheGovernedStateAndTheChecks()
+    {
+        var output = Run("""
+            module Test.FactChains
+
+            error MeterError {
+              Negative
+            }
+
+            union Ev {
+              Reading(N: Integer)
+            }
+
+            union Mode {
+              Idle
+              Busy
+            }
+
+            shape Meter {
+              State: Mode
+              Limit: Integer
+
+              transitions on State {
+                init { State: Idle, Limit: 5 }
+                handles Ev {
+                  Reading(evt) {
+                    Idle => Busy when State == Mode.Busy
+                    Idle => Busy when Limit < 0
+                    Idle => Busy when evt.N > Limit
+                    _ => unchanged
+                  }
+                }
+
+                verify "readings" {
+                  [Ev.Reading(9)] is { State: Busy }
+                  [Ev.Reading(1)] is { State: Idle }
+                }
+              }
+
+              check Limit >= 0 rejects MeterError.Negative
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Meter.Ev.Reading.Idle.0", VerificationState.Failed),
+                ("vc.arrow.Meter.Ev.Reading.Idle.1", VerificationState.Failed),
+                ("vc.arrow.Meter.Ev.Reading.Idle.2", VerificationState.Verified),
+                ("vc.arrow.Meter.Ev.Reading.Idle.3", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
+
+    /// <summary>A whole record's fact chain runs from `_`, its one state.</summary>
+    [Fact]
+    public void AWholeRecordsFactChain_IsReadFromTheRecordsOneState()
+    {
+        var output = Run("""
+            module Test.FactChains
+
+            union Ev {
+              Reading(N: Integer)
+            }
+
+            shape Tally {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+                handles Ev {
+                  Reading(evt) {
+                    _ => with { Count: 1 } when evt.N > 0
+                    _ => with { Count: 2 } when evt.N > 5
+                    _ => unchanged
+                  }
+                }
+
+                verify "readings" {
+                  [Ev.Reading(1)] is { Count: 1 }
+                  [Ev.Reading(0)] is { Count: 0 }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                ("vc.arrow.Tally.Ev.Reading._.0", VerificationState.Verified),
+                ("vc.arrow.Tally.Ev.Reading._.1", VerificationState.Failed),
+                ("vc.arrow.Tally.Ev.Reading._.2", VerificationState.Verified),
+            ],
+            Arrows(output));
+    }
+
+    /// <summary>A fact guard the encoder cannot state is uncertified, as a
+    /// command's is: its rows are Refused, with one TRULIC3006 warning at
+    /// the fact.</summary>
+    [Fact]
+    public void AFactsRefusedGuardDomain_IsUncertified_WithOneWarningOnTheFact()
+    {
+        var output = Run("""
+            module Test.FactChains
+
+            union Ev {
+              Tagged(Label: String)
+            }
+
+            union Lamp {
+              Off
+              On
+
+              transitions {
+                init Off
+                handles Ev {
+                  Tagged(evt) {
+                    Off => On when evt.Label < "m"
+                    _ => unchanged
+                  }
+                }
+
+                verify "tags" {
+                  [Ev.Tagged("a")] == On
+                }
+              }
+            }
+            """);
+
+        var rows = Arrows(output);
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(VerificationState.Refused, r.State));
+        var warning = Assert.Single(output.Diagnostics, d => d.Code == DiagnosticCodes.ProofRefusedNonExactOperation);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.StartsWith(
+            "The guards of fact 'Tagged' of `handles Ev` in union 'Lamp' are uncertified: the solver refuses them (",
+            warning.Message);
+        Assert.Equal(14, warning.Location.Line);
+    }
 }

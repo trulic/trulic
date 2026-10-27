@@ -29,7 +29,16 @@ as the Markdown page's fact rows show them, each with `from` (the states it
 is taken from, or `_` on a whole record), `any` for an arrow written from
 `_`, `to` or `unchanged`, its `with` updates, `when` and `checks`. Until
 then a whole-record read model's artifact named its facts and nothing they
-do. A `verifyAssertion` gains `from`, the state a row of facts names to
+do.
+A whole record's `transitionGraph` gains `commands`: each command with its
+`params` and its `arrows` (`from`, `any`, `unchanged` or `with`, `when`,
+`checks`, `fulfills`) and its `otherwise`. Its arrows start from `_` and
+enter no state, so no `transitions` edge names them, and until then the
+artifact left a whole record's commands out.
+A fact member's arrow gains `uncertified` when the solver could not state
+the guards of its chain, as a coverage cell's `uncertified` says of a
+command's.
+A `verifyAssertion` gains `from`, the state a row of facts names to
 fold from (`[Ev.Refund] from Paid is Refunded`); its `inputs` then hold the
 sequence alone.
 
