@@ -216,6 +216,65 @@ public sealed class CompileCommandTests
         });
     }
 
+    /// <summary>
+    /// A union with type cases named after a member of the struct it emits
+    /// as (<c>Value</c>) passed analysis and failed in the generated C#
+    /// (CS0542). The run now stops at analysis with TRULIC2169 at the union
+    /// (#1241), before any C# is built.
+    /// </summary>
+    [Fact]
+    public void ATypeUnionNamedAfterAStructMember_StopsAtAnalysis()
+    {
+        InTempWorkspace("""
+            module Repro.UnionName
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Value(Card) {
+              Cash(Amount: Integer)
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains("ERR TRULIC2169 Module.trulic(7,", output, StringComparison.Ordinal);
+            Assert.DoesNotContain("CS0542", output, StringComparison.Ordinal);
+            Assert.Contains("Build aborted due to compilation errors.", output, StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>
+    /// A shape, a union of inline cases, an alias and a field named after a
+    /// member of the C# type they emit as, or after their own type, passed
+    /// analysis and failed in the generated C# (CS0542, CS0119, CS8866). The
+    /// run now stops at analysis with TRULIC2169 at the declaration (#1241).
+    /// So did a union named after a member its <c>transitions</c> block
+    /// generates (#744): the nested <c>Command</c> union, and a status
+    /// column's <c>Name</c>.
+    /// </summary>
+    [Theory]
+    [InlineData("shape Equals {\n  K: Integer\n}", "CS0542")]
+    [InlineData("union GetType {\n  Other(K: Integer)\n  Nothing\n}", "CS0119")]
+    [InlineData("type Value: Integer", "CS0542")]
+    [InlineData("union Mark {\n  Spot(Spot: String)\n  Nothing\n}", "CS8866")]
+    [InlineData("union Command {\n  Open(K: Integer)\n  Nothing\n\n  transitions {\n    Finish: Open => Nothing\n  }\n}", "CS0542")]
+    [InlineData("union Name {\n  Open\n  Done\n\n  transitions {\n    Finish: Open => Done\n  }\n}", "CS0542")]
+    public void ADeclarationNamedAfterAHostMember_StopsAtAnalysis(string declaration, string csharpError)
+    {
+        InTempWorkspace("module Repro.HostName\n\n" + declaration + "\n", dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains("ERR TRULIC2169 Module.trulic(", output, StringComparison.Ordinal);
+            Assert.DoesNotContain(csharpError, output, StringComparison.Ordinal);
+            Assert.Contains("Build aborted due to compilation errors.", output, StringComparison.Ordinal);
+        });
+    }
+
     [Fact]
     public void OptedInVacuousProof_ReportsInformationalEvidenceAndExitsZero()
     {

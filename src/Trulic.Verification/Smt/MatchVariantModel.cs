@@ -51,6 +51,34 @@ internal sealed class MatchVariantModel
             : null;
 
     /// <summary>
+    /// The alias-collapsed base type a type case holds (#1241, D8): <c>Card</c>
+    /// for the case <c>Card</c> of <c>union Payment(Card, Invoice)</c>. Null
+    /// for an inline case, a case the union does not declare, or a union the
+    /// binder cannot pin. The type is read in the module that declares the
+    /// union, as the typing pass reads it.
+    /// </summary>
+    public string? TypeCaseBaseType(string unionName, string caseName) =>
+        _analysis.BindType(TypeRef.Simple(unionName)) is { } union
+        && _analysis.VariantDomainOf(union, _analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is not null
+        && _analysis.CaseTypeOf(union, caseName, _analysis.VariantInjectionScope()) is { } caseType
+            ? _analysis.BaseTypeName(caseType.Type)
+            : null;
+
+    /// <summary>
+    /// The <c>check</c> clauses the alias chain of the type a type case holds
+    /// carries (#1241): <c>value &gt; 0</c> for the case <c>Positive</c> of
+    /// <c>union Only(Positive)</c>. Empty for an inline case, a type that is
+    /// no refined alias, or a union the binder cannot pin. Read from the
+    /// declared case type, not the collapsed one, as for a payload field.
+    /// </summary>
+    public IReadOnlyList<CheckClause> TypeCaseAliasChecks(string unionName, string caseName) =>
+        _analysis.BindType(TypeRef.Simple(unionName)) is { } union
+        && _analysis.VariantDomainOf(union, _analysis.VariantInjectionScope())?.TypeCaseOf(caseName) is not null
+        && _analysis.CaseTypeOf(union, caseName, _analysis.VariantInjectionScope()) is { } caseType
+            ? _analysis.CollectInheritedChecks(caseType.Type.Name)
+            : Array.Empty<CheckClause>();
+
+    /// <summary>
     /// The <c>check</c> clauses a payload field's alias chain carries, or an
     /// empty list when it is not a refined alias.
     /// </summary>

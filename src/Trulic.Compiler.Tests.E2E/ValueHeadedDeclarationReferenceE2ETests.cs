@@ -9,19 +9,22 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// The desired #717 boundary between a value-headed path and a declaration
+/// The #717 boundary between a value-headed path and a declaration
 /// reference. The root axis contains every source root from the issue. The
-/// binder axis is crossed wherever that root can express it. Value bindings
-/// require lower-case identifiers, so a let cannot claim a declaration's
-/// upper-case name. Lambda and pattern binders accept the colliding spelling,
-/// so all three roots carry them.
+/// binder axis is crossed wherever that root can express it: a transition's
+/// arrow holds no <c>let</c>, so only the function root carries one.
 /// The roots are the three source roots reported by #717, and the binding and
 /// resolution axes are hand-kept. A new root or binder does not enter this
 /// issue-bounded cube without an explicit addition.
 /// <para>
-/// The same-type case retains the existing C# Color Color behavior for typed
-/// parameters and the corresponding inferred type for lexical binders. Let
-/// collisions have no source spelling.
+/// A value name starts lowercase (#1241, D16), so the boundary is the case of
+/// the head: <c>tier.Gold</c> is a member of the value <c>tier</c>, and
+/// <c>Tier.Gold</c> is the declaration's, beside any binder. A binder spelled
+/// like the declaration is refused where it is declared: a parameter or a
+/// lambda parameter is <c>TRULIC2165</c>, a pattern names a case
+/// (<c>TRULIC2100</c>), and a <c>let</c> does not parse. The same-type cell,
+/// once C#'s Color Color reading, is the declaration path beside a value of
+/// the declaration's own type.
 /// </para>
 /// </summary>
 public class ValueHeadedDeclarationReferenceE2ETests
@@ -33,6 +36,7 @@ public class ValueHeadedDeclarationReferenceE2ETests
     private static readonly (string Root, string Binding)[] ExpressibleSites =
     [
         ("function", "parameter"),
+        ("function", "let"),
         ("function", "lambda"),
         ("function", "pattern"),
         ("transition-check", "parameter"),
@@ -51,6 +55,18 @@ public class ValueHeadedDeclarationReferenceE2ETests
         return data;
     }
 
+    /// <summary>Every site that can spell the declaration's name as a
+    /// binder, crossed with each resolution that binds a value.</summary>
+    public static TheoryData<string, string, string> CollidingBinderCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        foreach (var (root, binding) in ExpressibleSites)
+        foreach (var resolution in new[] { "invalid-value", "valid-value", "same-type" })
+            if (binding != "let")
+                data.Add(root, binding, resolution);
+        return data;
+    }
+
     public static TheoryData<string, string, string> LegalCells()
     {
         var data = new TheoryData<string, string, string>();
@@ -66,15 +82,16 @@ public class ValueHeadedDeclarationReferenceE2ETests
         Assert.Equal(["function", "transition-check", "transition-update"], Roots);
         Assert.Equal(["parameter", "let", "lambda", "pattern"], Bindings);
         Assert.Equal(["invalid-value", "valid-value", "static", "same-type"], Resolutions);
-        Assert.Equal(9, ExpressibleSites.Length);
-        Assert.Equal(9, InvalidValueCells().Count);
-        Assert.Equal(27, LegalCells().Count);
-        Assert.Equal(36, InvalidValueCells().Count + LegalCells().Count);
-        Assert.Equal(45, LegalCells()
+        Assert.Equal(10, ExpressibleSites.Length);
+        Assert.Equal(10, InvalidValueCells().Count);
+        Assert.Equal(30, LegalCells().Count);
+        Assert.Equal(27, CollidingBinderCells().Count);
+        Assert.Equal(40, InvalidValueCells().Count + LegalCells().Count);
+        Assert.Equal(48, LegalCells()
             .Sum(cell => (string)cell[0] == "function" ? 1 : 2));
 
         Assert.Equal(
-            [("function", "let"), ("transition-check", "let"), ("transition-update", "let")],
+            [("transition-check", "let"), ("transition-update", "let")],
             Roots.SelectMany(root => Bindings.Select(binding => (root, binding)))
                 .Except(ExpressibleSites)
                 .ToArray());
@@ -103,7 +120,35 @@ public class ValueHeadedDeclarationReferenceE2ETests
         var error = Assert.Single(errors);
         Assert.Equal(DiagnosticCodes.UndeclaredMember, error.Code);
         Assert.Equal("Member 'Gold' is not declared for this value", error.Message);
-        Assert.Equal(OffendingGold(source), error.Location);
+        Assert.Equal(OffendingGold(source, "tier"), error.Location);
+    }
+
+    /// <summary>
+    /// A binder spelled like the declaration is refused once, where it is
+    /// declared. A parameter or a lambda parameter is <c>TRULIC2165</c>, and
+    /// its reads still resolve to it, so the only other error is the one the
+    /// renamed program keeps: a member the value does not declare. In a
+    /// pattern the spelling is a case, and the payload's type declares no such
+    /// case (<c>TRULIC2100</c>).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CollidingBinderCells))]
+    public void ABinderSpelledLikeTheDeclaration_IsRefusedAtTheBinder(
+        string root, string binding, string resolution)
+    {
+        var source = Source(root, binding, resolution, binder: "Tier");
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(diagnostic => diagnostic.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+
+        string[] expected = binding == "pattern"
+            ? [DiagnosticCodes.UnknownVariantPattern]
+            : resolution == "invalid-value"
+                ? [DiagnosticCodes.PascalCaseValueName, DiagnosticCodes.UndeclaredMember]
+                : [DiagnosticCodes.PascalCaseValueName];
+        Assert.Equal(expected, errors.Select(error => error.Code).ToArray());
+        if (binding != "pattern")
+            Assert.Contains("rename it to 'tier'", errors[0].Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -142,14 +187,15 @@ public class ValueHeadedDeclarationReferenceE2ETests
         }
     }
 
-    private static string Source(string root, string binding, string resolution)
+    private static string Source(string root, string binding, string resolution, string binder = "tier")
     {
         Assert.Contains(root, Roots);
         Assert.Contains(binding, Bindings);
         Assert.Contains(resolution, Resolutions);
 
         var colliding = resolution != "static";
-        var binder = colliding ? "Tier" : "value";
+        if (!colliding)
+            binder = "value";
         var binderType = resolution switch
         {
             "invalid-value" => "Integer",
@@ -166,7 +212,11 @@ public class ValueHeadedDeclarationReferenceE2ETests
         };
         var memberValue = resolution == "valid-value" ? "Tier.Basic" : "Tier.Gold";
         var otherValue = resolution == "valid-value" ? "Tier.Gold" : "Tier.Basic";
-        var predicate = "Tier.Gold == expected";
+        // The value resolutions read the binder's member; the others read
+        // the declaration's, beside a binder of another spelling.
+        var predicate = resolution is "invalid-value" or "valid-value"
+            ? $"{binder}.Gold == expected"
+            : "Tier.Gold == expected";
 
         return root == "function"
             ? FunctionSource(binding, binder, binderType, binderValue, predicate, memberValue)
@@ -198,13 +248,16 @@ public class ValueHeadedDeclarationReferenceE2ETests
             _ => predicate,
         };
 
+        var body = binding == "let"
+            ? $"let {binder} = {binderValue};\n  return {result};"
+            : $"return {result};";
         return $$"""
             module Test.ValueHeadedPath
             {{Declarations}}
             pure Probe({{parameters}}): Boolean
               verify "value path" { ({{arguments}}) == true }
             {
-              return {{result}};
+              {{body}}
             }
             """;
     }
@@ -305,11 +358,11 @@ public class ValueHeadedDeclarationReferenceE2ETests
         _ => $"Number({binder})",
     };
 
-    private static Trulic.Compiler.Ast.SourceLocation OffendingGold(string source)
+    private static Trulic.Compiler.Ast.SourceLocation OffendingGold(string source, string head)
     {
-        var offset = source.LastIndexOf("Tier.Gold", StringComparison.Ordinal);
+        var offset = source.LastIndexOf(head + ".Gold", StringComparison.Ordinal);
         Assert.True(offset >= 0);
-        offset += "Tier.".Length;
+        offset += head.Length + 1;
         var prefix = source[..offset];
         return new Trulic.Compiler.Ast.SourceLocation(
             prefix.Count(character => character == '\n') + 1,

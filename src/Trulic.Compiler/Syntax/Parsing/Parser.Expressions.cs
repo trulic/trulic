@@ -400,10 +400,16 @@ public sealed partial class Parser
 
             case TokenKind.None:
                 Advance();
-                return Spanned(new NoneExpr(loc));
+                return ArmBinding(Spanned(new NoneExpr(loc)));
+
+            // `Some s`, `Some =>`: the case without its payload, which
+            // matches any value inside (#1241, D16).
+            case TokenKind.Some when _armPatternDepth > 0 && Peek().Kind != TokenKind.LParen:
+                Advance();
+                return ArmBinding(Spanned(new SomeExpr(new IdentifierExpr("_", loc) { End = new SourceLocation(loc.Line, loc.Column + 4) }, loc) { NoPayload = true }));
 
             case TokenKind.Some:
-                return ParseSomeExpr();
+                return ArmBinding(ParseSomeExpr());
 
             case TokenKind.Underscore:
                 Advance();
@@ -439,8 +445,10 @@ public sealed partial class Parser
                 return ParseListLiteral();
 
             // `{ Amount: 10 }`: a construction of the shape its slot states
-            // (#1241, D14). Not in a pattern, where no slot states one.
-            case TokenKind.LBrace when _patternContextDepth == 0 && LooksLikeBareConstruction():
+            // (#1241, D14), or in an arm pattern a destructure of the
+            // subject's own shape (D16). Not in an `is { … }` item, which
+            // reads its own braces.
+            case TokenKind.LBrace when (_patternContextDepth == 0 || _armPatternDepth > 0) && LooksLikeBareConstruction():
                 return ParseBareConstruction();
 
             case TokenKind.LParen:
@@ -463,7 +471,7 @@ public sealed partial class Parser
 
             default:
                 if (IsTypeNameStart(Kind))
-                    return ParseTypeIdentExpr();
+                    return ArmBinding(ParseTypeIdentExpr());
 
                 throw Error(
                     $"expected an expression, found {DescribeActual(Current)}",
@@ -497,6 +505,77 @@ public sealed partial class Parser
     }
 
     /// <summary>
+    /// In an arm pattern, a case followed by a lowercase name binds the value
+    /// the case matches: <c>Gone a</c>, <c>Card c</c>, <c>Some s</c>
+    /// (#1241, D16). A payload may follow the name, as the grammar
+    /// <c>Case [name] [payload]</c> writes it: <c>Card c { Number: n }</c>.
+    /// Anywhere else, or with no name after it, the case is returned as is.
+    /// </summary>
+    private AstNode ArmBinding(AstNode head)
+    {
+        if (_armPatternDepth == 0 || Kind != TokenKind.Identifier || !IsCaseHead(head))
+            return head;
+        var name = Advance();
+        var binder = Spanned(new IdentifierExpr(name.Value, new SourceLocation(name.Line, name.Column)));
+        var matched = head;
+        if (head is IdentifierExpr or QualifiedIdentifierExpr or TypeCasePattern)
+        {
+            if (Kind == TokenKind.LParen)
+            {
+                Advance();
+                var args = ParseCommaSep(ParseCallArg, TokenKind.RParen);
+                Expect(TokenKind.RParen, "to close the case's payload");
+                matched = new CallExpr(head, args, head.Location) { End = PrevEnd };
+            }
+            else if (LooksLikeConstructorBlock())
+            {
+                SkipNewlines();
+                Advance(); // {
+                SkipNewlines();
+                var fields = ParseConstructFields(isMap: false, out var trailingComma);
+                SkipNewlines();
+                ExpectMemberListClose(TokenKind.RBrace, "to close the case's payload", "payload fields");
+                // The head is one of the three the branch admits.
+                var typeRef = head is TypeCasePattern typeCase
+                    ? typeCase.Type
+                    : head is IdentifierExpr id
+                        ? new TypeRef(id.Name, [], id.Location) { End = id.End }
+                        : new TypeRef(string.Join(".", ((QualifiedIdentifierExpr)head).Parts), [], head.Location) { End = head.End };
+                matched = new ConstructExpr(typeRef, fields, head.Location) { TrailingComma = trailingComma, End = PrevEnd };
+            }
+        }
+        return new BindingPattern(matched, binder, head.Location) { End = PrevEnd };
+    }
+
+    /// <summary>
+    /// A lowercase name at the top of an arm or a table cell binds the whole
+    /// value (#1241, D16). It is read as the wildcard case with that name, so
+    /// a name at the top of a pattern is always a case and every binding at
+    /// the top is a <see cref="BindingPattern"/>.
+    /// </summary>
+    private static AstNode TopBinding(AstNode pattern) =>
+        pattern is IdentifierExpr { Name: not "_" } name && !char.IsUpper(name.Name[0])
+            // The wildcard is written nowhere: it spans no text, so no table
+            // keyed by place confuses it with the name.
+            ? new BindingPattern(new IdentifierExpr("_", name.Location) { End = name.Location }, name, name.Location)
+            {
+                End = name.End,
+            }
+            : pattern;
+
+    /// <summary>Whether <paramref name="head"/> is a case a name may follow:
+    /// a PascalCase name, a qualified name, a type case, <c>Some</c>,
+    /// <c>None</c>, or one of them with a payload.</summary>
+    private static bool IsCaseHead(AstNode head) => head switch
+    {
+        IdentifierExpr id => id.Name.Length > 0 && char.IsUpper(id.Name[0]),
+        QualifiedIdentifierExpr or TypeCasePattern or SomeExpr or NoneExpr => true,
+        CallExpr { Target: IdentifierExpr or QualifiedIdentifierExpr } call => IsCaseHead(call.Target),
+        ConstructExpr { Bare: false } => true,
+        _ => false,
+    };
+
+    /// <summary>
     /// A leading-operator comparison pattern (<c>&gt;= 100.00</c>,
     /// <c>&gt; limits.Heavy</c>), read as <c>_ &lt;op&gt; &lt;operand&gt;</c>.
     /// The operand consumes its own postfix suffixes, which the caller's loop
@@ -508,8 +587,19 @@ public sealed partial class Parser
     {
         var loc = Loc;
         var op = Advance();
-        var value = ParsePostfixSuffixes(ParsePrimaryAtom());
-        return Spanned(new BinaryExpr(new IdentifierExpr("_", loc), op.Value, value, loc));
+        // The operand is a value, not a pattern: the D16 arm forms do not
+        // apply inside it.
+        var armDepth = _armPatternDepth;
+        _armPatternDepth = 0;
+        try
+        {
+            var value = ParsePostfixSuffixes(ParsePrimaryAtom());
+            return Spanned(new BinaryExpr(new IdentifierExpr("_", loc), op.Value, value, loc));
+        }
+        finally
+        {
+            _armPatternDepth = armDepth;
+        }
     }
 
     /// <summary>
@@ -608,13 +698,20 @@ public sealed partial class Parser
             var speculated = Speculate(() =>
             {
                 var args = ParseGenericArgList();
-                if (!LooksLikeConstructorBlock(isMapConstructor) && !LooksLikeVariantAfterTypeArguments())
+                if (!LooksLikeConstructorBlock(isMapConstructor) && !LooksLikeVariantAfterTypeArguments()
+                    && !LooksLikeTypeCaseEnd())
                     throw ParseFailureException.Instance;
                 return args;
             });
             if (speculated is not null)
                 typeArgs = speculated;
         }
+
+        // A type case with type arguments in an arm pattern:
+        // `List<Money> xs =>` (#1241, D8b).
+        if (typeArgs.Count > 0 && LooksLikeTypeCaseEnd())
+            return new TypeCasePattern(
+                new TypeRef(string.Join(".", parts), typeArgs, loc) { End = PrevEnd }, loc) { End = PrevEnd };
 
         // A variant of a generic union with its type arguments written on the
         // union: `Box<Integer>.Empty`, `Box<Integer>.Full(1)` (#1241, D2).
@@ -767,6 +864,13 @@ public sealed partial class Parser
         Expect(closing, closeContext);
     }
 
+    /// <summary>Whether, in an arm pattern, what follows the closing
+    /// <c>&gt;</c> of type arguments ends a type case: a binding name, the
+    /// arm's arrow or guard, or the end of a table cell.</summary>
+    private bool LooksLikeTypeCaseEnd() =>
+        _armPatternDepth > 0
+        && Kind is TokenKind.Identifier or TokenKind.Arrow or TokenKind.When or TokenKind.Comma or TokenKind.RParen;
+
     /// <summary>Whether a <c>.</c> and a name follow the closing <c>&gt;</c>
     /// of type arguments: the variant of a generic union.</summary>
     private bool LooksLikeVariantAfterTypeArguments() => Kind == TokenKind.Dot && IsAnyName(Peek().Kind);
@@ -902,7 +1006,7 @@ public sealed partial class Parser
     {
         SkipNewlines();
         var loc = Loc;
-        var pattern = InPatternContext(ParseExpr);
+        var pattern = TopBinding(InArmPattern(ParseExpr));
 
         AstNode? guard = null;
         if (Kind == TokenKind.When)
@@ -989,7 +1093,7 @@ public sealed partial class Parser
         SkipNewlines();
         var loc = Loc;
         Expect(TokenKind.LParen, "to open the table row patterns");
-        var patterns = InPatternContext(() => ParseCommaSep(ParseExpr, TokenKind.RParen));
+        var patterns = InArmPattern(() => ParseCommaSep(() => TopBinding(ParseExpr()), TokenKind.RParen));
         Expect(TokenKind.RParen, "to close the table row patterns");
         Expect(TokenKind.Arrow, "between the table row patterns and its result",
             help: "table rows are written `(pattern, ...) => result`");

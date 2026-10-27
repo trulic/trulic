@@ -36,6 +36,11 @@ internal abstract record Conversion
     /// <summary>A shape or an entity fills a slot of a trait it declares.</summary>
     internal sealed record ToTrait(BoundType Trait) : Conversion;
 
+    /// <summary>A value fills a slot of a union that lists its type as a
+    /// case, or that a pattern narrowed it out of (#1241, D8): the union's
+    /// conversion for <paramref name="Case"/>.</summary>
+    internal sealed record ToCase(BoundType Union, string Case) : Conversion;
+
     /// <summary>Two steps of the lattice, taken in order: an alias read
     /// through its chain and then widened (<c>Age</c> at <c>Decimal</c>), or a
     /// number widened and then entering an alias (<c>Integer</c> at
@@ -204,6 +209,71 @@ internal sealed class TypedModule
             ? ConversionAt(node)
             : null;
 
+    /// <summary>One result of a value at a slot: the node, the type the table
+    /// gives it (null where it gives none), and the part of the slot it
+    /// fills.</summary>
+    internal sealed record ResultAt(AstNode Node, BoundType? Type, BoundType Slot);
+
+    /// <summary>
+    /// The results <paramref name="value"/> gives at <paramref name="slot"/>,
+    /// each with the type this table records for it (#1241, AC4). A value
+    /// that branches gives each of its results (<see cref="ResultFlow.Leaves"/>);
+    /// where a branch lies below it, a <c>Some</c> at an <c>Option</c> gives
+    /// its payload at the payload, a list builder at a <c>List</c>
+    /// (<see cref="ListBuilders"/>) each part at its part of the list, and a
+    /// <c>map</c> at a <c>List</c> its callback's results at the element. A
+    /// value with no branch below it is its own result at the slot. Read by
+    /// the rules that judge a slot result by result: a <c>fold</c> step's body
+    /// at its accumulator, a branching intrinsic argument, a <c>Some</c>, and
+    /// an <c>==</c> operand at the other's type.
+    /// </summary>
+    internal IReadOnlyList<ResultAt> ResultsAt(AstNode value, BoundType slot, ModuleAnalysis analysis)
+    {
+        var results = new List<ResultAt>();
+        Gather(value, slot);
+        return results;
+
+        void Gather(AstNode part, BoundType partSlot)
+        {
+            if (ResultFlow.Branches(part))
+            {
+                foreach (var leaf in ResultFlow.Leaves(part))
+                    Gather(leaf, partSlot);
+                return;
+            }
+            var node = part is ExprStatement { Expression: var expression } ? expression : part;
+            if (ResultFlow.BranchesBelow(node) && analysis.ResolveBaseType(partSlot)?.Base is
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: var container }, TypeArguments: [var argument] })
+            {
+                if (container == "Option" && node is SomeExpr some)
+                {
+                    Gather(some.Value, argument);
+                    return;
+                }
+                if (container == "List" && ListBuilders.Builds(node))
+                {
+                    if (node is ListExpr literal)
+                        foreach (var item in literal.Elements)
+                            Gather(item, argument);
+                    else if (ListBuilders.AddedTo(node) is var (receiver, added))
+                    {
+                        Gather(receiver, partSlot);
+                        Gather(added, argument);
+                    }
+                    else if (node is CallExpr { Arguments: [var repeated, _] })
+                        Gather(repeated, argument);
+                    return;
+                }
+                if (container == "List" && ResultFlow.ElementCallbackBody(node) is { } body)
+                {
+                    Gather(body, argument);
+                    return;
+                }
+            }
+            results.Add(new ResultAt(node, TypeOf(node), partSlot));
+        }
+    }
+
     internal bool HasConversionEntry(AstNode node) =>
         _conversions.ContainsKey(node) || _conversionsAt.ContainsKey(SiteKey.Of(node));
 
@@ -223,6 +293,29 @@ internal sealed class TypedModule
     {
         _types[node] = type;
         _typesAt[SiteKey.Of(node)] = type;
+    }
+
+    private readonly Dictionary<AstNode, BoundType?> _patternSlots = new(ByReference.Instance);
+    private readonly Dictionary<SiteKey, BoundType?> _patternSlotsAt = new();
+
+    /// <summary>
+    /// The type of the value a pattern position matches (#1241): the
+    /// subject at the top of an arm, a variant's payload field, an
+    /// <c>Option</c>'s type argument in <c>Some(…)</c>, a destructured field.
+    /// The typing pass checks the position's pattern against it; every rule
+    /// that judges a position reads it here (<see cref="PatternPositions"/>),
+    /// so no rule types a position again. Null where the pass could not type
+    /// the position, or the node is no pattern position.
+    /// </summary>
+    internal BoundType? PatternSlotOf(AstNode node) =>
+        _patternSlots.TryGetValue(node, out var slot)
+            ? slot
+            : _patternSlotsAt.TryGetValue(SiteKey.Of(node), out slot) ? slot : null;
+
+    internal void RecordPatternSlot(AstNode node, BoundType? slot)
+    {
+        _patternSlots[node] = slot;
+        _patternSlotsAt[SiteKey.Of(node)] = slot;
     }
 
     /// <summary>Records the type of a node the walk builds to ask a

@@ -157,11 +157,12 @@ public class ExpressionKindTypingConvergenceTests
                 Binding: null,
                 BindingNote: "a bare name READS a binding, it never establishes one"),
             ["QualifiedIdentifierExpr"] = new("typed",
-                "a dotted path whose head is a bound value, or an aggregate's named example; "
+                "a dotted path whose head is a declaration, such as an aggregate's named example; "
                 + "the parser produces this node rather than a member-access chain whenever the "
                 + "head is capitalized, so handling only MemberAccessExpr typed one spelling of "
-                + "the same path and declined the other (round 16)",
-                Subject("Cfg: Settings", "Settings.On", "Settings.Off", "Cfg.Enabled"), "clean",
+                + "a path and declined the other (round 16). A value name starts lowercase "
+                + "(#1241, D16), so a bound value's path is always a member-access chain",
+                Subject("", "", "", "Settings.On.Enabled"), "clean",
                 Binding: null,
                 BindingNote: "a dotted path is a read, like the bare name it generalises"),
             ["BinaryExpr"] = new("typed",
@@ -629,6 +630,12 @@ public class ExpressionKindTypingConvergenceTests
             ["ProjectionDecl.EventUnion"] = "declined: the union NAME keys the variant-domain lookup, "
                 + "and the payload field occurrences behind it are seeded through that owner — "
                 + "measured clean on a handler whose payload is typed by a hidden alias",
+            ["UnionDecl.TypeCases"] = "declined: covered by a DIFFERENT mechanism — "
+                + "`ModuleAnalysis.CaseTypeOf` binds a type case in the union's declaring module's scope, "
+                + "and every reader takes a case binder's type from the typed table (#1241, D8, D15)",
+            ["TypeCasePattern.Type"] = "declined: written by the CONSUMER in the arm, exactly as "
+                + "ConstructExpr.Type, and matched against the case names of the subject's union, "
+                + "never resolved as a type of its own",
             ["ShapeDecl.TraitImpls"] = "declined: names a trait CONTRACT this shape satisfies, not a "
                 + "value's declared type; a field typed BY a trait arrives through FieldDecl.Type",
             ["EntityDecl.TraitImpls"] = "declined: as ShapeDecl.TraitImpls — a trait contract the entity satisfies, not the declared type of any value",

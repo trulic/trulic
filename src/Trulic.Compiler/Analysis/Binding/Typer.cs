@@ -1219,6 +1219,8 @@ internal sealed partial class Typer
                     if (!typer._unpinnedRowValues.Contains(node))
                         Hole(node, typer._rejectionTargets.Contains(node) || typer._unpinnedRowValues.Contains(typer._root!) ? null : unpinned);
                 }
+                else if (type is not null && expected is not null && AmbiguousCase(type, expected) is { } ambiguous)
+                    Hole(node, ambiguous, DiagnosticCodes.AmbiguousUnionCase);
                 else if (type is not null && expected is not null
                          && (ScalarSlotMisfit(type, expected, node) ?? PayloadSlotMisfit(type, expected, node)) is { } misfit)
                     Hole(node, misfit.Message, misfit.Code);
@@ -1704,6 +1706,11 @@ internal sealed partial class Typer
                 CallExpr { Target: QualifiedIdentifierExpr { Parts: var path } } call
                     when _typed.SymbolOf(call.Target) is Symbol.Member { Owner: { } receiver } => MemberCall(call, receiver, path[^1]),
                 CallExpr { Target: MemberAccessExpr member } call when ReceiverCallResult(call, member) is { } result => result,
+                // A function that rejects, called on a value (`n.Risky()`): its
+                // success type, as the call on a path's value already reads it.
+                CallExpr { Target: MemberAccessExpr member } call
+                    when _typed.TypeOf(member.Object) is { } receiver
+                    && RejectingReceiverCall(call, receiver, member.MemberName) is { } success => success,
                 CallExpr call when CalledFunction(call) is { } callee =>
                     _analysis.BindType(ExternContracts.GetEffectiveRejects(callee) is not null
                         ? ExternContracts.GetSuccessType(callee)
@@ -2129,6 +2136,12 @@ internal sealed partial class Typer
                         {
                             _lambdaHints[step] = accumulator;
                             _foldAccumulators[call] = accumulator;
+                            // The step's result is a slot of the accumulator
+                            // (#1241, AC4): the body of `acc => x => body` is
+                            // checked there, so the table records where each
+                            // result lands.
+                            if (step.Body is LambdaExpr next && !_lambdaResults.ContainsKey(next))
+                                _lambdaResults[next] = accumulator;
                         }
                         // A `map` callback's result is an element of the slot.
                         if (intrinsic is { Name: var mapped } && call.Arguments[i] is LambdaExpr mapper
@@ -2430,6 +2443,12 @@ internal sealed partial class Typer
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
             if (IntrinsicMember(call.Target) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;
+            // A type case is written over the one value it holds, a value of
+            // the case's type: `Payment.Card(card)` (#1241, D8).
+            if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var caseOwner, Name: var caseName }
+                && _analysis.VariantDomainOf(caseOwner, typer.InjectionScope)?.TypeCaseOf(caseName) is not null)
+                return [.. call.Arguments.Select(_ => _analysis.CaseTypeOf(caseOwner, caseName, typer.InjectionScope) is { } caseType
+                    && !MentionsTypeParameter(caseType) ? caseType : null)];
             // A variant's payload fields are the slots of its construction.
             if (_typed.SymbolOf(call.Target) is Symbol.Variant { Owner: var owner, Name: var variant }
                 && (owner.TypeArguments.Count == 0 || _analysis.GenericUnionOf(owner) is not null)
@@ -2666,7 +2685,7 @@ internal sealed partial class Typer
 
         private static bool HoldsOpenMap(AstNode result) =>
             ResultFlow.Leaves(result).Any(leaf =>
-                (leaf is ExprStatement { Expression: var inner } ? inner : leaf) is ConstructExpr construct && OpenMap(construct));
+                leaf is ConstructExpr construct && OpenMap(construct));
 
         /// <summary>
         /// Walks again, at the join of all results, each result that took no
@@ -2728,6 +2747,7 @@ internal sealed partial class Typer
 
         private void Pattern(AstNode pattern, BoundType? subject, ISet<AstNode> binders, BoundSite? bodySite)
         {
+            _typed.RecordPatternSlot(pattern, subject);
             switch (pattern)
             {
                 case BinaryExpr comparison when ComparisonPatterns.AsLeadingOperatorPattern(comparison) is { } leading:
@@ -2744,6 +2764,20 @@ internal sealed partial class Typer
                     return;
                 case IdentifierExpr { Name: "_" }:
                     return;
+                // A case that binds (`Gone a`, `Some s`), or a name at the top
+                // of an arm, the wildcard case (#1241, D16): the name holds
+                // the value the case matches.
+                case BindingPattern binding:
+                {
+                    Pattern(binding.Case, subject, binders, bodySite);
+                    var held = CaseValueType(binding.Case, subject);
+                    _typed.RecordSymbol(binding.Name, new Symbol.ArmBinder(binding.Name.Name, binding.Name));
+                    _typed.RecordType(binding.Name, held);
+                    _typed.RecordType(binding, subject);
+                    if (held is null)
+                        Hole(binding.Name, $"the type of `{binding.Name.Name}` cannot be inferred here");
+                    return;
+                }
                 case IdentifierExpr binder when binders.Contains(binder):
                     _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
                     var binderType = BinderType(binder.Name, bodySite) ?? subject;
@@ -2809,6 +2843,7 @@ internal sealed partial class Typer
                         // a binder in it reads that field's type.
                         if (field is not null && call.Arguments[i] is IdentifierExpr binder && binders.Contains(binder))
                         {
+                            _typed.RecordPatternSlot(binder, field);
                             _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
                             _typed.RecordType(binder, field);
                         }
@@ -2836,10 +2871,23 @@ internal sealed partial class Typer
                            && ModuleAnalysis.SameType(asVariant.Owner, _analysis.ResolveBaseType(subject)?.Base ?? subject)
                         ? asVariant
                         : null;
-                    var owner = variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
+                    // A type case destructures through its type's own
+                    // fields: `Card { Number: n }` over a `Payment` (#1241, D8).
+                    var typeCase = variantHead is not null
+                        && _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.TypeCaseOf(variantHead.Name) is not null
+                            ? _analysis.CaseTypeOf(variantHead.Owner, variantHead.Name, typer.InjectionScope)
+                            : null;
+                    var owner = typeCase ?? variantHead?.Owner ?? _analysis.ConstructType(construct.Type) ?? subject;
                     var headMisfit = !_deadArm && variantHead is null && HeadMisfit(owner, subject);
                     var fieldsStart = _holes.Count;
-                    var fields = variantHead is not null
+                    var fields = typeCase is not null
+                        ? _analysis.ResolvedDeclarationOf(typeCase)?.Declaration switch
+                        {
+                            ShapeDecl shape => shape.Fields,
+                            EntityDecl entity => entity.Fields,
+                            _ => [],
+                        }
+                        : variantHead is not null
                         ? _analysis.VariantDomainOf(variantHead.Owner, typer.InjectionScope)?.PayloadOf(variantHead.Name)
                         : _analysis.ConstructFields(construct.Type);
                     foreach (var assignment in construct.Assignments)
@@ -2864,6 +2912,7 @@ internal sealed partial class Typer
                         if (slot is not null && owner is not null && _analysis.GenericUnionOf(owner) is not null
                             && assignment.Value is IdentifierExpr binder && binders.Contains(binder))
                         {
+                            _typed.RecordPatternSlot(binder, slot);
                             _typed.RecordSymbol(binder, new Symbol.ArmBinder(binder.Name, binder));
                             _typed.RecordType(binder, slot);
                         }
@@ -2893,8 +2942,37 @@ internal sealed partial class Typer
                             + $"`{subject!.Type.Format()}`, so it can never match",
                             DiagnosticCodes.DeclaredTypeMismatch);
                     }
+                    if (typeCase is not null)
+                        _typed.RecordSymbol(construct.Type, variantHead!);
                     _typed.RecordType(construct.Type, owner);
-                    _typed.RecordType(construct, owner);
+                    _typed.RecordType(construct, typeCase is not null ? variantHead!.Owner : owner);
+                    return;
+                }
+                // A type case written with its type arguments, `List<Money>`
+                // over a `union Amount(Money, List<Money>)` (#1241, D8b).
+                // A generic union's case is spelled at the subject's own
+                // instantiation: `List<Integer>` over a `Loaded<Integer>` is
+                // its case `List<T>`, and `List<String>` there is no case.
+                case TypeCasePattern typeCasePattern:
+                {
+                    var spelled = UnionCases.NameOf(typeCasePattern.Type);
+                    var union = subject is null ? null : _analysis.ResolveBaseType(subject)?.Base;
+                    var domain = union is null ? null : _analysis.VariantDomainOf(union, typer.InjectionScope);
+                    var caseName = domain?.TypeCaseOf(spelled) is not null ? domain.CaseName(spelled) : null;
+                    var caseType = caseName is null ? null : _analysis.CaseTypeOf(union!, caseName, typer.InjectionScope);
+                    if (caseName is not null
+                        && (string.Equals(caseName, spelled, StringComparison.Ordinal)
+                            || caseType is not null && _analysis.BindType(typeCasePattern.Type) is { } written
+                               && ModuleAnalysis.SameType(written, caseType)))
+                    {
+                        _typed.RecordSymbol(typeCasePattern, new Symbol.Variant(union!, caseName!));
+                        _typed.RecordType(typeCasePattern, union);
+                        _typed.RecordType(typeCasePattern.Type, caseType);
+                    }
+                    else
+                        Hole(typeCasePattern, subject is null ? null
+                            : $"`{spelled}` is no case of `{subject.Type.Format()}`, so the arm can never match",
+                            DiagnosticCodes.UnknownVariantPattern);
                     return;
                 }
                 default:
@@ -2979,6 +3057,25 @@ internal sealed partial class Typer
             return null;
         }
 
+        /// <summary>
+        /// The refusal of a value at a union slot that converts to two of
+        /// its type cases, none of which is its own type (#1241, D8b): the
+        /// message names each case and the spelling that picks one. Null
+        /// for any other value or slot.
+        /// </summary>
+        private string? AmbiguousCase(BoundType type, BoundType slot)
+        {
+            if (ModuleAnalysis.SameType(type, slot)
+                || ConversionLattice.TypeCaseFit(type, slot, _analysis) is not
+                    { Fit: ConversionLatticePolicy.CaseFit.Variants.Ambiguous, Cases: var cases })
+                return null;
+            var union = (_analysis.ResolveBaseType(slot)?.Base ?? slot).Type.Name;
+            var names = cases.Select(c => $"`{c.Case}`").ToList();
+            return $"a `{type.Type.Format()}` converts to {names.Count} cases of `{union}`, "
+                + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[^1]}, and is the type of none of them, "
+                + $"so nothing picks one: write the case, `{union}.{cases[0].Case}(…)`";
+        }
+
         private static bool IsScalar(string name) =>
             name is "Integer" or "Decimal" or "String" or "Boolean";
 
@@ -3019,6 +3116,35 @@ internal sealed partial class Typer
             IdentifierExpr or QualifiedIdentifierExpr when _typed.SymbolOf(node) is Symbol.Variant => null,
             _ => node,
         };
+
+        /// <summary>
+        /// The type of the value a case pattern matches, which the name a
+        /// <see cref="BindingPattern"/> binds holds (#1241, D16): the
+        /// subject for the wildcard, <c>Some</c>, <c>None</c> and a
+        /// destructure with no head; the case type of a union's variant or
+        /// an error's kind (<see cref="ModuleAnalysis.CaseTypeOf"/>); the
+        /// enum for an enum member.
+        /// </summary>
+        private BoundType? CaseValueType(AstNode matched, BoundType? subject)
+        {
+            switch (matched)
+            {
+                case IdentifierExpr { Name: "_" } or SomeExpr or NoneExpr or ConstructExpr { Bare: true }:
+                    return subject;
+            }
+            var head = matched switch
+            {
+                CallExpr call => call.Target,
+                ConstructExpr construct => construct.Type.Name.Contains('.')
+                    ? new QualifiedIdentifierExpr(construct.Type.Name.Split('.'), construct.Type.Location)
+                    : new IdentifierExpr(construct.Type.Name, construct.Type.Location),
+                _ => matched,
+            };
+            var symbol = _typed.SymbolOf(head) ?? typer.ResolvePattern(head, subject);
+            return symbol is Symbol.Variant variant
+                ? _analysis.CaseTypeOf(variant.Owner, variant.Name, typer.InjectionScope) ?? variant.Owner
+                : _typed.TypeOf(matched) ?? subject;
+        }
 
         private BoundType? BinderType(string name, BoundSite? site)
         {

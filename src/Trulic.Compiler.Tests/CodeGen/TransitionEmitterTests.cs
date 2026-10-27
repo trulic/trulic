@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
@@ -29,6 +30,61 @@ public class TransitionEmitterTests
         Assert.Equal(
             expected.ReplaceLineEndings("\n").TrimEnd(),
             actual.ReplaceLineEndings("\n").TrimEnd());
+
+    /// <summary>
+    /// A union with type cases emits as a struct that holds its case's value
+    /// (#1241, D8), so a transition reads its state through <c>Value</c>, as
+    /// a match over it does, on the union's own block and on a field it types
+    /// (#744; review S1: <c>Post.Variants.Draft</c> against the struct was
+    /// CS8121). A guarded arrow (#1253) reads it the same way.
+    /// </summary>
+    [Fact]
+    public void AUnionWithTypeCases_ReadsItsStateThroughItsValue()
+    {
+        var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Posts
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Post(Card) {
+              Draft
+              Published
+
+              transitions {
+                Write: init => Draft
+                Publish(n: Integer) {
+                  Draft => Published when n > 0
+                  Draft => Draft
+                }
+              }
+            }
+
+            union Stage(Card) {
+              Draft
+              Published
+            }
+
+            shape Page {
+              State: Stage
+
+              transitions on State {
+                Release: Draft => Published
+              }
+            }
+            """)]).Modules;
+
+        var code = string.Concat(CodeGenPipeline.EmitProject(modules, ["Posts.trulic"], config: null)
+            .Select(file => file.SourceText));
+
+        Assert.Contains("{ Value: Post.Variants.Draft } when ((n > 0)) =>", code, StringComparison.Ordinal);
+        Assert.Contains("IsTerminal(Post self) => self is { Value: Post.Variants.Published };", code, StringComparison.Ordinal);
+        Assert.Contains("return self.State switch", code, StringComparison.Ordinal);
+        Assert.Contains("IsTerminal(Page self) => self.State is { Value: Stage.Variants.Published };", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(" Post.Variants.Draft =>", code, StringComparison.Ordinal);
+        Assert.DoesNotContain(" Stage.Variants.Draft =>", code, StringComparison.Ordinal);
+    }
 
     [Fact]
     public void SimpleTransition_GeneratesMethod()
@@ -221,7 +277,7 @@ public class TransitionEmitterTests
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
     public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
     {
-        Doc.Command.Publish => Publish(self),
+        Doc.Command.Publish _ => Publish(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 """,
@@ -288,7 +344,7 @@ public class TransitionEmitterTests
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
     public static global::Trulic.Runtime.Result<Doc, global::Trulic.Runtime.TransitionRejection<DocStatus, DocError>> Apply(Doc self, Doc.Command command) => command switch
     {
-        Doc.Command.Publish => Publish(self),
+        Doc.Command.Publish _ => Publish(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 """,
@@ -375,7 +431,7 @@ public class TransitionEmitterTests
     /// <summary>Runs the transition <paramref name="command"/> names on <paramref name="self"/>.</summary>
     public static global::Trulic.Runtime.Result<Outer, global::Trulic.Runtime.TransitionRejection<Status, global::Trulic.Runtime.NoRejection>> Apply(Outer self, Outer.Command command) => command switch
     {
-        Outer.Command.Complete => Complete(self),
+        Outer.Command.Complete _ => Complete(self),
         _ => throw new global::System.ArgumentException("not a command of this block", nameof(command)),
     };
 """,
@@ -509,7 +565,7 @@ public class TransitionEmitterTests
         var replay = code[code.IndexOf("Replay(", StringComparison.Ordinal)..];
 
         Assert.DoesNotContain("GetType()", code, StringComparison.Ordinal);
-        Assert.Contains("Account.Command.Freeze => ", replay, StringComparison.Ordinal);
+        Assert.Contains("Account.Command.Freeze _ => ", replay, StringComparison.Ordinal);
         Assert.Contains("NotAllowed(default!, \"Freeze\")", replay, StringComparison.Ordinal);
         Assert.Contains("NotAllowed(default!, \"Close\")", replay, StringComparison.Ordinal);
     }

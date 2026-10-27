@@ -229,8 +229,11 @@ public class UndefinedReferenceAnalyzerTests
             && d.Message.Contains("built-in type", StringComparison.Ordinal));
     }
 
+    /// <summary>A nested payload binder reads as a value in the body. Under
+    /// D16 (#1241) a binder is lowercase, so it can no longer be spelled like
+    /// a built-in type, and a PascalCase name there is a case.</summary>
     [Fact]
-    public void NestedPatternBinderNamedLikeBuiltIn_SuppressesTheCallHeadDiagnostic()
+    public void NestedPatternBinder_IsAValueInTheBody()
     {
         var diags = Analyze("""
             module Test.Undef
@@ -238,7 +241,7 @@ public class UndefinedReferenceAnalyzerTests
             union Inner { Value(Number: Integer) }
             pure Use(value: Outer): Integer {
               return match value {
-                Wrap(Value(Integer)) => Integer()
+                Wrap(Value(integer)) => integer
               };
             }
             """);
@@ -487,18 +490,17 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     /// <summary>
-    /// Trulic has no identifier binding pattern (§4.7.6): a bare identifier arm
-    /// is a variant, and <see cref="Trulic.Compiler.Analysis.Binding.ExpressionTypes.ArmBoundNames"/>
-    /// binds nothing for it. A guard or body that reads the name reads nothing,
-    /// and without this report it reaches the host as CS0103 (#611). Each
-    /// reference reports, in the guard and in the body.
+    /// A lowercase name at the top of an arm binds the whole value (#1241,
+    /// D16), so a guard or body that reads it reads that value, in the guard
+    /// and in the body. Before D16 a bare name was a variant, it bound nothing
+    /// and each reference was TRULIC2002 (#611).
     /// </summary>
     [Theory]
-    [InlineData("m", "n: Integer", "n", "m when m > 0 => m\n    _ => 0", "5:12 5:21")]
-    [InlineData("other", "s: Shape", "s", "Point => 0\n    other when other == other => 1\n    _ => 0", "6:16 6:25")]
-    [InlineData("blk", "s: Shape", "s", "Point => 0\n    blk => {\n      return blk;\n    }", "7:14")]
-    public void BareIdentifierArmPattern_DoesNotBind_ReferencesProduceTRULIC2002(
-        string name, string parameter, string subject, string arms, string positions)
+    [InlineData("n: Integer", "n", "m when m > 0 => m\n    _ => 0")]
+    [InlineData("s: Shape", "s", "Point => 0\n    other when other == other => 1\n    _ => 0")]
+    [InlineData("s: Shape", "s", "Point => 0\n    blk => {\n      return 1;\n    }")]
+    public void ALowercaseArmPatternAtTheTop_Binds_ItsReferencesResolve(
+        string parameter, string subject, string arms)
     {
         var diags = Analyze($$"""
             module Test.Undef
@@ -510,13 +512,27 @@ public class UndefinedReferenceAnalyzerTests
             }
             """);
 
-        var errors = diags.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol).ToList();
-        Assert.All(errors, e => Assert.StartsWith($"Value '{name}' is not defined", e.Message, StringComparison.Ordinal));
-        Assert.Equal(
-            positions,
-            string.Join(" ", errors
-                .OrderBy(e => e.Location.Line).ThenBy(e => e.Location.Column)
-                .Select(e => $"{e.Location.Line}:{e.Location.Column}")));
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    /// <summary>The error half: a name the pattern does not bind is still
+    /// undefined beside a binding arm.</summary>
+    [Fact]
+    public void ANameNoArmBinds_IsStillTRULIC2002_BesideABindingArm()
+    {
+        var diags = Analyze("""
+            module Test.Undef
+            pure A(n: Integer): Integer {
+              return match n {
+                m when m > 0 => k
+                _ => 0
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.StartsWith("Value 'k' is not defined", error.Message, StringComparison.Ordinal);
+        Assert.Equal((4, 21), (error.Location.Line, error.Location.Column));
     }
 
     /// <summary>
@@ -546,11 +562,12 @@ public class UndefinedReferenceAnalyzerTests
 
     /// <summary>
     /// Nested patterns: a payload position binds its identifier at any depth, in
-    /// both spellings and through <c>Some</c>, while a bare nullary variant at
-    /// the top of the arm still binds nothing.
+    /// both spellings and through <c>Some</c>, and a lowercase name at the top
+    /// of the arm binds the whole value (#1241, D16), while a reference no
+    /// pattern binds is still TRULIC2002.
     /// </summary>
     [Fact]
-    public void NestedPayloadBindings_StayBound_TopLevelBareIdentifierDoesNot()
+    public void NestedPayloadBindings_StayBound_AndATopLevelNameBinds()
     {
         var diags = Analyze("""
             module Test.Undef
@@ -562,12 +579,12 @@ public class UndefinedReferenceAnalyzerTests
                 Holds { Slot: Full { X: q } } => q
                 Maybe(Some(Full(p))) => p
                 Nothing => 0
-                stray => stray
+                whole => missing
               };
             }
             """);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
-        Assert.Equal("Value 'stray' is not defined", error.Message);
+        Assert.Equal("Value 'missing' is not defined", error.Message);
         Assert.Equal((10, 14), (error.Location.Line, error.Location.Column));
     }
 

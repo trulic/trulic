@@ -48,7 +48,9 @@ public class ImportQualifierShadowingE2ETests
     /// Every head here collides with an import spelling: <c>Contact</c> and
     /// <c>Cfg</c> are the short names of the two imported modules, and
     /// <c>Email</c> / <c>Mode</c> are types those modules export — so the
-    /// membership check alone would strip all three.
+    /// membership check alone would strip all three. The function's parameter
+    /// is <c>contact</c>: a value name starts lowercase (#1241, D16), so only a
+    /// field can still spell a qualifier, and the function is the control.
     /// </summary>
     private const string AppSource = """
         module Probe.App
@@ -85,12 +87,12 @@ public class ImportQualifierShadowingE2ETests
           check Cfg.Mode.M == 7 rejects AppError.Bad
         }
 
-        pure Reach(Contact: ContactInfo): Integer
+        pure Reach(contact: ContactInfo): Integer
           verify "reads through the parameter" {
             (ContactInfo { Email: "abcd" }) is 4
           }
         {
-          return Contact.Email.length;
+          return contact.Email.length;
         }
         """;
 
@@ -101,7 +103,7 @@ public class ImportQualifierShadowingE2ETests
 
         AssertEmits(emitted, "Person.g.cs", "TrulicString.Length(Contact.Email)");
         AssertEmits(emitted, "Doc.g.cs", "(global::Trulic.Runtime.TrulicEquality.AreEqual<long>(Cfg.Mode.M, 7))");
-        AssertEmits(emitted, "AppFunctions.g.cs", "TrulicString.Length(Contact.Email)");
+        AssertEmits(emitted, "AppFunctions.g.cs", "TrulicString.Length(contact.Email)");
     }
 
     [Fact]

@@ -6,8 +6,11 @@ module App
 // path reach the resolver as two node kinds, and both must type; a resolver
 // typing only the lowercase one leaves the other CS8510.
 //
-// Two heads denote a value, and each is a cell: a bound name whose spelling
-// happens to be capitalized, and an aggregate's named `example`.
+// Two heads denote a value, and each is a cell: a bound name, and an
+// aggregate's named `example`. A value name now starts lowercase (#1241,
+// D16), and `trulic compile fix` renamed the capitalized `Cfg` to `cfg`, so
+// a capitalized head is always a declaration and the bound name's path is
+// a member access.
 
 shape Settings {
   Enabled: Boolean
@@ -21,13 +24,13 @@ shape Settings {
   }
 }
 
-pure PickBoundHead(Cfg: Settings): Integer
+pure PickBoundHead(cfg: Settings): Integer
   verify "a capitalized parameter is still a value" {
     (Settings.On) == 1
     (Settings.Off) == 2
   }
 {
-  return match Cfg.Enabled {
+  return match cfg.Enabled {
     true => 1
     false => 2
   };

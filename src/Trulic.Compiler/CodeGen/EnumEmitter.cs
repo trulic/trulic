@@ -12,6 +12,19 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class EnumEmitter
 {
+    /// <summary>
+    /// The names an enum cannot take (TRULIC2169): a C# <c>enum</c> inherits
+    /// <c>Equals</c>, <c>GetHashCode</c>, <c>ToString</c>, <c>GetType</c>,
+    /// <c>MemberwiseClone</c>, <c>ReferenceEquals</c> and <c>Finalize</c>,
+    /// and inside it, where the companion's code names the enum, the member
+    /// would hide the type (CS0119). <c>HostMemberNameTests</c> compiles each
+    /// against the emitted enum.
+    /// </summary>
+    internal static readonly IReadOnlyCollection<string> ReservedNames = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Equals", "GetHashCode", "ToString", "GetType", "MemberwiseClone", "ReferenceEquals", "Finalize",
+    };
+
     public static string Emit(
         EnumDecl decl,
         ParserEmitter.Registry? parserRegistry = null,

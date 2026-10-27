@@ -22,6 +22,7 @@ positive statement that no step exists, not "unknown".
 - **`ToBase`**
 - **`ToAlias`**
 - **`ToTrait`**
+- **`ToCase`**
 - **`Refused`**
 
 ### `Relation`
@@ -33,6 +34,7 @@ How the adapter relates a value's type to a slot's type.
 - **`AlongAliasChain`** — The slot is a type along the value's alias chain.
 - **`IntoAliasChain`** — The value is a type along the slot's alias chain: the alias checks it.
 - **`DeclaredTrait`** — The slot is a trait the value's shape or entity declares.
+- **`CaseOfUnion`** — The slot is a union that lists the value's type as a case, or whose case a pattern narrowed the value to: one step (#1241, D8).
 - **`Unrelated`** — Nothing above.
 
 ### `JoinOutcome`
@@ -42,6 +44,15 @@ What a join over the candidates of a hole gives (D4).
 - **`Joined`** — One candidate: the hole takes it.
 - **`NoCandidate`** — No candidate holds every value.
 - **`Ambiguous`** — Two candidates that neither holds the other.
+
+### `CaseFit`
+
+Which case of a union a value fills (#1241, D8b).
+
+- **`OwnType`** — The case whose type is the value's own type.
+- **`Converted`** — The one case the value converts to in one step.
+- **`Ambiguous`** — Two or more cases the value converts to, and none is its own type: an error at the use that names each.
+- **`NoCase`** — No case holds the value.
 
 ## Functions
 
@@ -93,6 +104,7 @@ The step a value takes to fill a slot, by how the two relate.
   - `Relation.AlongAliasChain` == Step.ToBase
   - `Relation.IntoAliasChain` == Step.ToAlias
   - `Relation.DeclaredTrait` == Step.ToTrait
+  - `Relation.CaseOfUnion` == Step.ToCase
   - `Relation.Unrelated` == Step.Refused
 
 ### `pure Fills(step: Step): Boolean`
@@ -109,6 +121,7 @@ Whether a step lets the value fill the slot.
   - `Step.ToBase` == true
   - `Step.ToAlias` == true
   - `Step.ToTrait` == true
+  - `Step.ToCase` == true
   - `Step.Refused` == false
 
 ### `pure NumericJoin(left: String, right: String): String`
@@ -144,10 +157,30 @@ that names each candidate.
   - `2` == JoinOutcome.Ambiguous
   - `3` == JoinOutcome.Ambiguous
 
+### `pure CaseFitOf(ownType: Integer, converting: Integer): CaseFit`
+
+The case a value fills, from how many of the union's cases are its own
+type and how many it converts to in one step (D8b). A case whose type is
+the value's own type wins, so `"a@b"` at `union Mail(Email, String)` is the
+`String` case; otherwise the one case it converts to; two converting cases
+are refused at the use. A declaration lists no type twice, so at most one
+case is the value's own type.
+
+**Obligations:** Happy paths 1/1
+
+**Verified behaviors:**
+
+- **case fits** _[verified]_
+  - `(1, 0)` == CaseFit.OwnType
+  - `(1, 2)` == CaseFit.OwnType
+  - `(0, 1)` == CaseFit.Converted
+  - `(0, 2)` == CaseFit.Ambiguous
+  - `(0, 0)` == CaseFit.NoCase
+
 ## Trust
 
 | Kind | Declaration | Rests on | Reason |
 |------|-------------|----------|--------|
 | accepted survivor | `NumericJoin` | `RelationalSwap < -> <= #1` | Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `<=` differs from `<` only at equal ranks of distinct names, which no input reaches. |
-| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. |
+| accepted survivor | `ScalarStep` | `RelationalSwap > -> >= #1` | The declaration's text is unchanged; its Logic Hash moved when main's union transitions (#744) merged into the pattern grammar's syntax tree (#1241). Equal names return Identity before the comparison and no two distinct numbers share a rank (#1246), so `>=` differs from `>` only at an unreachable equal rank. |
 

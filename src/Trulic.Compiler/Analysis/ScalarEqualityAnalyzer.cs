@@ -162,7 +162,7 @@ public static class ScalarEqualityAnalyzer
             var baseOf = ExpressionTypes.BuiltInBaseOfParts(
                 operand, scope, site.Types, site.BoundTypes, analysis, site.Binders);
             return ResultFlow.Leaves(operand).All(leaf =>
-                baseOf(leaf is ExprStatement { Expression: var inner } ? inner : leaf) is not { } baseType
+                baseOf(leaf) is not { } baseType
                 || IsNumber(baseType));
         }
     }
@@ -234,7 +234,7 @@ public static class ScalarEqualityAnalyzer
     /// judges a value at a slot. An operand that types as nothing as a whole
     /// (<c>a == (if (flag) { a } else { b })</c>, <c>o == Some(if …)</c>) is
     /// each of its results at the operand that types
-    /// (<see cref="ResultSites"/>), and when
+    /// (<see cref="Binding.TypedModule.ResultsAt"/>), and when
     /// neither types, each result of the right against the results of the
     /// left (<c>(if (p) { a } else { b }) == (if (q) { b } else { a })</c>).
     /// A trait operand is <see cref="TraitEqualityAnalyzer"/>'s.
@@ -281,7 +281,7 @@ public static class ScalarEqualityAnalyzer
             return;
         }
         var operand = left is null ? node.Left : node.Right;
-        foreach (var result in ResultSites.At(operand, typed, scope, site.Types, site.BoundTypes, analysis))
+        foreach (var result in analysis.Typed.ResultsAt(operand, typed, analysis))
         {
             if (result.Type is not { } resultType || ReferenceEquals(result.Node, operand))
                 continue;

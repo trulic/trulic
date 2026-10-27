@@ -9,6 +9,12 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// written argument count gets a Trulic diagnostic, not a host error
 /// (#1036 U1). The head kinds are a value, an import qualifier and a Color
 /// Color value; the call forms are bare, qualified and written on a receiver.
+/// <para>
+/// A value name starts lowercase (#1241, D16), so a PascalCase value here is
+/// also refused at its declaration by <c>TRULIC2165</c>, once. The cells hold
+/// what the CALL gets, so <see cref="Errors"/> sets that code aside;
+/// <c>ValueNameCaseTests</c> owns it.
+/// </para>
 /// </summary>
 public sealed class MemberCallResolutionTests
 {
@@ -232,12 +238,13 @@ public sealed class MemberCallResolutionTests
 
     /// <summary>
     /// A transition entry parameter that captures the block's error channel is
-    /// TRULIC2104's, so the variant it calls is not reported a second time.
+    /// PascalCase, which TRULIC2165 refuses (#1241, D16; TRULIC2104 refused it
+    /// before), so the variant it calls is not reported a second time.
     /// </summary>
     [Fact]
     public void ATransitionParameterThatCapturesTheChannel_IsReportedOnce()
     {
-        var codes = Errors("""
+        var codes = AllErrors("""
             module Test.Capture
 
             error OrderError {
@@ -271,7 +278,7 @@ public sealed class MemberCallResolutionTests
             }
             """).Select(d => d.Code).Where(code => code != "TRULIC3002").ToList();
 
-        Assert.Equal(["TRULIC2104"], codes);
+        Assert.Equal([DiagnosticCodes.PascalCaseValueName], codes);
     }
 
     /// <summary>
@@ -368,7 +375,12 @@ public sealed class MemberCallResolutionTests
         Assert.Equal(16, diagnostic.Location.Line);
     }
 
+    /// <summary>The errors the program gets, less the PascalCase value
+    /// name's (see the class remarks).</summary>
     private static List<Diagnostic> Errors(string source) =>
+        AllErrors(source).Where(d => d.Code != DiagnosticCodes.PascalCaseValueName).ToList();
+
+    private static List<Diagnostic> AllErrors(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source), TrulicParser.Parse(Lib)]).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")
             .ToList();

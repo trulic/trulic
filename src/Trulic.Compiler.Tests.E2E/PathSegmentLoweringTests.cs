@@ -93,12 +93,12 @@ public sealed class PathSegmentLoweringTests : IDisposable
         AssertRuns(1, ("M.trulic", """
             module Test.PathTemporal
 
-            pure Digits(Day: Date): Integer
+            pure Digits(day: Date): Integer
               verify "a four-digit year" {
                 (Date("2024-01-02")) == 4
               }
             {
-              return Day.Year.text.length;
+              return day.Year.text.length;
             }
             """));
     }
@@ -112,12 +112,12 @@ public sealed class PathSegmentLoweringTests : IDisposable
         AssertRuns(1, ("M.trulic", """
             module Test.PathCalledTemporal
 
-            pure NextMonth(At: LocalDateTime, span: CalendarDuration): Date
+            pure NextMonth(at: LocalDateTime, span: CalendarDuration): Date
               verify "clamps to the last day" {
                 (LocalDateTime("2024-01-31T00:00:00"), CalendarDuration.Months(1)) == Date("2024-02-29")
               }
             {
-              return At.Date.plusClamping(span);
+              return at.Date.plusClamping(span);
             }
             """));
     }
@@ -151,10 +151,12 @@ public sealed class PathSegmentLoweringTests : IDisposable
     }
 
     /// <summary>
-    /// A value named like its union, followed by a variant of that union and a
-    /// member, keeps the static reading as the two-part spelling does (Color
-    /// Color): it renders the variant, not the value. For an imported union
-    /// the value-headed reading was CS0176; the local union is the control.
+    /// A union's name, followed by a variant of that union and a member,
+    /// beside a value spelled like the union less its case (a value name
+    /// starts lowercase, #1241, D16, so the value can no longer be spelled
+    /// <c>Status</c>): it renders the variant, not the value. For an imported
+    /// union the value-headed reading was CS0176; the local union is the
+    /// control.
     /// </summary>
     [Theory]
     [MemberData(nameof(ColorColorUnions))]
@@ -166,7 +168,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
                 module Test.App
                 {{import}}
                 {{union}}
-                pure Named(Status: Status): Boolean
+                pure Named(status: Status): Boolean
                   verify "the path renders the variant" {
                     (Status.Ready(1)) == true
                   }
@@ -197,10 +199,11 @@ public sealed class PathSegmentLoweringTests : IDisposable
     };
 
     /// <summary>
-    /// A value named like its built-in type, followed by a built-in value of
-    /// that type and a member, keeps the static reading as the two-part
-    /// spelling does (#1094). The value-headed reading was CS0176. The values
-    /// come from the tables the emitter lowers and the constructor surface.
+    /// A built-in type's name, followed by a built-in value of that type and
+    /// a member, beside a value spelled like the type less its case (D16),
+    /// reads the static value as the two-part spelling does (#1094). The
+    /// value-headed reading was CS0176. The values come from the tables the
+    /// emitter lowers and the constructor surface.
     /// </summary>
     [Theory]
     [MemberData(nameof(ColorColorBuiltInValues))]
@@ -209,7 +212,7 @@ public sealed class PathSegmentLoweringTests : IDisposable
         AssertRuns(1, ("App.trulic", $$"""
             module Test.App
 
-            pure Rendered({{head}}: {{head}}): Boolean
+            pure Rendered({{Trulic.Compiler.Analysis.ValueNameCase.Suggest(head)}}: {{head}}): Boolean
               verify "the path renders the built-in value" {
                 ({{BuiltInValueInputs[head]}}) == true
               }
@@ -265,22 +268,22 @@ public sealed class PathSegmentLoweringTests : IDisposable
               Empty: String
             }
 
-            pure Size(Bytes: Bytes): Integer
+            pure Size(bytes: Bytes): Integer
               verify "the empty byte string" { (Bytes.FromHex("00ff")) == 0 }
             {
               return Bytes.Empty.length;
             }
 
-            pure Text(Uuid: Uuid): Integer
+            pure Text(uuid: Uuid): Integer
               verify "the empty identifier" { (Uuid.Empty) == 36 }
             {
               return Uuid.Empty.text.length;
             }
 
-            pure Field(Bytes: Blob): Integer
+            pure Field(bytes: Blob): Integer
               verify "the field of the value" { (Blob { Empty: "abc" }) == 3 }
             {
-              return Bytes.Empty.length;
+              return bytes.Empty.length;
             }
             """));
     }
@@ -576,17 +579,19 @@ public sealed class PathSegmentLoweringTests : IDisposable
     /// A parameter spelled like a capability, in a function that declares no
     /// capability, is the parameter: at the head of a path and standing alone.
     /// The spelling alone mapped both to a capability parameter the function
-    /// does not have (CS0103).
+    /// does not have (CS0103). A value name starts lowercase (D16), so the
+    /// parameter is the capability's spelling less its case, which is how a
+    /// verify row names the capability's input.
     /// </summary>
     [Theory]
-    [InlineData("return Moment.text == other.text;")]
-    [InlineData("return Moment == other;")]
+    [InlineData("return moment.text == other.text;")]
+    [InlineData("return moment == other;")]
     public void AParameterSpelledLikeACapability_IsTheParameter(string body)
     {
         AssertRuns(1, ("M.trulic", $$"""
             module Test.CapabilitySpelling
 
-            pure Same(Moment: Instant, other: Instant): Boolean
+            pure Same(moment: Instant, other: Instant): Boolean
               verify "the parameter is read" {
                 (Instant("2026-01-01T00:00:00Z"), Instant("2026-01-01T00:00:00Z")) == true
               }

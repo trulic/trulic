@@ -29,7 +29,15 @@ internal static class TrulicExpressionFormatter
         IndexExpr idx => $"{Format(idx.Collection)}[{Format(idx.Index)}]",
         WithExpr with => FormatWith(with),
         ConstructExpr ctor => FormatConstruct(ctor),
+        SomeExpr { NoPayload: true } => "Some",
         SomeExpr some => $"Some({Format(some.Value)})",
+        BindingPattern { Case: IdentifierExpr { Name: "_" } } binding => binding.Name.Name,
+        BindingPattern { Case: CallExpr call } binding =>
+            $"{Format(call.Target)} {binding.Name.Name}({string.Join(", ", call.Arguments.Select(Format))})",
+        BindingPattern { Case: ConstructExpr { Bare: false } construct } binding =>
+            $"{construct.Type.Format()} {binding.Name.Name} {Format(construct with { Type = construct.Type with { Name = "" }, Bare = true })}",
+        BindingPattern binding => $"{Format(binding.Case)} {binding.Name.Name}",
+        TypeCasePattern typeCase => typeCase.Type.Format(),
         LambdaExpr lambda => $"{lambda.Parameter} => {Format(lambda.Body)}",
         NoneExpr => "None",
         ListExpr list => $"[{string.Join(", ", list.Elements.Select(Format))}]",

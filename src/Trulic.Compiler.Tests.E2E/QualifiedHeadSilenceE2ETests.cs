@@ -170,7 +170,7 @@ public class QualifiedHeadSilenceE2ETests
             ([Person.Ann]) == ["Oslo"]
           }
         {
-          return ps.map(P => P.Home.City);
+          return ps.map(q => q.Home.City);
         }
 
         pure CityOfArm(b: Boxed): String
@@ -180,7 +180,7 @@ public class QualifiedHeadSilenceE2ETests
           }
         {
           return match b {
-            Full(Held) => Held.Home.City
+            Full(held) => held.Home.City
             Empty => ""
           };
         }
@@ -192,7 +192,7 @@ public class QualifiedHeadSilenceE2ETests
           }
         {
           return table (b, flag) {
-            (Full(Held), true) => Held.Home.City
+            (Full(held), true) => held.Home.City
             (_, _) => ""
           };
         }

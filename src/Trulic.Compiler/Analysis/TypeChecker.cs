@@ -871,6 +871,10 @@ public sealed partial class TypeChecker
         foreach (var tp in union.TypeParams)
             _typeParamsInScope.Add(tp);
 
+        // A type case names a type as a field does (#1241, D8).
+        foreach (var typeCase in union.TypeCases)
+            CheckTypeRef(typeCase);
+
         foreach (var variant in union.Variants)
             foreach (var field in variant.Fields)
                 CheckTypeRef(field.Type);

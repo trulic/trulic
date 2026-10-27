@@ -375,6 +375,10 @@ public class NestedCalleeKindGridTests
             // the rejecting shape is decided by `rejects`, so the cell would
             // pass in both states and assert nothing.
             ["RejectStatement"] = "the rejecting signature is decided by `rejects`, not by a nested edge",
+
+            // A pattern holds no call: its case is a name or a payload of
+            // names and literals, and the name it binds is a leaf (#1241, D16).
+            ["BindingPattern"] = "a pattern holds no call; its case and the name it binds are leaves",
         };
 
     /// <summary>
@@ -411,7 +415,7 @@ public class NestedCalleeKindGridTests
         // difference empty and pass this silently.
         Assert.Contains("TableExpr", dispatched);
         Assert.Contains("MatchExpr", dispatched);
-        Assert.Equal(23, dispatched.Count);
+        Assert.Equal(24, dispatched.Count);
 
         var crossed = Cells.Keys
             .Select(name => name.Split(' ')[0])

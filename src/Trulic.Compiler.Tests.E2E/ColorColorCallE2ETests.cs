@@ -35,7 +35,7 @@ public sealed class ColorColorCallE2ETests
               return 7;
             }
 
-            pure Static(Bytes: Bytes): Integer
+            pure Static(bytes: Bytes): Integer
               verify "no function takes the value first: the constructor" {
                 (Bytes.Empty) == 2
               }
@@ -43,28 +43,28 @@ public sealed class ColorColorCallE2ETests
               return Bytes.FromString("ab").length;
             }
 
-            pure NotColorColor(Blobby: Bytes): Integer
+            pure NotColorColor(blobby: Bytes): Integer
               verify "a value that is not Color Color: the function" {
                 (Bytes.Empty) == 7
               }
             {
-              return Blobby.FromHex("00ff");
+              return blobby.FromHex("00ff");
             }
 
-            pure Bare(Bytes: Bytes): Integer
+            pure Bare(bytes: Bytes): Integer
               verify "the bare call: the function" {
                 (Bytes.Empty) == 7
               }
             {
-              return FromHex(Bytes, "00ff");
+              return FromHex(bytes, "00ff");
             }
 
-            pure BareVariant(Tier: Tier): Integer
+            pure BareVariant(tier: Tier): Integer
               verify "the bare call over a union: the function" {
                 (Tier.Basic) == 5
               }
             {
-              return Gold(Tier, 4);
+              return Gold(tier, 4);
             }
             """);
     }
@@ -88,7 +88,7 @@ public sealed class ColorColorCallE2ETests
               return 1;
             }
 
-            pure Static(Bytes: Bytes): Integer
+            pure Static(bytes: Bytes): Integer
               verify "the constructor" {
                 (Bytes.Empty) == 2
               }
@@ -139,25 +139,25 @@ public sealed class ColorColorCallE2ETests
               return 4;
             }
 
-            pure UseOf(Zone: Zone): String
+            pure UseOf(zone: Zone): String
               verify "the constructor" { (Zone.Utc) == "UTC" }
             {
               return Zone.Of("UTC").text;
             }
 
-            pure UseDays(CalendarDuration: CalendarDuration): CalendarDuration
+            pure UseDays(calendarDuration: CalendarDuration): CalendarDuration
               verify "the constructor" { (CalendarDuration.Days(1)) == CalendarDuration.Days(2) }
             {
               return CalendarDuration.Days(2);
             }
 
-            pure UseEmpty(Bytes: Bytes): Bytes
+            pure UseEmpty(bytes: Bytes): Bytes
               verify "the value" { (Bytes.FromHex("00ff")) == Bytes.FromHex("") }
             {
               return Bytes.Empty;
             }
 
-            pure UseGold(Tier: Tier): Tier
+            pure UseGold(tier: Tier): Tier
               verify "the variant" { (Tier.Basic) == Tier.Gold("a") }
             {
               return Tier.Gold("a");
@@ -192,16 +192,16 @@ public sealed class ColorColorCallE2ETests
               return s;
             }
 
-            pure UseOf(Home: Zone): String
+            pure UseOf(home: Zone): String
               verify "UFCS" { (Zone.Utc) == "x" }
             {
-              return Home.Of("x");
+              return home.Of("x");
             }
 
-            pure UseGold(Rank: Tier): String
+            pure UseGold(rank: Tier): String
               verify "UFCS" { (Tier.Basic) == "y" }
             {
-              return Rank.Gold("y");
+              return rank.Gold("y");
             }
             """);
     }
@@ -226,7 +226,7 @@ public sealed class ColorColorCallE2ETests
 
             type MaybeStatus: Option<Status>
 
-            pure InAlias(Status: MaybeStatus): Status
+            pure InAlias(status: MaybeStatus): Status
               verify "an alias over a wrapper" {
                 (MaybeStatus(None)) == Status.Ready(2)
               }
@@ -234,7 +234,7 @@ public sealed class ColorColorCallE2ETests
               return Status.Ready(2);
             }
 
-            pure InAliasArgument(Status: List<MaybeStatus>): Status
+            pure InAliasArgument(status: List<MaybeStatus>): Status
               verify "an alias in a type argument" {
                 ([]) == Status.Draft
               }
@@ -242,40 +242,40 @@ public sealed class ColorColorCallE2ETests
               return Status.Draft;
             }
 
-            pure InOption(Status: Option<Status>): Boolean
+            pure InOption(status: Option<Status>): Boolean
               verify "a value" {
                 (Some(Status.Draft)) == true
                 (None) == false
               }
             {
-              return Status == Some(Status.Draft);
+              return status == Some(Status.Draft);
             }
 
-            pure InOptionCall(Status: Option<Status>): Boolean
+            pure InOptionCall(status: Option<Status>): Boolean
               verify "a variant with a payload" {
                 (Some(Status.Ready(2))) == true
                 (Some(Status.Draft)) == false
               }
             {
-              return Status == Some(Status.Ready(2));
+              return status == Some(Status.Ready(2));
             }
 
-            pure InList(Status: List<Status>): Integer
+            pure InList(status: List<Status>): Integer
               verify "a callback" {
                 ([Status.Draft, Status.Ready(2)]) == 1
               }
             {
-              return Status.count(s => s == Status.Ready(2));
+              return status.count(s => s == Status.Ready(2));
             }
 
-            pure InPattern(Status: Option<Status>): Integer
+            pure InPattern(status: Option<Status>): Integer
               verify "a pattern" {
                 (Some(Status.Ready(3))) == 3
                 (Some(Status.Draft)) == 0
                 (None) == -1
               }
             {
-              return match Status {
+              return match status {
                 Some(Status.Ready(n)) => n
                 Some(Status.Draft) => 0
                 _ => -1

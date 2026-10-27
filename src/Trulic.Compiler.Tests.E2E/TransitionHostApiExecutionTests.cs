@@ -172,6 +172,60 @@ public class TransitionHostApiExecutionTests
         Assert.Equal("NotAllowed(DeletionCandidate, Retry)", Property(stopped, "Error").ToString());
     }
 
+    /// <summary>
+    /// A union with type cases (#1241) that declares its graph runs the same
+    /// host API: it emits as a struct, so each state is read through the
+    /// value it holds, and a value a type case holds is no listed state. Its
+    /// states carry no names alone, so it is no status column: no
+    /// <c>Name</c>, and its <c>Parse</c> is its boundary parser's.
+    /// </summary>
+    [Fact]
+    public void AUnionWithTypeCases_RunsTheHostApi()
+    {
+        var assembly = Compile("""
+            module Probe.HostApi
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Post(Card) {
+              Draft
+              Published
+              Archived
+
+              transitions {
+                init Draft
+                Publish: Draft => Published
+                Archive: Published => Archived
+
+                verify "path" {
+                  Publish(Draft) == Published
+                  Archive(Published) == Archived
+                }
+              }
+            }
+            """);
+        var machine = new Machine(assembly, "Probe.HostApi", "Post");
+        var card = Activator.CreateInstance(machine.Owner, Activator.CreateInstance(assembly.GetType("Probe.HostApi.Card")!, 3L))!;
+
+        Assert.True((bool)machine.Call("CanPublish", machine.State("Draft")));
+        Assert.False((bool)machine.Call("CanPublish", machine.State("Published")));
+        Assert.False((bool)machine.Call("CanPublish", card));
+
+        var applied = machine.Call("Apply", machine.State("Draft"), machine.Command("Publish"));
+        Assert.Equal(machine.State("Published"), Property(applied, "Value"));
+
+        var commands = Array.CreateInstance(machine.Commands, 2);
+        commands.SetValue(machine.Command("Publish"), 0);
+        commands.SetValue(machine.Command("Archive"), 1);
+        Assert.Equal(machine.State("Archived"), Property(machine.Call("Replay", commands), "Value"));
+
+        Assert.True((bool)machine.Call("IsTerminal", machine.State("Archived")));
+        Assert.False((bool)machine.Call("IsTerminal", machine.State("Draft")));
+        Assert.Null(machine.Owner.GetProperty("Name"));
+    }
+
     private const string Created = """
         module Probe.Created
 

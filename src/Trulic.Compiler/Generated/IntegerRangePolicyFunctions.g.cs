@@ -29,9 +29,9 @@ public static class IntegerRangePolicyFunctions
         #line 26 "src/Trulic.Compiler/Analysis/IntegerRangePolicy.trulic"
         return (outsideHostRange, deadBoundary) switch
         {
-            (true, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 0) ? RangeJudgment.Unrepresentable : default!),
-            (false, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 1) ? RangeJudgment.DeadBoundary : default!),
-            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(13, 2) ? RangeJudgment.Accepted : default!),
+            (true, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(16, 0) ? RangeJudgment.Unrepresentable : default!),
+            (false, true) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(16, 1) ? RangeJudgment.DeadBoundary : default!),
+            (_, _) => (global::Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(16, 2) ? RangeJudgment.Accepted : default!),
         };
         #line default
     }

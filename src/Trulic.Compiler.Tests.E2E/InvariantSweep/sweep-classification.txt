@@ -306,8 +306,10 @@ position/alias/trait-field | clean
 position/alias/trait-impl | rejected [TRULIC2151]
 position/alias/transition-claim-binding | clean
 position/alias/transition-parameter | clean
+position/alias/type-case-pattern | rejected [TRULIC2147]
 position/alias/union-transition-claim-binding | clean
 position/alias/union-transition-parameter | clean
+position/alias/union-type-case | clean
 position/alias/variant-payload | clean
 position/alias/variant-type-arguments | clean
 position/built-in/alias-base | clean
@@ -333,8 +335,10 @@ position/built-in/trait-field | clean
 position/built-in/trait-impl | rejected [TRULIC2151]
 position/built-in/transition-claim-binding | clean
 position/built-in/transition-parameter | clean
+position/built-in/type-case-pattern | clean
 position/built-in/union-transition-claim-binding | clean
 position/built-in/union-transition-parameter | clean
+position/built-in/union-type-case | clean
 position/built-in/variant-payload | clean
 position/built-in/variant-type-arguments | clean
 position/entity/alias-base | clean
@@ -360,8 +364,10 @@ position/entity/trait-field | clean
 position/entity/trait-impl | rejected [TRULIC2151]
 position/entity/transition-claim-binding | clean
 position/entity/transition-parameter | clean
+position/entity/type-case-pattern | clean
 position/entity/union-transition-claim-binding | clean
 position/entity/union-transition-parameter | clean
+position/entity/union-type-case | clean
 position/entity/variant-payload | clean
 position/entity/variant-type-arguments | clean
 position/enum/alias-base | clean
@@ -387,8 +393,10 @@ position/enum/trait-field | clean
 position/enum/trait-impl | rejected [TRULIC2151]
 position/enum/transition-claim-binding | clean
 position/enum/transition-parameter | clean
+position/enum/type-case-pattern | clean
 position/enum/union-transition-claim-binding | clean
 position/enum/union-transition-parameter | clean
+position/enum/union-type-case | clean
 position/enum/variant-payload | clean
 position/enum/variant-type-arguments | clean
 position/error/alias-base | clean
@@ -414,8 +422,10 @@ position/error/trait-field | clean
 position/error/trait-impl | rejected [TRULIC2151]
 position/error/transition-claim-binding | clean
 position/error/transition-parameter | clean
+position/error/type-case-pattern | clean
 position/error/union-transition-claim-binding | clean
 position/error/union-transition-parameter | clean
+position/error/union-type-case | clean
 position/error/variant-payload | clean
 position/error/variant-type-arguments | clean
 position/shape/alias-base | clean
@@ -441,8 +451,10 @@ position/shape/trait-field | clean
 position/shape/trait-impl | rejected [TRULIC2151]
 position/shape/transition-claim-binding | clean
 position/shape/transition-parameter | clean
+position/shape/type-case-pattern | clean
 position/shape/union-transition-claim-binding | clean
 position/shape/union-transition-parameter | clean
+position/shape/union-type-case | clean
 position/shape/variant-payload | clean
 position/shape/variant-type-arguments | clean
 position/tag/alias-base | rejected [TRULIC2150]
@@ -468,8 +480,10 @@ position/tag/trait-field | rejected [TRULIC2150]
 position/tag/trait-impl | rejected [TRULIC2150]
 position/tag/transition-claim-binding | rejected [TRULIC2150]
 position/tag/transition-parameter | rejected [TRULIC2150]
+position/tag/type-case-pattern | rejected [TRULIC2147, TRULIC2150, TRULIC2157]
 position/tag/union-transition-claim-binding | rejected [TRULIC2150]
 position/tag/union-transition-parameter | rejected [TRULIC2150]
+position/tag/union-type-case | rejected [TRULIC2147, TRULIC2150]
 position/tag/variant-payload | rejected [TRULIC2150]
 position/tag/variant-type-arguments | rejected [TRULIC2150]
 position/trait/alias-base | rejected [TRULIC2154]
@@ -495,8 +509,10 @@ position/trait/trait-field | clean
 position/trait/trait-impl | clean
 position/trait/transition-claim-binding | clean
 position/trait/transition-parameter | clean
+position/trait/type-case-pattern | rejected [TRULIC2147]
 position/trait/union-transition-claim-binding | clean
 position/trait/union-transition-parameter | clean
+position/trait/union-type-case | clean
 position/trait/variant-payload | clean
 position/trait/variant-type-arguments | clean
 position/undeclared/alias-base | rejected [TRULIC2001]
@@ -522,8 +538,10 @@ position/undeclared/trait-field | rejected [TRULIC2001]
 position/undeclared/trait-impl | rejected [TRULIC2001]
 position/undeclared/transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/transition-parameter | rejected [TRULIC2001]
+position/undeclared/type-case-pattern | rejected [TRULIC2001, TRULIC2147, TRULIC2157]
 position/undeclared/union-transition-claim-binding | rejected [TRULIC2001]
 position/undeclared/union-transition-parameter | rejected [TRULIC2001]
+position/undeclared/union-type-case | rejected [TRULIC2001, TRULIC2147]
 position/undeclared/variant-payload | rejected [TRULIC2001]
 position/undeclared/variant-type-arguments | rejected [TRULIC2001]
 position/union/alias-base | clean
@@ -549,8 +567,10 @@ position/union/trait-field | clean
 position/union/trait-impl | rejected [TRULIC2151]
 position/union/transition-claim-binding | clean
 position/union/transition-parameter | clean
+position/union/type-case-pattern | clean
 position/union/union-transition-claim-binding | clean
 position/union/union-transition-parameter | clean
+position/union/union-type-case | clean
 position/union/variant-payload | clean
 position/union/variant-type-arguments | clean
 receiver/alias/bound-value | clean

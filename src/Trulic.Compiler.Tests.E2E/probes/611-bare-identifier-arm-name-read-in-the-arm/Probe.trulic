@@ -1,13 +1,15 @@
 module Probe.BareIdentifierArmNameReadInTheArm
 
-// Trulic has no identifier binding pattern (§4.7.6): a bare identifier arm is
-// a variant reference and binds nothing. The undefined-reference rule bound
-// the name into the arm scope anyway, so the guard and the body below read a
-// name nothing declares, analysis passed, and the host reported CS0103.
-// TRULIC2002 now reports each read at its source position.
+// A lowercase name at the top of an arm binds the whole subject (#1241, D16),
+// so `m` below is the matched value in the guard and the body, and the
+// program is legal: it runs, and `(1) == 1`.
 //
-// The PATTERN itself, over a subject that declares no variants, is #674:
-// TRULIC2100 now refuses it as well.
+// Before D16 Trulic had no binding pattern: a bare identifier arm was a
+// variant reference that bound nothing. The undefined-reference rule bound it
+// anyway, so the guard and the body read a name nothing declared, analysis
+// passed, and the host reported CS0103 (#611). TRULIC2002 then refused each
+// read, and TRULIC2100 the pattern over a subject with no variants (#674).
+// A PascalCase name in the same place is a case, and is still refused.
 
 pure Positive(n: Integer): Integer
   verify "the guard and the body read the pattern name" {

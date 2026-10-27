@@ -561,6 +561,16 @@ public static class CommonEmitter
                 RenderDeclaredType(type, declared, arguments, declaringNamespace, qualifyCurrentModule, qualifyUserHead),
             Analysis.BoundTypeIdentity.TypeParameter parameter =>
                 (qualifyUserHead?.Invoke(parameter.Name) ?? EmittedTypeParameter(parameter)) + arguments,
+            // A case a pattern narrowed (#1241, D16): the case's record in
+            // its union's `Variants` holder.
+            Analysis.BoundTypeIdentity.Case @case =>
+                RenderBoundType(
+                    type with
+                    {
+                        Type = new TypeRef(@case.UnionName, type.Type.TypeArgs, type.Type.Location),
+                        Identity = new Analysis.BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName),
+                    },
+                    declaringNamespace, qualifyCurrentModule, qualifyUserHead) + ".Variants." + @case.CaseName,
             _ => throw new InvalidOperationException("Unknown bound type identity."),
         };
     }

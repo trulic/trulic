@@ -189,14 +189,15 @@ public class MatchCoverageAgreementGridTests
             .GroupBy(c => c.Variant.Arity)
             .ToDictionary(g => g.Key, g => g.Count());
 
-        // Arity 0: two heads that name the variant, one field value, three guards.
-        Assert.Equal(2 * 1 * 3, byArity[0]);
-        // Arity 1: the same two heads plus positional and braced, each with
+        // Arity 0: three heads that name the variant (bare, qualified, and
+        // with a name that binds it), one field value, three guards.
+        Assert.Equal(3 * 1 * 3, byArity[0]);
+        // Arity 1: the same three heads plus positional and braced, each with
         // three field patterns, over three guards.
-        Assert.Equal((2 * 1 + 2 * 3) * 3, byArity[1]);
+        Assert.Equal((3 * 1 + 2 * 3) * 3, byArity[1]);
         // Arity 2: ADR-0013 drops the positional head.
-        Assert.Equal((2 * 1 + 1 * 3) * 3, byArity[2]);
-        Assert.Equal(45, MatchCoverageGrid.Cells.Count);
+        Assert.Equal((3 * 1 + 1 * 3) * 3, byArity[2]);
+        Assert.Equal(54, MatchCoverageGrid.Cells.Count);
 
         // Six closure forms, two declared-type routes, both directions.
         Assert.Equal(6 * 2 * 2, MatchCoverageGrid.ClosureCells.Count);
@@ -204,6 +205,9 @@ public class MatchCoverageAgreementGridTests
         // The scalar family is hand-listed, so its size is the only thing that
         // reports a cell deleted rather than fixed.
         Assert.Equal(2, ScalarSources.Count);
+
+        // The type-case family is hand-listed for the same reason.
+        Assert.Equal(3, TypeCaseSources.Count);
     }
 
     /// <summary>
@@ -236,6 +240,7 @@ public class MatchCoverageAgreementGridTests
             .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c)))
             .Concat(MatchCoverageGrid.ClosureCells
                 .Select(c => TrulicParser.Parse(MatchCoverageGrid.Source(c))))
+            .Concat(TypeCaseSources.Values.Select(TrulicParser.Parse))
             .SelectMany(m => PatternsOf(m).Select(p => p.GetType().Name))
             .ToHashSet(StringComparer.Ordinal);
 
@@ -392,6 +397,94 @@ public class MatchCoverageAgreementGridTests
         // No scalar cell carries a guard, so none of them is refused at
         // analysis; the expectation comes from the family, not from the run.
         AssertVerdict("scalar/" + id, Verdict.Agree, measured, source);
+    }
+
+    // -----------------------------------------------------------------------
+    // The type-case family
+    // -----------------------------------------------------------------------
+
+    public static TheoryData<string> TypeCaseCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var id in TypeCaseSources.Keys.OrderBy(k => k, StringComparer.Ordinal)) data.Add(id);
+        return data;
+    }
+
+    /// <summary>
+    /// A union that lists types as its cases, matched by a container case
+    /// written with its type arguments, <c>List&lt;Integer&gt; xs</c>, which the
+    /// parser reads as a <c>TypeCasePattern</c> (#1241, D8b, review B1). The
+    /// subject is driven with a value of each case: an <c>Integer</c> and a
+    /// list of one element.
+    /// </summary>
+    private static readonly Dictionary<string, string> TypeCaseSources =
+        new(StringComparer.Ordinal)
+        {
+            ["container/total"] = """
+                module Test.TypeCaseCoverage
+
+                union Amount(Integer, List<Integer>)
+
+                pure Kind(a: Amount): Integer {
+                  return match a {
+                    Integer n => 1
+                    List<Integer> xs => 2
+                  };
+                }
+                """,
+
+            ["container/missing"] = """
+                module Test.TypeCaseCoverage
+
+                union Amount(Integer, List<Integer>)
+
+                pure Kind(a: Amount): Integer {
+                  return match a {
+                    Integer n => 1
+                  };
+                }
+                """,
+
+            ["container/guarded"] = """
+                module Test.TypeCaseCoverage
+
+                union Amount(Integer, List<Integer>)
+
+                pure Kind(a: Amount): Integer {
+                  return match a {
+                    Integer n => 1
+                    List<Integer> xs when xs.length > 1 => 2
+                  };
+                }
+                """,
+        };
+
+    [Theory]
+    [MemberData(nameof(TypeCaseCells))]
+    public void ATypeCaseCell_AgreesBetweenCheckAndRunTime(string id)
+    {
+        var source = TypeCaseSources[id];
+        var refused = id == "container/guarded";
+        var measured = Measure(
+            source,
+            "Test.TypeCaseCoverage.TypeCaseCoverageFunctions",
+            "Kind",
+            method =>
+            {
+                var amount = method.GetParameters()[0].ParameterType;
+                var values = new object[]
+                {
+                    Activator.CreateInstance(amount, 5L)!,
+                    Activator.CreateInstance(amount, Trulic.Runtime.TrulicList.Of(1L))!,
+                };
+                return DriveScalar(method, values);
+            });
+
+        // A guarded arm alone cannot close its case, so the guarded cell is
+        // refused at analysis (TRULIC2097), as the shape family's are; the
+        // other two agree, the missing case reported and thrown alike.
+        AssertVerdict("type-case/" + id, refused ? Verdict.Refused : Verdict.Agree, measured, source);
+        Assert.Equal(id != "container/total", measured.CheckReportsNonExhaustive);
     }
 
     // -----------------------------------------------------------------------

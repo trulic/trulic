@@ -39,12 +39,13 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   scope holds field names only, and those cannot spell a column. A refined
 ///   alias's check is the one declaration-level position that can, because it
 ///   binds the lower-case <c>value</c>; it is a route below.</item>
-///   <item>A BARE-NAME cell (<c>(other) =&gt; other</c>). It binds nothing, so
-///   the body's reference is TRULIC2002. A variant cell's payload binding is the
-///   binding form a cell has, and it is a route below. The <c>match</c> twin of
-///   that spelling is accepted and emits CS0103, which is a different rule's
-///   defect and is recorded in the plan's deferred list.</item>
 /// </list>
+/// <para>
+/// A lowercase name at the top of a cell or an arm binds the whole value
+/// (#1241, D16), so <c>(other) =&gt; other</c> and <c>m =&gt; …</c> are routes
+/// below; before D16 the cell bound nothing and its body's reference was
+/// TRULIC2002.
+/// </para>
 /// <para>
 /// <b>The route list is kept by hand.</b> Nothing enumerates the binders
 /// <see cref="BoundSites"/> threads, so a binder added later joins no list here.
@@ -126,6 +127,8 @@ public class TableColumnRouteSilenceTests
             "lambda parameter" =>
                 source.Replace("(3) => \"hit\"", "(9223372036854775808) => \"hit\"", StringComparison.Ordinal),
             "match arm payload" => source.Replace("(5) => 1", "(true) => 1", StringComparison.Ordinal),
+            "match arm top binder" => source.Replace("(5) => 1", "(true) => 1", StringComparison.Ordinal),
+            "table cell binder" => source.Replace("(4) => 1", "(true) => 1", StringComparison.Ordinal),
             "event payload through a let" =>
                 source.Replace("(5) => 10", "(true) => 10", StringComparison.Ordinal),
             "variant cell payload" =>
@@ -349,6 +352,41 @@ public class TableColumnRouteSilenceTests
                   (_) => 0
                 }
                 Idle => 0
+              };
+            }
+            """),
+
+        ("match arm top binder", """
+            module Route.ArmBinder
+            pure Pick(n: Integer): Integer
+              verify "a match arm's top binder" {
+                (5) == 1
+                (6) == 0
+              }
+            {
+              return match n {
+                m => table (m) {
+                  (5) => 1
+                  (_) => 0
+                }
+              };
+            }
+            """),
+
+        ("table cell binder", """
+            module Route.CellBinder
+            pure Pick(n: Integer): Integer
+              verify "a table cell's binder" {
+                (4) == 1
+                (6) == 0
+                (7) == 0
+              }
+            {
+              return table (n) {
+                (m) => table (m) {
+                  (4) => 1
+                  (_) => 0
+                }
               };
             }
             """),

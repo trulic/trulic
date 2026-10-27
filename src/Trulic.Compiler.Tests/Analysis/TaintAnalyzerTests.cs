@@ -2018,6 +2018,76 @@ public class TaintAnalyzerTests
         Assert.True(diag.Location.Column > 0);
     }
 
+    /// <summary>
+    /// A lowercase name at the top of an arm binds the whole subject, and a
+    /// case followed by a name binds the matched value (#1241, D16); each
+    /// carries the subject's taint, so neither launders the tag. The table
+    /// row reads the same binder.
+    /// </summary>
+    [Theory]
+    [InlineData("top binder", "match email {\n    e => Publick { Value: e }\n  }")]
+    [InlineData("case and name", "match held {\n    Data d => Publick { Value: d.Value }\n    Empty => Publick { Value: \"\" }\n  }")]
+    [InlineData("table row binder", "table (email) {\n    (e) => Publick { Value: e }\n  }")]
+    public void MatchBinding_AWholeValueBinder_CarriesTheSubjectsTaint_Produces_TRULIC2023(string form, string body)
+    {
+        var diags = AnalyzeModule($$"""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            union Wrapped {
+              Data(Value: String)
+              Empty
+            }
+
+            pure Launder(email: @PII String, held: @PII Wrapped): Publick
+            {
+              return {{body}};
+            }
+            """);
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.True(diag.Message.Contains("PII", StringComparison.Ordinal), form);
+    }
+
+    /// <summary>The error path: a PascalCase name in a payload is a case, not
+    /// a binder (D16), so it carries no taint into the arm.</summary>
+    [Fact]
+    public void MatchBinding_ANestedCase_BindsNothing()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Level {
+              Low
+              High
+            }
+
+            union Wrapped {
+              Data(@PII L: Level)
+              Empty
+            }
+
+            shape Publick {
+              Value: Level
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                Data(Low) => Publick { Value: Level.Low }
+                _ => Publick { Value: Level.High }
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
     [Fact]
     public void MatchBinding_QualifiedVariantDestructuring_TaggedPayloadField_Produces_TRULIC2023()
     {
@@ -3613,4 +3683,170 @@ public class TaintAnalyzerTests
     [InlineData("let m = C.Mark.Spot { Where: \"x\" };\n  return match m {\n    Spot(w) => w\n  };")]
     public void APayloadOfAConstructedUnimportedUnion_TakesItsDeclaredFieldTag(string body) =>
         Assert.Single(Leaks(body, "@PII"));
+
+    private static List<Diagnostic> CaseLeaks(string body)
+    {
+        var source = $$"""
+            module Test.Pay
+
+            tag PII propagates
+            tag Public
+
+            /// A card.
+            shape Card {
+              @PII
+              Number: String
+              Brand: String
+            }
+
+            /// An invoice.
+            shape Invoice {
+              Total: Integer
+            }
+
+            /// A payment.
+            union Pay(Card, Invoice) {
+              Cash(@PII Note: String, Memo: String)
+            }
+
+            /// A bag that may hold a card.
+            union Bag(Option<Card>, Invoice)
+
+            /// Shows one.
+            pure Shown(p: Pay, b: Bag): @Public String
+            {
+              {{body}}
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var leaks = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation
+                        && d.Message.Contains("@PII") && d.Message.Contains("'Shown'"))
+            .ToList();
+        // The fixture is clean apart from the leak each row is about.
+        var others = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !leaks.Contains(d)
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(others.Count == 0, string.Join("\n", others));
+        return leaks;
+    }
+
+    // A name a case binds holds the value the case narrows to (#1241): `Card c`
+    // over a `Pay` is a `Card`, so `c.Number` takes the field's @PII; an
+    // inline case's field takes its payload's tag; a card held by an
+    // `Option<Card>` case and unwrapped by `Some(c)` is a `Card` too.
+    [Theory]
+    [InlineData("return match p {\n    Card c => c.Number\n    _ => \"x\"\n  };")]
+    [InlineData("return match p {\n    Cash c => c.Note\n    _ => \"x\"\n  };")]
+    [InlineData("return match b {\n    Option<Card> o => match o {\n      Some(c) => c.Number\n      None => \"none\"\n    }\n    _ => \"x\"\n  };")]
+    public void AFieldOfANarrowedCase_TakesItsDeclaredFieldTag(string body) =>
+        Assert.Single(CaseLeaks(body));
+
+    // The same reads of untagged fields stay clean: the case's type, not a
+    // blanket taint, decides.
+    [Theory]
+    [InlineData("return match p {\n    Card c => c.Brand\n    _ => \"x\"\n  };")]
+    [InlineData("return match p {\n    Cash c => c.Memo\n    _ => \"x\"\n  };")]
+    [InlineData("return match b {\n    Option<Card> o => match o {\n      Some(c) => c.Brand\n      None => \"none\"\n    }\n    _ => \"x\"\n  };")]
+    public void AnUntaggedFieldOfANarrowedCase_StaysClean(string body) =>
+        Assert.Empty(CaseLeaks(body));
+
+    private static List<Diagnostic> DestructureLeaks(string body, string returns = "@Public String")
+    {
+        var source = $$"""
+            module Test.Held
+
+            tag PII propagates
+            tag Public
+
+            /// A person.
+            shape Person {
+              @PII
+              Email: String
+              Name: String
+            }
+
+            /// A card.
+            shape Card {
+              @PII
+              Number: String
+              Brand: String
+              Owner: Person
+            }
+
+            /// An invoice.
+            shape Invoice {
+              Total: Integer
+            }
+
+            /// A holder of a card.
+            shape Holder {
+              Inner: Card
+              Label: String
+            }
+
+            /// An account.
+            entity Account {
+              Id: Uuid
+
+              @PII
+              Email: String
+              Handle: String
+            }
+
+            /// A payment.
+            union Pay(Card, Invoice)
+
+            /// A wrapped card.
+            union Wrap(Holder, Invoice)
+
+            /// An owner.
+            union Owned(Account, Invoice)
+
+            /// Shows one.
+            pure Shown(p: Pay, w: Wrap, a: Owned, t: @PII Pay): {{returns}}
+            {
+              {{body}}
+            }
+            """;
+        var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
+        var leaks = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TagDeclassificationViolation
+                        && d.Message.Contains("@PII") && d.Message.Contains("'Shown'"))
+            .ToList();
+        var others = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && !leaks.Contains(d)
+                        && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(others.Count == 0, string.Join("\n", others));
+        return leaks;
+    }
+
+    // A type case destructures through the fields of the type it holds
+    // (#1241): `Card { Number: n }` over a `Pay` binds the card's @PII
+    // `Number`, a held shape's field destructured in turn binds its own
+    // tagged field, a held entity's tagged field is the same, a tag on the
+    // union-typed parameter reaches every destructured field, and a field
+    // whose type contains a tagged field carries that containment.
+    [Theory]
+    [InlineData("return match p {\n    Card { Number: n } => n\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match w {\n    Holder { Inner: Card { Number: n } } => n\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match w {\n    Holder { Inner: i } => i.Number\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match a {\n    Account { Email: e } => e\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match t {\n    Card { Brand: b } => b\n    _ => \"\"\n  };", "@Public String")]
+    [InlineData("return match p {\n    Card { Owner: o } => o\n    _ => Person { Email: \"\", Name: \"\" }\n  };", "@Public Person")]
+    public void ATypeCasesDestructuredField_TakesItsDeclaredTags(string body, string returns) =>
+        Assert.Single(DestructureLeaks(body, returns));
+
+    // The untagged fields the same patterns read stay clean.
+    [Theory]
+    [InlineData("return match p {\n    Card { Brand: b } => b\n    _ => \"\"\n  };")]
+    [InlineData("return match w {\n    Holder { Inner: Card { Brand: b } } => b\n    _ => \"\"\n  };")]
+    [InlineData("return match w {\n    Holder { Label: l } => l\n    _ => \"\"\n  };")]
+    [InlineData("return match a {\n    Account { Handle: h } => h\n    _ => \"\"\n  };")]
+    public void ATypeCasesDestructuredUntaggedField_StaysClean(string body) =>
+        Assert.Empty(DestructureLeaks(body));
 }

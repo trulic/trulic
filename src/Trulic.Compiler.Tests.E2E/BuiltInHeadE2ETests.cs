@@ -29,12 +29,12 @@ public sealed class BuiltInHeadE2ETests
               Empty: Bytes
             }
 
-            pure Field(Bytes: Blob): Bytes
+            pure Field(bytes: Blob): Bytes
               verify "reads the field" {
                 (Blob { Empty: Bytes.FromHex("00ff") }) == Bytes.FromHex("00ff")
               }
             {
-              return Bytes.Empty;
+              return bytes.Empty;
             }
 
             pure Fields(xs: List<Blob>): List<Bytes>
@@ -42,7 +42,7 @@ public sealed class BuiltInHeadE2ETests
                 ([Blob { Empty: Bytes.FromHex("00ff") }]) == [Bytes.FromHex("00ff")]
               }
             {
-              return xs.map(Bytes => Bytes.Empty);
+              return xs.map(bytes => bytes.Empty);
             }
             """);
     }
@@ -58,7 +58,7 @@ public sealed class BuiltInHeadE2ETests
         AssertEveryRowPasses(2, """
             module Test.ColorColor
 
-            pure Keep(Bytes: Bytes): Bytes
+            pure Keep(bytes: Bytes): Bytes
               verify "the empty byte string" {
                 (Bytes.FromHex("00ff")) == Bytes.Empty
               }
@@ -66,7 +66,7 @@ public sealed class BuiltInHeadE2ETests
               return Bytes.Empty;
             }
 
-            pure Blank(Uuid: Uuid): Uuid
+            pure Blank(uuid: Uuid): Uuid
               verify "the empty identifier" {
                 (Uuid("6f9619ff-8b86-d011-b42d-00cf4fc964ff")) == Uuid.Empty
               }
@@ -185,7 +185,7 @@ public sealed class BuiltInHeadE2ETests
         AssertEveryRowPasses(2, """
             module Test.ZoneColor
 
-            pure Utc(Zone: Zone): String
+            pure Utc(zone: Zone): String
               verify "the UTC zone" {
                 (Zone.Of("Europe/Stockholm")) == "UTC"
               }
@@ -193,7 +193,7 @@ public sealed class BuiltInHeadE2ETests
               return Zone.Utc.text;
             }
 
-            pure Named(Zone: Zone): Zone
+            pure Named(zone: Zone): Zone
               verify "the named zone" {
                 (Zone.Utc) == Zone.Of("Europe/Stockholm")
               }

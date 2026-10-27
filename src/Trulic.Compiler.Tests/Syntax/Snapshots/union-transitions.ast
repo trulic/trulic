@@ -40,6 +40,7 @@ ModuleDecl @1:1-46:3
           Doc: <null>
       Doc: DocComment @7:1-7:60
         Text: "A post's lifecycle, declared on the state type (#744)."
+      TypeCases: []
       Transitions: TransitionsBlock @14:3-45:4
         TargetField: <null>
         Capabilities: ["Moment"]

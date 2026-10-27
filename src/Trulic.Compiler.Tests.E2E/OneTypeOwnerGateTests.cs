@@ -37,7 +37,8 @@ public class OneTypeOwnerGateTests
         "BranchResultAgreement",
         "ScalarSlotFit",
         "DeclaredTypeFit",
-        "ResultSites.Of",
+        "ResultSites",
+        "PatternSlots",
         "OwnResult",
         "TypeChecker.BareVariantValues",
     ];

@@ -654,7 +654,7 @@ public class NumericNarrowingAnalyzerTests
 
         /// <summary>An integer payload slot named by a destructuring pattern
         /// inside the row. A pattern is a typed slot like any other, and it is
-        /// reached by a different owner (<c>Binding/PatternSlots</c>) than every
+        /// reached by a different owner (<c>Binding/PatternPositions</c>) than every
         /// site above, so a surface can walk its values and still miss it.
         /// </summary>
         IntegerPatternPosition,
@@ -1346,7 +1346,7 @@ public class NumericNarrowingAnalyzerTests
     /// payload arity ≤ 1, and the named-record form, which is required at arity
     /// ≥ 2 and legal at any arity.
     /// <para>
-    /// They are separate arms of <c>PatternSlots.Collect</c> — a
+    /// They are separate arms of <c>PatternPositions.Collect</c> — a
     /// <see cref="CallExpr"/> and a <see cref="ConstructExpr"/> — reaching
     /// different payload lookups and producing different slot designators. A
     /// grid that exercises only the positional arm can have the named-record
@@ -1876,6 +1876,35 @@ public class NumericNarrowingAnalyzerTests
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Integer'", d.Message);
+    }
+
+    /// <summary>
+    /// A <c>with</c> update writes a field slot of its base's type (#1147),
+    /// and answers identity per slot as a construction does, whether the
+    /// base is spelled bare or through the module qualifier the import
+    /// binds: the slot whose declared name drifts is declined, and a
+    /// plain <c>Integer</c> one is checked.
+    /// </summary>
+    [Theory]
+    [InlineData("Count", "")]
+    [InlineData("Count", "Lib.")]
+    [InlineData("Integer", "")]
+    [InlineData("Integer", "Lib.")]
+    public void AWithUpdate_AnswersIdentityPerSlot_InEitherOwnerSpelling(string written, string qualifier)
+    {
+        var library = $"module Test.Lib\ntype Count: Decimal\nshape Box {{\n  Size: {written}\n  Other: Decimal\n}}";
+        var consumer = "module Test.Narrow\nimport Test.Lib { Box }\ntype Count: Integer\n"
+            + $"pure F(a: Integer): Box {{ return {qualifier}Box {{ Size: 1, Other: 1.0 }} with {{ Size: a / 2 }}; }}";
+
+        var diags = AnalyzeWith(consumer, library);
+
+        if (written == "Count")
+        {
+            Assert.Empty(diags);
+            return;
+        }
+        var d = Assert.Single(diags);
         Assert.Contains("'Integer'", d.Message);
     }
 

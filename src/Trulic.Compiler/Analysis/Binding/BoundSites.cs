@@ -804,6 +804,11 @@ internal static class BoundSites
             case ConstructExpr ce:
                 foreach (var asn in ce.Assignments) Visit(asn, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
                 break;
+            case BindingPattern bp:
+                // `Case name` in a row pattern (#1241, D16): the case is the
+                // pattern; the name is a binder, never a reference.
+                Visit(bp.Case, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
+                break;
             case SomeExpr se: Visit(se.Value, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks); break;
             case ListExpr le:
                 foreach (var e in le.Elements) Visit(e, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks);
