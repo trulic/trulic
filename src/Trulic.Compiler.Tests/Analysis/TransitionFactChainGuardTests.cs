@@ -31,7 +31,7 @@ public class TransitionFactChainGuardTests
 
           transitions {
             init { Total: 0.0, Count: 0.0, Average: 0.0 }
-            handles Ping {
+            Ping {
         {{facts}}
             }
           }
@@ -80,7 +80,7 @@ public class TransitionFactChainGuardTests
 
               transitions on Status {
                 init { Status: Lamp.Off, Total: 0.0, Count: 0.0 }
-                handles Ping {
+                Ping {
                   Tick: On => Off when Count == 0.0
                   Tick: _ => unchanged when Total / Count > 1.0
                   Tick: _ => unchanged

@@ -288,7 +288,7 @@ public class RetiredTransitionSpellingTests
             }
             """));
         Assert.Equal(
-            $"`{RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block that `handles Ev`",
+            $"`{RetiredTransitionSpellings.Projection}` is retired: a read model is a shape's `transitions` block that takes the facts of `Ev`",
             hit.Message);
         Assert.Equal("run `trulic compile fix` to merge it into `shape Dashboard`", hit.Help);
         Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
@@ -338,7 +338,7 @@ public class RetiredTransitionSpellingTests
             }
             """));
         Assert.Equal(
-            "`shape Dashboard` already has a `transitions` block: move its facts into that block's `handles Ev` by hand",
+            "`shape Dashboard` already has a `transitions` block: move its facts into that block's `Ev` group by hand",
             hit.Help);
     }
 
@@ -392,7 +392,7 @@ public class RetiredTransitionSpellingTests
               transitions {
                 init { Count: 0 }
 
-                handles Ev {
+                Ev {
                   Tick: _ => with { Count: Count + 1 }
                 }
               }

@@ -27,7 +27,7 @@ public class TransitionFactsDocsTests
 
           transitions {
             init { OrdersSubmitted: 0, TotalPaid: 0 }
-            handles OrderEvent {
+            OrderEvent {
               Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
               PaymentCaptured(evt): _ => with { TotalPaid: TotalPaid + evt.Amount }
             }
@@ -51,7 +51,7 @@ public class TransitionFactsDocsTests
           transitions {
             init AwaitingLock
             Cancel: [AwaitingLock, Locked] => Failed
-            handles LockResult {
+            LockResult {
               Locked: AwaitingLock => Locked
               Locked: _ => unchanged
               LockFailed: AwaitingLock => Failed

@@ -36,7 +36,7 @@ public class TransitionFactFromRowTests
           transitions {
             init Draft
             Pay: Draft => Paid
-            handles Ev {
+            Ev {
               Refund {
                 Paid => Refunded
                 _ => unchanged
@@ -163,7 +163,7 @@ public class TransitionFactFromRowTests
 
               transitions {
                 init { Count: 0 }
-                handles Ev {
+                Ev {
                   Seen: _ => with { Count: Count + 1 }
                 }
 
@@ -215,7 +215,7 @@ public class TransitionFactFromRowTests
               transitions on Status {
                 init { Status: Draft }
                 Pay: Draft => Paid
-                handles Ev {
+                Ev {
                   Refund {
                     Paid => Refunded
                     _ => unchanged

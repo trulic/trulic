@@ -401,7 +401,7 @@ public class GuardedArmExhaustivenessTests
                   Total: 0
                 }
 
-                handles Ev {
+                Ev {
                   Bump(evt): _ => with {
                     Total: match Total {
                       _ when evt.By > 0 => Total

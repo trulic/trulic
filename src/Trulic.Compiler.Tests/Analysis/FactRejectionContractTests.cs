@@ -5,9 +5,10 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// A read model's error channel (#744): a <c>handles</c> group is total
-/// unless it opts in with <c>rejects</c>, and then the rules a function's
-/// rejection contract obeys apply to its facts' checks: the union must be an
+/// A read model's error channel (#744): a group of facts is total unless a
+/// fact opts in with its own <c>check … rejects E.Member</c>, and then the
+/// rules a function's rejection contract obeys apply to its facts' checks,
+/// over the union the first check names: the union must be an
 /// error declaration, a rejected variant must belong to it
 /// (<see cref="DiagnosticCodes.ClosedRejectionSetViolation"/>), and a declared
 /// variant no fact rejects is a dead contract member
@@ -20,7 +21,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// the handler statement forms (<c>reject</c>, a call to a rejecting or
 /// another union's function, and every offending operation of one handler),
 /// which a fact cannot write, since a fact's every position refuses an
-/// effectful call (TRULIC2141); a check in a group without <c>rejects</c>
+/// effectful call (TRULIC2141); a check that names no error union
 /// (TRULIC2095), a used rejection without a row (TRULIC3002) and the row
 /// prefix a <c>rejects</c> row credits, which <c>TransitionHandlesTests</c>
 /// holds for facts; and the credit through a rejecting call or civil
@@ -33,12 +34,12 @@ public class FactRejectionContractTests
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics.ToList();
 
     // A block's `init` is the fold's seed: it takes no fact, so there is
-    // nothing for a rejection to be about. It stays total whether or not the
-    // group declares a contract, which keeps the emitted `Initial` a plain
-    // value rather than a Result the host must unwrap.
+    // nothing for a rejection to be about. It stays total whether or not a
+    // fact's check opts the group into a contract, which keeps the emitted
+    // `Initial` a plain value rather than a Result the host must unwrap.
     [Theory]
     [InlineData("")]
-    [InlineData(" rejects LedgerError")]
+    [InlineData(" check evt.Amount > 0.00 rejects LedgerError.Negative { Amount: evt.Amount }")]
     public void InitRecord_CallingARejectingFunction_IsAlwaysError(string contract)
     {
         var diags = Analyze($$"""
@@ -53,8 +54,8 @@ public class FactRejectionContractTests
               transitions {
                 init { Balance: Seed() }
 
-                handles LedgerEvent{{contract}} {
-                  Debited(evt): _ => unchanged
+                LedgerEvent {
+                  Debited(evt): _ => unchanged{{contract}}
                 }
               }
             }
@@ -84,8 +85,9 @@ public class FactRejectionContractTests
               transitions {
                 init { Balance: 0.00 }
 
-                handles LedgerEvent rejects NotAnError {
+                LedgerEvent {
                   Debited(evt): _ => unchanged
+                    check evt.Amount > 0.00 rejects NotAnError.Field
                 }
               }
             }
@@ -93,9 +95,9 @@ public class FactRejectionContractTests
 
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.TypeMismatch);
         Assert.Equal(
-            "`handles LedgerEvent` rejects type 'NotAnError' which is not an error declaration",
+            "the `LedgerEvent` facts reject type 'NotAnError', which is not an error declaration",
             d.Message);
-        Assert.Equal(12, d.Location.Line);
+        Assert.Equal(14, d.Location.Line);
     }
 
     [Fact]
@@ -112,8 +114,9 @@ public class FactRejectionContractTests
               transitions {
                 init { Balance: 0.00 }
 
-                handles LedgerEvent rejects Nowhere {
+                LedgerEvent {
                   Debited(evt): _ => unchanged
+                    check evt.Amount > 0.00 rejects Nowhere.Gone
                 }
               }
             }
@@ -121,7 +124,7 @@ public class FactRejectionContractTests
 
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.UndefinedType);
         Assert.Contains("'Nowhere'", d.Message);
-        Assert.Equal(11, d.Location.Line);
+        Assert.Equal(13, d.Location.Line);
     }
 
     [Fact]
@@ -140,13 +143,15 @@ public class FactRejectionContractTests
               transitions {
                 init { Balance: 0.00 }
 
-                handles LedgerEvent rejects LedgerError {
+                LedgerEvent {
                   Debited(evt): _ => with { Balance: Balance - evt.Amount }
+                    check evt.Amount >= 0.00 rejects LedgerError.Negative { Amount: evt.Amount }
                     check evt.Amount <= Balance rejects OtherError.Nope
                 }
 
                 verify "rows" {
                   [ LedgerEvent.Debited { Amount: 0.00 } ] is { Balance: 0.00 }
+                  [ LedgerEvent.Debited { Amount: -1.00 } ] rejects LedgerError.Negative
                   [ LedgerEvent.Debited { Amount: 1.00 } ] rejects OtherError.Nope
                 }
               }
@@ -157,10 +162,10 @@ public class FactRejectionContractTests
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         // The written union resolves, so the message names both unions.
         Assert.Equal(
-            "Rejection 'Nope' is a variant of 'OtherError', not of 'LedgerError', in the facts of `handles LedgerEvent` in 'Ledger'",
+            "Rejection 'Nope' is a variant of 'OtherError', not of 'LedgerError', in the facts of `LedgerEvent` in 'Ledger'",
             d.Message);
         // At the check's rejection, not the group's header.
-        Assert.Equal((15, 45), (d.Location.Line, d.Location.Column));
+        Assert.Equal((16, 45), (d.Location.Line, d.Location.Column));
     }
 
     [Fact]
@@ -187,13 +192,15 @@ public class FactRejectionContractTests
               transitions {
                 init { T: 0 }
 
-                handles Ev rejects E1 {
+                Ev {
                   A(evt): _ => with { T: T + evt.N }
+                    check evt.N > 0 rejects E1.Boom
                     check evt.N < 10 rejects E2.Boom
                 }
 
                 verify "rows" {
                   [ Ev.A { N: 1 } ] is { T: 1 }
+                  [ Ev.A { N: 0 } ] rejects E1.Boom
                   [ Ev.A { N: 10 } ] rejects E2.Boom
                 }
               }
@@ -203,9 +210,9 @@ public class FactRejectionContractTests
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Equal(
-            "Rejection 'Boom' is a variant of 'E2', not of 'E1', in the facts of `handles Ev` in 'S'",
+            "Rejection 'Boom' is a variant of 'E2', not of 'E1', in the facts of `Ev` in 'S'",
             d.Message);
-        Assert.Equal((19, 34), (d.Location.Line, d.Location.Column));
+        Assert.Equal((20, 34), (d.Location.Line, d.Location.Column));
     }
 
     [Fact]
@@ -226,7 +233,7 @@ public class FactRejectionContractTests
               transitions {
                 init { Balance: 0.00 }
 
-                handles LedgerEvent rejects LedgerError {
+                LedgerEvent {
                   Debited(evt): _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
                 }
@@ -242,8 +249,9 @@ public class FactRejectionContractTests
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.DeadContractMember);
         Assert.Equal(DiagnosticSeverity.Warning, d.Severity);
         Assert.Equal(
-            "Rejection variant 'Overflow' is declared in 'LedgerError' but never rejected by the facts of `handles LedgerEvent` in 'Ledger'",
+            "Rejection variant 'Overflow' is declared in 'LedgerError' but never rejected by the facts of `LedgerEvent` in 'Ledger'",
             d.Message);
-        Assert.Equal(15, d.Location.Line);
+        // At the check that names the union: no group head declares it.
+        Assert.Equal(17, d.Location.Line);
     }
 }

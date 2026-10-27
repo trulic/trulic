@@ -412,7 +412,7 @@ public class ProjectionHandlerPatternE2ETests
             transitions {
                 init { Passed: 0 }
 
-                handles Ev {
+                Ev {
                     Scored(evt): _ => with {
                         Passed: match evt.G {
                             Pass => Passed + 1

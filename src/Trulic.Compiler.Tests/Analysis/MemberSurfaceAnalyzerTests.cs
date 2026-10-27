@@ -501,7 +501,7 @@ public class MemberSurfaceAnalyzerTests
                   }
                 }
 
-                handles Ev {
+                Ev {
                   Tick: _ => unchanged
                 }
               }
@@ -531,7 +531,7 @@ public class MemberSurfaceAnalyzerTests
                   Count: [Inner { Amount: 1 }].map(state => state.Missing).length
                 }
 
-                handles Ev {
+                Ev {
                   Tick: _ => unchanged
                 }
               }

@@ -61,7 +61,7 @@ public sealed class FactMutationRunnerTests : IDisposable
               Off => On
               On => Off
             }
-            handles PowerEvent {
+            PowerEvent {
               Surge(s) {
                 On => Broken when s.Volts > 100
                 _ => On
@@ -129,7 +129,7 @@ public sealed class FactMutationRunnerTests : IDisposable
 
           transitions {
             init { Visits: 0 }
-            handles CounterEvent {
+            CounterEvent {
               Visited: _ => with { Visits: Visits + 1 }
             }
 

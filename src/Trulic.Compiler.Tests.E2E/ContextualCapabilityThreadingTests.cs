@@ -223,7 +223,7 @@ public class ContextualCapabilityThreadingTests
                     using [Moment]
                     init { Total: 0 }
 
-                    handles Ev {
+                    Ev {
                       Tick: _ => with { Total: Bump(Total) }
                     }
 

@@ -34,7 +34,7 @@ public class TransitionHandlesExecutionTests
           transitions {
             init { Visits: 0, Skips: 0 }
             Reset: _ => with { Visits: 0, Skips: 0 }
-            handles CounterEvent {
+            CounterEvent {
               Visited: _ => with { Visits: Visits + 1 }
               Skipped: _ => with { Skips: Skips + 1 }
               Noted: _ => unchanged
@@ -193,7 +193,7 @@ public class TransitionHandlesExecutionTests
 
           transitions {
             init { IsOpen: false, Payments: 0 }
-            handles LedgerEvent rejects LedgerError {
+            LedgerEvent {
               Opened: _ => with { IsOpen: true }
               Paid: _ => with { Payments: Payments + 1 }
                 check IsOpen rejects LedgerError.NotOpen
@@ -253,7 +253,7 @@ public class TransitionHandlesExecutionTests
               Off => On
               On => Off
             }
-            handles PowerEvent {
+            PowerEvent {
               Surge: [Off, On] => Broken
               Surge: Broken => unchanged
               Restored: _ => unchanged
@@ -300,7 +300,7 @@ public class TransitionHandlesExecutionTests
 
           transitions {
             init { OrdersSubmitted: 0, TotalPaid: 0, LargestPayment: 0 }
-            handles OrderEvent rejects DashboardError {
+            OrderEvent {
               Submitted: _ => with { OrdersSubmitted: OrdersSubmitted + 1 }
               PaymentCaptured(evt) {
                 _ => with { TotalPaid: TotalPaid + evt.Amount, LargestPayment: evt.Amount }
@@ -352,7 +352,7 @@ public class TransitionHandlesExecutionTests
 
           transitions {
             init AwaitingFlightLock
-            handles LockResult {
+            LockResult {
               Locked(lock): AwaitingFlightLock => AwaitingHotel(lock.Id)
               Locked(relock) {
                 AwaitingHotel => AwaitingHotel(relock.Id) when relock.Id > 0
@@ -410,7 +410,7 @@ public class TransitionHandlesExecutionTests
             Pay: Draft => Paid
               with { Payments: Payments + 1 }
             Ship: Paid => Shipped
-            handles OrderEvent {
+            OrderEvent {
               PaymentCaptured {
                 Draft => Paid
                   with { Payments: Payments + 1 }
@@ -459,7 +459,7 @@ public class TransitionHandlesExecutionTests
     {
         // Without a record there is nothing to fold a row of facts from, so
         // the block keeps its commands only.
-        var handles = Order.IndexOf("    handles OrderEvent {", StringComparison.Ordinal);
+        var handles = Order.IndexOf("    OrderEvent {", StringComparison.Ordinal);
         var rows = Order.IndexOf("    verify \"pay\"", StringComparison.Ordinal);
         var facts = Order.IndexOf("    verify \"facts\"", StringComparison.Ordinal);
         var source = (Order[..handles] + Order[rows..facts] + Order[Order.IndexOf("  }\n}", facts, StringComparison.Ordinal)..])
@@ -496,7 +496,7 @@ public class TransitionHandlesExecutionTests
           transitions {
             Pay: Draft => Paid
             Close: Paid => Closed
-            handles Ev rejects RefundError {
+            Ev {
               Refund {
                 Paid => Refunded
                 Closed => unchanged
@@ -530,7 +530,7 @@ public class TransitionHandlesExecutionTests
           transitions on Status {
             init { Status: Open, Refunds: 0 }
             Settle: Open => Settled
-            handles Ev {
+            Ev {
               Refund {
                 Settled => Returned with { Refunds: Refunds + 1 }
                 _ => unchanged

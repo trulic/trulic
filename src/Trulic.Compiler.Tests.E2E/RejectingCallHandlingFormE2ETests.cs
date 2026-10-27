@@ -337,7 +337,7 @@ public class RejectingCallHandlingFormE2ETests
             + $"  Last: {valueType}\n\n"
             + "  transitions {\n"
             + $"    init {{ Last: {initial} }}\n\n"
-            + "    handles Ev {\n"
+            + "    Ev {\n"
             + "      Tick(evt): _ => with {\n"
             + $"        Last: match {call} {{\n"
             + $"          {Indent(arms, "          ")}\n"

@@ -69,7 +69,7 @@ public class TyperTests
               transitions {
                 init { Count: 0 }
 
-                handles Events {
+                Events {
                   Toggled(evt): _ => with {
                     Count: match evt.Enabled {
                       true => 1
@@ -516,7 +516,7 @@ public class TyperTests
               R: {{type}}<{{element}}>
 
               transitions {
-                handles Event {
+                Event {
                   Added(evt): _ => with { R: {{read}} }
                 }
               }

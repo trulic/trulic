@@ -1417,9 +1417,9 @@ public sealed partial class TypeChecker
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
                     viaAlias is not null
-                        ? $"`handles {group.Union.Name}` names an alias of union '{viaAlias.Name}'; "
-                            + $"a `handles` group names the union itself: `handles {viaAlias.Name}`"
-                        : $"`handles {group.Union.Name}` names a type that is not a union; a fact is a variant of a union",
+                        ? $"the fact group `{group.Union.Name}` names an alias of union '{viaAlias.Name}'; "
+                            + $"a fact group names the union itself: `{viaAlias.Name} {{ … }}`"
+                        : $"the fact group `{group.Union.Name}` names a type that is not a union; a fact is a variant of a union",
                     DiagnosticSeverity.Error,
                     group.Union.Location)
                 {
@@ -1433,7 +1433,7 @@ public sealed partial class TypeChecker
             if (resolved is not null && resolved.Declaration is not ErrorDecl && !IsBuiltInErrorType(resolved))
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TypeMismatch,
-                    $"`handles {group.Union.Name}` rejects type '{group.Rejects.Name}' which is not an error declaration",
+                    $"the `{group.Union.Name}` facts reject type '{group.Rejects.Name}', which is not an error declaration",
                     DiagnosticSeverity.Error,
                     group.Rejects.Location));
         }

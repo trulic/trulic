@@ -455,11 +455,12 @@ internal sealed partial class DocBuilder
         return WithDocAndTags(e.Doc, System.Array.Empty<TagApplication>(), body);
     }
 
-    /// <summary>A <c>handles</c> group (#744): its header and one fact per member.</summary>
+    /// <summary>A group of facts (#744): its union's name and one fact per
+    /// member. Its error union is the one its facts' checks name, so the
+    /// head writes none.</summary>
     private Doc BuildHandlesGroup(HandlesGroup group)
     {
-        var header = T("handles " + TypeRefText(group.Union)
-            + (group.Rejects is { } rejects ? " rejects " + TypeRefText(rejects) : ""));
+        var header = T(TypeRefText(group.Union));
         var facts = group.Facts
             .Select(f => new MemberItem(f.Doc?.Location.Line ?? f.Location.Line, f.Location.Line, () => BuildTransitionEntry(f)))
             .ToList();

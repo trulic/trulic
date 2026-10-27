@@ -1434,7 +1434,7 @@ public class CSharpEmitterTests
               transitions {
                 init { Count: 0 }
 
-                handles MyEvent {
+                MyEvent {
                   Created: _ => unchanged
                 }
               }

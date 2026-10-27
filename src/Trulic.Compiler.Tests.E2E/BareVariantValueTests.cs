@@ -401,7 +401,7 @@ public sealed class BareVariantValueTests : IDisposable
               transitions {
                 init { H: {V} }
 
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                 }
 
@@ -710,7 +710,7 @@ public sealed class BareVariantValueTests : IDisposable
               transitions {
                 init { H: Nothing }
 
-                handles Ev {
+                Ev {
                   Put(e): _ => with { H: Holds(e.N) }
                   Clear: _ => with { H: Nothing }
                 }

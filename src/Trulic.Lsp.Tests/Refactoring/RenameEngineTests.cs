@@ -549,13 +549,46 @@ public class RenameEngineTests
           Total: Decimal
           transitions {
             init { Total: 0.00 }
-            handles OrderEvent {
+            OrderEvent {
               Submitted(evt): _ => with { Total: Total + evt.Amount }
               Captured(evt): _ => with { Total: Total + evt.Amount }
             }
           }
         }
         """;
+
+    /// <summary>A fact group is headed by its union's name (#744), so
+    /// renaming the union rewrites the head.</summary>
+    [Fact]
+    public void Rename_UnionOfAFactGroup_RewritesTheGroupsHead()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///facts.trulic", FactsModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 3, 8, "PaymentEvent");
+
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal([(3, 7), (12, 5)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+
+    /// <summary>A group's error union is the one its facts' checks name, so
+    /// renaming it rewrites each check once, and nothing at the head.</summary>
+    [Fact]
+    public void Rename_ErrorUnionAFactRejectsWith_RewritesEachCheckOnce()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///facts.trulic", FactsModule
+            .Replace("union OrderEvent {", "error LedgerError {\n  Negative\n}\n\nunion OrderEvent {", StringComparison.Ordinal)
+            .Replace(
+                "Submitted(evt): _ => with { Total: Total + evt.Amount }",
+                "Submitted(evt): _ => with { Total: Total + evt.Amount }\n        check evt.Amount > 0.00 rejects LedgerError.Negative",
+                StringComparison.Ordinal));
+
+        var outcome = RenameEngine.Rename(workspace, "file:///facts.trulic", 3, 8, "BookError");
+
+        Assert.NotNull(outcome.Edits);
+        Assert.Equal([(3, 7), (18, 41)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 
     [Fact]
     public void Rename_TypeWithDuplicateDeclarations_RefusedNotPartiallyApplied()
@@ -649,7 +682,7 @@ public class RenameEngineTests
           transitions on Status {
             init { Status: Phase.Open, Count: Start() }
             Close: Open => Shut
-            handles Tick {
+            Tick {
               Bumped(t): _ => unchanged with { Count: Count + t.By }
             }
           }
@@ -690,7 +723,7 @@ public class RenameEngineTests
           transitions {
             init Draft
             Pay: Draft => Paid
-            handles Ev {
+            Ev {
               Refund {
                 Paid => Refunded
                 _ => unchanged

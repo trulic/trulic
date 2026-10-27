@@ -249,7 +249,7 @@ public class BytesConstructorAnalyzerTests
                   Marker: Bytes.Empty
                 }
 
-                handles PacketEvent {
+                PacketEvent {
                   PacketReceived(evt): _ => with { Marker: Bytes.FromHex("zz") }
                 }
               }
@@ -299,7 +299,7 @@ public class BytesConstructorAnalyzerTests
               transitions {
                 init { Header: Bytes.Empty }
 
-                handles PacketEvent {
+                PacketEvent {
                   PacketReceived: _ => with { Header: Bytes.FromString("ok") }
                 }
               }

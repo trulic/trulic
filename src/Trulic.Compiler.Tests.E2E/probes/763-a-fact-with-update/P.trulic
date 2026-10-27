@@ -16,7 +16,7 @@ shape Counter {
   transitions {
     init { Count: 0 }
 
-    handles Ev {
+    Ev {
       Added(evt): _ => with { Count: evt.By / 2 }
     }
 

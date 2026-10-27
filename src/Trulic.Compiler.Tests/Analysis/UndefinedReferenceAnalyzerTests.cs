@@ -1058,7 +1058,7 @@ public class UndefinedReferenceAnalyzerTests
               transitions {
                 init { Count: 0 }
 
-                handles Evt {
+                Evt {
                   Bump(evt): _ => with { Count: Count + evt.By }
                 }
               }
@@ -1079,7 +1079,7 @@ public class UndefinedReferenceAnalyzerTests
               transitions {
                 init { Count: 0 }
 
-                handles Evt {
+                Evt {
                   Bump(evt): _ => with { Count: Count + evnt.By }
                 }
               }

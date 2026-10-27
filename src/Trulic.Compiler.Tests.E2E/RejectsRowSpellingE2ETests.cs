@@ -379,7 +379,7 @@ public class RejectsRowSpellingE2ETests
               transitions {
                 init { Balance: 0 }
 
-                handles LedgerEvent rejects LedgerError {
+                LedgerEvent {
                   Deposited(evt): _ => with { Balance: Balance + evt.Amount }
                   Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
                     check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
@@ -497,7 +497,7 @@ public class RejectsRowSpellingE2ETests
               transitions {
                 init { Balance: 0 }
 
-                handles LedgerEvent {
+                LedgerEvent {
                   Deposited(evt): _ => with { Balance: Balance + evt.Amount }
                 }
 

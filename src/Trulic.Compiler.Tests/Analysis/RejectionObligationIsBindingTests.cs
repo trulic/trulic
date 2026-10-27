@@ -93,7 +93,7 @@ public class RejectionObligationIsBindingTests
           transitions {
             init { Balance: 0.00 }
 
-            handles LedgerEvent rejects LedgerError {
+            LedgerEvent {
               Debited(evt): _ => with { Balance: Balance - evt.Amount }
                 check evt.Amount <= Balance rejects LedgerError.Negative { Amount: evt.Amount }
             }

@@ -181,7 +181,7 @@ public class TransitionDecorationTests
         var others = fact == "Captured" ? "Refunded: _ => unchanged" : "Captured: _ => unchanged";
         var hit = Assert.Single(Errors(Order($$"""
                 init { Status: Draft, Total: 5, PaidAmount: 0 }
-                handles PayEvent {
+                PayEvent {
                   {{arrow}}
                   {{others}}
                 }
@@ -192,7 +192,7 @@ public class TransitionDecorationTests
             """, PayEvent)));
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, hit.Code);
         Assert.Equal(
-            $"fact '{fact}' of `handles PayEvent` in the `transitions on Status` block of shape 'Order' enters a state, "
+            $"fact '{fact}' of `PayEvent` in the `transitions on Status` block of shape 'Order' enters a state, "
             + "but union 'OrderStatus' declares its graph in its own `transitions` block; this block adds clauses only, "
             + "and a fact that enters a state is an arrow of that graph",
             hit.Message);
@@ -207,7 +207,7 @@ public class TransitionDecorationTests
     {
         Assert.Empty(Errors(Order("""
                 init { Status: Draft, Total: 5, PaidAmount: 0 }
-                handles PayEvent {
+                PayEvent {
                   Captured: _ => with { PaidAmount: Total }
                   Refunded: _ => unchanged
                 }

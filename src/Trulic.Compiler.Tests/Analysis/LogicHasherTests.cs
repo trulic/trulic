@@ -405,7 +405,7 @@ public class LogicHasherTests
               transitions {
                 init { Count: 0 }
 
-                handles Tick {
+                Tick {
                   Bump(evt): _ => with { Count: Count + evt.By }
                 }
               }
@@ -439,7 +439,7 @@ public class LogicHasherTests
               transitions {
                 init { Count: 0 }
 
-                handles Tick {
+                Tick {
                   Bump(evt): _ => with { Count: Count {{op}} evt.By }
                 }
               }

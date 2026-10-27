@@ -330,7 +330,7 @@ public class TypeCheckerTests
               Count: Integer
 
               transitions {
-                handles GhostEvent {
+                GhostEvent {
                   Created(e): _ => unchanged
                 }
               }
@@ -1723,7 +1723,7 @@ public class TypeCheckerTests
 
     [Theory]
     [InlineData("pure Use(n: Integer): Integer rejects Integer {\n  return n;\n}")]
-    [InlineData("shape P {\n  Amount: Integer\n\n  transitions {\n    init { Amount: 0 }\n\n    handles Ev rejects Integer {\n      Tick: _ => unchanged\n    }\n  }\n}\n\nunion Ev {\n  Tick(Amount: Integer)\n}")]
+    [InlineData("shape P {\n  Amount: Integer\n\n  transitions {\n    init { Amount: 0 }\n\n    Ev {\n      Tick: _ => unchanged\n        check true rejects Integer.A\n    }\n  }\n}\n\nunion Ev {\n  Tick(Amount: Integer)\n}")]
     public void RejectingABuiltInThatIsNotAnError_IsRefused(string body)
     {
         var diagnostics = CheckParsed("module Test.Rejects\n\n" + body);

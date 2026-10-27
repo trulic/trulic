@@ -627,7 +627,7 @@ public class TraitConformanceIssue397Tests
                   Left: Log { Recorded: 0 },
                   Right: Log { Recorded: 0 }
                 }
-                handles Ev {
+                Ev {
                   Bumped(evt): _ => unchanged when Left == Right
                   Bumped(evt): _ => unchanged
                 }

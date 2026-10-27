@@ -55,7 +55,7 @@ public class TransitionHandlesTests
               Off => On
               On => Off
             }
-            handles PowerEvent {
+            PowerEvent {
         {{facts}}
             }
         {{extra}}
@@ -85,9 +85,13 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, error.Code);
         Assert.Equal(
-            "Union 'Lamp' does not handle fact 'Surge' of 'PowerEvent' in states 'On', 'Broken'; " +
-                "a fact is never refused, so every state takes it",
+            "Union 'Lamp' does not handle fact 'Surge' of 'PowerEvent' in states 'On', 'Broken': " +
+                "a fact has already happened, so it cannot be refused, and every state must take it",
             error.Message);
+        Assert.Equal(
+            "close the chain with an unguarded arrow, or add `Surge: _ => unchanged` after it in the `PowerEvent` group; " +
+                "to reject it instead, give it an arrow with `check … rejects SomeError.Member`",
+            error.Help);
     }
 
     [Fact]
@@ -99,10 +103,13 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.NonExhaustiveProjection, error.Code);
         Assert.Equal(
-            "Union 'Lamp' does not handle fact 'Restored' of 'PowerEvent' in states 'Off', 'On', 'Broken'; " +
-                "a fact is never refused, so every state takes it",
+            "Union 'Lamp' does not handle fact 'Restored' of 'PowerEvent' in states 'Off', 'On', 'Broken': " +
+                "a fact has already happened, so it cannot be refused, and every state must take it",
             error.Message);
-        Assert.Equal("add `Restored: _ => unchanged` when the fact changes nothing", error.Help);
+        Assert.Equal(
+            "add `Restored: _ => unchanged` to the `PowerEvent` group to take it and change nothing; " +
+                "to reject it instead, give it an arrow with `check … rejects SomeError.Member`",
+            error.Help);
     }
 
     [Fact]
@@ -120,23 +127,41 @@ public class TransitionHandlesTests
             """)));
     }
 
+    /// <summary>A fact's own <c>check … rejects E.Member</c> is the opt-in:
+    /// the group's facts then reject into <c>E</c>, with no header to
+    /// declare it.</summary>
     [Fact]
-    public void AFactThatRejects_WithoutTheGroupsRejects_IsTRULIC2095()
+    public void AFactsOwnCheck_OptsTheGroupIntoItsErrorUnion()
+    {
+        var source = Lamp("""
+                  Surge: _ => Broken
+                    check false rejects LampError.Fused
+                  Restored: _ => unchanged
+            """);
+
+        Assert.Empty(Errors(source));
+        var group = Assert.Single(TrulicParser.Parse(source).Declarations.OfType<Trulic.Compiler.Ast.UnionDecl>()
+            .Single(u => u.Name == "Lamp").Transitions!.Handles);
+        Assert.Equal("LampError", group.Rejects?.Name);
+    }
+
+    /// <summary>A bare member names no error union, and no group head
+    /// declares one any more, so the check must name it.</summary>
+    [Fact]
+    public void AFactsCheckThatNamesNoErrorUnion_IsTRULIC2095()
     {
         var error = Assert.Single(Errors(Lamp("""
                   Surge: _ => Broken
-                    check false rejects LampError.Fused
+                    check false rejects Fused
                   Restored: _ => unchanged
             """)));
 
         Assert.Equal(DiagnosticCodes.ProjectionRejectionWithoutContract, error.Code);
         Assert.Equal(
-            "fact 'Surge' in union 'Lamp' rejects 'LampError.Fused', but `handles PowerEvent` declares no `rejects`, so its facts are never refused",
+            "fact 'Surge' in union 'Lamp' rejects 'Fused', which names no error union; " +
+                "a fact is refused only through its own `check … rejects E.Member`",
             error.Message);
-        // The fix names the error union the check rejects with.
-        Assert.Equal(
-            "declare the error union on the group, `handles PowerEvent rejects LampError`, or drop the check",
-            error.Help);
+        Assert.Equal("name the error union the member belongs to, `rejects SomeError.Fused`, or drop the check", error.Help);
     }
 
     [Fact]
@@ -148,7 +173,7 @@ public class TransitionHandlesTests
             "Restored: _ => unchanged", "Restored: _ => unchanged\n      Toggle: _ => unchanged", StringComparison.Ordinal)));
 
         Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
-        Assert.StartsWith("'Toggle' in union 'Lamp' is both a transition and a fact of `handles PowerEvent`", error.Message, StringComparison.Ordinal);
+        Assert.StartsWith("'Toggle' in union 'Lamp' is both a transition and a fact of `PowerEvent`", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -158,7 +183,7 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
         Assert.Equal(
-            "`handles PowerEvent` in union 'Lamp' names fact 'Flicker', which is not a variant of union 'PowerEvent'",
+            "the `PowerEvent` facts in union 'Lamp' name 'Flicker', which is not a variant of union 'PowerEvent'",
             error.Message);
     }
 
@@ -191,7 +216,7 @@ public class TransitionHandlesTests
 
           transitions {
             init Lit
-            handles PowerEvent {
+            PowerEvent {
               Surge {
                 _ => Broken
                 Lit => Dim
@@ -384,7 +409,7 @@ public class TransitionHandlesTests
               transitions {
                 init Draft
                 Pay: Draft => Paid
-                handles Ev {
+                Ev {
                   Refund(r) {
             {{refund}}
                     _ => unchanged
@@ -439,7 +464,7 @@ public class TransitionHandlesTests
               transitions on Status {
                 init { Status: Draft }
                 Pay: Draft => Paid
-                handles Ev {
+                Ev {
                   Refund(r) {
                     Paid => Refunded when r.Amount > 0
                     _ => unchanged
@@ -479,7 +504,7 @@ public class TransitionHandlesTests
 
               transitions {
                 init A
-                handles Ev {
+                Ev {
                   Foo {
                     A => B
                     B => A
@@ -522,7 +547,7 @@ public class TransitionHandlesTests
 
               transitions {
                 Close: Open => Shut
-                handles DoorEvent {
+                DoorEvent {
                   Kicked(k): Shut => Open when k.Force > 5
                   Kicked: _ => unchanged
                 }
@@ -549,7 +574,7 @@ public class TransitionHandlesTests
               Count: Integer
 
               transitions {
-                handles Ev {
+                Ev {
                   Hit: _ => with { Count: Count + 1 }
                 }
               }
@@ -585,10 +610,10 @@ public class TransitionHandlesTests
 
               transitions {
                 init { Count: 0 }
-                handles A {
+                A {
                   Hit: _ => with { Count: Count + 1 }
                 }
-                handles B {
+                B {
                   Hit: _ => with { Count: Count + 10 }
                   Miss: _ => unchanged
                 }
@@ -645,11 +670,11 @@ public class TransitionHandlesTests
 
               transitions {
                 init { Open: false, Count: 0 }
-                handles A rejects E1 {
+                A {
                   Hit: _ => with { Count: Count + 1 }
                     check Open rejects E1.Nope
                 }
-                handles B rejects E2 {
+                B {
                   Hit: _ => with { Count: Count + 10 }
                     check Open rejects E2.Nope
                 }
@@ -691,7 +716,7 @@ public class TransitionHandlesTests
 
           transitions {
             init { IsOpen: false, Payments: 0 }
-            handles LedgerEvent rejects LedgerError {
+            LedgerEvent {
               Opened: _ => with { IsOpen: true }
               Paid: _ => with { Payments: Payments + 1 }
                 check IsOpen rejects LedgerError.NotOpen
@@ -752,7 +777,7 @@ public class TransitionHandlesTests
 
               transitions {
                 init { T: 0 }
-                handles Ev rejects E1 {
+                Ev {
                   A(evt): _ => unchanged
                     check evt.N > 1 rejects E1.Boom
                   B(evt): _ => with { T: T + evt.N * 7 }
@@ -843,7 +868,7 @@ public class TransitionHandlesTests
           transitions on Status {
             {{init}}
             Pay: Draft => Paid
-            handles OrderEvent {
+            OrderEvent {
               PaymentCaptured {
                 Draft => Paid
                   with { Payments: Payments + 1 }
@@ -908,7 +933,7 @@ public class TransitionHandlesTests
 
           transitions {
             init { Visits: 0 }
-            handles CounterEvent {
+            CounterEvent {
               Visited: _ => with { Visits: Visits + 1 }
             }
           }
@@ -1020,7 +1045,7 @@ public class TransitionHandlesTests
           transitions {
             init { Latest: Status.Draft }
 
-            handles {{handled}} {
+            {{handled}} {
               Draft: _ => unchanged
               Active: _ => unchanged
             }
@@ -1042,7 +1067,7 @@ public class TransitionHandlesTests
 
         Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
         Assert.Equal(
-            $"`handles {handled}` names an alias of union 'Status'; a `handles` group names the union itself: `handles Status`",
+            $"the fact group `{handled}` names an alias of union 'Status'; a fact group names the union itself: `Status {{ … }}`",
             error.Message);
         // The union's name is in scope here, so there is nothing to import.
         Assert.Null(error.Help);
@@ -1076,7 +1101,7 @@ public class TransitionHandlesTests
 
               transitions {
                 init { Count: 0 }
-                handles Feed {
+                Feed {
                   Draft: _ => unchanged
                   Active: _ => unchanged
                 }
@@ -1088,7 +1113,7 @@ public class TransitionHandlesTests
             d => d.Code == DiagnosticCodes.TypeMismatch);
 
         Assert.Equal(
-            "`handles Feed` names an alias of union 'Status'; a `handles` group names the union itself: `handles Status`",
+            "the fact group `Feed` names an alias of union 'Status'; a fact group names the union itself: `Status { … }`",
             error.Message);
         Assert.Equal("import the union by its name: `import Test.Lib { Status }`", error.Help);
     }
@@ -1099,7 +1124,7 @@ public class TransitionHandlesTests
         var error = Assert.Single(Errors(Tally("Count", "type Count: Integer")));
 
         Assert.Equal(DiagnosticCodes.TypeMismatch, error.Code);
-        Assert.Equal("`handles Count` names a type that is not a union; a fact is a variant of a union", error.Message);
+        Assert.Equal("the fact group `Count` names a type that is not a union; a fact is a variant of a union", error.Message);
     }
 
     /// <summary>
@@ -1117,20 +1142,20 @@ public class TransitionHandlesTests
     public void AHandlesGroupOnAGenericOwner_IsRefused(string owner, string named)
     {
         var source = "module Test.Generic\n\nunion Ev {\n  Put(N: Integer)\n}\n\n" + owner
-            .Replace("UNION_HANDLES", "handles Ev {\n      Put: _ => Full\n    }", StringComparison.Ordinal)
+            .Replace("UNION_HANDLES", "Ev {\n      Put: _ => Full\n    }", StringComparison.Ordinal)
             .Replace("UNION_ROWS", "verify \"put\" {\n      [Ev.Put { N: 2 }] == Full\n    }", StringComparison.Ordinal)
-            .Replace("HANDLES", "handles Ev {\n      Put(evt): _ => with { Count: Count + evt.N }\n    }", StringComparison.Ordinal)
+            .Replace("HANDLES", "Ev {\n      Put(evt): _ => with { Count: Count + evt.N }\n    }", StringComparison.Ordinal)
             .Replace("ROWS", "verify \"put\" {\n      [Ev.Put { N: 2 }] is { Count: 2 }\n    }", StringComparison.Ordinal);
 
         var error = Assert.Single(Analyze(source), d => d.Severity == DiagnosticSeverity.Error);
 
         Assert.Equal(DiagnosticCodes.InvalidTransitionState, error.Code);
         Assert.Equal(
-            $"`handles Ev` in {named}, which is generic in `T`: a generic owner's block has no `Apply` or `Replay`, "
+            $"the `Ev` facts in {named}, which is generic in `T`: a generic owner's block has no `Apply` or `Replay`, "
                 + "since its type arguments are the host's to name per call, and a row of facts names none",
             error.Message);
         Assert.Equal("handle the facts in a block whose owner is not generic", error.Help);
-        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.TrimStart().StartsWith("handles Ev", StringComparison.Ordinal)) + 1,
+        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.TrimStart().StartsWith("Ev {", StringComparison.Ordinal)) + 1,
             error.Location.Line);
     }
 

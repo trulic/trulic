@@ -21,4 +21,13 @@ public static class RetiredTransitionSpellings
 
     /// <summary>The declaration a shape's whole-record <c>transitions</c> block replaces.</summary>
     public const string Projection = "projection";
+
+    /// <summary>
+    /// The word that headed a group of facts before the union's name alone
+    /// did (#744). It was never released as a group's head, so nothing
+    /// rewrites it: the parser refuses it and names the head to write. It is
+    /// still lexed, since the retired <c>projection Name handles Union</c>
+    /// declaration spells it.
+    /// </summary>
+    public const string Handles = "handles";
 }

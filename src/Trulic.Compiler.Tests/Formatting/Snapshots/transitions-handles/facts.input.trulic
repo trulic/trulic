@@ -16,7 +16,7 @@ shape Profile {
   transitions {
       init {Name: "",Visits: 0}
     Rename(name: String): _ =>   with { Name: name }
-    handles ProfileEvent   rejects ProfileError {
+    ProfileEvent {
       Visited: _ => with { Visits: Visits + 1 } check Name != "" rejects ProfileError.Closed
       Ignored: _ => unchanged
     }
@@ -39,7 +39,7 @@ shape Order {
   transitions on Status {
     init { Status: Draft, Total: 0 }
     Pay: Draft => Paid
-    handles OrderEvent {
+    OrderEvent {
       Settled {
         Draft => Paid when Total > 0
         _ => unchanged

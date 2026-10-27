@@ -322,7 +322,7 @@ position/built-in/container-element | clean
 position/built-in/entity-example-type | clean
 position/built-in/entity-field | clean
 position/built-in/entity-handles-events | rejected [TRULIC2004]
-position/built-in/entity-handles-rejects | rejected [TRULIC2004]
+position/built-in/entity-handles-rejects | rejected [TRULIC2004, TRULIC2123]
 position/built-in/entity-trait-impl | rejected [TRULIC2151]
 position/built-in/entity-transition-claim-binding | clean
 position/built-in/entity-transition-parameter | clean
@@ -331,7 +331,7 @@ position/built-in/example-type | clean
 position/built-in/field | clean
 position/built-in/function-rejects | rejected [TRULIC2004]
 position/built-in/handles-events | rejected [TRULIC2004]
-position/built-in/handles-rejects | rejected [TRULIC2004]
+position/built-in/handles-rejects | rejected [TRULIC2004, TRULIC2123]
 position/built-in/let-annotation | clean
 position/built-in/parameter | clean
 position/built-in/projection-events | rejected [TRULIC2160]
@@ -344,7 +344,7 @@ position/built-in/trait-impl | rejected [TRULIC2151]
 position/built-in/transition-claim-binding | clean
 position/built-in/transition-parameter | clean
 position/built-in/union-handles-events | rejected [TRULIC2004]
-position/built-in/union-handles-rejects | rejected [TRULIC2004]
+position/built-in/union-handles-rejects | rejected [TRULIC2004, TRULIC2123]
 position/built-in/union-transition-claim-binding | clean
 position/built-in/union-transition-parameter | clean
 position/built-in/variant-payload | clean

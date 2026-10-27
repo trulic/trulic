@@ -13,7 +13,7 @@ namespace Trulic.Compiler.Analysis;
 /// The <c>compile fix</c> for the retired <c>projection</c> (#744, D4 A): a
 /// projection merges into the shape of its name in the same module, as that
 /// shape's whole-record <c>transitions</c> block. Its <c>init</c> becomes the
-/// block's record seed, each handler a fact of <c>handles E</c>, and its
+/// block's record seed, each handler a fact of the group <c>E { … }</c>, and its
 /// verify blocks move with it. A handler becomes an arrow only when its
 /// body is <c>return state;</c> (<c>_ =&gt; unchanged</c>) or
 /// <c>return state with { … };</c> (<c>_ =&gt; with { … }</c>, each
@@ -21,9 +21,9 @@ namespace Trulic.Compiler.Analysis;
 /// is rewritten: the shared binder tells it from a lambda parameter or a
 /// match binding named <c>state</c>, whose reads stay as written.
 /// <para>
-/// A <c>handles</c> group names a union itself (an alias is
+/// A fact group names a union itself (an alias is
 /// <c>TRULIC2004</c>), so a projection over an alias of a union is merged
-/// as <c>handles</c> the union the alias renames, found through
+/// as a group of the union the alias renames, found through
 /// <see cref="TransitionAnalyzer.ResolveThroughAliases"/> over every
 /// module's table. A type reference takes no module qualifier, so when the
 /// union lives in another module and its name is not in scope here, the
@@ -303,10 +303,10 @@ public static class ProjectionMergeRewriter
             sb.Append(string.Join(", ", seed.Select(field => Text(source, lineStarts, field))));
             sb.Append(" }\n");
         }
-        sb.Append("    handles ").Append(handles);
-        if (projection.Rejects is { } rejects)
-            sb.Append(" rejects ").Append(rejects.Format());
-        sb.Append(" {\n");
+        // A group of facts is headed by its union's name. A projection's
+        // `rejects` has no head to move to: a fact is refused only through
+        // its own `check`, and a merged handler carries none.
+        sb.Append("    ").Append(handles).Append(" {\n");
         foreach (var handler in projection.Handlers)
         {
             if (Fact(source, lineStarts, handler, analysis, out var why) is not { } fact)

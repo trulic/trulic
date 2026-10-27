@@ -1885,7 +1885,7 @@ shape Wallet {
 
   transitions {
     init { Balance: 0, Label: """" }
-    handles Ev {
+    Ev {
       Spent(evt): _ => with { Balance: Balance - evt.N }
     }
   }

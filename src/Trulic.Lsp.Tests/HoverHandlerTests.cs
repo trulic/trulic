@@ -637,7 +637,7 @@ public class HoverHandlerTests
               transitions {
                 init Draft
                 Pay: Draft => Paid
-                handles Ev {
+                Ev {
                   Refund {
                     Paid => Refunded
                     _ => unchanged
@@ -657,5 +657,61 @@ public class HoverHandlerTests
 
         Assert.NotNull(result);
         Assert.Contains("OrderStatus", result.Markdown, StringComparison.Ordinal);
+    }
+
+    private const string HandlesSource = """
+        module Test.Handles
+
+        union PaymentEvent {
+          Captured
+          Refunded
+        }
+
+        union Order {
+          Draft
+          Paid
+
+          transitions {
+            init Draft
+            PaymentEvent {
+              Captured: Draft => Paid
+              Refunded: _ => unchanged
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// A fact group's head says what it promises (#744): the group is total
+    /// over its union, so every state takes every variant, unlike a command,
+    /// which a state with no arrow refuses.
+    /// </summary>
+    [Fact]
+    public void Handle_OnAFactGroupsHead_SaysEveryStateTakesEveryVariant()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///handles.trulic", HandlesSource);
+
+        var head = HoverProvider.GetHover(workspace, "file:///handles.trulic", 14, 6);
+
+        Assert.NotNull(head);
+        Assert.StartsWith("```trulic\nunion PaymentEvent\n", head.Markdown, StringComparison.Ordinal);
+        Assert.EndsWith(
+            "\n---\nFacts: every state takes every variant of `PaymentEvent`. A fact has already happened, " +
+                "so a state cannot refuse it; a state with no arrow for a variant is `TRULIC2029`.\n",
+            head.Markdown,
+            StringComparison.Ordinal);
+    }
+
+    /// <summary>A command's name is no union, so its hover says nothing of facts.</summary>
+    [Fact]
+    public void Handle_OnACommandsName_SaysNothingOfFacts()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///handles.trulic", HandlesSource.Replace("    init Draft\n", "    init Draft\n    Close: Paid => Draft\n", StringComparison.Ordinal));
+
+        var command = HoverProvider.GetHover(workspace, "file:///handles.trulic", 14, 6);
+
+        Assert.DoesNotContain("Facts:", command?.Markdown ?? "", StringComparison.Ordinal);
     }
 }

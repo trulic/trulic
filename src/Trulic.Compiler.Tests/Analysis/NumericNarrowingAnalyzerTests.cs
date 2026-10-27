@@ -1011,7 +1011,7 @@ public class NumericNarrowingAnalyzerTests
               Count: Integer
               transitions {
                 init { Count: Sink(6 / 2) }
-                handles Ev { Bumped: _ => unchanged }
+                Ev { Bumped: _ => unchanged }
               }
             }
             """,
@@ -1026,7 +1026,7 @@ public class NumericNarrowingAnalyzerTests
               Count: Integer
               transitions {
                 init { Count: 0 }
-                handles Ev { Bumped(evt): _ => with { Count: Sink(evt.Amount / 2) } }
+                Ev { Bumped(evt): _ => with { Count: Sink(evt.Amount / 2) } }
               }
             }
             """,
@@ -1142,7 +1142,7 @@ public class NumericNarrowingAnalyzerTests
               Count: Integer
               transitions {
                 init { Count: 0 }
-                handles Ev { Bumped(evt): _ => with { Count: Count + evt.Amount } }
+                Ev { Bumped(evt): _ => with { Count: Count + evt.Amount } }
 
                 verify "sums" { [Ev.Bumped { Amount: Sink(6 / 2) }] is { Count: 3 } }
               }

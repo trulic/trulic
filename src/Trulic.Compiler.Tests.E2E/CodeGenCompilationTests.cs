@@ -1424,7 +1424,7 @@ public class CodeGenCompilationTests
               transitions {
                 init { Count: 0, Label: "" }
 
-                handles MyEvent {
+                MyEvent {
                   Created: _ => with { Count: Count + 1 }
                   Updated: _ => unchanged
                 }
@@ -2184,7 +2184,7 @@ public class CodeGenCompilationTests
               transitions {
                 init { LastAt: "2024-01-01T00:00:00Z", Count: 0 }
 
-                handles AccountEvent rejects FeedError {
+                AccountEvent {
                   Opened(evt): _ => with { LastAt: evt.At, Count: Count + 1 }
                   Glitched: _ => unchanged
                     check false rejects FeedError.Corrupt

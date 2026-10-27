@@ -101,7 +101,7 @@ const DECLARATIONS = [
       "  Count: Integer",
       "  transitions {",
       "    init { Count: 0 }",
-      "    handles OrderEvent {",
+      "    OrderEvent {",
       "      Submitted: _ => with { Count: Count + 1 }",
       "    }",
       '    verify "counts submissions" {',

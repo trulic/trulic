@@ -323,7 +323,7 @@
           }
         },
         {
-          "include": "#handlesGroup"
+          "include": "#memberBlock"
         },
         {
           "include": "#otherwiseRejects"
@@ -435,24 +435,15 @@
         }
       }
     },
-    "handlesGroup": {
-      "comment": "A group of facts (#744, PR 4): `handles Union [rejects Error] {`, each member a fact head (`Visited:`, `Paid(evt):`, `Paused {`) and its arrows, which read as a block-form transition's do.",
-      "name": "meta.block.handles.trulic",
-      "begin": "\\b(handles)\\s+([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_.]*)(?:\\s+(rejects)\\s+([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_.]*))?\\s*(\\{)",
+    "memberBlock": {
+      "comment": "A member that opens a block on its own line (#744): a transition's block of arrows (`Toggle {`), or a group of facts headed by its union's name (`PaymentEvent {`). One line cannot tell the two apart, so the head takes the transition scope; inside, a fact head (`Visited:`, `Paid(evt):`, `Paused {`) names a variant and its binding, and a transition's arrows read as before.",
+      "name": "meta.block.member.trulic",
+      "begin": "^\\s*([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)(?=\\s*(?://.*)?$)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.declaration.trulic"
+          "name": "entity.name.function.transition.trulic"
         },
         "2": {
-          "name": "entity.name.type.custom.trulic"
-        },
-        "3": {
-          "name": "keyword.control.trulic"
-        },
-        "4": {
-          "name": "entity.name.type.custom.trulic"
-        },
-        "5": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
@@ -488,10 +479,10 @@
           }
         },
         {
-          "include": "#unchangedTarget"
+          "include": "#otherwiseRejects"
         },
         {
-          "include": "#transitionEntryBody"
+          "include": "#unchangedTarget"
         },
         {
           "include": "#strings"
@@ -510,6 +501,9 @@
         },
         {
           "include": "#identTypes"
+        },
+        {
+          "include": "#transitionEntryBody"
         }
       ]
     },
@@ -1822,7 +1816,7 @@
         },
         {
           "name": "keyword.declaration.trulic",
-          "match": "\\b(verify|example|rationale|transitions|init|when|handles|implement|never)\\b"
+          "match": "\\b(verify|example|rationale|transitions|init|when|implement|never)\\b"
         },
         {
           "name": "keyword.other.trulic",

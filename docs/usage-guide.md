@@ -543,7 +543,7 @@ contextual SubmitOrder(order: Order): Order
 }
 ```
 
-**Read models** fold events into read-side state. A read model is a shape whose `transitions` block `handles` the event union: each event is a fact, and every arrow starts from `_`, the one state of the whole record.
+**Read models** fold events into read-side state. A read model is a shape whose `transitions` block takes the event union's facts, in a group headed by the union's name: each event is a fact, and every arrow starts from `_`, the one state of the whole record.
 
 ```trulic ignore
 shape CustomerDashboard {
@@ -560,7 +560,7 @@ shape CustomerDashboard {
       LastActivityAt: None,
     }
 
-    handles OrderEvent {
+    OrderEvent {
       OrderSubmitted(evt): _ => with {
         CustomerId: evt.CustomerId,
         OrdersSubmitted: OrdersSubmitted + 1,

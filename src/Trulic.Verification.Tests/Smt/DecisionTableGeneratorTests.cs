@@ -2172,7 +2172,7 @@ shape Dash {
   transitions {
     init { Score: 0 }
 
-    handles SeverityParse {
+    SeverityParse {
       Recognized(evt): _ => with { Score: Grade(evt.Value) }
     }
   }
@@ -2330,7 +2330,7 @@ shape Dash {
   transitions {
     init { Score: 0 }
 
-    handles Ev {
+    Ev {
       Bumped(evt): _ => with { Score: Grade(evt.Amount) }
     }
   }
@@ -3751,7 +3751,7 @@ shape Dash {
   transitions {
     init { Score: 0 }
 
-    handles Ev {
+    Ev {
       Bumped(evt): _ => with { Score: Grade(evt.Amount) }
     }
   }

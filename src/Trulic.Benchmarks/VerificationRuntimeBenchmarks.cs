@@ -250,7 +250,7 @@ public partial class VerificationRuntimeBenchmarks
           transitions {
             init { Balance: 0.00, Deposits: 0, Withdrawals: 0, LastActivityAt: None }
 
-            handles AccountEvent {
+            AccountEvent {
               Deposited(evt): _ => with {
                 Balance: Balance + evt.Amount,
                 Deposits: Deposits + 1,

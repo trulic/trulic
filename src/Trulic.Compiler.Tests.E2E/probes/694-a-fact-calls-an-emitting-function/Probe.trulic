@@ -24,7 +24,7 @@ shape Counter {
   transitions {
     init { Total: 0 }
 
-    handles Ev {
+    Ev {
       Tick(evt): _ => with { Total: Total + Send(evt.G) }
     }
 

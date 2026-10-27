@@ -2318,9 +2318,24 @@ public sealed partial class Parser
                 else
                     initState = ParseInitState(host);
             }
-            else if (Kind == TokenKind.Handles && doc is null)
+            else if (Kind == TokenKind.Handles && Peek().Kind == TokenKind.TypeIdentifier)
             {
-                handles.Add(ParseHandlesGroup());
+                // The head a group of facts had before its union's name alone
+                // headed it (#744). It was never released, so nothing
+                // rewrites it.
+                throw Error(
+                    "a fact group is headed by its union's name alone: `handles` is not written",
+                    Current,
+                    help: $"write `{Peek().Value} {{ ... }}`, and give a fact that may be refused its own `check … rejects E.Member`");
+            }
+            else if (Kind == TokenKind.TypeIdentifier && IsFactGroupHead())
+            {
+                if (doc is not null)
+                    throw Error(
+                        "a doc comment cannot describe a fact group",
+                        Current,
+                        help: "move the comment before one of its facts, or use `//` for a regular comment");
+                handles.Add(ParseFactGroup());
             }
             else if ((Kind == TokenKind.Never || IsRetiredForbidden) && doc is null)
             {
@@ -2838,23 +2853,47 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// <c>handles Union [rejects E] { … }</c> (#744): the facts a block takes,
-    /// one member per variant, <c>Variant[(binding)]: Source =&gt; Target</c>
-    /// or a block of arrows, <c>Variant[(binding)] { … }</c>.
+    /// Whether the member at the cursor is a group of facts (#744),
+    /// <c>Union { Variant[(binding)]: … }</c>, rather than a transition's
+    /// block of arrows, <c>Name { Source =&gt; Target }</c>. A qualified head
+    /// names a union, since a transition's name is one word. Otherwise the
+    /// first member inside tells: a fact names a variant followed by its
+    /// binding, a colon or a brace, and an arrow starts from a source
+    /// followed by <c>=&gt;</c> or a comma. A block with nothing inside is a
+    /// transition's; one named after a union is refused at analysis.
     /// </summary>
-    private HandlesGroup ParseHandlesGroup()
+    private bool IsFactGroupHead()
+    {
+        var i = _pos + 1;
+        var qualified = false;
+        while (TokenAt(i).Kind == TokenKind.Dot && TokenAt(i + 1).Kind == TokenKind.TypeIdentifier)
+        {
+            qualified = true;
+            i += 2;
+        }
+        if (TokenAt(i).Kind != TokenKind.LBrace)
+            return false;
+        if (qualified)
+            return true;
+        i++;
+        while (TokenAt(i).Kind is TokenKind.Newline or TokenKind.DocComment)
+            i++;
+        return TokenAt(i).Kind == TokenKind.TypeIdentifier
+            && TokenAt(i + 1).Kind is TokenKind.LParen or TokenKind.Colon or TokenKind.LBrace;
+    }
+
+    /// <summary>
+    /// <c>Union { … }</c> (#744): the facts a block takes, one member per
+    /// variant, <c>Variant[(binding)]: Source =&gt; Target</c> or a block of
+    /// arrows, <c>Variant[(binding)] { … }</c>. The group's error union is
+    /// the one its facts' <c>check … rejects E.Member</c> names: a fact is
+    /// refused only through its own check, so no head declares one.
+    /// </summary>
+    private HandlesGroup ParseFactGroup()
     {
         var loc = Loc;
-        Advance(); // handles
         var union = ParseTypeRefInternal();
-        TypeRef? rejects = null;
-        if (Kind == TokenKind.Rejects)
-        {
-            Advance();
-            rejects = ParseTypeRefInternal();
-        }
-        Expect(TokenKind.LBrace, $"to open the facts of `{union.Format()}`",
-            help: "a `handles` group lists one arrow per variant: `handles OrderEvent { Submitted: _ => unchanged }`");
+        Expect(TokenKind.LBrace, $"to open the facts of `{union.Format()}`");
         SkipNewlines();
         var facts = new List<TransitionEntry>();
         var outer = _inHandles;
@@ -2867,7 +2906,7 @@ public sealed partial class Parser
                 if (Kind != TokenKind.TypeIdentifier)
                 {
                     if (doc is not null)
-                        throw Error("a doc comment in a `handles` group must describe a fact", Current,
+                        throw Error("a doc comment in a fact group must describe a fact", Current,
                             help: "move the comment before a variant, or use `//` for a regular comment");
                     break;
                 }
@@ -2882,10 +2921,37 @@ public sealed partial class Parser
         }
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close the facts of `{union.Format()}`");
-        return Spanned(new HandlesGroup(union, rejects, facts, loc));
+        return Spanned(new HandlesGroup(union, ErrorUnionOfFacts(facts), facts, loc));
     }
 
-    /// <summary>One fact of a <c>handles</c> group: a variant, the name its
+    /// <summary>
+    /// The error union a group's facts reject into: the union the first of
+    /// their checks names (<c>E</c> in <c>rejects E.Member</c>), at that
+    /// check's rejection. Null when no check names one; analysis refuses a
+    /// check that names none (TRULIC2095) and one that names another union.
+    /// It is the union's simple name, the segment before the member, as a
+    /// command's channel takes it (<c>TransitionRejections.ErrorUnionOf</c>):
+    /// a module or alias qualifier names where the union lives, and the
+    /// emitter references the union by the name its declaration is keyed by.
+    /// </summary>
+    private static TypeRef? ErrorUnionOfFacts(IReadOnlyList<TransitionEntry> facts)
+    {
+        foreach (var check in facts.SelectMany(fact => fact.Arrows).SelectMany(arrow => arrow.Checks))
+        {
+            var owner = check.RejectsExpr switch
+            {
+                CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
+                QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
+                ConstructExpr { Type.Name: var name } when name.Contains('.') => name.Split('.')[name.Split('.').Length - 2],
+                _ => null,
+            };
+            if (owner is not null)
+                return TypeRef.Simple(owner, check.RejectsExpr.Location);
+        }
+        return null;
+    }
+
+    /// <summary>One fact of a group: a variant, the name its
     /// value binds, and its arrows.</summary>
     private TransitionEntry ParseFactEntry(DocComment? doc)
     {

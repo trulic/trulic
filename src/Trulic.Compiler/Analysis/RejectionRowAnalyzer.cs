@@ -461,7 +461,7 @@ public static class RejectionRowAnalyzer
             if (TransitionFacts.SequenceOf(assertion) is { } sequence)
             {
                 if (TransitionFacts.GroupOf(block, sequence) is { } group)
-                    yield return new Row(value, group.Rejects?.Name, $"`handles {group.Union.Name}` in '{ownerName}'");
+                    yield return new Row(value, group.Rejects?.Name, $"the `{group.Union.Name}` facts in '{ownerName}'");
                 continue;
             }
             if (TransitionRejections.NamesNotAllowed(value) || TransitionRejections.NamesRetiredInvalidState(value))

@@ -26,7 +26,7 @@ public class VerifyRowStateScopeTests
           transitions {
             init { Count: 0 }
 
-            handles Ev {
+            Ev {
               Tick: _ => with { Count: Count + 1 }
             }
 
@@ -50,7 +50,7 @@ public class VerifyRowStateScopeTests
           transitions {
             init { Count: 0 }
 
-            handles Ev {
+            Ev {
               Tick: _ => with { Count: Count + 1 }
             }
 

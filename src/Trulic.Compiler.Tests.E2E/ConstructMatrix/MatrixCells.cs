@@ -841,7 +841,7 @@ internal static class MatrixCells
                   transitions {
                     init { Drafts: 0 }
 
-                    handles DocEvent {
+                    DocEvent {
                       Changed(evt): _ => with {
                         Drafts: match evt.S {
                           {{arms}}
@@ -1260,7 +1260,7 @@ internal static class MatrixCells
               transitions {
                 init { Latest: {{value}} }
 
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                   Reset: _ => unchanged
                 }
@@ -1626,7 +1626,7 @@ internal static class MatrixCells
               transitions {
                 init { Latest: Ev.Reset }
 
-                handles Ev {
+                Ev {
                   Bump: _ => unchanged
                   Reset: _ => unchanged
                 }

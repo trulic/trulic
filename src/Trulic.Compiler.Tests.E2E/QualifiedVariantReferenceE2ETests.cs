@@ -134,7 +134,7 @@ public class QualifiedVariantReferenceE2ETests
           transitions {
             init { Total: 0 }
 
-            handles Ev rejects SharedError {
+            Ev {
               Started(evt): _ => with { Total: Total + evt.N }
                 check evt.N >= 0 rejects {{q}}SharedError.Boom
               Stopped: _ => unchanged

@@ -17,7 +17,7 @@ shape Tally {
     transitions {
         init { Passed: 0 }
 
-        handles Ev {
+        Ev {
             Scored(evt): _ => with { Passed: evt.G.Risky() }
         }
     }

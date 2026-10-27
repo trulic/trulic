@@ -947,9 +947,9 @@ public class MessageSnapshotTests
               transitions {
                 init { Balance: 0 }
 
-                handles LedgerEvent {
+                LedgerEvent {
                   Withdrawn(evt): _ => with { Balance: Balance - evt.Amount }
-                    check evt.Amount <= Balance rejects LedgerError.Overdrawn(evt.Amount)
+                    check evt.Amount <= Balance rejects Overdrawn(evt.Amount)
                 }
               }
             }

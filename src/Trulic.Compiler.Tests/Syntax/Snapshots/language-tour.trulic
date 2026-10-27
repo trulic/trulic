@@ -184,7 +184,7 @@ shape OrderCount {
   transitions {
     init { Total: 0 }
 
-    handles OrderEvent {
+    OrderEvent {
       OrderPlaced: _ => with { Total: Total + 1 }
     }
 

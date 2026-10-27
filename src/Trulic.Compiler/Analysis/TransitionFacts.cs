@@ -8,13 +8,16 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// The facts of a <c>transitions</c> block (#744): the members of its
-/// <c>handles Union { … }</c> groups. A fact is a variant of the group's
-/// union; its arrows are read top down, every member that names the variant
-/// in order, and the first whose source matches and whose <c>when</c> holds
-/// is taken. A fact is never refused, so every (state, variant) pair is
-/// covered by an unguarded arrow (TRULIC2029), and a fact rejects only into
-/// its group's declared <c>rejects</c> union (TRULIC2095). An arrow an earlier
-/// unguarded arrow takes first is never taken (TRULIC2049).
+/// groups, each headed by its union's name, <c>Union { … }</c>. A fact is a
+/// variant of the group's union; its arrows are read top down, every member
+/// that names the variant in order, and the first whose source matches and
+/// whose <c>when</c> holds is taken. A fact has already happened, so every
+/// (state, variant) pair is covered by an unguarded arrow (TRULIC2029), and
+/// a fact is refused only through its own <c>check … rejects E.Member</c>,
+/// which names its error union (TRULIC2095). An arrow an earlier unguarded
+/// arrow takes first is never taken (TRULIC2049). A transition named after
+/// a union in scope is refused (TRULIC2003): that name heads the union's
+/// facts.
 /// </summary>
 internal static class TransitionFacts
 {
@@ -177,7 +180,7 @@ internal static class TransitionFacts
             foreach (var group in transitions.Handles)
                 yield return new Diagnostic(
                     DiagnosticCodes.InvalidTransitionState,
-                    $"`handles {group.Union.Format()}` in {declKind} '{declName}', which is generic in " +
+                    $"the `{group.Union.Format()}` facts in {declKind} '{declName}', which is generic in " +
                         $"{string.Join(", ", typeParams.Select(p => $"`{p}`"))}: a generic owner's block has no `Apply` or `Replay`, " +
                         "since its type arguments are the host's to name per call, and a row of facts names none",
                     DiagnosticSeverity.Error,
@@ -191,6 +194,17 @@ internal static class TransitionFacts
         foreach (var diagnostic in SequenceRows(declKind, declName, transitions, seedRefused: unseeded is not null))
             yield return diagnostic;
         var commands = new HashSet<string>(transitions.Entries.Select(entry => entry.Name), StringComparer.Ordinal);
+        foreach (var entry in transitions.Entries)
+            if (symbols.ResolveType(entry.Name)?.Declaration is UnionDecl named)
+                yield return new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"transition '{entry.Name}' in {declKind} '{declName}' is named after union '{named.Name}'; " +
+                        "a member named after a union is that union's fact group",
+                    DiagnosticSeverity.Error,
+                    entry.Location)
+                {
+                    Help = $"rename the transition, or write the facts it takes as `{entry.Name} {{ Variant: From => To }}`",
+                };
         foreach (var group in transitions.Handles)
         {
             var union = symbols.ResolveType(group.Union.Name)?.Declaration as UnionDecl;
@@ -200,14 +214,14 @@ internal static class TransitionFacts
                 if (declared is not null && !declared.Contains(fact.Name))
                     yield return new Diagnostic(
                         DiagnosticCodes.InvalidTransitionState,
-                        $"`handles {group.Union.Name}` in {declKind} '{declName}' names fact '{fact.Name}', " +
+                        $"the `{group.Union.Name}` facts in {declKind} '{declName}' name '{fact.Name}', " +
                             $"which is not a variant of union '{union!.Name}'",
                         DiagnosticSeverity.Error,
                         fact.Location);
                 if (commands.Contains(fact.Name))
                     yield return new Diagnostic(
                         DiagnosticCodes.DuplicateDeclaration,
-                        $"'{fact.Name}' in {declKind} '{declName}' is both a transition and a fact of `handles {group.Union.Name}`; " +
+                        $"'{fact.Name}' in {declKind} '{declName}' is both a transition and a fact of `{group.Union.Name}`; " +
                             "a command is refused where it is not allowed and a fact never is, so one name cannot be both",
                         DiagnosticSeverity.Error,
                         fact.Location)
@@ -223,25 +237,23 @@ internal static class TransitionFacts
                                 "a creation arrow is a transition's",
                             DiagnosticSeverity.Error,
                             arrow.Location);
-                    if (group.Rejects is null)
-                        foreach (var check in arrow.Checks)
+                    // A fact is refused only through its own check, which
+                    // names the error union it rejects into: no group head
+                    // declares one.
+                    foreach (var check in arrow.Checks)
+                    {
+                        if (RejectionForms.Resolve(check.RejectsExpr) is not { Owner: null } bare)
+                            continue;
+                        yield return new Diagnostic(
+                            DiagnosticCodes.ProjectionRejectionWithoutContract,
+                            $"fact '{fact.Name}' in {declKind} '{declName}' rejects '{bare.Variant}', which names no error union; " +
+                                "a fact is refused only through its own `check … rejects E.Member`",
+                            DiagnosticSeverity.Error,
+                            check.RejectsExpr.Location)
                         {
-                            // Name the rejection the check spells, and offer
-                            // its own error union as the contract to declare.
-                            var form = RejectionForms.Resolve(check.RejectsExpr);
-                            var named = form is { } spelled
-                                ? $" '{(spelled.Owner is { } owner ? owner + "." : "")}{spelled.Variant}'"
-                                : "";
-                            yield return new Diagnostic(
-                                DiagnosticCodes.ProjectionRejectionWithoutContract,
-                                $"fact '{fact.Name}' in {declKind} '{declName}' rejects{named}, but `handles {group.Union.Name}` " +
-                                    "declares no `rejects`, so its facts are never refused",
-                                DiagnosticSeverity.Error,
-                                check.RejectsExpr.Location)
-                            {
-                                Help = $"declare the error union on the group, `handles {group.Union.Name} rejects {form?.Owner ?? "SomeError"}`, or drop the check",
-                            };
-                        }
+                            Help = $"name the error union the member belongs to, `rejects SomeError.{bare.Variant}`, or drop the check",
+                        };
+                    }
                 }
             }
 
@@ -285,14 +297,15 @@ internal static class TransitionFacts
                     : $" in state{(open.Count == 1 ? "" : "s")} {string.Join(", ", open.Select(s => $"'{s}'"))}";
                 yield return new Diagnostic(
                     DiagnosticCodes.NonExhaustiveProjection,
-                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant.Name}' of '{group.Union.Name}'{where}; " +
-                        "a fact is never refused, so every state takes it",
+                    $"{Capitalized(declKind)} '{declName}' does not handle fact '{variant.Name}' of '{group.Union.Name}'{where}: " +
+                        "a fact has already happened, so it cannot be refused, and every state must take it",
                     DiagnosticSeverity.Error,
                     group.Union.Location)
                 {
-                    Help = arrows.Count == 0
-                        ? $"add `{variant.Name}: _ => unchanged` when the fact changes nothing"
-                        : $"close the chain with an unguarded arrow, or `{variant.Name}: _ => unchanged` after it",
+                    Help = (arrows.Count == 0
+                        ? $"add `{variant.Name}: _ => unchanged` to the `{group.Union.Name}` group to take it and change nothing"
+                        : $"close the chain with an unguarded arrow, or add `{variant.Name}: _ => unchanged` after it in the `{group.Union.Name}` group")
+                        + "; to reject it instead, give it an arrow with `check … rejects SomeError.Member`",
                 };
             }
         }
