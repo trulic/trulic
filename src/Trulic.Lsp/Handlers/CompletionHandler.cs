@@ -379,12 +379,16 @@ public static class CompletionProvider
             }
         }
 
-        var receiverBoundType = ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
+        // The expression that ends at the dot, as the typing pass types it:
+        // a name an arm binds, a field read off another (`card.Owner.`).
+        var typedReceiver = TypedReceiverAt(module, analysis, prev!);
+        var receiverBoundType = typedReceiver
+            ?? ReceiverTypeAt(module, analysis, identBeforeDot, line, column)
             ?? (receiverType is null ? null : analysis.BindType(receiverType));
         receiverType = receiverBoundType?.Type ?? receiverType;
 
         // Also check if it's a union (for variant access like Status.Draft)
-        var typeEntry = symbolTable.ResolveType(identBeforeDot.Value);
+        var typeEntry = typedReceiver is null ? symbolTable.ResolveType(identBeforeDot.Value) : null;
         if (typeEntry?.Declaration is UnionDecl union)
         {
             foreach (var variant in union.Variants)
@@ -411,10 +415,9 @@ public static class CompletionProvider
                 completions.Add(new CompletionItem(label, CompletionItemKind.Function, signature.ReceiverType));
             }
 
-            if (receiverBoundType is not null
-                && analysis.ResolvedDeclarationOf(receiverBoundType)?.Declaration is ShapeDecl shape)
+            if (receiverBoundType is not null)
             {
-                foreach (var field in shape.Fields)
+                foreach (var field in MemberFields(receiverBoundType, analysis))
                     completions.Add(new CompletionItem(field.Name, CompletionItemKind.Field));
             }
 
@@ -450,6 +453,54 @@ public static class CompletionProvider
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The fields a value of <paramref name="type"/> reads: a shape's, an
+    /// entity's or a trait's declared fields, and the payload of an inline
+    /// case a pattern narrowed to (<c>Cash c</c>, #1241, D16).
+    /// </summary>
+    private static IReadOnlyList<FieldDecl> MemberFields(BoundType type, ModuleAnalysis analysis)
+    {
+        if (type.Identity is BoundTypeIdentity.Case @case && analysis.UnionOfCase(type) is { } union)
+            return analysis.VariantDomainOf(union, analysis.VariantInjectionScope())?.PayloadOf(@case.CaseName) ?? [];
+        return analysis.ResolvedDeclarationOf(type)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            TraitDecl trait => trait.Fields,
+            _ => [],
+        };
+    }
+
+    /// <summary>
+    /// The type of the expression that ends at <paramref name="dot"/>, as the
+    /// typing pass records it, or null where it records none. Of the
+    /// expressions ending there the outermost is the receiver: in
+    /// <c>card.Owner.Name</c> the dot before <c>Name</c> ends <c>card.Owner</c>.
+    /// </summary>
+    private static BoundType? TypedReceiverAt(ModuleDecl module, ModuleAnalysis analysis, Token dot)
+    {
+        AstNode? receiver = null;
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
+        {
+            var pending = new Stack<AstNode>();
+            pending.Push(root.Node);
+            while (pending.Count > 0)
+            {
+                var node = pending.Pop();
+                if (node.End is { } end && end.Line == dot.Line && end.Column == dot.Column
+                    && node is IdentifierExpr or MemberAccessExpr or CallExpr or IndexExpr
+                    && (receiver is null || Before(node.Location, receiver.Location)))
+                    receiver = node;
+                foreach (var child in AstWalk.Children(node))
+                    pending.Push(child);
+            }
+        }
+        return receiver is null ? null : analysis.Typed.TypeOf(receiver);
+
+        static bool Before(SourceLocation a, SourceLocation b) =>
+            a.Line < b.Line || a.Line == b.Line && a.Column < b.Column;
     }
 
     private static BoundType? ReceiverTypeAt(

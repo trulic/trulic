@@ -1128,4 +1128,71 @@ public class RenameEngineTests
         Assert.NotNull(outcome.Edits);
         Assert.All(outcome.Edits, e => Assert.Equal("_total", e.NewText, StringComparer.Ordinal));
     }
+
+    private const string PatternFieldSource = """
+        module Rn.PatternFields
+
+        shape Card {
+          Number: Integer
+        }
+
+        shape Other {
+          Number: Integer
+        }
+
+        shape Holder {
+          Inner: Card
+        }
+
+        union Tender(Card, Holder) {
+          Cash(Amount: Integer)
+        }
+
+        pure Paid(t: Tender, o: Other): Integer {
+          return match t {
+            Card { Number: n } => n + o.Number
+            Holder { Inner: Card { Number: m } } => m
+            Cash { Amount: a } => a
+          };
+        }
+
+        pure Five(t: Tender): Integer {
+          return table (t) {
+            (Cash { Amount: 5 }) => 1,
+            (_) => 0
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A field renamed is renamed where a pattern writes it (#1241): a type
+    /// case's destructure (<c>Card { Number: n }</c>), one nested in a held
+    /// shape's field, an inline case's (<c>Cash { Amount: a }</c>), and a
+    /// <c>table</c> cell's. A same-named field of another type
+    /// (<c>Other.Number</c>, read as <c>o.Number</c>) keeps its name, and the
+    /// renamed module analyses clean. An inline case renamed is renamed at
+    /// the head of such a pattern too.
+    /// </summary>
+    [Theory]
+    [InlineData(4, 3, "Digits", new[] { "Card { Digits: n } => n + o.Number", "Holder { Inner: Card { Digits: m } }", "  Digits: Integer\n}\n\nshape Other {\n  Number: Integer" })]
+    [InlineData(16, 8, "Sum", new[] { "Cash { Sum: a } => a", "(Cash { Sum: 5 }) => 1", "Cash(Sum: Integer)" })]
+    [InlineData(12, 3, "Held", new[] { "Holder { Held: Card { Number: m } }", "  Held: Card" })]
+    [InlineData(16, 3, "Coins", new[] { "Coins { Amount: a } => a", "(Coins { Amount: 5 }) => 1", "Coins(Amount: Integer)" })]
+    public void Rename_Field_RewritesItWhereAPatternWritesIt(int line, int column, string newName, string[] expected)
+    {
+        const string uri = "file:///patternfields.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, PatternFieldSource);
+
+        var outcome = RenameEngine.Rename(workspace, uri, line, column, newName);
+
+        Assert.Null(outcome.Refusal);
+        var rewritten = ApplyRename(PatternFieldSource, outcome.Edits!, uri);
+        foreach (var text in expected)
+            Assert.Contains(text, rewritten, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([Trulic.Compiler.Syntax.TrulicParser.Parse(rewritten)]).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error
+                 && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+    }
 }

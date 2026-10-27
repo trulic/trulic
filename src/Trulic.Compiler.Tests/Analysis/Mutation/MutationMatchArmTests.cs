@@ -1,3 +1,5 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Analysis.Mutation;
 
 namespace Trulic.Compiler.Tests.Analysis.Mutation;
@@ -282,4 +284,57 @@ public class MutationMatchArmTests
           };
         }
         """;
+
+    /// <summary>
+    /// A type case is no state an arrow or an arm result can step to (#1241):
+    /// its name is a value only with the value it holds, so a mutant that
+    /// wrote <c>Card</c> in place of <c>Done</c> would not compile. The
+    /// enumerable order is the union's payload-free inline cases, and every
+    /// mutant of a union that lists types analyses clean.
+    /// </summary>
+    [Fact]
+    public void AUnionThatListsTypes_StepsOnlyBetweenItsInlineStates_AndEveryMutantAnalyses()
+    {
+        var variants = Generate("""
+            module Probe.TypeCaseStep
+
+            shape Card {
+              Number: Integer
+            }
+
+            union Flow(Card) {
+              Open
+              Held
+              Done
+
+              transitions {
+                Close: Open => Done
+                Hold: Open => Held
+
+                verify "flow" {
+                  Close(Open) is Done
+                  Hold(Open) is Held
+                }
+              }
+            }
+
+            pure Next(n: Integer): Flow
+              verify "next" {
+                (0) == Flow.Open
+                (1) == Flow.Done
+              }
+            {
+              return match n {
+                0 => Flow.Open
+                _ => Flow.Done
+              };
+            }
+            """);
+
+        Assert.Contains(variants, v => v.Op is MutationOp.MatchArmResultStep or MutationOp.ArrowTargetSwap);
+        Assert.DoesNotContain(variants, v => v.Replacement.Contains("Card", StringComparison.Ordinal));
+        Assert.All(variants, v => Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([v.Module]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification));
+    }
 }
