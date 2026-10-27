@@ -469,7 +469,12 @@ public class ProseSeverityClaimTests
         // TRULIC2141 beside "rejects" for a merge that would not compile; the
         // obligations rule's TRULIC3001 sentence no longer carries a severity
         // word.
-        Assert.Equal(145, harvest.Claims.Count());
+        // 145 -> 146 with facts as a group headed by the union's name (#744
+        // PR 4): §3.6.1's coverage rule states TRULIC2029 beside "refused",
+        // and its rejection rule states TRULIC3004 beside "reject" where it
+        // stated TRULIC2095 beside "rejects"; the error channel's sentence
+        // still states TRULIC2095.
+        Assert.Equal(146, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with the read model's closed set: TRULIC3003's warning.

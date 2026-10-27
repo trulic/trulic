@@ -2925,10 +2925,14 @@ public sealed partial class Parser
     }
 
     /// <summary>
-    /// The error union a group's facts reject into: the owner the first of
+    /// The error union a group's facts reject into: the union the first of
     /// their checks names (<c>E</c> in <c>rejects E.Member</c>), at that
     /// check's rejection. Null when no check names one; analysis refuses a
     /// check that names none (TRULIC2095) and one that names another union.
+    /// It is the union's simple name, the segment before the member, as a
+    /// command's channel takes it (<c>TransitionRejections.ErrorUnionOf</c>):
+    /// a module or alias qualifier names where the union lives, and the
+    /// emitter references the union by the name its declaration is keyed by.
     /// </summary>
     private static TypeRef? ErrorUnionOfFacts(IReadOnlyList<TransitionEntry> facts)
     {
@@ -2936,9 +2940,9 @@ public sealed partial class Parser
         {
             var owner = check.RejectsExpr switch
             {
-                CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => string.Join(".", q.Parts.Take(q.Parts.Count - 1)),
-                QualifiedIdentifierExpr q when q.Parts.Count >= 2 => string.Join(".", q.Parts.Take(q.Parts.Count - 1)),
-                ConstructExpr { Type.Name: var name } when name.Contains('.') => name[..name.LastIndexOf('.')],
+                CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
+                QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[q.Parts.Count - 2],
+                ConstructExpr { Type.Name: var name } when name.Contains('.') => name.Split('.')[name.Split('.').Length - 2],
                 _ => null,
             };
             if (owner is not null)

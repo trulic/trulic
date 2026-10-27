@@ -269,20 +269,33 @@ internal static class SweepAxes
     /// record.
     /// </summary>
     private static string HandlesUse(string keyword, string identity, string union, string? rejects = null) =>
-        (rejects is null ? "" : "union Ev {\n  Tick\n}\n\n")
+        (rejects is null ? "" : "union Ev {\n  Tick(N: Integer)\n}\n\n")
         + $"{keyword} P {{\n{identity}  Amount: Integer\n\n  transitions {{\n"
         + $"    init {{ {(identity.Length > 0 ? "Id: 1, " : "")}Amount: 0 }}\n"
-        + $"    {union} {{\n"
-        + (rejects is null ? "" : $"      Tick: _ => unchanged\n        check true rejects {rejects}.A\n")
-        + "    }\n  }\n}";
+        + Facts(union, rejects, "is { Amount: 0 }")
+        + "  }\n}";
+
+    /// <summary>
+    /// The group itself. A group is told from a transition's block by its
+    /// first member, a fact, so it always holds one: <c>A</c>, the first
+    /// variant of the union referent, so the group over a union still leaves
+    /// <c>B</c> untaken (TRULIC2029). With <paramref name="rejects"/>, the
+    /// fact's check names the swept type as its error union, and the rows it
+    /// owes are written, so an error referent stays clean.
+    /// </summary>
+    private static string Facts(string union, string? rejects, string kept) =>
+        $"    {union} {{\n"
+        + (rejects is null
+            ? "      A: _ => unchanged\n    }\n"
+            : $"      Tick(t): _ => unchanged\n        check t.N > 0 rejects {rejects}.A\n    }}\n\n"
+                + $"    verify \"r\" {{\n      [Ev.Tick(1)] {kept}\n      [Ev.Tick(0)] rejects {rejects}.A\n    }}\n");
 
     /// <summary>The same group on a union's own block, from its `init` state.</summary>
     private static string UnionHandlesUse(string union, string? rejects = null) =>
-        (rejects is null ? "" : "union Ev {\n  Tick\n}\n\n")
+        (rejects is null ? "" : "union Ev {\n  Tick(N: Integer)\n}\n\n")
         + "union P {\n  Open\n  Shut\n\n  transitions {\n    init Open\n"
-        + $"    {union} {{\n"
-        + (rejects is null ? "" : $"      Tick: _ => unchanged\n        check true rejects {rejects}.A\n")
-        + "    }\n  }\n}";
+        + Facts(union, rejects, "== Open")
+        + "  }\n}";
 
     private static string SmokeRow(string row) => $"  verify \"smoke\" {{\n    {row}\n  }}";
 
