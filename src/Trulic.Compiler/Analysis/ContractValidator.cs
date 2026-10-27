@@ -75,7 +75,7 @@ public sealed class ContractValidator
                     ValidateTransitions(entity.Name, entity.Transitions, StatesOf(entity.Transitions, entity.Fields));
                     break;
                 case UnionDecl union when union.Transitions is not null:
-                    ValidateTransitions(union.Name, union.Transitions, [.. union.Variants.Select(variant => variant.Name)]);
+                    ValidateTransitions(union.Name, union.Transitions, TransitionFacts.StatesOf(union));
                     break;
             }
         }
@@ -498,7 +498,7 @@ public sealed class ContractValidator
         transitions.TargetField is { } governed
             && fields.FirstOrDefault(field => field.Name == governed) is { } field
             && _symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl union
-            ? [.. union.Variants.Select(variant => variant.Name)]
+            ? TransitionFacts.StatesOf(union)
             : null;
 
     /// <summary>The help of an owed row of facts taken only from states a

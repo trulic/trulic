@@ -25,6 +25,12 @@ internal static class TransitionFacts
             .Where(fact => string.Equals(fact.Name, variant, StringComparison.Ordinal))
             .SelectMany(fact => fact.Arrows.Select(arrow => (fact, arrow)))];
 
+    /// <summary>The states of a union a block governs: the variants its
+    /// author declared, the names a row's <c>from</c> may give (#744). A
+    /// state union is no error union, so no injected variant joins it.</summary>
+    internal static IReadOnlyList<string> StatesOf(UnionDecl union) =>
+        [.. union.Variants.Select(variant => variant.Name)];
+
     /// <summary>The variants a group names, in order of first appearance.</summary>
     internal static IReadOnlyList<string> VariantsNamed(HandlesGroup group) =>
         [.. group.Facts.Select(fact => fact.Name).Distinct(StringComparer.Ordinal)];
