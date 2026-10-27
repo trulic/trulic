@@ -1358,30 +1358,32 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// TRULIC2170 (#751): <c>match Band(i)</c> over an alias whose checks name
-    /// two owners' members of one name has no handling form, because a bare
-    /// arm would name two rejections. The call lands instead, and the arms
-    /// then read the alias value, so the error says why rather than leaving
-    /// the arms' own refusals to explain it.
+    /// TRULIC2170 (#751): over <c>match Band(i)</c>, where the alias's checks
+    /// name two owners' members of one name, a bare arm names two rejections.
+    /// A qualified arm (<c>Low.Bad</c>) names one and is the handling form's.
     /// </summary>
     private void ReportUnhandledAliasMatch(MatchExpr match)
     {
-        if (match.Subject is not CallExpr { Arguments.Count: 1 } call
-            || _activeAnalysis is not { } analysis
-            || analysis.AliasCall(call.Target) is not { } plan
-            || analysis.DeclarationOf(plan.AliasType) is not { Declaration: TypeAliasDecl alias }
-            || AliasRejectionKinds.SharedMemberName(alias) is not { } shared)
+        if (RejectionSites.HandlingOf(match) is not { Owners: not null } handling)
             return;
-        _diagnostics.Add(new Diagnostic(
-            DiagnosticCodes.AmbiguousRejection,
-            $"'match {alias.Name}(…)' cannot handle {alias.Name}'s rejections: its checks name "
-            + $"'{shared.First}.{shared.Variant}' and '{shared.Second}.{shared.Variant}', so an arm "
-            + $"'{shared.Variant}' would name two rejections. The call lands here instead.",
-            DiagnosticSeverity.Error,
-            call.Location)
+        foreach (var (arm, i) in match.Arms.Select((arm, i) => (arm, i)))
         {
-            Help = "Rename one of the two members, or land the value in a function whose `rejects` clause names both.",
-        });
+            if (RejectionSites.IsValueArm(handling, arm.Pattern)
+                || MatchArmSubsumption.VariantName(arm.Pattern) is not { } variant
+                || RejectionSites.OwnersSharing(handling, variant) is not { Count: > 0 } sharing
+                || RejectionSites.ArmOwner(handling, arm.Pattern) is not null)
+                continue;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.AmbiguousRejection,
+                $"Match arm {i + 1} names '{variant}', which "
+                + string.Join(" and ", sharing.Select(o => $"'{o.Errors.Name}'"))
+                + $" each declare as a rejection of '{handling.Success.Name}'. Name the owner the arm handles.",
+                DiagnosticSeverity.Error,
+                arm.Pattern.Location)
+            {
+                Help = "Write " + string.Join(" or ", sharing.Select(o => $"{o.Errors.Name}.{variant}")) + ".",
+            });
+        }
     }
 
     private void ReportMessageAsPayload(AstNode written, VariantDomainIndex index)

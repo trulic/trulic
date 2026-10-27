@@ -192,7 +192,7 @@ internal static class RejectionSites
                     return null;
                 parts.Add(part);
             }
-            return new VariantDomain(handling.Success.Name, IsError: true, parts.SelectMany(p => p.EffectiveVariants).ToList())
+            return new VariantDomain(handling.Success.Name, IsError: true, DistinctByName(parts.SelectMany(p => p.EffectiveVariants)))
             {
                 DeclaringModule = handling.ErrorsModule,
             };
@@ -216,20 +216,115 @@ internal static class RejectionSites
     }
 
     /// <summary>
-    /// The error domain a kind arm of the handling form answers to: the
-    /// owner that declares the kind the arm names, where the call rejects on
-    /// several owners, else the one error union.
+    /// The error domain a kind arm of the handling form answers to, where the
+    /// call rejects on several owners: the owner the arm's qualifier names,
+    /// or for a bare arm the one owner that declares the kind (#751). A
+    /// qualifier that names no owner answers to every owner's kinds, under
+    /// the name of the type whose call it is. Null for a bare arm two owners
+    /// declare, which TRULIC2170 reports. Over one error union, that union.
     /// </summary>
     public static VariantDomain? ErrorDomainOfArm(
         RejectionHandling handling,
         AstNode pattern,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        if (handling.Owners is not { } owners)
+        if (handling.Owners is null)
             return ErrorDomainOf(handling, moduleLookup);
-        var variant = MatchArmSubsumption.VariantName(pattern);
-        var owner = owners.FirstOrDefault(o => variant is not null && o.Kinds.Contains(variant)) ?? owners[0];
-        return ErrorDomainOf(owner, moduleLookup);
+        if (ArmOwner(handling, pattern) is { } owner)
+            return ErrorDomainOf(owner, moduleLookup);
+        return QualifierOf(pattern) is null ? null : ErrorDomainOf(handling, moduleLookup);
+    }
+
+    /// <summary>
+    /// The owner a kind arm of a call of several owners names (#751): the one
+    /// its qualifier names, as written (<c>Low.Bad</c>) or as the rewriter
+    /// re-rooted it (<c>Low.Variants.Bad</c>), else for a bare arm the one
+    /// owner that declares the kind. Null for a qualifier that names no
+    /// owner, a bare name two owners declare, and a call of one owner.
+    /// </summary>
+    public static RejectionHandling? ArmOwner(RejectionHandling handling, AstNode pattern)
+    {
+        if (handling.Owners is not { } owners || MatchArmSubsumption.VariantName(pattern) is not { } variant)
+            return null;
+        if (QualifierOf(pattern) is { } qualifier)
+            return owners.FirstOrDefault(o => string.Equals(o.Errors.Name, qualifier, StringComparison.Ordinal));
+        var declaring = owners.Where(o => o.Kinds.Contains(variant)).ToList();
+        return declaring.Count == 1 ? declaring[0] : null;
+    }
+
+    /// <summary>
+    /// The owners of a call of several owners that declare
+    /// <paramref name="variant"/>, when more than one does (#751); empty
+    /// otherwise.
+    /// </summary>
+    public static IReadOnlyList<RejectionHandling> OwnersSharing(RejectionHandling handling, string variant) =>
+        handling.Owners is { } owners && owners.Count(o => o.Kinds.Contains(variant)) > 1
+            ? owners.Where(o => o.Kinds.Contains(variant)).ToList()
+            : [];
+
+    /// <summary>
+    /// The identity of the kind a handling-form arm names, for coverage and
+    /// redundancy: the member name, or <c>Owner.Name</c> where two owners of
+    /// the call declare that name (#751), so <c>Low.Bad</c> and
+    /// <c>High.Bad</c> are two kinds. A bare arm over a shared name keeps the
+    /// bare name and covers neither.
+    /// </summary>
+    public static string? KindKey(RejectionHandling handling, AstNode pattern)
+    {
+        if (MatchArmSubsumption.VariantName(pattern) is not { } variant)
+            return null;
+        return OwnersSharing(handling, variant).Count > 0 && ArmOwner(handling, pattern) is { } owner
+            ? $"{owner.Errors.Name}.{variant}"
+            : variant;
+    }
+
+    /// <summary>Every kind of a handling form under <see cref="KindKey"/>'s
+    /// identity, in the order the owners name them.</summary>
+    public static IReadOnlyList<string> KindKeys(RejectionHandling handling) =>
+        handling.Owners is not { } owners
+            ? handling.Kinds
+            : owners.SelectMany(owner => owner.Kinds.Select(kind => OwnersSharing(handling, kind).Count > 0
+                    ? $"{owner.Errors.Name}.{kind}"
+                    : kind))
+                .Distinct(StringComparer.Ordinal)
+                .ToList();
+
+    /// <summary>The owner segment a kind pattern writes, or null for a bare
+    /// one: <c>Low</c> for <c>Low.Bad</c> and for the re-rooted
+    /// <c>global::Ns.Low.Variants.Bad</c>.</summary>
+    private static string? QualifierOf(AstNode pattern)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                return QualifierOf(call.Target);
+            case ConstructExpr ctor:
+                return OwnerSegment(ctor.Type.Name.Split('.'));
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
+                return OwnerSegment(path.Parts);
+            default:
+                return null;
+        }
+
+        static string? OwnerSegment(IReadOnlyList<string> parts)
+        {
+            if (parts.Count < 2)
+                return null;
+            if (!string.Equals(parts[^2], "Variants", StringComparison.Ordinal))
+                return parts[^2];
+            if (parts.Count < 3)
+                return null;
+            var emitted = parts[^3];
+            return emitted[(emitted.LastIndexOf('.') + 1)..];
+        }
+    }
+
+    /// <summary>Each variant once, by name, first spelling kept: two owners
+    /// may declare a member of one name (#751).</summary>
+    internal static List<UnionVariant> DistinctByName(IEnumerable<UnionVariant> variants)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return variants.Where(v => seen.Add(v.Name)).ToList();
     }
 
     /// <summary>

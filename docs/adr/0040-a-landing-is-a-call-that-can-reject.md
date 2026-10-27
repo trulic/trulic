@@ -61,9 +61,9 @@ tree, the emitter and the docs, but no source could write it.
 6. **The handling form.** `match WireId(i) { WireId.OutOfRange => … w => … }`
    handles the rejection in place. The subject does not land, so it needs no
    clause, and the form is legal in a lambda. The alias's checks may name
-   rejections of several owners; each arm is read against the owner that
-   declares its kind. Two owners' members of one name have no handling form,
-   because a bare arm would name both (TRULIC2170).
+   rejections of several owners; each arm is read against the owner its
+   qualifier names. Where two owners declare a member of one name, a
+   qualified arm names one, and a bare arm is TRULIC2170.
 7. **Generated C#.** `Alias.Create(value)` returns `Result<Alias, E>`, where `E`
    is the alias's nested `Rejection` type, the declared error, or a
    `CreateRejection` union for checks with several owners. The constructor and

@@ -11,7 +11,9 @@ ExpressionEmitter.AlwaysExits
       via MatchArmSubsumption.FullyCoveredVariant
       via MatchArmSubsumption.LiveArms
       via MatchArmSubsumption.LiveArmsUnder
+      via RejectionSites.ArmOwner
       via RejectionSites.HandlingOf
+      via RejectionSites.KindKey
       reached by AliasMixingAnalyzer BuiltInConstructorAnalyzer BytesConstructorAnalyzer ComparisonOperatorAnalyzer ComplexityAnalyzer DivisionGuardAnalyzer ExpressionPositionMatchAnalyzer ForeignVariantPatternAnalyzer GuardCapabilityAnalyzer IntegerRangeAnalyzer IntrinsicCallAnalyzer NumericNarrowingAnalyzer OrderabilityAnalyzer RejectionRowAnalyzer ScalarArithmeticAnalyzer ScalarEqualityAnalyzer SemanticAnalyzer TaintAnalyzer TraitEqualityAnalyzer TransitionAnalyzer UndefinedReferenceAnalyzer VariantConstructionAnalyzer
 
 ExpressionEmitter.Emit

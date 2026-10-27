@@ -383,7 +383,52 @@ public class AliasLandingPositionE2ETests
         }
         """;
 
+    /// <summary>Two owners declare a member of one name (#751): a
+    /// qualified arm names one of them, here and in a lambda.</summary>
+    private const string SharedNameSource = """
+        module Al.SharedName
+
+        error Low {
+          Bad
+        }
+
+        error High {
+          Bad
+        }
+
+        type Band: Integer
+          check value >= 0 rejects Low.Bad
+          check value < 10 rejects High.Bad
+
+        pure Qualified(i: Integer): Integer
+          verify "qualified" {
+            (5) == 5
+            (-1) == -100
+            (20) == -200
+          }
+        {
+          return match Band(i) {
+            Low.Bad => -100
+            High.Bad => -200
+            b => b.Value
+          };
+        }
+
+        pure InLambda(xs: List<Integer>): List<Integer>
+          verify "lambda" {
+            ([1, -2, 20]) == [1, 0, 99]
+          }
+        {
+          return xs.map(x => match Band(x) {
+            High.Bad => 99
+            Low.Bad => 0
+            b => b.Value
+          });
+        }
+        """;
+
     private static readonly Lazy<System.Reflection.Assembly> Positions = new(() => CompileAndLoad(PositionSource));
+    private static readonly Lazy<System.Reflection.Assembly> Shared = new(() => CompileAndLoad(SharedNameSource));
     private static readonly Lazy<System.Reflection.Assembly> Checks = new(() => CompileAndLoad(CheckSource));
     private static readonly Lazy<System.Reflection.Assembly> Mixed = new(() => CompileAndLoad(MixedSource));
 
@@ -460,6 +505,17 @@ public class AliasLandingPositionE2ETests
         Assert.Equal(-200L, CallIn(Mixed.Value, "Wildcard", 20L));
 
         var mapped = CallIn(Mixed.Value, "InLambda", TrulicList.Of(1L, -2L, 20L));
+        Assert.Equal(new[] { 1L, 0L, 99L }, ((IEnumerable<long>)mapped!).ToArray());
+    }
+
+    [Fact]
+    public void TheHandlingForm_OverOwnersThatShareAMemberName_AnswersEachQualifiedArm()
+    {
+        Assert.Equal(5L, CallIn(Shared.Value, "Qualified", 5L));
+        Assert.Equal(-100L, CallIn(Shared.Value, "Qualified", -1L));
+        Assert.Equal(-200L, CallIn(Shared.Value, "Qualified", 20L));
+
+        var mapped = CallIn(Shared.Value, "InLambda", TrulicList.Of(1L, -2L, 20L));
         Assert.Equal(new[] { 1L, 0L, 99L }, ((IEnumerable<long>)mapped!).ToArray());
     }
 }

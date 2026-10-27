@@ -69,35 +69,11 @@ internal static class AliasRejectionKinds
     /// The owners the checks of <paramref name="alias"/> name, in the order
     /// the checks first name them: the empty string for the alias's own inline
     /// names, the error type's name for a declared member. Null when the alias
-    /// has no check, when a check names no rejection (a bare text), or when two
-    /// owners name a member of the same name: a handling-form <c>match</c>
-    /// over the alias's call names each kind by its member name, so the names
-    /// must tell the owners apart.
+    /// has no check, or when a check names no rejection (a bare text). Two
+    /// owners may declare a member of one name: a handling-form arm then
+    /// names its owner (<c>Low.Bad</c>), and a bare one is TRULIC2170.
     /// </summary>
-    public static IReadOnlyList<string>? HandledOwners(TypeAliasDecl alias) =>
-        SharedMemberName(alias) is null ? OwnersOf(alias) : null;
-
-    /// <summary>
-    /// The first member name two owners of <paramref name="alias"/>'s checks
-    /// both declare, with those owners as the checks spell them, or null. Such
-    /// an alias has no handling form (<see cref="HandledOwners"/>).
-    /// </summary>
-    public static (string Variant, string First, string Second)? SharedMemberName(TypeAliasDecl alias)
-    {
-        var ownerOf = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var check in alias.Checks)
-        {
-            if (RejectionForms.Resolve(check.RejectsExpr) is not { } form)
-                continue;
-            var owner = form.OwnerType ?? alias.Name;
-            if (ownerOf.TryGetValue(form.Variant, out var earlier) && !string.Equals(earlier, owner, StringComparison.Ordinal))
-                return (form.Variant, earlier, owner);
-            ownerOf[form.Variant] = owner;
-        }
-        return null;
-    }
-
-    private static List<string>? OwnersOf(TypeAliasDecl alias)
+    public static IReadOnlyList<string>? HandledOwners(TypeAliasDecl alias)
     {
         if (alias.Checks.Count == 0)
             return null;

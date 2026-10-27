@@ -2114,8 +2114,8 @@ public static class DiagnosticCodes
     /// <c>reject</c> statement or a match arm. Each alias's name is its own
     /// error, so the author writes the owner: <c>WireId.OutOfRange</c>.
     /// The same code reports a bare name two channels of one clause declare,
-    /// and a <c>match Band(i)</c> over an alias whose checks name two owners'
-    /// members of one name, which has no handling form.
+    /// and a bare arm of <c>match Band(i)</c> whose name two owners of the
+    /// alias's checks declare.
     /// </summary>
     public const string AmbiguousRejection = "TRULIC2170";
 

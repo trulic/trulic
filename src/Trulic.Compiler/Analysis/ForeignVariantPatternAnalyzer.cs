@@ -206,12 +206,34 @@ public static class ForeignVariantPatternAnalyzer
                     if (ExpressionTypes.IsWildcard(arm.Pattern) || RejectionSites.IsValueArm(handling, arm.Pattern))
                         continue;
                     // Over a call of several owners, each arm answers to the
-                    // owner whose kind it names.
+                    // owner its qualifier names. A bare name two owners
+                    // declare answers to neither: TRULIC2170 reports it.
                     if (RejectionSites.ErrorDomainOfArm(handling, arm.Pattern, moduleLookup) is not { } errors)
-                        return;
+                    {
+                        if (handling.Owners is null)
+                            return;
+                        continue;
+                    }
+                    var before = diagnostics.Count;
                     CheckPattern(
                         arm.Pattern, errors, subjectText, symbols, analysis, injectionScope, patternScope,
                         Site.MatchArm, diagnostics, site.Binders);
+                    // A member of the error that the call never rejects with
+                    // (#751): the union declares it, so the pattern rules
+                    // pass it, and the emitted arm would name a value where a
+                    // kind pattern belongs.
+                    if (diagnostics.Count == before
+                        && MatchArmSubsumption.VariantName(arm.Pattern) is { } kind
+                        && !errors.EffectiveVariants.Any(v => string.Equals(v.Name, kind, StringComparison.Ordinal)))
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.UnknownVariantPattern,
+                            $"Pattern '{kind}' names a member of '{errors.Name}' that {subjectText} never rejects with; "
+                            + "it rejects with " + string.Join(", ", errors.EffectiveVariants.Select(v => v.Name))
+                            + ". The arm can never match; name one of those or remove it.",
+                            DiagnosticSeverity.Error,
+                            arm.Pattern.Location));
+                    }
                 }
                 return;
             }

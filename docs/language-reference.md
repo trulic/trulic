@@ -4726,10 +4726,13 @@ takes the alias value. The call does not land, so the function needs no
 `rejects` clause for it, and the form is legal in a lambda, where a landing
 throws. The checks may name rejections of several owners, an inline one and a
 member of a declared error: `match WireId(i) { WireId.OutOfRange => … MathError.Overflow => … w => … }`.
-A bare arm name is read against each owner. One shape is not the handling form:
-two owners that each declare a member of the same name, because a bare arm
-would name two rejections. That call lands like any other, and the `match` is
-**`TRULIC2170`**, naming both members.
+An arm answers to the owner its qualifier names, and a bare arm to the one
+owner that declares its name. Two owners may each declare a member of one name
+(`Low.Bad`, `High.Bad`): a qualified arm names one of them and covers it alone,
+and a bare `Bad` names two rejections, which is **`TRULIC2170`**. An arm that
+names a member of an owner the checks never reject with, such as
+`MathError.DivideByZero` where the checks name only `MathError.Overflow`, is
+**`TRULIC2100`**, as it is over any rejecting call.
 
 Two subjects are not the handling form. A callee that both rejects and emits
 has an outcome no arm can name, so a `match` over its call handles no

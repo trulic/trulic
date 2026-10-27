@@ -2572,7 +2572,8 @@ internal static class UfcsRewriter
             return parts[0];
         }
 
-        var merged = new VariantDomain(alias.Name, IsError: true, domains.SelectMany(d => d.EffectiveVariants).ToList())
+        var merged = new VariantDomain(
+            alias.Name, IsError: true, RejectionSites.DistinctByName(domains.SelectMany(d => d.EffectiveVariants)))
         {
             DeclaringModule = declaration.Module.Name,
         };
@@ -3035,14 +3036,22 @@ internal static class UfcsRewriter
         if (domain is null)
             return pattern;
         // A subject of several owners: the owner that declares the kind the
-        // arm names qualifies it. Member names tell the owners apart
-        // (AliasRejectionKinds.HandledOwners), so at most one part matches.
+        // arm names qualifies it. A qualified arm matches its own owner alone;
+        // a bare name two owners declare matches both, names two rejections,
+        // and stays as written for TRULIC2170.
         if (domain.Parts is { } owners)
         {
+            AstNode? only = null;
             foreach (var part in owners)
-                if (QualifyVariantPattern(pattern, part) is var qualified && !ReferenceEquals(qualified, pattern))
-                    return qualified;
-            return pattern;
+            {
+                var qualified = QualifyVariantPattern(pattern, part);
+                if (ReferenceEquals(qualified, pattern))
+                    continue;
+                if (only is not null)
+                    return pattern;
+                only = qualified;
+            }
+            return only ?? pattern;
         }
         var unionName = domain.UnionName;
         var variants = domain.Variants;

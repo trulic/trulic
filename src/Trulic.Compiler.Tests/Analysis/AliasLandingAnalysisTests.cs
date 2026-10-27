@@ -291,28 +291,33 @@ public class AliasLandingAnalysisTests
             diagnostics, d => d.Code == DiagnosticCodes.AmbiguousRejection).Help!, System.StringComparison.Ordinal);
     }
 
+    private const string SharedName = """
+        error Low {
+          Bad
+        }
+
+        error High {
+          Bad
+        }
+
+        type Band: Integer
+          check value >= 0 rejects Low.Bad
+          check value < 10 rejects High.Bad
+
+        """;
+
     [Fact]
-    public void AMatchOverAnAlias_WhoseOwnersShareAMemberName_SaysWhyItIsNotTheHandlingForm()
+    public void AMatchOverAnAlias_WhoseOwnersShareAMemberName_TakesQualifiedArms()
     {
-        // Low.Bad and High.Bad share a name, so a bare arm `Bad` would name
-        // two rejections: the call lands, and the error says so rather than
-        // leaving the arms' own refusals to explain it.
-        var diagnostics = Analyze("""
-            error Low {
-              Bad
-            }
-
-            error High {
-              Bad
-            }
-
-            type Band: Integer
-              check value >= 0 rejects Low.Bad
-              check value < 10 rejects High.Bad
-
+        // Low.Bad and High.Bad share a name. A qualified arm names one of
+        // them, so the match is the handling form and each arm answers to the
+        // owner its qualifier names; neither arm is redundant.
+        var diagnostics = Analyze(SharedName + """
             pure Handles(i: Integer): Integer
               verify "handles" {
                 (5) == 5
+                (-1) == -1
+                (20) == -2
               }
             {
               return match Band(i) {
@@ -323,9 +328,127 @@ public class AliasLandingAnalysisTests
             }
             """);
 
+        Assert.Empty(Errors(diagnostics));
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.RedundantVariantMatchArm));
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.NonExhaustiveVariantMatch));
+    }
+
+    [Fact]
+    public void AMatchOverAnAlias_WhoseOwnersShareAMemberName_MissingOneOwner_IsNotExhaustive()
+    {
+        var diagnostics = Analyze(SharedName + """
+            pure Handles(i: Integer): Integer
+              verify "handles" {
+                (5) == 5
+                (-1) == -1
+              }
+            {
+              return match Band(i) {
+                Low.Bad => -1
+                b => b.Value
+              };
+            }
+            """);
+
+        Assert.Contains("'High.Bad'", Assert.Single(Codes(diagnostics, DiagnosticCodes.NonExhaustiveVariantMatch)),
+            System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABareArm_TwoOwnersDeclare_IsAmbiguous_WithNoCascade()
+    {
+        // A bare `Bad` names two rejections: TRULIC2170 at the arm, naming
+        // both, and nothing that reads the arm as something else.
+        var diagnostics = Analyze(SharedName + """
+            pure Handles(i: Integer): Integer
+              verify "handles" {
+                (5) == 5
+              }
+            {
+              return match Band(i) {
+                Bad => -1
+                High.Bad => -2
+                b => b.Value
+              };
+            }
+            """);
+
         var ambiguous = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.AmbiguousRejection);
-        Assert.Contains("'Low.Bad' and 'High.Bad'", ambiguous.Message, System.StringComparison.Ordinal);
-        Assert.Contains("lands here", ambiguous.Message, System.StringComparison.Ordinal);
+        Assert.Contains("'Low'", ambiguous.Message, System.StringComparison.Ordinal);
+        Assert.Contains("'High'", ambiguous.Message, System.StringComparison.Ordinal);
+        Assert.Equal("Write Low.Bad or High.Bad.", ambiguous.Help);
+        Assert.Equal([DiagnosticCodes.AmbiguousRejection], Errors(diagnostics).Select(d => d.Code));
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.RedundantVariantMatchArm));
+    }
+
+    [Theory]
+    // `Negative` is the alias's own inline name, and `DivideByZero` a member
+    // of MathError the checks do not name: the arm's qualifier says which
+    // owner it answers to, never the member name alone.
+    [InlineData("MathError.Negative")]
+    [InlineData("MathError.DivideByZero")]
+    public void AnArm_WhoseQualifierIsAnotherOwner_AnswersToThatOwner(string arm)
+    {
+        var diagnostics = Analyze($$"""
+            type Wire: Integer
+              check value >= 0 rejects Negative("a wire is not negative")
+              check value < 10 rejects MathError.Overflow
+
+            pure Handles(i: Integer): Integer
+              verify "handles" {
+                (5) == 5
+              }
+            {
+              return match Wire(i) {
+                {{arm}} => -1
+                Negative => -3
+                MathError.Overflow => -2
+                w => w.Value
+              };
+            }
+            """);
+
+        var error = Assert.Single(Errors(diagnostics));
+        Assert.Contains("'MathError'", error.Message, System.StringComparison.Ordinal);
+        Assert.DoesNotContain("'Wire'", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnArm_NamingAMemberTheCalleeNeverRejectsWith_IsRefused()
+    {
+        // The callee's clause names MathError.Overflow alone. DivideByZero is
+        // a member of MathError, so the pattern rules passed it, and the arm
+        // reached the host compiler as a value where a kind belongs.
+        var diagnostics = Analyze("""
+            pure F(i: Integer): Integer
+              rejects MathError.Overflow
+              verify "f" {
+                (1) == 1
+                (20) rejects MathError.Overflow
+              }
+            {
+              if (i > 10) {
+                reject MathError.Overflow;
+              }
+              return i;
+            }
+
+            pure Handles(i: Integer): Integer
+              verify "handles" {
+                (5) == 5
+              }
+            {
+              return match F(i) {
+                MathError.DivideByZero => -1
+                MathError.Overflow => -2
+                w => w
+              };
+            }
+            """);
+
+        var error = Assert.Single(Errors(diagnostics));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, error.Code);
+        Assert.Contains("never rejects with", error.Message, System.StringComparison.Ordinal);
     }
 
     [Fact]

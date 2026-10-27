@@ -456,8 +456,9 @@ public class ProseSeverityClaimTests
         // 142 -> 147 with alias landings (#751): the reference, ADR-0040 and
         // the changelog state TRULIC2171's and TRULIC2172's error, and §6.6.3
         // TRULIC3003's warning for a declared rejection no landing or callee
-        // raises.
-        Assert.Equal(147, harvest.Claims.Count());
+        // raises. 147 -> 148: §4.2 states TRULIC2100's error for a
+        // handling-form arm that names a member the call never rejects with.
+        Assert.Equal(148, harvest.Claims.Count());
         // 19 -> 18 warnings in #744: TRULIC2026 is an error now. 18 -> 19
         // with the guarded arrows: TRULIC2049's warning for a dead arrow.
         // 19 -> 20 with alias landings (#751): §6.6.3 states TRULIC3003's warning.
