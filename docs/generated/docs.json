@@ -2308,15 +2308,14 @@
         },
         {
           "name": "SplitEvenly",
+          "docs": "`parts` is a `Quantity`, so it is positive: the quotient of a `Money`\nand a positive count is never negative, and Z3 proves that it lands as\n`Money`. With an `Integer`, `parts = -1` makes it negative.",
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Happy paths 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
-            "rejections": [
-              "DivideByZero"
-            ],
+            "rejections": [],
             "missing": []
           },
           "params": [
@@ -2326,18 +2325,7 @@
             },
             {
               "name": "parts",
-              "type": "Integer"
-            }
-          ],
-          "rejects": "MathError",
-          "rejectsChannels": [
-            "MathError"
-          ],
-          "checks": [
-            {
-              "anchor": "#/functions/SplitEvenly/check/0",
-              "condition": "parts != 0",
-              "rejects": "MathError.DivideByZero"
+              "type": "Quantity"
             }
           ],
           "verifications": [
@@ -2359,26 +2347,20 @@
                     "value": "10.00",
                     "valueType": "Decimal"
                   }
-                }
-              ]
-            },
-            {
-              "name": "Rejects division by zero",
-              "status": "verified",
-              "assertions": [
+                },
                 {
                   "inputs": [
                     "20.00",
-                    "0"
+                    "4"
                   ],
                   "inputTypes": [
                     "Decimal",
                     "Integer"
                   ],
                   "expected": {
-                    "kind": "rejects",
-                    "value": "MathError.DivideByZero",
-                    "valueType": "MathError"
+                    "kind": "equality",
+                    "value": "5.00",
+                    "valueType": "Decimal"
                   }
                 }
               ]
@@ -2552,12 +2534,10 @@
           "kind": "pure",
           "returns": "Money",
           "obligations": {
-            "summary": "Happy paths 1/1 · Rejections 1/1",
+            "summary": "Happy paths 1/1",
             "happyPaths": 1,
             "requiredHappyPaths": 1,
-            "rejections": [
-              "DivideByZero"
-            ],
+            "rejections": [],
             "missing": []
           },
           "params": [
@@ -2567,18 +2547,7 @@
             },
             {
               "name": "guestCount",
-              "type": "Integer"
-            }
-          ],
-          "rejects": "MathError",
-          "rejectsChannels": [
-            "MathError"
-          ],
-          "checks": [
-            {
-              "anchor": "#/functions/SplitBill/check/0",
-              "condition": "guestCount != 0",
-              "rejects": "MathError.DivideByZero"
+              "type": "Quantity"
             }
           ],
           "verifications": [
@@ -2614,21 +2583,6 @@
                     "kind": "equality",
                     "value": "0.03",
                     "valueType": "Decimal"
-                  }
-                },
-                {
-                  "inputs": [
-                    "10.00",
-                    "0"
-                  ],
-                  "inputTypes": [
-                    "Decimal",
-                    "Integer"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": "MathError.DivideByZero",
-                    "valueType": "MathError"
                   }
                 }
               ]
@@ -4549,6 +4503,52 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Rate",
+          "baseType": "Decimal",
+          "checks": [
+            {
+              "anchor": "#/types/Rate/check/0",
+              "condition": "value >= 0.0 && value <= 1.0",
+              "rejects": "OrderError.InvalidRate",
+              "rejection": "OrderError.InvalidRate"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "a rate is a share of the whole",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1.01"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "OrderError.InvalidRate",
+                    "valueType": "ValidationError"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1.00"
+                  ],
+                  "inputTypes": [
+                    "Decimal"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1.00",
+                    "valueType": "Decimal"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "traits": [],
@@ -4584,6 +4584,9 @@
           "variants": [
             {
               "name": "InvalidMoney"
+            },
+            {
+              "name": "InvalidRate"
             },
             {
               "name": "InvalidPayment",
@@ -4867,7 +4870,7 @@
             },
             {
               "name": "discount",
-              "type": "Decimal"
+              "type": "Rate"
             }
           ],
           "verifications": [
@@ -5242,8 +5245,7 @@
           "forallClaims": [
             {
               "name": "addition commutes",
-              "status": "sampled",
-              "sampleCount": 74,
+              "status": "proven",
               "bindings": [
                 {
                   "name": "a"
@@ -5440,8 +5442,7 @@
             },
             {
               "name": "non-negative rate never inflates a non-negative amount",
-              "status": "sampled",
-              "sampleCount": 16,
+              "status": "proven",
               "bindings": [
                 {
                   "name": "amount"
@@ -5475,18 +5476,6 @@
       ],
       "projections": [],
       "trust": [
-        {
-          "kind": "sampled",
-          "declaration": "ApplyDiscount",
-          "subject": "non-negative rate never inflates a non-negative amount",
-          "reason": "held on 16 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds"
-        },
-        {
-          "kind": "sampled",
-          "declaration": "Sum",
-          "subject": "addition commutes",
-          "reason": "held on 74 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds"
-        },
         {
           "kind": "acceptedSurvivor",
           "declaration": "Abs",
@@ -14197,7 +14186,7 @@
         },
         {
           "name": "IsOverridable",
-          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. Two band-3\ncodes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness\nfloor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build\ngate the language reference states unconditionally — an obligation a\nproject config can switch off is a report, not a gate.",
+          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. Four band-3\ncodes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness\nfloor; TRULIC3002 (Contract Rejection Obligations, #859) is a build\ngate the language reference states unconditionally — an obligation a\nproject config can switch off is a report, not a gate; TRULIC3020 (an\nunproven alias landing, #751) is the gate that keeps a landing from\nthrowing at run time, so lowering it brings the throw back; and\nTRULIC3021 (a proven landing that threw) reports a wrong proof.",
           "kind": "pure",
           "returns": "Boolean",
           "obligations": {
@@ -14525,7 +14514,52 @@
                 {
                   "inputs": [
                     "3",
+                    "\"TRULIC3020\""
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "\"TRULIC3021\""
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
                     "\"TRULIC3001\""
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true",
+                    "valueType": "Boolean"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "\"TRULIC3019\""
                   ],
                   "inputTypes": [
                     "Integer",
@@ -21777,6 +21811,7 @@
       "module": "Examples.Shared",
       "name": "Rate",
       "referencedBy": [
+        "Commerce.Orders",
         "Examples.Core",
         "Examples.EventsAndProjections"
       ]

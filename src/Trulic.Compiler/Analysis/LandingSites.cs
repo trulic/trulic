@@ -53,6 +53,7 @@ internal static class LandingSites
     {
         var typed = analysis.Typed;
         if (!typed.HasConversionEntry(node)
+            || typed.IsOperand(node)
             || typed.SlotAt(node) is not { } slot
             || typed.TypeOf(node) is not { } type
             || ModuleAnalysis.SameType(type, slot)
@@ -65,6 +66,29 @@ internal static class LandingSites
                 found.Add((alias, declaration.Module));
         return found;
     }
+
+    /// <summary>
+    /// Every alias with a check that <paramref name="node"/> lands at: through
+    /// its conversion, and as an explicit alias call, whose argument's value
+    /// the call is. The node-level reading <see cref="In"/> walks with.
+    /// </summary>
+    public static IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> LandingsAt(
+        AstNode node, ModuleAnalysis analysis)
+    {
+        var found = new List<(TypeAliasDecl, ModuleDecl)>(ConversionLandingsAt(node, analysis));
+        if (AliasCalled(node, analysis) is { } called)
+            found.Add(called);
+        return found;
+    }
+
+    /// <summary>The alias an explicit alias call <c>WireId(i)</c> lands its
+    /// argument at, when that alias has a check; null for any other node.</summary>
+    public static (TypeAliasDecl Alias, ModuleDecl Declaring)? AliasCalled(AstNode node, ModuleAnalysis analysis) =>
+        node is CallExpr { Arguments.Count: 1 } call
+        && analysis.AliasCall(call.Target) is { } plan
+        && analysis.DeclarationOf(plan.AliasType) is { Declaration: TypeAliasDecl { Checks.Count: > 0 } called } declaration
+            ? (called, declaration.Module)
+            : null;
 
     /// <summary>The landings under <paramref name="root"/> at an alias with a
     /// check, in source order.</summary>
@@ -90,12 +114,8 @@ internal static class LandingSites
                 return;
             }
 
-            foreach (var (alias, declaring) in ConversionLandingsAt(node, analysis))
+            foreach (var (alias, declaring) in LandingsAt(node, analysis))
                 Add(node, alias, declaring);
-            if (node is CallExpr call && analysis.AliasCall(call.Target) is { } plan
-                && analysis.DeclarationOf(plan.AliasType) is
-                    { Declaration: TypeAliasDecl { Checks.Count: > 0 } called } declaration)
-                Add(node, called, declaration.Module);
             foreach (var child in AstWalk.Children(node))
                 Walk(child);
         }
@@ -104,6 +124,44 @@ internal static class LandingSites
         {
             if (!landings.Any(l => ReferenceEquals(l.Node, node) && ReferenceEquals(l.Alias, alias)))
                 landings.Add(new Landing(node, alias, declaring));
+        }
+    }
+
+    /// <summary>
+    /// The results a landing value produces (R2.1): each arm of a
+    /// <c>match</c>, each row of a <c>table</c>, each side of an <c>if</c>,
+    /// and a block's trailing value, followed down; the value itself for any
+    /// other form. Each result lands on its own, so each is judged alone.
+    /// </summary>
+    public static IReadOnlyList<AstNode> ResultLeaves(AstNode value)
+    {
+        var leaves = new List<AstNode>();
+        Collect(value);
+        return leaves;
+
+        void Collect(AstNode node)
+        {
+            switch (node)
+            {
+                case MatchExpr match:
+                    foreach (var arm in match.Arms)
+                        Collect(arm.Body);
+                    break;
+                case TableExpr table:
+                    foreach (var row in table.Rows)
+                        Collect(row.Result);
+                    break;
+                case IfExpr conditional:
+                    Collect(conditional.ThenBranch);
+                    Collect(conditional.ElseBranch);
+                    break;
+                case Block { Statements.Count: 0, TrailingExpr: { } trailing }:
+                    Collect(trailing);
+                    break;
+                default:
+                    leaves.Add(node);
+                    break;
+            }
         }
     }
 

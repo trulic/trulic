@@ -561,6 +561,26 @@ internal sealed class ModuleAnalysis
         }
     }
 
+    /// <summary>The trait declarations <paramref name="module"/> can name: its
+    /// own and those it directly imports, honoring selective imports (the
+    /// <see cref="VisibleAggregates"/> rule).</summary>
+    private static IEnumerable<TraitDecl> VisibleTraits(ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var t in module.Declarations.OfType<TraitDecl>())
+            yield return t;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var t in source.Declarations.OfType<TraitDecl>())
+                if (selected is null || selected.Contains(t.Name))
+                    yield return t;
+        }
+    }
+
     /// <summary>
     /// Build per-module analysis. <paramref name="allModules"/> is the full set
     /// in scope: function and alias resolution stays scoped to
@@ -693,6 +713,33 @@ internal sealed class ModuleAnalysis
         }
         foreach (var poisoned in ambiguousFields)
             fieldTypes.Remove(poisoned);
+
+        // Pass 1b — a visible trait's fields (#751). A value typed by a trait
+        // is one of its implementers, and conformance makes each of them
+        // declare the trait's fields with the trait's types (#698), so
+        // `item.Total` over `item: Billable` ranges over `Money` and carries
+        // its checks. A trait never displaces an aggregate's key, and a key
+        // two visible traits declare differently is poisoned, as above.
+        var ambiguousTraitFields = new HashSet<(string, string)>();
+        var traitFields = new Dictionary<(string, string), TypeRef>();
+        foreach (var trait in VisibleTraits(module, byName))
+        {
+            foreach (var f in trait.Fields)
+            {
+                var key = (trait.Name, f.Name);
+                if (fieldTypes.ContainsKey(key))
+                    continue;
+                if (traitFields.TryGetValue(key, out var prior))
+                {
+                    if (!SameDeclaredType(prior, f.Type)) ambiguousTraitFields.Add(key);
+                    continue;
+                }
+                traitFields[key] = f.Type;
+            }
+        }
+        foreach (var entry in traitFields)
+            if (!ambiguousTraitFields.Contains(entry.Key))
+                fieldTypes[entry.Key] = entry.Value;
 
         // #367 — the declared-equality model per visible aggregate: which
         // fields decide a value's equality (all of them for a shape, the

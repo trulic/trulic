@@ -313,14 +313,13 @@ pure ApplyDiscount(item: Billable, rate: Rate): Money
 // Division and Rounding Strategies
 // -----------------------------------------------------------------------------
 
-pure SplitEvenly(total: Money, parts: Integer): Money
-  rejects MathError
-  check parts != 0 rejects MathError.DivideByZero
+/// `parts` is a `Quantity`, so it is positive: the quotient of a `Money`
+/// and a positive count is never negative, and Z3 proves that it lands as
+/// `Money`. With an `Integer`, `parts = -1` makes it negative.
+pure SplitEvenly(total: Money, parts: Quantity): Money
   verify "Exact division" {
     (20.00, 2) == 10.00
-  }
-  verify "Rejects division by zero" {
-    (20.00, 0) rejects MathError.DivideByZero
+    (20.00, 4) == 5.00
   }
 {
   return total / parts;
@@ -353,13 +352,10 @@ pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
   return totalItems / itemsPerPage rounded Ceiling to 0;
 }
 
-pure SplitBill(totalBill: Money, guestCount: Integer): Money
-  rejects MathError
-  check guestCount != 0 rejects MathError.DivideByZero
+pure SplitBill(totalBill: Money, guestCount: Quantity): Money
   verify "Decorated division with HalfUp" {
     (10.00, 3) == 3.33
     (0.05, 2) == 0.03
-    (10.00, 0) rejects MathError.DivideByZero
   }
 {
   return totalBill / guestCount rounded HalfUp to 2;

@@ -887,23 +887,17 @@ flowchart LR
 </ul>
 </div>
 <div class="decl" id="d-Examples.Core.SplitEvenly" data-name="splitevenly">
-<h3><code>pure SplitEvenly(total: Money, parts: Integer): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
-<p><strong>Rejects:</strong> <code>MathError</code></p>
-<p><strong>Preconditions:</strong></p>
-<ul>
-<li><code>parts != 0</code> rejects <code>MathError.DivideByZero</code></li>
-</ul>
+<h3><code>pure SplitEvenly(total: Money, parts: Quantity): Money</code></h3>
+<p><code>parts</code> is a <code>Quantity</code>, so it is positive: the quotient of a <code>Money</code>
+and a positive count is never negative, and Z3 proves that it lands as
+<code>Money</code>. With an <code>Integer</code>, <code>parts = -1</code> makes it negative.</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Exact division</strong> <em>[verified]</em>
 <ul>
 <li><code>(20.00, 2)</code> == 10.00</li>
-</ul>
-</li>
-<li><strong>Rejects division by zero</strong> <em>[verified]</em>
-<ul>
-<li><code>(20.00, 0)</code> rejects MathError.DivideByZero</li>
+<li><code>(20.00, 4)</code> == 5.00</li>
 </ul>
 </li>
 </ul>
@@ -950,20 +944,14 @@ carries the author's chosen error.</p>
 </ul>
 </div>
 <div class="decl" id="d-Examples.Core.SplitBill" data-name="splitbill">
-<h3><code>pure SplitBill(totalBill: Money, guestCount: Integer): Money</code></h3>
-<p><strong>Obligations:</strong> Happy paths 1/1 · Rejections 1/1</p>
-<p><strong>Rejects:</strong> <code>MathError</code></p>
-<p><strong>Preconditions:</strong></p>
-<ul>
-<li><code>guestCount != 0</code> rejects <code>MathError.DivideByZero</code></li>
-</ul>
+<h3><code>pure SplitBill(totalBill: Money, guestCount: Quantity): Money</code></h3>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
 <li><strong>Decorated division with HalfUp</strong> <em>[verified]</em>
 <ul>
 <li><code>(10.00, 3)</code> == 3.33</li>
 <li><code>(0.05, 2)</code> == 0.03</li>
-<li><code>(10.00, 0)</code> rejects MathError.DivideByZero</li>
 </ul>
 </li>
 </ul>
@@ -1608,6 +1596,23 @@ the oracle has done its job.</p>
 </li>
 </ul>
 </div>
+<div class="decl" id="d-Commerce.Orders.Rate" data-name="rate">
+<h3><code>Rate</code></h3>
+<p><strong>Base type:</strong> <code>Decimal</code></p>
+<p><strong>Constraints:</strong></p>
+<ul>
+<li><code>value &gt;= 0.0 &amp;&amp; value &lt;= 1.0</code> rejects <code>OrderError.InvalidRate</code></li>
+</ul>
+<p><strong>Verified construction:</strong></p>
+<ul>
+<li><strong>a rate is a share of the whole</strong> <em>[verified]</em>
+<ul>
+<li><code>1.01</code> rejects OrderError.InvalidRate</li>
+<li><code>1.00</code> == 1.00</li>
+</ul>
+</li>
+</ul>
+</div>
 <h2>Unions</h2>
 <div class="decl" id="d-Commerce.Orders.OrderStatus" data-name="orderstatus">
 <h3><code>OrderStatus</code></h3>
@@ -1623,6 +1628,7 @@ the oracle has done its job.</p>
 <h3><code>OrderError</code></h3>
 <ul>
 <li><strong><code>InvalidMoney</code></strong></li>
+<li><strong><code>InvalidRate</code></strong></li>
 <li><strong><code>InvalidPayment</code>(Expected: Money, Received: Money)</strong></li>
 </ul>
 </div>
@@ -1693,7 +1699,7 @@ flowchart LR
 </div>
 <h2>Functions</h2>
 <div class="decl" id="d-Commerce.Orders.AmountDue" data-name="amountdue">
-<h3><code>pure AmountDue(order: Order, discount: Decimal): Money</code></h3>
+<h3><code>pure AmountDue(order: Order, discount: Rate): Money</code></h3>
 <p><strong>Obligations:</strong> Happy paths 1/1</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -1821,7 +1827,7 @@ the domain proves both the identity and that no defect is reachable.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Examples.PropertyVerification.Sum" data-name="sum" data-trust="sampled">
+<div class="decl" id="d-Examples.PropertyVerification.Sum" data-name="sum">
 <h3><code>pure Sum(a: Amount, b: Amount): Decimal</code></h3>
 <p>Decimal addition is commutative. Neither claim carries a <code>where</code>
 bound, and it is the <code>Amount</code> type that pays for the first one:
@@ -1850,7 +1856,7 @@ hold would read as that law in the rendered docs.</p>
 </ul>
 <p><strong>Forall claims:</strong></p>
 <ul>
-<li><strong>addition commutes</strong> <em>[sampled(74)]</em> — <code>forall (a, b)</code>
+<li><strong>addition commutes</strong> <em>[proven]</em> — <code>forall (a, b)</code>
 <ul>
 <li><code>(a, b)</code> == it(b, a) — inferred: <code>a: Amount</code>, <code>b: Amount</code>, <code>it(b, a): Decimal</code></li>
 </ul>
@@ -1886,7 +1892,7 @@ quantify over a type that isn't a parameter of the function.</p>
 </li>
 </ul>
 </div>
-<div class="decl" id="d-Examples.PropertyVerification.ApplyDiscount" data-name="applydiscount" data-trust="sampled">
+<div class="decl" id="d-Examples.PropertyVerification.ApplyDiscount" data-name="applydiscount">
 <h3><code>pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal</code></h3>
 <p>A discount never inflates a non-negative amount when the rate sits
 in <code>[0.0, 1.0]</code>. Z3 proves both claims here. Had it refused one,
@@ -1909,7 +1915,7 @@ surfaces on reruns.</p>
 <li><code>(amount, 0.0)</code> == amount — inferred: <code>amount: Decimal</code></li>
 </ul>
 </li>
-<li><strong>non-negative rate never inflates a non-negative amount</strong> <em>[sampled(16)]</em> — <code>forall (amount, rate) where amount &gt;= 0.0 &amp;&amp; rate &gt;= 0.0 &amp;&amp; rate &lt;= 1.0</code>
+<li><strong>non-negative rate never inflates a non-negative amount</strong> <em>[proven]</em> — <code>forall (amount, rate) where amount &gt;= 0.0 &amp;&amp; rate &gt;= 0.0 &amp;&amp; rate &lt;= 1.0</code>
 <ul>
 <li><code>(amount, rate)</code> &lt;= amount — inferred: <code>amount: Decimal</code>, <code>rate: Decimal</code></li>
 </ul>
@@ -1922,8 +1928,6 @@ surfaces on reruns.</p>
 <tr><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>sampled</td><td><code>ApplyDiscount</code></td><td><code>non-negative rate never inflates a non-negative amount</code></td><td>held on 16 sampled case(s); Z3 refused to prove it: <code>+</code>, <code>-</code> or <code>*</code> over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
-<tr><td>sampled</td><td><code>Sum</code></td><td><code>addition commutes</code></td><td>held on 74 sampled case(s); Z3 refused to prove it: <code>+</code>, <code>-</code> or <code>*</code> over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
 <tr><td>accepted survivor</td><td><code>Abs</code></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because <code>0 - n</code> can overflow at the Integer minimum, which both versions share.</td></tr>
 </tbody>
 </table>
@@ -3915,11 +3919,14 @@ TRULIC2086 (redundant duplicate-variant match arm, #377) is a
 reachability warning strict teams may escalate, and TRULIC2102
 (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
 and carries the same advisory shape: the catch-all it asks for may be
-dead code under a narrowing the language cannot express. Two band-3
+dead code under a narrowing the language cannot express. Four band-3
 codes are locked: TRULIC3011 (the ADR-0005 purity gate) is a soundness
-floor, and TRULIC3002 (Contract Rejection Obligations, #859) is a build
+floor; TRULIC3002 (Contract Rejection Obligations, #859) is a build
 gate the language reference states unconditionally — an obligation a
-project config can switch off is a report, not a gate.</p>
+project config can switch off is a report, not a gate; TRULIC3020 (an
+unproven alias landing, #751) is the gate that keeps a landing from
+throwing at run time, so lowering it brings the throw back; and
+TRULIC3021 (a proven landing that threw) reports a wrong proof.</p>
 <p><strong>Obligations:</strong> Happy paths 2/2</p>
 <p><strong>Verified behaviors:</strong></p>
 <ul>
@@ -3945,7 +3952,10 @@ project config can switch off is a report, not a gate.</p>
 <li><code>(2, "TRULIC2122")</code> == false</li>
 <li><code>(3, "TRULIC3002")</code> == false</li>
 <li><code>(3, "TRULIC3011")</code> == false</li>
+<li><code>(3, "TRULIC3020")</code> == false</li>
+<li><code>(3, "TRULIC3021")</code> == false</li>
 <li><code>(3, "TRULIC3001")</code> == true</li>
+<li><code>(3, "TRULIC3019")</code> == true</li>
 <li><code>(3, "TRULIC3005")</code> == true</li>
 <li><code>(3, "TRULIC3018")</code> == true</li>
 <li><code>(9, "TRULIC9001")</code> == true</li>
@@ -5739,8 +5749,6 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><th>Module</th><th>Kind</th><th>Declaration</th><th>Rests on</th><th>Reason</th></tr>
 </thead>
 <tbody>
-<tr><td>Examples.PropertyVerification</td><td>sampled</td><td><a href="#d-Examples.PropertyVerification.ApplyDiscount"><code>ApplyDiscount</code></a></td><td><code>non-negative rate never inflates a non-negative amount</code></td><td>held on 16 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
-<tr><td>Examples.PropertyVerification</td><td>sampled</td><td><a href="#d-Examples.PropertyVerification.Sum"><code>Sum</code></a></td><td><code>addition commutes</code></td><td>held on 74 sampled case(s); Z3 refused to prove it: `+`, `-` or `*` over Decimal is refused when its exact result can need more digits than a Decimal holds (28 decimal places in a 96-bit mantissa), which the host rounds</td></tr>
 <tr><td>Examples.PropertyVerification</td><td>accepted survivor</td><td><a href="#d-Examples.PropertyVerification.Abs"><code>Abs</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Equivalent: the edit differs only at n = 0, where both branches return 0. The equivalence check refuses (TRULIC3016) because `0 - n` can overflow at the Integer minimum, which both versions share.</td></tr>
 <tr><td>Examples.TrustEntries</td><td>contextual default</td><td><a href="#d-Examples.TrustEntries.IsPastDeadline"><code>IsPastDeadline</code></a></td><td><code>against the run's clock</code></td><td>a row observes the canonical Moment default</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ConversionLatticePolicy</td><td>accepted survivor</td><td><a href="#d-Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin"><code>NumericJoin</code></a></td><td><code>RelationalSwap &lt; -&gt; &lt;= #1</code></td><td>Two distinct numbers never share a rank now that Integer is the only whole number (#1246), and equal names return before the comparison, so `&lt;=` differs from `&lt;` only at equal ranks of distinct names, which no input reaches.</td></tr>
@@ -5814,10 +5822,10 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.AddItem"><code>AddItem</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.MarkPriority"><code>MarkPriority</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ApplyDiscount"><code>ApplyDiscount</code></a></td><td>Happy paths 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitEvenly"><code>SplitEvenly</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitEvenly"><code>SplitEvenly</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.CompletionRatio"><code>CompletionRatio</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.PageCount"><code>PageCount</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
-<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitBill"><code>SplitBill</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>
+<tr><td>Examples.Core</td><td><a href="#d-Examples.Core.SplitBill"><code>SplitBill</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.Core</td><td><a href="#d-Examples.Core.ShippingFee"><code>ShippingFee</code></a></td><td>Happy paths 4/4</td></tr>
 <tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.DiscountedTotal"><code>DiscountedTotal</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Examples.EventsAndProjections</td><td><a href="#d-Examples.EventsAndProjections.SubmitOrder"><code>SubmitOrder</code></a></td><td>Happy paths 1/1 · Rejections 1/1</td></tr>

@@ -130,6 +130,7 @@ remediation guidance below is where it is named.
 | `DecimalProductScaleTests` | 1 | named | low | Same gate before it discharges a claim over a `Decimal` product whose scale can pass 28 places (#751) |
 | `AliasLandingProofTests` | 1 | named | low | Every case runs `VerifyRunner` from source on disk; the one parse builds a `forall` `rejects` row with a payload, which source cannot write, to pin the encoder's own refusal (#751) |
 | `DecimalPrecisionTests` | 1 | named | low | Gates each fixture with `SemanticAnalyzer.Analyze`, which may report only the missing happy-path row, before it discharges a claim over `Decimal` arithmetic the host can round (#751) |
+| `LandingRunFailureTests` | 2 | named | low | One case runs `VerifyRunner` from source on disk; two parse a module the gate proves to state a run that throws at the proven landing, which no proof the gate makes today produces, so the soundness alarm has a case (#751) |
 | `DecimalContractPinTests` | 1 | named | low | Every case runs `VerifyRunner` from source on disk; the one parse re-reads the halving fixture that run admitted to ask Z3 directly, because the pipeline hands the refused product to the sampler and Z3's own refusal is the half being pinned (#751) |
 
 Not audited class-by-class: `Trulic.Compiler.Tests` (its analyzers are the

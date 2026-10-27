@@ -24,7 +24,21 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.7 — 2026-10 (current)
+## 0.8 — 2026-10 (current)
+
+The landing gate (#751). One claim family for a value that lands at a
+constrained alias.
+
+- **`ModuleVcClaim.AliasLanding` (new).** One row per landing that owes a
+  proof: a value that lands at an alias with a `check` the function does not
+  declare as a rejection, read by Z3 from the function's facts. `Verified`
+  when every check holds on every path that reaches the landing. `Failed`
+  with the counterexample in its `Message` when Z3 finds a value that fails
+  one, and `Refused` or `Unverified` when the proof needs a fact Z3 does not
+  read. Every row that is not `Verified` is the build error TRULIC3020 at the
+  landing.
+
+## 0.7 — 2026-10
 
 Guarded arrows (#744). Two claim families and one reason for a transition's
 `when` chain, whose arrows are read top down, first match wins.

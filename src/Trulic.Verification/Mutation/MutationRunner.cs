@@ -316,7 +316,11 @@ internal sealed class MutationRunner : IMutationRunner
             substituted, variantConfig, baseline.AbsolutePaths, baseline.ConfigDirectory);
         var analysisRejected = analysis.Diagnostics.Any(
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
-        if (analysisRejected)
+        // The landing gate (#751) is part of the build: a variant whose target
+        // lands a value Z3 cannot prove valid (TRULIC3020) is rejected as an
+        // ill-typed one is, judged per variant.
+        if (analysisRejected
+            || !TargetLandingsProve(substituted, baseline.ModulePaths, variant, cancellationToken))
         {
             return Finish(
                 variant, MutationOutcomePolicy.Classify(true, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal),
@@ -659,6 +663,30 @@ internal sealed class MutationRunner : IMutationRunner
             return config;
         }
         return config with { ModuleNames = null };
+    }
+
+    /// <summary>
+    /// Whether every landing the variant's target makes proves (#751): the
+    /// landings in the target function, or, for a mutated alias, every landing
+    /// in its module, since each one is read against the alias's checks.
+    /// </summary>
+    private static bool TargetLandingsProve(
+        List<ModuleDecl> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
+        CancellationToken cancellationToken)
+    {
+        var target = variant.TargetFqn;
+        var aliasTarget = variant.Module.Declarations.OfType<TypeAliasDecl>()
+            .Any(alias => string.Equals($"{variant.Module.Name}.{alias.Name}", target, StringComparison.Ordinal));
+        var subjects = ModuleVcGenerator.CollectSubjects(
+                modules, modulePaths, new HashSet<string>(StringComparer.Ordinal) { variant.Module.Name },
+                cancellationToken: cancellationToken)
+            .Where(subject => subject.Claim == ModuleVcClaim.AliasLanding
+                && (aliasTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal)))
+            .ToList();
+        if (subjects.Count == 0)
+            return true;
+        var output = ModuleVcGenerator.Discharge(subjects, cancellationToken: cancellationToken);
+        return output.Results.All(result => result.State == VerificationState.Verified);
     }
 
     private static List<ModuleDecl> Substitute(

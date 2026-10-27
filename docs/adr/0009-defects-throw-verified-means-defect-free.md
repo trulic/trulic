@@ -12,6 +12,12 @@ amended: 2026-10-27
 > rejects leaves a value claim's domain, as an input an inlined callee's `check`
 > rejects does (language reference §6.9.2): the claim is answered on the inputs
 > the function returns on, and fails only on one of those. See [ADR-0040](0040-a-landing-is-a-call-that-can-reject.md).
+>
+> **Amendment 2026-10-27 (#751, landing gate).** The closed defect list does
+> not change. The Z3 tier no longer refuses an inexact `Decimal` `+`, `-` or
+> `*` before the solver runs: it reads the result as the host's rounding of
+> the exact value, and refuses a claim whose counterexample depends on the
+> rounded value. See [ADR-0041](0041-an-unproven-landing-does-not-build.md).
 
 # Defects throw; `Verified` means defect-free
 

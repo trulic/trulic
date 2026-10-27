@@ -222,11 +222,13 @@ public class AliasLandingProofTests : IDisposable
     }
 
     [Fact]
-    public void AnUnencodedLandingInAnInlinedCallee_RefusesTheClaim()
+    public void ALandingAtAnArgument_IsReadTheSameInAnInlinedCallee()
     {
-        // `H` lands `i` at an argument, a position the tier does not encode,
-        // so its claim is refused. `G` reaches the same landing through `H`;
-        // it was proved, because only the top-level body was searched.
+        // `H` lands `i` at an argument. The tier reads that landing (R2.9,
+        // #751): `H` carries its rejection, so a negative `i` leaves the
+        // claim's domain and the claim proves. `G` reaches the same landing
+        // through `H` and gets the same verdict; it was once proved while
+        // `H` was refused, because only the top-level body was searched.
         File.WriteAllText(Path.Combine(_tempDir, "Inlined.trulic"), """
             module Test.LandingInlined
 
@@ -272,9 +274,8 @@ public class AliasLandingProofTests : IDisposable
 
         var top = Claim(run, "forall_H_every_input");
         var inlined = Claim(run, "forall_G_every_input");
-        Assert.NotEqual(VerificationState.Verified, top.State);
+        Assert.Equal(VerificationState.Verified, top.State);
         Assert.Equal(top.State, inlined.State);
-        Assert.Contains("does not encode", inlined.Message, StringComparison.Ordinal);
     }
 
     [Fact]

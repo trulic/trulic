@@ -31,7 +31,10 @@ namespace Trulic.Compiler.Analysis;
 /// (<c>if C { return/reject }</c>) makes <c>!C</c> hold for the statements that
 /// follow it, and a short-circuit operator's left operand holds entering its
 /// right one (<c>C</c> for <c>&amp;&amp;</c>, <c>!C</c> for <c>||</c>) because
-/// the host runs the right operand only in that case. Anything the analyzer
+/// the host runs the right operand only in that case. An input typed by a
+/// constrained alias carries its alias's checks (#751): a <c>parts: Quantity</c>
+/// with <c>check value &gt; 0</c> is non-zero as a <c>check parts &gt; 0</c>
+/// precondition is. Anything the analyzer
 /// cannot prove is reported, so the diagnostic
 /// is conservative — it may ask for a guard the author can see is redundant.
 /// </para>
@@ -67,7 +70,7 @@ public static class DivisionGuardAnalyzer
         foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             var divisors = DivisorTypes.Of(root, analysis);
-            var entryFacts = EntryFacts(root, codeRoots);
+            var entryFacts = EntryFacts(root, codeRoots, analysis);
             if (divisors.WalkRoot is Block block)
                 WalkBlock(block, entryFacts, diagnostics, divisors);
             else
@@ -77,13 +80,25 @@ public static class DivisionGuardAnalyzer
     }
 
     private static IReadOnlyList<AstNode> EntryFacts(
-        ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots)
+        ExpressionRoot expressionRoot, IReadOnlyList<CodeRoot> codeRoots, ModuleAnalysis analysis)
     {
         foreach (var root in codeRoots)
         {
             if (!ReferenceEquals(root.Node, expressionRoot.Node)) continue;
 
             var facts = new List<AstNode>();
+            // Each typed input holds a value its alias accepted, so each of the
+            // alias's checks holds of it, read with `value` as the input.
+            if (root.Types is { } types)
+            {
+                foreach (var input in types)
+                {
+                    foreach (var check in analysis.CollectInheritedChecks(input.Value.Name))
+                        foreach (var fact in FactsOf(check.Condition))
+                            if (AsInput(fact, input.Key) is { } stated)
+                                facts.Add(stated);
+                }
+            }
             foreach (var guard in root.InitialGuards)
             {
                 var node = !expressionRoot.Scope.ContainsKey("self")
@@ -96,6 +111,19 @@ public static class DivisionGuardAnalyzer
         }
         return System.Array.Empty<AstNode>();
     }
+
+    /// <summary>An alias check's fact about <c>value</c>, stated of the input
+    /// <paramref name="name"/>; null for a fact over any other form.</summary>
+    private static AstNode? AsInput(AstNode fact, string name) => fact switch
+    {
+        IdentifierExpr { Name: "value" } id => new IdentifierExpr(name, id.Location),
+        LiteralExpr literal => literal,
+        UnaryExpr unary => AsInput(unary.Operand, name) is { } operand ? unary with { Operand = operand } : null,
+        BinaryExpr binary => AsInput(binary.Left, name) is { } left && AsInput(binary.Right, name) is { } right
+            ? binary with { Left = left, Right = right }
+            : null,
+        _ => null,
+    };
 
     // -------------------------------------------------------------------------
     // Flow walk

@@ -2193,6 +2193,8 @@ internal sealed partial class Typer
                     // TRULIC2117): an operand typed by the other is no slot.
                     typer._rowSlots.Add(binary.Left);
                     typer._rowSlots.Add(binary.Right);
+                    _typed.RecordOperand(binary.Left);
+                    _typed.RecordOperand(binary.Right);
                     if (binary.Operator is "&&" or "||" or "and" or "or")
                     {
                         var operand = $"an operand of `{binary.Operator}`";

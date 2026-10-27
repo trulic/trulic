@@ -1,0 +1,197 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// A value that fails its alias's check on every path is an error, whether or
+/// not the function declares the rejection (#751, R2.1): the author writes
+/// <c>reject</c>. The build judges a numeric constant without Z3, each result
+/// of an <c>if</c> or a <c>match</c> alone. An operand of an operator and a
+/// verify row's expectation are no landings, because the host lands neither.
+/// The two gate codes cannot be lowered by a project's config.
+/// </summary>
+public class LandingSureFailureTests
+{
+    // The code is spelled out, not read from DiagnosticCodes, so the file
+    // states the contract on its own.
+    private const string SureFailure = "TRULIC2173";
+
+    private const string Header = """
+        module Sure.Test
+
+        type WireId: Integer
+          check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+        type Rate: Decimal
+          check value >= 0.0 && value <= 1.0 rejects OutOfRange("a rate is a share")
+
+        """;
+
+    private static IReadOnlyList<Diagnostic> Analyze(string body) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(Header + body)]).Diagnostics;
+
+    private static List<Diagnostic> Sure(IReadOnlyList<Diagnostic> diagnostics) =>
+        diagnostics.Where(d => d.Code == SureFailure).ToList();
+
+    [Fact]
+    public void AConstantThatFailsItsCheck_IsAnError_EvenUnderAClauseThatCarriesIt()
+    {
+        var diagnostics = Analyze("""
+            pure Make(): Integer
+              rejects WireId.OutOfRange
+              verify "rows" {
+                () rejects WireId.OutOfRange
+              }
+            {
+              let wire: WireId = -1;
+              return wire.Value;
+            }
+            """);
+
+        var error = Assert.Single(Sure(diagnostics));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal((14, 22), (error.Location.Line, error.Location.Column));
+        Assert.StartsWith("-1 is not a valid WireId: it fails `value >= 0`", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ADecimalConstant_IsJudgedWithTheHostsDecimal()
+    {
+        var diagnostics = Analyze("""
+            pure Discount(): Decimal
+              verify "rows" { () == 0.5 }
+            {
+              let half: Rate = 0.5;
+              let over: Rate = 1.01;
+              return half.Value;
+            }
+            """);
+
+        var error = Assert.Single(Sure(diagnostics));
+        Assert.StartsWith("1.01 is not a valid Rate", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EachResultOfAConditional_IsJudgedAlone()
+    {
+        var diagnostics = Analyze("""
+            pure Pick(flag: Boolean): Integer
+              verify "rows" { (true) == 5 }
+            {
+              let wire: WireId = if (flag) { 5 } else { -2 };
+              return wire.Value;
+            }
+            """);
+
+        var error = Assert.Single(Sure(diagnostics));
+        Assert.StartsWith("-2 is not a valid WireId", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnOperandOfAComparison_IsNoLanding()
+    {
+        // `n > 1000` runs as `n.Value > 1000`: the constant never becomes a
+        // WireId, so it fails nothing, though the typing pass checks it at
+        // the other operand's type.
+        var diagnostics = Analyze("""
+            type Small: Integer
+              check value <= 10 rejects TooBig("small")
+
+            pure Big(n: Small): Boolean
+              verify "rows" { (5) == false }
+            {
+              return n > 1000;
+            }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+    }
+
+    [Fact]
+    public void AnAliasCallInsideAnOperand_StillLands()
+    {
+        // `Small(1000)` builds a `Small` wherever it stands.
+        var diagnostics = Analyze("""
+            type Small: Integer
+              check value <= 10 rejects TooBig("small")
+
+            pure Same(n: Option<Small>): Boolean
+              verify "rows" { (None) == false }
+            {
+              return n == Some(Small(1000));
+            }
+            """);
+
+        var error = Assert.Single(Sure(diagnostics));
+        Assert.StartsWith("1000 is not a valid Small", error.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnElementTheComparisonConverts_IsLeftToItsOwnRefusal()
+    {
+        // `Some(1000)` beside an `Option<Small>` takes the other operand's
+        // type, and TRULIC2094 refuses that conversion whatever the value:
+        // one refusal, not two.
+        var diagnostics = Analyze("""
+            type Small: Integer
+              check value <= 10 rejects TooBig("small")
+
+            pure Same(n: Option<Small>): Boolean
+              verify "rows" { (None) == false }
+            {
+              return n == Some(1000);
+            }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+        Assert.Contains(diagnostics, d => d.Code == "TRULIC2094");
+    }
+
+    [Fact]
+    public void AnInputOfARejectsRow_IsNoLanding()
+    {
+        // The row states that the boundary refuses -1: that is its point.
+        var diagnostics = Analyze("""
+            type Small: WireId
+              check value.Value <= 10 rejects TooBig("small")
+              verify "the base refuses first" { (-1) rejects WireId.OutOfRange }
+              verify "the alias refuses" { (11) rejects Small.TooBig }
+              verify "a valid one" { (5) == 5 }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+    }
+
+    [Fact]
+    public void ARowsExpectation_IsNoLanding()
+    {
+        // The emitted row guards each conversion in its expectation and
+        // reports the row Failed where one refuses (probes 961, 989, 1092).
+        var diagnostics = Analyze("""
+            shape Ticket {
+              Wire: WireId
+            }
+
+            pure Cheapest(): Ticket
+              verify "a false claim, reported by the row" {
+                () == Ticket { Wire: -1 }
+              }
+            {
+              return Ticket { Wire: 1 };
+            }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+    }
+
+    [Theory]
+    [InlineData("TRULIC3020")]
+    [InlineData("TRULIC3021")]
+    public void TheLandingGateCodes_CannotBeLowered(string code) =>
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(3, code));
+}

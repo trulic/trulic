@@ -317,12 +317,20 @@ public static class VerifyRunner
         var witnessedVariants = RejectionWitnessIndex.Build(parsedModules, results);
         // Cold runner generates VCs for the whole workspace, so no
         // limitToModules filter — pass the token by name past the new parameter.
+        // The landing proof gate (#751) replays a landing's answer from the
+        // per-function proof cache while its root's Logic Hash is unchanged.
+        var landingCache = cache is not null ? new LandingProofCache(cache, targetHashes) : null;
         var moduleVcOutput = ModuleVcGenerator.Run(
             parsedModules, modulePaths, verifiedProofs,
             witnessedVariants: witnessedVariants,
             maxParallelSmt: maxParallelSmt,
-            cancellationToken: cancellationToken);
-        AddDiagnostics(null, moduleVcOutput.Diagnostics);
+            cancellationToken: cancellationToken,
+            landingCache: landingCache);
+        cache?.Flush();
+        AddAttributedDiagnostics(AttributeLandingDiagnostics(
+            moduleVcOutput, parsedModules, modulePaths));
+        AddAttributedDiagnostics(LandingRunFailures(
+            results, moduleVcOutput, parsedModules, modulePaths));
         if (moduleVcOutput.Results.Count > 0)
         {
             var merged = new List<VerificationResult>(results.Count + moduleVcOutput.Results.Count);
@@ -332,6 +340,96 @@ public static class VerifyRunner
         }
 
         return MakeRun(results);
+    }
+
+    /// <summary>
+    /// Attribute each unproven-landing error (#751) to the module its row
+    /// names, so it prints with its file as any analysis error does. Every
+    /// other module-VC diagnostic stays unattributed, as before.
+    /// </summary>
+    internal static IEnumerable<ModuleDiagnostic> AttributeLandingDiagnostics(
+        ModuleVcGenerator.Output output,
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths)
+    {
+        var rows = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified)
+            .ToList();
+        foreach (var diagnostic in output.Diagnostics)
+        {
+            string? module = null;
+            if (diagnostic.Code == DiagnosticCodes.UnprovenLanding)
+            {
+                var at = rows.FindIndex(r =>
+                    r.Line == diagnostic.Location.Line && r.Column == diagnostic.Location.Column);
+                if (at >= 0)
+                {
+                    var file = modulePaths.ToList().IndexOf(rows[at].SourceFile);
+                    module = file >= 0 ? modules[file].Name : null;
+                    rows.RemoveAt(at);
+                }
+            }
+            yield return new ModuleDiagnostic(module, diagnostic);
+        }
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex ThrownLanding = new(
+        @"^Value '.*' is not a valid (?<alias>[A-Za-z_][A-Za-z0-9_]*)\b|`.*` lands as a (?<alias>[A-Za-z_][A-Za-z0-9_]*) and fails",
+        System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// A landing that threw when a row or the sampler ran (R2.4, #751). Where
+    /// the landing gate proved every landing, the host's
+    /// <c>AliasValidationException</c> means one of two things. A constant the
+    /// gate leaves to the run failed its alias, as on every path: a sure
+    /// failure (TRULIC2173). Otherwise a proven landing threw, so the proof
+    /// and the run disagree: a soundness alarm (TRULIC3021). Where a landing
+    /// is unproven, its TRULIC3020 already fails the build, and the throw is
+    /// that landing's counterexample, so nothing is added.
+    /// </summary>
+    internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
+        IReadOnlyList<VerificationResult> results,
+        ModuleVcGenerator.Output output,
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths)
+    {
+        if (output.Results.Any(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified))
+            yield break;
+        var paths = modulePaths.ToList();
+        // Built once, on the first throw, for every result that reads them.
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null;
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null;
+        foreach (var result in results)
+        {
+            if (result.Claim != ModuleVcClaim.None
+                || result.State == VerificationState.Verified
+                || result.Message is null
+                || ThrownLanding.Match(result.Message) is not { Success: true } thrown)
+                continue;
+            var file = paths.IndexOf(result.SourceFile);
+            if (file < 0)
+                continue;
+            var alias = thrown.Groups["alias"].Value;
+            var target = result.TargetFunction;
+            var onAlias = modules[file].Declarations.OfType<TypeAliasDecl>()
+                .Any(a => string.Equals($"{modules[file].Name}.{a.Name}", target, StringComparison.Ordinal));
+            moduleLookup ??= UfcsRewriter.BuildModuleLookup(modules);
+            calleeEmits ??= UfcsRewriter.BuildCalleeEmits(modules);
+            var sure = onAlias
+                || LandingProofGenerator.LandsAConstantAt(modules, file, target, alias, moduleLookup, calleeEmits);
+            var location = new SourceLocation(result.Line, result.Column);
+            yield return new ModuleDiagnostic(modules[file].Name, sure
+                ? new CompilerDiagnostic(
+                    DiagnosticCodes.SureLandingFailure,
+                    $"`{result.EntryName}` lands a constant that is not a valid {alias}: {result.Message}. "
+                    + "The value fails on every path, so a declared rejection does not make it valid.",
+                    DiagnosticSeverity.Error, location)
+                : new CompilerDiagnostic(
+                    DiagnosticCodes.LandingSoundnessAlarm,
+                    $"`{result.EntryName}` threw at a landing the gate proved valid: {result.Message}. "
+                    + "The proof and the run disagree; report it as a soundness defect of the landing gate.",
+                    DiagnosticSeverity.Error, location));
+        }
     }
 
     /// <summary>

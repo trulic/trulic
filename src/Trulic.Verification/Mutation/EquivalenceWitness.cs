@@ -143,6 +143,9 @@ internal static class EquivalenceWitness
                 note = "its payload could not be written with the witness values";
                 return $"{tuple} rejects {TrulicExpressionFormatter.Format(Member(rejected.Check.RejectsExpr))}";
             }
+            case ConjectureSampler.CallOutcome.LandingRejected landing
+                when LandingConstantJudge.RejectionSpelling(landing.Check, landing.Alias) is { } rejection:
+                return $"{tuple} rejects {rejection}";
             default:
                 return null;
         }

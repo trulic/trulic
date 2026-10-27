@@ -1809,9 +1809,10 @@ inside.
 obligation is on the VALUE and not on the precision. The `Real` sort carries no
 scale, so the PROOF tier reasons about exact rationals between the bounds and
 does not model the 28-digit granularity where a `Decimal` rounds rather than
-throwing. It refuses instead: a `+`, `-` or `*` whose exact result it cannot
-prove a `Decimal` holds is refused (§3.1.4, §4.8.8), so a proof never rests on
-a result the run rounds.
+throwing. It reads the rounding instead: a `+`, `-` or `*` whose exact result a
+`Decimal` may not hold is the run's rounding of that result (§3.1.4, §4.8.8),
+and a claim whose answer depends on the exact value is refused, so a proof
+never rests on a result the run rounds.
 
 `a * 0.5` is the shape to know. At the smallest positive `Decimal` the run
 rounds the result to zero, so `Halve(a) > 0` is false there. The proof tier
@@ -1947,6 +1948,51 @@ pure WireOrZero(i: Integer): Integer
   };
 }
 ```
+
+**The landing gate** (#751). A landing whose rejection the function does not
+carry, and that no `match Alias(value)` handles, would throw at run time. So
+the value must be valid there, and `trulic compile` and the editor ask Z3 to
+prove it from the facts in scope. The facts are the checks of an alias-typed
+parameter, a field or a callee's result, the conditions of the `if` and
+`match` arms that lead to the landing, an earlier `return` or `reject` that
+leaves the path, and an earlier landing on the same path. When Z3 cannot prove
+that the value passes every check of the alias, the build fails with
+**`TRULIC3020`** at the value. The message gives one of two reasons:
+
+- Z3 found a counterexample: `` `i` may not be a valid WireId: Z3 found it can
+  be -10, which fails `value >= 0` (WireId.OutOfRange). ``
+- Z3 cannot decide, because it does not read a fact the proof needs:
+  `` cannot prove that `x` is a valid WireId: Z3 does not read what
+  `xs.filter(x => x >= 0)` holds beyond its element type. ``
+
+The help line gives the remedies in the order the language prefers them: take
+the value as an alias-typed parameter, so the caller lands it; guard the
+landing with the check; handle the rejection with `match Alias(value)`; or
+declare the rejection in the `rejects` clause (not in a lambda). There is no
+annotation that skips the gate, and the sampler does not answer a landing.
+`TRULIC3020` is an error that `trulic.json` cannot lower. The editor offers
+two quick fixes: one declares the rejection and adds the row from Z3's
+counterexample, and one wraps the value in `match Alias(value)`.
+
+`dotnet build` runs no solver, so the source generator judges only a numeric
+constant (a literal, or a negated one), with the host's own `long` and
+`decimal` arithmetic. A constant that fails a check of its alias fails on
+every path, so it is **`TRULIC2173`**, an error, even when the function's
+clause carries the rejection: write `reject` for a rejection the function
+means to raise. Each result of an `if`, a `match` or a `table` is judged
+alone. An operand of an operator is not a landing, because the host compares
+and computes on the base value: `n > 1000` over `n: Small` builds no `Small`.
+A verify row's expectation is not a landing either, because the emitted row
+guards it and fails the row when its alias refuses it. Another constant, such
+as a `String`, is left to the run: a row that throws at it reports
+`TRULIC2173` there.
+
+A proven landing keeps its run-time check. If a row or a sample throws at a
+landing the gate proved, the proof and the run disagree. The build then
+reports **`TRULIC3021`**, an error that `trulic.json` cannot lower: it is a
+soundness defect of the gate, to report rather than to work around. Mutation
+analysis judges the landings of each variant, so a variant that leaves a
+landing unproven does not build, and it counts as distinguished by analysis.
 
 `AliasValidationException` is an `ArgumentException` subtype. Its `Error` holds
 the `ValidationError` path, code, and message. `RejectionKind` holds the
@@ -5795,7 +5841,7 @@ let result = 5 / 2 rounded Floor to 0  // = 2
 
 ### 4.8.8 SMT Discharge Boundary (Decimal in `verify … forall`)
 
-The Z3 discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear. Three construct classes are refused: any `/` whose operands are not statically exact, any `rounded` operator over a `Decimal`, and a `+`, `-` or `*` whose exact result the solver cannot prove a `Decimal` holds (28 places in a 96-bit coefficient, §3.1.4; #751). The Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a claim, and the sampler answers it (§6.10). A law over bounded inputs, or over shapes exact by construction (a sum with zero, a product by one), still discharges.
+The Z3 discharge engine (§6.9) encodes `Decimal` as Z3 `Real`. A declared alias such as `type Money: Decimal` resolves through its declaration and uses the same sort. Under that encoding laws over decimal-backed domain values — bounds, additive identities, scaling by constants, monotonicity — are linear. Two construct classes are refused: any `/` whose operands are not statically exact, and any `rounded` operator over a `Decimal`. For these, the Z3 `Real` model would let the solver accept witnesses the runtime would round or reject. So the SMT tier **refuses** such a claim, and the sampler answers it (§6.10). A `+`, `-` or `*` whose exact result a `Decimal` may not hold (28 places in a 96-bit coefficient, §3.1.4; #751) is not refused. The tier reads it as the run's rounding of the exact result: a function that Z3 does not interpret, of which it knows only what every host rounding does. The rounding keeps a value the host holds exactly. It does not cross zero, or an operand of the sum or product that the host holds exactly (`a + b >= a` gives `rnd(a + b) >= a`). And it moves the result by at most 1. A law that holds whatever the rounding is, such as `a + b == b + a`, then proves. When Z3's counterexample depends on a value the run would round, the tier refuses the claim, because the run cannot reach that counterexample, and the sampler answers it. A law over bounded inputs, or over shapes exact by construction (a sum with zero, a product by one), still discharges.
 
 The `Real` sort is also unbounded, and §3.1.4's range is not. So the tier states the range rather than inheriting the sort's silence: each quantified `Decimal` input is assumed inside it, a `Decimal` field projection carries it as a domain axiom, and every `Real` `+`, `-` and `*` result carries the defect-freedom obligation ADR-0009 gives an integer one. `a * 0.5` over a `Decimal` parameter cannot leave a range the input is already inside, so the range is not why it refuses: its precision is. `a + b` over two of them can leave the range, and reports `TRULIC3016` with the bound-the-input hint, because the range obligation is judged before the precision one. §3.1.4 is the surface both halves cite, and it also states what the refusals above and this bound together do NOT buy: the tier reasons over exact rationals, so a discharged claim is exact only where the operands' scales leave room.
 
@@ -6592,8 +6638,9 @@ Verification is deterministic and contract-driven. It is objective, stable acros
 **What the toolchain does**: a rejection kind a rule can produce and has no
 verification for is `TRULIC3002`, naming the kind. It is an ERROR, so
 `trulic compile` exits non-zero and the source generator fails the host build,
-so the undemonstrated contract does not ship. It is one of the two `TRULIC3xxx` codes
-`trulic.json` cannot override (the other is the ADR-0005 purity gate): an
+so the undemonstrated contract does not ship. It is one of the four `TRULIC3xxx` codes
+`trulic.json` cannot override (the others are the ADR-0005 purity gate,
+`TRULIC3011`, and the landing gate's `TRULIC3020` and `TRULIC3021`, §3.3): an
 obligation a project config can switch off is a report, not a gate. Every other
 surface that describes this obligation points here rather than restating it.
 
@@ -6996,7 +7043,7 @@ The enclosing function's OWN `check` preconditions are not conditional on anythi
 
 A rejection the function raises in its body reads the same way (#751). A `reject` statement, and a landing that rejects on the function's `rejects` clause (§3.3), are paths on which no value is produced, so a value claim is answered on the domain without them, as for a `check`: `if (i < 0) { reject E.Neg; } return i;` and `check i >= 0 rejects E.Neg` get one verdict. A claim false on an input the function returns on still fails. An inlined callee's landing rejects on the callee's own clause, so a landing in a callee without one adds no rejection to the caller. A landing in a position the tier does not encode, in the function or in any callee it inlines, refuses the claim. A `rejects` claim that states a payload is refused, because the tier compares the rejection's kind and not its payload.
 
-The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. Both tiers therefore answer under the same precondition.
+The sampler (§6.10), which answers a claim Z3 refuses, reaches its answer by a different route: it evaluates the branch each sample takes, so a callee it does not call imposes nothing, and a callee it does call rejects the sample when the sample fails the `check`. A landing reads the same way: the sampler evaluates `.Value` of an alias value, and a landing whose rejection the function's clause carries rejects the sample when the value fails the alias's check. Both tiers therefore answer under the same precondition.
 
 One shape parts them. Where the guards leave **no** input, Z3's goal is
 vacuously true and the claim is `proven`. With proof evidence enabled, the
@@ -7004,7 +7051,7 @@ toolchain also reports the empty domain with **TRULIC3018**. The sampler would
 find no sample and report `refused` with **TRULIC3008**, but it is asked only
 when Z3 refuses.
 
-`Decimal` encodes as Z3 `Real` (§4.8.8), as does a declared alias whose base resolves to `Decimal`. Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
+`Decimal` encodes as Z3 `Real` (§4.8.8), as does a declared alias whose base resolves to `Decimal`. Non-exact division and a `rounded` operator over a `Decimal` trigger refusal before any solver invocation. An inexact `+`, `-` or `*` is read as the run's rounding of its exact result (§4.8.8): a law that holds whatever the rounding is proves, and a claim whose counterexample depends on a rounded value is refused. `rounded Floor to 0` over a whole number by a positive whole literal is exact and discharges. Those refusals are consequences of §3.1.4's precision model, which is the surface they cite.
 
 The same section's RANGE reaches the defect-freedom side. A `Real` sort is unbounded and a `Decimal` is not, so every `Real` `+`, `-` and `*` result carries the obligation an integer result carries, checked against §3.1.4's value bound rather than against a width. Each quantified `Decimal` input is assumed inside that range, and so is a `Decimal` field projection — a magnitude outside it is a value no run can hold, which is the same reason a timeline input carries its host domain.
 

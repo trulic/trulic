@@ -61,13 +61,14 @@ pure Scale(x: Decimal): Boolean
     [InlineData("x * 0.5")]
     [InlineData("x * (1.0 - x)")]
     [InlineData("(x + 0.25) * 0.5")]
-    public void AProductOfAnUnboundedScale_IsRefused(string product)
+    public void AProductOfAnUnboundedScale_StatedAsTheHostComputesIt_Proves(string product)
     {
         // `x` may hold 28 places, so any factor with places of its own can
-        // need more than the host holds, and the solver finds such an `x`.
+        // need more than the host holds. The claim states the same product,
+        // and the solver reads both as the host's rounding of one exact value
+        // (R2.11, #751), so they agree on every input.
         var r = Discharge(Scaling(product, product + " > 1.0", where: "where x > 0.0 && x < 2.0"));
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
-        Assert.Contains("more digits than a Decimal holds", r.Detail);
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     [Theory]

@@ -93,9 +93,9 @@ public class DecimalDomainTests
     /// <summary>
     /// The differential the bound buys. One claim, three domains: over the
     /// whole type the product leaves the range, a defect; under the `where`
-    /// bound it stays inside the range, so no defect is reached, and it is
-    /// refused only because a 28-digit input doubles past what a Decimal holds
-    /// (#751); at one input it is exact and discharges. Without the range
+    /// bound it stays inside the range, so no defect is reached, and the
+    /// host's rounding of a doubled 28-digit input keeps its sign (R2.11,
+    /// #751), so it discharges, as it does at one input. Without the range
     /// obligation the first answered <c>Verified</c>, which is the verdict this
     /// change retires.
     /// </summary>
@@ -106,9 +106,9 @@ public class DecimalDomainTests
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, unbounded.Outcome);
         Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, unbounded.Reason);
 
-        var bounded = Discharge("where a >= 0.0 && a <= 1000.0");
-        Assert.Equal(ProofDischargeEngine.Outcome.Refused, bounded.Outcome);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, bounded.Reason);
+        Assert.Equal(
+            ProofDischargeEngine.Outcome.Verified,
+            Discharge("where a >= 0.0 && a <= 1000.0").Outcome);
 
         Assert.Equal(
             ProofDischargeEngine.Outcome.Verified,

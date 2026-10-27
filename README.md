@@ -21,6 +21,13 @@ type Money: Decimal
     (0.00) == 0.00
   }
 
+type Rate: Decimal
+  check value >= 0.0 && value <= 1.0 rejects OrderError.InvalidRate
+  verify "a rate is a share of the whole" {
+    (1.01) rejects OrderError.InvalidRate
+    (1.00) == 1.00
+  }
+
 union OrderStatus {
   Draft
   Paid
@@ -30,6 +37,7 @@ union OrderStatus {
 
 error OrderError {
   InvalidMoney
+  InvalidRate
   InvalidPayment(Expected: Money, Received: Money)
 }
 
@@ -64,7 +72,7 @@ entity Order {
   }
 }
 
-pure AmountDue(order: Order, discount: Decimal): Money
+pure AmountDue(order: Order, discount: Rate): Money
   verify "discount applies to the total" {
     (Order.Draft, 0.10) == 18.00
     (Order.Draft, 0.00) == 20.00
@@ -145,6 +153,12 @@ public readonly record struct Money                     // implicit from decimal
     public static Money Create(decimal value);
 }
 
+public readonly record struct Rate                      // the same shape as Money
+{
+    public Rate(decimal Value);
+    public static Rate Create(decimal value);
+}
+
 public abstract record OrderStatus                       // one sealed record per variant under Variants
 {
     public static readonly OrderStatus Draft;
@@ -156,6 +170,7 @@ public abstract record OrderStatus                       // one sealed record pe
 public abstract record OrderError                        // exactly the members the module declares
 {
     public static readonly OrderError InvalidMoney;
+    public static readonly OrderError InvalidRate;
     public static OrderError InvalidPayment(Money expected, Money received);
 }
 
@@ -175,7 +190,7 @@ public static class OrderTransitions                     // the block's channel:
 
 public static class OrdersFunctions
 {
-    public static Money AmountDue(this Order order, decimal discount);
+    public static Money AmountDue(this Order order, Rate discount);
     public static bool IsOverdue(this Order order, DateTimeOffset moment);
 }
 ```

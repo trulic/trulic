@@ -14,7 +14,24 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.26 — 2026-10 (current)
+## 0.27 — 2026-10 (current)
+
+Alias rejections and the landing gate (#751, ADR-0040, ADR-0041).
+
+- A type alias's `rejects` is removed: no source could write a Result-bearing
+  alias, and the syntax tree no longer has one.
+- A type alias's check gains `rejection`, the rejection the check raises
+  (`WireId.OutOfRange`, or the declared member it names), and `message`, the
+  check's message. The message is not a payload.
+- A function's `rejects` is the clause as written, with several channels
+  joined by ` | `. The new `rejectsChannels` lists each channel in order, and
+  is present exactly when `rejects` is.
+- `moduleVcClaim` gains `aliasLanding`, mirroring the new runtime claim
+  family: one row per value that lands at a constrained alias and owes a
+  proof that it passes the checks its function does not declare as
+  rejections.
+
+## 0.26 — 2026-10
 
 Guarded arrows (#744). A `transitions` edge carries `when`, the rendered
 guard, when its arrow is guarded; the arrows of one transition are read top

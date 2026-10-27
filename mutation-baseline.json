@@ -2,28 +2,32 @@
   "SchemaVersion": "0.2",
   "Declarations": {
     "Commerce.Orders.AmountDue": {
-      "Logic": "b046c8bf49f1e05f",
-      "Rows": "347e291048511ead"
+      "Logic": "5def82d325c474c4",
+      "Rows": "a8d8c8d77d3162b2"
     },
     "Commerce.Orders.IsOverdue": {
-      "Logic": "db1d126cab0fe025",
-      "Rows": "2da676c6279819e2"
+      "Logic": "772c8fffd936e043",
+      "Rows": "f97ff360074361fa"
     },
     "Commerce.Orders.Money": {
-      "Logic": "0630f449e30cf613",
-      "Rows": "7d0b3d78cf0a918a"
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0e4abd59c3b67aa4"
     },
     "Commerce.Orders.Order": {
-      "Logic": "b133724c19b3e86e",
-      "Rows": "deb713e2ecd9b3b8"
+      "Logic": "ea0fff0b934e2c27",
+      "Rows": "e0e753cc55e011c8"
     },
     "Commerce.Orders.OrderError": {
-      "Logic": "0630f449e30cf613",
-      "Rows": "7d0b3d78cf0a918a"
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0e4abd59c3b67aa4"
     },
     "Commerce.Orders.OrderStatus": {
       "Logic": "827110ce4b9d07e8",
-      "Rows": "deb713e2ecd9b3b8"
+      "Rows": "e0e753cc55e011c8"
+    },
+    "Commerce.Orders.Rate": {
+      "Logic": "0f44511061ad1df5",
+      "Rows": "eba57506ec22c34a"
     },
     "Examples.AdvancedPatterns.ApiResult": {
       "Logic": "3d1652db2afbb6d2",
@@ -46,7 +50,7 @@
       "Rows": "0000000000000000"
     },
     "Examples.AdvancedPatterns.DiscountTier": {
-      "Logic": "a4107d18cf4c6092",
+      "Logic": "a0d128845fd48abd",
       "Rows": "f4e8065895f90819"
     },
     "Examples.AdvancedPatterns.Enrollment": {
@@ -106,20 +110,20 @@
       "Rows": "60b42830c67315d7"
     },
     "Examples.Core.AddItem": {
-      "Logic": "1039c3687a4cfbf3",
-      "Rows": "3830bb2f9c3218aa"
+      "Logic": "1a184fde413b34e7",
+      "Rows": "1894f4a971ac0b58"
     },
     "Examples.Core.ApplyDiscount": {
-      "Logic": "bf8aa67d2b611d70",
-      "Rows": "eba9f84d3316921b"
+      "Logic": "7b307ebf4c5fc6d5",
+      "Rows": "339de8ccb27588ad"
     },
     "Examples.Core.Audit": {
       "Logic": "d430b39a3321b440",
-      "Rows": "f53457053efde0b9"
+      "Rows": "c2db905227360180"
     },
     "Examples.Core.Billable": {
-      "Logic": "da6081db0e227be8",
-      "Rows": "66ed3b4b38100026"
+      "Logic": "2222d0ae8f26d35a",
+      "Rows": "80f1741fc267a28e"
     },
     "Examples.Core.Channel": {
       "Logic": "21ea76234d381f21",
@@ -147,87 +151,87 @@
     },
     "Examples.Core.Flags": {
       "Logic": "038371861c3e6122",
-      "Rows": "50de8c2aee1d866d"
+      "Rows": "edefc8672897b698"
     },
     "Examples.Core.ItemLimitError": {
       "Logic": "d8c5c3b35dbd71a3",
-      "Rows": "3830bb2f9c3218aa"
+      "Rows": "1894f4a971ac0b58"
     },
     "Examples.Core.LineItem": {
-      "Logic": "1a92e00b547c28ce",
-      "Rows": "6c916154eeafc872"
+      "Logic": "7c245acf78f8a35c",
+      "Rows": "301498875d4944b7"
     },
     "Examples.Core.MarkPriority": {
-      "Logic": "f784995174f9656f",
-      "Rows": "22b1d8cfaeaf5692"
+      "Logic": "e7bbbf4ea046bea1",
+      "Rows": "0f59c1cf42072acd"
     },
     "Examples.Core.MathError": {
       "Logic": "5c4d806db47190bd",
-      "Rows": "3a2cc340de68400d"
+      "Rows": "b08456954d37e38f"
     },
     "Examples.Core.Order": {
-      "Logic": "b133724c19b3e86e",
-      "Rows": "deb713e2ecd9b3b8"
+      "Logic": "ea0fff0b934e2c27",
+      "Rows": "e0e753cc55e011c8"
     },
     "Examples.Core.OrderError": {
-      "Logic": "0630f449e30cf613",
-      "Rows": "7d0b3d78cf0a918a"
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0e4abd59c3b67aa4"
     },
     "Examples.Core.OrderStatus": {
       "Logic": "827110ce4b9d07e8",
-      "Rows": "deb713e2ecd9b3b8"
+      "Rows": "e0e753cc55e011c8"
     },
     "Examples.Core.PageCount": {
       "Logic": "1ac87f80ab720004",
       "Rows": "b3443c6e77d5dbc7"
     },
     "Examples.Core.ShippingFee": {
-      "Logic": "405c47cc6616b835",
+      "Logic": "65c555c002cd8f4b",
       "Rows": "c4ec49992ecde679"
     },
     "Examples.Core.SplitBill": {
-      "Logic": "0772e26e7acb2951",
-      "Rows": "90eaf37dbb0f934c"
+      "Logic": "0825d00dfa20d0c7",
+      "Rows": "e748bd7f9bcba6db"
     },
     "Examples.Core.SplitEvenly": {
-      "Logic": "6231ee2abc305fb8",
-      "Rows": "59a40a8e1c6d2147"
+      "Logic": "fd0bc706166a80f7",
+      "Rows": "f7930c9e38b89f8f"
     },
     "Examples.EventsAndProjections.CustomerDashboard": {
-      "Logic": "9dff5c540b2b6192",
+      "Logic": "518f61531c06a706",
       "Rows": "4a22ead2771d339c"
     },
     "Examples.EventsAndProjections.DiscountedTotal": {
-      "Logic": "d5019647b7c980d9",
-      "Rows": "e5729ea23d82b28e"
+      "Logic": "8cee3d7c55f0c3c7",
+      "Rows": "c03914b6863ef543"
     },
     "Examples.EventsAndProjections.LedgerError": {
       "Logic": "c3fa96309730b2d6",
       "Rows": "eb4e400b0e3c2030"
     },
     "Examples.EventsAndProjections.Order": {
-      "Logic": "b133724c19b3e86e",
-      "Rows": "deb713e2ecd9b3b8"
+      "Logic": "ea0fff0b934e2c27",
+      "Rows": "e0e753cc55e011c8"
     },
     "Examples.EventsAndProjections.OrderError": {
-      "Logic": "0630f449e30cf613",
-      "Rows": "7d0b3d78cf0a918a"
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0e4abd59c3b67aa4"
     },
     "Examples.EventsAndProjections.OrderEvent": {
-      "Logic": "d433ed6d3b079c50",
+      "Logic": "68408ca75bc74e05",
       "Rows": "f29dbc86bdb1b28a"
     },
     "Examples.EventsAndProjections.OrderStatus": {
       "Logic": "827110ce4b9d07e8",
-      "Rows": "deb713e2ecd9b3b8"
+      "Rows": "e0e753cc55e011c8"
     },
     "Examples.EventsAndProjections.PaymentLedger": {
-      "Logic": "0636fffe7f0a23d9",
+      "Logic": "0aa177b881cc756f",
       "Rows": "eb4e400b0e3c2030"
     },
     "Examples.EventsAndProjections.SubmitOrder": {
-      "Logic": "dc0c05a1c61eb033",
-      "Rows": "220e0957316c32fa"
+      "Logic": "0f97e7f1f461cd36",
+      "Rows": "5d983ebaade2befa"
     },
     "Examples.FunctionImports.BoundedValue": {
       "Logic": "4f6b8cf905778de8",
@@ -326,8 +330,8 @@
       "Rows": "76ec6003960ec97a"
     },
     "Examples.PropertyVerification.ApplyDiscount": {
-      "Logic": "bf8aa67d2b611d70",
-      "Rows": "eba9f84d3316921b"
+      "Logic": "7b307ebf4c5fc6d5",
+      "Rows": "339de8ccb27588ad"
     },
     "Examples.PropertyVerification.Double": {
       "Logic": "7e8b1b1d0b457163",
@@ -347,23 +351,23 @@
     },
     "Examples.Shared.Email": {
       "Logic": "1acddcf89160ba69",
-      "Rows": "2c6b32f3d00b91d5"
+      "Rows": "2f47ea702b6d2795"
     },
     "Examples.Shared.Money": {
-      "Logic": "0630f449e30cf613",
-      "Rows": "7d0b3d78cf0a918a"
+      "Logic": "d97ab71e6bb7e790",
+      "Rows": "0e4abd59c3b67aa4"
     },
     "Examples.Shared.Quantity": {
       "Logic": "efc6632a2f3be944",
-      "Rows": "6608c2bf3acf0baf"
+      "Rows": "44685964c5b31dd0"
     },
     "Examples.Shared.Rate": {
-      "Logic": "2a3b046c009d64d8",
-      "Rows": "94f3e8fedc5a2aed"
+      "Logic": "0f44511061ad1df5",
+      "Rows": "eba57506ec22c34a"
     },
     "Examples.Shared.Sku": {
       "Logic": "c9a8b93a7437046c",
-      "Rows": "b35559a90ad16990"
+      "Rows": "91591bdda36e8cc5"
     },
     "Examples.Shared.ZipCode": {
       "Logic": "37795affeafa4130",
@@ -814,8 +818,8 @@
       "Rows": "5231fa79ccf4b716"
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable": {
-      "Logic": "ba4c2a96197071e8",
-      "Rows": "3718e51f2916c5d7"
+      "Logic": "c148e04961121a26",
+      "Rows": "6f3f2d8b2e393bdf"
     },
     "Trulic.Compiler.Config.ConfigSeverityPolicy.OverrideEffect": {
       "Logic": "0e8b6b084271a4e9",
@@ -939,15 +943,15 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncoding": {
       "Logic": "de1e1d2f1faee8c0",
-      "Rows": "d5c33cbb84cd2e8a"
+      "Rows": "c1931cce325d33ab"
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor": {
       "Logic": "dc7fd0af16506baf",
-      "Rows": "cdb37d89b9cd786f"
+      "Rows": "38546404704bd230"
     },
     "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality": {
       "Logic": "c798439ae8871582",
-      "Rows": "d5c33cbb84cd2e8a"
+      "Rows": "c1931cce325d33ab"
     },
     "Trulic.Verification.SmtEncodingPolicy.RefusalCause": {
       "Logic": "586c6a587eb05796",
@@ -963,19 +967,19 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.SmtSort": {
       "Logic": "474f947dd7524af8",
-      "Rows": "fc4f8ca4873b6191"
+      "Rows": "9d24de1e348ee2e2"
     },
     "Trulic.Verification.SmtEncodingPolicy.SortFamily": {
       "Logic": "f86767042e7be922",
-      "Rows": "e1753079cb22af99"
+      "Rows": "6395d761a5ce39ee"
     },
     "Trulic.Verification.SmtEncodingPolicy.TypeDeclKind": {
       "Logic": "635b6b9a9255dee7",
-      "Rows": "cdb37d89b9cd786f"
+      "Rows": "38546404704bd230"
     },
     "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality": {
       "Logic": "736035685b5ad357",
-      "Rows": "40cc6cf6c5d4a76f"
+      "Rows": "e8c048e9cc0f3101"
     },
     "Trulic.Verification.VerificationPolicy.ClaimKind": {
       "Logic": "bc9efc402aff62fb",

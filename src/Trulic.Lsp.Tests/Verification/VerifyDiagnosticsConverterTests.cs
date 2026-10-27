@@ -238,4 +238,31 @@ public class VerifyDiagnosticsConverterTests
         };
         Assert.DoesNotContain(diag.Code, staticAnalysisCodes);
     }
+
+    /// <summary>
+    /// An alias landing the gate did not prove (#751) is the locked
+    /// TRULIC3020 error in the editor, as in the build, whatever the reason:
+    /// a refused operator never falls onto the TRULIC3006 warning that a
+    /// refused forall claim gets.
+    /// </summary>
+    [Theory]
+    [InlineData(VerificationState.Failed, VerificationFailureReason.ProofDisproven)]
+    [InlineData(VerificationState.Refused, VerificationFailureReason.RefusedOperator)]
+    [InlineData(VerificationState.Unverified, VerificationFailureReason.EncoderError)]
+    public void Convert_AnUnprovenAliasLanding_IsTheLockedTrulic3020Error(
+        VerificationState state, VerificationFailureReason reason)
+    {
+        const string message = "cannot prove that `x` is a valid WireId: Z3 does not read the condition that leads here.";
+        var result = new VerificationResult(
+            "vc.landing.F.WireId.9.12", "src.trulic", 9, 12, state,
+            Message: message, Claim: ModuleVcClaim.AliasLanding, Reason: reason);
+
+        var diag = VerifyDiagnosticsConverter.Convert(result);
+
+        Assert.NotNull(diag);
+        Assert.Equal("TRULIC3020", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(message, diag.Message);
+        Assert.Equal((9, 12), (diag.Location.Line, diag.Location.Column));
+    }
 }
