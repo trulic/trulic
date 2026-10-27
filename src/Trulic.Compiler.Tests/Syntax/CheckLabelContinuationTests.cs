@@ -260,6 +260,20 @@ public class CheckLabelContinuationTests
                   }
                 }
                 """,
+            // A clauses-only transition (#744 Q5): a shape that decorates its
+            // union's graph writes the clauses under the transition's name.
+            ["transition clauses"] = """
+                module Test.Sites
+
+                shape Doc {
+                  Value: Integer
+                  State: St
+                  transitions on St {
+                    Go
+                      check "lbl" {COND} rejects E.Bad
+                  }
+                }
+                """,
         }.AsReadOnly();
 
     /// <summary>
@@ -276,6 +290,7 @@ public class CheckLabelContinuationTests
             ["function precondition"] = "ParseBodyFunction",
             ["extern precondition"] = "ParseExternFunction",
             ["transition arrow"] = "ParseTransitionArrow",
+            ["transition clauses"] = "ParseTransitionArrow",
         }.AsReadOnly();
 
     /// <summary>
@@ -476,7 +491,8 @@ public class CheckLabelContinuationTests
         TypeAliasDecl a => a.Checks,
         FunctionDecl f => f.Checks,
         ShapeDecl s => s.Checks.Concat(
-            s.Transitions?.Entries.SelectMany(e => e.Arrows.SelectMany(r => r.Checks))
+            s.Transitions?.Entries.SelectMany(e => e.Arrows.SelectMany(r => r.Checks)
+                .Concat(e.Clauses?.Checks ?? []))
             ?? []),
         EntityDecl e => e.Checks,
         _ => [],

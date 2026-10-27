@@ -22,13 +22,16 @@ internal static class TransitionRejections
     internal const string NotAllowed = "NotAllowed";
 
     /// <summary>The distinct domain error union names a block's arrows reject,
-    /// in declaration order. Empty when the block rejects nothing.</summary>
+    /// in declaration order, after the union's a decorating block passes on
+    /// (<see cref="TransitionsBlock.LentErrorUnion"/>). Empty when the block
+    /// rejects nothing.</summary>
     internal static IReadOnlyList<string> BlockErrorUnions(TransitionsBlock block)
     {
-        var unions = new List<string>();
+        // A decorating block passes on its union's channel (#744, Q5).
+        var unions = block.LentErrorUnion is { } lent ? new List<string> { lent } : new List<string>();
         foreach (var payload in RejectionPayloads(block))
         {
-            var union = ExtractUnion(payload);
+            var union = ErrorUnionOf(payload);
             if (union is not null && !unions.Contains(union))
                 unions.Add(union);
         }
@@ -117,7 +120,9 @@ internal static class TransitionRejections
     // identically to an unqualified one. (Taking `Parts[0]` mis-read a qualified
     // target's module segment as the union; taking the full qualified path would
     // emit an unresolvable C# type.)
-    private static string? ExtractUnion(AstNode rejectsExpr) => rejectsExpr switch
+    /// <summary>The error union a <c>rejects</c> payload names (<c>E</c> in
+    /// <c>E.Member</c>), or null.</summary>
+    internal static string? ErrorUnionOf(AstNode rejectsExpr) => rejectsExpr switch
     {
         CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[^2],
         QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^2],

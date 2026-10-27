@@ -1324,7 +1324,135 @@
                 ]
               }
             ]
-          }
+          },
+          "transitionCoverage": [
+            {
+              "state": "NotAttempted",
+              "command": "MarkForReview",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "DeletionCandidate"
+                }
+              ]
+            },
+            {
+              "state": "NotAttempted",
+              "command": "Succeed",
+              "allowed": false
+            },
+            {
+              "state": "NotAttempted",
+              "command": "Fail",
+              "allowed": false
+            },
+            {
+              "state": "NotAttempted",
+              "command": "Retry",
+              "allowed": false
+            },
+            {
+              "state": "DeletionCandidate",
+              "command": "MarkForReview",
+              "allowed": false
+            },
+            {
+              "state": "DeletionCandidate",
+              "command": "Succeed",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Deleted"
+                }
+              ]
+            },
+            {
+              "state": "DeletionCandidate",
+              "command": "Fail",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "NeedsManualDeletion",
+                  "when": "reason == Permanent || attempts >= 3"
+                },
+                {
+                  "to": "Failed"
+                }
+              ]
+            },
+            {
+              "state": "DeletionCandidate",
+              "command": "Retry",
+              "allowed": false
+            },
+            {
+              "state": "Deleted",
+              "command": "MarkForReview",
+              "allowed": false
+            },
+            {
+              "state": "Deleted",
+              "command": "Succeed",
+              "allowed": false
+            },
+            {
+              "state": "Deleted",
+              "command": "Fail",
+              "allowed": false
+            },
+            {
+              "state": "Deleted",
+              "command": "Retry",
+              "allowed": false
+            },
+            {
+              "state": "Failed",
+              "command": "MarkForReview",
+              "allowed": false
+            },
+            {
+              "state": "Failed",
+              "command": "Succeed",
+              "allowed": false
+            },
+            {
+              "state": "Failed",
+              "command": "Fail",
+              "allowed": false
+            },
+            {
+              "state": "Failed",
+              "command": "Retry",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "DeletionCandidate",
+                  "when": "attempts < 3"
+                }
+              ],
+              "otherwise": "DeletionError.GaveUp"
+            },
+            {
+              "state": "NeedsManualDeletion",
+              "command": "MarkForReview",
+              "allowed": false
+            },
+            {
+              "state": "NeedsManualDeletion",
+              "command": "Succeed",
+              "allowed": false
+            },
+            {
+              "state": "NeedsManualDeletion",
+              "command": "Fail",
+              "allowed": false
+            },
+            {
+              "state": "NeedsManualDeletion",
+              "command": "Retry",
+              "allowed": false
+            }
+          ]
         }
       ],
       "enums": [
@@ -1851,7 +1979,139 @@
                 ]
               }
             ]
-          }
+          },
+          "transitionCoverage": [
+            {
+              "state": "Draft",
+              "command": "Confirm",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Confirmed"
+                }
+              ]
+            },
+            {
+              "state": "Draft",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Draft",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Draft",
+              "command": "Cancel",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Cancelled"
+                }
+              ]
+            },
+            {
+              "state": "Confirmed",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Confirmed",
+              "command": "Pay",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Paid"
+                }
+              ]
+            },
+            {
+              "state": "Confirmed",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Confirmed",
+              "command": "Cancel",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Cancelled"
+                }
+              ]
+            },
+            {
+              "state": "Paid",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Paid",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Paid",
+              "command": "Ship",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Shipped"
+                }
+              ]
+            },
+            {
+              "state": "Paid",
+              "command": "Cancel",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Cancelled"
+                }
+              ]
+            },
+            {
+              "state": "Shipped",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Shipped",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Shipped",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Shipped",
+              "command": "Cancel",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Confirm",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Cancel",
+              "allowed": false
+            }
+          ]
         }
       ],
       "functions": [
@@ -4624,7 +4884,89 @@
                 ]
               }
             ]
-          }
+          },
+          "transitionCoverage": [
+            {
+              "state": "Draft",
+              "command": "Pay",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Paid"
+                }
+              ]
+            },
+            {
+              "state": "Draft",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Draft",
+              "command": "Cancel",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Cancelled"
+                }
+              ]
+            },
+            {
+              "state": "Paid",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Paid",
+              "command": "Ship",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Shipped"
+                }
+              ]
+            },
+            {
+              "state": "Paid",
+              "command": "Cancel",
+              "allowed": true,
+              "arrows": [
+                {
+                  "to": "Cancelled"
+                }
+              ]
+            },
+            {
+              "state": "Shipped",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Shipped",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Shipped",
+              "command": "Cancel",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Pay",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Ship",
+              "allowed": false
+            },
+            {
+              "state": "Cancelled",
+              "command": "Cancel",
+              "allowed": false
+            }
+          ]
         }
       ],
       "functions": [

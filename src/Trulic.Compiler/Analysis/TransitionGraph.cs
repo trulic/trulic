@@ -17,15 +17,20 @@ public sealed class TransitionGraph
 
     private readonly Dictionary<string, List<string>> _edges;
 
+    /// <summary>The states a single-source <c>=&gt; unchanged</c> arrow keeps.</summary>
+    private readonly HashSet<string> _kept;
+
     private TransitionGraph(
         IReadOnlyList<string> states,
         Dictionary<string, List<string>> edges,
         string? initState,
         IReadOnlyList<string> creationTargets,
-        IReadOnlyList<TransitionArrow> unplaced)
+        IReadOnlyList<TransitionArrow> unplaced,
+        HashSet<string> kept)
     {
         States = states;
         _edges = edges;
+        _kept = kept;
         InitState = initState;
         CreationTargets = creationTargets;
         Unplaced = unplaced;
@@ -59,16 +64,22 @@ public sealed class TransitionGraph
 
     /// <summary>
     /// The final states: a state the entry or an arrow enters, its own
-    /// self-arrow included, and no arrow leaves for another state (#936).
-    /// A state nothing enters is not final; it is unreachable or a start.
+    /// self-arrow included, and no arrow leaves for another state (#936). A
+    /// single-source <c>=&gt; unchanged</c> arrow enters its state as a
+    /// self-arrow does. A state nothing enters is not final; it is
+    /// unreachable or a start. With an entry, a state no route from it
+    /// reaches is not final either.
     /// </summary>
     public IReadOnlyList<string> FinalStates
     {
         get
         {
             var entered = new HashSet<string>(_edges.Values.SelectMany(targets => targets), StringComparer.Ordinal);
+            entered.UnionWith(_kept);
+            var reachable = HasEntry ? ReachableFromEntry() : null;
             return States
                 .Where(s => entered.Contains(s)
+                    && (reachable is null || reachable.Contains(s))
                     && Successors(s).All(t => string.Equals(t, s, StringComparison.Ordinal)))
                 .ToList();
         }
@@ -132,12 +143,21 @@ public sealed class TransitionGraph
         return seen;
     }
 
-    /// <summary>Builds the graph of <paramref name="block"/> over the states of <paramref name="stateUnion"/>.</summary>
+    /// <summary>Builds the graph of <paramref name="block"/> over the states of
+    /// <paramref name="stateUnion"/>. A decorating block's graph is its
+    /// union's (#744, Q5), so the union's creation transitions, which the
+    /// shape does not take over, still make its entry.</summary>
     public static TransitionGraph Of(TransitionsBlock block, UnionDecl stateUnion) =>
-        Of(block, stateUnion.Variants.Select(v => v.Name).ToList());
+        Of(block, stateUnion.Variants.Select(v => v.Name).ToList(),
+            TransitionDecoration.Decorates(block) && stateUnion.Transitions is { } own && !ReferenceEquals(own, block)
+                ? own.Entries.Where(entry => entry.IsCreation)
+                : []);
 
     /// <summary>Builds the graph of <paramref name="block"/> over <paramref name="states"/>.</summary>
-    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states)
+    public static TransitionGraph Of(TransitionsBlock block, IReadOnlyList<string> states) => Of(block, states, []);
+
+    private static TransitionGraph Of(
+        TransitionsBlock block, IReadOnlyList<string> states, IEnumerable<TransitionEntry> lentCreation)
     {
         var edges = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         void Add(string from, string to)
@@ -153,12 +173,17 @@ public sealed class TransitionGraph
 
         var creationTargets = new List<string>();
         var unplaced = new List<TransitionArrow>();
-        foreach (var entry in block.Entries)
+        var kept = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in block.Entries.Concat(lentCreation))
         {
             foreach (var arrow in entry.Arrows)
             {
                 if (arrow.TargetVariant is not { } target)
+                {
+                    if (!arrow.FromInit && arrow.SourceVariants is [var only] && only != "_")
+                        kept.Add(only);
                     continue;
+                }
                 if (TargetName(target) is not { } targetName)
                 {
                     unplaced.Add(arrow);
@@ -174,7 +199,7 @@ public sealed class TransitionGraph
             }
         }
 
-        return new TransitionGraph(states, edges, block.InitState, creationTargets, unplaced);
+        return new TransitionGraph(states, edges, block.InitState, creationTargets, unplaced, kept);
     }
 
     /// <summary>

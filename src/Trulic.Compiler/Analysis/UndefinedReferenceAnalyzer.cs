@@ -809,7 +809,7 @@ public static class UndefinedReferenceAnalyzer
                     WalkCheck(check, scope, context);
                 foreach (var update in arrow.WithUpdates)
                     Walk(update.Value, scope, context);
-                if (arrow.TargetVariant is { } target)
+                if (!arrow.Inherited && arrow.TargetVariant is { } target)
                     WalkTransitionTarget(target, scope, context);
             }
             if (entry.OtherwiseRejects is { } otherwise)

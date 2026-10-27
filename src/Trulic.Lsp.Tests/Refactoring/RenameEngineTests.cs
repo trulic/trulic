@@ -260,6 +260,50 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_Field_RewritesAClausesOnlyTransitionsWith()
+    {
+        // #744 Q5: a shape that decorates its union's graph writes clauses
+        // under a transition's name; a field its `with` sets is renamed there,
+        // as on an arrow.
+        const string source = """
+            module Decorated
+
+            error OrderError {
+              WrongAmount
+            }
+
+            union OrderStatus {
+              Draft
+              Paid
+
+              transitions {
+                Pay: Draft => Paid
+              }
+            }
+
+            shape Order {
+              Status: OrderStatus
+              Total: Integer
+              PaidAmount: Integer
+
+              transitions on Status {
+                Pay(amount: Integer)
+                  check amount == Total rejects OrderError.WrongAmount
+                  with { PaidAmount: amount }
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///decorated.trulic", source);
+
+        // "PaidAmount" field definition at line 19
+        var outcome = RenameEngine.Rename(workspace, "file:///decorated.trulic", 19, 4, "Received");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal([19, 24], outcome.Edits!.Select(e => e.Line).Order());
+    }
+
+    [Fact]
     public void Rename_Variant_RewritesPatterns()
     {
         var workspace = CreateWorkspace();

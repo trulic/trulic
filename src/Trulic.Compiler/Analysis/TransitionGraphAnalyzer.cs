@@ -79,7 +79,10 @@ public static class TransitionGraphAnalyzer
 
         CheckCreationArrows(transitions, declarationName, declarationKind, unionHost, diagnostics);
         CheckNeverClaims(transitions, graph, diagnostics);
-        CheckUnreachableStates(transitions, graph, declarationName, declarationKind, diagnostics);
+        // A decorating block's graph is its union's, which reports its own
+        // unreachable states (#744, Q5).
+        if (!TransitionDecoration.Decorates(transitions))
+            CheckUnreachableStates(transitions, graph, declarationName, declarationKind, diagnostics);
         return diagnostics;
     }
 

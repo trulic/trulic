@@ -18,7 +18,10 @@ namespace Trulic.Compiler.Tests.E2E;
 /// that fail C# are the table, both ways, so a member an emitter adds fails
 /// here until its table holds it. The kinds are hand-kept, not derived: a
 /// declaration kind the compiler adds, emitting a type of its own, is not
-/// checked until a row here names it and its emitter keeps a table.
+/// checked until a row here names it and its emitter keeps a table. A
+/// <c>transitions</c> block's members (#744) are rows of their own: a union
+/// with a block, a status column (its own block, or a shape's), a decorated
+/// union, a type union with a block, and a shape or entity with a block.
 /// </summary>
 public class HostMemberNameTests
 {
@@ -47,6 +50,36 @@ public class HostMemberNameTests
         ["type"] = new(
             name => $"error Fault {{\n  Low\n}}\n\ntype {name}: Integer\n  check value > 0 rejects Fault.Low\n",
             TypeEmitter.ReservedNames, []),
+        // A transitions block adds members to the type it governs (#744).
+        ["union with a block"] = new(
+            name => $"union {name} {{\n  Open(K: Integer)\n  Done\n\n  transitions {{\n    Finish: Open => Done\n  }}\n}}\n",
+            [.. UnionEmitter.ReservedUnionNames, .. TransitionEmitter.ReservedCommandNames], ["Open", "Done"]),
+        ["status-column union"] = new(
+            name => $"union {name} {{\n  Open\n  Done\n\n  transitions {{\n    init Open\n    Finish: Open => Done\n  }}\n}}\n",
+            [.. UnionEmitter.ReservedUnionNames, .. UnionEmitter.ReservedStatusColumnNames, .. TransitionEmitter.ReservedCommandNames],
+            ["Open", "Done"]),
+        ["union a shape governs"] = new(
+            name => $"union {name} {{\n  Open\n  Done\n}}\n\nshape Holder {{\n  State: {name}\n\n  transitions on State {{\n    Finish: Open => Done\n  }}\n}}\n",
+            [.. UnionEmitter.ReservedUnionNames, .. UnionEmitter.ReservedStatusColumnNames], ["Open", "Done"]),
+        ["decorated union"] = new(
+            name => $"union {name} {{\n  Open\n  Done\n\n  transitions {{\n    init Open\n    Finish: Open => Done\n  }}\n}}\n\n"
+                + $"shape Holder {{\n  State: {name}\n  N: Integer\n\n  transitions on State {{\n    Finish\n      with {{ N: 1 }}\n  }}\n}}\n",
+            [.. UnionEmitter.ReservedUnionNames, .. UnionEmitter.ReservedStatusColumnNames], ["Open", "Done"]),
+        ["type union with a block"] = new(
+            name => $"shape Card {{\n  K: Integer\n}}\n\nunion {name}(Card) {{\n  Open\n  Done\n\n  transitions {{\n    Finish: Open => Done\n  }}\n}}\n",
+            [.. UnionEmitter.ReservedTypeUnionNames, .. TransitionEmitter.ReservedCommandNames], ["Open", "Done"]),
+        ["shape with a block"] = new(
+            name => $"error Fault {{\n  Low\n}}\n\nunion Phase {{\n  Open\n  Done\n}}\n\n"
+                + $"shape {name} {{\n  State: Phase\n  K: Integer\n  check K > 0 rejects Fault.Low\n\n  transitions on State {{\n    Finish: Open => Done\n  }}\n}}\n",
+            [.. ShapeEmitter.ReservedNames, .. TransitionEmitter.ReservedCommandNames], ["State", "K"]),
+        ["entity with a block"] = new(
+            name => $"error Fault {{\n  Low\n}}\n\nunion Phase {{\n  Open\n  Done\n}}\n\n"
+                + $"entity {name} {{\n  Id: Uuid\n  State: Phase\n  K: Integer\n  check K > 0 rejects Fault.Low\n\n  transitions on State {{\n    Finish: Open => Done\n  }}\n}}\n",
+            [.. EntityEmitter.ReservedNames, .. TransitionEmitter.ReservedCommandNames], ["Id", "State", "K"]),
+        ["decorating shape"] = new(
+            name => "error Fault {\n  Low\n}\n\nunion Phase {\n  Open\n  Done\n\n  transitions {\n    init Open\n    Finish: Open => Done\n  }\n}\n\n"
+                + $"shape {name} {{\n  State: Phase\n  N: Integer\n  check N > 0 rejects Fault.Low\n\n  transitions on State {{\n    Finish\n      with {{ N: 1 }}\n  }}\n}}\n",
+            [.. ShapeEmitter.ReservedNames, .. TransitionEmitter.ReservedCommandNames], ["State", "N"]),
     };
 
     /// <summary>Each kind on each host this process can load (#1241, D7):
@@ -85,9 +118,14 @@ public class HostMemberNameTests
             .Order(StringComparer.Ordinal)
             .ToList();
 
-        var clashing = candidates.Where(name => Build(kind.Declaration(name), host).Assembly is null).ToList();
+        var errors = candidates.ToDictionary(name => name, name => Build(kind.Declaration(name), host), StringComparer.Ordinal);
+        var clashing = candidates.Where(name => errors[name].Assembly is null).ToList();
+        var table = kind.Table.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
 
-        Assert.Equal(kind.Table.Order(StringComparer.Ordinal), clashing);
+        Assert.True(
+            table.SequenceEqual(clashing, StringComparer.Ordinal),
+            $"fail C# but not in the table: {string.Join(", ", clashing.Except(table).Select(n => $"{n} ({errors[n].Errors})"))}; "
+            + $"in the table but compile: {string.Join(", ", table.Except(clashing))}");
     }
 
     /// <summary>Emits the program past analysis, as the generator would emit

@@ -44,7 +44,11 @@ public static class CSharpEmitter
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null,
         CSharpHost? host = null) =>
         CommonEmitter.EnumerateWithOwnedContext(WithHost(host ?? CSharpHost.CSharp14, EmitCore(
-            module, allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host ?? CSharpHost.CSharp14)));
+            // Alone, the module is the whole program: a shape that decorates
+            // its union's graph (#744, Q5) emits the field machine it makes,
+            // as EmitProject emits it.
+            allModules is null ? Analysis.TransitionDecoration.Expand([module])[0] : module,
+            allModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits, host ?? CSharpHost.CSharp14)));
 
     /// <summary>The module's code with every pattern over a union with type
     /// cases spelled for the host (#1241, D7), and the host the emitter held
@@ -353,15 +357,19 @@ public static class CSharpEmitter
 
         // Emit unions, each with its own transitions class when it declares
         // a graph (#744).
+        var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ModuleDecl>)[module]);
         foreach (var decl in unions)
         {
             var qualified = module.Name + "." + decl.Name;
+            var statusColumn = TransitionOwnership.IsStatusColumn(decl, governors.ContainsKey(qualified));
             var body = UnionEmitter.EmitUnion(
                 decl, isDomainEvent: eventNames.Contains(qualified), parserRegistry, docCrefs, host,
                 // A case's type as the union's module resolves it: the rule
                 // every pattern over the union reads too (#1241, D7).
                 isTrait: type => emissionAnalysis.BindType(type) is { } bound
-                    && emissionAnalysis.ResolvedDeclarationOf(bound)?.Declaration is TraitDecl);
+                    && emissionAnalysis.ResolvedDeclarationOf(bound)?.Declaration is TraitDecl,
+                statusColumn: statusColumn,
+                nestedMembers: TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext));
             if (decl.Transitions is not null)
             {
                 var sb = new StringBuilder(body);
@@ -403,7 +411,8 @@ public static class CSharpEmitter
             var genericParameterNames = GenericParameterEmission.For(decl, parserRegistry is not null);
             var sb = new StringBuilder();
             sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -431,7 +440,8 @@ public static class CSharpEmitter
             var sb = new StringBuilder();
             sb.Append(EntityEmitter.Emit(
                 decl, identityFields, traits, tagLookup, parserRegistry,
-                docCrefs, emitContext, genericParameterNames));
+                docCrefs, emitContext, genericParameterNames,
+                TransitionEmitter.EmitCommandMembers(decl.TypeParams, decl.Transitions, emitContext)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)

@@ -205,4 +205,76 @@ public sealed class ArrowMutationRunnerTests : IDisposable
             MutationVariantOutcome.DistinguishedByProof,
             Swap(runner.Run(baseline.Value, new MutationRunOptions { IncludeProofTier = true })).Outcome);
     }
+    [Fact]
+    public void ADecoratingClause_OnATwoArrowTransition_IsKilledByARowThroughEitherArrow()
+    {
+        // #744 F3: the shape's `check` stands on both arrows of the union's
+        // `Fail`, and its rows go through the second arrow only. The variant
+        // that swaps `==` edits every copy, so the row rejecting
+        // `WrongAmount` kills it.
+        var path = Path.Combine(_tempDir, "decorated.trulic");
+        File.WriteAllText(path, """
+            module Probe.Decorated
+
+            error DeleteError {
+              WrongAmount
+            }
+
+            union FailureReason {
+              Transient
+              Permanent
+            }
+
+            union DeletionStatus {
+              DeletionCandidate
+              Failed
+              NeedsManualDeletion
+
+              transitions {
+                Fail(reason: FailureReason, attempts: Integer) {
+                  DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3
+                  DeletionCandidate => Failed
+                }
+
+                verify "fail" {
+                  Fail(DeletionCandidate, FailureReason.Permanent, 1) == NeedsManualDeletion
+                  Fail(DeletionCandidate, FailureReason.Transient, 3) == NeedsManualDeletion
+                  Fail(DeletionCandidate, FailureReason.Transient, 1) == Failed
+                }
+              }
+            }
+
+            shape Record {
+              Status: DeletionStatus
+              Total: Integer
+              Billed: Integer
+
+              example Candidate {
+                Status: DeletionStatus.DeletionCandidate
+                Total: 5
+                Billed: 0
+              }
+
+              transitions on Status {
+                Fail(amount: Integer)
+                  check amount == Total rejects DeleteError.WrongAmount
+                  with { Billed: amount }
+
+                verify "fail" {
+                  Fail(Record.Candidate, FailureReason.Transient, 1, 5) is { Status: DeletionStatus.Failed, Billed: 5 }
+                  Fail(Record.Candidate, FailureReason.Transient, 1, 4) rejects DeleteError.WrongAmount
+                }
+              }
+            }
+            """);
+        var baseline = MutationBaseline.Run([path]);
+        Assert.True(baseline.IsOk, baseline.IsError ? baseline.Error.ToString() : "");
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline.Value);
+        var swap = Assert.Single(report.Variants, v =>
+            v.Variant.TargetFqn == "Probe.Decorated.Record" && v.Variant.Op == MutationOp.RelationalSwap);
+        Assert.Equal("==", swap.Variant.Original);
+        Assert.NotEqual(MutationVariantOutcome.Indistinguishable, swap.Outcome);
+    }
 }

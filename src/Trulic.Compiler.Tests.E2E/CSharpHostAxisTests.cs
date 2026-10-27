@@ -293,7 +293,9 @@ public class CSharpHostAxisTests
     /// D8; review S1) builds and runs on each host: the struct reads a state
     /// through its <c>Value</c> and the union declaration reads it as a
     /// pattern over its value, in the entry's switch, the guarded arrow, the
-    /// fallthrough and <c>IsTerminal</c>.
+    /// fallthrough and <c>IsTerminal</c>, and the host API the block
+    /// generates runs on both (the creation <c>Replay</c> keeps no
+    /// <c>T?</c>, which is <c>Nullable&lt;T&gt;</c> for the struct).
     /// </summary>
     [Theory]
     [MemberData(nameof(Hosts))]
@@ -325,6 +327,18 @@ public class CSharpHostAxisTests
         Assert.False((bool)Call("IsTerminal", draft));
         var refused = Call("Publish", published, 1L);
         Assert.False((bool)refused.GetType().GetProperty("IsOk")!.GetValue(refused)!);
+
+        // The host API of the block (#744) on each host: the question, the
+        // nested command union, Apply, and Replay from the creation command.
+        Assert.True((bool)Call("CanPublish", draft, 1L));
+        Assert.False((bool)Call("CanPublish", published, 1L));
+        var commands = assembly.GetType("Test.Machine.Post")!.GetNestedType("Command")!;
+        object Command(string entry, params object[] args) => Activator.CreateInstance(commands.GetNestedType(entry)!, args)!;
+        Assert.Equal("Published", CaseOf(Ok(Call("Apply", draft, Command("Publish", 1L)))));
+        var queue = Array.CreateInstance(commands, 2);
+        queue.SetValue(Command("Write"), 0);
+        queue.SetValue(Command("Publish", 1L), 1);
+        Assert.Equal("Published", CaseOf(Ok(Call("Replay", queue))));
     }
 
     /// <summary>

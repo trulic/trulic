@@ -31,7 +31,8 @@ public static class EntityEmitter
         ParserEmitter.Registry? parserRegistry = null,
         IReadOnlyDictionary<string, string>? docCrefs = null,
         EmitContext? context = null,
-        IReadOnlyDictionary<string, string>? genericParameterNames = null)
+        IReadOnlyDictionary<string, string>? genericParameterNames = null,
+        string? nestedMembers = null)
     {
         context ??= new EmitContext(
             traits is null
@@ -102,6 +103,14 @@ public static class EntityEmitter
         {
             sb.AppendLine();
             sb.Append(parsers);
+        }
+
+        // Members another emitter nests in the type: a transitions block's
+        // command union (#744).
+        if (!string.IsNullOrEmpty(nestedMembers))
+        {
+            sb.AppendLine();
+            sb.Append(nestedMembers);
         }
 
         sb.AppendLine("}");

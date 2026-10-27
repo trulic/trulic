@@ -106,7 +106,7 @@ public static class ParserEmitter
                 ? Render(bound, substituteTypeParameter)
                 : CommonEmitter.ResolveType(type, context: null, substituteTypeParameter);
 
-        private string Render(BoundType type, Func<string, string?>? substituteTypeParameter) => CommonEmitter.SpellBoundType(
+        internal string Render(BoundType type, Func<string, string?>? substituteTypeParameter) => CommonEmitter.SpellBoundType(
             type,
             moduleName => _namespaces.TryGetValue(moduleName, out var resolved)
                 ? resolved
@@ -317,18 +317,31 @@ public static class ParserEmitter
     /// declaration's own parser reads that field (#1241): the read side of a
     /// field's JSON converter (<see cref="WireFormWriter.FieldConverters"/>).
     /// </summary>
-    internal static string EmitValueParser(TypeRef type, Registry registry, bool redact)
+    internal static string EmitValueParser(
+        TypeRef type, Registry registry, bool redact,
+        IReadOnlyList<string>? typeParams = null, Func<string, string?>? substituteTypeParameter = null)
     {
-        var resultType = registry.Render(type);
+        typeParams ??= [];
+        string Render(TypeRef t) => registry.Render(t, substituteTypeParameter);
+        var resultType = Render(type);
+        // A value of a type parameter is read by the parser the caller passes
+        // for its argument, as a generic declaration's own Parse takes one.
+        var delegateParams = string.Concat(typeParams.Select(tp =>
+            $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{substituteTypeParameter?.Invoke(tp) ?? tp}>> {DelegateName(tp)}"));
         var sb = new StringBuilder();
-        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseValue(object? input, string path, bool draft)");
+        sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseValue(object? input, string path, bool draft{delegateParams})");
         sb.AppendLine("    {");
         sb.AppendLine($"        {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}> errors = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.ParseError}>();");
-        sb.AppendLine($"        if (input is null) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"MissingRequired\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
         sb.AppendLine($"        {resultType} value = default!;");
         sb.AppendLine("        bool ok = false;");
-        EmitParseValue(sb, "        ", "input", "path", type, "value", registry,
-            new HashSet<string>(StringComparer.Ordinal), t => registry.Render(t), redact, "ok", new Ctr());
+        // A null is none for an option, as a map's null value is, and
+        // missing for anything else.
+        sb.AppendLine($"        if (input is null){NullElementBranch(type, registry, Render, "value", "ok", "path")}");
+        sb.AppendLine("        else");
+        sb.AppendLine("        {");
+        EmitParseValue(sb, "            ", "input", "path", type, "value", registry,
+            new HashSet<string>(typeParams, StringComparer.Ordinal), Render, redact, "ok", new Ctr());
+        sb.AppendLine("        }");
         sb.AppendLine($"        return ok && errors.Count == 0 ? {EmittedTypeNames.ParseResult}.Success<{resultType}>(value) : {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors);");
         sb.AppendLine("    }");
         return sb.ToString();
@@ -1037,7 +1050,7 @@ public static class ParserEmitter
         return $" errors.Add(new {EmittedTypeNames.ParseError}({pathVar}, \"MissingRequired\"));";
     }
 
-    private static string DelegateName(string typeParam) => "__parse_" + typeParam;
+    internal static string DelegateName(string typeParam) => "__parse_" + typeParam;
 
     private static string OkVar(string fieldName) => "__ok_" + fieldName;
 

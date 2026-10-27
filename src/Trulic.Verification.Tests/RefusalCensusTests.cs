@@ -828,10 +828,12 @@ public class RefusalCensusTests
         // lowercase name binds, so its two table-reach VCs run, and verify.
         // +4 verified with #744's guarded arrows: DeletionStatus in
         // examples/Core.trulic adds three arrow claims and one fallthrough.
+        // +2 verified in #744 PR3: the AC1 lifecycle probe's guarded `Fail`
+        // adds two arrow-reachability VCs.
         Assert.Equal(
             new (string State, int Count)[]
             {
-                ("Verified", 192),
+                ("Verified", 194),
                 ("Refused", 5),
                 ("Failed", 3),
                 ("Unverified", 0),

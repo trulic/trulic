@@ -202,6 +202,18 @@ Status: OrderStatus.Draft
 Total: 20.00
 Items: [LineItem.Standard]
 </pre>
+<p><strong>Commands by state:</strong></p>
+<table>
+<thead>
+<tr><th>State</th><th><code>Confirm</code></th><th><code>Pay</code></th></tr>
+</thead>
+<tbody>
+<tr><td><code>Draft</code></td><td>→ <code>Confirmed</code></td><td>not allowed</td></tr>
+<tr><td><code>Confirmed</code></td><td>not allowed</td><td>→ <code>Paid</code></td></tr>
+<tr><td><code>Paid</code></td><td>not allowed</td><td>not allowed</td></tr>
+<tr><td><code>Cancelled</code></td><td>not allowed</td><td>not allowed</td></tr>
+</tbody>
+</table>
 <p><strong>State transitions:</strong></p>
 <p><strong>Uses capabilities:</strong> <code>Moment</code></p>
 <pre class="mermaid">

@@ -251,12 +251,17 @@ public sealed class CompileCommandTests
     /// member of the C# type they emit as, or after their own type, passed
     /// analysis and failed in the generated C# (CS0542, CS0119, CS8866). The
     /// run now stops at analysis with TRULIC2169 at the declaration (#1241).
+    /// So did a union named after a member its <c>transitions</c> block
+    /// generates (#744): the nested <c>Command</c> union, and a status
+    /// column's <c>Name</c>.
     /// </summary>
     [Theory]
     [InlineData("shape Equals {\n  K: Integer\n}", "CS0542")]
     [InlineData("union GetType {\n  Other(K: Integer)\n  Nothing\n}", "CS0119")]
     [InlineData("type Value: Integer", "CS0542")]
     [InlineData("union Mark {\n  Spot(Spot: String)\n  Nothing\n}", "CS8866")]
+    [InlineData("union Command {\n  Open(K: Integer)\n  Nothing\n\n  transitions {\n    Finish: Open => Nothing\n  }\n}", "CS0542")]
+    [InlineData("union Name {\n  Open\n  Done\n\n  transitions {\n    Finish: Open => Done\n  }\n}", "CS0542")]
     public void ADeclarationNamedAfterAHostMember_StopsAtAnalysis(string declaration, string csharpError)
     {
         InTempWorkspace("module Repro.HostName\n\n" + declaration + "\n", dir =>
