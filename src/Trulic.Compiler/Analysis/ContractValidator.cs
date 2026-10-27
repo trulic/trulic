@@ -382,7 +382,9 @@ public sealed class ContractValidator
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.MissingHappyPathVerification,
                             $"Fact '{declName}.{fact.Name}' has no row of facts that ends with it in '{end}': " +
-                                "a fact arrow that moves the state owes a row for each distinct target",
+                                (from is null
+                                    ? "a fact arrow that moves the state owes a row for each distinct target"
+                                    : FromRowReason),
                             DiagnosticSeverity.Error,
                             arrow.Location)
                         {
@@ -406,7 +408,7 @@ public sealed class ContractValidator
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.MissingHappyPathVerification,
                             $"Fact '{declName}.{fact.Name}' moves the state, but no row of facts takes it: " +
-                                "a fact arrow that moves the state owes a sequence",
+                                (from is null ? "a fact arrow that moves the state owes a sequence" : FromRowReason),
                             DiagnosticSeverity.Error,
                             arrow.Location)
                         {
@@ -509,6 +511,12 @@ public sealed class ContractValidator
             && _symbols.ResolveType(field.Type.Name)?.Declaration is UnionDecl union
             ? TransitionFacts.StatesOf(union)
             : null;
+
+    /// <summary>Why an owed row of facts starts <c>from</c> a state
+    /// (#744): the arrow is taken only from states a command enters.</summary>
+    private const string FromRowReason =
+        "it is taken only from states a command enters, which no row from the seed reaches, " +
+        "so its row starts `from` one of them";
 
     /// <summary>The help of an owed row of facts taken only from states a
     /// row from the seed does not reach (#744): a row that starts

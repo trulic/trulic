@@ -427,7 +427,8 @@ public class TransitionHandlesTests
         var owed = Assert.Single(OwedRows(Mixed("        Paid => Refunded when r.Amount > 0", "")));
         Assert.Equal(
             "Fact 'OrderStatus.Refund' has no row of facts that ends with it in 'Refunded': " +
-                "a fact arrow that moves the state owes a row for each distinct target",
+                "it is taken only from states a command enters, which no row from the seed reaches, " +
+                "so its row starts `from` one of them",
             owed.Message);
         Assert.Equal(
             "no row from the seed reaches a state the arrow is taken from, so add a row of facts that starts from one " +
