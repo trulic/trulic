@@ -29,6 +29,9 @@ internal sealed class SmtExprEncoder
 {
     private readonly Context _ctx;
     private readonly Dictionary<(Sort Sort, string DeclaringType, string Member), FuncDecl> _projections = new();
+    // Each field read off an input, in the order the encoding made it, so a
+    // counter-example can show the input by the fields it reads (#1241).
+    private readonly List<(uint Receiver, string ReceiverType, string Member, Expr Read)> _inputFieldReads = new();
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
     // Universally-true facts about projections encoded as uninterpreted
@@ -1527,6 +1530,7 @@ internal sealed class SmtExprEncoder
             return app;
         }
         _inputs.Add(app.Id);
+        _inputFieldReads.Add((obj.Id, receiverBase, memberName, app));
         // An integer-typed field carries a runtime width, so arithmetic over it
         // gets the right overflow bounds (ADR-0009).
         return RecordProjectionDomain(
@@ -2542,14 +2546,61 @@ internal sealed class SmtExprEncoder
     /// <summary>The term a member read off <paramref name="obj"/> encodes as.</summary>
     internal Expr Project(Expr obj, string memberName) => EncodeProjection(obj, memberName);
 
+    /// <summary>How many field reads off an input the encoding has made; a
+    /// mark that <see cref="FieldsReadOff"/> reads from.</summary>
+    internal int InputFieldReadCount => _inputFieldReads.Count;
+
+    /// <summary>A field read off an input: its name, the term, and, when the
+    /// claim reads fields off it in turn, its type and those reads.</summary>
+    internal sealed record FieldRead(string Name, Expr Value, string? Type, IReadOnlyList<FieldRead> Fields);
+
+    /// <summary>
+    /// The fields the encoding read off <paramref name="receiver"/> since
+    /// <paramref name="since"/>, nested reads under the field they are read
+    /// off, in the receiver type's declared order (#1241). A counter-example
+    /// shows an input by these values rather than by the solver's own
+    /// <c>Field_…</c> functions, which name no input.
+    /// </summary>
+    internal (string? Type, IReadOnlyList<FieldRead> Fields) FieldsReadOff(Expr receiver, int since)
+    {
+        ArgumentNullException.ThrowIfNull(receiver);
+        return ReadsOff(receiver.Id, since, depth: 0);
+    }
+
+    private (string? Type, IReadOnlyList<FieldRead> Fields) ReadsOff(uint receiver, int since, int depth)
+    {
+        var reads = new List<(string Type, string Member, Expr Read)>();
+        for (var i = since; i < _inputFieldReads.Count; i++)
+        {
+            var (from, type, member, read) = _inputFieldReads[i];
+            if (from == receiver && !reads.Any(r => string.Equals(r.Member, member, StringComparison.Ordinal)))
+                reads.Add((type, member, read));
+        }
+        if (reads.Count == 0) return (null, []);
+        var receiverType = reads[0].Type;
+        var declared = (_equality?.DeclaredFieldsOf(receiverType) ?? []).ToList();
+        var fields = reads
+            .OrderBy(r => declared.IndexOf(r.Member) is var at && at >= 0 ? at : int.MaxValue)
+            .Select(r =>
+            {
+                // Three levels reach every record the repository nests, as
+                // the record witness reads them.
+                var (type, nested) = depth < 2 ? ReadsOff(r.Read.Id, since, depth + 1) : (null, []);
+                return new FieldRead(r.Member, r.Read, type, nested);
+            })
+            .ToList();
+        return (receiverType, fields);
+    }
+
     /// <summary>The prefix of the constant a payload-free variant value
     /// encodes as; the encoder minted it, so a counter-example leaves it out.</summary>
     internal const string VariantValuePrefix = "__variant_";
 
     /// <summary>
     /// Whether a model symbol is one this encoder minted for its own reading
-    /// of a union (a variant value, a recogniser, a payload accessor, a
-    /// match's fall-through) rather than an input of the claim.
+    /// of a union (a variant value, a recogniser, a payload accessor, a case
+    /// constructor, a match's fall-through) or of a record (a field
+    /// projection) rather than an input of the claim.
     /// </summary>
     internal bool IsMintedSymbol(string name) =>
         name.StartsWith(VariantValuePrefix, StringComparison.Ordinal)
@@ -2557,7 +2608,8 @@ internal sealed class SmtExprEncoder
         || name.StartsWith(WithPrefix, StringComparison.Ordinal)
         || _recognisers.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
         || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
-        || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
+        || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
+        || _projections.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal));
 
     /// <summary>
     /// A payload-free variant named as a value (<c>Status.Paid</c>, or the
