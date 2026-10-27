@@ -171,6 +171,8 @@ public class GuardedArmExhaustivenessTests
     [InlineData("", "n: Integer, p: String", "", "1 => 1\n    _ when p == \"y\" => 9")]
     // a path guard
     [InlineData("", "n: Integer", "if (n > 5) { return match n { _ when n > 7 => 1 }; }", "_ when n > 9 => 9")]
+    // the path guard an early exit leaves, as an `else` would (#751)
+    [InlineData("", "n: Integer, stop: Boolean", "if (stop) { return 2; }", "_ when n > 0 => 1\n    _ when n <= 0 => 0")]
     // a `let`-bound subject
     [InlineData("", "k: Integer", "let n = k;", "_ when n > 9 => 9")]
     // another mention of the subject in the root

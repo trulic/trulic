@@ -1172,6 +1172,46 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void AnAliasVariant_IsJudgedByTheLandingsOfTheModulesThatImportIt()
+    {
+        // The alias lives in one module and its only landing in another. The
+        // mutated check `value > 0` makes the guarded `i = 0` fail it there,
+        // so that variant does not build either (#751): every module that
+        // can land a value of the alias reads its checks.
+        var baseline = Baseline("""
+            module Probe.MutationLandingLib
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+            """, """
+            module Probe.MutationLandingApp
+
+            import Probe.MutationLandingLib
+
+            pure Make(i: Integer): Integer
+              verify "rows" {
+                (5) == 5
+                (-5) == 0
+              }
+            {
+              if (i >= 0) {
+                let w: WireId = i;
+                return w.Value;
+              }
+              return 0;
+            }
+            """);
+
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        var check = Assert.Single(report.Variants, v => v.Variant.SubjectKind == MutationSubjectKind.TypeAlias);
+        Assert.Equal(">", check.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, check.Outcome);
+        Assert.Equal(0, check.ExecutedRowCount);
+    }
+
+    [Fact]
     public void EverySubjectKind_HasAPinnedBranchTableOutcome()
     {
         var baseline = Baseline("""

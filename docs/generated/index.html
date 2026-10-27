@@ -3659,6 +3659,26 @@ Duration / Integer would round with no rounding mode named.</p>
 </li>
 </ul>
 </div>
+<div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult" data-name="timelineorderresult">
+<h3><code>pure TimelineOrderResult(op: String, left: String, right: String): ArithmeticResult</code></h3>
+<p>Boolean for an ordering of two values of one timeline, refused for every
+other operator. No row of TemporalResult's table names an ordering
+operator, so the table's last row is the only way here. The table does not
+sit under <code>if (IsOrderingOperator(op))</code>: a table below a guard the
+decision-table encoder cannot read refuses its reachability claims (#751).</p>
+<p><strong>Obligations:</strong> Happy paths 1/1</p>
+<p><strong>Verified behaviors:</strong></p>
+<ul>
+<li><strong>timeline order result</strong> <em>[verified]</em>
+<ul>
+<li><code>("&lt;", "Instant", "Instant")</code> == ArithmeticResult.Denotes("Boolean")</li>
+<li><code>("&lt;", "Date", "Time")</code> == ArithmeticResult.Refused</li>
+<li><code>("&lt;", "CalendarDuration", "CalendarDuration")</code> == ArithmeticResult.Refused</li>
+<li><code>("%", "Instant", "Instant")</code> == ArithmeticResult.Refused</li>
+</ul>
+</li>
+</ul>
+</div>
 <div class="decl" id="d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration" data-name="scaledduration">
 <h3><code>pure ScaledDuration(factor: String): ArithmeticResult</code></h3>
 <p>A Duration scaled by a whole number is a Duration. A Decimal factor would
@@ -5932,6 +5952,7 @@ DO NOT use for new systems. Retained only for legacy integration.</p>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult"><code>TextResult</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline"><code>OrdersOnTimeline</code></a></td><td>Happy paths 2/2</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"><code>TemporalResult</code></a></td><td>Happy paths 5/5</td></tr>
+<tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult"><code>TimelineOrderResult</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.ScalarArithmeticPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration"><code>ScaledDuration</code></a></td><td>Happy paths 1/1</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice"><code>ForeignSpellingAdvice</code></a></td><td>Happy paths 4/4</td></tr>
 <tr><td>Trulic.Compiler.Analysis.TypeSpellingPolicy</td><td><a href="#d-Trulic.Compiler.Analysis.TypeSpellingPolicy.FixedSpelling"><code>FixedSpelling</code></a></td><td>Happy paths 1/1</td></tr>

@@ -13767,6 +13767,109 @@
           ]
         },
         {
+          "name": "TimelineOrderResult",
+          "docs": "Boolean for an ordering of two values of one timeline, refused for every\nother operator. No row of TemporalResult's table names an ordering\noperator, so the table's last row is the only way here. The table does not\nsit under `if (IsOrderingOperator(op))`: a table below a guard the\ndecision-table encoder cannot read refuses its reachability claims (#751).",
+          "kind": "pure",
+          "returns": "ArithmeticResult",
+          "obligations": {
+            "summary": "Happy paths 1/1",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "op",
+              "type": "String"
+            },
+            {
+              "name": "left",
+              "type": "String"
+            },
+            {
+              "name": "right",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "timeline order result",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"Instant\"",
+                    "\"Instant\""
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Denotes(\"Boolean\")",
+                    "valueType": "ArithmeticResult"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"Date\"",
+                    "\"Time\""
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused",
+                    "valueType": "ArithmeticResult"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"<\"",
+                    "\"CalendarDuration\"",
+                    "\"CalendarDuration\""
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused",
+                    "valueType": "ArithmeticResult"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"%\"",
+                    "\"Instant\"",
+                    "\"Instant\""
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ArithmeticResult.Refused",
+                    "valueType": "ArithmeticResult"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "ScaledDuration",
           "docs": "A Duration scaled by a whole number is a Duration. A Decimal factor would\nround, and the language names no rounding mode there.",
           "kind": "pure",
@@ -20722,6 +20825,11 @@
               "name": "NonExactDecimalDivision",
               "kind": "inline",
               "docs": "`/` whose operands are not statically exact. Under the Decimal-as-Real\nencoding the solver would accept a model the runtime rounds or rejects,\nso the tier declines (#268)."
+            },
+            {
+              "name": "InexactDecimalArithmetic",
+              "kind": "inline",
+              "docs": "`+`, `-` or `*` over `Decimal` whose exact result can need more than a\n`Decimal` holds: more than 28 decimal places, or more digits than its\n96-bit mantissa. The solver states the exact real and the host rounds\nit, so a claim could hold in one and fail in the other."
             },
             {
               "name": "CivilConversion",

@@ -67,6 +67,7 @@ internal sealed class SmtExprEncoder
     internal void RecordCalleeFact(BoolExpr fact)
     {
         ArgumentNullException.ThrowIfNull(fact);
+        PathFactRecorded?.Invoke(fact);
         if (_domainAxiomSeen.Add(("callee", fact.Id)))
         {
             _domainAxioms.Add(fact);
@@ -83,6 +84,13 @@ internal sealed class SmtExprEncoder
     /// it, so a reader that walked that code without its path condition must
     /// not assume it (the landing proof gate).</summary>
     internal bool IsGuardedFact(BoolExpr fact) => _guardedFacts.Contains(fact.Id);
+
+    /// <summary>Called with every fact that holds only where the code that
+    /// states it ran, each time it is stated, before the axiom list drops a
+    /// repeat. The landing proof gate (#751) reads which code stated which
+    /// fact, so a fact stated where a landing runs is used only where that
+    /// code is known to have run.</summary>
+    internal Action<BoolExpr>? PathFactRecorded { get; set; }
 
     // ---------------------------------------------------------------------
     // Host rounding (R2.11, #751)
@@ -252,6 +260,7 @@ internal sealed class SmtExprEncoder
         var nonzero = _ctx.MkNot(_ctx.MkEq(realDivisor, _ctx.MkReal(0)));
         var guard = CurrentPathGuard();
         var fact = guard is null ? nonzero : _ctx.MkImplies(guard, nonzero);
+        PathFactRecorded?.Invoke(fact);
         if (_domainAxiomSeen.Add(("divisor", fact.Id)))
         {
             _domainAxioms.Add(fact);
@@ -816,7 +825,6 @@ internal sealed class SmtExprEncoder
         // A landing reads the value itself, before a conversion to a union
         // case wraps it (#1241, D8).
         Encoded?.Invoke(node, term);
-        Observed?.Invoke(node, term);
         return TableCase?.Invoke(node) is { } toCase ? ConstructCase(term, toCase.Union, toCase.Case) : term;
     }
 
@@ -825,11 +833,6 @@ internal sealed class SmtExprEncoder
     /// reads the landings a body makes off it (#751), at every position an
     /// expression can land a value: an argument, a field, a `let`, a return.</summary>
     internal Action<AstNode, Expr>? Encoded { get; set; }
-
-    /// <summary>A second reader of <see cref="Encoded"/>'s stream, for the
-    /// landing proof gate, which wires an encoder the proof tier already
-    /// observes.</summary>
-    internal Action<AstNode, Expr>? Observed { get; set; }
 
     /// <summary>How many path guards are pushed now. A caller that catches an
     /// encoder exception trims back to the depth it saw before the call.</summary>
@@ -2189,18 +2192,28 @@ internal sealed class SmtExprEncoder
             var armEnv = bindings.Count == 0 ? env : ChildEnvironment(env, bindings);
 
             // The arm is reached only where no earlier arm matched. Its guard
-            // and body run only where the pattern also holds, so both are
-            // encoded under that conjunction — an overflow in an arm the
-            // subject never reaches cannot refuse a real proof (ADR-0009).
+            // runs only where the pattern also holds, and its body only where
+            // the guard holds too, so each is encoded under its own condition:
+            // an overflow in an arm the subject never reaches cannot refuse a
+            // real proof (ADR-0009), and a callee's check or a landing in the
+            // body is a fact only where the body runs.
             var reached = Conjoin(unmatchedSoFar, pattern);
             PushPathGuard(reached);
-            BoolExpr condition;
+            BoolExpr? guard = null;
+            try
+            {
+                if (arm.Guard is not null)
+                    guard = EncodeBool(arm.Guard, armEnv);
+            }
+            finally
+            {
+                PopPathGuard();
+            }
+            var condition = guard is null ? pattern : (BoolExpr)_ctx.MkAnd(pattern, guard);
+            PushPathGuard(guard is null ? reached : (BoolExpr)_ctx.MkAnd(reached, guard));
             Expr body;
             try
             {
-                condition = arm.Guard is null
-                    ? pattern
-                    : (BoolExpr)_ctx.MkAnd(pattern, EncodeBool(arm.Guard, armEnv));
                 body = Encode(ArmValue(arm), armEnv);
             }
             finally
@@ -2498,6 +2511,15 @@ internal sealed class SmtExprEncoder
         payload = arguments;
         return true;
     }
+
+    /// <summary>Whether <paramref name="subject"/> matches
+    /// <paramref name="pattern"/>, as a <c>match</c> arm reads it; the names the
+    /// pattern binds are not returned. Throws
+    /// <see cref="EncoderUnknownException"/> for a pattern this tier does not
+    /// state. The landing proof gate (#751) reads an arm's recorded pattern
+    /// through it, so the gate and the arm agree on what the arm covers.</summary>
+    internal BoolExpr SubjectMatches(AstNode pattern, Expr subject) =>
+        PatternPredicate(pattern, subject, new Dictionary<string, Expr>(StringComparer.Ordinal));
 
     /// <summary>
     /// The condition under which an arm's pattern matches, binding any payload

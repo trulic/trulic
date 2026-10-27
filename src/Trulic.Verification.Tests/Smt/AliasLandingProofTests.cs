@@ -124,6 +124,45 @@ public class AliasLandingProofTests : IDisposable
         Assert.Contains("i = 1", claim.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    // The arm runs only where `k == 7`, so its landing rejects only there.
+    // Read under the pattern alone, the landing rejected every negative `i`
+    // and emptied the claim's domain, which Verified a false claim (B-1).
+    [InlineData("_ when k == 7")]
+    // The control: a pattern, not a guard, already stood on the path.
+    [InlineData("7")]
+    public void ALandingInAnArm_RejectsOnlyWhereTheArmRuns(string arm)
+    {
+        File.WriteAllText(Path.Combine(_tempDir, "Arm.trulic"), $$"""
+            module Test.LandingArm
+
+            type A: Integer
+              check value >= 0 rejects ANeg("a is not negative")
+
+            pure F(i: Integer, k: Integer): Integer
+              rejects A.ANeg
+              verify "rows" {
+                (1, 0) == 0
+                (5, 7) == 5
+                (-1, 7) rejects A.ANeg
+              }
+              verify "negative inputs give 99" forall (i, k) where i < 0 {
+                (i, k) == 99
+              }
+            {
+              return match k {
+                {{arm}} => A(i).Value
+                _ => 0
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = Claim(run, "forall_F_negative_inputs_give_99");
+        Assert.Equal(VerificationState.Failed, claim.State);
+    }
+
     [Fact]
     public void AnOperandOfAComparison_IsNoLanding_SoTheClaimIsNotVacuous()
     {

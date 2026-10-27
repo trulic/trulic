@@ -1,5 +1,9 @@
 using System;
 using System.IO;
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
 using Xunit;
 
 namespace Trulic.Verification.Tests.Smt;
@@ -96,5 +100,49 @@ public class SamplerLandingTests : IDisposable
         Assert.Equal(VerificationState.Verified, claim.State);
         Assert.NotNull(claim.SampledCases);
         Assert.True(claim.SampledCases > 0);
+    }
+
+    [Fact]
+    public void ALandingInALambda_ThatFails_IsACounterExample_NotARejectedInput()
+    {
+        // `x` lands as a Code inside the sort selector. The emitted lambda
+        // does not raise through `Order`'s `rejects` clause, so a failing
+        // landing there throws on the host (#751): a counter-example, as a
+        // landing the clause does not carry is. Read against `Order`'s clause
+        // it would leave the domain, and the claim would read as verified.
+        var module = TrulicParser.Parse("""
+            module Sampler.LambdaLanding
+
+            type Code: String
+              check value != "abcd" rejects Bad("not abcd")
+
+            pure Show(c: Code): String {
+              return c.Value;
+            }
+
+            pure Label(n: Integer): String {
+              if (n > 50) {
+                return "abcd";
+              }
+              return "abc";
+            }
+
+            contextual Order(n: Integer): List<String>
+              using [Collation]
+              rejects Code.Bad
+              verify "a pair sorts to itself" forall (n) where n >= 0 && n <= 100 {
+                (n) == [Label(n), "abc"]
+              }
+            {
+              return [Label(n), "abc"].sort(x => Show(x), Collation);
+            }
+            """);
+        var order = module.Declarations.OfType<FunctionDecl>().Single(f => f.ForallBlocks.Count > 0);
+
+        var result = ConjectureSampler.Sample(
+            order.ForallBlocks[0], order, module, 0xC0FFEE, caseCount: 50);
+
+        Assert.True(result.Outcome == ConjectureSampler.Outcome.Failed, $"{result.Outcome}: {result.Detail}");
+        Assert.Contains("Code", result.Detail, StringComparison.Ordinal);
     }
 }

@@ -9,12 +9,14 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// A landing that throws when a row runs (#751, R2.4). The gate leaves a
-/// constant to the run: one that fails its alias fails on every path, so the
-/// throw is a sure failure (TRULIC2173), whatever the clause declares. A
-/// landing the gate proved must never throw: where one does, the proof and
-/// the run disagree, and the build raises the soundness alarm (TRULIC3021).
-/// Where a landing is unproven, its TRULIC3020 already explains the throw.
+/// A landing that throws when a row runs (#751, R2.4). A row whose own input
+/// fails the alias of the parameter it is passed to fails on every run: a
+/// sure failure at that input (TRULIC2173), not the gate's. A landing the gate
+/// proved must never throw: where one does, the proof and the run disagree,
+/// and the build raises the soundness alarm (TRULIC3021), only where the gate
+/// proved that function's landings of that alias. Where one of them is
+/// unproven, its TRULIC3020 already explains the throw. The command line and
+/// the editor read a throw by the same rule.
 /// </summary>
 public class LandingRunFailureTests : IDisposable
 {
@@ -40,9 +42,9 @@ public class LandingRunFailureTests : IDisposable
     }
 
     [Fact]
-    public void AStringConstantThatFailsItsCheck_IsASureFailure_WhenTheRowRuns()
+    public void AStringConstantThatFailsItsCheck_IsASureFailure_BeforeAnyRowRuns()
     {
-        // The build judges numeric constants only; this one fails at run time.
+        // The build judges the constant itself, so no row needs to reach it.
         File.WriteAllText(Path.Combine(_tempDir, "Run.trulic"), """
             module Run.Probe
 
@@ -63,11 +65,50 @@ public class LandingRunFailureTests : IDisposable
 
         var error = Assert.Single(run.Diagnostics, d => d.Code == SureFailure);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        Assert.StartsWith("`CodeLength_rows` lands a constant that is not a valid Code: ", error.Message, StringComparison.Ordinal);
-        // The error points at the landing (`"ab"`), not at the row that ran it.
+        Assert.StartsWith("\"ab\" is not a valid Code: it fails `value.length == 3`", error.Message, StringComparison.Ordinal);
+        // The error points at the landing (`"ab"`), not at a row.
         Assert.Equal(11, error.Location.Line);
         Assert.Equal(20, error.Location.Column);
         Assert.DoesNotContain(run.Diagnostics, d => d.Code == SoundnessAlarm);
+    }
+
+    [Fact]
+    public void ARowInputThatFailsItsParametersAlias_IsTheRowsOwnSureFailure()
+    {
+        // `Minus(5)` is -5, which the row converts into `w: WireId` before
+        // `Show` runs. No landing of `Show` threw, and the gate proved none.
+        File.WriteAllText(Path.Combine(_tempDir, "Row.trulic"), """
+            module Row.Probe
+
+            type WireId: Integer
+              check value >= 0 rejects OutOfRange("a wire id is not negative")
+
+            pure Minus(x: Integer): Integer
+              verify "m" {
+                (5) == -5
+              }
+            {
+              return x - 10;
+            }
+
+            pure Show(w: WireId): Integer
+              verify "s" {
+                (1) == 1
+                (Minus(5)) == -5
+              }
+            {
+              return w.Value;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == SoundnessAlarm);
+        var error = Assert.Single(run.Diagnostics, d => d.Code == SureFailure);
+        Assert.Equal((17, 6), (error.Location.Line, error.Location.Column));
+        Assert.StartsWith(
+            "`Show_s_Case2` passes `Minus(5)` as `w`, which is not a valid WireId: ",
+            error.Message, StringComparison.Ordinal);
     }
 
     private const string Proven = """
@@ -124,6 +165,43 @@ public class LandingRunFailureTests : IDisposable
         Assert.Equal(SoundnessAlarm, alarm.Diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, alarm.Diagnostic.Severity);
         Assert.Contains("threw at a landing the gate proved valid", alarm.Diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AThrowWhereTheGateProvedNoLandingOfThatAlias_IsNoAlarm()
+    {
+        // The alarm accuses a proof; with no proven landing of `WireId` in
+        // `Make`, there is none to accuse.
+        const string file = "/probe/Alarm.trulic";
+
+        var found = VerifyRunner.LandingRunFailures(
+            [Thrown(file)],
+            new ModuleVcGenerator.Output([], []),
+            [TrulicParser.Parse(Proven)],
+            [file]);
+
+        Assert.Empty(found);
+    }
+
+    [Fact]
+    public void AnUnprovenLandingElsewhere_DoesNotHideTheAlarm()
+    {
+        // The unproven landing is another function's: it explains only its
+        // own throws.
+        const string file = "/probe/Alarm.trulic";
+        var elsewhere = Landing(file, VerificationState.Failed) with
+        {
+            EntryName = "vc.landing.Other.WireId.20.5",
+            TargetFunction = "Alarm.Probe.Other",
+        };
+
+        var found = VerifyRunner.LandingRunFailures(
+            [Thrown(file)],
+            new ModuleVcGenerator.Output([Landing(file, VerificationState.Verified), elsewhere], []),
+            [TrulicParser.Parse(Proven)],
+            [file]).ToList();
+
+        Assert.Equal(SoundnessAlarm, Assert.Single(found).Diagnostic.Code);
     }
 
     [Fact]

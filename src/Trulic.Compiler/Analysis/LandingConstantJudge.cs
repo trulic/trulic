@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
@@ -9,18 +10,23 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Judges every landing of a numeric constant against its alias's checks
-/// without Z3 (#751), so <c>dotnet build</c> and the editor report a sure
-/// failure as <see cref="DiagnosticCodes.SureLandingFailure"/>. A constant that
-/// fails a check fails on every path, so a declared rejection does not excuse
-/// it: the author writes <c>reject</c>.
+/// Judges every landing of a constant against its alias's checks without Z3
+/// (#751), so <c>dotnet build</c> and the editor report a sure failure as
+/// <see cref="DiagnosticCodes.SureLandingFailure"/>. A constant that fails a
+/// check fails on every path, so a declared rejection does not excuse it: the
+/// author writes <c>reject</c>.
 /// <para>
-/// The arithmetic is the host's: <c>long</c> with overflow checks for an
-/// <c>Integer</c> base and <c>decimal</c> for a <c>Decimal</c> one, so a value
-/// and a bound compare as the emitted check compares them. A check this judge
-/// cannot evaluate (a call, a member, a division) leaves the landing to the
-/// proof gate. Any other constant (a string, <c>Bytes.FromHex</c>) is judged
-/// by running the emitted check, never here.
+/// A constant is a number (a literal, a negated one, or <c>+ - *</c> over
+/// them) or a string literal. The arithmetic is the host's: <c>long</c> with
+/// overflow checks for an <c>Integer</c> base and <c>decimal</c> for a
+/// <c>Decimal</c> one, so a value and a bound compare as the emitted check
+/// compares them. A string is read as the runtime reads it: <c>length</c>,
+/// <c>contains</c>, <c>startsWith</c>, <c>endsWith</c> and <c>==</c>, all
+/// ordinal, over a string with no surrogate pair (where <c>length</c> counts
+/// code points and the host counts UTF-16 units, the judge does not guess). A
+/// check this judge cannot evaluate (another call or member, a division)
+/// leaves the landing to the proof gate, like any other value, a call over
+/// constants among them.
 /// </para>
 /// </summary>
 internal static class LandingConstantJudge
@@ -100,7 +106,7 @@ internal static class LandingConstantJudge
             or CallExpr { Target: QualifiedIdentifierExpr { Parts: ["List", "Repeat"] } };
 
     /// <summary>Whether this judge decides <paramref name="value"/> at
-    /// <paramref name="alias"/>: a numeric constant every check of which it
+    /// <paramref name="alias"/>: a constant every check of which it
     /// evaluates. Such a landing needs no proof: it passes, or the build
     /// reports it.</summary>
     internal static bool Judges(AstNode value, TypeAliasDecl alias, bool isDecimal)
@@ -113,6 +119,97 @@ internal static class LandingConstantJudge
                 return false;
             if (!holds)
                 return true;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// A constant the checks of <paramref name="alias"/> accept, as source
+    /// text, or null where this judge finds none: the base type's zero, one
+    /// and minus one, then each number a check names and its neighbours, then
+    /// for a <c>String</c> each text a check names and a run of letters as
+    /// long as each number a check names. A quick fix that needs a value of
+    /// the alias writes it (#751).
+    /// </summary>
+    internal static string? AcceptedConstant(TypeAliasDecl alias, string baseType)
+    {
+        var at = alias.Location;
+        var numbers = new List<string>();
+        var texts = new List<string>();
+        foreach (var check in alias.Checks)
+            Gather(check.Condition);
+        IEnumerable<string> candidates = baseType switch
+        {
+            "Integer" => IntegerSeeds.Concat(numbers
+                .Select(n => long.TryParse(n, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l) ? (long?)l : null)
+                .Where(l => l is not null)
+                .SelectMany(l => new[] { l!.Value, l.Value + 1, l.Value - 1 })
+                .Select(l => l.ToString(CultureInfo.InvariantCulture))),
+            "Decimal" => DecimalSeeds.Concat(numbers
+                .Select(n => decimal.TryParse(n, NumberStyles.Number, CultureInfo.InvariantCulture, out var d) ? (decimal?)d : null)
+                .Where(d => d is not null)
+                .SelectMany(d => new[] { d!.Value, d.Value + 0.01m, d.Value - 0.01m, d.Value + 1m, d.Value - 1m })
+                .Select(d => d.ToString(d == decimal.Truncate(d) ? "0.0" : "0.0###########################", CultureInfo.InvariantCulture))),
+            "Boolean" => BooleanSeeds,
+            _ => Array.Empty<string>(),
+        };
+        foreach (var candidate in candidates.Distinct(StringComparer.Ordinal))
+            if (Passes(Spelled(candidate, at), alias, baseType is "Decimal") == true)
+                return candidate;
+        if (baseType is not "String")
+            return null;
+        var lengths = numbers
+            .Select(n => int.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out var i) ? i : -1)
+            .Where(i => i is > 0 and <= 64)
+            .SelectMany(i => new[] { new string('a', i), new string('a', i + 1) });
+        foreach (var text in texts.Prepend("").Concat(lengths).Distinct(StringComparer.Ordinal))
+            if (!HasSurrogate(text) && text.IndexOfAny(Unwritable) < 0
+                && Passes(new LiteralExpr(LiteralKind.String, text, at), alias, isDecimal: false) == true)
+                return $"\"{text}\"";
+        return null;
+
+        void Gather(AstNode node)
+        {
+            if (node is LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } number)
+                numbers.Add(number.RawValue.Replace("_", ""));
+            else if (node is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
+                numbers.Add("-" + negated.RawValue.Replace("_", ""));
+            else if (node is LiteralExpr { Kind: LiteralKind.String } text)
+                texts.Add(text.RawValue);
+            foreach (var child in AstWalk.Children(node))
+                Gather(child);
+        }
+    }
+
+    private static readonly string[] IntegerSeeds = ["0", "1", "-1"];
+    private static readonly string[] DecimalSeeds = ["0.0", "1.0", "-1.0"];
+    private static readonly string[] BooleanSeeds = ["false", "true"];
+
+    /// <summary>Characters a fallback text does not carry: a quote, an escape
+    /// or an interpolation brace would need spelling, not copying.</summary>
+    private static readonly char[] Unwritable = ['"', '\\', '\n', '\r', '\t', '{', '}'];
+
+    /// <summary>A candidate's source text as the node the judge reads.</summary>
+    private static AstNode Spelled(string candidate, SourceLocation at) => candidate switch
+    {
+        "true" or "false" => new LiteralExpr(LiteralKind.Boolean, candidate, at),
+        _ when candidate.StartsWith("-", StringComparison.Ordinal) => new UnaryExpr("-", Spelled(candidate[1..], at), at),
+        _ => new LiteralExpr(candidate.IndexOf('.') >= 0 ? LiteralKind.Decimal : LiteralKind.Integer, candidate, at),
+    };
+
+    /// <summary>Whether <paramref name="value"/> passes every check of
+    /// <paramref name="alias"/>: true or false where this judge decides it,
+    /// null where it does not.</summary>
+    internal static bool? Passes(AstNode value, TypeAliasDecl alias, bool isDecimal)
+    {
+        if (ConstantOf(value, isDecimal) is not { } constant)
+            return null;
+        foreach (var check in alias.Checks)
+        {
+            if (Evaluate(check.Condition, constant) is not bool holds)
+                return null;
+            if (!holds)
+                return false;
         }
         return true;
     }
@@ -147,14 +244,18 @@ internal static class LandingConstantJudge
     {
         decimal d => d.ToString(CultureInfo.InvariantCulture),
         long l => l.ToString(CultureInfo.InvariantCulture),
+        string text => $"\"{CommonEmitter.EscapeStringLiteral(text)}\"",
         _ => value.ToString() ?? "",
     };
 
-    /// <summary>The host value of a numeric constant at a slot of the given
-    /// base: a literal, a negated one, or <c>+ - *</c> over them. Null for
-    /// anything else, and for a constant the host cannot hold.</summary>
+    /// <summary>The host value of a constant at a slot of the given base: a
+    /// number (a literal, a negated one, or <c>+ - *</c> over them) or a
+    /// string literal. Null for anything else, a call over constants among
+    /// them, and for a constant the host cannot hold.</summary>
     internal static object? ConstantOf(AstNode node, bool isDecimal)
     {
+        if (node is LiteralExpr { Kind: LiteralKind.String })
+            return Evaluate(node, value: null) as string;
         var value = Evaluate(node, value: null);
         return value switch
         {
@@ -165,9 +266,9 @@ internal static class LandingConstantJudge
     }
 
     /// <summary>The host value of <paramref name="node"/> with <c>value</c>
-    /// bound to <paramref name="value"/>: a <c>long</c>, a <c>decimal</c> or a
-    /// <c>bool</c>, or null where the judge does not read the form or the host
-    /// would throw.</summary>
+    /// bound to <paramref name="value"/>: a <c>long</c>, a <c>decimal</c>, a
+    /// <c>bool</c> or a <c>string</c>, or null where the judge does not read
+    /// the form or the host would throw.</summary>
     private static object? Evaluate(AstNode node, object? value)
     {
         try
@@ -179,6 +280,12 @@ internal static class LandingConstantJudge
                 LiteralExpr { Kind: LiteralKind.Decimal } literal
                     when decimal.TryParse(literal.RawValue.Replace("_", ""), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) => d,
                 LiteralExpr { Kind: LiteralKind.Boolean } literal => literal.RawValue == "true",
+                LiteralExpr { Kind: LiteralKind.String } literal when !HasSurrogate(literal.RawValue) => literal.RawValue,
+                MemberAccessExpr { MemberName: "length" } member => Evaluate(member.Object, value) is string text
+                    ? (long)text.Length
+                    : null,
+                CallExpr { Target: MemberAccessExpr member } call => StringMember(
+                    member.MemberName, Evaluate(member.Object, value), call.Arguments, value),
                 IdentifierExpr { Name: "value" } when value is not null => value,
                 UnaryExpr { Operator: "-" } unary => Evaluate(unary.Operand, value) switch
                 {
@@ -209,8 +316,43 @@ internal static class LandingConstantJudge
         }
     }
 
+    /// <summary>A string member the runtime reads the same way for a string
+    /// with no surrogate pair (<c>TrulicString</c>): its length in code points
+    /// and an ordinal search.</summary>
+    private static object? StringMember(string member, object? receiver, IReadOnlyList<AstNode> arguments, object? value)
+    {
+        if (receiver is not string text)
+            return null;
+        if (arguments.Count == 0)
+            return member == "length" ? (long)text.Length : null;
+        if (arguments.Count != 1 || Evaluate(arguments[0], value) is not string other)
+            return null;
+        return member switch
+        {
+            "contains" => text.IndexOf(other, StringComparison.Ordinal) >= 0,
+            "startsWith" => text.StartsWith(other, StringComparison.Ordinal),
+            "endsWith" => text.EndsWith(other, StringComparison.Ordinal),
+            _ => null,
+        };
+    }
+
+    private static bool HasSurrogate(string text)
+    {
+        foreach (var c in text)
+            if (char.IsSurrogate(c))
+                return true;
+        return false;
+    }
+
     private static object? Binary(string op, object? left, object? right)
     {
+        if (left is string ls && right is string rs)
+            return op switch
+            {
+                "==" => string.Equals(ls, rs, StringComparison.Ordinal),
+                "!=" => !string.Equals(ls, rs, StringComparison.Ordinal),
+                _ => null,
+            };
         if (left is bool lb && right is bool rb)
             return op switch { "==" => lb == rb, "!=" => lb != rb, _ => null };
         if (left is long ll && right is long rl)

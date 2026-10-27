@@ -378,42 +378,37 @@ public static class VerifyRunner
         System.Text.RegularExpressions.RegexOptions.Singleline | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     /// <summary>
-    /// A landing that threw when a row or the sampler ran (R2.4, #751). Where
-    /// the landing gate proved every landing, the host's
-    /// <c>AliasValidationException</c> means one of two things. A constant the
-    /// gate leaves to the run failed its alias, as on every path: a sure
-    /// failure (TRULIC2173). Otherwise a proven landing threw, so the proof
-    /// and the run disagree: a soundness alarm (TRULIC3021). Where a landing
-    /// is unproven, its TRULIC3020 already fails the build, and the throw is
-    /// that landing's counterexample, so nothing is added.
+    /// A landing that threw when a row or the sampler ran (R2.4, #751), read
+    /// by one rule wherever rows run, the command line and the editor alike.
+    /// A row whose own input fails the alias of the parameter it is passed to
+    /// fails on every run, before the function does anything: a sure failure
+    /// at that input (TRULIC2173), as a constant that fails its alias is. A
+    /// throw in the function is the soundness alarm (TRULIC3021) only where
+    /// the gate proved that function's landings of that alias, every one of
+    /// them: then the proof and the run disagree. Where one is unproven, its
+    /// TRULIC3020 already explains the throw, and where the gate proved none,
+    /// there is no proof to accuse; neither adds anything. A constant that
+    /// fails its alias never gets here: the build judges it.
     /// </summary>
     internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
         IReadOnlyList<VerificationResult> results,
         ModuleVcGenerator.Output output,
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths) =>
-        LandingRunFailures(results, output.Results, modules, modulePaths, alarmNeedsAProvenLanding: false);
+        LandingRunFailures(results, output.Results, modules, modulePaths);
 
     /// <summary>
     /// The same reading over the gate's rows <paramref name="landings"/>. The
-    /// editor holds the rows of whichever tiers have answered, so it passes
-    /// <paramref name="alarmNeedsAProvenLanding"/>: the alarm then needs a
-    /// proven row for the alias in the function that threw, and a throw
-    /// before the gate answered raises nothing.
+    /// editor holds the rows of whichever tiers have answered, so a throw
+    /// before the gate answered raises nothing there yet.
     /// </summary>
     internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<VerificationResult> landings,
         IReadOnlyList<ModuleDecl> modules,
-        IReadOnlyList<string> modulePaths,
-        bool alarmNeedsAProvenLanding)
+        IReadOnlyList<string> modulePaths)
     {
-        if (landings.Any(r => r.Claim == ModuleVcClaim.AliasLanding && r.State != VerificationState.Verified))
-            yield break;
         var paths = modulePaths.ToList();
-        // Built once, on the first throw, for every result that reads them.
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null;
-        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null;
         foreach (var result in results)
         {
             if (result.Claim != ModuleVcClaim.None
@@ -424,35 +419,75 @@ public static class VerifyRunner
             var file = paths.IndexOf(result.SourceFile);
             if (file < 0)
                 continue;
+            var module = modules[file];
             var alias = thrown.Groups["alias"].Value;
             var target = result.TargetFunction;
-            var onAlias = modules[file].Declarations.OfType<TypeAliasDecl>()
-                .Any(a => string.Equals($"{modules[file].Name}.{a.Name}", target, StringComparison.Ordinal));
-            moduleLookup ??= UfcsRewriter.BuildModuleLookup(modules);
-            calleeEmits ??= UfcsRewriter.BuildCalleeEmits(modules);
             var row = new SourceLocation(result.Line, result.Column);
-            var constant = onAlias
-                ? row
-                : LandingProofGenerator.ConstantLandingAt(modules, file, target, alias, moduleLookup, calleeEmits);
-            var sure = constant is not null;
-            var location = constant ?? row;
-            if (!sure && alarmNeedsAProvenLanding && !landings.Any(r => r.Claim == ModuleVcClaim.AliasLanding
-                    && r.State == VerificationState.Verified
-                    && string.Equals(r.TargetFunction, target, StringComparison.Ordinal)
-                    && r.EntryName.Contains($".{alias}.", StringComparison.Ordinal)))
-                continue;
-            yield return new ModuleDiagnostic(modules[file].Name, sure
-                ? new CompilerDiagnostic(
+            if (module.Declarations.OfType<TypeAliasDecl>()
+                .Any(a => string.Equals($"{module.Name}.{a.Name}", target, StringComparison.Ordinal)))
+            {
+                // An alias's own row: its input is the value that lands.
+                yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
-                    $"`{result.EntryName}` lands a constant that is not a valid {alias}: {result.Message}. "
+                    $"`{result.EntryName}` lands a value that is not a valid {alias}: {result.Message}. "
                     + "The value fails on every path, so a declared rejection does not make it valid.",
-                    DiagnosticSeverity.Error, location)
-                : new CompilerDiagnostic(
-                    DiagnosticCodes.LandingSoundnessAlarm,
-                    $"`{result.EntryName}` threw at a landing the gate proved valid: {result.Message}. "
-                    + "The proof and the run disagree; report it as a soundness defect of the landing gate.",
-                    DiagnosticSeverity.Error, location));
+                    DiagnosticSeverity.Error, row));
+                continue;
+            }
+            if (RowInputAt(module, target, row, alias) is { } input)
+            {
+                yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+                    DiagnosticCodes.SureLandingFailure,
+                    $"`{result.EntryName}` passes `{LandingProofGenerator.Describe(input.Value)}` as `{input.Parameter}`, "
+                    + $"which is not a valid {alias}: {result.Message}. The row's own input fails on every run, "
+                    + "before the function does anything.",
+                    DiagnosticSeverity.Error, input.Value.Location)
+                {
+                    Help = $"give the row an input the checks of {alias} accept.",
+                });
+                continue;
+            }
+            var proved = landings
+                .Where(r => r.Claim == ModuleVcClaim.AliasLanding
+                    && string.Equals(r.TargetFunction, target, StringComparison.Ordinal)
+                    && r.EntryName.Contains($".{alias}.", StringComparison.Ordinal))
+                .ToList();
+            if (proved.Count == 0 || proved.Any(r => r.State != VerificationState.Verified))
+                continue;
+            yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+                DiagnosticCodes.LandingSoundnessAlarm,
+                $"`{result.EntryName}` threw at a landing the gate proved valid: {result.Message}. "
+                + "The proof and the run disagree; report it as a soundness defect of the landing gate.",
+                DiagnosticSeverity.Error, row));
         }
+    }
+
+    /// <summary>
+    /// The input of the row at <paramref name="row"/> that is passed to a
+    /// parameter of type <paramref name="alias"/> and is no constant: the
+    /// value whose conversion threw, since a constant there is the build's
+    /// (TRULIC2173 before any row runs). Null where the row passes no such
+    /// input, so the throw came from the function.
+    /// </summary>
+    private static (AstNode Value, string Parameter)? RowInputAt(
+        ModuleDecl module, string target, SourceLocation row, string alias)
+    {
+        var function = module.Declarations.OfType<FunctionDecl>()
+            .FirstOrDefault(f => string.Equals($"{module.Name}.{f.Name}", target, StringComparison.Ordinal));
+        var assertion = function?.VerifyBlocks
+            .SelectMany(block => block.Assertions)
+            .FirstOrDefault(a => a.Location.Line == row.Line && a.Location.Column == row.Column);
+        if (function is null || assertion is null || assertion.Inputs.Count != function.Params.Count)
+            return null;
+        for (var i = 0; i < function.Params.Count; i++)
+        {
+            var parameter = function.Params[i];
+            var input = assertion.Inputs[i];
+            if (string.Equals(parameter.Type.Name.Split('.')[^1], alias, StringComparison.Ordinal)
+                && LandingConstantJudge.ConstantOf(input, isDecimal: false) is null)
+                return (input, parameter.Name);
+        }
+        return null;
     }
 
     /// <summary>

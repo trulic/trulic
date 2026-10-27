@@ -188,6 +188,97 @@ public class LandingSureFailureTests
         Assert.Empty(Sure(diagnostics));
     }
 
+    [Fact]
+    public void AStringConstantThatFailsItsCheck_IsJudgedByTheBuild_OnAPathNoRowReaches()
+    {
+        // Only a `(false)` row runs, so no row reaches the landing; the build
+        // evaluates `value.length() == 3` on the constant itself.
+        var diagnostics = Analyze("""
+            type Code: String
+              check value.length() == 3 rejects BadCode("a code has three letters")
+
+            pure G(b: Boolean): Integer
+              verify "g" {
+                (false) == 0
+              }
+            {
+              if (b) {
+                let c: Code = "toolong";
+                return c.Value.length();
+              }
+              return 0;
+            }
+            """);
+
+        var error = Assert.Single(Sure(diagnostics));
+        Assert.Equal((17, 19), (error.Location.Line, error.Location.Column));
+        Assert.Equal(
+            "\"toolong\" is not a valid Code: it fails `value.length() == 3` (Code.BadCode). "
+            + "The value fails on every path, so a declared rejection does not make it valid.",
+            error.Message);
+    }
+
+    [Theory]
+    [InlineData("value.length == 3", "\"abc\"")]
+    [InlineData("value.contains(\"@\")", "\"a@b\"")]
+    [InlineData("value.startsWith(\"x\") && value.endsWith(\"z\")", "\"xyz\"")]
+    [InlineData("value != \"\"", "\"x\"")]
+    public void AStringConstantThatPasses_IsNoError(string check, string constant)
+    {
+        var diagnostics = Analyze($$"""
+            type Code: String
+              check {{check}} rejects BadCode("a code")
+
+            pure G(): Code
+              verify "g" { () == {{constant}} }
+            {
+              return {{constant}};
+            }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+    }
+
+    [Theory]
+    [InlineData("value.contains(\"@\")", "\"ab\"")]
+    [InlineData("value.startsWith(\"x\") && value.endsWith(\"z\")", "\"xya\"")]
+    [InlineData("value != \"\"", "\"\"")]
+    public void AStringConstantThatFails_IsAnError(string check, string constant)
+    {
+        var diagnostics = Analyze($$"""
+            type Code: String
+              check {{check}} rejects BadCode("a code")
+
+            pure G(): Code
+              verify "g" { () rejects Code.BadCode }
+            {
+              return {{constant}};
+            }
+            """);
+
+        Assert.StartsWith($"{constant} is not a valid Code", Assert.Single(Sure(diagnostics)).Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AStringTheHostCountsDifferently_IsLeftToTheGate()
+    {
+        // A surrogate pair is one code point to `length` and two UTF-16 units
+        // to the host string; the build does not guess, so the landing is the
+        // proof gate's, not a sure failure here.
+        var diagnostics = Analyze("""
+            type Code: String
+              check value.length() == 3 rejects BadCode("a code has three letters")
+
+            pure G(): Code
+              verify "g" { () rejects Code.BadCode }
+            {
+              return "a👍";
+            }
+            """);
+
+        Assert.Empty(Sure(diagnostics));
+    }
+
     [Theory]
     [InlineData("TRULIC3020")]
     [InlineData("TRULIC3021")]

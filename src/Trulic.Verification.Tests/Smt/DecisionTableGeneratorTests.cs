@@ -3030,6 +3030,35 @@ pure Route(x: Integer): Integer {
     }
 
     [Fact]
+    public void TableAfterAnEarlyExit_ReadsTheNegatedGuard_AsAnElseWould()
+    {
+        // The guard clause narrows the table to `x >= 10`, as an explicit
+        // `else` does (#751). Read without it, the table had a false gap at
+        // 5..9 and its dead first row read as reachable.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer): Integer {
+  if (x < 10) {
+    return 1;
+  }
+  return table (x) {
+    (< 5) => 3
+    (>= 10) => 2
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 1", dead.Message, System.StringComparison.Ordinal);
+        Assert.Single(reach, r => r.State == VerificationState.Verified);
+    }
+
+    [Fact]
     public void TableUnderUnencodableGuard_Refuses_NotFalseFailed()
     {
         var results = RunResults(@"

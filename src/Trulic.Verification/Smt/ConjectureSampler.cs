@@ -1231,8 +1231,9 @@ public sealed class ConjectureSampler
         private readonly ModuleAnalysis? _analysis;
         private readonly Func<AstNode, int, bool>? _readsAliasValue;
         // The functions whose bodies or checks are running, innermost last.
-        // Empty while a row's inputs are evaluated.
-        private readonly List<FunctionDecl> _frames = new();
+        // Empty while a row's inputs are evaluated. A null frame is a lambda's
+        // body: the emitted lambda raises through no clause (#751).
+        private readonly List<FunctionDecl?> _frames = new();
 
         public Interpreter(
             FunctionDecl enclosing,
@@ -1251,6 +1252,11 @@ public sealed class ConjectureSampler
         /// code, until <see cref="Leave"/>: its checks and body.</summary>
         public void Enter(FunctionDecl function) => _frames.Add(function);
 
+        /// <summary>Run what follows as a lambda's body, until
+        /// <see cref="Leave"/>: a landing there that fails throws on the host,
+        /// whatever the enclosing function's clause carries.</summary>
+        private void EnterLambda() => _frames.Add(null);
+
         public void Leave() => _frames.RemoveAt(_frames.Count - 1);
 
         public object Eval(AstNode node, Dictionary<string, object> env)
@@ -1268,7 +1274,8 @@ public sealed class ConjectureSampler
         /// so the sample is excluded as for a callee's <c>check</c>; any other
         /// failing check throws on the host, which is a counter-example. A
         /// row input that fails its parameter's alias never reaches the
-        /// function, so it is excluded as well.
+        /// function, so it is excluded as well. A landing in a lambda's body
+        /// raises through no clause, so a failing one throws.
         /// </summary>
         private void Land(AstNode node, object value)
         {
@@ -1283,8 +1290,7 @@ public sealed class ConjectureSampler
                         continue;
                     if (_frames.Count == 0)
                         throw new LandingRejectedException(_enclosing, alias, check, valueEnv);
-                    var function = _frames[^1];
-                    if (Carries(function, alias, declaring, check))
+                    if (_frames[^1] is { } function && Carries(function, alias, declaring, check))
                         throw new LandingRejectedException(function, alias, check, valueEnv);
                     throw new LandingThrewException(alias, check, value);
                 }
@@ -1712,8 +1718,16 @@ public sealed class ConjectureSampler
                 {
                     [selector.Parameter] = value,
                 };
-                return Eval(selector.Body, local) as string
-                    ?? throw new InterpreterUnknownException("`sort` selector does not return text");
+                EnterLambda();
+                try
+                {
+                    return Eval(selector.Body, local) as string
+                        ?? throw new InterpreterUnknownException("`sort` selector does not return text");
+                }
+                finally
+                {
+                    Leave();
+                }
             }
 
             var collation = arguments.Count == 1

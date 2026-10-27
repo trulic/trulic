@@ -955,13 +955,12 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
     [Fact]
     public void MatchExhaustiveness_SubjectNarrowedByAnEarlyExitGuardClause_RoutesToRefused()
     {
-        // `site.Guards` is LEXICAL. An early-exit guard clause narrows
-        // everything below it — this match runs only under `n > 5`, and
-        // `n > 5` implies `n > 3` — but the binder attaches no guard to the
-        // statements that follow, while the identical program written with an
-        // explicit `else` gets one. Reading "no recorded guard" as "no
-        // narrowing" would make the verdict depend on which form the author
-        // wrote.
+        // An early-exit guard clause narrows everything below it: this match
+        // runs only under `n > 5`, and `n > 5` implies `n > 3`. The binder
+        // records that narrowing as a path guard on the statements that follow
+        // (#751), as it does for the identical program written with an
+        // explicit `else`, so the two forms get one verdict: the guard is an
+        // antecedent this tier does not encode, as in the test above.
         var output = Run(@"
 module Test.Match
 
@@ -974,7 +973,31 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Refused, matchVc.State);
-        Assert.Contains("referenced elsewhere", matchVc.Message, System.StringComparison.Ordinal);
+        Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_AfterAnEarlyExitOverAnotherName_RoutesToRefused_AsUnderAnElse()
+    {
+        // A listed verdict change of #751: the code after `if (stop) { return
+        // ns; }` runs under `!stop`, a path guard like the one an explicit
+        // `else` gives, and this tier refuses any path guard. Before the binder
+        // recorded the narrowing, this match was answered (Failed at n = 0)
+        // while the same program with an `else` was refused.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(ns: List<Integer>, n: Integer, stop: Boolean): List<Integer> {
+  if (stop) { return ns; }
+  return ns.filter(x => match n {
+    _ when n > 0 => true,
+    _ when n < 0 => false,
+  });
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
     }
 
     [Fact]

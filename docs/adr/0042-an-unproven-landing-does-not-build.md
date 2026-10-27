@@ -27,18 +27,23 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
 
 ## Decision
 
-1. **A sure failure is an error.** A numeric constant that fails a check of
-   its alias at a landing is TRULIC2173, an error, even when the function's
+1. **A sure failure is an error.** A constant that fails a check of its
+   alias at a landing is TRULIC2173, an error, even when the function's
    clause carries the rejection. The value fails on every path, so the author
-   writes `reject`. The source generator judges it with the host's `long` and
-   `decimal`, without a solver. Each result of an `if`, a `match` or a `table`
-   is its own landing. An operand of an operator and a verify row's
-   expectation are not landings, because the host builds no alias value
-   there. A constant of another type is left to the run, and a row that
-   throws at it reports TRULIC2173 at the constant. A landing whose
-   rejection the clause carries owes no proof. But when Z3 shows that no
-   value the landing can take passes the checks, the landing fails on every
-   path too, and it is TRULIC2173.
+   writes `reject`. The source generator judges it without a solver: a number
+   (a literal, a negated one, or `+ - *` over them) with the host's `long`
+   and `decimal`, and a string literal with `length`, `contains`,
+   `startsWith`, `endsWith` and `==` read as the runtime reads them. A check
+   it cannot evaluate leaves the landing to the gate, like any other value; a
+   call over constants (`Minus(5)`) is no constant. No row needs to reach the
+   landing. Each result of an `if`, a `match` or a `table` is its own
+   landing. An operand of an operator and a verify row's expectation are not
+   landings, because the host builds no alias value there. A row whose own
+   input fails the alias of the parameter it is passed to is TRULIC2173 at
+   that input. A landing whose rejection the clause carries owes no proof.
+   But when Z3 shows that the code reaches the landing and that no value it
+   takes there passes the checks, the landing fails on every path too, and
+   it is TRULIC2173. A landing no input reaches fails nowhere.
 2. **A possible failure needs a proof.** A landing whose rejection the clause
    does not carry, and that no `match Alias(value)` handles, is a claim. The
    proof gate is `trulic compile` and the editor. ADR-0016 already keeps
@@ -46,9 +51,15 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
    gate asks Z3 to prove the alias's checks from the facts in scope only: the
    checks of an alias-typed parameter, field or callee result, the path
    conditions, an earlier exit from the path, and an earlier landing on the
-   path. A result of a `table` is read where its row matches and no row
-   above it matches. A fact the tier cannot read is left out, which is
-   sound, and the message names it.
+   path. The shared binder gives each landing its scope and its path: an
+   `if` side, the code after an `if` one side of which always exits, a
+   `match` arm's pattern and `when`, and a `table` row where it matches and
+   no row above it does. A name an arm or a lambda binds is that binding's
+   own value, never an outer one it shadows. A fact the code states (a
+   callee's check, a nonzero divisor, an earlier landing) counts only where
+   that code is known to have run, and a branch whose condition the tier
+   cannot read gives no fact outside it. A fact the tier cannot read is left
+   out, which is sound, and the message names it.
 3. **An unproven landing is TRULIC3020**, an error at the value, locked
    against `trulic.json`. The message is Z3's counterexample, or "cannot
    prove: Z3 does not read X". Z3 moves each input of a counterexample
@@ -59,8 +70,11 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
    does not answer a landing.
 4. **A proven landing keeps its run-time check.** A row or a sample that
    throws at a landing the gate proved is TRULIC3021, an error locked against
-   `trulic.json`: a soundness alarm for the gate. The editor runs rows too,
-   so it raises TRULIC3021 when the gate has proved that landing.
+   `trulic.json`: a soundness alarm for the gate. It needs a proof to accuse:
+   the gate proved every landing of that alias in that function. Where one is
+   unproven, its TRULIC3020 explains the throw, and a row input that fails
+   its parameter's alias is the row's own TRULIC2173. The command line and
+   the editor read a throw by the same rule.
 5. **Landing results use the per-function proof cache**, keyed by the target
    and the landing, so an unchanged function is not proved again.
 6. **Mutation judges the landings of each variant.** A variant whose landing
@@ -105,8 +119,9 @@ a `Decimal` may not hold. Laws that hold whatever the run rounds, such as
 - `dotnet build` judges constants only. A project that builds only with the
   source generator does not run the gate; `trulic compile` does.
 - A Z3 limit becomes a build error with a named reason, not a sampled
-  verdict. A filter's result and the condition of a `table` row are such
-  limits today.
+  verdict. A filter's result, a `String` the checks read beyond what the
+  build evaluates, and an arm pattern the tier does not state (`Some(n)`)
+  are such limits today.
 
 ## Alternatives
 

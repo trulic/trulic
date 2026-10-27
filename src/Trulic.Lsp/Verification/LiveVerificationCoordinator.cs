@@ -175,14 +175,15 @@ public sealed class LiveVerificationCoordinator : IDisposable
             .Select(t => t.Diagnostic)
             .ToList();
 
-        // A row that threw at a landing (#751, R2.4): a constant that fails
-        // its alias is a sure failure (TRULIC2173), and a throw at a landing
-        // the gate proved is the soundness alarm (TRULIC3021), as in
-        // `trulic compile`. Only this file's rows are stored, so only the
-        // target's path is named.
+        // A row that threw at a landing (#751, R2.4), by the rule
+        // `trulic compile` reads it with: a row input that fails its
+        // parameter's alias is a sure failure (TRULIC2173), and a throw where
+        // the gate proved the function's landings of that alias is the
+        // soundness alarm (TRULIC3021). Only this file's rows are stored, so
+        // only the target's path is named.
         var paths = closure.Select((_, i) => i == 0 ? filePath : string.Empty).ToList();
         diagnostics.AddRange(VerifyRunner.LandingRunFailures(
-                results, results, closure, paths, alarmNeedsAProvenLanding: true)
+                results, results, closure, paths)
             .Select(found => found.Diagnostic));
         return diagnostics;
     }

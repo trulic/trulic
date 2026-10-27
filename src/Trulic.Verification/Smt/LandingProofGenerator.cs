@@ -20,27 +20,38 @@ namespace Trulic.Verification.Smt;
 /// prove is <see cref="DiagnosticCodes.UnprovenLanding"/>, an error no project
 /// config can lower.
 /// <para>
-/// <b>What a proof may assume.</b> The alias checks of the root's inputs (a
-/// parameter, a field, a lambda parameter typed by its list), the root's entry
-/// preconditions (a function's earlier <c>check</c>s), the path guards that
-/// reach the landing, the checks of an inlined callee and the alias checks of
-/// what a projection or a callee returns, and every landing before it on its
-/// path, which passed or the code left. Never a <c>where</c> clause or a
+/// <b>Where a landing stands.</b> The shared binder (<see cref="BoundSites"/>)
+/// gives each landing its site: the names in scope with their types, the path
+/// guards that reach it (an <c>if</c> side, the code after an <c>if</c> one
+/// side of which always exits, a match arm's pattern and <c>when</c>, a table
+/// row and the rows above it, the root's preconditions) and the <c>let</c>s it
+/// may read. The gate does not walk scope or paths itself.
+/// </para>
+/// <para>
+/// <b>What a proof may assume.</b> Each name the landing reads is a value of
+/// its type with that type's alias checks: a parameter, a field, a lambda
+/// parameter typed by its list, an arm's payload, a <c>let</c>, which also
+/// equals its initializer. Then the site's guards, the checks of an inlined
+/// callee and the alias checks of what a projection or a callee returns, and
+/// each earlier landing that always runs before this one: its value passed
+/// its alias, or the code left. An earlier landing counts only where its
+/// guards are a prefix of this one's, it is not in a lambda, and no condition
+/// the binder does not record stands over it; a fact the code states while
+/// it reads that landing comes with it. Never a <c>where</c> clause or a
 /// <c>forall</c> binding, and never the landing's own check.
 /// </para>
 /// <para>
-/// <b>Only the landing is read.</b> The root is walked statement by
-/// statement, and a statement Z3 does not read loses only the facts it would
-/// have given: a guard it cannot read is not assumed, and a <c>let</c> it
-/// cannot read holds any value of its type. Dropping a fact can make a true
-/// landing unprovable, never a false one proved. A landing whose own value Z3
-/// does not read, or whose proof needed a dropped fact, is reported as
-/// "cannot prove: Z3 does not read …" rather than with a counterexample.
+/// <b>Only the landing is read.</b> A guard, a <c>let</c> or a lambda's list
+/// Z3 does not read loses only the fact it would have given. Dropping a fact
+/// can make a true landing unprovable, never a false one proved. A landing
+/// whose own value Z3 does not read, or whose proof needed a dropped fact, is
+/// reported as "cannot prove: Z3 does not read …" rather than with a
+/// counterexample.
 /// </para>
 /// <para>
-/// A numeric constant is judged by <see cref="LandingConstantJudge"/> in the
-/// build, and any other constant by running the emitted check, so neither
-/// reaches Z3 here.
+/// A constant the build judges (<see cref="LandingConstantJudge"/>: a number,
+/// or a string whose checks it evaluates) never reaches Z3 here; every other
+/// value, a call over constants among them, does.
 /// </para>
 /// </summary>
 internal static class LandingProofGenerator
@@ -79,14 +90,17 @@ internal static class LandingProofGenerator
                     string.Equals($"{module.Name}.{f.Name}", root.TargetFqn, StringComparison.Ordinal)
                     && (ReferenceEquals(f.Body, root.Node) || f.Checks.Any(c => ReferenceEquals(c.Condition, root.Node))))
                 : null;
-            var owed = OwedIn(root, function, analysis);
+            var sites = RootSites.Collect(root, analysis);
+            var owed = OwedIn(sites, function, analysis);
             if (owed.Count == 0)
                 continue;
             var proved = new Lazy<IReadOnlyList<Outcome>>(
-                () => ProveRoot(root, owed, analysis, sourceFile, module),
+                () => ProveRoot(root, sites, owed, analysis, sourceFile, module),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
-            foreach (var landing in owed)
+            for (var index = 0; index < owed.Count; index++)
             {
+                var landing = owed[index].Landing;
+                var at = index;
                 var entry = EntryName(root, landing);
                 var key = cache?.KeyFor(module.Name, root.TargetFqn, landing);
                 var hit = key is { } k ? cache!.TryGet(module.Name, k) : null;
@@ -107,7 +121,7 @@ internal static class LandingProofGenerator
                         }
                         else
                         {
-                            outcome = proved.Value[owed.IndexOf(landing)];
+                            outcome = proved.Value[at];
                             if (key is { } put)
                                 cache!.Put(module.Name, put, outcome.Result);
                         }
@@ -123,123 +137,202 @@ internal static class LandingProofGenerator
     private static string EntryName(CodeRoot root, Owed landing) =>
         $"vc.landing.{root.ContextName}.{landing.Alias.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}";
 
-    /// <summary>The landings under <paramref name="root"/> that owe a proof,
-    /// in source order, lambdas included.</summary>
-    internal static List<Owed> OwedIn(CodeRoot root, FunctionDecl? function, ModuleAnalysis analysis)
+    /// <summary>The landings of a root that owe a proof, in the binder's
+    /// order, lambdas included, each with its site.</summary>
+    private static List<(Owed Landing, LandingSite Site)> OwedIn(
+        RootSites sites, FunctionDecl? function, ModuleAnalysis analysis)
     {
-        var owed = new List<Owed>();
+        var owed = new List<(Owed Landing, LandingSite Site)>();
         var channels = function is null ? ChannelSet.Empty : RejectionChannels.Of(function, analysis.RejectionDomains);
-        Walk(root.Node, inLambda: false);
+        foreach (var site in sites.Landings)
+        {
+            foreach (var (alias, declaring) in site.Aliases)
+            {
+                if (owed.Any(o => ReferenceEquals(o.Landing.Node, site.Known) && ReferenceEquals(o.Landing.Alias, alias)))
+                    continue;
+                var value = ValueOf(site.Known, alias, analysis);
+                var reached = ValueOf(site.Site.Node, alias, site.Known, analysis);
+                if (LandingSites.ResultLeaves(reached).All(leaf => JudgedWithoutZ3(leaf, alias, analysis)))
+                    continue;
+                var accepted = site.InLambda ? [] : RejectionChannels.AcceptedAt(channels, alias, declaring, analysis);
+                var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
+                var checks = alias.Checks
+                    .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope) is not { } kind
+                        || !accepted.Any(k => k.SameAs(kind)))
+                    .ToList();
+                if (checks.Count == 0)
+                {
+                    // Carried: a failure rejects through the clause, unless it
+                    // fails on every path.
+                    if (alias.Checks.Count > 0)
+                        owed.Add((new Owed(site.Known, value, alias, declaring, alias.Checks.ToList(), site.InLambda, function,
+                            owed.Count, Carried: true), site));
+                    continue;
+                }
+                owed.Add((new Owed(site.Known, value, alias, declaring, checks, site.InLambda, function, owed.Count), site));
+            }
+        }
         return owed;
-
-        void Walk(AstNode node, bool inLambda)
-        {
-            if (node is MatchExpr { Subject: CallExpr subject } match && LandingSites.IsHandledAliasCall(subject, analysis))
-            {
-                foreach (var argument in subject.Arguments)
-                    Walk(argument, inLambda);
-                foreach (var child in AstWalk.Children(match))
-                    if (!ReferenceEquals(child, subject))
-                        Walk(child, inLambda);
-                return;
-            }
-            foreach (var (alias, declaring) in LandingSites.LandingsAt(node, analysis))
-                Consider(node, alias, declaring, inLambda);
-            var lambda = inLambda || node is LambdaExpr;
-            foreach (var child in AstWalk.Children(node))
-                Walk(child, lambda);
-        }
-
-        void Consider(AstNode node, TypeAliasDecl alias, ModuleDecl declaring, bool inLambda)
-        {
-            if (owed.Any(o => ReferenceEquals(o.Node, node) && ReferenceEquals(o.Alias, alias)))
-                return;
-            var value = LandingSites.AliasCalled(node, analysis) is { } called && ReferenceEquals(called.Alias, alias)
-                ? ((CallExpr)node).Arguments[0]
-                : node;
-            if (LandingSites.ResultLeaves(value).All(leaf => JudgedWithoutZ3(leaf, alias, analysis)))
-                return;
-            var accepted = inLambda ? [] : RejectionChannels.AcceptedAt(channels, alias, declaring, analysis);
-            var scope = RejectionScope.For(declaring, analysis.VisibleModules.ToList());
-            var checks = alias.Checks
-                .Where(check => AliasRejectionKinds.KindOf(check, declaring.Name, alias, scope) is not { } kind
-                    || !accepted.Any(k => k.SameAs(kind)))
-                .ToList();
-            if (checks.Count == 0)
-            {
-                // Carried: a failure rejects through the clause, unless it
-                // fails on every path.
-                if (alias.Checks.Count > 0)
-                    owed.Add(new Owed(node, value, alias, declaring, alias.Checks.ToList(), inLambda, function, owed.Count, Carried: true));
-                return;
-            }
-            owed.Add(new Owed(node, value, alias, declaring, checks, inLambda, function, owed.Count));
-        }
     }
+
+    /// <summary>The value a landing node lands at <paramref name="alias"/>:
+    /// the argument of an explicit alias call, else the node.</summary>
+    private static AstNode ValueOf(AstNode node, TypeAliasDecl alias, ModuleAnalysis analysis) =>
+        ValueOf(node, alias, node, analysis);
+
+    /// <summary>The same, for a node of the binder's tree whose typed-table
+    /// counterpart is <paramref name="known"/>.</summary>
+    private static AstNode ValueOf(AstNode node, TypeAliasDecl alias, AstNode known, ModuleAnalysis analysis) =>
+        LandingSites.AliasCalled(known, analysis) is { } called && ReferenceEquals(called.Alias, alias)
+            && node is CallExpr { Arguments.Count: 1 } call
+            ? call.Arguments[0]
+            : node;
+
+    /// <summary>Whether the build judges this landing without Z3: a constant
+    /// <see cref="LandingConstantJudge"/> evaluates every check of. It passes,
+    /// or the build reports it (TRULIC2173). Any other value, a call over
+    /// constants among them, is the gate's.</summary>
+    private static bool JudgedWithoutZ3(AstNode value, TypeAliasDecl alias, ModuleAnalysis analysis) =>
+        LandingConstantJudge.Judges(value, alias, analysis.BaseTypeName(alias.BaseType) is "Decimal");
+
+    // ---------------------------------------------------------------------
+    // Sites
+    // ---------------------------------------------------------------------
+
+    /// <summary>One node that lands: its site, the node the typed table knows
+    /// at that place, the aliases it lands at, whether it runs in a lambda,
+    /// and its place in the binder's order.</summary>
+    private sealed record LandingSite(
+        BoundSite Site,
+        AstNode Known,
+        IReadOnlyList<(TypeAliasDecl Alias, ModuleDecl Declaring)> Aliases,
+        bool InLambda,
+        int Order);
 
     /// <summary>
-    /// Where <paramref name="targetFqn"/> lands a constant at the alias
-    /// <paramref name="aliasName"/> (R2.4), or null where it lands none: a
-    /// value no path changes, which the gate leaves to the run, so its failure
-    /// at run time is a sure failure rather than a proof the run contradicts.
-    /// The location is the constant's own, so the error points at the
-    /// landing rather than at the row that ran it.
+    /// The sites of one root, read off the shared binder: each node that lands,
+    /// each result of a conditional landing (each lands on its own, R2.1), and
+    /// each lambda with the call that passes it. The binder gives them in the
+    /// order the code evaluates them: a node before what it holds, and the
+    /// parts of a node left to right.
     /// </summary>
-    internal static SourceLocation? ConstantLandingAt(
-        IReadOnlyList<ModuleDecl> modules, int moduleIndex, string targetFqn, string aliasName,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
-        IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits)
+    private sealed class RootSites
     {
-        var module = UfcsRewriter.RewriteModule(
-            modules[moduleIndex], allModules: modules, moduleLookup: moduleLookup, calleeEmits: calleeEmits);
-        var analysis = ModuleAnalysis.Build(module, modules);
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        private readonly ModuleAnalysis _analysis;
+
+        // Where the binder rebuilt the root (one that reads `self`), the node
+        // the typed table knows at the same place.
+        private readonly Dictionary<(Type, SourceLocation, SourceLocation?), AstNode>? _known;
+        private readonly HashSet<AstNode> _handled = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<AstNode> _results = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<AstNode, HashSet<AstNode>> _within = new(ReferenceEqualityComparer.Instance);
+
+        public CodeRoot Root { get; }
+        public List<LandingSite> Landings { get; } = new();
+        public Dictionary<AstNode, (BoundSite Site, int Order)> ByNode { get; } = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>Each lambda, with the call that passes it (null for a
+        /// lambda no call passes).</summary>
+        public List<(LambdaExpr Lambda, CallExpr? Call)> Lambdas { get; } = new();
+
+        private RootSites(CodeRoot root, ModuleAnalysis analysis)
         {
-            if (!string.Equals(root.TargetFqn, targetFqn, StringComparison.Ordinal))
-                continue;
-            foreach (var landing in LandingSites.In(root.Node, analysis))
+            Root = root;
+            _analysis = analysis;
+            if (!root.Scope.ContainsKey("self") && FreeIdentifiers.ReferencesName(root.Node, "self"))
             {
-                if (!string.Equals(landing.Alias.Name, aliasName, StringComparison.Ordinal))
-                    continue;
-                var value = LandingSites.AliasCalled(landing.Node, analysis) is not null
-                    ? ((CallExpr)landing.Node).Arguments[0]
-                    : landing.Node;
-                if (LandingSites.ResultLeaves(value).FirstOrDefault(leaf => IsConstant(leaf, analysis)) is { } constant)
-                    return constant.Location;
+                _known = new Dictionary<(Type, SourceLocation, SourceLocation?), AstNode>();
+                Index(root.Node);
             }
         }
-        return null;
-    }
 
-    /// <summary>Whether a constant judges this landing without Z3: a numeric
-    /// one the build evaluates, or any other constant, which the emitted
-    /// check judges when it runs.</summary>
-    private static bool JudgedWithoutZ3(AstNode value, TypeAliasDecl alias, ModuleAnalysis analysis)
-    {
-        if (!IsConstant(value, analysis))
-            return false;
-        var isDecimal = analysis.BaseTypeName(alias.BaseType) is "Decimal";
-        return LandingConstantJudge.ConstantOf(value, isDecimal) is null
-            || LandingConstantJudge.Judges(value, alias, isDecimal);
-    }
-
-    /// <summary>Whether <paramref name="node"/> reads no value of its scope:
-    /// literals, variants and calls over them.</summary>
-    private static bool IsConstant(AstNode node, ModuleAnalysis analysis)
-    {
-        switch (node)
+        public static RootSites Collect(CodeRoot root, ModuleAnalysis analysis)
         {
-            case LiteralExpr:
+            var sites = new RootSites(root, analysis);
+            var collected = BoundSites.Collect(root, analysis, sites.Select);
+            for (var order = 0; order < collected.Count; order++)
+            {
+                var site = collected[order];
+                if (!sites.ByNode.ContainsKey(site.Node))
+                    sites.ByNode[site.Node] = (site, order);
+                switch (site.Node)
+                {
+                    case CallExpr call when call.Arguments.Any(a => a is LambdaExpr):
+                        foreach (var lambda in call.Arguments.OfType<LambdaExpr>())
+                            sites.Lambdas.Add((lambda, call));
+                        break;
+                    case LambdaExpr lambda:
+                        sites.Lambdas.Add((lambda, null));
+                        break;
+                }
+                if (sites._handled.Contains(site.Node))
+                    continue;
+                var aliases = LandingSites.LandingsAt(sites.Known(site.Node), analysis);
+                if (aliases.Count == 0)
+                    continue;
+                var inLambda = sites.Lambdas.Any(l => sites.Within(site.Node, l.Lambda));
+                sites.Landings.Add(new LandingSite(site, sites.Known(site.Node), aliases, inLambda, order));
+            }
+            return sites;
+        }
+
+        /// <summary>The binder's selector: a node that lands (not the subject
+        /// of a handled <c>match Alias(value)</c>), each result of its value,
+        /// and each lambda with the call that passes it.</summary>
+        private bool Select(AstNode node)
+        {
+            if (node is MatchExpr { Subject: CallExpr subject }
+                && Known(subject) is CallExpr known
+                && LandingSites.IsHandledAliasCall(known, _analysis))
+                _handled.Add(subject);
+            if (node is LambdaExpr || (node is CallExpr call && call.Arguments.Any(a => a is LambdaExpr)))
                 return true;
-            case ItExpr or LambdaExpr:
+            if (_results.Contains(node))
+                return true;
+            if (_handled.Contains(node))
                 return false;
-            case IdentifierExpr or QualifiedIdentifierExpr:
-                return analysis.Typed.SymbolOf(node) is Trulic.Compiler.Analysis.Binding.Symbol.Variant or Trulic.Compiler.Analysis.Binding.Symbol.Declaration;
-            default:
-                foreach (var child in AstWalk.Children(node))
-                    if (!IsConstant(child, analysis))
-                        return false;
-                return node is UnaryExpr or BinaryExpr or CallExpr or ListExpr or SomeExpr or NoneExpr;
+            var landings = LandingSites.LandingsAt(Known(node), _analysis);
+            if (landings.Count == 0)
+                return false;
+            foreach (var (alias, _) in landings)
+                foreach (var leaf in LandingSites.ResultLeaves(ValueOf(node, alias, Known(node), _analysis)))
+                    if (!ReferenceEquals(leaf, node))
+                        _results.Add(leaf);
+            return true;
+        }
+
+        /// <summary>The node the typed table knows at <paramref name="node"/>'s
+        /// place: the node itself, unless the binder rebuilt the root.</summary>
+        public AstNode Known(AstNode node) =>
+            _known is not null && _known.TryGetValue((node.GetType(), node.Location, node.End), out var known)
+                ? known
+                : node;
+
+        private void Index(AstNode node)
+        {
+            _known!.TryAdd((node.GetType(), node.Location, node.End), node);
+            foreach (var child in AstWalk.Children(node))
+                Index(child);
+        }
+
+        /// <summary>Whether <paramref name="node"/> is <paramref name="container"/>
+        /// or lies inside it.</summary>
+        public bool Within(AstNode node, AstNode container)
+        {
+            if (!_within.TryGetValue(container, out var inside))
+            {
+                inside = new HashSet<AstNode>(ReferenceEqualityComparer.Instance);
+                Gather(container, inside);
+                _within[container] = inside;
+            }
+            return inside.Contains(node);
+
+            static void Gather(AstNode at, HashSet<AstNode> into)
+            {
+                into.Add(at);
+                foreach (var child in AstWalk.Children(at))
+                    Gather(child, into);
+            }
         }
     }
 
@@ -247,448 +340,475 @@ internal static class LandingProofGenerator
     // Proof
     // ---------------------------------------------------------------------
 
-    /// <summary>A landing the walk reached: its value's term, the guard that
-    /// reaches it, how many domain axioms and earlier landings precede it, and
-    /// the facts the walk could not read on the way.</summary>
-    private sealed record Reached(
-        TypeAliasDecl Alias,
-        AstNode Node,
-        Expr Term,
-        BoolExpr? Guard,
-        int AxiomMark,
-        int LandingMark,
-        IReadOnlyList<string> Unread,
-        bool Typed);
-
     private static List<Outcome> ProveRoot(
-        CodeRoot root, IReadOnlyList<Owed> owed, ModuleAnalysis analysis, string sourceFile, ModuleDecl module)
+        CodeRoot root, RootSites sites, IReadOnlyList<(Owed Landing, LandingSite Site)> owed,
+        ModuleAnalysis analysis, string sourceFile, ModuleDecl module)
     {
         try
         {
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
-            var walk = new RootWalk(ctx, root, analysis, owed, module);
-            walk.Run();
-            return owed.Select(landing => walk.Prove(landing, sourceFile)).ToList();
+            var proof = new RootProof(ctx, root, sites, analysis, module);
+            return owed.Select(o => proof.Prove(o.Landing, o.Site, sourceFile)).ToList();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return owed.Select(landing => CannotProve(
-                landing, landing.Value, sourceFile, root.TargetFqn, $"the gate failed to encode the root ({ex.Message})",
+            return owed.Select(o => CannotProve(
+                o.Landing, o.Landing.Value, sourceFile, root.TargetFqn, $"the gate failed to encode the root ({ex.Message})",
                 VerificationState.Unverified, VerificationFailureReason.EncoderError)).ToList();
         }
     }
 
-    private sealed class RootWalk
+    /// <summary>What Z3 reads at one site: a term per name the site reads,
+    /// with the facts its type states; the facts the code states on the way
+    /// to the value (a <c>let</c>'s equality, a callee's check, a nonzero
+    /// divisor); the guards it reads; the value's term; and what it could
+    /// not read.</summary>
+    private sealed class SiteReading
+    {
+        public Dictionary<string, Expr> Env { get; } = new(StringComparer.Ordinal);
+        public List<BoolExpr> Facts { get; } = new();
+        public List<BoolExpr> Guards { get; } = new();
+        public List<string> Unread { get; } = new();
+        public Expr? Term { get; set; }
+        public string? Failure { get; set; }
+    }
+
+    private sealed class RootProof
     {
         private readonly Context _ctx;
         private readonly CodeRoot _root;
+        private readonly RootSites _sites;
         private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
         private readonly List<BoolExpr> _baseFacts = new();
-        private readonly List<string> _unread = new();
-        private readonly List<Reached> _reached = new();
-        private readonly List<(AstNode Node, string Reason)> _failures = new();
-        private readonly Dictionary<string, Expr> _inputs = new(StringComparer.Ordinal);
-        private readonly List<(string Name, Expr Term)> _lambdaInputs = new();
 
-        // The results of an owed conditional landing (R2.1): each lands on its
-        // own, so a result is a landing node of the walk too.
-        private readonly List<(AstNode Leaf, TypeAliasDecl Alias)> _leaves = new();
+        // The names the root binds anywhere under it: such a name is no
+        // single input, so each site that reads it reads its own value.
+        private readonly ISet<string> _rebound;
 
-        // Above zero while the walk reads a landing without the condition of
-        // the branch it sits in: such a landing's passing is no fact.
-        private int _guardless;
+        // One term per input no binder under the root rebinds, and one per
+        // `let`, keyed by the initializer the binder captured for it, so two
+        // sites that read one binding read one term.
+        private readonly Dictionary<string, (Expr Term, List<BoolExpr> Facts)?> _inputs = new(StringComparer.Ordinal);
+        private readonly Dictionary<AstNode, (Expr Term, List<BoolExpr> Facts)?> _lets = new(ReferenceEqualityComparer.Instance);
+        private readonly Dictionary<AstNode, SiteReading> _readings = new(ReferenceEqualityComparer.Instance);
+        private int _fresh;
 
-        // The domain axioms recorded while reading such a landing that hold
-        // only on its path (a callee's check, a nonzero divisor), by index.
-        // Without the branch's condition they are no fact either.
-        private readonly HashSet<int> _pathlessAxioms = new();
-
-        /// <summary>Every input a counterexample may name: the root's, then
-        /// each lambda parameter's.</summary>
-        private IEnumerable<(string Name, Expr Term)> AllInputs =>
-            _inputs.Select(i => (i.Key, i.Value)).Concat(_lambdaInputs);
-
-        public RootWalk(Context ctx, CodeRoot root, ModuleAnalysis analysis, IReadOnlyList<Owed> owed, ModuleDecl module)
+        public RootProof(Context ctx, CodeRoot root, RootSites sites, ModuleAnalysis analysis, ModuleDecl module)
         {
             _ctx = ctx;
             _root = root;
+            _sites = sites;
             _analysis = analysis;
-            foreach (var landing in owed)
-                foreach (var leaf in LandingSites.ResultLeaves(landing.Value))
-                    if (!ReferenceEquals(leaf, landing.Value))
-                        _leaves.Add((leaf, landing.Alias));
+            _rebound = BoundSites.BindersUnder(root.Node, root.Scope, analysis);
             _encoder = SmtEncoder.ForModuleVc(ctx, analysis, roundingIn: module);
-            _encoder.Observed = Observe;
         }
 
-        public void Run()
+        public Outcome Prove(Owed landing, LandingSite site, string sourceFile)
         {
-            var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
-            foreach (var (name, type) in RootInputs())
-            {
-                if (Bind(name, type, $"the value of `{name}`") is { } input)
-                {
-                    env[name] = input;
-                    _inputs[name] = input;
-                }
-            }
-            foreach (var guard in _root.InitialGuards)
-            {
-                if (TryEncodeBool(guard.Node, env) is { } condition)
-                    _baseFacts.Add(guard.Negated ? _ctx.MkNot(condition) : condition);
-                else
-                    _unread.Add($"the precondition `{TrulicExpressionFormatter.Format(guard.Node)}`");
-            }
-            if (_root.Node is Block block)
-                WalkBlock(block, env, 0);
-            else
-                TryEncode(_root.Node, env);
-        }
+            var value = ValueOf(site.Site.Node, landing.Alias, site.Known, _analysis);
+            var leaves = LandingSites.ResultLeaves(value);
+            if (leaves.Count == 1 && ReferenceEquals(leaves[0], value))
+                return ProveAt(landing, landing.Value, site.Site, site.Order, value, sourceFile);
 
-        /// <summary>The root's inputs: its typed scope, and any name its scope
-        /// types only by name (a projection handler's <c>state</c> and event
-        /// binding). An event binding's type is spelled owner-qualified
-        /// (<c>Events.Variants.Paid</c>); its fields are indexed under the
-        /// variant's own name, which is what it is bound as.</summary>
-        private IEnumerable<(string Name, TypeRef Type)> RootInputs()
-        {
-            var types = _root.Types ?? new Dictionary<string, TypeRef>();
-            foreach (var (name, type) in types)
-                yield return (name, type);
-            foreach (var (name, typeName) in _root.Scope)
+            // A conditional: each result lands on its own (R2.1), and the
+            // landing holds when every result does. A constant result is the
+            // build's (LandingConstantJudge).
+            Outcome? proved = null;
+            foreach (var leaf in leaves)
             {
-                if (types.ContainsKey(name))
+                if (JudgedWithoutZ3(leaf, landing.Alias, _analysis))
                     continue;
-                var at = typeName.LastIndexOf(".Variants.", StringComparison.Ordinal);
-                var spelled = at >= 0 ? typeName[(at + ".Variants.".Length)..] : typeName;
-                yield return (name, TypeRef.Simple(spelled, _root.Node.Location));
+                var shown = _sites.Known(leaf);
+                var outcome = _sites.ByNode.TryGetValue(leaf, out var at)
+                    ? ProveAt(landing, shown, at.Site, at.Order, leaf, sourceFile)
+                    : CannotProve(landing, shown, sourceFile, _root.TargetFqn, Unreadable(shown, "it is not reached"),
+                        VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+                if (outcome.Result.State != VerificationState.Verified)
+                    return outcome;
+                proved ??= outcome;
             }
+            return proved ?? new Outcome(
+                Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
         }
 
-        /// <summary>A fresh input of <paramref name="type"/>, with its range
-        /// and its alias checks as facts; null where the tier has no sort.</summary>
-        private Expr? Bind(string name, TypeRef type, string what)
+        private Outcome ProveAt(Owed landing, AstNode shown, BoundSite site, int order, AstNode value, string sourceFile)
         {
-            Expr input;
-            string baseName;
+            var target = _root.TargetFqn;
+            var reading = Read(site, value);
+            if (reading.Term is not { } term)
+            {
+                if (landing.Carried)
+                    return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
+                return CannotProve(landing, shown, sourceFile, target, reading.Failure ?? Describe(shown),
+                    VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+            }
+
+            var facts = new List<BoolExpr>(_baseFacts);
+            facts.AddRange(reading.Facts);
+            foreach (var earlier in EarlierLandings(site, order))
+                facts.AddRange(earlier);
+            BoolExpr? owedHolds;
+            List<(CheckClause Check, BoolExpr Holds)> owedChecks;
             try
             {
-                baseName = _analysis.BaseTypeName(type);
-                input = _ctx.MkConst(name, SmtTypeMapping.SortFor(_ctx, baseName));
-            }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception or ArgumentException)
-            {
-                return null;
-            }
-            _encoder.SeedBaseType(input, baseName);
-            _encoder.SeedIntWidth(input, SmtExprEncoder.WidthForBaseType(baseName));
-            if (_encoder.RepresentableRange(input, baseName) is { } range)
-                _baseFacts.Add(range);
-            AssumeAliasChecks(input, type.Name, what);
-            return input;
-        }
-
-        private void AssumeAliasChecks(Expr term, string typeName, string what)
-        {
-            foreach (var check in _analysis.CollectInheritedChecks(typeName))
-            {
-                var depth = _encoder.PathDepth;
-                try
-                {
-                    var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = term };
-                    if (_encoder.Encode(check.Condition, env) is BoolExpr holds)
-                        _baseFacts.Add(holds);
-                }
-                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
-                {
-                    _encoder.TrimPath(depth);
-                    _unread.Add($"the check `{TrulicExpressionFormatter.Format(check.Condition)}` on {what} ({ex.Message})");
-                }
-            }
-        }
-
-        /// <summary>The aliases <paramref name="node"/> lands at: through the
-        /// typed table, or as a result of an owed conditional landing.</summary>
-        private IEnumerable<TypeAliasDecl> LandingAliasesAt(AstNode node) =>
-            LandingSites.LandingsAt(node, _analysis).Select(l => l.Alias)
-                .Concat(_leaves.Where(l => ReferenceEquals(l.Leaf, node)).Select(l => l.Alias));
-
-        private void Observe(AstNode node, Expr term)
-        {
-            var typed = LandingSites.LandingsAt(node, _analysis);
-            foreach (var alias in LandingAliasesAt(node))
-            {
-                if (_reached.Any(r => ReferenceEquals(r.Node, node) && ReferenceEquals(r.Alias, alias)))
-                    continue;
-                _reached.Add(new Reached(
-                    alias, node, term, _encoder.CurrentPathGuard(),
-                    _encoder.DomainAxioms.Count, _reached.Count, _unread.ToList(),
-                    _guardless == 0 && typed.Any(l => ReferenceEquals(l.Alias, alias))));
-            }
-        }
-
-        private enum Flow { Continues, Exits }
-
-        private Flow WalkBlock(Block block, Dictionary<string, Expr> outer, int start)
-        {
-            var env = new Dictionary<string, Expr>(outer, StringComparer.Ordinal);
-            for (var index = start; index < block.Statements.Count; index++)
-            {
-                switch (block.Statements[index])
-                {
-                    case LetStatement let:
-                    {
-                        var expected = let.TypeAnnotation is { } annotated ? _analysis.BaseTypeName(annotated) : null;
-                        if (TryEncode(let.Value, env, expected) is { } bound)
-                        {
-                            env[let.Name] = bound;
-                            break;
-                        }
-                        var type = let.TypeAnnotation ?? _analysis.Typed.TypeOf(let.Value)?.Type;
-                        _unread.Add($"the value of `{let.Name}`, {_failures[^1].Reason}");
-                        if (type is not null && Bind($"{let.Name}!{let.Location.Line}", type, $"`{let.Name}`") is { } havoc)
-                            env[let.Name] = havoc;
-                        break;
-                    }
-                    case ReturnStatement ret:
-                        TryEncode(ret.Value, env);
-                        return Flow.Exits;
-                    case RejectStatement reject:
-                        TryEncode(reject.Error, env);
-                        return Flow.Exits;
-                    case IfStatement ifs:
-                    {
-                        var condition = TryEncodeBool(ifs.Condition, env);
-                        var thenExits = Branch(condition, negated: false, () => WalkBlock(ifs.ThenBlock, env, 0));
-                        var elseExits = ifs.ElseBlock is { } elseBlock
-                            && Branch(condition, negated: true, () => WalkBlock(elseBlock, env, 0));
-                        if (thenExits && elseExits)
-                            return Flow.Exits;
-                        if (thenExits && ifs.ElseBlock is null)
-                            return Branch(condition, negated: true, () => WalkBlock(block, env, index + 1))
-                                ? Flow.Exits : Flow.Continues;
-                        if (elseExits)
-                            return Branch(condition, negated: false, () => WalkBlock(block, env, index + 1))
-                                ? Flow.Exits : Flow.Continues;
-                        break;
-                    }
-                    case ExprStatement expression:
-                        TryEncode(expression.Expression, env);
-                        break;
-                    case EmitStatement emit:
-                        TryEncode(emit.Event, env);
-                        break;
-                    default:
-                        TryEncode(block.Statements[index], env);
-                        break;
-                }
-            }
-            if (block.TrailingExpr is { } trailing)
-            {
-                TryEncode(trailing, env);
-                return Flow.Exits;
-            }
-            return Flow.Continues;
-        }
-
-        /// <summary>Walk one side of a branch under its guard, or with the
-        /// guard noted as unread when Z3 did not read the condition.</summary>
-        private bool Branch(BoolExpr? condition, bool negated, Func<Flow> walk)
-        {
-            var unread = _unread.Count;
-            if (condition is null)
-                _unread.Add("the condition that leads here");
-            else
-                _encoder.PushPathGuard(negated ? (BoolExpr)_ctx.MkNot(condition) : condition);
-            try
-            {
-                return walk() == Flow.Exits;
-            }
-            finally
-            {
-                if (condition is not null)
-                    _encoder.PopPathGuard();
-                _unread.RemoveRange(unread, _unread.Count - unread);
-            }
-        }
-
-        private BoolExpr? TryEncodeBool(AstNode node, Dictionary<string, Expr> env) =>
-            TryEncode(node, env) as BoolExpr;
-
-        private Expr? TryEncode(AstNode node, Dictionary<string, Expr> env, string? expected = null)
-        {
-            var depth = _encoder.PathDepth;
-            try
-            {
-                return _encoder.Encode(node, env, expected);
+                if (landing.Carried)
+                    return FailsOnEveryPath(landing, shown, reading, term, facts, sourceFile);
+                (owedHolds, owedChecks) = OwedCondition(landing, term);
             }
             catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
             {
-                _encoder.TrimPath(depth);
-                _failures.Add((node, Unreadable(node, ex)));
-                WalkLambdas(node, env);
-                EncodeNestedLandings(node, env);
-                return null;
+                if (landing.Carried)
+                    return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
+                return CannotProve(landing, shown, sourceFile, target, Unreadable(landing.Alias.Name, ex),
+                    VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+            }
+            facts.AddRange(StandingAxioms());
+
+            using var solver = SolverBounds.NewSolver(_ctx);
+            foreach (var fact in facts)
+                solver.Assert(fact);
+            foreach (var guard in reading.Guards)
+                solver.Assert(guard);
+            solver.Assert(_ctx.MkNot(owedHolds));
+            var inputs = reading.Env.Select(e => (Name: e.Key, Term: e.Value)).ToList();
+            var evaluations = new List<Expr> { term };
+            evaluations.AddRange(inputs.Select(i => i.Term));
+            evaluations.AddRange(owedChecks.Select(c => (Expr)c.Holds));
+            var answer = RoundingRefinement.Check(_ctx, solver, _encoder, evaluations);
+            var status = answer.Status;
+            if (status == Status.SATISFIABLE && answer.Leans)
+            {
+                return CannotProve(landing, shown, sourceFile, target,
+                    $"how the host rounds `{Describe(shown)}`",
+                    VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+            }
+            switch (status)
+            {
+                case Status.UNSATISFIABLE:
+                    return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
+                case Status.SATISFIABLE when reading.Unread.Count == 0:
+                {
+                    // The model found is read before the small-model search,
+                    // whose checks replace the solver's last answer.
+                    var found = solver.Model;
+                    var model = SmallModel(solver, evaluations, inputs, found);
+                    var failing = owedChecks.FirstOrDefault(c => model.Eval(c.Holds) == "false");
+                    var check = failing.Check ?? landing.Checks[0];
+                    var bindings = inputs
+                        .Where(input => Mentions(shown, input.Name))
+                        .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
+                        .Where(input => Z3Values.IsLiteral(input.Value))
+                        .Select(input => $"{input.Name} = {input.Value}")
+                        .ToList();
+                    return Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(term)), bindings, check);
+                }
+                case Status.SATISFIABLE:
+                    return CannotProve(landing, shown, sourceFile, target, reading.Unread[0],
+                        VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+                default:
+                    return CannotProve(landing, shown, sourceFile, target,
+                        $"an answer in its bounds{SolverUnknown.Describe(solver.ReasonUnknown)}",
+                        VerificationState.Unverified, SolverUnknown.Classify(solver.ReasonUnknown));
             }
         }
 
         /// <summary>
-        /// The landings under an expression Z3 did not read, each read on its
-        /// own (R2.9): an argument, a record field, a <c>with</c> update. Only
-        /// the landing's value must be read, so a sibling Z3 does not read
-        /// (<c>Items: order.Items.add(item)</c>) costs the landing nothing. A
-        /// landing under a branch of the unread expression (an arm, an
-        /// <c>if</c> side, the right of <c>&amp;&amp;</c>) loses the condition
-        /// that leads to it, which is noted as unread. A row of a table is
-        /// the exception: its result is read where its row matches and no row
-        /// above it does, when Z3 reads those rows (<see cref="RowMatches"/>).
+        /// Whether a carried landing fails on every path (R2.4): no value it
+        /// takes where the code reaches it passes the alias's checks, read in
+        /// order as the emitted validator reads them. The path is asked first:
+        /// where no input reaches the landing (B-4), the landing fails
+        /// nowhere and owes nothing. Then the first check whose conjunction
+        /// with the facts and the checks before it is unsatisfiable fails
+        /// wherever the landing runs, so the clause's rejection is no excuse:
+        /// TRULIC2173. A path Z3 does not read in full may be one no input
+        /// reaches, so it gives no sure failure. Any other answer owes nothing.
         /// </summary>
-        private void EncodeNestedLandings(AstNode failed, Dictionary<string, Expr> env)
+        private Outcome FailsOnEveryPath(
+            Owed landing, AstNode shown, SiteReading reading, Expr term, List<BoolExpr> facts, string sourceFile)
         {
-            if (failed is TableExpr failedTable)
+            var target = _root.TargetFqn;
+            var passes = new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
+            if (reading.Unread.Count > 0)
+                return passes;
+            var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = term };
+            var checks = landing.Alias.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
+            facts.AddRange(StandingAxioms());
+            using var solver = SolverBounds.NewSolver(_ctx);
+            foreach (var fact in facts)
+                solver.Assert(fact);
+            foreach (var guard in reading.Guards)
+                solver.Assert(guard);
+            if (solver.Check() != Status.SATISFIABLE)
+                return passes;
+            foreach (var (check, holds) in checks)
             {
-                VisitTable(failedTable, conditional: false);
-                return;
+                solver.Assert(holds);
+                if (solver.Check() == Status.UNSATISFIABLE)
+                    return SureFailure(landing, shown, sourceFile, target, check);
             }
-            var branches = Branches(failed);
-            foreach (var child in AstWalk.Children(failed))
-                Visit(child, branches);
+            return passes;
+        }
 
-            // Row k is read under ¬(row 1 ∨ … ∨ row k−1) ∧ row k. From the
-            // first row Z3 does not read, each row loses its condition.
-            void VisitTable(TableExpr table, bool conditional)
+        /// <summary>The axioms true of the terms they name wherever they are
+        /// read (a length is not negative, a variant is one of its union's):
+        /// every axiom the encoder holds but those that hold only where the
+        /// code that stated them ran.</summary>
+        private IEnumerable<BoolExpr> StandingAxioms() =>
+            _encoder.DomainAxioms.Where(axiom => !_encoder.IsGuardedFact(axiom));
+
+        /// <summary>
+        /// The facts each earlier landing gives the landing at
+        /// <paramref name="site"/>: that its value passed its alias, with the
+        /// facts its reading states. An earlier landing is one the code always
+        /// runs before this one: it comes first in the binder's order (or
+        /// lies inside this landing's value), its guards are a prefix of this
+        /// site's, it is not in a lambda, and no condition the binder does not
+        /// record stands over it. Only then does reaching this landing mean
+        /// the earlier one ran and passed, or the code left.
+        /// </summary>
+        private IEnumerable<IEnumerable<BoolExpr>> EarlierLandings(BoundSite site, int order)
+        {
+            foreach (var earlier in _sites.Landings)
             {
-                var subjects = table.InputVars.Select(subject => Read(subject, env)).ToList();
-                var above = new List<BoolExpr>();
-                var readable = !conditional;
-                foreach (var row in table.Rows)
+                if (ReferenceEquals(earlier.Site.Node, site.Node)
+                    || earlier.InLambda
+                    || earlier.Site.UnrecordedCondition
+                    || !IsPrefix(earlier.Site.Guards, site.Guards))
+                    continue;
+                var inside = _sites.Within(earlier.Site.Node, site.Node);
+                if (!inside && (earlier.Order >= order || _sites.Within(site.Node, earlier.Site.Node)))
+                    continue;
+                var facts = new List<BoolExpr>();
+                foreach (var (alias, _) in earlier.Aliases)
                 {
-                    var matches = readable ? RowMatches(table, row, subjects, env) : null;
-                    if (matches is null)
-                    {
-                        readable = false;
-                        Visit(row.Result, conditional: true);
+                    var value = ValueOf(earlier.Site.Node, alias, earlier.Known, _analysis);
+                    var reading = Read(earlier.Site, value);
+                    if (reading.Term is not { } term)
                         continue;
-                    }
-                    var guard = above.Count == 0
-                        ? matches
-                        : _ctx.MkAnd(_ctx.MkNot(above.Count == 1 ? above[0] : _ctx.MkOr(above.ToArray())), matches);
-                    _encoder.PushPathGuard(guard);
                     try
                     {
-                        Visit(row.Result, conditional: false);
+                        var passes = AllChecks(alias, term);
+                        facts.AddRange(reading.Facts);
+                        facts.Add(passes);
+                    }
+                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    {
+                        // A check Z3 does not read gives no fact.
+                    }
+                }
+                yield return facts;
+            }
+        }
+
+        private static bool IsPrefix(IReadOnlyList<PathGuard> prefix, IReadOnlyList<PathGuard> guards)
+        {
+            if (prefix.Count > guards.Count)
+                return false;
+            for (var i = 0; i < prefix.Count; i++)
+            {
+                var (a, b) = (prefix[i], guards[i]);
+                if (!ReferenceEquals(a.Node, b.Node)
+                    || a.Negated != b.Negated
+                    || !string.Equals(a.SubjectVar, b.SubjectVar, StringComparison.Ordinal)
+                    || !ReferenceEquals(a.CompanionGuard, b.CompanionGuard)
+                    || !ReferenceEquals(a.RowPatterns, b.RowPatterns))
+                    return false;
+            }
+            return true;
+        }
+
+        // -----------------------------------------------------------------
+        // Reading a site
+        // -----------------------------------------------------------------
+
+        /// <summary>
+        /// What Z3 reads at <paramref name="site"/> for <paramref name="value"/>:
+        /// each name the value, the guards and the <c>let</c>s they lean on
+        /// read is a term with its type's facts, each such <c>let</c> equals its
+        /// initializer, and each guard is read where it can be. The facts the
+        /// code states while it is read are kept with the site, so they are
+        /// used only where that code is known to have run.
+        /// </summary>
+        private SiteReading Read(BoundSite site, AstNode value)
+        {
+            if (_readings.TryGetValue(value, out var known))
+                return known;
+            var reading = new SiteReading();
+            _readings[value] = reading;
+
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            FreeIdentifiers.CollectEvaluatedHeads(value, names);
+            foreach (var guard in site.Guards)
+                GuardNames(guard, names);
+            var lets = new List<(string Name, AstNode Initializer)>();
+            var pending = new Queue<string>(names);
+            while (pending.Count > 0)
+            {
+                var name = pending.Dequeue();
+                if (!site.Lets.TryGetValue(name, out var initializer) || lets.Any(l => l.Name == name))
+                    continue;
+                lets.Add((name, initializer));
+                var reads = new HashSet<string>(StringComparer.Ordinal);
+                FreeIdentifiers.CollectEvaluatedHeads(initializer, reads);
+                foreach (var read in reads)
+                    if (names.Add(read))
+                        pending.Enqueue(read);
+            }
+
+            foreach (var name in names.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                if (TypeAt(site, name) is not { } type || TermFor(site, name, type) is not { } bound)
+                    continue;
+                reading.Env[name] = bound.Term;
+                reading.Facts.AddRange(bound.Facts);
+            }
+
+            _encoder.PathFactRecorded = reading.Facts.Add;
+            try
+            {
+                foreach (var (name, initializer) in lets)
+                {
+                    if (!reading.Env.TryGetValue(name, out var bound))
+                        continue;
+                    var expected = TypeAt(site, name) is { } type ? BaseTypeName(type) : null;
+                    if (TryEncode(initializer, reading.Env, expected, out var term, out var failure))
+                        reading.Facts.Add(Equal(bound, term!));
+                    else
+                        reading.Unread.Add($"the value of `{name}`, {failure}");
+                }
+                foreach (var guard in site.Guards)
+                {
+                    var depth = _encoder.PathDepth;
+                    try
+                    {
+                        reading.Guards.Add(ReadGuard(guard, reading.Env));
+                    }
+                    catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                    {
+                        _encoder.TrimPath(depth);
+                        reading.Unread.Add(GuardUnread(guard, ex));
+                    }
+                }
+                if (TryEncode(value, reading.Env, null, out var valueTerm, out var valueFailure))
+                    reading.Term = valueTerm;
+                else
+                    reading.Failure = valueFailure;
+            }
+            finally
+            {
+                _encoder.PathFactRecorded = null;
+            }
+
+            if (site.UnrecordedCondition)
+                reading.Unread.Add("the condition that leads here");
+            foreach (var (lambda, call) in _sites.Lambdas)
+            {
+                if (!_sites.Within(site.Node, lambda) || call is null || ListProvenance(call) is not { } opaque)
+                    continue;
+                reading.Unread.Add($"what `{Describe(opaque)}` holds beyond its element type");
+            }
+            foreach (var guard in site.Guards)
+            {
+                if (guard.SubjectVar is not { } subject || guard.Negated)
+                    continue;
+                var bound = ExpressionTypes.ArmBoundNames(guard.Node);
+                var read = new HashSet<string>(StringComparer.Ordinal);
+                FreeIdentifiers.CollectEvaluatedHeads(value, read);
+                if (bound.Any(name => read.Contains(name) && !site.BindingInitializers.ContainsKey(name)))
+                    reading.Unread.Add($"what `{Describe(guard.Node)}` binds from `{subject}`");
+            }
+            return reading;
+        }
+
+        private static void GuardNames(PathGuard guard, HashSet<string> into)
+        {
+            if (guard.RowPatterns is { } pairs)
+            {
+                foreach (var (name, pattern) in pairs)
+                {
+                    into.Add(name);
+                    FreeIdentifiers.CollectEvaluatedHeads(pattern, into);
+                }
+                return;
+            }
+            if (guard.SubjectVar is { } subject)
+            {
+                into.Add(subject);
+                if (ComparisonPatterns.IsLeadingOperatorPattern(guard.Node))
+                    FreeIdentifiers.CollectEvaluatedHeads(((BinaryExpr)guard.Node).Right, into);
+                FreeIdentifiers.CollectEvaluatedHeads(guard.CompanionGuard, into);
+                return;
+            }
+            FreeIdentifiers.CollectEvaluatedHeads(guard.Node, into);
+        }
+
+        /// <summary>One recorded guard as Z3 reads it: a condition, a pattern
+        /// on the match subject (with the <c>when</c> of an earlier arm it
+        /// excludes, read where that arm's pattern held), or the rows above a
+        /// table row. Throws where Z3 does not read it.</summary>
+        private BoolExpr ReadGuard(PathGuard guard, Dictionary<string, Expr> env)
+        {
+            BoolExpr holds;
+            if (guard.RowPatterns is { } pairs)
+            {
+                var all = new List<BoolExpr>();
+                foreach (var (name, pattern) in pairs)
+                    all.Add(Matches(Subject(name, env), pattern, env));
+                holds = all.Count switch
+                {
+                    0 => _ctx.MkTrue(),
+                    1 => all[0],
+                    _ => _ctx.MkAnd(all.ToArray()),
+                };
+            }
+            else if (guard.SubjectVar is { } subject)
+            {
+                holds = Matches(Subject(subject, env), guard.Node, env);
+                if (guard.CompanionGuard is { } companion)
+                {
+                    _encoder.PushPathGuard(holds);
+                    try
+                    {
+                        holds = _ctx.MkAnd(holds, _encoder.EncodeBool(companion, env));
                     }
                     finally
                     {
                         _encoder.PopPathGuard();
                     }
-                    above.Add(matches);
                 }
             }
-
-            void Visit(AstNode node, bool conditional)
+            else
             {
-                if (node is LambdaExpr)
-                    return;
-                if (LandingAliasesAt(node).Any()
-                    && !_reached.Any(r => ReferenceEquals(r.Node, node)))
-                {
-                    var unread = _unread.Count;
-                    var axioms = _encoder.DomainAxioms.Count;
-                    if (conditional)
-                    {
-                        _unread.Add("the condition that leads here");
-                        _guardless++;
-                    }
-                    try
-                    {
-                        TryEncode(node, env);
-                    }
-                    finally
-                    {
-                        _unread.RemoveRange(unread, _unread.Count - unread);
-                        if (conditional)
-                        {
-                            _guardless--;
-                            for (var i = axioms; i < _encoder.DomainAxioms.Count; i++)
-                                if (_encoder.IsGuardedFact(_encoder.DomainAxioms[i]))
-                                    _pathlessAxioms.Add(i);
-                        }
-                    }
-                    return;
-                }
-                if (node is TableExpr table)
-                {
-                    VisitTable(table, conditional);
-                    return;
-                }
-                var nested = conditional || Branches(node);
-                foreach (var child in AstWalk.Children(node))
-                    Visit(child, nested);
+                holds = _encoder.EncodeBool(guard.Node, env);
             }
-
-            static bool Branches(AstNode node) =>
-                node is MatchExpr or TableExpr or IfExpr or BinaryExpr { Operator: "&&" or "||" };
+            return guard.Negated ? _ctx.MkNot(holds) : holds;
         }
 
-        /// <summary>A term for <paramref name="node"/>, or null where Z3 does
-        /// not read it; nothing is noted as unread.</summary>
-        private Expr? Read(AstNode node, Dictionary<string, Expr> env, string? expected = null)
-        {
-            var depth = _encoder.PathDepth;
-            try
-            {
-                return _encoder.Encode(node, env, expected);
-            }
-            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
-            {
-                _encoder.TrimPath(depth);
-                return null;
-            }
-        }
+        private static Expr Subject(string name, Dictionary<string, Expr> env) =>
+            env.TryGetValue(name, out var subject)
+                ? subject
+                : throw new EncoderUnknownException($"`{name}` has no type the gate reads");
 
         /// <summary>
-        /// When <paramref name="row"/> of <paramref name="table"/> matches, or
-        /// null where Z3 does not read one of its patterns. A wildcard matches
-        /// anything; a comparison pattern (<c>&gt;= 100.00</c>) compares; any
-        /// other pattern is an equality. A <c>String</c> has no literal term in
-        /// Z3 (ADR-0028), so a string pattern on a <c>String</c> subject is a
-        /// constant of the subject's sort, one per spelling, each distinct
-        /// from the others: two spellings name two strings, and a string
-        /// equal to none of them exists.
+        /// Whether <paramref name="subject"/> matches <paramref name="pattern"/>.
+        /// A wildcard matches anything; a comparison pattern (<c>&gt;= 100.00</c>)
+        /// compares. A <c>String</c> has no literal term in Z3 (ADR-0028), so a
+        /// string pattern on a <c>String</c> subject is a constant of the
+        /// subject's sort, one per spelling, each distinct from the others: two
+        /// spellings name two strings, and a string equal to none of them
+        /// exists. Any other pattern is read as a match arm reads it, or as an
+        /// equality with the value it spells.
         /// </summary>
-        private BoolExpr? RowMatches(TableExpr table, TableRow row, List<Expr?> subjects, Dictionary<string, Expr> env)
+        private BoolExpr Matches(Expr subject, AstNode pattern, Dictionary<string, Expr> env)
         {
-            if (row.Patterns.Count != subjects.Count)
-                return null;
-            var all = new List<BoolExpr>();
-            for (var column = 0; column < subjects.Count; column++)
-            {
-                var pattern = row.Patterns[column];
-                if (ExpressionTypes.IsWildcard(pattern))
-                    continue;
-                if (subjects[column] is not { } subject
-                    || PatternMatches(subject, table.InputVars[column], pattern, env) is not { } matches)
-                    return null;
-                all.Add(matches);
-            }
-            return all.Count switch
-            {
-                0 => _ctx.MkTrue(),
-                1 => all[0],
-                _ => _ctx.MkAnd(all.ToArray()),
-            };
-        }
-
-        private BoolExpr? PatternMatches(Expr subject, AstNode subjectNode, AstNode pattern, Dictionary<string, Expr> env)
-        {
-            var expected = _analysis.Typed.TypeOf(subjectNode)?.Type is { } type ? _analysis.BaseTypeName(type) : null;
+            if (ExpressionTypes.IsWildcard(pattern))
+                return _ctx.MkTrue();
             if (ComparisonPatterns.IsLeadingOperatorPattern(pattern))
             {
                 var comparison = (BinaryExpr)pattern;
-                if (subject is not ArithExpr left || Read(comparison.Right, env, expected) is not ArithExpr right)
-                    return null;
+                if (subject is not ArithExpr left || _encoder.Encode(comparison.Right, env) is not ArithExpr right)
+                    throw new EncoderUnknownException($"the comparison `{Describe(pattern)}` compares no numbers");
                 (left, right) = SameSort(left, right);
                 return comparison.Operator switch
                 {
@@ -696,18 +816,32 @@ internal static class LandingProofGenerator
                     "<=" => _ctx.MkLe(left, right),
                     ">" => _ctx.MkGt(left, right),
                     ">=" => _ctx.MkGe(left, right),
-                    _ => null,
+                    _ => throw new EncoderUnknownException($"the comparison `{Describe(pattern)}`"),
                 };
             }
             if (pattern is LiteralExpr { Kind: LiteralKind.String } text && subject.Sort is UninterpretedSort)
                 return _ctx.MkEq(subject, StringTerm(subject.Sort, text.RawValue));
-            var value = Read(pattern, env, expected);
-            if (subject is ArithExpr arithmetic && value is ArithExpr other)
+            try
             {
-                var (left, right) = SameSort(arithmetic, other);
-                return _ctx.MkEq(left, right);
+                return _encoder.SubjectMatches(pattern, subject);
             }
-            return value is not null && subject.Sort.Equals(value.Sort) ? _ctx.MkEq(subject, value) : null;
+            catch (EncoderUnknownException)
+            {
+                var spelled = _encoder.Encode(pattern, env);
+                return Equal(subject, spelled);
+            }
+        }
+
+        private BoolExpr Equal(Expr left, Expr right)
+        {
+            if (left is ArithExpr a && right is ArithExpr b)
+            {
+                var (l, r) = SameSort(a, b);
+                return _ctx.MkEq(l, r);
+            }
+            return left.Sort.Equals(right.Sort)
+                ? _ctx.MkEq(left, right)
+                : throw new EncoderUnknownException("the two sides have different sorts");
         }
 
         private (ArithExpr, ArithExpr) SameSort(ArithExpr left, ArithExpr right) =>
@@ -718,7 +852,7 @@ internal static class LandingProofGenerator
                 _ => (left, right),
             };
 
-        // One constant per string spelling a row names, distinct from each other.
+        // One constant per string spelling a pattern names, distinct from each other.
         private readonly Dictionary<(Sort Sort, string Text), Expr> _strings = new();
 
         private Expr StringTerm(Sort sort, string text)
@@ -733,239 +867,140 @@ internal static class LandingProofGenerator
             return term;
         }
 
-        /// <summary>
-        /// The lambdas under an expression Z3 did not read, each walked on its
-        /// own: its parameter is an input of the list's element type, with
-        /// that type's alias checks. What the list holds beyond its element
-        /// type is a fact only where the list is one of the root's inputs; a
-        /// list a call computes (<c>xs.filter(…)</c>) is noted as unread, so
-        /// a landing that needs it is "cannot prove", never a false
-        /// counterexample.
-        /// </summary>
-        private void WalkLambdas(AstNode node, Dictionary<string, Expr> env, string? provenance = null)
+        private bool TryEncode(
+            AstNode node, Dictionary<string, Expr> env, string? expected, out Expr? term, out string? failure)
         {
-            if (node is LambdaExpr lambda)
-            {
-                var unread = _unread.Count;
-                if (provenance is not null)
-                    _unread.Add(provenance);
-                try
-                {
-                    var inner = new Dictionary<string, Expr>(env, StringComparer.Ordinal);
-                    if (LambdaParameterType(lambda) is { } type
-                        && Bind($"{lambda.Parameter}!{lambda.Location.Line}.{lambda.Location.Column}", type, $"`{lambda.Parameter}`") is { } input)
-                    {
-                        inner[lambda.Parameter] = input;
-                        _lambdaInputs.Add((lambda.Parameter, input));
-                    }
-                    else
-                    {
-                        inner.Remove(lambda.Parameter);
-                    }
-                    if (lambda.Body is Block body)
-                        WalkBlock(body, inner, 0);
-                    else
-                        TryEncode(lambda.Body, inner);
-                }
-                finally
-                {
-                    _unread.RemoveRange(unread, _unread.Count - unread);
-                }
-                return;
-            }
-            string? lambdaProvenance = null;
-            if (node is CallExpr call && call.Arguments.Any(a => a is LambdaExpr))
-            {
-                var sources = new List<AstNode>();
-                if (call.Target is MemberAccessExpr member)
-                    sources.Add(member.Object);
-                sources.AddRange(call.Arguments.Where(a => a is not LambdaExpr));
-                var opaque = sources.FirstOrDefault(source => !(source is IdentifierExpr id
-                    && _inputs.TryGetValue(id.Name, out var input)
-                    && env.TryGetValue(id.Name, out var bound)
-                    && ReferenceEquals(input, bound)));
-                if (opaque is not null)
-                    lambdaProvenance = $"what `{TrulicExpressionFormatter.Format(opaque)}` holds beyond its element type";
-            }
-            foreach (var child in AstWalk.Children(node))
-                WalkLambdas(child, env, child is LambdaExpr ? lambdaProvenance : null);
-        }
-
-        private TypeRef? LambdaParameterType(LambdaExpr lambda)
-        {
-            TypeRef? found = null;
-            void Find(AstNode node)
-            {
-                if (found is not null) return;
-                if (node is IdentifierExpr id
-                    && string.Equals(id.Name, lambda.Parameter, StringComparison.Ordinal)
-                    && _analysis.Typed.SymbolOf(id) is Trulic.Compiler.Analysis.Binding.Symbol.LambdaParam { Lambda: var owner }
-                    && ReferenceEquals(owner, lambda))
-                {
-                    found = _analysis.Typed.TypeOf(id)?.Type;
-                    return;
-                }
-                foreach (var child in AstWalk.Children(node))
-                    Find(child);
-            }
-            Find(lambda.Body);
-            return found;
-        }
-
-        public Outcome Prove(Owed landing, string sourceFile)
-        {
-            var at = _reached.FindIndex(r => ReferenceEquals(r.Node, landing.Node) && ReferenceEquals(r.Alias, landing.Alias));
-            if (at >= 0)
-                return ProveAt(landing, landing.Value, _reached[at], sourceFile);
-            var leaves = LandingSites.ResultLeaves(landing.Value);
-            if (leaves.Count == 1 && ReferenceEquals(leaves[0], landing.Value))
-                return Unreached(landing, landing.Value, sourceFile);
-
-            // A conditional Z3 did not read as a whole: each result lands on
-            // its own (R2.1), and the landing holds when every result does.
-            // A constant result is the build's (LandingConstantJudge).
-            Outcome? proved = null;
-            foreach (var leaf in leaves)
-            {
-                if (JudgedWithoutZ3(leaf, landing.Alias, _analysis))
-                    continue;
-                var leafAt = _reached.FindIndex(r => ReferenceEquals(r.Node, leaf) && ReferenceEquals(r.Alias, landing.Alias));
-                var outcome = leafAt >= 0
-                    ? ProveAt(landing, leaf, _reached[leafAt], sourceFile)
-                    : Unreached(landing, leaf, sourceFile);
-                if (outcome.Result.State != VerificationState.Verified)
-                    return outcome;
-                proved ??= outcome;
-            }
-            return proved ?? new Outcome(
-                Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
-        }
-
-        private Outcome Unreached(Owed landing, AstNode shown, string sourceFile)
-        {
-            if (landing.Carried)
-                return new Outcome(Result(landing, sourceFile, _root.TargetFqn, VerificationState.Verified, null, null), null);
-            var reason = _failures.FirstOrDefault(f => Contains(f.Node, shown)).Reason
-                ?? "the expression that holds it";
-            return CannotProve(landing, shown, sourceFile, _root.TargetFqn, reason,
-                VerificationState.Refused, VerificationFailureReason.RefusedOperator);
-        }
-
-        private Outcome ProveAt(Owed landing, AstNode shown, Reached reached, string sourceFile)
-        {
-            var target = _root.TargetFqn;
-
-            var facts = new List<BoolExpr>(_baseFacts);
-            for (var i = 0; i < reached.AxiomMark && i < _encoder.DomainAxioms.Count; i++)
-                if (!_pathlessAxioms.Contains(i))
-                    facts.Add(_encoder.DomainAxioms[i]);
-            var axiomsBefore = _encoder.DomainAxioms.Count;
-            BoolExpr? owedHolds;
-            List<(CheckClause Check, BoolExpr Holds)> owedChecks;
+            var depth = _encoder.PathDepth;
             try
             {
-                for (var j = 0; j < reached.LandingMark; j++)
-                {
-                    // Only a landing the code makes is a fact once passed. A
-                    // result of a conditional the walk read alone carries no
-                    // guard of its arm, so its passing says nothing.
-                    var earlier = _reached[j];
-                    if (!earlier.Typed)
-                        continue;
-                    var passes = AllChecks(earlier.Alias, earlier.Term);
-                    facts.Add(earlier.Guard is null ? passes : _ctx.MkImplies(earlier.Guard, passes));
-                }
-                if (landing.Carried)
-                    return FailsOnEveryPath(landing, shown, reached, facts, axiomsBefore, sourceFile);
-                (owedHolds, owedChecks) = OwedCondition(landing, reached.Term);
+                term = _encoder.Encode(node, env, expected);
+                failure = null;
+                return true;
             }
             catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
             {
-                if (landing.Carried)
-                    return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
-                return CannotProve(landing, shown, sourceFile, target, Unreadable(landing.Alias.Name, ex),
-                    VerificationState.Refused, VerificationFailureReason.RefusedOperator);
-            }
-            for (var i = axiomsBefore; i < _encoder.DomainAxioms.Count; i++)
-                facts.Add(_encoder.DomainAxioms[i]);
-
-            using var solver = SolverBounds.NewSolver(_ctx);
-            foreach (var fact in facts)
-                solver.Assert(fact);
-            if (reached.Guard is not null)
-                solver.Assert(reached.Guard);
-            solver.Assert(_ctx.MkNot(owedHolds));
-            var evaluations = new List<Expr> { reached.Term };
-            evaluations.AddRange(AllInputs.Select(i => i.Term));
-            evaluations.AddRange(owedChecks.Select(c => (Expr)c.Holds));
-            var answer = RoundingRefinement.Check(_ctx, solver, _encoder, evaluations);
-            var status = answer.Status;
-            if (status == Status.SATISFIABLE && answer.Leans)
-            {
-                return CannotProve(landing, shown, sourceFile, target,
-                    $"how the host rounds `{TrulicExpressionFormatter.Format(shown)}`",
-                    VerificationState.Refused, VerificationFailureReason.RefusedOperator);
-            }
-            switch (status)
-            {
-                case Status.UNSATISFIABLE:
-                    return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
-                case Status.SATISFIABLE when reached.Unread.Count == 0:
-                {
-                    // The model found is read before the small-model search,
-                    // whose checks replace the solver's last answer.
-                    var found = solver.Model;
-                    var model = SmallModel(solver, evaluations, found);
-                    var failing = owedChecks.FirstOrDefault(c => model.Eval(c.Holds) == "false");
-                    var check = failing.Check ?? landing.Checks[0];
-                    var bindings = AllInputs
-                        .Where(input => Mentions(shown, input.Name))
-                        .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
-                        .Where(input => Z3Values.IsLiteral(input.Value))
-                        .Select(input => $"{input.Name} = {input.Value}")
-                        .ToList();
-                    return Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(reached.Term)), bindings, check);
-                }
-                case Status.SATISFIABLE:
-                    return CannotProve(landing, shown, sourceFile, target, reached.Unread[0],
-                        VerificationState.Refused, VerificationFailureReason.RefusedOperator);
-                default:
-                    return CannotProve(landing, shown, sourceFile, target,
-                        $"an answer in its bounds{SolverUnknown.Describe(solver.ReasonUnknown)}",
-                        VerificationState.Unverified, SolverUnknown.Classify(solver.ReasonUnknown));
+                _encoder.TrimPath(depth);
+                term = null;
+                failure = Unreadable(node, ex);
+                return false;
             }
         }
 
+        private static string GuardUnread(PathGuard guard, Exception ex) =>
+            guard.RowPatterns is not null
+                ? $"the rows above this one ({ex.Message})"
+                : guard.SubjectVar is { } subject
+                    ? $"whether `{subject}` matches `{Describe(guard.Node)}` ({ex.Message})"
+                    : $"the condition `{Describe(guard.Node)}` that leads here ({ex.Message})";
+
         /// <summary>
-        /// Whether a carried landing fails on every path (R2.4): no value it
-        /// takes where the code reaches it passes the alias's checks, read in
-        /// order as the emitted validator reads them. The first check whose
-        /// conjunction with the facts and the checks before it is
-        /// unsatisfiable fails wherever the landing runs, so the clause's
-        /// rejection is no excuse: TRULIC2173. A fact Z3 does not read only
-        /// widens what the landing may take, so an unsatisfiable answer stays
-        /// sure. Any other answer owes nothing.
+        /// What a lambda's list holds beyond its element type is a fact only
+        /// where the list is one of the root's inputs: a list a call computes
+        /// (<c>xs.filter(…)</c>) may hold less, so a landing that needs it is
+        /// "cannot prove", never a false counterexample. Returns the first
+        /// source of the call's elements that is no such input.
         /// </summary>
-        private Outcome FailsOnEveryPath(
-            Owed landing, AstNode shown, Reached reached, List<BoolExpr> facts, int axiomsBefore, string sourceFile)
+        private AstNode? ListProvenance(CallExpr call)
         {
-            var target = _root.TargetFqn;
-            var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = reached.Term };
-            var checks = landing.Alias.Checks.Select(check => (Check: check, Holds: _encoder.EncodeBool(check.Condition, env))).ToList();
-            for (var i = axiomsBefore; i < _encoder.DomainAxioms.Count; i++)
-                facts.Add(_encoder.DomainAxioms[i]);
-            using var solver = SolverBounds.NewSolver(_ctx);
-            foreach (var fact in facts)
-                solver.Assert(fact);
-            if (reached.Guard is not null)
-                solver.Assert(reached.Guard);
-            foreach (var (check, holds) in checks)
+            var sources = new List<AstNode>();
+            if (call.Target is MemberAccessExpr member)
+                sources.Add(member.Object);
+            sources.AddRange(call.Arguments.Where(a => a is not LambdaExpr));
+            return sources.FirstOrDefault(source => !(source is IdentifierExpr id && IsInput(id.Name)));
+        }
+
+        private bool IsInput(string name) =>
+            !_rebound.Contains(name) && (_root.Scope.ContainsKey(name) || (_root.Types?.ContainsKey(name) ?? false));
+
+        /// <summary>The type a name has at a site: the binder's, or for a name
+        /// the root's scope types only by name (a projection handler's
+        /// <c>state</c> and event binding), that name. An event binding's type
+        /// is spelled owner-qualified (<c>Events.Variants.Paid</c>); its fields
+        /// are indexed under the variant's own name, which is what it is bound
+        /// as.</summary>
+        private TypeRef? TypeAt(BoundSite site, string name)
+        {
+            if (site.Types.TryGetValue(name, out var type))
+                return type;
+            if (!IsInput(name) || !_root.Scope.TryGetValue(name, out var typeName))
+                return null;
+            var at = typeName.LastIndexOf(".Variants.", StringComparison.Ordinal);
+            var spelled = at >= 0 ? typeName[(at + ".Variants.".Length)..] : typeName;
+            return TypeRef.Simple(spelled, _root.Node.Location);
+        }
+
+        /// <summary>
+        /// The term a site reads for <paramref name="name"/>: one per input no
+        /// binder under the root rebinds, one per <c>let</c> (keyed by the
+        /// initializer the binder captured for that binding), and a fresh one
+        /// for any other binding, which this site alone reads. A fresh term
+        /// can only lose facts, never join two values.
+        /// </summary>
+        private (Expr Term, List<BoolExpr> Facts)? TermFor(BoundSite site, string name, TypeRef type)
+        {
+            if (site.BindingInitializers.TryGetValue(name, out var initializer))
             {
-                solver.Assert(holds);
-                if (solver.Check() == Status.UNSATISFIABLE)
-                    return SureFailure(landing, shown, sourceFile, target, check);
+                if (!_lets.TryGetValue(initializer, out var let))
+                    _lets[initializer] = let = Bind(name, type);
+                return let;
             }
-            return new Outcome(Result(landing, sourceFile, target, VerificationState.Verified, null, null), null);
+            if (IsInput(name) && !site.Lets.ContainsKey(name))
+            {
+                if (!_inputs.TryGetValue(name, out var input))
+                    _inputs[name] = input = Bind(name, type);
+                return input;
+            }
+            return Bind(name, type);
+        }
+
+        private string BaseTypeName(TypeRef type)
+        {
+            try
+            {
+                return _analysis.BaseTypeName(type);
+            }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+            {
+                return type.Name;
+            }
+        }
+
+        /// <summary>A fresh term of <paramref name="type"/>, with its range
+        /// and its alias checks as facts; null where the tier has no sort.</summary>
+        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, TypeRef type)
+        {
+            Expr input;
+            string baseName;
+            try
+            {
+                baseName = _analysis.BaseTypeName(type);
+                input = _ctx.MkConst($"{name}!{_fresh++}", SmtTypeMapping.SortFor(_ctx, baseName));
+            }
+            catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception or ArgumentException)
+            {
+                return null;
+            }
+            var facts = new List<BoolExpr>();
+            _encoder.SeedBaseType(input, baseName);
+            _encoder.SeedIntWidth(input, SmtExprEncoder.WidthForBaseType(baseName));
+            if (_encoder.RepresentableRange(input, baseName) is { } range)
+                facts.Add(range);
+            foreach (var check in _analysis.CollectInheritedChecks(type.Name))
+            {
+                var depth = _encoder.PathDepth;
+                try
+                {
+                    var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = input };
+                    if (_encoder.Encode(check.Condition, env) is BoolExpr holds)
+                        facts.Add(holds);
+                }
+                catch (Exception ex) when (ex is EncoderUnknownException or Z3Exception)
+                {
+                    // A check Z3 does not read is no fact about the value.
+                    _encoder.TrimPath(depth);
+                }
+            }
+            return (input, facts);
         }
 
         /// <summary>
@@ -977,9 +1012,10 @@ internal static class LandingProofGenerator
         /// unbounded model <paramref name="found"/> stands when no bounded
         /// model exists.
         /// </summary>
-        private RemoteModel SmallModel(BoundedSolver solver, List<Expr> evaluations, RemoteModel found)
+        private RemoteModel SmallModel(
+            BoundedSolver solver, List<Expr> evaluations, List<(string Name, Expr Term)> inputs, RemoteModel found)
         {
-            var numeric = AllInputs.Select(i => i.Term).OfType<ArithExpr>().ToList();
+            var numeric = inputs.Select(i => i.Term).OfType<ArithExpr>().ToList();
             if (numeric.Count == 0)
                 return found;
             RemoteModel? model = null;
@@ -1074,14 +1110,6 @@ internal static class LandingProofGenerator
             return (owed.Count == 1 ? owed[0] : _ctx.MkAnd(owed.ToArray()), checks);
         }
 
-        private static bool Contains(AstNode root, AstNode node)
-        {
-            if (ReferenceEquals(root, node)) return true;
-            foreach (var child in AstWalk.Children(root))
-                if (Contains(child, node)) return true;
-            return false;
-        }
-
         private static bool Mentions(AstNode root, string name)
         {
             if (root is IdentifierExpr id && string.Equals(id.Name, name, StringComparison.Ordinal)) return true;
@@ -1092,10 +1120,40 @@ internal static class LandingProofGenerator
         }
     }
 
+    /// <summary>
+    /// A node as an author reads it. The expression formatter cannot print a
+    /// <c>match</c>, a <c>table</c>, an <c>if</c> or a block, so those are
+    /// spelled here from their parts, and one nested where the formatter would
+    /// leave a placeholder reads as <c>…</c>.
+    /// </summary>
+    internal static string Describe(AstNode node)
+    {
+        var spelled = node switch
+        {
+            MatchExpr match => $"match {Describe(match.Subject)} {{ "
+                + string.Join("  ", match.Arms.Select(arm =>
+                    $"{Describe(arm.Pattern)}{(arm.Guard is null ? "" : $" when {Describe(arm.Guard)}")} => {Describe(arm.Body)}"))
+                + " }",
+            IfExpr conditional =>
+                $"if ({Describe(conditional.Condition)}) {Describe(conditional.ThenBranch)} else {Describe(conditional.ElseBranch)}",
+            TableExpr table => $"table ({string.Join(", ", table.InputVars.Select(Describe))}) {{ … }}",
+            Block { Statements.Count: 0, TrailingExpr: { } trailing } => $"{{ {Describe(trailing)} }}",
+            Block => "{ … }",
+            _ => TrulicExpressionFormatter.Format(node),
+        };
+        return Placeholder.Replace(spelled, "…");
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Placeholder = new(
+        "<[A-Z][A-Za-z]*>", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     /// <summary>What Z3 does not read: the expression it was reading, and
     /// the encoder's reason.</summary>
-    private static string Unreadable(AstNode node, Exception ex) =>
-        $"`{TrulicExpressionFormatter.Format(node)}` ({ex.Message})";
+    private static string Unreadable(AstNode node, Exception ex) => Unreadable(node, ex.Message);
+
+    /// <summary>What Z3 does not read: the expression, spelled as the author
+    /// wrote it, and why.</summary>
+    private static string Unreadable(AstNode node, string reason) => $"`{Describe(node)}` ({reason})";
 
     /// <summary>What Z3 does not read in an alias's checks.</summary>
     private static string Unreadable(string alias, Exception ex) =>

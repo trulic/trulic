@@ -27,9 +27,10 @@ Alias rejections and the landing gate (#751, ADR-0041, ADR-0042).
   joined by ` | `. The new `rejectsChannels` lists each channel in order, and
   is present exactly when `rejects` is.
 - `moduleVcClaim` gains `aliasLanding`, mirroring the new runtime claim
-  family: one row per value that lands at a constrained alias and owes a
-  proof that it passes the checks its function does not declare as
-  rejections.
+  family: one row per value that lands at a constrained alias and that the
+  build does not judge as a constant. A landing whose checks the function
+  does not all declare as rejections owes a proof that it passes them; one
+  whose rejections the clause carries is read only for a sure failure.
 
 ## 0.27 — 2026-10
 

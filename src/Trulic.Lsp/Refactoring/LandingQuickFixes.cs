@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Trulic.Compiler.Analysis;
 
 namespace Trulic.Lsp.Refactoring;
 
@@ -10,7 +11,8 @@ namespace Trulic.Lsp.Refactoring;
 ///   <c>rejects</c> clause and a verify row that witnesses it, from the
 ///   counterexample Z3 found.</item>
 ///   <item>Handle it: wrap the value in <c>match Alias(value)</c>, whose
-///   rejection arm the author fills in.</item>
+///   rejection arm returns a value the alias's checks accept, for the author
+///   to replace.</item>
 /// </list>
 /// The remedies the error lists first (an alias-typed parameter, a guard)
 /// change what the function means, so they stay with the author.
@@ -112,8 +114,11 @@ internal static class LandingQuickFixes
     /// <summary>
     /// Handle the rejection where the value lands: <c>match Alias(value)</c>
     /// with the rejection's arm and an arm that keeps the valid value. The
-    /// rejection arm returns the base type's zero, which the author replaces.
-    /// Null where the source at the diagnostic is not the value as written.
+    /// rejection arm returns a constant the alias's checks accept
+    /// (<see cref="LandingConstantJudge.AcceptedConstant"/>), which the author
+    /// replaces; a fallback the checks refuse would be a sure failure
+    /// (TRULIC2173). Null where no such constant is found, or where the source
+    /// at the diagnostic is not the value as written.
     /// </summary>
     public static Fix? WrapInMatch(
         string source, ModuleDecl module, int line, int column, Reading reading)
@@ -123,7 +128,7 @@ internal static class LandingQuickFixes
         ArgumentNullException.ThrowIfNull(reading);
         if (reading.Rejection is not { } rejection
             || module.Declarations.OfType<TypeAliasDecl>().FirstOrDefault(a => a.Name == reading.Alias) is not { } alias
-            || Zero(alias.BaseType.Name) is not { } zero)
+            || LandingConstantJudge.AcceptedConstant(alias, alias.BaseType.Name) is not { } fallback)
             return null;
         var lines = source.Split('\n').Select(l => l.TrimEnd('\r')).ToList();
         if (line < 1 || line > lines.Count)
@@ -135,7 +140,7 @@ internal static class LandingQuickFixes
             return null;
         var indent = text[..(text.Length - text.TrimStart(' ', '\t').Length)];
         var wrapped = $"match {alias.Name}({reading.Expression}) {{\n"
-            + $"{indent}  {rejection} => {zero}\n"
+            + $"{indent}  {rejection} => {fallback}\n"
             + $"{indent}  landed => landed\n"
             + $"{indent}}}";
         return new Fix(
@@ -182,15 +187,6 @@ internal static class LandingQuickFixes
             : functionIndent + "  ";
         return new VerifyRowInsertion.Edit(next - 1, 0, next - 1, 0, $"{clauseIndent}rejects {rejection}\n");
     }
-
-    private static string? Zero(string baseType) => baseType switch
-    {
-        "Integer" => "0",
-        "Decimal" => "0.0",
-        "String" => "\"\"",
-        "Boolean" => "false",
-        _ => null,
-    };
 
     private static bool IsName(string text) =>
         text.Length > 0 && (char.IsLetter(text[0]) || text[0] == '_') && text.All(c => char.IsLetterOrDigit(c) || c == '_');
