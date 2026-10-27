@@ -211,6 +211,9 @@ public static class LogicHasher
         "ForallBlocks",
         "Examples",
         "Fulfills",
+        // A transition's or an arrow's `because` (#744) is documentation, as
+        // `Fulfills` is; a check's `Because` stays in the hash as it was.
+        "Rationale",
     };
 
     /// <summary>

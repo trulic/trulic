@@ -298,6 +298,7 @@ ModuleDecl @1:1-195:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                Rationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -307,6 +308,7 @@ ModuleDecl @1:1-195:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
+            Rationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
@@ -326,6 +328,7 @@ ModuleDecl @1:1-195:3
                 WithUpdates: []
                 Fulfills: []
                 WithTrailingComma: false
+                Rationale: <null>
                 FromInit: false
                 FromAny: false
                 TargetOmitted: false
@@ -335,6 +338,7 @@ ModuleDecl @1:1-195:3
                 Inherited: false
                 ClauseCopy: false
             Doc: <null>
+            Rationale: <null>
             EmptyParens: false
             IsCreation: false
             OtherwiseRejects: <null>
@@ -790,6 +794,7 @@ ModuleDecl @1:1-195:3
                         IsMapEntry: false
                     Fulfills: []
                     WithTrailingComma: false
+                    Rationale: <null>
                     FromInit: false
                     FromAny: true
                     TargetOmitted: true
@@ -799,6 +804,7 @@ ModuleDecl @1:1-195:3
                     Inherited: false
                     ClauseCopy: false
                 Doc: <null>
+                Rationale: <null>
                 EmptyParens: false
                 IsCreation: false
                 OtherwiseRejects: <null>

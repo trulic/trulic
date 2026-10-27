@@ -11,7 +11,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// a union whose states include one with a payload (<c>Cancelled(Reason)</c>),
 /// commands with a guarded chain and <c>otherwise rejects</c>, fact groups
 /// headed by their union's name, a shape that decorates the union's graph
-/// with <c>check … because</c>, and a whole-record read model. Its claims
+/// with <c>check … because</c>, an arrow that states its own <c>because</c>,
+/// and a whole-record read model. Its claims
 /// about <c>Pay</c>, <c>== Paid</c> and <c>is Paid</c>, are proven: the
 /// solver reads a comparison with a payload-free state as that state's
 /// recogniser, and the sampler reads the claim's rows against the
@@ -83,6 +84,7 @@ public class TransitionClaimShowcaseE2ETests
 
             // Accept the command and keep the state.
             Remind: [Draft, Submitted] => unchanged
+              because "a reminder never changes the order"
 
             // ── Facts: news from elsewhere; every state takes every variant ───────
 

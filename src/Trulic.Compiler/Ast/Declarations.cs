@@ -482,6 +482,13 @@ public record TransitionEntry(
     internal SourceLocation? OpeningBraceLocation { get; init; }
 
     /// <summary>
+    /// The rationale the header states, <c>Submit because "…" { … }</c>
+    /// (§3.6.3, #744): why the transition exists. Documentation only, so it
+    /// is no part of the Logic Hash. Null when the header states none.
+    /// </summary>
+    public string? Rationale { get; init; }
+
+    /// <summary>
     /// True when the source wrote an empty parameter list (<c>Ship()</c>), a
     /// retired spelling (<see cref="Diagnostics.DiagnosticCodes.RetiredTransitionSpelling"/>)
     /// that the formatter prints as <c>Ship</c>.
@@ -548,6 +555,14 @@ public record TransitionArrow(
     /// escape hatch. Ignored elsewhere.
     /// </summary>
     public bool WithTrailingComma { get; init; }
+
+    /// <summary>
+    /// The rationale the arrow states, <c>because "…"</c> right after the
+    /// arrow and its <c>when</c> (§3.6.3, #744). A <c>because</c> after a
+    /// <c>check</c> is that check's. Documentation only, so it is no part of
+    /// the Logic Hash. Null when the arrow states none.
+    /// </summary>
+    public string? Rationale { get; init; }
 
     /// <summary>
     /// True when the source is <c>init</c>: a creation arrow, which enters its

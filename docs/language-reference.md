@@ -2475,7 +2475,7 @@ union DeletionStatus {
 
 **Key Semantics:**
 
-1. **One-line and block forms**: `Name(params): From => To` is one arrow, and the clauses (`when`, `check`, `with`, `because`, `fulfills`) follow on the next lines. `Name(params) { … }` holds several arrows. A transition with no parameters omits the parentheses: `Ship: Paid => Shipped`, never `Ship()`. `trulic compile fix` rewrites a block that holds one arrow to the one-line form.
+1. **One-line and block forms**: `Name(params): From => To` is one arrow, and the clauses (`when`, `because`, `check`, `with`, `fulfills`) follow on the next lines. `Name(params) { … }` holds several arrows. A transition with no parameters omits the parentheses: `Ship: Paid => Shipped`, never `Ship()`. `trulic compile fix` rewrites a block that holds one arrow to the one-line form.
 2. **Source lists**: `[Draft, Submitted] => Paid` allows the arrow from each listed state.
 3. **`unchanged`**: `From => unchanged` accepts the command and keeps the state. On a field machine its `with { … }` updates still apply. The arrow adds no edge to the graph.
 4. **`init`**: the entry. Declare it as a value (`init Draft`), or use it as the source of creation arrows (`Write: init => Draft`), never both in one block (`TRULIC2161`). A creation transition takes no state, so it lists no other source, and it has one arrow, `init => State`, or a guarded chain of them (see **Guarded arrows**); a creation chain that an unguarded arrow closes before its last arrow, so that the arrows after it are never taken, and `init => unchanged`, which keeps nothing, are `TRULIC2163`. Only a union can create its state from nothing; on a field machine the record is built by construction, so `init =>` is `TRULIC2163` there too. `init` gives the diagram its start node and reachability its entry. Without `init`, a state is unreachable when it is neither a source nor a target of an arrow.
@@ -2615,6 +2615,11 @@ check <condition> rejects <error> because "<rationale string>"
 <TransitionName>(<params>) because "<rationale string>" { ... }
 ```
 
+```
+<Source> => <Target> [when <guard>]
+  because "<rationale string>"
+```
+
 **Attaching to `check` statements:**
 
 ```trulic
@@ -2641,6 +2646,8 @@ transitions on Status {
       check user.IsActive rejects OrderError.Unauthorized
         because "Inactive accounts may have unpaid balances or pending review"
   }
+  Remind: [Draft, Submitted] => unchanged
+    because "a reminder never changes the order"
 }
 ```
 
@@ -2650,10 +2657,12 @@ transitions on Status {
 - It is **optional**. Omitting it is valid; adding it strengthens documentation.
 - Multiple `check` statements in the same block can each carry their own independent `because` clause.
 - `because` clauses on transitions document the *purpose* of the transition; `because` clauses on `check` statements document the *reason for a specific guard*.
+- A transition states its rationale on its header, `Submit because "…" { … }`, which opens a block of arrows: `Submit because "…": Draft => Submitted` is a parse error, and the formatter keeps such a block even when it holds one arrow. An arrow states its own on the line right after the arrow and its `when`, before its `check` clauses, as `Remind` does above; that is how a one-line transition states one. A `because` after a `check` is that check's, and one after `with` or `fulfills` is a parse error that says where it goes. A fact's arrow takes one the same way.
+- A transition's or an arrow's rationale is documentation: changing it moves no Logic Hash, so it re-verifies nothing and re-runs no mutation.
 
 **Documentation output:**
 
-The `because` string is surfaced in generated documentation alongside each constraint, providing a direct link from code to business policy without requiring the reader to trace external documents.
+The `because` string is surfaced in generated documentation alongside each constraint, providing a direct link from code to business policy without requiring the reader to trace external documents. A transitions block's page lists each transition's and arrow's rationale under **Transition rationale**, beside the arrow as the requirements list shows a `fulfills`: `- **Remind: Draft|Submitted -> unchanged** — a reminder never changes the order`. In `docs.json` an edge carries its arrow's `because` and its transition's `transitionBecause`, and a whole record's command and its arrows carry `because`.
 
 ### 3.6.4 Check Labels
 
