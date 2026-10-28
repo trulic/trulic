@@ -250,7 +250,10 @@ public sealed class TransitionGraph
     /// The variant an arrow's target enters, or null when the target is not a
     /// variant reference. A bare name (<c>Confirmed</c>), a qualified name
     /// (<c>Status.Confirmed</c>) and a payload-carrying variant call
-    /// (<c>Cancelled(reason)</c>) all name a variant (#494).
+    /// (<c>Cancelled(reason)</c>) all name a variant (#494), and so does a
+    /// record literal of a case (<c>Checking { Rid: rid, Nights: n }</c>,
+    /// bare or qualified): the form ADR-0013 asks for two fields, which
+    /// <c>compile fix</c> writes for a positional one (#744, local review N5).
     /// </summary>
     public static string? TargetName(AstNode target) => target switch
     {
@@ -258,6 +261,7 @@ public sealed class TransitionGraph
         QualifiedIdentifierExpr qid => qid.Parts[^1],
         CallExpr { Target: IdentifierExpr id } => id.Name,
         CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts[^1],
+        ConstructExpr { Type: { TypeArgs.Count: 0, Name: var name } } => name[(name.LastIndexOf('.') + 1)..],
         _ => null,
     };
 }

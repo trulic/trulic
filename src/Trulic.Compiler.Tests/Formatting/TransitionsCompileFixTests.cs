@@ -214,4 +214,50 @@ public class TransitionsCompileFixTests
                 "    never Shipped => Draft because \"audit\"  // the audit trail\n"
                 + "    never Active => Draft  // second"));
     }
+
+    /// <summary>
+    /// A two-field state entered positionally (<c>=&gt; Checking(rid, n)</c>,
+    /// TRULIC2067) is fixed to the record form, and the fixed program
+    /// compiles (#744; local review N5 of c90d0c02): a target written
+    /// <c>Checking { Rid: rid, Nights: n }</c> enters <c>Checking</c>, as the
+    /// row's expected value of that form is the state. The fix never writes
+    /// code the next compile refuses.
+    /// </summary>
+    [Theory]
+    [InlineData("Checking(rid, n)")]
+    [InlineData("Room.Checking(rid, n)")]
+    public void ATwoFieldPositionalTarget_IsFixedToTheRecordForm_WhichCompiles(string target)
+    {
+        var source = $$"""
+            module M
+
+            union Room {
+              Free
+              Booking(Rid: Integer)
+              Checking(Rid: Integer, Nights: Integer)
+
+              transitions {
+                init Free
+                Book(rid: Integer): Free => Booking(rid)
+                Check(n: Integer): Booking(rid) => {{target}}
+                Leave: Checking { Rid: _, Nights: _ } => Free
+
+                verify "v" {
+                  Book(Free, 7) == Booking(7)
+                  Check(Booking(7), 2) == Checking { Rid: 7, Nights: 2 }
+                  Leave(Checking { Rid: 7, Nights: 2 }) == Free
+                }
+              }
+            }
+            """;
+        Assert.Contains(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.PositionalVariantConstruction);
+
+        var fixedOnce = Fix(source);
+        Assert.Contains("=> " + target.Replace("(rid, n)", " { Rid: rid, Nights: n }", StringComparison.Ordinal), fixedOnce, StringComparison.Ordinal);
+        Assert.Equal(fixedOnce, Fix(fixedOnce));
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(fixedOnce)]).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
 }

@@ -389,7 +389,7 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
-    public void UnrecognizedTarget_ConstructorBlock_Produces_TRULIC2066()
+    public void UnrecognizedTarget_ListLiteral_Produces_TRULIC2066()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
@@ -404,19 +404,61 @@ public class TransitionGraphAnalyzerTests
               Reason: String
               transitions on Status {
                 Submit {
-                  Draft => Submitted { Reason: "x" }
+                  Draft => [Submitted]
                 }
               }
             }
             """);
         var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
 
-        // A constructor-block target is not a variant reference — it must be
-        // reported (not silently dropped), so the graph's guarantees stay honest.
+        // A target that is not a variant reference must be reported (not
+        // silently dropped), so the graph's guarantees stay honest.
         Assert.Equal(1, CountOf(diags, DiagnosticCodes.UnrecognizedTransitionTarget));
         var diag = diags.Single(d => d.Code == DiagnosticCodes.UnrecognizedTransitionTarget);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         Assert.Contains("Order", diag.Message);
+    }
+
+    /// <summary>
+    /// A case's record literal names its case (#744; local review N5): it is
+    /// how ADR-0013 spells a state with two or more payload fields, and the
+    /// form <c>compile fix</c> writes for a positional one, so the graph
+    /// places it. Until then it was TRULIC2066, which this test pinned as
+    /// "a constructor block is not a variant reference"; a field the case
+    /// does not declare is now the record literal's own TRULIC2070, at the
+    /// field, as it is anywhere else.
+    /// </summary>
+    [Fact]
+    public void ARecordLiteralTarget_EntersItsCase_AndItsFieldsAreTheCases()
+    {
+        const string source = """
+            module Test.Graph
+
+            union Status {
+              Draft
+              Submitted
+            }
+
+            shape Order {
+              Status: Status
+              Reason: String
+              transitions on Status {
+                Submit {
+                  Draft => Submitted { Reason: "x" }
+                }
+                never Draft => Submitted
+              }
+            }
+            """;
+        var (shape, symbols) = ParseShapeWithUnion(source);
+        var diags = TransitionGraphAnalyzer.Analyze(shape, symbols);
+
+        Assert.Equal(0, CountOf(diags, DiagnosticCodes.UnrecognizedTransitionTarget));
+        Assert.Equal(1, CountOf(diags, DiagnosticCodes.NeverArrowExists));
+        var field = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.NeverArrowExists);
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, field.Code);
+        Assert.Equal((13, 28), (field.Location.Line, field.Location.Column));
     }
 
     // =========================================================================

@@ -840,19 +840,25 @@ public static class UndefinedReferenceAnalyzer
     /// <see cref="TransitionGraphAnalyzer"/>'s TRULIC2066, so validating it here
     /// would report one typo in two vocabularies.
     /// <para>
-    /// Only the call form carries arguments, which is why any other target
-    /// returns nothing to walk: a bare or dotted name enters its variant with no
-    /// payload, and TRULIC2066 refuses every remaining shape before the emitter
-    /// sees it. <c>probes/979-transition-target-payload-unresolved</c> records
+    /// Only the call form and a case's record literal carry a payload, which is
+    /// why any other target returns nothing to walk: a bare or dotted name
+    /// enters its variant with no payload, and TRULIC2066 refuses every
+    /// remaining shape before the emitter sees it. <c>probes/979-transition-target-payload-unresolved</c> records
     /// the defect; <c>TransitionTargetPayloadScopeTests</c> holds both lines.
     /// </para>
     /// </summary>
     private static void WalkTransitionTarget(AstNode target, HashSet<string> scope, Context context)
     {
-        if (target is not CallExpr call)
-            return;
-        foreach (var argument in call.Arguments)
-            Walk(argument, scope, context);
+        // A record literal of a case carries its payload as field values
+        // (#744, local review N5).
+        IEnumerable<AstNode> payload = target switch
+        {
+            CallExpr call => call.Arguments,
+            ConstructExpr construct => construct.Assignments.Select(assignment => assignment.Value),
+            _ => [],
+        };
+        foreach (var value in payload)
+            Walk(value, scope, context);
     }
 
     private static void WalkCheck(CheckClause check, HashSet<string> scope, Context context)

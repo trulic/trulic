@@ -918,6 +918,49 @@ public class TransitionHandlesExecutionTests
         Assert.Equal(6L, Property(ledger, "Total"));
     }
 
+    /// <summary>
+    /// A target written as a case's record literal (#744; local review N5),
+    /// the form <c>compile fix</c> writes for a two-field positional one, run:
+    /// bare and qualified, on a command's arrow and on a fact's.
+    /// </summary>
+    private const string RecordLiteralTargets = """
+        module Probe.RecordTargets
+
+        union Ev {
+          Extend(Nights: Integer)
+        }
+
+        union Room {
+          Free
+          Booking(Rid: Integer)
+          Checking(Rid: Integer, Nights: Integer)
+
+          transitions {
+            init Free
+            Book(rid: Integer): Free => Booking(rid)
+            Check(n: Integer): Booking(rid) => Checking { Rid: rid, Nights: n }
+            Again(n: Integer): Booking(rid) => Room.Checking { Rid: rid, Nights: n + 1 }
+            Leave: Checking { Rid: _, Nights: _ } => Free
+            Ev {
+              Extend(more): Checking { Rid: r, Nights: n } => Checking { Rid: r, Nights: n + more }
+              Extend: _ => unchanged
+            }
+
+            verify "room" {
+              Check(Booking(7), 2) == Checking { Rid: 7, Nights: 2 }
+              Again(Booking(7), 2) == Checking { Rid: 7, Nights: 3 }
+              [Ev.Extend(4)] from Checking { Rid: 7, Nights: 2 } is Checking { Rid: 7, Nights: 6 }
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void ARecordLiteralTarget_EntersItsCase()
+    {
+        Assert.Equal([("room", true), ("room", true), ("room", true)], RunRows(RecordLiteralTargets));
+    }
+
     private static List<(string Block, bool Passed)> RunRows(string source) =>
         EmittedManifest.EntriesIn(Compile(source))
             .Select(entry =>

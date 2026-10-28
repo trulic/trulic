@@ -943,7 +943,10 @@ public static class TransitionEmitter
             // itself, which the union converts.
             // The union converts it, spelled at the state's slot where the
             // typed table reads the value's type.
-            var target = arrow.EnteredCase is not null || NamesAValue(entry, arrow, targetVariant)
+            // A record literal of a case (#744, local review N5) is typed
+            // at that slot too.
+            var target = arrow.EnteredCase is not null || targetVariant is ConstructExpr
+                    || NamesAValue(entry, arrow, targetVariant)
                 ? StateSlot(state, fields, stateUnion) is { } slot
                     ? ExpressionEmitter.EmitAtCheckedSlot(targetVariant, slot)
                     : ExpressionEmitter.Emit(targetVariant)

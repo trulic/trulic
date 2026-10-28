@@ -1346,15 +1346,24 @@ internal static class UfcsRewriter
         // The target's payload takes the same rewrite as a guard and a `with`
         // value; the HEAD does not, because `TransitionEmitter.QualifyTargetVariant`
         // reads it by shape and a rewrite there changes which qualification it
-        // applies (#979).
-        var target = !arrow.Inherited && arrow.TargetVariant is CallExpr call
-            ? call with
+        // applies (#979). A case's record literal carries its payload as field
+        // values (#744, local review N5).
+        var target = arrow.Inherited ? arrow.TargetVariant : arrow.TargetVariant switch
+        {
+            CallExpr call => call with
             {
                 Arguments = call.Arguments
                     .Select(a => RewriteExpr(a, CopyScope(scope), functionsByName, typeFieldsByName))
                     .ToList(),
-            }
-            : arrow.TargetVariant;
+            },
+            ConstructExpr construct => construct with
+            {
+                Assignments = construct.Assignments
+                    .Select(a => (FieldAssignment)RewriteExpr(a, CopyScope(scope), functionsByName, typeFieldsByName))
+                    .ToList(),
+            },
+            var other => other,
+        };
 
         return arrow with { TargetVariant = target, Guard = guard, Checks = checks, WithUpdates = withUpdates };
     }
