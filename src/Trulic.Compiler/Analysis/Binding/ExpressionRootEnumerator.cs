@@ -404,10 +404,15 @@ internal static class ExpressionRootEnumerator
         TransitionsBlock? transitions, RootFilter filter, TypeRef predicateSubject)
     {
         if (transitions is null) yield break;
+        // A whole record is its one state (#744): a row's `from` names none,
+        // which TRULIC2006 refuses with its help, and nothing emits it.
+        Func<VerifyAssertion, AstNode, bool>? withheld = transitions.WholeRecord
+            ? (assertion, input) => ReferenceEquals(input, TransitionFacts.FromStateOf(assertion))
+            : null;
         foreach (var block in transitions.VerifyBlocks)
             foreach (var root in AssertionRoots(
                 block.Assertions, EmptyScope, filter, transitionRows: true,
-                predicateSubject: predicateSubject))
+                predicateSubject: predicateSubject, withheld: withheld))
                 yield return root;
     }
 
@@ -519,7 +524,8 @@ internal static class ExpressionRootEnumerator
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
         RootFilter filter, bool transitionRows,
         IReadOnlyDictionary<string, TypeRef>? types = null,
-        TypeRef? predicateSubject = null)
+        TypeRef? predicateSubject = null,
+        Func<VerifyAssertion, AstNode, bool>? withheld = null)
     {
         var valueReferencesOnly = filter.HasFlag(RootFilter.ValueReferencesOnly);
         foreach (var assertion in assertions)
@@ -535,6 +541,8 @@ internal static class ExpressionRootEnumerator
                         yield return new ExpressionRoot(argument, scope, types);
                     continue;
                 }
+                if (withheld?.Invoke(assertion, input) == true)
+                    continue;
                 yield return new ExpressionRoot(input, scope, types);
             }
 

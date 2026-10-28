@@ -1240,4 +1240,41 @@ public class TransitionHandlesTests
         Assert.Contains($"A value of type `{written}` cannot fill the `Payload` slot", error.Message, StringComparison.Ordinal);
         Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.Contains("with { Last:", StringComparison.Ordinal)) + 1, error.Location.Line);
     }
+
+    /// <summary>
+    /// A row of facts on a whole record that starts <c>from</c> a state is
+    /// one refusal (#744; local review N2 of c90d0c02): TRULIC2006, whose help
+    /// says to drop <c>from</c>. The state it names is no value the block
+    /// reads, so it is not also TRULIC2002.
+    /// </summary>
+    [Fact]
+    public void AFromRow_OnAWholeRecord_IsOneRefusal()
+    {
+        const string source = """
+            module Test.FromRecord
+
+            union Ev {
+              Bump
+            }
+
+            shape Counter {
+              Count: Integer
+
+              transitions {
+                init { Count: 0 }
+
+                Ev {
+                  Bump: _ => with { Count: Count + 1 }
+                }
+
+                verify "rows" {
+                  [Ev.Bump] from Paid is { Count: 1 }
+                }
+              }
+            }
+            """;
+
+        var error = Assert.Single(AllErrors(source));
+        Assert.StartsWith($"{DiagnosticCodes.InvalidTransitionState} a row of facts in shape 'Counter' starts `from` a state", error, StringComparison.Ordinal);
+    }
 }
