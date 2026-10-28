@@ -21,6 +21,11 @@ internal readonly record struct ExpressionRoot(
     /// states that the boundary refuses it, so a value its alias refuses is
     /// the row's point, not a sure failure (#751).</summary>
     public bool RejectsRowInput { get; init; }
+
+    /// <summary>The names at a transition's root that read a field of the
+    /// record it runs on (<see cref="CodeRoot.HostFields"/>), which the typed
+    /// table records as fields, not parameters.</summary>
+    public HashSet<string>? HostFields { get; init; }
 }
 
 /// <summary>
@@ -132,7 +137,7 @@ internal static class ExpressionRootEnumerator
     private static IEnumerable<ExpressionRoot> Roots(ModuleDecl module, RootFilter filter)
     {
         foreach (var root in CodeRootEnumerator.Enumerate(module))
-            yield return new ExpressionRoot(root.Node, root.Scope, root.Types);
+            yield return new ExpressionRoot(root.Node, root.Scope, root.Types) { HostFields = root.HostFields };
 
         foreach (var root in NonExecutableRoots(module, filter))
             yield return root;

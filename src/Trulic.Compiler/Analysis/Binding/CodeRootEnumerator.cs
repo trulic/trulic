@@ -67,7 +67,14 @@ internal readonly record struct CodeRoot(
     IReadOnlyDictionary<string, TypeRef>? Types = null,
     string? CheckLabel = null,
     bool Copy = false,
-    string? EntryScope = null);
+    string? EntryScope = null)
+{
+    /// <summary>The names at this root that read a field of the record a
+    /// transition runs on (#744): the host's fields that no parameter,
+    /// capability, binding or binder of the arrow shadows. Null where the
+    /// root is no transition's, or its host has no fields.</summary>
+    public HashSet<string>? HostFields { get; init; }
+}
 
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
@@ -245,22 +252,40 @@ internal static class CodeRootEnumerator
             }
             var entryScope0 = scope;
             var entryTypes0 = types;
+            // The host's fields an entry's names leave readable (#744): a
+            // parameter, a capability or a fact's binding of a field's name
+            // is that name, not the field.
+            HashSet<string>? entryFields = null;
+            if (fieldScope.Count > 0)
+            {
+                entryFields = new HashSet<string>(fieldScope.Keys, System.StringComparer.Ordinal);
+                foreach (var p in entry.Params) entryFields.Remove(p.Name);
+                if (group is null)
+                    foreach (var capability in transitions.Capabilities) entryFields.Remove(capability);
+                else if (entry.Binding is { } bindingName)
+                    entryFields.Remove(bindingName);
+            }
+            var hostFields = entryFields;
             foreach (var arrow in entry.Arrows)
             {
                 // The names the fact's head and the arrow's source bind (#744,
                 // #1241 D16) are in scope on this arrow alone.
                 scope = entryScope0;
                 types = entryTypes0;
+                hostFields = entryFields;
                 if (TransitionPatterns.ArrowScope(entry.HeadPattern, group, arrow.SourcePatterns, stateUnion, unionNamed, FieldsOf) is { Count: > 0 } bound)
                 {
                     scope = new Dictionary<string, string>(entryScope0, System.StringComparer.Ordinal);
                     types = new Dictionary<string, TypeRef>(entryTypes0, System.StringComparer.Ordinal);
+                    if (entryFields is not null)
+                        hostFields = new HashSet<string>(entryFields, System.StringComparer.Ordinal);
                     foreach (var (binder, typeName, type) in bound)
                     {
                         types.Remove(binder);
                         if (typeName is null) scope.Remove(binder);
                         else scope[binder] = typeName;
                         if (type is not null) types[binder] = type;
+                        hostFields?.Remove(binder);
                     }
                 }
                 if (arrow.Inherited && !arrow.ClauseCopy)
@@ -284,7 +309,7 @@ internal static class CodeRootEnumerator
                 if (arrow.Guard is { } guard)
                 {
                     yield return new CodeRoot(guard, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types);
+                        InitialGuards: new List<PathGuard>(excluded), CodeRootKind.TransitionGuard, types) { HostFields = hostFields };
                     arrowPassed.Add(new PathGuard(guard, Negated: false));
                 }
                 // The arrow's own `check`s sequence like a function's: check_i is
@@ -295,10 +320,10 @@ internal static class CodeRootEnumerator
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
                         InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition, types,
-                        check.Label, copy, entryScope);
+                        check.Label, copy, entryScope) { HostFields = hostFields };
                     var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
                     yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy, EntryScope: entryScope);
+                        InitialGuards: rej, CodeRootKind.RejectionPayload, types, Copy: copy, EntryScope: entryScope) { HostFields = hostFields };
                     arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
                 }
                 // The target new-state is a postfix expression (ParseTransitionTarget),
@@ -308,10 +333,10 @@ internal static class CodeRootEnumerator
                 // An inherited arrow's target is the union's root (#744, Q5).
                 if (!arrow.Inherited && arrow.TargetVariant is { } targetVariant)
                     yield return new CodeRoot(targetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget, types) { HostFields = hostFields };
                 foreach (var update in arrow.WithUpdates)
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope);
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types, Copy: copy, EntryScope: entryScope) { HostFields = hostFields };
             }
             scope = entryScope0;
             types = entryTypes0;
@@ -319,7 +344,7 @@ internal static class CodeRootEnumerator
             // matched and no arrow of its chain fired.
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: FallthroughGuards(entry, paths), CodeRootKind.RejectionPayload, types);
+                    InitialGuards: FallthroughGuards(entry, paths), CodeRootKind.RejectionPayload, types) { HostFields = entryFields };
         }
     }
 

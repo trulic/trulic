@@ -95,7 +95,8 @@ public sealed class SymbolGraph
                 ForeignVariantPatternAnalyzer.SubjectUnions(module, table, modules, analysis),
                 moduleLookup,
                 bareVariantValues,
-                handlingForms);
+                handlingForms,
+                workspace.ReadTyped(document.Uri, (_, analysed) => analysed.Typed));
             walker.Walk(definitions, references);
         }
 
@@ -170,6 +171,11 @@ internal sealed class DocumentSymbolWalker
     // Context flags for usage-kind classification
     private bool _inVerify;
     private bool _inWith;
+
+    /// <summary>The shape or entity whose transitions block is being walked
+    /// (#744): a bare name the typed table resolves to a field there reads
+    /// that record's field. Null outside a block's entries and facts.</summary>
+    private string? _transitionHost;
     private bool _inPattern;
 
     // Local scope of the function / check being walked: name -> type (or null
@@ -188,6 +194,18 @@ internal sealed class DocumentSymbolWalker
     // The handling forms of the module, by the location of their match.
     private readonly IReadOnlyDictionary<SourceLocation, RejectionHandling>? _handlingForms;
 
+    /// <summary>The typed table of the document's module as the workspace's
+    /// last full analysis left it: a decorating block's clauses (#744, Q5)
+    /// are typed there, on the arrows they stand on, and read back by place.
+    /// The per-graph analysis types the module as written.</summary>
+    private readonly TypedModule? _analysedTable;
+
+    private Symbol? TransitionSymbolOf(IdentifierExpr id) =>
+        _analysedTable?.SymbolOf(id) ?? _analysis.Typed.SymbolOf(id);
+
+    private Symbol? TransitionPathHeadOf(QualifiedIdentifierExpr path) =>
+        _analysedTable?.PathHeadSymbolOf(path) ?? _analysis.Typed.PathHeadSymbolOf(path);
+
     public DocumentSymbolWalker(
         string uri,
         ModuleDecl module,
@@ -197,9 +215,11 @@ internal sealed class DocumentSymbolWalker
         IReadOnlyDictionary<AstNode, VariantDomain> subjectUnions,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         IReadOnlyDictionary<SourceLocation, BareVariantValue> bareVariantValues,
-        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null)
+        IReadOnlyDictionary<SourceLocation, RejectionHandling>? handlingForms = null,
+        TypedModule? analysedTable = null)
     {
         _handlingForms = handlingForms;
+        _analysedTable = analysedTable;
         _uri = uri;
         _module = module;
         _table = table;
@@ -493,6 +513,8 @@ internal sealed class DocumentSymbolWalker
                 WalkFieldAssignments(seed, entityName, transitions.InitLocation ?? transitions.Location, UsageKind.ValuePosition));
 
         var entityLocals = FieldsAsLocals(fields);
+        var outerHost = _transitionHost;
+        _transitionHost = fields.Count > 0 ? entityName : null;
 
         foreach (var entry in transitions.Entries)
         {
@@ -584,6 +606,7 @@ internal sealed class DocumentSymbolWalker
                 });
             }
         }
+        _transitionHost = outerHost;
 
         foreach (var claim in transitions.Never)
         {
@@ -659,24 +682,32 @@ internal sealed class DocumentSymbolWalker
         }
         else if (arrow.TargetVariant is { } target)
         {
-            WalkPattern(
-                target,
-                name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name));
-            // A target is a value, so its payload reads names: a parameter,
-            // or a name the head or the source binds (#744 with #1241, D16).
-            // The pattern walk takes a bare name for a binder and walks no
-            // argument of a bare case, so those reads are walked here.
+            // A target is a value: its head names a state, and its payload
+            // is evaluated, each argument of a call and each field value of
+            // a record literal an expression that reads names (a parameter,
+            // a field, a name the head or the source binds; #744 with #1241,
+            // D16; Codex 4402609713). The pattern walk takes the head and a
+            // record literal's field names only, so it reads no payload as
+            // a pattern (a bare name there would be a binder).
+            Func<string, SymbolKey?> variantOf = name => unionTypeName is null ? null : VariantKeyOf(unionTypeName, name);
             switch (target)
             {
                 case CallExpr call:
+                    WalkPattern(call with { Arguments = [] }, variantOf);
                     foreach (var argument in call.Arguments)
-                        if (call.Target is IdentifierExpr || argument is IdentifierExpr)
-                            WalkExpr(argument);
+                        WalkExpr(argument);
                     break;
                 case ConstructExpr construct:
+                    WalkPattern(construct with
+                    {
+                        Assignments = [.. construct.Assignments.Select(assignment =>
+                            assignment with { Value = new IdentifierExpr("_", assignment.Value.Location) })],
+                    }, variantOf);
                     foreach (var assignment in construct.Assignments)
-                        if (assignment.Value is IdentifierExpr value)
-                            WalkExpr(value);
+                        WalkExpr(assignment.Value);
+                    break;
+                default:
+                    WalkPattern(target, variantOf);
                     break;
             }
         }
@@ -1147,6 +1178,17 @@ internal sealed class DocumentSymbolWalker
             }
         }
 
+        // A bare read of a field of the record a transition runs on (#744):
+        // the typed table resolves it to the field where no parameter,
+        // binding or binder of the arrow takes the name, so it is that
+        // field, not the local the record's fields stand in as.
+        if (_transitionHost is not null && TransitionSymbolOf(id) is Symbol.Field
+            && FieldKeyOf(_transitionHost, id.Name) is { } hostField)
+        {
+            AddRefAt(hostField, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+            return;
+        }
+
         // Lexical locals shadow the remaining name classes.
         if (_locals.ContainsKey(id.Name))
         {
@@ -1326,6 +1368,24 @@ internal sealed class DocumentSymbolWalker
             var lastSpan = FindNameSpan(qualified.Location, parts[^1]);
             if (lastSpan is not null)
                 _references.Add(new SymbolReference(aliasKey, lastSpan, Effective(UsageKind.ValuePosition)));
+            return;
+        }
+
+        // A field of the record a transition runs on, read bare at the head
+        // of a path (`Marks.all(…)`, #744): the typed table resolves the head
+        // to the field, so it is that field, and the rest is a path over it.
+        if (_transitionHost is not null && TransitionPathHeadOf(qualified) is Symbol.Field
+            && FieldKeyOf(_transitionHost, first) is { } hostField)
+        {
+            if (firstSpan is not null)
+                _references.Add(new SymbolReference(hostField, firstSpan, Effective(UsageKind.ValuePosition)));
+            if (_locals.TryGetValue(first, out var fieldType) && fieldType is not null)
+            {
+                var after = firstSpan is not null
+                    ? new SourceLocation(firstSpan.Line, firstSpan.Column + firstSpan.Length)
+                    : qualified.Location;
+                WalkFieldPath(parts.Skip(1).ToList(), fieldType, after, UsageKind.ValuePosition);
+            }
             return;
         }
 
@@ -2154,6 +2214,12 @@ internal sealed class DocumentSymbolWalker
     /// declares it; an alias reaches the shape it names.</summary>
     private SymbolKey? FieldKeyOf(BoundType type, string fieldName)
     {
+        // A case a pattern narrowed the value to (`Held h`, #1241 D16): its
+        // payload field, keyed as a record pattern of the case keys it.
+        if (type.Identity is BoundTypeIdentity.Case @case)
+            return _analysis.MemberTypeOf(type, fieldName) is null
+                ? null
+                : new SymbolKey(SymbolKind.Field, @case.ModuleName, @case.CaseName, fieldName);
         if (_analysis.ResolvedDeclarationOf(type) is not { } declared)
             return null;
         var (name, fields) = declared.Declaration switch

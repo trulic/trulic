@@ -840,7 +840,9 @@ internal sealed partial class Typer
         var subjectFields = SubjectMemberBindings.FieldTypes(root.PredicateSubject, _analysis);
         foreach (var name in root.Scope.Keys)
         {
-            env = env.SetItem(name, subjectFields.ContainsKey(name)
+            // A transition's root reads the fields of its record bare (#744),
+            // where no parameter, binding or binder of the arrow takes the name.
+            env = env.SetItem(name, subjectFields.ContainsKey(name) || root.HostFields?.Contains(name) == true
                 ? new Symbol.Field(name)
                 : Capabilities.Resolve(name) is not null && root.Types?.ContainsKey(name) != true
                     ? new Symbol.Capability(name)
@@ -1275,6 +1277,9 @@ internal sealed partial class Typer
             // type is the cause, and its own rule reports it.
             Symbol.Parameter { Name: var name } => _current is { } site
                 && site.Types.TryGetValue(name, out var declared) && _analysis.BindType(declared) is null,
+            // A transition's field (#744) the same way: its declared type.
+            Symbol.Field { Name: var field } => _current is { } fieldSite
+                && fieldSite.Types.TryGetValue(field, out var fieldType) && _analysis.BindType(fieldType) is null,
             _ => false,
         };
 
@@ -1445,7 +1450,11 @@ internal sealed partial class Typer
                     {
                         _typed.RecordSymbol(node, symbol);
                         if (node is QualifiedIdentifierExpr path && symbol is Symbol.Member)
+                        {
                             PathPrefixes(path, env);
+                            if (env.TryGetValue(path.Parts[0], out var head))
+                                _typed.RecordPathHead(path, head);
+                        }
                     }
                     else
                         named = false;
@@ -2612,7 +2621,12 @@ internal sealed partial class Typer
                     var outer = _current;
                     _current = sites.Find(target) ?? _current;
                     if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
+                    {
                         _typed.RecordSymbol(target, symbol);
+                        if (target is QualifiedIdentifierExpr path && symbol is Symbol.Member
+                            && env.TryGetValue(path.Parts[0], out var head))
+                            _typed.RecordPathHead(path, head);
+                    }
                     else
                         Hole(target, typer._rejectionTargets.Contains(target)
                             ? null

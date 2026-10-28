@@ -111,6 +111,7 @@ internal sealed class TypedModule
     private readonly Dictionary<AstNode, BoundType> _slots = new(ByReference.Instance);
     private readonly Dictionary<SiteKey, BoundType> _slotsAt = new();
     private readonly Dictionary<SiteKey, Symbol> _symbolsAt = new();
+    private readonly Dictionary<SiteKey, Symbol> _pathHeadsAt = new();
     private readonly Dictionary<(LambdaExpr Lambda, int Index), BoundType?> _lambdaParameters = new(LambdaKey.Instance);
     private readonly Dictionary<SiteKey, BoundType?> _lambdaParametersAt = new();
     private readonly Dictionary<(SourceLocation At, int Parts), BoundType> _pathPrefixes = new();
@@ -474,6 +475,16 @@ internal sealed class TypedModule
         _symbols[node] = symbol;
         _symbolsAt[SiteKey.Of(node)] = symbol;
     }
+
+    /// <summary>What the head of a dotted path that reads a member of a
+    /// value resolves to (<c>Marks</c> of <c>Marks.all(…)</c>): a field, a
+    /// parameter or another value name, as a bare name there would. Null
+    /// where the path's head is no value the table resolved.</summary>
+    internal Symbol? PathHeadSymbolOf(QualifiedIdentifierExpr path) =>
+        _pathHeadsAt.TryGetValue(SiteKey.Of(path), out var symbol) ? symbol : null;
+
+    internal void RecordPathHead(QualifiedIdentifierExpr path, Symbol head) =>
+        _pathHeadsAt[SiteKey.Of(path)] = head;
 
     /// <summary>The receiver an intrinsic member call reads: <c>List&lt;T&gt;</c>
     /// for <c>xs.map(…)</c>. The emitter spells the element from it.</summary>
