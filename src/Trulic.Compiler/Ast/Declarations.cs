@@ -801,6 +801,15 @@ public record VerifyExpectation(
     /// meaningful when <see cref="TaggedWith"/> is non-null.
     /// </summary>
     public bool NotTagged { get; init; }
+
+    /// <summary>
+    /// True when the source wrote the row's keyword as <c>is value</c> or
+    /// <c>is not value</c>, which mean <c>== value</c> and <c>!= value</c>
+    /// (<see cref="ComparisonOp"/> holds the operator). The formatter and the
+    /// page write the keyword back as written (#744; local review N6); no
+    /// other reader looks at it, and it is out of the Logic Hash.
+    /// </summary>
+    public bool SpelledIs { get; init; }
 }
 
 /// <summary>

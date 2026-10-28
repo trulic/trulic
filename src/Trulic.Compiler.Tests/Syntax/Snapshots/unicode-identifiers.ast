@@ -82,6 +82,7 @@ ModuleDecl @1:1-38:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+                SpelledIs: false
               SubjectExplicit: false
               StartsFromState: false
           Fulfills: []
@@ -136,6 +137,7 @@ ModuleDecl @1:1-38:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+                SpelledIs: false
               SubjectExplicit: false
               StartsFromState: false
           Fulfills: []
@@ -192,6 +194,7 @@ ModuleDecl @1:1-38:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+                SpelledIs: false
               SubjectExplicit: false
               StartsFromState: false
           Fulfills: []

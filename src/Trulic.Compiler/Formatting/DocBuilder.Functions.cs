@@ -315,7 +315,7 @@ internal sealed partial class DocBuilder
                 T(" emits "), DelimitedList("[", "]", events, e.TrailingComma, spaceWhenInline: false));
         }
 
-        return Doc.Concat(T(e.ComparisonOp + " "), Expr(e.EqualityValue!));
+        return Doc.Concat(T(CodeGen.VerifyExpectationFormatter.Keyword(e) + " "), Expr(e.EqualityValue!));
     }
 
     // -------------------------------------------------------------------------

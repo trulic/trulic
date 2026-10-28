@@ -221,6 +221,9 @@ public static class LogicHasher
         // The type case an arrow's target enters (#744 with #1241, D8) is
         // read off the target, which the hash already reads.
         "EnteredCase",
+        // Whether a row wrote `is` for `==` (#744; local review N6) is
+        // spelling; ComparisonOp holds the operator.
+        "SpelledIs",
     };
 
     /// <summary>

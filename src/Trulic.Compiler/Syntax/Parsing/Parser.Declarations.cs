@@ -1957,7 +1957,7 @@ public sealed partial class Parser
             Advance(); // not
             var negValue = ParseExpr();
             RejectTagClauseOnComparison("is not");
-            return Spanned(new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=" });
+            return Spanned(new VerifyExpectation(negValue, null, null, null, null, loc) { ComparisonOp = "!=", SpelledIs = true });
         }
 
         var value = ParseExpr();
@@ -1989,8 +1989,8 @@ public sealed partial class Parser
         }
 
         // Bare `is value` — equality, allowed in every verify context (a
-        // synonym for `== value`).
-        return Spanned(new VerifyExpectation(value, null, null, null, null, loc));
+        // synonym for `== value`, kept as written for the formatter).
+        return Spanned(new VerifyExpectation(value, null, null, null, null, loc) { SpelledIs = true });
     }
 
     /// <summary>

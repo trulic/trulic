@@ -30,6 +30,56 @@ public class FormatterTests
                 + "(0) rejects Bad.Invalid\n(1)==1\n}\n"));
     }
 
+    /// <summary>
+    /// A row's <c>is value</c> and <c>is not value</c> keep the keyword they
+    /// were written with (#744; local review N6): they mean <c>== value</c>
+    /// and <c>!= value</c>, and the formatter used to write them so, on a
+    /// function's rows and on a row of facts, <c>from</c> or not.
+    /// </summary>
+    [Fact]
+    public void AnIsRow_KeepsItsKeyword()
+    {
+        const string src = """
+            module M
+
+            union Ev {
+              Ping
+            }
+
+            union S {
+              A
+              B
+
+              transitions {
+                init A
+                Ev {
+                  Ping: A => B when true
+                  Ping: _ => unchanged
+                }
+
+                verify "rows" {
+                  [Ev.Ping] is B
+                  [Ev.Ping] from B is B
+                  [Ev.Ping] == B
+                }
+              }
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "adds one" {
+                (1) is 2
+                (1) is not 3
+                (2) == 3
+                (2) != 4
+              }
+            {
+              return n + 1;
+            }
+
+            """;
+        Assert.Equal(src, Fmt(src));
+    }
+
     [Fact]
     public void VerifyHeaderFulfills_RoundTripsOnEverySite()
     {

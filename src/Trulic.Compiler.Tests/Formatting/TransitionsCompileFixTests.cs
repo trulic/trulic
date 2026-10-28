@@ -260,4 +260,41 @@ public class TransitionsCompileFixTests
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
+
+    /// <summary>
+    /// <c>compile fix</c> keeps a row of facts' <c>is</c> (#744; local
+    /// review N6, repro e15): it rewrote <c>[Ev.Ping] is B</c> to
+    /// <c>[Ev.Ping] == B</c>.
+    /// </summary>
+    [Fact]
+    public void ARowOfFactsWrittenWithIs_KeepsItsKeyword()
+    {
+        const string source = """
+            module Exp.IsRow
+
+            union Ev {
+              Ping
+            }
+
+            union S {
+              A
+              B
+
+              transitions {
+                init A
+                Ev {
+                  Ping: A => B when true
+                  Ping: _ => unchanged
+                }
+
+                verify "rows" {
+                  [Ev.Ping] is B
+                  [Ev.Ping] from B is B
+                }
+              }
+            }
+
+            """;
+        AssertFixedAndIdempotent(source, source);
+    }
 }

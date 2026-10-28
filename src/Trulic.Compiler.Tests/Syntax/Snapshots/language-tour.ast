@@ -443,6 +443,7 @@ ModuleDecl @1:1-195:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+                SpelledIs: false
               SubjectExplicit: false
               StartsFromState: false
             [1] VerifyAssertion @127:5-127:32
@@ -460,6 +461,7 @@ ModuleDecl @1:1-195:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+                SpelledIs: false
               SubjectExplicit: false
               StartsFromState: false
           Fulfills: []
@@ -677,6 +679,7 @@ ModuleDecl @1:1-195:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: true
+                SpelledIs: false
               SubjectExplicit: false
               StartsFromState: false
           Fulfills: []
@@ -761,6 +764,7 @@ ModuleDecl @1:1-195:3
                   ComparisonOp: "=="
                   TrailingComma: false
                   NotTagged: false
+                  SpelledIs: false
                 SubjectExplicit: false
                 StartsFromState: false
             Fulfills: []

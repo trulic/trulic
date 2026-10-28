@@ -412,4 +412,61 @@ public class TransitionFactsDocsTests
         Assert.Contains("`Hold h` → `Submitted` when `h.Until < 10`; → `Cancelled`", md, StringComparison.Ordinal);
         Assert.Contains("Hold -->|\"Resume from Hold h when h.Until #lt; 10\"| Submitted", md, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A row written <c>is value</c> prints as written (#744; local review
+    /// N6): <c>[Ev.Refund] from Paid is Refunded</c> used to read
+    /// <c>== Refunded</c> on the page, the same meaning in the other
+    /// keyword. A row written <c>==</c> still prints <c>==</c>, and a
+    /// function's <c>is not</c> row prints as written too.
+    /// </summary>
+    [Fact]
+    public void ARowWrittenWithIs_PrintsIs()
+    {
+        const string source = """
+            module Exp.IsRow
+
+            union Ev {
+              Ping
+            }
+
+            union S {
+              A
+              B
+
+              transitions {
+                init A
+                Ev {
+                  Ping: A => B when true
+                  Ping: _ => unchanged
+                }
+
+                verify "rows" {
+                  [Ev.Ping] is B
+                  [Ev.Ping] from B is B
+                  [Ev.Ping] == B
+                }
+              }
+            }
+
+            pure Inc(n: Integer): Integer
+              verify "adds one" {
+                (1) is 2
+                (1) is not 3
+              }
+            {
+              return n + 1;
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var md = DocumentationMarkdownEmitter.Emit(analysis.Modules[0], config: null, externTaint: null, out _);
+
+        Assert.Contains("`[Ev.Ping]` is B", md, StringComparison.Ordinal);
+        Assert.Contains("`[Ev.Ping] from B` is B", md, StringComparison.Ordinal);
+        Assert.Contains("`[Ev.Ping]` == B", md, StringComparison.Ordinal);
+        Assert.Contains("`1` is 2", md, StringComparison.Ordinal);
+        Assert.Contains("`1` is not 3", md, StringComparison.Ordinal);
+        Assert.DoesNotContain("`1` == 2", md, StringComparison.Ordinal);
+    }
 }
