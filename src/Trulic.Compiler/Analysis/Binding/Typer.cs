@@ -387,6 +387,7 @@ internal sealed partial class Typer
             foreach (var arrow in entry.Arrows)
             {
                 ArrowPatterns(null, arrow, state, null);
+                BinderCollisions(entry, null, arrow);
                 // A guard (#744) is a Boolean over the parameters and the state.
                 if (arrow.Guard is { } guard)
                 {
@@ -450,6 +451,7 @@ internal sealed partial class Typer
                 foreach (var arrow in fact.Arrows)
                 {
                     ArrowPatterns(fact, arrow, state, events);
+                    BinderCollisions(fact, fact, arrow);
                     if (arrow.Guard is { } guard)
                     {
                         Condition(guard, "a `when` guard");
@@ -565,6 +567,48 @@ internal sealed partial class Typer
             _sourceLists.Add(list);
     }
 
+    /// <summary>
+    /// A source pattern that binds a name the arrow already binds (#744 with
+    /// #1241, D16): the transition's parameter, the fact head's binder, or
+    /// the fact's whole-value binding. The arrow's roots read each name as
+    /// one value, so TRULIC2003 at the source's binder, naming both. Raised
+    /// once the patterns are typed (<see cref="TypeTransitionPatterns"/>).
+    /// </summary>
+    private void BinderCollisions(TransitionEntry entry, TransitionEntry? fact, TransitionArrow arrow)
+    {
+        if (arrow.Inherited || arrow.SourcePatterns is not { } sources)
+            return;
+        var bound = new List<(string Name, string By)>();
+        foreach (var parameter in entry.Params)
+            bound.Add((parameter.Name, $"the parameter `{parameter.Name}` of `{entry.Name}`"));
+        if (fact?.HeadPattern is { } head && TransitionPatterns.Binds(head))
+        {
+            var spelled = TrulicExpressionFormatter.Format(head);
+            if (fact.Binding is { } whole)
+                bound.Add((whole, $"the head `{spelled}`"));
+            else
+                foreach (var binder in TransitionPatterns.Binders(head))
+                    bound.Add((binder.Name, $"the head `{spelled}`"));
+        }
+        if (bound.Count == 0)
+            return;
+        foreach (var source in sources)
+            foreach (var binder in TransitionPatterns.Binders(source))
+                if (bound.FirstOrDefault(b => string.Equals(b.Name, binder.Name, StringComparison.Ordinal)) is { By: { } by })
+                    _binderCollisions.Add((binder, new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"`{binder.Name}` is bound twice on this arrow: by {by} and by the source "
+                            + $"`{TrulicExpressionFormatter.Format(source)}`; the guard, the target, the checks and the "
+                            + "`with` values read each name as one value",
+                        DiagnosticSeverity.Error,
+                        binder.Location)
+                    {
+                        Help = $"rename the source's binding, so each name the arrow reads names one value",
+                    }));
+    }
+
+    private readonly List<(AstNode Binder, Diagnostic Diagnostic)> _binderCollisions = [];
+
     /// <summary>The roots of one arrow: its guard, target, checks and
     /// <c>with</c> values.</summary>
     private static List<AstNode> ArrowRoots(TransitionArrow arrow)
@@ -618,6 +662,8 @@ internal sealed partial class Typer
             _typed.RecordHole(node, new TypedModule.Hole(cascade, [node]));
         foreach (var list in _sourceLists)
             SourceListBindings(list);
+        foreach (var (binder, diagnostic) in _binderCollisions)
+            _typed.ReportHole(diagnostic, binder, [binder]);
     }
 
     private readonly HashSet<(AstNode, string)> _seededBinders = new(RootNameComparer.Instance);

@@ -517,6 +517,111 @@ public class TransitionPatternTests
         Assert.Empty(Errors(rewritten.Output));
     }
 
+    private const string ParameterAndSourceBindOneName = """
+        module Exp.ParamClash
+
+        union S {
+          Free
+          Hold(Until: Integer)
+
+          transitions {
+            init Free
+            Park(u: Integer): Free => Hold(u)
+            Bump(u: Integer): Hold(u) => Hold(u + 1)
+
+            verify "v" {
+              Park(Free, 1) == Hold(1)
+              Bump(Hold(1), 5) == Hold(2)
+            }
+          }
+        }
+        """;
+
+    private const string HeadAndSourceBindOneName = """
+        module Exp.HeadSourceClash
+
+        union Ev {
+          Captured(Amount: Integer)
+        }
+
+        union S {
+          Draft
+          Hold(Until: Integer)
+          Paid
+
+          transitions {
+            init Draft
+            Park(u: Integer): Draft => Hold(u)
+
+            Ev {
+              Captured(a) {
+                Hold(a) => Paid when a > 0
+                _ => unchanged
+              }
+            }
+
+            verify "v" {
+              [Ev.Captured(5)] from Hold(3) == Paid
+              [Ev.Captured(0)] == Draft
+            }
+          }
+        }
+        """;
+
+    private const string WholeBindingAndSourceBindOneName = """
+        module Exp.WholeSourceClash
+
+        union Ev {
+          Captured(Amount: Integer)
+        }
+
+        union S {
+          Draft
+          Hold(Until: Integer)
+          Paid
+
+          transitions {
+            init Draft
+            Park(u: Integer): Draft => Hold(u)
+
+            Ev {
+              Captured c {
+                Hold(c) => Paid when c.Amount > 0
+                _ => unchanged
+              }
+            }
+
+            verify "v" {
+              [Ev.Captured(5)] from Hold(3) == Paid
+              [Ev.Captured(0)] == Draft
+            }
+          }
+        }
+        """;
+
+    /// <summary>
+    /// One name an arrow reads names one value (#744 with #1241, D16; local
+    /// review B2 of c90d0c02): a source pattern that binds the name of the
+    /// transition's parameter, of the fact head's binder, or of the fact's
+    /// whole-value binding is TRULIC2003 at the source's binder, naming both,
+    /// rather than two declarations of the name in the generated C#.
+    /// </summary>
+    [Theory]
+    [InlineData(nameof(ParameterAndSourceBindOneName), "`u` is bound twice on this arrow: by the parameter `u` of `Bump` and by the source `Hold(u)`", "Hold(u) => Hold(u + 1)")]
+    [InlineData(nameof(HeadAndSourceBindOneName), "`a` is bound twice on this arrow: by the head `Captured(a)` and by the source `Hold(a)`", "Hold(a) => Paid")]
+    [InlineData(nameof(WholeBindingAndSourceBindOneName), "`c` is bound twice on this arrow: by the head `Captured c` and by the source `Hold(c)`", "Hold(c) => Paid")]
+    public void ASourceBinder_ThatRebindsANameTheArrowAlreadyBinds_IsTRULIC2003(string fixture, string message, string arrow)
+    {
+        var source = (string)typeof(TransitionPatternTests)
+            .GetField(fixture, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!.GetValue(null)!;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        var error = Assert.Single(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.DuplicateDeclaration, error.Code);
+        Assert.StartsWith(message, error.Message, StringComparison.Ordinal);
+        var line = source.Split('\n').ToList().FindIndex(l => l.Contains(arrow, StringComparison.Ordinal));
+        Assert.Equal(line + 1, error.Location.Line);
+    }
+
     /// <summary>
     /// The docs show a head and a source as written (#744 with #1241, D16):
     /// the page's row of a fact names its head pattern and the arrow's
