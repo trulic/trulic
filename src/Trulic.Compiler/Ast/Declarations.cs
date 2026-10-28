@@ -369,9 +369,10 @@ public record TransitionsBlock(
 
     /// <summary>
     /// The value a field machine's <see cref="InitRecord"/> gives the
-    /// governed field, or null.
+    /// governed field, or null: the record's own field, read from it, so a
+    /// method and no second position of the value in the tree.
     /// </summary>
-    internal AstNode? SeedValue =>
+    internal AstNode? SeedValue() =>
         TargetField is { } governed
             ? InitRecord?.FirstOrDefault(a => a.Path.Count == 1 && a.Path[0] == governed)?.Value
             : null;
@@ -399,7 +400,7 @@ public record TransitionsBlock(
     /// where it is no case of the union (TRULIC2006).
     /// </summary>
     public string? StartStateOf(Func<AstNode, string?>? entered) =>
-        InitState ?? SeededCase ?? (SeedValue is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
+        InitState ?? SeededCase ?? (SeedValue() is { } value ? entered?.Invoke(value) ?? SpelledCase(value) : null);
 
     /// <summary>The case a value's spelling names: a name, a call's callee,
     /// a record literal's type; the last segment of a qualified one.</summary>

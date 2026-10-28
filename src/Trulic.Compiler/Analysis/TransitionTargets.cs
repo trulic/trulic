@@ -75,7 +75,7 @@ internal static class TransitionTargets
                 var handles = block.Handles.Select(group => group with { Facts = group.Facts.Select(Entry).ToList() }).ToList();
                 // A field machine's seed that is a type case's value starts
                 // the block in the case it enters (Codex 4404134725).
-                var seeded = readers is null || block.InitState is not null || block.SeedValue is not { } seed
+                var seeded = readers is null || block.InitState is not null || block.SeedValue() is not { } seed
                     ? null
                     : readers[index](seed);
                 if (seeded is not null)
