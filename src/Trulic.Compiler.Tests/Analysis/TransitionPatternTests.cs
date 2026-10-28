@@ -781,4 +781,43 @@ public class TransitionPatternTests
         Assert.Contains(ledger, site => site is { Kind: "fact binding", Name: "cb" });
         Assert.Contains(ledger, site => site is { Kind: "fact binding", Name: "xs" });
     }
+
+    /// <summary>
+    /// A target that names the whole state its source binds (<c>Same: Hold h
+    /// =&gt; h</c>, #744; Fable recheck of d6450973) enters the case the
+    /// source names, as a type case's value does: the arrow carries it, the
+    /// graph draws <c>Hold</c> to <c>Hold</c>, and the diagram does not warn
+    /// that <c>h</c> is no state (TRULIC2037).
+    /// </summary>
+    [Fact]
+    public void ATargetThatNamesTheSourcesWholeBinding_EntersTheSourcesCase()
+    {
+        const string source = """
+            module Test.Rooms
+
+            union Room {
+              Free
+              Hold(Until: Integer)
+
+              transitions {
+                init Free
+                Park(n: Integer): Free => Hold(n)
+                Same: Hold h => h
+
+                verify "v" {
+                  Park(Free, 1) == Hold(1)
+                  Same(Hold(1)) == Hold(1)
+                }
+              }
+            }
+            """;
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Code == DiagnosticCodes.UnknownTransitionState);
+        var union = analysis.Modules[0].Declarations.OfType<UnionDecl>().Single(u => u.Name == "Room");
+        var same = union.Transitions!.Entries.Single(e => e.Name == "Same").Arrows.Single();
+        Assert.Equal("Hold", same.EnteredCase);
+        var diagram = Trulic.Compiler.CodeGen.MermaidEmitter.Emit(union.Transitions, union);
+        Assert.Empty(diagram.Diagnostics);
+        Assert.True(TransitionGraph.Of(union.Transitions!, union).HasEdge("Hold", "Hold"));
+    }
 }

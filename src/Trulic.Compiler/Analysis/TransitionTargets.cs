@@ -38,13 +38,16 @@ internal static class TransitionTargets
     public static IReadOnlyList<ModuleDecl> Annotate(
         IReadOnlyList<ModuleDecl> modules, IReadOnlyList<ModuleDecl> analyzed, ModuleAnalysisSet analyses)
     {
-        if (!modules.SelectMany(m => m.Declarations).OfType<UnionDecl>().Any(u => u.TypeCases.Count > 0))
+        var typeCases = modules.SelectMany(m => m.Declarations).OfType<UnionDecl>().Any(u => u.TypeCases.Count > 0);
+        if (!typeCases && !modules.Any(m => m.Declarations.Any(d => TransitionPatterns.AllPatterns(d).Any())))
             return modules;
-        var readers = analyzed.Select(m => EnteredBy(analyses.For(m))).ToList();
+        var readers = typeCases ? analyzed.Select(m => EnteredBy(analyses.For(m))).ToList() : null;
         // An inherited arrow's target is its union's, typed in the union's
-        // module.
+        // module. A target that names the whole state its source binds
+        // enters the source's case.
         string? Read(int index, TransitionArrow arrow, AstNode target) =>
-            (arrow.Inherited ? EnteredByAny(readers[index], readers) : readers[index])(target);
+            (readers is null ? null : (arrow.Inherited ? EnteredByAny(readers[index], readers) : readers[index])(target))
+            ?? SourceCaseOf(arrow, target);
         var result = new List<ModuleDecl>(modules.Count);
         for (var i = 0; i < modules.Count; i++)
         {
@@ -82,6 +85,25 @@ internal static class TransitionTargets
                 : modules[i] with { Declarations = declarations });
         }
         return result;
+    }
+
+    /// <summary>
+    /// The case a target enters when it names the whole state the arrow's
+    /// source binds (<c>Same: Hold h =&gt; h</c>, #744): the case every
+    /// source pattern that binds the name whole names, or null where none
+    /// does or two name different cases.
+    /// </summary>
+    private static string? SourceCaseOf(TransitionArrow arrow, AstNode target)
+    {
+        if (target is not IdentifierExpr { Name: var name } || arrow.SourcePatterns is not { } written)
+            return null;
+        var cases = written
+            .OfType<BindingPattern>()
+            .Where(binding => string.Equals(binding.Name.Name, name, StringComparison.Ordinal))
+            .Select(TransitionPatterns.StateName)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return cases.Count == 1 ? cases[0] : null;
     }
 
     private static string? CaseOf(Conversion conversion) => conversion switch
