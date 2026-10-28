@@ -632,7 +632,15 @@ internal sealed class DocumentSymbolWalker
     private void WalkArrow(TransitionArrow arrow, string entityName, string? unionTypeName)
     {
         WalkVariantNames(arrow.SourceVariants, unionTypeName, arrow.Location);
-        if (arrow.TargetVariant is { } target)
+        // A bare value name as the target (`Stay: Card held => held`,
+        // `Park(h: Hold): Submitted => h`) is a value that enters a type case
+        // (#744 with #1241, D8): a read of the name the source, the head or a
+        // parameter binds, not a case and not a binder.
+        if (arrow.TargetVariant is IdentifierExpr read && ValueNameCase.IsValueName(read.Name))
+        {
+            WalkExpr(read);
+        }
+        else if (arrow.TargetVariant is { } target)
         {
             WalkPattern(
                 target,

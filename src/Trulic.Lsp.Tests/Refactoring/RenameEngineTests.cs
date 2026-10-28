@@ -1430,4 +1430,39 @@ public class RenameEngineTests
             expected.Chunk(2).Select(pair => (pair[0], pair[1])),
             outcome.Edits.Select(e => (e.Line, e.Column)).Order());
     }
+    /// <summary>A source binds a type-case state's value, and the target is
+    /// that value (#744 with #1241, D8 and D16): the target reads the
+    /// binder, so a rename from either place rewrites both (Codex on
+    /// ef640db8).</summary>
+    private const string TypeCaseTargetModule = """
+        module Rn.TypeCases
+
+        shape Card {
+          Number: Integer
+        }
+
+        union Seat(Card) {
+          Open
+          Taken
+
+          transitions {
+            init Open
+            Stay: Card held => held
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData(13, 16)]
+    [InlineData(13, 24)]
+    public void Rename_ABinderATargetReads_RewritesTheBinderAndTheTarget(int line, int column)
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///typecases.trulic", TypeCaseTargetModule);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///typecases.trulic", line, column, "kept");
+
+        Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
+        Assert.Equal([(13, 16), (13, 24)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
 }
