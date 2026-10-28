@@ -149,6 +149,55 @@ internal static class TransitionPatterns
     }
 
     /// <summary>
+    /// The path each name <paramref name="pattern"/> binds reads from the
+    /// value it matches, spelled from <paramref name="root"/> (#744; Codex
+    /// 4397704914): a whole binding is the root, a field binder the root and
+    /// its field. A positional binder whose field the declarations do not
+    /// name (<paramref name="union"/> unknown, or a type case's fields where
+    /// <paramref name="fieldsOf"/> does not answer) has no path. Two patterns
+    /// that give one name one path read one value, whatever they call it.
+    /// </summary>
+    public static List<(string Name, string? Path)> BinderPaths(
+        AstNode? pattern, string root, UnionDecl? union,
+        Func<string, IReadOnlyList<FieldDecl>?>? fieldsOf = null)
+    {
+        var paths = new List<(string Name, string? Path)>();
+        if (pattern is null)
+            return paths;
+        var caseName = StateName(pattern);
+        var typeCase = caseName is null || union is null
+            ? null
+            : union.TypeCases.FirstOrDefault(t => string.Equals(UnionCases.NameOf(t), caseName, StringComparison.Ordinal));
+        var inline = caseName is null || union is null
+            ? null
+            : union.Variants.FirstOrDefault(v => string.Equals(v.Name, caseName, StringComparison.Ordinal));
+        IReadOnlyList<FieldDecl>? fields = inline?.Fields
+            ?? (typeCase is not null && fieldsOf is not null ? fieldsOf(typeCase.Name) : null);
+        void Bind(AstNode value, string? field)
+        {
+            if (value is IdentifierExpr id && ExpressionTypes.IsBinder(id))
+                paths.Add((id.Name, field is null ? null : $"{root}.{field}"));
+        }
+        switch (pattern)
+        {
+            case BindingPattern binding:
+                paths.AddRange(BinderPaths(binding.Case, root, union, fieldsOf));
+                paths.Add((binding.Name.Name, root));
+                break;
+            case CallExpr call:
+                for (var i = 0; i < call.Arguments.Count; i++)
+                    Bind(call.Arguments[i], fields is not null && i < fields.Count ? fields[i].Name : null);
+                break;
+            case ConstructExpr construct:
+                foreach (var assignment in construct.Assignments)
+                    if (assignment.Path.Count == 1)
+                        Bind(assignment.Value, assignment.Path[0]);
+                break;
+        }
+        return paths;
+    }
+
+    /// <summary>
     /// The names in scope on an arrow that its patterns bind, typed as
     /// <see cref="BinderScope"/> types them: the fact's
     /// <paramref name="head"/> over its group's union, then the arrow's

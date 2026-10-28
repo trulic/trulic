@@ -223,6 +223,7 @@ internal static class CodeRootEnumerator
             EntityDecl entity => entity.Fields,
             _ => null,
         };
+        var paths = new BinderPathContext(unionNamed, FieldsOf, stateUnion);
         var inputs = transitions.Entries.Select(entry => (Entry: entry, Group: (HandlesGroup?)null))
             .Concat(transitions.Handles.SelectMany(group => group.Facts.Select(fact => (Entry: fact, Group: (HandlesGroup?)group))));
         foreach (var (entry, group) in inputs)
@@ -277,8 +278,8 @@ internal static class CodeRootEnumerator
                 // under the earlier guards' negations. Its `when` guard runs
                 // first; everything else on the arrow runs only once it held.
                 var excluded = group is null
-                    ? EarlierGuardsFailed(entry, arrow)
-                    : EarlierFactGuardsFailed(group, entry, arrow);
+                    ? EarlierGuardsFailed(entry, arrow, paths)
+                    : EarlierFactGuardsFailed(group, entry, arrow, paths);
                 var arrowPassed = new List<PathGuard>(excluded);
                 if (arrow.Guard is { } guard)
                 {
@@ -318,7 +319,7 @@ internal static class CodeRootEnumerator
             // matched and no arrow of its chain fired.
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return new CodeRoot(otherwise, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: FallthroughGuards(entry), CodeRootKind.RejectionPayload, types);
+                    InitialGuards: FallthroughGuards(entry, paths), CodeRootKind.RejectionPayload, types);
         }
     }
 
@@ -331,16 +332,22 @@ internal static class CodeRootEnumerator
     /// one source they are exact. A source an earlier unguarded arrow takes
     /// never reaches it and adds nothing.
     /// </summary>
-    private static List<PathGuard> EarlierGuardsFailed(TransitionEntry entry, TransitionArrow arrow)
+    private static List<PathGuard> EarlierGuardsFailed(
+        TransitionEntry entry, TransitionArrow arrow, BinderPathContext paths)
     {
         List<AstNode>? shared = null;
         foreach (var source in TransitionChains.SourcesOf(arrow))
         {
             if (TransitionChains.ArmShadowed(entry, arrow, source))
                 continue;
+            // Each arrow's source pattern names the state's payload its own
+            // way, so an earlier guard is read through this arrow's names.
+            var here = paths.At(entry, null, arrow, source);
             var above = TransitionChains.Chain(entry, source)
                 .TakeWhile(earlier => !ReferenceEquals(earlier, arrow))
-                .Select(earlier => earlier.Guard!)
+                .Select(earlier => ChainGuardTranslation.Translate(
+                    earlier.Guard!, paths.At(entry, null, earlier, source), here))
+                .OfType<AstNode>()
                 .ToList();
             shared = shared is null ? above : SharedGuards(shared, above);
         }
@@ -356,19 +363,66 @@ internal static class CodeRootEnumerator
     /// guards nothing here, since this arrow also runs from the others.
     /// </summary>
     private static List<PathGuard> EarlierFactGuardsFailed(
-        HandlesGroup group, TransitionEntry fact, TransitionArrow arrow)
+        HandlesGroup group, TransitionEntry fact, TransitionArrow arrow, BinderPathContext paths)
     {
         var guards = new List<PathGuard>();
-        foreach (var (_, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
+        // Each member's names are its own (Codex 4397704914 on d6450973): an
+        // earlier member's guard is read through this arrow's names, by the
+        // path into the fact or the state each names, and is left out where a
+        // name it reads has no counterpart here.
+        var here = paths.At(fact, group, arrow, null);
+        foreach (var (earlierFact, earlier) in TransitionFacts.ArrowsOf(group, fact.Name))
         {
             if (ReferenceEquals(earlier, arrow))
                 break;
             var leavesEvery = earlier.FromAny
                 || !arrow.FromAny && arrow.SourceVariants.All(source => earlier.SourceVariants.Contains(source));
-            if (earlier.Guard is { } guard && leavesEvery)
-                guards.Add(new PathGuard(guard, Negated: true));
+            if (earlier.Guard is { } guard && leavesEvery
+                && ChainGuardTranslation.Translate(guard, paths.At(earlierFact, group, earlier, null), here) is { } read)
+                guards.Add(new PathGuard(read, Negated: true));
         }
         return guards;
+    }
+
+    /// <summary>
+    /// What a guard of one arrow says, read on another (#744; Codex
+    /// 4397704914 on d6450973). Each binds its own names, so the earlier
+    /// guard's names are mapped to the paths they read and back to the names
+    /// this arrow gives those paths.
+    /// </summary>
+    private sealed record BinderPathContext(
+        System.Func<string, UnionDecl?> UnionNamed,
+        System.Func<string, IReadOnlyList<FieldDecl>?> FieldsOf,
+        TypeRef? StateUnion)
+    {
+        /// <summary>The path each name a pattern binds on
+        /// <paramref name="arrow"/> reads: the fact's head into the fact, and
+        /// its source for <paramref name="source"/> (each source when null)
+        /// into the state. A name given two paths has none.</summary>
+        public Dictionary<string, string?> At(
+            TransitionEntry entry, HandlesGroup? group, TransitionArrow arrow, string? source)
+        {
+            var all = new List<(string Name, string? Path)>();
+            if (group is not null)
+            {
+                if (entry.Binding is { } whole)
+                    all.Add((whole, ChainGuardTranslation.FactRoot));
+                if (entry.HeadPattern is { } head)
+                    all.AddRange(TransitionPatterns.BinderPaths(
+                        head, ChainGuardTranslation.FactRoot, UnionNamed(group.Union.Name), FieldsOf));
+            }
+            if (StateUnion is not null)
+                for (var i = 0; i < arrow.SourceVariants.Count; i++)
+                    if ((source is null || arrow.SourceVariants[i] == source)
+                        && TransitionPatterns.SourceAt(arrow, i) is { } pattern)
+                        all.AddRange(TransitionPatterns.BinderPaths(
+                            pattern, $"{ChainGuardTranslation.StateRoot}:{arrow.SourceVariants[i]}",
+                            UnionNamed(StateUnion.Name), FieldsOf));
+            var merged = new Dictionary<string, string?>(System.StringComparer.Ordinal);
+            foreach (var (name, path) in all)
+                merged[name] = merged.TryGetValue(name, out var known) && known != path ? null : path;
+            return merged;
+        }
     }
 
     /// <summary>
@@ -388,12 +442,18 @@ internal static class CodeRootEnumerator
     /// <summary>The guards that failed wherever the transition falls through
     /// to its <c>otherwise</c>: every guard of an open source's chain, kept
     /// only where every open source's chain has it.</summary>
-    private static List<PathGuard> FallthroughGuards(TransitionEntry entry)
+    private static List<PathGuard> FallthroughGuards(TransitionEntry entry, BinderPathContext paths)
     {
         List<AstNode>? shared = null;
+        var none = new Dictionary<string, string?>(System.StringComparer.Ordinal);
         foreach (var source in TransitionChains.OpenSources(entry))
         {
-            var chain = TransitionChains.Chain(entry, source).Select(arrow => arrow.Guard!).ToList();
+            // `otherwise` sees no arrow's names, so a guard that reads one
+            // says nothing there.
+            var chain = TransitionChains.Chain(entry, source)
+                .Select(arrow => ChainGuardTranslation.Translate(arrow.Guard!, paths.At(entry, null, arrow, source), none))
+                .OfType<AstNode>()
+                .ToList();
             shared = shared is null ? chain : SharedGuards(shared, chain);
         }
         return (shared ?? []).Select(g => new PathGuard(g, Negated: true)).ToList();
