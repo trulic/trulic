@@ -272,7 +272,7 @@ public static class RetiredFactBindings
     {
         var written = $"{caseName}({name.Name})";
         var why = union.TypeCases.Any(t => UnionCases.NameOf(t) == caseName)
-            ? $"`{caseName}` is a type case, and a positional pattern binds the fields of its value, not the value"
+            ? $"`{caseName}` is a type case, which has no positional pattern (bind it whole or by its fields)"
             : union.Variants.First(v => v.Name == caseName).Fields.Count switch
             {
                 0 => $"`{caseName}` carries no payload for a positional pattern to bind",
