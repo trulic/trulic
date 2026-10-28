@@ -665,6 +665,9 @@ internal sealed class SmtExprEncoder
                 && PayloadCaseConstruction.Of(
                     node, _variants.VariantsOf, BareUnion ?? (_ => null), env.ContainsKey) is { } built:
                 return EncodePayloadCase(built, env);
+            case ConstructExpr { Type.TypeArgs.Count: 0 } record
+                when _equality?.DeclaredFieldsOf(record.Type.Name) is { Count: > 0 } declared:
+                return EncodeRecordLiteral(record, declared, env);
             default:
                 if (_fallback is not null)
                 {
@@ -2626,6 +2629,61 @@ internal sealed class SmtExprEncoder
 
     private const string WithPrefix = "__with_";
 
+    private const string RecordPrefix = "__record_";
+
+    // Serial for the record a literal builds, as for a `with`'s.
+    private int _recordSerial;
+
+    /// <summary>
+    /// A shape's or an entity's record literal (<c>Room { Count: 0, State:
+    /// Free }</c>, #744): a fresh value of the record's sort whose every
+    /// declared field reads the literal's value, each encoded at the field's
+    /// declared type, the projections a member access reads. A literal that
+    /// leaves a field to its default, a nested path, or a field whose type
+    /// does not resolve refuses with the reason, so the sampler answers.
+    /// </summary>
+    private Expr EncodeRecordLiteral(
+        ConstructExpr record, IReadOnlyList<string> fields, IReadOnlyDictionary<string, Expr> env)
+    {
+        var typeName = record.Type.Name;
+        if (record.Assignments.Any(a => a.Path.Count != 1 || a.IsMapEntry)
+            || record.Assignments.Select(a => a.Path[0]).Distinct(StringComparer.Ordinal).Count() != record.Assignments.Count
+            || !fields.All(f => record.Assignments.Any(a => a.Path[0] == f)))
+        {
+            throw new EncoderRefusalException(
+                $"a record literal of `{typeName}` that does not name each declared field once is not encoded "
+                + "by the SMT expression encoder",
+                VerificationFailureReason.RefusedOperator);
+        }
+
+        var result = _ctx.MkConst($"{RecordPrefix}{_recordSerial++}", SmtTypeMapping.SortFor(_ctx, typeName));
+        SeedBaseType(result, typeName);
+        _computed.Add(result.Id);
+        foreach (var assignment in record.Assignments)
+        {
+            var name = assignment.Path[0];
+            if (_equality!.FieldBaseType(typeName, name) is not { } fieldType)
+            {
+                throw new EncoderRefusalException(
+                    $"the field `{typeName}.{name}` of a record literal has a declared type with no sort here, so "
+                    + "the literal is not encoded by the SMT expression encoder",
+                    VerificationFailureReason.RefusedOperator);
+            }
+            var read = EncodeProjection(result, name);
+            var value = Encode(assignment.Value, env, fieldType);
+            if (read is RealExpr && value is IntExpr whole) value = _ctx.MkInt2Real(whole);
+            if (read.Sort != value.Sort)
+            {
+                throw MismatchedSorts("a record literal sets", read, value,
+                    VerificationFailureReason.RefusedOperator);
+            }
+            _domainAxioms.Add(_ctx.MkEq(read, value));
+            if (value is ArithExpr computed && FieldRange(computed, BaseTypeOf(read)) is { } range)
+                _overflowObligations.Add(new OverflowObligation(computed, range, CurrentPathGuard()));
+        }
+        return result;
+    }
+
     // Serial for the record a `with` builds. Named per occurrence, so two
     // updates never share one value.
     private int _withSerial;
@@ -2798,6 +2856,7 @@ internal sealed class SmtExprEncoder
         name.StartsWith(VariantValuePrefix, StringComparison.Ordinal)
         || name.StartsWith(UnmatchedPrefix, StringComparison.Ordinal)
         || name.StartsWith(WithPrefix, StringComparison.Ordinal)
+        || name.StartsWith(RecordPrefix, StringComparison.Ordinal)
         || _recognisers.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
         || _payloadAccessors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))
         || _caseConstructors.Values.Any(f => string.Equals(f.Name.ToString(), name, StringComparison.Ordinal))

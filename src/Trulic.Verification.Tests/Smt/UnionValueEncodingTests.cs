@@ -468,4 +468,50 @@ public class UnionValueEncodingTests
         Assert.True(chain.SampledCases is > 0 || chain.Message?.Contains("transitively contains itself", StringComparison.Ordinal) == true,
             $"{chain.State}: {chain.Message}");
     }
+
+    /// <summary>
+    /// The sampler reads a case named alone as a pattern over a value of
+    /// its union (#744; recheck P1 of 7b3bf025): whether the value is that
+    /// case, whatever it carries. It is the test a transition claim's arrow
+    /// makes of a state with a payload, so the sampler answers such a claim
+    /// where Z3 refuses it, as the solver does where it does not.
+    /// </summary>
+    [Fact]
+    public void TheSampler_ReadsACaseNamedAloneAsAPattern()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Unions
+
+            union Room {
+              Free
+              Hold(Until: Integer)
+            }
+
+            pure Kind(n: Integer): Integer
+              verify "k" {
+                (2) == 1
+              }
+              verify "always one" forall (n: Integer) {
+                (n) == 1
+              }
+              verify "never one" forall (n: Integer) {
+                (n) == 0
+              }
+            {
+              let r = Hold(n);
+              return match r {
+                Hold => 1
+                _ => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var lowered = UfcsRewriter.RewriteModule(module, calleeEmits: UfcsRewriter.BuildCalleeEmits([module]));
+        var fn = lowered.Declarations.OfType<Trulic.Compiler.Ast.FunctionDecl>().Single(f => f.Name == "Kind");
+
+        var always = ConjectureSampler.Sample(fn.ForallBlocks[0], fn, lowered, 0xC0FFEE, caseCount: 50);
+        Assert.True(always.Outcome == ConjectureSampler.Outcome.Verified && always.CasesRun > 0, $"{always.Outcome}: {always.Detail}");
+        var never = ConjectureSampler.Sample(fn.ForallBlocks[1], fn, lowered, 0xC0FFEE, caseCount: 50);
+        Assert.True(never.Outcome == ConjectureSampler.Outcome.Failed, $"{never.Outcome}: {never.Detail}");
+    }
 }

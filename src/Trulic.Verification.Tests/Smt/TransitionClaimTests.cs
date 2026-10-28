@@ -325,6 +325,107 @@ public class TransitionClaimTests
         }
     }
 
+    /// <summary>
+    /// A claim whose row starts from a case with a payload (`Leave(Hold(n))`,
+    /// #744; recheck P1 of 7b3bf025, repros b1b, b3, b10b): the arrow's source
+    /// is a case test on the state, not an equality with a value, so Z3
+    /// answers it. It was refused with the interpreter's words.
+    /// </summary>
+    [Fact]
+    public void AClaimStartingFromAPayloadState_TestsTheStatesCase()
+    {
+        var output = Run("""
+            module Test.Claims
+
+            union Room {
+              Free
+              Busy
+              Hold(Until: Integer)
+
+              transitions {
+                init Free
+                Leave {
+                  Hold => Free
+                  Free => Busy
+                }
+                Park(n: Integer): Free => Hold(n)
+
+                verify "v" {
+                  Leave(Hold(3)) == Free
+                  Leave(Free) == Busy
+                }
+                verify "true claim" forall (n: Integer) {
+                  Leave(Hold(n)) == Free
+                }
+                verify "false claim" forall (n: Integer) {
+                  Leave(Hold(n)) == Busy
+                }
+              }
+            }
+            """);
+
+        var proven = Claim(output, "forall_Room_true_claim");
+        Assert.True(proven.State == VerificationState.Verified && proven.SampledCases is null or 0, $"{proven.State}: {proven.Message}");
+        var failed = Claim(output, "forall_Room_false_claim");
+        Assert.True(failed.State == VerificationState.Failed && failed.SampledCases is null or 0, $"{failed.State}: {failed.Message}");
+        Assert.Contains("n = ", failed.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A field machine's claim whose rows build the record (`Room { Count: 0,
+    /// State: Free }`) and compare it whole or by `is { … }` (#744; recheck
+    /// P2 of 7b3bf025, repros b6, b6b, b6c): Z3 builds the record as a value
+    /// whose fields are the literal's, so a true claim is proven and a false
+    /// one fails. The record literal was "ConstructExpr is not encoded".
+    /// </summary>
+    [Theory]
+    [InlineData("Free => Busy", "with { Count: Count + n }", "is { Count: n }", "is { Count: n + 1 }")]
+    [InlineData("Free => Checking { Nights: n, Rid: 1 }", "with { Count: Count + 1 }",
+        "== Room { Count: 1, State: Checking { Rid: 1, Nights: n } }",
+        "== Room { Count: 1, State: Checking { Rid: 2, Nights: n } }")]
+    [InlineData("Free => Checking { Nights: n, Rid: 1 }", "with { Count: Count + 1 }",
+        "is { Count: 1 }", "is { State: Checking { Rid: 2, Nights: n } }")]
+    public void AFieldMachinesClaimOverARecordLiteral_IsAnsweredByZ3(
+        string arrow, string update, string holds, string fails)
+    {
+        var output = Run($$"""
+            module Test.Claims
+
+            union S {
+              Free
+              Busy
+              Checking(Rid: Integer, Nights: Integer)
+            }
+
+            shape Room {
+              Count: Integer
+              State: S
+
+              transitions on State {
+                init { Count: 0, State: Free }
+                Check(n: Integer): {{arrow}}
+                  {{update}}
+
+                verify "v" {
+                  Check(Room { Count: 0, State: Free }, 2) is { Count: 2 }
+                }
+                verify "holds" forall (n: Integer) where n < 1000 && n > 0 {
+                  Check(Room { Count: 0, State: Free }, n) {{holds}}
+                }
+                verify "fails" forall (n: Integer) where n < 1000 && n > 0 {
+                  Check(Room { Count: 0, State: Free }, n) {{fails}}
+                }
+              }
+            }
+            """);
+
+        var proven = Claim(output, "forall_Room_holds");
+        Assert.True(proven.State == VerificationState.Verified && proven.SampledCases is null or 0, $"{proven.State}: {proven.Message}");
+        var failed = Claim(output, "forall_Room_fails");
+        Assert.True(failed.State == VerificationState.Failed && failed.SampledCases is null or 0, $"{failed.State}: {failed.Message}");
+        Assert.Contains("n = ", failed.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AGuardedArrowsUpdateThatCanOverflow_IsRefused_NotProven()
     {

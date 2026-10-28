@@ -1475,6 +1475,16 @@ public sealed class ConjectureSampler
 
             if (pattern is LiteralExpr literal) return ValueEquals(subject, EvalLiteral(literal));
 
+            // A case named alone, in the `Union.Variants.Case` spelling the
+            // rewriter qualifies a pattern to, over a union value: whether the
+            // value is that case, whatever it carries (#744). The test a
+            // transition claim's arrow makes of a state with a payload.
+            if (pattern is QualifiedIdentifierExpr { Parts: [.., var union, "Variants", var name] }
+                && subject is VariantValue value)
+            {
+                return value.Union == union && value.Variant == name;
+            }
+
             throw new InterpreterUnknownException(
                 $"match arm pattern `{pattern.GetType().Name}`");
         }

@@ -163,7 +163,15 @@ internal static class TransitionClaimFunctions
                     // its type, which this tier does not build.
                     if (variants.FirstOrDefault(v => v.Name == name) is { Holds: not null })
                         return Refuse($"an arrow of `{entry.Name}` starts from the type case `{name}`, a state holding a value of its type, which this tier does not build");
-                    var test = name == "_" ? True() : new BinaryExpr(state, "==", Variant(name), at);
+                    // A case with a payload is no value to compare the state
+                    // with: the source tests the state's case, as a `match`
+                    // arm does (#744; recheck P1 of 7b3bf025).
+                    var test = name == "_" ? True()
+                        : variants.FirstOrDefault(v => v.Name == name) is { PayloadFields.Count: > 0 }
+                            ? new MatchExpr(state, [
+                                new MatchArm(Variant(name), null, True(), at),
+                                new MatchArm(new IdentifierExpr("_", at), null, False(), at)], at)
+                            : new BinaryExpr(state, "==", Variant(name), at);
                     source = source is null ? test : Or(source, test);
                 }
             }
