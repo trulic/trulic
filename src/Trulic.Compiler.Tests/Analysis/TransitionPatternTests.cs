@@ -263,6 +263,26 @@ public class TransitionPatternTests
         Assert.Contains("`2` tests a value", error.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A head or a source names a case, then binds (#744 with
+    /// #1241, D16): an expression over a case name names none, and the parser says
+    /// so with the spelling that binds (local review N1 of c90d0c02).</summary>
+    [Theory]
+    [InlineData("a fact's head names a case, found `Opened[0]`", "name the case, and bind its value after it: `Captured c: ...`",
+        "Opened(guest): Free => Booked(guest)", "Opened[0]: Free => Booked(5)")]
+    [InlineData("a source names a case, found `Hold + 1`", "start the arrow from a state, and bind its value after it: `Hold h => ...`",
+        "Tick: Hold { Until: u } => Free when u < 3", "Tick: Hold + 1 => Free")]
+    public void AHeadOrASourceThatNamesNoCase_IsAParseError_ThatShowsTheBindingSpelling(
+        string message, string help, string written, string unnamed)
+    {
+        var source = Room().Replace(written, unnamed, StringComparison.Ordinal);
+        Assert.Contains(unnamed, source, StringComparison.Ordinal);
+
+        var error = Assert.Single(Analyze(source), d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(message, error.Message);
+        Assert.Equal(help, error.Help);
+        Assert.Equal(source.Split('\n').ToList().FindIndex(line => line.Contains(unnamed, StringComparison.Ordinal)) + 1, error.Location.Line);
+    }
+
     /// <summary>A comparison sub-pattern tests a value too, at a head and at
     /// a source. It is refused where it is read, before any operand is
     /// supplied for it: no tree a head or a source returns holds one.</summary>

@@ -167,10 +167,20 @@ public class TransitionTypeCaseTests
     [Fact]
     public void InitCannotNameATypeCase()
     {
+        var source = StMachine(AllFacts).Replace("init Idle", "init Card", StringComparison.Ordinal);
         var error = Assert.Single(
-            Errors(StMachine(AllFacts).Replace("init Idle", "init Card", StringComparison.Ordinal)),
+            Errors(source),
             e => e.StartsWith(DiagnosticCodes.InvalidTransitionState, StringComparison.Ordinal));
         Assert.Contains("type case 'Card'", error, StringComparison.Ordinal);
+
+        // The whole message and its help (local review N1 of c90d0c02).
+        var diagnostic = Assert.Single(Analyze(source), d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Equal(
+            "`init Card` in union 'St' names the type case 'Card' of union 'St', which holds a value of its type that `init` cannot name",
+            diagnostic.Message);
+        Assert.Equal(
+            "start in an inline case, or enter 'Card' with a creation arrow that gives its value: `Start(v: Card): init => v`",
+            diagnostic.Help);
     }
 
     /// <summary>
