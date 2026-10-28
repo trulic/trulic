@@ -578,8 +578,15 @@ internal sealed class DocumentSymbolWalker
                 var locals = new Dictionary<string, BoundType?>(entityLocals);
                 if (fact.Binding is { } binding)
                 {
+                    // The binding holds the value its case narrows to, as a
+                    // source's whole binding does: a type case's value, an
+                    // inline case's payload (`Captured c` reads `c.Amount`;
+                    // Codex 4403268730); else the group's union.
                     AddDefinition(SymbolKind.Local, entityName, binding, fact, fact.Location);
-                    locals[binding] = typeCase is null ? null : _analysis.BindType(typeCase);
+                    var union = _analysis.BindType(group.Union);
+                    locals[binding] = union is null
+                        ? null
+                        : _analysis.CaseTypeOf(union, fact.Name, _injectionScope ??= _analysis.VariantInjectionScope()) ?? union;
                 }
                 else if (fact.HeadPattern is { } head && TransitionPatterns.Binds(head))
                 {

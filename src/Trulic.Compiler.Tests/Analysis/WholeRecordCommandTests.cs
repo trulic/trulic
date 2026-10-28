@@ -153,6 +153,67 @@ public class WholeRecordCommandTests
     }
 
     /// <summary>
+    /// A row that a fact's check rejects stops at that fact, whose update
+    /// never runs, so it credits no arm that sets fields (Codex 4403268745):
+    /// on a whole record only a successful row that checks the record takes
+    /// an arm, as only such a row credits a guarded command's arrow. One
+    /// rejected row of a one-arm fact, and of a two-arm fact beside one
+    /// successful row, leaves an arm owed.
+    /// </summary>
+    [Fact]
+    public void AWholeRecordFactsRejectedRow_CreditsNoArm()
+    {
+        const string wallet = """
+            module Test.Wallet
+
+            error WalletError {
+              NonPositive
+              TooMuch
+            }
+
+            union Pay {
+              Paid(N: Integer)
+              Tipped(N: Integer)
+            }
+
+            shape Wallet {
+              Balance: Integer
+
+              transitions {
+                init { Balance: 0 }
+                Pay {
+                  Paid p: _ => with { Balance: Balance + p.N }
+                    check p.N > 0 rejects WalletError.NonPositive
+                  Tipped t {
+                    _ => with { Balance: Balance + t.N } when t.N > 10
+                      check t.N < 100 rejects WalletError.TooMuch
+                    _ => with { Balance: Balance + 1 }
+                  }
+                }
+
+                verify "wallet" {
+                  [Pay.Paid(0)] rejects WalletError.NonPositive
+                  [Pay.Tipped(200)] rejects WalletError.TooMuch
+                  [Pay.Tipped(20)] is { Balance: 20 }
+                ROWS
+                }
+              }
+            }
+            """;
+
+        var owed = OwedRows(wallet.Replace("ROWS", "", StringComparison.Ordinal));
+        Assert.Equal(
+            [
+                (19, "Fact 'Wallet.Paid' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence"),
+                (24, "Fact 'Wallet.Tipped' has 2 arms that set fields and 1 row of facts that take it: on a whole record each arm owes a row"),
+            ],
+            owed.Select(d => (d.Location.Line, d.Message)).Order());
+        Assert.All(owed, d => Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, d.Code));
+        Assert.Empty(OwedRows(wallet.Replace("ROWS",
+            "  [Pay.Paid(2)] is { Balance: 2 }\n      [Pay.Tipped(5)] is { Balance: 1 }", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     /// The Markdown page lists a whole record's commands, which it has no
     /// coverage matrix or diagram to show: each arrow as written, with its
     /// parameters, guard and checks (Codex P1). The HTML page embeds it.

@@ -291,7 +291,9 @@ public sealed class ContractValidator
     /// that takes its fact. Each rejection a fact's <c>check</c> names owes a
     /// <c>rejects</c> row. A row takes every fact of its sequence, except
     /// that a <c>rejects</c> row stops at the first fact that can reject, as
-    /// <c>Replay</c> does.
+    /// <c>Replay</c> does, and takes the facts before it only: that fact's
+    /// update never runs. On a whole record, an arm that sets fields is
+    /// credited by a successful row that checks the record only.
     /// <para>
     /// An arrow owes its row when it is taken from some state: one no earlier
     /// unguarded arrow of its variant leaves first. An arrow that is never
@@ -313,8 +315,11 @@ public sealed class ContractValidator
                 .Where(fact => fact.Arrows.Any(arrow => arrow.Checks.Count > 0))
                 .Select(fact => (group, fact.Name))));
         var taken = new HashSet<(HandlesGroup, string)>();
-        // How many rows take each fact: on a whole record each arm that sets
-        // fields owes a row of its own.
+        // How many successful rows that check the result take each fact: on
+        // a whole record each arm that sets fields owes a row of its own, as
+        // each arrow of a guarded whole-record command owes a successful row
+        // that checks the record. A rejected row is no such row (Codex
+        // 4403268745).
         var takenRows = new Dictionary<(HandlesGroup, string), int>();
         // The last fact of an `is` row, with the state the row ends in.
         var ended = new HashSet<(HandlesGroup, string, string)>();
@@ -329,16 +334,21 @@ public sealed class ContractValidator
             var rejects = assertion.Expected.RejectsValue;
             if (rejects is not null && ExtractVariantName(rejects) is { } rejection)
                 rejections.Add((group, rejection));
+            var checksResult = rejects is null
+                && (assertion.Expected.EqualityValue is not null || assertion.Expected.PatternItems is { Count: > 0 });
             var inRow = new HashSet<string>(StringComparer.Ordinal);
             foreach (var element in sequence.Elements)
             {
                 if (FactOf(element) is not { } fact)
                     continue;
-                taken.Add((group, fact));
-                if (inRow.Add(fact))
-                    takenRows[(group, fact)] = (takenRows.TryGetValue((group, fact), out var rows) ? rows : 0) + 1;
+                // A `rejects` row stops at the first fact that can reject,
+                // whose update never runs: it takes the facts before it, not
+                // that one (Codex 4403268745).
                 if (rejects is not null && rejectCapable.Contains((group, fact)))
                     break;
+                taken.Add((group, fact));
+                if (checksResult && inRow.Add(fact))
+                    takenRows[(group, fact)] = (takenRows.TryGetValue((group, fact), out var rows) ? rows : 0) + 1;
             }
             if (rejects is null && sequence.Elements.Count > 0 && FactOf(sequence.Elements[^1]) is { } last
                 && RowTarget(assertion.Expected, transitions.TargetField) is { } end)

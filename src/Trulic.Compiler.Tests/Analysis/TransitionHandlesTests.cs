@@ -588,6 +588,63 @@ public class TransitionHandlesTests
     }
 
     /// <summary>
+    /// A row that a fact's check rejects stops at that fact, whose update
+    /// never runs: it takes the facts before it, not that one (Codex
+    /// 4403268745, the same credit on a field machine). A fact that only sets
+    /// fields still owes a successful row that takes it.
+    /// </summary>
+    [Fact]
+    public void ARejectedRow_DoesNotTakeTheFactThatRejects()
+    {
+        const string meter = """
+            module Test.Meter
+
+            error MeterError {
+              NonPositive
+            }
+
+            union Lamp {
+              Off
+              On
+            }
+
+            union Ev {
+              Read(N: Integer)
+              Bump
+            }
+
+            shape Meter {
+              Status: Lamp
+              Total: Integer
+
+              transitions on Status {
+                init { Status: Lamp.Off, Total: 0 }
+                Ev {
+                  Read r: _ => with { Total: Total + r.N }
+                    check r.N > 0 rejects MeterError.NonPositive
+                  Bump: _ => with { Total: Total + 10 }
+                }
+
+                verify "meter" {
+                  [Ev.Bump, Ev.Read(0)] rejects MeterError.NonPositive
+                ROW
+                }
+              }
+            }
+            """;
+
+        // `Bump`, before the fact that rejects, ran: the rejected row takes
+        // it. `Read` never ran its update.
+        var owed = Assert.Single(OwedRows(meter.Replace("ROW", "", StringComparison.Ordinal)));
+        Assert.Equal(DiagnosticCodes.MissingHappyPathVerification, owed.Code);
+        Assert.Equal(
+            "Fact 'Meter.Read' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence",
+            owed.Message);
+        Assert.Equal(24, owed.Location.Line);
+        Assert.Empty(OwedRows(meter.Replace("ROW", "  [Ev.Read(2)] is { Total: 2 }", StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     /// A row takes the facts of the group it folds through: two groups may
     /// name a variant alike, and a row of one does not take the other's.
     /// </summary>
@@ -728,18 +785,23 @@ public class TransitionHandlesTests
         """;
 
     [Fact]
-    public void AFactsCheck_OwesARejectsRow_AndARejectsRowTakesItsFactsUpToTheRejectingOne()
+    public void AFactsCheck_OwesARejectsRow_AndARejectsRowTakesItsFactsBeforeTheRejectingOne()
     {
-        // A `rejects` row stops at the first fact that can reject: it takes
-        // `Paid`, never the `Opened` after it.
+        // A `rejects` row stops at the first fact that can reject: it never
+        // takes the `Opened` after it, and it does not take `Paid` either,
+        // whose update never runs (Codex 4403268745).
         var owed = OwedRows(Ledger.Replace("ROWS", """
                 verify "ledger" {
                   [LedgerEvent.Paid, LedgerEvent.Opened] rejects LedgerError.NotOpen
                 }
             """, StringComparison.Ordinal));
 
-        var opened = Assert.Single(owed);
-        Assert.Equal("Fact 'Ledger.Opened' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence", opened.Message);
+        Assert.Equal(
+            [
+                "Fact 'Ledger.Opened' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence",
+                "Fact 'Ledger.Paid' moves the state, but no row of facts takes it: a fact arrow that moves the state owes a sequence",
+            ],
+            owed.Select(d => d.Message).Order());
 
         var rejection = Assert.Single(OwedRows(Ledger.Replace("ROWS", """
                 verify "ledger" {

@@ -156,44 +156,16 @@ public class TransitionExpressionLspTests
         }
         """;
 
-    private static readonly string[] Lines = Module.Split('\n');
+    private static readonly TransitionLspFixture Fixture = new(Uri, Module);
 
-    /// <summary>The 1-based number of the one line that contains
-    /// <paramref name="marker"/>.</summary>
-    private static int L(string marker)
-    {
-        var found = Enumerable.Range(0, Lines.Length).Where(i => Lines[i].Contains(marker, StringComparison.Ordinal)).ToList();
-        Assert.True(found.Count == 1, $"`{marker}` is on {found.Count} lines");
-        return found[0] + 1;
-    }
+    private static int L(string marker) => Fixture.L(marker);
 
-    /// <summary>The lines of the declaration that <paramref name="header"/>
-    /// opens, through its closing brace.</summary>
-    private static (int From, int To) Block(string header)
-    {
-        var from = L(header);
-        var to = from;
-        while (Lines[to - 1] != "}") to++;
-        return (from, to);
-    }
+    private static IEnumerable<(int Line, int Column)> Occurrences(string word, int from, int to) =>
+        Fixture.Occurrences(word, from, to);
 
-    /// <summary>Every whole-word <paramref name="word"/> on lines
-    /// <paramref name="from"/> to <paramref name="to"/>, 1-based.</summary>
-    private static IEnumerable<(int Line, int Column)> Occurrences(string word, int from, int to)
-    {
-        for (var line = from; line <= to; line++)
-            foreach (Match match in Regex.Matches(Lines[line - 1], $@"\b{word}\b"))
-                yield return (line, match.Index + 1);
-    }
+    private static IEnumerable<(int Line, int Column)> In(string word, string header) => Fixture.In(word, header);
 
-    private static IEnumerable<(int Line, int Column)> In(string word, string header)
-    {
-        var (from, to) = Block(header);
-        return Occurrences(word, from, to);
-    }
-
-    private static IEnumerable<(int Line, int Column)> On(string word, string marker) =>
-        Occurrences(word, L(marker), L(marker));
+    private static IEnumerable<(int Line, int Column)> On(string word, string marker) => Fixture.On(word, marker);
 
     /// <summary>Each name, the positions that are it (its declaration
     /// first), and the name a rename gives it.</summary>
@@ -212,7 +184,7 @@ public class TransitionExpressionLspTests
         // access and a source; and a function called in each position.
         ["Slot.Held.Amount"] = ([.. On("Amount", "Held(Amount: Integer)"), .. In("Amount", "shape Desk {")], "Sum"),
         ["Lot.Parked.Until"] = ([.. On("Until", "Parked(Until: Integer)"), .. On("Until", "Captured(amount): Parked")], "Till"),
-        ["Twice"] = ([.. Occurrences("Twice", 1, Lines.Length)], "Doubled"),
+        ["Twice"] = ([.. Occurrences("Twice", 1, Fixture.LineCount)], "Doubled"),
         // A fact's head binder, in a target's call and record payloads, with
         // arithmetic and a call around it, a guard and a `with` value with a
         // lambda; each member its own scope.
@@ -248,93 +220,28 @@ public class TransitionExpressionLspTests
         return data;
     }
 
-    private static TrulicWorkspace Open()
-    {
-        var workspace = new TrulicWorkspace();
-        workspace.OpenDocument(Uri, Module);
-        return workspace;
-    }
-
-    private static string Apply(IReadOnlyList<RenameEdit> edits)
-    {
-        var lines = Module.Split('\n');
-        foreach (var edit in edits.Where(e => e.Uri == Uri).OrderByDescending(e => e.Line).ThenByDescending(e => e.Column))
-        {
-            var line = lines[edit.Line - 1];
-            lines[edit.Line - 1] = line[..(edit.Column - 1)] + edit.NewText + line[(edit.Column - 1 + edit.Length)..];
-        }
-        return string.Join('\n', lines);
-    }
-
     [Fact]
-    public void TheFixture_AnalysesClean()
-    {
-        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Module)]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => $"{d.Code} {d.Location?.Line}:{d.Location?.Column} {d.Message}");
-        Assert.Equal([], errors);
-    }
+    public void TheFixture_AnalysesClean() => Fixture.AssertAnalysesClean();
 
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void Rename_FromTheDeclaration_RewritesEveryPosition(string name)
-    {
-        var (positions, newName) = Names[name];
-        var (line, column) = positions[0];
-
-        var outcome = RenameEngine.Rename(Open(), Uri, line, column, newName);
-
-        Assert.True(outcome.Edits is not null, $"{name}: {outcome.Refusal?.Message}");
-        Assert.Equal(positions.Order(), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
-        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Apply(outcome.Edits))]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error)
-            .Select(d => $"{d.Code} {d.Location?.Line}:{d.Location?.Column} {d.Message}");
-        Assert.Equal([], errors);
-    }
+    public void Rename_FromTheDeclaration_RewritesEveryPosition(string name) =>
+        Fixture.AssertRenameFromTheDeclaration(name, Names[name].Positions, Names[name].NewName);
 
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void Rename_FromEveryRead_RewritesEveryPosition(string name)
-    {
-        var (positions, newName) = Names[name];
-        var wrong = new List<string>();
-        foreach (var (line, column) in positions.Skip(1))
-        {
-            var outcome = RenameEngine.Rename(Open(), Uri, line, column, newName);
-            var edited = outcome.Edits?.Select(e => (e.Line, e.Column)).Order().ToList();
-            if (edited is null || !edited.SequenceEqual(positions.Order()))
-                wrong.Add($"{line}:{column} -> {(edited is null ? outcome.Refusal?.Message ?? "no symbol" : string.Join(" ", edited))}");
-        }
-        Assert.True(wrong.Count == 0, $"{name}:\n" + string.Join("\n", wrong));
-    }
+    public void Rename_FromEveryRead_RewritesEveryPosition(string name) =>
+        Fixture.AssertRenameFromEveryRead(name, Names[name].Positions, Names[name].NewName);
 
     [Theory]
     [MemberData(nameof(AllNames))]
-    public void References_FindEveryPosition(string name)
-    {
-        var (positions, _) = Names[name];
-        var (line, column) = positions[0];
-
-        var found = ReferencesResolver.Resolve(Open(), Uri, line, column, includeDeclaration: true)
-            .Select(r => (r.Line, r.Column)).Order();
-
-        Assert.Equal(positions.Order(), found);
-    }
+    public void References_FindEveryPosition(string name) =>
+        Fixture.AssertReferences(Names[name].Positions);
 
     [Theory]
     [MemberData(nameof(FieldNames))]
-    public void Definition_FromEveryRead_IsTheDeclaration(string name)
-    {
-        var (positions, _) = Names[name];
-        var wrong = new List<string>();
-        foreach (var (line, column) in positions.Skip(1))
-        {
-            var definition = DefinitionResolver.Resolve(Open(), Uri, line, column);
-            if (definition is null || (definition.Line, definition.Column) != positions[0])
-                wrong.Add($"{line}:{column} -> {(definition is null ? "none" : $"{definition.Line}:{definition.Column}")}");
-        }
-        Assert.True(wrong.Count == 0, $"{name}: the declaration is {positions[0]}\n" + string.Join("\n", wrong));
-    }
+    public void Definition_FromEveryRead_IsTheDeclaration(string name) =>
+        Fixture.AssertDefinition(name, Names[name].Positions);
 
     /// <summary>A parameter named like a field (TRULIC2165 asks to rename
     /// it) is the parameter where the arrow reads it: the typed table says
@@ -362,5 +269,131 @@ public class TransitionExpressionLspTests
 
         Assert.True(outcome.Edits is not null, outcome.Refusal?.Message);
         Assert.Equal([(4, 3), (7, 12), (8, 38), (9, 23), (9, 29)], outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+    }
+}
+
+/// <summary>A fixture module for the editor's rename, references and go to
+/// definition over a transitions block (#744 with #1241): the lines it
+/// finds names on and the assertions each position test makes. A rename is
+/// applied and the result analysed, so an occurrence it misses is an
+/// error.</summary>
+internal sealed class TransitionLspFixture(string uri, string module)
+{
+    private readonly string[] _lines = module.Split('\n');
+
+    public int LineCount => _lines.Length;
+
+    /// <summary>The 1-based number of the one line that contains
+    /// <paramref name="marker"/>.</summary>
+    public int L(string marker)
+    {
+        var found = Enumerable.Range(0, _lines.Length).Where(i => _lines[i].Contains(marker, StringComparison.Ordinal)).ToList();
+        Assert.True(found.Count == 1, $"`{marker}` is on {found.Count} lines");
+        return found[0] + 1;
+    }
+
+    /// <summary>The lines of the declaration that <paramref name="header"/>
+    /// opens, through its closing brace.</summary>
+    public (int From, int To) Block(string header)
+    {
+        var from = L(header);
+        var to = from;
+        while (_lines[to - 1] != "}") to++;
+        return (from, to);
+    }
+
+    /// <summary>Every match of <paramref name="pattern"/> on lines
+    /// <paramref name="from"/> to <paramref name="to"/>, 1-based, at its
+    /// group <c>at</c> where it has one.</summary>
+    public IEnumerable<(int Line, int Column)> Matching(string pattern, int from, int to)
+    {
+        for (var line = from; line <= to; line++)
+            foreach (Match match in Regex.Matches(_lines[line - 1], pattern))
+                yield return (line, (match.Groups["at"].Success ? match.Groups["at"].Index : match.Index) + 1);
+    }
+
+    /// <summary>Every whole-word <paramref name="word"/> on lines
+    /// <paramref name="from"/> to <paramref name="to"/>, 1-based.</summary>
+    public IEnumerable<(int Line, int Column)> Occurrences(string word, int from, int to) =>
+        Matching($@"\b{word}\b", from, to);
+
+    public IEnumerable<(int Line, int Column)> In(string word, string header)
+    {
+        var (from, to) = Block(header);
+        return Occurrences(word, from, to);
+    }
+
+    public IEnumerable<(int Line, int Column)> On(string word, string marker) =>
+        Occurrences(word, L(marker), L(marker));
+
+    public TrulicWorkspace Open()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, module);
+        return workspace;
+    }
+
+    private string Apply(IReadOnlyList<RenameEdit> edits)
+    {
+        var lines = module.Split('\n');
+        foreach (var edit in edits.Where(e => e.Uri == uri).OrderByDescending(e => e.Line).ThenByDescending(e => e.Column))
+        {
+            var line = lines[edit.Line - 1];
+            lines[edit.Line - 1] = line[..(edit.Column - 1)] + edit.NewText + line[(edit.Column - 1 + edit.Length)..];
+        }
+        return string.Join('\n', lines);
+    }
+
+    private static IEnumerable<string> Errors(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location?.Line}:{d.Location?.Column} {d.Message}");
+
+    public void AssertAnalysesClean() => Assert.Equal([], Errors(module));
+
+    public void AssertRenameFromTheDeclaration(string name, (int Line, int Column)[] positions, string newName)
+    {
+        var (line, column) = positions[0];
+
+        var outcome = RenameEngine.Rename(Open(), uri, line, column, newName);
+
+        Assert.True(outcome.Edits is not null, $"{name}: {outcome.Refusal?.Message}");
+        Assert.Equal(positions.Order(), outcome.Edits.Select(e => (e.Line, e.Column)).Order());
+        Assert.Equal([], Errors(Apply(outcome.Edits)));
+    }
+
+    public void AssertRenameFromEveryRead(string name, (int Line, int Column)[] positions, string newName)
+    {
+        var wrong = new List<string>();
+        foreach (var (line, column) in positions.Skip(1))
+        {
+            var outcome = RenameEngine.Rename(Open(), uri, line, column, newName);
+            var edited = outcome.Edits?.Select(e => (e.Line, e.Column)).Order().ToList();
+            if (edited is null || !edited.SequenceEqual(positions.Order()))
+                wrong.Add($"{line}:{column} -> {(edited is null ? outcome.Refusal?.Message ?? "no symbol" : string.Join(" ", edited))}");
+        }
+        Assert.True(wrong.Count == 0, $"{name}:\n" + string.Join("\n", wrong));
+    }
+
+    public void AssertReferences((int Line, int Column)[] positions)
+    {
+        var (line, column) = positions[0];
+
+        var found = ReferencesResolver.Resolve(Open(), uri, line, column, includeDeclaration: true)
+            .Select(r => (r.Line, r.Column)).Order();
+
+        Assert.Equal(positions.Order(), found);
+    }
+
+    public void AssertDefinition(string name, (int Line, int Column)[] positions)
+    {
+        var wrong = new List<string>();
+        foreach (var (line, column) in positions.Skip(1))
+        {
+            var definition = DefinitionResolver.Resolve(Open(), uri, line, column);
+            if (definition is null || (definition.Line, definition.Column) != positions[0])
+                wrong.Add($"{line}:{column} -> {(definition is null ? "none" : $"{definition.Line}:{definition.Column}")}");
+        }
+        Assert.True(wrong.Count == 0, $"{name}: the declaration is {positions[0]}\n" + string.Join("\n", wrong));
     }
 }
