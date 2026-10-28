@@ -66,9 +66,10 @@ internal static class TransitionFacts
     /// <summary>
     /// The group a fact sequence folds through: the block's one group, or the
     /// group whose union qualifies the sequence's first fact. A type-case fact
-    /// is written as its value (#1241, D8), so a first fact that constructs a
-    /// type names the one group whose union holds that type as a case, read
-    /// through <paramref name="unionNamed"/>. Null when no group answers.
+    /// is written as its value (#1241, D8), so a first fact whose syntax
+    /// names its type (<see cref="SpelledCase"/>) names the one group whose
+    /// union holds that type as a case, read through
+    /// <paramref name="unionNamed"/>. Null when no group answers.
     /// </summary>
     internal static HandlesGroup? GroupOf(
         TransitionsBlock transitions, ListExpr sequence, Func<string, UnionDecl?>? unionNamed = null)
@@ -80,15 +81,33 @@ internal static class TransitionFacts
             ? null
             : transitions.Handles.FirstOrDefault(group => string.Equals(group.Union.Name, owner, StringComparison.Ordinal));
         if (named is not null || unionNamed is null
-            || sequence.Elements is not [ConstructExpr { Type: { TypeArgs.Count: 0 } held }, ..])
+            || sequence.Elements.Count == 0 || SpelledCase(sequence.Elements[0]) is not { } held)
             return named;
         var holding = transitions.Handles
             .Where(group => unionNamed(group.Union.Name) is { } union
-                && union.TypeCases.Any(t => t.TypeArgs.Count == 0
-                    && string.Equals(UnionCases.NameOf(t), held.Name, StringComparison.Ordinal)))
+                && union.TypeCases.Any(t => string.Equals(UnionCases.NameOf(t), held, StringComparison.Ordinal)))
             .ToList();
         return holding.Count == 1 ? holding[0] : null;
     }
+
+    /// <summary>
+    /// The type case a value's syntax names, with no typed table to read
+    /// (#744 with #1241, D8), in <see cref="UnionCases.NameOf"/>'s form: a
+    /// construction of a type (<c>Card { … }</c>), a literal's own type
+    /// (<c>2</c> is <c>Integer</c>), or a list of what its first element
+    /// names (<c>[1, 2]</c> is <c>List&lt;Integer&gt;</c>). Null for any
+    /// other value, whose case only the typed table reads.
+    /// </summary>
+    internal static string? SpelledCase(AstNode value) => value switch
+    {
+        ConstructExpr { Type: { TypeArgs.Count: 0 } held } => held.Name,
+        LiteralExpr { Kind: LiteralKind.Integer } => "Integer",
+        LiteralExpr { Kind: LiteralKind.Decimal } => "Decimal",
+        LiteralExpr { Kind: LiteralKind.String } => "String",
+        LiteralExpr { Kind: LiteralKind.Boolean } => "Boolean",
+        ListExpr { Elements: [var first, ..] } when SpelledCase(first) is { } item => $"List<{item}>",
+        _ => null,
+    };
 
     /// <summary>The unions a module's analysis reads by name, for
     /// <see cref="GroupOf"/>.</summary>

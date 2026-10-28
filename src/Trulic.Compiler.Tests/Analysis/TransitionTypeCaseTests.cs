@@ -200,4 +200,68 @@ public class TransitionTypeCaseTests
 
         Assert.Empty(Errors(source));
     }
+
+    /// <summary>
+    /// A row of facts credits the type case each value enters (#744 with
+    /// #1241, D8; Codex on c90d0c02): a value written without a variant
+    /// spelling (<c>[1, 2, 3]</c>, <c>2</c>, <c>Card { … }</c>) is read at
+    /// the union slot, where the typed table says which case it fills. So a
+    /// moving arm of a type-case member is owed no row once a row takes it,
+    /// and a guarded one none once a row ends with it in its target.
+    /// </summary>
+    [Theory]
+    [InlineData("List<Integer>", "List<Integer> xs: _ => with { Total: Total + xs.length() }", "[[1, 2, 3]] is { Total: 3 }")]
+    [InlineData("Integer", "Integer n: _ => with { Total: Total + n }", "[2, Ev.Stop, 3] is { Total: 5 }")]
+    [InlineData("Card", "Card c: _ => with { Total: Total + c.Number }", "[Card { Number: 2 }] is { Total: 2 }")]
+    public void ARowOfFacts_CreditsTheTypeCaseEachValueEnters(string held, string member, string row)
+    {
+        var source = Tally($"      {member}\n      Stop: _ => unchanged", $"      {row}")
+            .Replace("union Ev(Card)", $"union Ev({held})", StringComparison.Ordinal);
+
+        Assert.Empty(Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    [Theory]
+    [InlineData("Integer", "Integer n: Running => Idle when n > 0\n      Integer: _ => unchanged", "[Ev.Go, 2] == Idle", "[Ev.Go, 0] == Running")]
+    [InlineData("List<Integer>", "List<Integer> xs: Running => Idle when xs.length() > 1\n      List<Integer> rest: _ => unchanged", "[Ev.Go, [1, 2]] == Idle", "[Ev.Go, [1]] == Running")]
+    public void ARowOfFacts_EndingWithATypeCasesValue_CreditsItsGuardedTarget(string held, string member, string moves, string stays)
+    {
+        var source = StMachine(AllFacts + "\n      " + member)
+            .Replace("union Ev {", $"union Ev({held}) {{", StringComparison.Ordinal)
+            .Replace("      [Ev.Go] == Running\n", $"      [Ev.Go] == Running\n      {moves}\n      {stays}\n", StringComparison.Ordinal);
+
+        Assert.Contains(moves, source, StringComparison.Ordinal);
+        Assert.Empty(Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
+    /// <summary>A row whose first fact is a type case's value written
+    /// without a construction (<c>[2]</c>, <c>[[1]]</c>) names the group
+    /// whose union holds a case of its type, as <c>Card { … }</c> does.</summary>
+    [Theory]
+    [InlineData("Integer", "Integer n", "n > 0", "Integer", "2", "0")]
+    [InlineData("List<Integer>", "List<Integer> xs", "xs.length() > 1", "List<Integer> rest", "[1, 2]", "[1]")]
+    public void ARowsFirstFact_WrittenAsAnUnspelledTypeCaseValue_NamesTheGroupWhoseUnionHoldsIt(
+        string held, string head, string guard, string member, string moving, string staying)
+    {
+        var source = StMachine(AllFacts)
+            .Replace("union Ev {", $"union Net({held}) {{\n  Settled\n}}\n\nunion Ev {{", StringComparison.Ordinal)
+            .Replace("    verify \"moves\" {",
+                "    Net {\n"
+                + $"      {head}: Running => Idle when {guard}\n"
+                + $"      {member}: _ => unchanged\n"
+                + "      Settled: _ => unchanged\n"
+                + "    }\n\n"
+                + "    verify \"network\" {\n"
+                + $"      [{moving}] from Running == Idle\n"
+                + $"      [{staying}] from Running == Running\n"
+                + $"      [{moving}, Net.Settled] == Idle\n"
+                + "    }\n\n"
+                + "    verify \"moves\" {", StringComparison.Ordinal);
+
+        Assert.Contains("verify \"network\"", source, StringComparison.Ordinal);
+        Assert.Empty(Analyze(source).Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
 }

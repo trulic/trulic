@@ -735,6 +735,78 @@ public class TransitionHandlesExecutionTests
     }
 
     /// <summary>
+    /// Type cases whose values name no variant (#744 with #1241, D8; Codex
+    /// on c90d0c02): a list and a primitive, written in a row as themselves
+    /// (<c>[1, 2, 3]</c>, <c>2</c>). The row takes the case the value enters,
+    /// a first such value names the group whose union holds its type, and
+    /// the fold reads each through the union's value.
+    /// </summary>
+    private const string UnspelledTypeCases = """
+        module Probe.Unspelled
+
+        union Ev(List<Integer>) {
+          Stop
+        }
+
+        shape Tally {
+          Total: Integer
+
+          transitions {
+            init { Total: 0 }
+            Ev {
+              List<Integer> xs: _ => with { Total: Total + xs.length() }
+              Stop: _ => unchanged
+            }
+
+            verify "tally" {
+              [[1, 2, 3], Ev.Stop, [4]] is { Total: 4 }
+            }
+          }
+        }
+
+        union Signal {
+          Go
+        }
+
+        union Net(Integer) {
+          Settled
+        }
+
+        union St {
+          Idle
+          Running
+
+          transitions {
+            init Idle
+            Signal {
+              Go: Idle => Running
+              Go: _ => unchanged
+            }
+            Net {
+              Integer n: Running => Idle when n > 0
+              Integer: _ => unchanged
+              Settled: _ => unchanged
+            }
+
+            verify "network" {
+              [Signal.Go] == Running
+              [2] from Running == Idle
+              [0] from Running == Running
+              [0, Net.Settled] == Idle
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void TypeCaseValues_ThatNameNoVariant_TakeTheirCaseInARow()
+    {
+        Assert.Equal(
+            [("tally", true), ("network", true), ("network", true), ("network", true), ("network", true)],
+            RunRows(UnspelledTypeCases));
+    }
+
+    /// <summary>
     /// A fact's head and an arrow's source are patterns (#744 with #1241,
     /// D16), run: a positional head and a destructured one bind payload
     /// fields, a type case's head its value, and a source binds the state it

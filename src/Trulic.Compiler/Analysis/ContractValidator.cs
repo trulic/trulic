@@ -466,8 +466,11 @@ public sealed class ContractValidator
 
         // A fact the element names with its owner, or that the row's slot
         // resolved to the handled union (#1116). A bare head no slot resolved
-        // may call a module function, so it credits no fact.
-        static string? FactOf(AstNode element) => RejectionForms.QualifiedVariantOf(element);
+        // may call a module function, so it credits no fact. A type case's
+        // value (#744 with #1241, D8) is the case the typed table reads it
+        // enters at the union slot, however it is written: `[1, 2]`, `2`,
+        // `Card { … }`.
+        string? FactOf(AstNode element) => RejectionForms.QualifiedVariantOf(element) ?? _entered(element);
     }
 
     /// <summary>
